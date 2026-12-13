@@ -1,0 +1,51 @@
+name: Foundation documentation
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  docs:
+    name: Graphiti foundation docs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check documentation footprint and links
+        shell: pwsh
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git diff --check $env:BASE_SHA HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Diff contains whitespace errors' }
+
+          $files = @(git ls-files)
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot list tracked files' }
+          $required = @(
+            'AGENTS.md', 'README.md', 'docs/README.md', 'docs/architecture/README.md',
+            'docs/implementation-plan.md', 'docs/spec/timeline-library-requirements.md',
+            'docs/spec/pie-component-requirements.md', 'docs/spec/network-component-requirements.md'
+          )
+          foreach ($file in $required) {
+            if ($file -cnotin $files) { throw "Missing foundation document: $file" }
+          }
+          $root = $PWD.Path
+          $trackedPaths = @($files | ForEach-Object { [IO.Path]::GetFullPath((Join-Path $root $_)) })
+          foreach ($file in $files) {
+            if ($file -eq '.github/workflows/foundation-docs.yml') { continue }
+            if ($file -cnotmatch '^(AGENTS\.md|README\.md|docs/.+\.md)$') {
+              throw "Unexpected non-documentation file: $file"
+            }
+            foreach ($link in [regex]::Matches((Get-Content -Raw -LiteralPath $file), '\]\(([^)\s]+)\)')) {
+              $target = ($link.Groups[1].Value -split '#', 2)[0]
+              if (!$target -or $target -match '^https://') { continue }
+              $directory = Split-Path -Parent (Join-Path $root $file)
+              $resolved = [IO.Path]::GetFullPath((Join-Path $directory ([uri]::UnescapeDataString($target))))
+              if ($resolved -cnotin $trackedPaths) { throw "Broken link in ${file}: $target" }
+            }
+          }
