@@ -3,9 +3,8 @@
 Implementation is tracked and executed through Phalanx as individual focused
 PRs. This is a sequence of
 deliverables, not a claim that any acceptance requirement already passes. Each
-later stage has an isolated owning session; this foundation does not implement
-later stages. Prefer sequential PRs: merge each prerequisite into main, then start
-the next stage in a fresh isolated session from updated main. The delivery target
+stage has an isolated owning session. Prefer sequential PRs: merge each
+prerequisite into main, then start the next stage from updated main. The delivery target
 is checked in (merged), not merely committed, pushed or open for review. Respect
 real required checks/reviews/protections and the repository's independent
 exact-head review requirement; never bypass them.
@@ -36,7 +35,7 @@ The [architecture](architecture/README.md) defines the shared boundaries.
 
 | Stage | Deliverable | P0 coverage advanced | Acceptance evidence |
 | --- | --- | --- | --- |
-| 1: Contributor foundation (this PR) | AGENTS.md, purpose/status README, three standalone attributed specs, architecture and this plan. Only a docs validation workflow, no library, package or license selection. | Traceability, not implementation coverage. | Check source/document links, docs footprint and A-I, PIE-A through PIE-J, NET-A through NET-G; retain explicit mouse drag, semantic zoom and variable-duration obligations. |
+| 1: Contributor foundation | AGENTS.md, purpose/status README, three standalone attributed specs, architecture and this plan. Only a docs validation workflow, no library, package or license selection. | Traceability, not implementation coverage. | Check source/document links, docs footprint and A-I, PIE-A through PIE-J, NET-A through NET-G; retain explicit mouse drag, semantic zoom and variable-duration obligations. |
 | 2: Typed core and package foundations | Minimal package/build/type-check/test foundations and behavior CI; generic framework-neutral graph identities/records/relationships and typed metadata; separate temporal model/normalization; actionable diagnostics and atomic input/update policy. | P0-01, 02, 09, 10; pure-fixture foundation for 11 and NET-01. | Pure fixtures for A/F, invalid and total states, metadata preservation, temporal equality and timezone independence; no browser acceptance claim. Coordinate a trusted CI-policy transition before landing the first non-docs slice. |
 | 3: Pure deterministic timeline layout and state | Relationship-aware branch lanes versus ordered categories; split/merge routing geometry; truthful variable durations; measured-bounds input contract for clustering; semantic group expansion/collapse, edge aggregation/internal-edge access, filtering and serialized viewport state. | P0-02, 03, 04, 05, 10, 11. | Focused pure invariants for A/B/C/F/I, domain transforms for D; exact membership, stable IDs, deterministic output and no invented dates/ancestry. Actual font measurement and input behavior remain stage 4. |
 | 4: Timeline browser component and runnable gallery | Native renderer in both orientations; measured font/wrapping bounds feeding layout; independent lifecycle; selection, list/table contract, DOM-safe labels, themes; background mouse drag pan, anchored zoom, touch transitions, keyboard/buttons, resize/focus. Deliver polished local gallery and real install/build/run/control instructions now. | P0-04, 05, 06, 07, 08, 09, 10; browser portion of 11. | Runnable synthetic long/short/ongoing intervals, splits/mergers, dense same-date clusters and zoom/drag-pan; focused browser B/C/D/E/F/G/H, short-item access without length inflation, drag cancellation/no activation, focus and independent instances. |
@@ -108,9 +107,11 @@ results to P0/PIE/NET IDs and their acceptance matrices. Stage 1 checks docs
 footprint, relative links, pinned source references, ID traceability and diff
 whitespace; the read-only `Graphiti foundation docs` PR check automates the
 footprint, relative links and whitespace subset without a package install.
-The first implementation slice must replace the bootstrap-only footprint guard
-with appropriate build/type/test CI and coordinate check-policy changes; do not
-mark an absent or untrusted check as passed.
+Stage 2 adds the `Graphiti typed core` hosted check for type checking, build and
+focused tests selected by P0 requirement/scenario IDs. It retains `Graphiti
+foundation docs` for link checks and explicitly admits the new core files into
+its footprint. Coordinate check-policy changes; do not mark an absent or
+untrusted check as passed.
 
 Never fix label collisions by fabricating dates, shifting anchors or inflating
 short temporal spans. Verify long and short durations together, and test background

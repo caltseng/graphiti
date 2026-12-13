@@ -87,6 +87,10 @@ Evidence: data-model semantics and country `presentation`.
 
 ### P0-02: Honest temporal semantics
 
+See the implemented [calendar and boundary contract](../architecture/README.md#calendar-and-boundary-semantics)
+for accepted date syntax, day bounds and anchor rules. Rendering acceptance
+remains separate from normalization.
+
 Both orientations must use proportional elapsed time over a documented supported
 calendar range. Distinguish an actual interval, an uncertain placement window,
 partial precision and an approximate date; one ambiguous start/end pair is

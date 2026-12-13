@@ -10,5 +10,6 @@
 - **Brand:** [logo assets, palette and usage](brand/README.md).
 - **Project status and setup:** [project README](../README.md).
 
-These are proposed contracts, not shipped APIs. Update these pages with the
-affected slice and link to its evidence; do not record future commands as runnable.
+The [typed core contract](architecture/README.md#typed-core) describes implemented
+behavior. Other requirements are targets. Update each affected page with its
+slice and evidence; do not record future commands as runnable.
