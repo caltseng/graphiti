@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="88" viewBox="0 0 320 88" role="img" aria-labelledby="graphiti-title">
+  <title id="graphiti-title">Graphiti</title>
+  <defs>
+    <path id="lettering" d="M37 24l-17-2-9 10v22l8 6 18-3V44H27
+      M52 59V23l24-1 5 6-1 10-7 6H53m12 0 16 15
+      M94 59l10-36 13-2 12 38m-31-13h26
+      M142 59V23l24-1 5 6v11l-7 6h-21
+      M185 23v36m0-16 25-2m0-18v36
+      M226 23h12m-6 0v36m-6 0h12
+      M249 24l31-2m-15 2v35
+      M290 23h12m-6 0v36m-6 0h12"/>
+  </defs>
+  <path d="M17 79Q98 67 179 74t123-4M271 12l18-3" fill="none" stroke="#15182B" stroke-width="8" stroke-linecap="round"/>
+  <path d="M17 79Q98 67 179 74t123-4M271 12l18-3" fill="none" stroke="#76F2CC" stroke-width="4" stroke-linecap="round"/>
+  <g transform="translate(6 0) skewX(-11)" fill="none" stroke-linejoin="round" stroke-linecap="round">
+    <use href="#lettering" transform="translate(7 5)" stroke="#15182B" stroke-width="15"/>
+    <use href="#lettering" transform="translate(7 5)" stroke="#76F2CC" stroke-width="9"/>
+    <use href="#lettering" transform="translate(5 0)" stroke="#15182B" stroke-width="13"/>
+    <use href="#lettering" transform="translate(5 0)" stroke="#FFF5DE" stroke-width="7"/>
+  </g>
+  <g fill="#76F2CC" stroke="#15182B" stroke-width="2">
+    <circle cx="17" cy="79" r="4"/>
+    <circle cx="179" cy="74" r="4"/>
+    <circle cx="302" cy="70" r="4"/>
+  </g>
+</svg>
