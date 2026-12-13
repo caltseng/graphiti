@@ -26,11 +26,11 @@ export interface GraphSnapshot<N extends GraphNode, E extends GraphEdge>
 }
 
 export interface GraphDiagnostic {
-  readonly code: "invalid-id" | "invalid-kind" | "duplicate-id" | "dangling-endpoint" | "structural-cycle";
+  readonly code: "missing-record" | "invalid-id" | "invalid-kind" | "duplicate-id" | "dangling-endpoint" | "structural-cycle";
   readonly collection: "nodes" | "edges";
   readonly index: number;
-  readonly id: string;
-  readonly field: "id" | "kind" | "source" | "target";
+  readonly id: string | null;
+  readonly field: "record" | "id" | "kind" | "source" | "target";
   readonly message: string;
 }
 
@@ -41,7 +41,14 @@ function indexRecords<T extends GraphNode>(
 ): Map<string, T> {
   const index = new Map<string, T>();
   const firstIndices = new Map<string, number>();
-  records.forEach((record, position) => {
+  for (const [position, record] of records.entries()) {
+    if (record === undefined) {
+      diagnostics.push({
+        code: "missing-record", collection, index: position, id: null, field: "record",
+        message: `Missing record at ${collection}[${position}].`,
+      });
+      continue;
+    }
     const { id, kind } = record;
     const location = { collection, index: position, id };
     if (typeof id !== "string" || !id.trim()) {
@@ -55,7 +62,7 @@ function indexRecords<T extends GraphNode>(
         diagnostics.push({
           ...location, code: "duplicate-id", field: "id",
           message: `ID ${JSON.stringify(id)} already appears at ${collection}[${first}].`,
-        });
+        }
       }
     }
     if (typeof kind !== "string" || !kind.trim()) {
@@ -73,6 +80,7 @@ export function createGraph<N extends GraphNode, E extends GraphEdge>(
   const nodes = indexRecords(data.nodes, "nodes", diagnostics);
   const edges = indexRecords(data.edges, "edges", diagnostics);
   data.edges.forEach((edge, index) => {
+    if (edge === undefined) return; // Already diagnosed by indexRecords.
     for (const field of ["source", "target"] as const) {
       if (!nodes.has(edge[field])) {
         diagnostics.push({

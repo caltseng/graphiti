@@ -157,3 +157,23 @@ test("P0-02: calendar normalization does not change across viewer timezones or a
   const rows = valueOf(result);
   assert.equal(rows[2].placement.date.anchorDay - rows[1].placement.date.anchorDay, 2);
 });
+
+test("P0-10: sparse node, edge and temporal arrays fail at their missing indices", () => {
+  const nodes = [node("a")];
+  nodes.length = 2;
+  const edges = new Array(1);
+  edges.push(edge("loop", "a", "a"), undefined);
+  const missingGraph = diagnosticsOf(createGraph({ nodes, edges }));
+  assert.deepEqual(
+    missingGraph.map(({ code, collection, index, id, field }) => [code, collection, index, id, field]),
+    [
+      ["missing-record", "nodes", 1, null, "record"], ["missing-record", "edges", 0, null, "record"],
+      ["missing-record", "edges", 2, null, "record"],
+    ],
+  );
+  const temporal = diagnosticsOf(normalize(nodes));
+  assert.deepEqual(
+    temporal.map(({ code, index, id, field }) => [code, index, id, field]),
+    [["missing-record", 1, null, "record"]],
+  );
+});

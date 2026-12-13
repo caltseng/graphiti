@@ -48,6 +48,7 @@ code described in the [pie spec](../spec/pie-component-requirements.md).
 - These are typed-data contracts, not arbitrary JSON decoders. Hosts decode
   external data before calling the core. Semantic failures return diagnostics
   with an ID, index, field, code and message (and collection for graph errors).
+  A missing array record uses its index and a null ID.
   There is no partial snapshot or temporal batch on failure. For atomic
   updates, validate the entire replacement, including any view-specific
   checks, before swapping it in. Keep the prior snapshot on failure; empty

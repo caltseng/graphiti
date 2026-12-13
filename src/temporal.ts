@@ -38,10 +38,10 @@ export type NormalizedPlacement =
   | { readonly kind: "unplaced" };
 
 export interface TemporalDiagnostic {
-  readonly code: "unsupported-date" | "invalid-bound" | "unsupported-placement" | "unsupported-ending";
-  readonly id: string;
+  readonly code: "missing-record" | "unsupported-date" | "invalid-bound" | "unsupported-placement" | "unsupported-ending";
+  readonly id: string | null;
   readonly index: number;
-  readonly field: "kind" | "date" | "start" | "end.kind" | "end.date" | "earliest" | "latest";
+  readonly field: "record" | "kind" | "date" | "start" | "end.kind" | "end.date" | "earliest" | "latest";
   readonly message: string;
 }
 
@@ -149,11 +149,18 @@ export function normalizeTemporal<T extends { readonly id: string }>(
 ): Result<readonly TemporalRecord<T>[], TemporalDiagnostic> {
   const diagnostics: TemporalDiagnostic[] = [];
   const normalized: TemporalRecord<T>[] = [];
-  records.forEach((record, index) => {
+  for (const [index, record] of records.entries()) {
+    if (record === undefined) {
+      diagnostics.push({
+        code: "missing-record", id: null, index, field: "record",
+        message: `Missing temporal record at index ${index}.`,
+      });
+      continue;
+    }
     const original = placementOf(record);
     const placement = normalizePlacement(original, (code, field, message) => {
       diagnostics.push({ code, id: record.id, index, field, message });
-    });
+    }
     if (placement) normalized.push({ record, original, placement });
   });
   return diagnostics.length ? { ok: false, diagnostics } : { ok: true, value: normalized };
