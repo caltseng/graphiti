@@ -1,0 +1,102 @@
+# Contributor and agent guide
+
+Graphiti is a reusable graph/chart component for beautiful, informative charts.
+Timeline is first, with hierarchical pie/donut also in the initial scope; neither
+defines the boundary of the general graph model. Read the
+[timeline requirements](docs/spec/timeline-library-requirements.md),
+[pie requirements](docs/spec/pie-component-requirements.md) and
+[staged plan](docs/implementation-plan.md) before changing behavior.
+
+## Scope and delivery
+
+- Deliver small, focused, individually reviewable PRs. Keep each implementation
+  stage in its own PR; do not bundle future stages or unrelated fixes. Plan before
+  implementation. Delivery means merged into main through required checks/reviews
+  and protections, not merely an open PR. Land prerequisites before starting the
+  next stage in a fresh isolated owning session; do not bypass protections.
+- Implement Graphiti's graph model, temporal normalization/layout, relationship
+  routing, clustering/semantic zoom, viewport interaction and renderer ourselves.
+  Do not wrap, fork, copy or base these on an existing graph/timeline visualization
+  library, including D3, Cytoscape, React Flow, vis-timeline, dagre or ELK.
+  Native browser SVG/DOM/Canvas APIs and ordinary build, type-check and test tooling
+  are acceptable. Keep dependencies minimal and justify any runtime dependency
+  outside this core. ChurchTree timeline is requirements evidence, not code to
+  transplant. The user separately authorizes extracting/adapting ChurchTree's
+  original custom pie geometry and interaction code with pinned provenance and
+  preserved applicable notices; this does not authorize external chart libraries,
+  wholesale page/controller copying or third-party dataset reuse.
+- Keep generic records, identities, typed relationships and component contracts
+  independent of church vocabulary and timeline-only fields. Put temporal
+  semantics and layout in a separate layer. Do not invent future graph types,
+  speculative plugin frameworks or unused engines.
+- Separate a framework-neutral typed, pure graph core from temporal layout,
+  browser rendering and host composition. Hosts own routing, editorial content,
+  sourcing and search; no backend, CMS, telemetry or hosted account is required.
+- Deliver an attractive, locally runnable synthetic demo gallery alongside the
+  first browser component, then extend it for pie/donut. Keep demo content/UI
+  separate from reusable exports. Include actual install/build/run instructions,
+  readable explanations, thoughtful typography/spacing, responsive themes and
+  accessible contrast. Future ChurchTree adoption is a consumer goal, not current
+  migration work; do not change ChurchTree.
+
+## Correctness and interaction
+
+- Preserve type safety and metadata. Report actionable diagnostics with offending
+  IDs/fields; document atomic updates, cycle policy and unsupported cases.
+  Never silently discard records or render invalid input as success.
+- Use deterministic ordering and instance-owned state. No shared mutable globals,
+  colliding DOM IDs, leaked listeners or observers. Update and destroy must not
+  affect another instance.
+- Use DOM-safe text by default. Document escaping/trusted-content responsibilities
+  for custom rendering. Do not inject untrusted HTML.
+- Provide keyboard, button, pointer and touch access, including background mouse
+  drag-to-pan, anchored zoom, one-finger pan and rebased pinch/cancel transitions.
+  Keep activation separate from dragging; preserve outside browser navigation.
+- Maintain accessible node/edge/group and unplaced list access, meaningful names,
+  non-color cues, visible focus, focus restoration and reduced-motion behavior.
+
+## Timeline invariants
+
+- Both orientations use truthful proportional elapsed time. Long and short actual
+  durations coexist; never enlarge a temporal span merely to make it clickable.
+  Use separate hit targets, leaders or list access for short items.
+- Distinguish point events, actual intervals, uncertain placement, precision,
+  approximation, ongoing ends and unknown ends. Do not fabricate dates or move
+  temporal anchors to fix collisions. Undated records remain unplaced and readable.
+- A split does not end its parent; a merge retains every predecessor.
+  Category membership is not ancestry, and influence cannot change structural
+  layout. Filtering must not invent direct relationships.
+- Zooming in expands semantic groups and zooming out collapses compatible groups
+  based on measured screen-space bounds. Preserve exact membership, original
+  relationship identities/types/counts, internal-edge access and actual date ranges.
+- Preserve visible time domain and selection across orientation/resize within
+  explicitly reported limits. Define stable serialized state and update rules.
+
+## Validation and claims
+
+- Tie focused tests and fixtures to changed behavior, P0 IDs and acceptance A-I.
+  Prefer the smallest relevant checks; do not run excessive unrelated suites.
+  Real browser, touch and assistive-technology evidence cannot be replaced by
+  pure-model tests or emulation.
+- Document executable commands only once they actually exist. This documentation
+  foundation has no package manifest, build, test runner or implementation yet.
+- Do not claim WCAG conformance, supported capacity, latency guarantees or release
+  readiness without recorded evidence. Publish reproducible measurements and
+  limitations, not assumed performance.
+- Do not select a license, publish packages, configure paid hosting or add secrets
+  without authorization. License choice is pending.
+- Do not generate or update Agent assessment blocks in PR descriptions.
+
+## Pie/donut invariants
+
+- Treat part-whole hierarchies separately from general graph lineage; do not infer
+  additivity, completeness or a hierarchy from arbitrary edges.
+- Preserve exact value display strings and missing/threshold/suppression reasons.
+  Keep geometry total separate from published denominator/values; disclose rounded
+  overflow. A hatched unitemized/rounding gap is not an estimated "Other" category.
+- Support full circles, zero/all-missing states and tiny accessible slices without
+  angle inflation. Drill only into known children; leaves open host-owned details.
+  Pie drill navigation is semantic zoom, not required spatial pan/zoom.
+- Keep keyboard/pointer/list equivalents, resize-safe callouts, reduced-motion and
+  interruptible transitions, serializable paths and independent lifecycle cleanup.
+  Use synthetic demos, not Pew survey data, report text/images or their reuse copy.
