@@ -7,6 +7,7 @@
 - **Plan:** [incremental PR sequence and acceptance evidence](implementation-plan.md).
 - **Architecture:** [shared contracts and layout boundaries](architecture/README.md).
 - **Contributing:** [scope, invariants and maintenance](../AGENTS.md).
+- **Brand:** [logo assets, palette and usage](brand/README.md).
 - **Project status and setup:** [project README](../README.md).
 
 The [typed core contract](architecture/README.md#typed-core) describes implemented

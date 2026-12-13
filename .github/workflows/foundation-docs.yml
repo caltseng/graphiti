@@ -42,6 +42,7 @@ jobs:
           $trackedPaths = @($files | ForEach-Object { [IO.Path]::GetFullPath((Join-Path $root $_)) })
           foreach ($file in ($files | Where-Object { $_ -cnotin $coreFiles })) {
             if ($file -eq '.github/workflows/foundation-docs.yml') { continue }
+            if ($file -cmatch '^docs/brand/graphiti-(wordmark|mark)\.svg$') { continue }
             if ($file -cnotmatch '^(AGENTS\.md|README\.md|docs/.+\.md)$') {
               throw "Unexpected non-documentation file: $file"
             }
