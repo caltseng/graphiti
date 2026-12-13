@@ -1,43 +1,43 @@
 # Contributor and agent guide
 
 Graphiti is a reusable graph/chart component for beautiful, informative charts.
-Timeline is first, with hierarchical pie/donut also in the initial scope; neither
-defines the boundary of the general graph model. Read the
-[timeline requirements](docs/spec/timeline-library-requirements.md),
-[pie requirements](docs/spec/pie-component-requirements.md) and
-[staged plan](docs/implementation-plan.md) before changing behavior.
+Timeline is first, followed by hierarchical pie/donut and a relationship network.
+Read the [documentation index](docs/README.md) for the independent requirements,
+architecture boundaries and staged plan before changing behavior.
 
 ## Scope and delivery
 
-- Deliver small, focused, individually reviewable PRs. Keep each implementation
+- Track and execute Graphiti work through [Phalanx](https://github.com/caltseng/phalanx).
+  Deliver small, focused, individually reviewable PRs. Keep each implementation
   stage in its own PR; do not bundle future stages or unrelated fixes. Plan before
   implementation. Delivery means merged into main through required checks/reviews
   and protections, not merely an open PR. Land prerequisites before starting the
-  next stage in a fresh isolated owning session; do not bypass protections.
-- Implement Graphiti's graph model, temporal normalization/layout, relationship
+  next stage in a fresh isolated owning session; do not bypass protections or
+  substitute self-review for required independent exact-head review.
+- Implement Graphiti's graph model, timeline and network layouts, relationship
   routing, clustering/semantic zoom, viewport interaction and renderer ourselves.
   Do not wrap, fork, copy or base these on an existing graph/timeline visualization
   library, including D3, Cytoscape, React Flow, vis-timeline, dagre or ELK.
   Native browser SVG/DOM/Canvas APIs and ordinary build, type-check and test tooling
   are acceptable. Keep dependencies minimal and justify any runtime dependency
-  outside this core. ChurchTree timeline is requirements evidence, not code to
-  transplant. The user separately authorizes extracting/adapting ChurchTree's
+  outside this core. ChurchTree timeline and Heartbeat network are requirements
+  evidence, not code to transplant. The user separately authorizes extracting/adapting ChurchTree's
   original custom pie geometry and interaction code with pinned provenance and
   preserved applicable notices; this does not authorize external chart libraries,
   wholesale page/controller copying or third-party dataset reuse.
 - Keep generic records, identities, typed relationships and component contracts
-  independent of church vocabulary and timeline-only fields. Put temporal
-  semantics and layout in a separate layer. Do not invent future graph types,
+  independent of consumer vocabulary and layout-specific fields. Keep temporal,
+  part-whole and network semantics separate. Do not invent future graph types,
   speculative plugin frameworks or unused engines.
-- Separate a framework-neutral typed, pure graph core from temporal layout,
+- Separate a framework-neutral typed, pure graph core from layout,
   browser rendering and host composition. Hosts own routing, editorial content,
   sourcing and search; no backend, CMS, telemetry or hosted account is required.
 - Deliver an attractive, locally runnable synthetic demo gallery alongside the
-  first browser component, then extend it for pie/donut. Keep demo content/UI
+  first browser component, then extend it for pie/donut and network. Keep demo content/UI
   separate from reusable exports. Include actual install/build/run instructions,
   readable explanations, thoughtful typography/spacing, responsive themes and
-  accessible contrast. Future ChurchTree adoption is a consumer goal, not current
-  migration work; do not change ChurchTree.
+  accessible contrast. ChurchTree and Heartbeat are future consumers; do not
+  modify or migrate either. Never use real contact, message or photo data.
 
 ## Correctness and interaction
 
@@ -74,12 +74,16 @@ defines the boundary of the general graph model. Read the
 
 ## Validation and claims
 
-- Tie focused tests and fixtures to changed behavior, P0 IDs and acceptance A-I.
+- Tie focused tests and fixtures to changed behavior and the relevant spec's
+  requirement and scenario IDs.
   Prefer the smallest relevant checks; do not run excessive unrelated suites.
   Real browser, touch and assistive-technology evidence cannot be replaced by
   pure-model tests or emulation.
 - Document executable commands only once they actually exist. This documentation
   foundation has no package manifest, build, test runner or implementation yet.
+- With each behavioral slice, update the relevant requirements, plan,
+  architecture, and README status or commands; update this guide as conventions
+  change. Link to the canonical contract instead of duplicating it.
 - Do not claim WCAG conformance, supported capacity, latency guarantees or release
   readiness without recorded evidence. Publish reproducible measurements and
   limitations, not assumed performance.
@@ -100,3 +104,12 @@ defines the boundary of the general graph model. Read the
 - Keep keyboard/pointer/list equivalents, resize-safe callouts, reduced-motion and
   interruptible transitions, serializable paths and independent lifecycle cleanup.
   Use synthetic demos, not Pew survey data, report text/images or their reuse copy.
+
+## Network invariants
+
+- Center, peer and thread roles must stay distinct; direction, observed activity
+  and membership are explicit. Never infer direct contact from membership or
+  peer-to-peer relationships from shared threads or visual proximity.
+- Keep unknown, lower-bound and covered inactivity distinct. Frequency bands are
+  not emotional closeness or source-relative recency. Preserve selected-period
+  provenance and make the full cohort and evidence reachable outside the canvas.

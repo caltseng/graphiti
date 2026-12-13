@@ -15,6 +15,14 @@ The inspected functions compute angles/SVG paths themselves and use native
 animation/resize APIs, rather than a chart-library implementation. This is a
 bounded source observation, not a blanket certification of third-party provenance.
 
+Current main evidence at `f08690e4528d294c433d93a48ef11771dfd806aa` confirms these
+entry points in [the SVG view](https://github.com/caltseng/churchtree/blob/f08690e4528d294c433d93a48ef11771dfd806aa/app/us-denominations/view.js)
+and [controller](https://github.com/caltseng/churchtree/blob/f08690e4528d294c433d93a48ef11771dfd806aa/app/us-denominations/controller.js),
+along with [focus and connector styles](https://github.com/caltseng/churchtree/blob/f08690e4528d294c433d93a48ef11771dfd806aa/app/us-denominations/affiliation.css),
+[keyboard and focus checks](https://github.com/caltseng/churchtree/blob/f08690e4528d294c433d93a48ef11771dfd806aa/app/us-denominations/test-browser-access.cjs)
+and [viewport/callout checks](https://github.com/caltseng/churchtree/blob/f08690e4528d294c433d93a48ef11771dfd806aa/app/us-denominations/test-browser-viewport.cjs).
+These tests inform Graphiti scenarios; their existence is not Graphiti validation.
+
 The user authorizes extracting/adapting original custom pie geometry and
 interaction code. Preserve pinned provenance and applicable notices for extracted
 code; inspect that code's provenance before bringing it over. Do not copy the whole

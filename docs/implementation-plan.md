@@ -1,16 +1,19 @@
 # Staged implementation plan
 
-Implementation is authorized as individual focused PRs. This is a sequence of
+Implementation is tracked and executed through Phalanx as individual focused
+PRs. This is a sequence of
 deliverables, not a claim that any acceptance requirement already passes. Each
 later stage has an isolated owning session; this foundation does not implement
 later stages. Prefer sequential PRs: merge each prerequisite into main, then start
 the next stage in a fresh isolated session from updated main. The delivery target
 is checked in (merged), not merely committed, pushed or open for review. Respect
-real required checks/reviews/protections; never bypass them.
+real required checks/reviews/protections and the repository's independent
+exact-head review requirement; never bypass them.
 
 The [requirements baseline](spec/timeline-library-requirements.md) defines P0-01
-through P0-11 and scenarios A-I. Build Graphiti's model, temporal normalization and
-layout, relationship routing, clustering/semantic zoom, viewport interaction and
+through P0-11 and scenarios A-I. The [network contract](spec/network-component-requirements.md)
+tracks NET-01 through NET-07 and NET-A through NET-G separately. Build Graphiti's
+model, timeline and network layouts, routing, clustering, camera and
 renderer from scratch. Do not wrap, fork, copy or derive them from existing
 graph/timeline visualization libraries (D3, Cytoscape, React Flow, vis-timeline,
 dagre/ELK). ChurchTree timeline is a case study, not an implementation source.
@@ -22,35 +25,39 @@ dependencies minimal and justify any runtime dependency outside this core.
 
 The outcome is a working reusable library plus an attractive local demo gallery,
 not scaffolding alone. Deliver the gallery with the first browser component and
-extend it for pie/donut. Use curated synthetic examples, coherent visual hierarchy,
+extend it for pie/donut and network. Use curated synthetic examples, coherent visual hierarchy,
 typography, spacing, responsive themes, readable explanations and accessible
 contrast; no stock assets, copyrighted datasets or public hosting are required.
-Keep reusable exports separate from demo-only UI/content. ChurchTree is an
-eventual consumer, but replacing its charts is explicitly deferred.
+Keep reusable exports separate from demo-only UI/content. ChurchTree and
+Heartbeat are eventual consumers; both migrations are explicitly deferred.
+The [architecture](architecture/README.md) defines the shared boundaries.
 
 ## PR boundaries and evidence
 
 | Stage | Deliverable | P0 coverage advanced | Acceptance evidence |
 | --- | --- | --- | --- |
-| 1: Contributor foundation (this PR) | AGENTS.md first; purpose/status README; standalone attributed timeline and pie requirements; this plan. No runtime, tooling scripts or license selection. | Traceability for P0-01 through P0-11 and PIE-01 through PIE-07, not implementation coverage. | Preserve A-I, PIE-A through PIE-J and explicit mouse drag, semantic zoom and variable-duration obligations. |
-| 2: Typed core and package foundations | Minimal package/build/type-check/test foundations; generic framework-neutral graph identities/records/relationships and typed metadata; separate temporal model/normalization; actionable diagnostics and atomic input/update policy. | P0-01, 02, 09, 10; pure-fixture foundation for 11. | Pure fixtures for A/F, invalid and total states, metadata preservation, temporal equality and timezone independence; no browser acceptance claim. |
+| 1: Contributor foundation (this PR) | AGENTS.md, purpose/status README, three standalone attributed specs, architecture and this plan. Only a docs validation workflow, no library, package or license selection. | Traceability, not implementation coverage. | Check source/document links, docs footprint and A-I, PIE-A through PIE-J, NET-A through NET-G; retain explicit mouse drag, semantic zoom and variable-duration obligations. |
+| 2: Typed core and package foundations | Minimal package/build/type-check/test foundations and behavior CI; generic framework-neutral graph identities/records/relationships and typed metadata; separate temporal model/normalization; actionable diagnostics and atomic input/update policy. | P0-01, 02, 09, 10; pure-fixture foundation for 11 and NET-01. | Pure fixtures for A/F, invalid and total states, metadata preservation, temporal equality and timezone independence; no browser acceptance claim. Coordinate a trusted CI-policy transition before landing the first non-docs slice. |
 | 3: Pure deterministic timeline layout and state | Relationship-aware branch lanes versus ordered categories; split/merge routing geometry; truthful variable durations; measured-bounds input contract for clustering; semantic group expansion/collapse, edge aggregation/internal-edge access, filtering and serialized viewport state. | P0-02, 03, 04, 05, 10, 11. | Focused pure invariants for A/B/C/F/I, domain transforms for D; exact membership, stable IDs, deterministic output and no invented dates/ancestry. Actual font measurement and input behavior remain stage 4. |
 | 4: Timeline browser component and runnable gallery | Native renderer in both orientations; measured font/wrapping bounds feeding layout; independent lifecycle; selection, list/table contract, DOM-safe labels, themes; background mouse drag pan, anchored zoom, touch transitions, keyboard/buttons, resize/focus. Deliver polished local gallery and real install/build/run/control instructions now. | P0-04, 05, 06, 07, 08, 09, 10; browser portion of 11. | Runnable synthetic long/short/ongoing intervals, splits/mergers, dense same-date clusters and zoom/drag-pan; focused browser B/C/D/E/F/G/H, short-item access without length inflation, drag cancellation/no activation, focus and independent instances. |
 | 5: Custom pie model and geometry | Typed part-whole hierarchy separate from generic lineage; adapt authorized original custom model/geometry with provenance; explicit value/denominator/completeness policy, diagnostics, full-circle and solid/donut geometry, missing/zero states and serialized paths. | PIE-01, 02, 03; pure state portion of 04. | Pure geometry/value/diagnostic tests for PIE-A/B/E/F/G: finite closed full circle, true angles, overflow disclosure, no estimated missing values, exact strings, invalid hierarchy and stale path. |
 | 6: Reusable pie renderer and gallery extension | Independent interactive pie/donut, drill/leaf callbacks, center/up/back/reset, host breadcrumbs, collision-aware callouts/list, keyboard/highlights/focus, interruptible reduced-motion-safe transitions and cleanup. Extend gallery with synthetic hierarchies, partial/rounded totals, clear disclosures and real controls. | PIE-04, 05, 06, 07; integration of 01, 02, 03. | Focused browser PIE-C/D/G/H/I/J plus rendered PIE-A/B/E/F: 320px long labels/tiny slices, >14 categories, path restore, pointer/list/keyboard equivalence, interrupted animation and two instances. No forced spatial pan/zoom. |
-| 7: Release evidence and integration | Close remaining acceptance gaps; packaging/install smoke tests for both exports; reproducible timeline benchmarks; compatibility/limitations docs; synthetic church-lineage and non-church chronology examples plus pie gallery; minimal relevant CI. License stays pending unless authorized; no publication without authorization. | Complete evidence for P0-01 through P0-11 and PIE-01 through PIE-07. | Timeline A-I in both orientations where visual and PIE-A through PIE-J; desktop/320px/short landscape, reduced motion, real touch/assistive-technology review with limitations; measured timeline workload tiers and budgets. |
+| 7: Network model and layout | Typed roles, direction and evidence; explicit band/snapshot contract; deterministic placement/routing and accessible overflow index, with no private data or ingest. | NET-01 through NET-05, pure portions of NET-07. | NET-A through NET-E pure cases: edge roles, uncertainty, exact thresholds, deterministic overflow, update atomicity and unchanged provenance. |
+| 8: Network renderer and gallery extension | Reuse proven spatial camera, selection, lifecycle and accessibility primitives. Add network view, evidence inspector composition, complete cohort controls and synthetic frequency/coverage examples to the local gallery. | NET-04 through NET-07 and integration of NET-01 through NET-03. | Browser NET-D through NET-G plus rendered A-C; narrow and dense views, equivalent inputs, focus restoration, canceled gestures, safe text and independent mounts. |
+| 9: Release evidence and integration | Close acceptance gaps, smoke-test installation and all three exports, measure synthetic workloads, document compatibility, accessibility and known limitations. License stays pending unless authorized; no publication without authorization. | Evidence for all three specs. | Timeline A-I in both orientations where visual, PIE-A through PIE-J and NET-A through NET-G; desktop/320px/short landscape, reduced motion, real touch and assistive-technology review with limitations; measured workload tiers and budgets. |
 
 **Prerequisites:** 2 requires merged 1; 3 requires merged 2; 4 requires merged 3;
-5 requires shared contracts from merged 2 and is scheduled after merged 4 to keep
-timeline first; 6 requires merged 5 and the gallery from 4; 7 requires merged 4
-and 6. This is a sequential execution order, not a requirement to couple pie
-geometry to temporal layout.
+5 requires shared contracts from merged 2 and waits for merged 4 to keep
+timeline first; 6 requires merged 5 and the gallery from 4; 7 requires the
+shared core from 2 and is scheduled after 6; 8 requires merged 7 and the browser
+primitives and gallery from 4/6; 9 requires merged 4, 6 and 8. Execution order
+does not couple pie geometry or network band semantics to temporal layout.
 
 **Completion for each slice:** scoped working deliverable and documentation
 persist in its own PR; smallest relevant checks pass; required reviews/checks are
 satisfied; merge normally and verify the resulting main commit contains it.
 State incomplete acceptance honestly. A PR can land its incremental scope without
-claiming the entire release bar; stage 7 must not claim release readiness while
+claiming the entire release bar; stage 9 must not claim release readiness while
 required manual evidence or licensing is unresolved. If blocked, name the exact
 blocker and next action rather than waiving it. Do not start implementation in the
 bootstrap/docs session.
@@ -78,12 +85,17 @@ contract changes explicitly and keep downstream ownership informed.
 - Stage 6: define transition cancellation/finalization, palette-independent
   identities, resize-safe callout layout and focus restoration; eliminate source
   site globals and shared SVG IDs. Missing values must not become fabricated slices.
-- Stage 7: derive supported scale and latency budgets from measured results, not
+- Stage 7: define snapshot and band policy inputs, placement bounds, evidence
+  references and overflow guarantees; keep recency separate from frequency.
+- Stage 8: define camera persistence and selection invalidation across snapshot
+  replacement, along with narrow-layout inspector and keyboard behavior.
+- Stage 9: derive supported scale and latency budgets from measured results, not
   the proposed 100/1,000/10,000-record workload sizes. Record unresolved manual
   evaluation or licensing as release blockers, not passing results.
 
 Primary risks are ambiguous time boundaries, label density, gesture cancellation,
-focus continuity, rounded/missing pie values and source coupling. The focused
+focus continuity, rounded/missing pie values, conflated frequency/evidence and
+source coupling. The focused
 fixtures above address these; if measured constraints require a contract change,
 record it before implementing affected behavior. Do not silently relax truthfulness
 or accessibility to achieve visual polish or benchmark targets.
@@ -91,10 +103,14 @@ or accessibility to achieve visual polish or benchmark targets.
 ## Validation discipline
 
 Add the smallest meaningful tests with the behavior they protect, starting in
-stage 2; validation is not postponed wholesale until stage 7. Tie fixtures and
-results to P0/PIE IDs and their acceptance matrices. Do not run excessive unrelated suites or invent commands
-before tooling exists. Stage 1 needs documentation review, local-link/ID
-traceability and diff checks only.
+stage 2; validation is not postponed wholesale until stage 9. Tie fixtures and
+results to P0/PIE/NET IDs and their acceptance matrices. Stage 1 checks docs
+footprint, relative links, pinned source references, ID traceability and diff
+whitespace; the read-only `Graphiti foundation docs` PR check automates the
+footprint, relative links and whitespace subset without a package install.
+The first implementation slice must replace the bootstrap-only footprint guard
+with appropriate build/type/test CI and coordinate check-policy changes; do not
+mark an absent or untrusted check as passed.
 
 Never fix label collisions by fabricating dates, shifting anchors or inflating
 short temporal spans. Verify long and short durations together, and test background
@@ -102,6 +118,6 @@ mouse drag-to-pan explicitly rather than treating generic mouse support as proof
 Zoom in/out must expand/collapse semantic groups without data loss. Preserve
 accessible reading for clustered, culled and undated records.
 
-No hosted service, CMS, ChurchTree migration, graph types beyond the specified two,
+No hosted service, CMS, consumer migration, graph types beyond the three specified,
 speculative plugin framework, paid hosting or npm publication belongs to these
 PRs. The generic graph core must remain reusable beyond the first timeline.
