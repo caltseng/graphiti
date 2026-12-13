@@ -1,5 +1,7 @@
 # Graphiti
 
+<img src="docs/brand/graphiti-wordmark.svg" alt="" width="256">
+
 A reusable, domain-neutral graph/chart component for beautiful, informative
 charts: a time-aware relationship timeline first, plus hierarchical pie/donut
 and an evidence-backed relationship network. Shared contracts do not require
@@ -23,6 +25,7 @@ browser APIs and ordinary development tooling are acceptable.
 - [Standalone network requirements](docs/spec/network-component-requirements.md)
 - [Staged implementation plan](docs/implementation-plan.md)
 - [Architecture and component boundaries](docs/architecture/README.md)
+- [Brand assets and usage](docs/brand/README.md)
 
 The timeline must preserve proportional elapsed time, variable actual durations,
 ongoing/unknown end distinctions and accessible short items without fake dates.

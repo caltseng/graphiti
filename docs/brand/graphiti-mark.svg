@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-labelledby="graphiti-title">
+  <title id="graphiti-title">Graphiti</title>
+  <rect x="3" y="3" width="58" height="58" rx="14" fill="#15182B" stroke="#76F2CC" stroke-width="3"/>
+  <path d="m44 19-16-2-9 10-3 15 9 7 17-3 3-13-13 1" fill="none" stroke="#76F2CC" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <g fill="#FFF5DE">
+    <circle cx="44" cy="19" r="4.5"/>
+    <circle cx="25" cy="49" r="4.5"/>
+    <circle cx="32" cy="34" r="4.5"/>
+  </g>
+</svg>
