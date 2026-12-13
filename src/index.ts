@@ -62,13 +62,13 @@ function indexRecords<T extends GraphNode>(
         diagnostics.push({
           ...location, code: "duplicate-id", field: "id",
           message: `ID ${JSON.stringify(id)} already appears at ${collection}[${first}].`,
-        }
+        });
       }
     }
     if (typeof kind !== "string" || !kind.trim()) {
       diagnostics.push({ ...location, code: "invalid-kind", field: "kind", message: "Expected a nonblank string kind." });
     }
-  });
+  }
   return index;
 }
 

@@ -160,8 +160,8 @@ export function normalizeTemporal<T extends { readonly id: string }>(
     const original = placementOf(record);
     const placement = normalizePlacement(original, (code, field, message) => {
       diagnostics.push({ code, id: record.id, index, field, message });
-    }
+    });
     if (placement) normalized.push({ record, original, placement });
-  });
+  }
   return diagnostics.length ? { ok: false, diagnostics } : { ok: true, value: normalized };
 }
