@@ -79,8 +79,10 @@ architecture boundaries and staged plan before changing behavior.
   Prefer the smallest relevant checks; do not run excessive unrelated suites.
   Real browser, touch and assistive-technology evidence cannot be replaced by
   pure-model tests or emulation.
-- Document executable commands only once they actually exist. This documentation
-  foundation has no package manifest, build, test runner or implementation yet.
+- Use the [README commands](README.md#local-development) for the private ESM
+  package. Keep production TypeScript under `src`, tests under `test`, and
+  generated `dist/` output untracked. Maintain both hosted checks: core
+  type/build/tests and the existing documentation footprint/link check.
 - With each behavioral slice, update the relevant requirements, plan,
   architecture, and README status or commands; update this guide as conventions
   change. Link to the canonical contract instead of duplicating it.

@@ -26,6 +26,10 @@ jobs:
 
           $files = @(git ls-files)
           if ($LASTEXITCODE -ne 0) { throw 'Cannot list tracked files' }
+          $coreFiles = @(
+            '.github/workflows/typed-core.yml', '.gitignore', 'package.json', 'tsconfig.json',
+            'src/index.ts', 'src/temporal.ts', 'src/validation.ts', 'test/core.test.mjs'
+          )
           $required = @(
             'AGENTS.md', 'README.md', 'docs/README.md', 'docs/architecture/README.md',
             'docs/implementation-plan.md', 'docs/spec/timeline-library-requirements.md',
@@ -36,7 +40,7 @@ jobs:
           }
           $root = $PWD.Path
           $trackedPaths = @($files | ForEach-Object { [IO.Path]::GetFullPath((Join-Path $root $_)) })
-          foreach ($file in $files) {
+          foreach ($file in ($files | Where-Object { $_ -cnotin $coreFiles })) {
             if ($file -eq '.github/workflows/foundation-docs.yml') { continue }
             if ($file -cnotmatch '^(AGENTS\.md|README\.md|docs/.+\.md)$') {
               throw "Unexpected non-documentation file: $file"
