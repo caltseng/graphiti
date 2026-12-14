@@ -51,8 +51,8 @@ for (const width of [360, 768, 1280]) {
       }));
       assert.equal(overflow, false);
       const endpoints = orientation === "horizontal" ? chart.locator(".gb-axis") : chart.locator(".gb-vertical").first();
-      assert.match(await endpoints.textContent(), /0%/);
-      assert.match(await endpoints.textContent(), /100%/);
+      assert.deepEqual(await endpoints.locator(":scope > span:not(.gb-track)").allTextContents(),
+        orientation === "horizontal" ? ["0%", "100%"] : ["100%", "0%"]);
       const motions = await chart.evaluate((root) => [...root.querySelectorAll("*")].filter((node) => {
         const css = getComputedStyle(node);
         return css.animationName !== "none" || css.transitionDuration !== "0s";
@@ -80,7 +80,10 @@ test("BAR-G: safe text, custom domain, independent update/destroy and text-only 
     const model = createBarModel({ records: [{ id: "x", label: "<img src=x>", value: 50, display: "<50 exactly>", metadata: "Source <script>" }], domain: [0, 200] }).value;
     const options = { caption: "Probe", describeMetadata: (record) => record.metadata };
     const a = mountBars(host, model, options);
-    const b = mountBars(host, model, { ...options, textOnly: true });
+    const b = mountBars(host, model, {
+      ...options, textOnly: true,
+      axisLabel() { throw new Error("Text-only rendering must not format graphical axes."); },
+    });
     const roots = host.children;
     const before = {
       text: roots[0].textContent,
@@ -114,4 +117,31 @@ test("BAR-H: gallery has readable no-JavaScript fallback", async (t) => {
   await page.goto(url);
   assert.match(await page.locator("#bars-exhibit noscript").innerText(), /Clifftop lookout 45%.*below reporting threshold.*Withheld.*incomplete log/);
   assert.equal(await page.locator("#observation-bars .gb-track").count(), 0);
+});
+
+test("BAR-E: long unbroken axis labels wrap within a narrow chart", async (t) => {
+  const page = await browser.newPage({ viewport: { width: 360, height: 900 } });
+  t.after(() => page.context().close());
+  await page.goto(url);
+  const outcome = await page.evaluate(async () => {
+    const { createBarModel } = await import("/dist/bars.js");
+    const { mountBars } = await import("/dist/bars-browser.js");
+    const host = document.createElement("div");
+    document.body.prepend(host);
+    mountBars(host, createBarModel({ records: [] }).value, {
+      caption: "Long axis labels", axisLabel: (value) => `${value}${"measurement".repeat(12)}`,
+    });
+    const axis = host.querySelector(".gb-axis");
+    const bounds = axis.getBoundingClientRect();
+    return {
+      values: [...axis.children].map((node) => node.textContent),
+      fits: [...axis.children].every((node) => {
+        const rect = node.getBoundingClientRect();
+        return rect.left >= bounds.left && rect.right <= bounds.right &&
+          node.scrollWidth <= node.clientWidth + 1;
+      }) && axis.scrollWidth <= axis.clientWidth + 1,
+    };
+  });
+  assert.deepEqual(outcome.values, [`0${"measurement".repeat(12)}`, `100${"measurement".repeat(12)}`]);
+  assert.equal(outcome.fits, true);
 });

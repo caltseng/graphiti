@@ -55,6 +55,8 @@ no HTML is injected. Formatters may throw host errors; a failed preparation
 leaves the previous table intact. `update(validatedModel)` replaces only this
 instance's contents; `destroy()` is idempotent and later updates are ignored.
 Pass `{ textOnly: true }` to omit graphics and axes, preserving the complete table.
+Text-only rendering never calls `axisLabel`; long horizontal endpoint labels
+wrap inside their scale column instead of widening the chart.
 The DOM mount itself requires JavaScript: server/static hosts supply their own
 table or text fallback. The gallery demonstrates a `noscript` text fallback.
 

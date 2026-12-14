@@ -86,11 +86,16 @@ export function mountBars<R extends BarRecord>(
       }
       table.append(body);
     }
-    const axis = el("div", "gb-axis");
-    axis.append(el("span", "", format(model.domain[0])), el("span", "", format(model.domain[1])));
+    const contents: HTMLElement[] = [];
+    if (!options.textOnly && model.orientation === "horizontal") {
+      const axis = el("div", "gb-axis");
+      axis.append(el("span", "", format(model.domain[0])), el("span", "", format(model.domain[1])));
+      contents.push(axis);
+    }
+    contents.push(table);
     root.dataset.orientation = model.orientation;
     // Prepare everything first so a throwing host formatter leaves the previous view intact.
-    root.replaceChildren(...(options.textOnly ? [table] : [axis, table]));
+    root.replaceChildren(...contents);
   }
   render(initialModel);
   host.append(root);
