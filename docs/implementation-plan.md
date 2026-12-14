@@ -145,6 +145,11 @@ entry points and classic-script asset to the installed-package smoke test on
 Node 20.11. The existing network Chromium job covers exact-hash enhancement
 and browser redraws. Host rollout remains a separate delivery; see the
 [static report contract](../README.md#static-reports).
+The static network follow-on covers NET-A/B/D/G: configurable stagger,
+escaped mark hooks, optional node and ring text, role-specific strokes and
+arrow suppression, and clipped embedded images with badges. It uses the
+[static SVG contract](architecture/network.md#static-svg) and the same package
+and Chromium checks without changing gallery fixtures or hosted check names.
 Coordinate check-policy changes; do not mark an absent or
 untrusted check as passed.
 

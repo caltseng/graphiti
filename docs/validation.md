@@ -27,6 +27,12 @@ between charts. A separate page verifies a host script can lay out and draw a
 network with the inline classic bundle while only the two exact script hashes
 are allowed.
 
+The static network fixture targets NET-A/B/D/G: optional visible text and mark
+hooks, band and thread caption clearance and viewBox fit, clipped raster
+images and badge slots under image CSP, and distinct activity/membership
+strokes with an arrowless membership tie. Model fixtures target deterministic
+band stagger and safe host overrides without a DOM.
+
 ## Ordinal lineage evidence
 
 Revision `b45ea5c27630655c95f0bbb65fc7a601a5ce1474` passed the
