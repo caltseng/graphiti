@@ -72,6 +72,26 @@
 .gn-inspector:not([hidden]), .gn-details { display: grid; gap: .45rem; }
 .gn-inspector { margin-top: .55rem; padding: .65rem; background: var(--gn-panel); border-radius: .65rem; }
 .gn-details h3 { font-size: 1em; }
+.gn-mode { display: flex; flex-wrap: wrap; gap: .35rem; }
+.gn-mode [aria-pressed="true"] {
+  border-color: var(--gn-accent); box-shadow: inset 0 -2px var(--gn-accent); font-weight: 700;
+}
+.gn button:disabled { cursor: default; opacity: .6; }
+.gn-controls[hidden] { display: none; }
+.gn-spatial-help { font-size: .85em; color: var(--gn-muted); }
+.gn-spatial-stage {
+  position: relative; min-width: 0; height: clamp(11rem, 48vh, 29rem);
+  isolation: isolate; overflow: hidden;
+  border: 1px solid var(--gn-line); border-radius: .7rem; background: #091521;
+  user-select: none; cursor: grab;
+}
+.gn-spatial-stage:active { cursor: grabbing; }
+.gn-spatial-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.gn-spatial-label {
+  position: absolute; inset: .6rem auto auto .6rem; max-width: calc(100% - 1.2rem);
+  box-sizing: border-box; padding: .28rem .55rem; border-radius: .4rem;
+  color: #eef6fc; background: #142a3c; font-size: .85em; font-weight: 650; pointer-events: none;
+}
 @media (max-width: 42rem) {
   .gn-grid { grid-template-columns: minmax(0, 1fr); }
 }

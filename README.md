@@ -22,7 +22,9 @@ and what remains unverified.
 `graphiti/timeline-3d`, an orbitable native WebGL2 view with the same records,
 selection and list access; 2D stays the default. The sample inventory also offers
 `graphiti/pie-3d`: solid or open-hole extruded sectors with the same drill path,
-exact values and 2D/list access. Network 3D views remain planned. See the [3D requirements](docs/spec/interactive-3d-requirements.md),
+exact values and 2D/list access. Both network exhibits offer `graphiti/network-3d`:
+orbit the frequency ledger or dense recency snapshot without changing rings,
+directed relationships or evidence. See the [3D requirements](docs/spec/interactive-3d-requirements.md),
 [delivery plan](docs/interactive-3d-plan.md) and
 [recorded evidence and gaps](docs/validation.md#3d-timeline-evidence).
 
@@ -127,6 +129,8 @@ and `graphiti/temporal` expose the [core contracts](docs/architecture/README.md#
 styled by the same stylesheet.
 `graphiti/network` exposes the pure network model; `graphiti/network-browser`
 and `graphiti/network.css` provide its native browser mount and styles.
+`graphiti/network-3d` adds the [optional spatial mount and mode switch](docs/architecture/network.md#3d-browser-component)
+with the same stylesheet, evidence callbacks and full-cohort picker.
 `graphiti/lineage`, `graphiti/lineage-browser` and `graphiti/lineage.css` provide
 the [ordinal card/lane model, routed ancestry and SVG mount](docs/architecture/lineage.md),
 including explicit collapsed context and host-owned aggregate drilldown.
@@ -144,7 +148,7 @@ For the focused Chromium suite, install the browser with `npm exec -- playwright
 and run `npm run test:browser` for timeline (2D and 3D) or `npm run test:browser:pie` for pie.
 On Linux, install the browser's system dependencies
 as documented by Playwright, or use `npm exec -- playwright install --with-deps chromium`.
-Run `npm run test:browser:network` for the separate network suite.
+Run `npm run test:browser:network` for 2D/3D network and static report coverage.
 Run `npm run test:browser:lineage` for lineage keyboard, scope, focus and mobile evidence.
 `graphiti/bars`, `graphiti/bars-browser` and `graphiti/bars.css` provide the
 [fixed-domain bar model, mount and styles](docs/architecture/bars.md).

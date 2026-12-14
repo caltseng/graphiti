@@ -1,7 +1,9 @@
 # Interactive 3D chart requirements
 
-**Status: experimental 3D timeline and pie/donut implemented; network views
-are planned.** `graphiti/pie-3d` adds solid/open-hole sector geometry and
+**Status: experimental 3D timeline, pie/donut and network implemented.**
+`graphiti/network-3d` adds both network modes from one radial layout and shared
+evidence picker; see [network evidence and limits](../validation.md#3d-network-evidence).
+`graphiti/pie-3d` adds solid/open-hole sector geometry and
 the sample-register 2D/3D switch; [pie evidence and gaps](../validation.md#3d-pie-evidence)
 remain distinct from release acceptance. `graphiti/timeline-3d` and both timeline exhibits cover 3D-01
 through 3D-06 and 3D-T with the automated evidence and gaps recorded in
@@ -12,7 +14,7 @@ the existing [timeline](timeline-library-requirements.md),
 [relationship network](network-component-requirements.md). Those contracts
 remain authoritative for data, validation and the 2D views. Existing 2D APIs,
 defaults, gestures and serialized state remain compatible. The local synthetic
-gallery will offer visible **2D / 3D** controls and a readable list on both
+gallery offers visible **2D / 3D** controls and a readable list on both
 views. Include both timeline exhibits, both pie variants, and both frequency
 and recency network examples. No new data, consumer migration, hosting,
 publication or license work.

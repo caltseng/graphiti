@@ -26,7 +26,11 @@ are recorded. Stage 3 adds experimental
 [`graphiti/pie-3d`](architecture/interactive-3d.md#pie-adapter), with a shared
 2D/3D drill controller, native sector meshes and both solid/donut variants in
 the sample register. Its [evidence and limits](validation.md#3d-pie-evidence)
-do not establish device acceptance. Stages 4–5 remain planned.
+do not establish device acceptance. Stage 4 adds
+[`graphiti/network-3d`](architecture/network.md#3d-browser-component) to the
+frequency and dense recency exhibits, sharing 2D selection and evidence. Its
+[focused evidence and limits](validation.md#3d-network-evidence) do not replace
+Stage 5 integrated acceptance, which remains planned.
 
 Each behavioral slice updates its requirements, architecture, plan status,
 README and [validation](validation.md), including exact revision/environment,

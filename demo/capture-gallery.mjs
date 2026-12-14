@@ -13,13 +13,16 @@ const captures = [
   ["timeline", timeline, "#station-log .gt-surface svg > g"],
   ["pie", pie, "#sample-inventory .gp-chart svg > g > path"],
   ["network", "#frequency-exhibit", "#frequency-map .gn-map svg > g"],
+  ["network-frequency-3d", "#frequency-exhibit", "#frequency-map .gn-spatial-stage canvas"],
+  ["network-recency-3d", "#recency-exhibit", "#recency-map .gn-spatial-stage canvas"],
   ["bars", "#bars-exhibit", "#observation-bars .gb-track"],
   ["lineage", "#lineage-exhibit", "#program-lineage [data-lineage-node]"],
   ["timeline-3d", timeline, "#station-log-3d .gt3d-overlay .gt-node-label:not([hidden])"],
   ["pie-3d", pie, "#sample-inventory .gp3d-stage"],
   ["globe", "main", "#globe canvas", "/globe"],
 ].filter(([name]) => requested.length === 0 || requested.includes(name));
-assert.ok(captures.length, "Provide one or more gallery names: timeline, timeline-3d, pie, pie-3d, network, bars, lineage, globe");
+assert.ok(captures.length, "Provide a gallery name: timeline, timeline-3d, pie, pie-3d, network, "
+  + "network-frequency-3d, network-recency-3d, bars, lineage, globe");
 const server = createDemoServer().listen(0, "127.0.0.1");
 let browser;
 
@@ -57,6 +60,17 @@ try {
     } else if (name === "pie-3d") {
       await page.locator("#sample-3d").click();
       await page.locator(ready).waitFor();
+    } else if (name === "network-frequency-3d" || name === "network-recency-3d") {
+      const exhibit = page.locator(target);
+      await exhibit.getByRole("button", { name: "3D", exact: true }).click();
+      await page.locator(ready).waitFor();
+      const recency = name === "network-recency-3d";
+      if (recency) {
+        await exhibit.getByRole("button", { name: "Orbit right", exact: true }).click();
+        await exhibit.getByRole("button", { name: "Orbit down", exact: true }).click();
+      }
+      await exhibit.getByLabel("Find a node or relationship")
+        .selectOption(JSON.stringify(["node", recency ? "relay-60" : "oro"]));
     } else {
       await page.locator(ready).first().waitFor({ state: "attached" });
     }

@@ -38,6 +38,7 @@ jobs:
             '.github/workflows/network-browser.yml', 'test/browser/network.mjs',
             'src/network-browser.ts', 'src/network-browser.css', 'src/network-gestures.ts',
             'src/network-geometry.ts', 'src/timeline-annotations.ts', 'src/static.ts',
+            'src/network-mount.ts', 'src/network-3d.ts', 'src/network-scene.ts',
             'demo/network-gallery.mjs', 'demo/network-fixtures.mjs',
             'src/pie.ts', 'test/pie.test.mjs',
             'src/timeline.ts', 'src/timeline-viewport.ts', 'test/timeline.test.mjs',
@@ -72,7 +73,7 @@ jobs:
             if ($file -eq '.github/workflows/foundation-docs.yml') { continue }
             if ($file -ceq 'LICENSE') { continue }
             if ($file -cmatch '^docs/brand/graphiti-(wordmark|mark)\.svg$') { continue }
-            if ($file -cmatch '^docs/gallery/(timeline|timeline-3d|pie|pie-3d|pie-3d-rotated|network|bars|lineage|globe)\.png$') { continue }
+            if ($file -cmatch '^docs/gallery/(timeline|timeline-3d|pie|pie-3d|pie-3d-rotated|network|network-frequency-3d|network-recency-3d|bars|lineage|globe)\.png$') { continue }
             if ($file -cnotmatch '^(AGENTS\.md|README\.md|THIRD_PARTY_NOTICES\.md|docs/.+\.md)$') {
               throw "Unexpected non-documentation file: $file"
             }
