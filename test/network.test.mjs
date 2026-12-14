@@ -96,9 +96,17 @@ test("NET-A/E: empty replacement, domain-specific diagnostics, and separate rece
   assert.deepEqual(stale.diagnostics.map(({ code, id }) => [code, id]), [["stale-observation", "stale"]]);
   assert.equal(first.bands[1].members[0].node.bandId, "regular");
   assert.equal(layout({ ...data, nodes: [] }).center, null);
+  const tagged = { bands, nodes: [{ ...center, observationId: observation.id }], edges: [] };
+  for (const input of [tagged, { ...tagged, observation: null }]) {
+    const invalid = layoutNetwork(input, options);
+    assert.equal(invalid.ok, false);
+    assert.deepEqual(invalid.diagnostics.map(({ code, field }) => [code, field]),
+      [["invalid-observation", "observation.id"]]);
+  }
   for (const [input, settings, code, id] of [
     [{ ...data, bands: [] }, options, "invalid-band", "p"],
     [{ ...data, bands: [...bands, bands[0]] }, options, "invalid-band", "frequent"],
+    [{ ...data, nodes: [{ ...center, bandId: "regular" }] }, options, "invalid-band", "center"],
     [{ ...data, nodes: data.nodes.slice(1) }, options, "invalid-center", null],
     [{ ...data, nodes: [...data.nodes, { ...center, id: "second" }] }, options, "invalid-center", "second"],
     [{ ...data, edges: [edge("dangling", "direct", "center", "absent")] }, options, "dangling-endpoint", "dangling"],

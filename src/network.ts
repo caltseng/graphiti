@@ -66,7 +66,7 @@ export interface NetworkDiagnostic {
   readonly message: string;
 }
 
-const nonblank = (value: string) => typeof value === "string" && value.trim().length > 0;
+const nonblank = (value: unknown) => typeof value === "string" && value.trim().length > 0;
 const byId = (a: { readonly id: string }, b: { readonly id: string }) =>
   a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 
@@ -88,7 +88,9 @@ export function layoutNetwork<N extends NetworkNode, E extends NetworkEdge, O ex
   if (!Number.isFinite(gap) || gap <= 0) {
     issue("invalid-gap", null, "gap", "Expected a finite positive gap.");
   }
-  if (!nonblank(data.observation.id)) {
+  const observationId = data.observation?.id;
+  const hasObservation = nonblank(observationId);
+  if (!hasObservation) {
     issue("invalid-observation", null, "observation.id", "Expected a nonblank observation ID.");
   }
   const peers = new Map<string, N[]>();
@@ -104,9 +106,9 @@ export function layoutNetwork<N extends NetworkNode, E extends NetworkEdge, O ex
   }
 
   function validateObservation(record: ObservedRecord & { readonly id: string }, collection: string) {
-    if (record.observationId !== undefined && record.observationId !== data.observation.id) {
+    if (hasObservation && record.observationId !== undefined && record.observationId !== observationId) {
       issue("stale-observation", record.id, `${collection}.observationId`,
-        `Expected observation ${JSON.stringify(data.observation.id)}, received ${JSON.stringify(record.observationId)}.`);
+        `Expected observation ${JSON.stringify(observationId)}, received ${JSON.stringify(record.observationId)}.`);
     }
   }
   let centerNode: N | undefined;
@@ -120,7 +122,7 @@ export function layoutNetwork<N extends NetworkNode, E extends NetworkEdge, O ex
       else issue("invalid-band", node.id, "bandId", `No band has ID ${JSON.stringify(node.bandId)}.`);
     } else if (node.role === "center" || node.role === "thread") {
       if (node.bandId !== undefined) {
-        issue("invalid-band", node.id, "bandId", "Only peers may specify a band.");
+        issue("invalid-band", id, "bandId", "Only peers may specify a band.");
       }
       if (node.role === "thread") threads.push(node);
       else if (centerNode) issue("invalid-center", node.id, "role", `Center ${JSON.stringify(centerNode.id)} already exists.`);
