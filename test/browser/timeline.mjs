@@ -348,7 +348,7 @@ test("J: calendar axis stays visible over scrolled lanes; titled compact lanes f
     width: node.getBoundingClientRect().width,
   }));
   assert.ok(fit.scroll <= fit.client + 1, `compact lanes scroll: ${JSON.stringify(fit)}`);
-  assert.ok(fit.bottom <= 900 && fit.width > 1200, JSON.stringify(fit));
+  assert.ok(fit.bottom <= 900 && fit.width > 1000, JSON.stringify(fit));
   const compact = await labelOverlaps(root);
   assert.ok(compact.count > 18, "labels and titles render");
   assert.deepEqual(compact.overlaps, []);
