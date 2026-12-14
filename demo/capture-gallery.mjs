@@ -20,11 +20,13 @@ const captures = [
   ["network-recency-3d", "#recency-exhibit", "#recency-map .gn-spatial-stage canvas"],
   ["bars", "#bars-exhibit", "#observation-bars .gb-track"],
   ["lineage", "#lineage-exhibit", "#program-lineage [data-lineage-node]"],
+  ["explore-3d", ".explore-3d", ".explore-3d dl"],
   ["timeline-3d", timeline, "#station-log-3d .gt3d-overlay .gt-node-label:not([hidden])"],
+  ["timeline-3d-mobile", timeline, "#station-log-3d .gt3d-stage canvas"],
   ["pie-3d", pie, "#sample-inventory .gp3d-stage"],
   ["globe", "main", "#globe canvas", "/globe"],
 ].filter(([name]) => requested.length === 0 || requested.includes(name));
-assert.ok(captures.length, "Provide a gallery name: timeline, timeline-3d, timeline-dense, timeline-lifespan, "
+assert.ok(captures.length, "Provide a gallery name: timeline, explore-3d, timeline-3d, timeline-3d-mobile, timeline-dense, timeline-lifespan, "
   + "timeline-lifespan-vertical, pie, pie-3d, network, "
   + "network-frequency-3d, network-recency-3d, bars, lineage, globe");
 const server = createDemoServer().listen(0, "127.0.0.1");
@@ -54,11 +56,14 @@ try {
   let currentRoute;
   let count = 0;
   for (const [name, target, ready, path = "/"] of captures) {
-    if (path !== currentRoute) {
+    const mobile = name.endsWith("-mobile");
+    const viewport = mobile ? { width: 390, height: 844 } : { width: 1280, height: 900 };
+    if (path !== currentRoute || mobile || page.viewportSize().width !== viewport.width) {
+      await page.setViewportSize(viewport);
       await page.goto(`${origin}${path}`);
       currentRoute = path;
     }
-    if (name === "timeline-3d") {
+    if (name.startsWith("timeline-3d")) {
       await page.getByRole("group", { name: "Station log timeline view" }).getByRole("button", { name: "3D" }).click();
       await page.locator(ready).first().waitFor();
     } else if (name === "pie-3d") {

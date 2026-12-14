@@ -58,7 +58,8 @@ jobs:
             'src/timeline-scene.ts', 'src/timeline-3d.ts', 'test/browser/timeline-3d.mjs',
             'test/spatial.test.mjs', 'test/browser/spatial.mjs',
             'test/package-smoke.mjs', 'test/static-report.mjs', 'test/browser/static-report.mjs',
-            'test/browser/gallery-benchmark.mjs', 'demo/capture-gallery.mjs'
+            'test/browser/gallery-benchmark.mjs', 'demo/capture-gallery.mjs',
+            'test/browser/gallery-3d.mjs', 'test/browser/gallery-3d-benchmark.mjs'
           )
           $required = @(
             'AGENTS.md', 'README.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md',
@@ -75,7 +76,7 @@ jobs:
             if ($file -eq '.github/workflows/foundation-docs.yml') { continue }
             if ($file -ceq 'LICENSE') { continue }
             if ($file -cmatch '^docs/brand/graphiti-(wordmark|mark)\.svg$') { continue }
-            if ($file -cmatch '^docs/gallery/(timeline|timeline-3d|timeline-dense|timeline-lifespan|timeline-lifespan-vertical|pie|pie-3d|pie-3d-rotated|network|network-frequency-3d|network-recency-3d|bars|lineage|globe)\.png$') { continue }
+            if ($file -cmatch '^docs/gallery/(timeline|timeline-3d|timeline-3d-mobile|explore-3d|timeline-dense|timeline-lifespan|timeline-lifespan-vertical|pie|pie-3d|pie-3d-rotated|network|network-frequency-3d|network-recency-3d|bars|lineage|globe)\.png$') { continue }
             if ($file -cnotmatch '^(AGENTS\.md|README\.md|THIRD_PARTY_NOTICES\.md|docs/.+\.md)$') {
               throw "Unexpected non-documentation file: $file"
             }

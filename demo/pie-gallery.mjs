@@ -30,6 +30,7 @@ function showMode(mode) {
   mode2d.setAttribute("aria-pressed", String(mode === "2d"));
   mode3d.setAttribute("aria-pressed", String(mode === "3d"));
 }
+window.graphitiPie = browser;
 mode2d.addEventListener("click", () => browser.setMode("2d"));
 mode3d.addEventListener("click", () => browser.setMode("3d"));
 showMode(browser.getMode());
