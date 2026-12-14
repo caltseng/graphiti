@@ -54,6 +54,33 @@ versions. Compare only matched environments and workloads.
 The required `Graphiti timeline Chromium` check logs the structured measurements.
 The timings are observations, not pass/fail thresholds.
 
+### Hosted baseline
+
+[Chromium job 151326933317](https://github.com/caltseng/graphiti/actions/runs/49191315233/job/151326933317)
+measured revision `e37a43c9a02a2769e7cb27dcdae1fdf3bbd6b966` on the GitHub-hosted
+Ubuntu 24.04 x64 runner (kernel `7.0.0-1020-azure`, AMD EPYC 7763, 4 logical
+CPUs, 16,760,320,000 bytes RAM, Node 24.22.3, Chromium 145.0.7632.6).
+
+| Workload | Measurement | Min (ms) | Median (ms) | Max (ms) |
+| --- | --- | ---: | ---: | ---: |
+| Integrated gallery | Navigation | 81.0 | 96.5 | 113.8 |
+| Station timeline | Zoom button | 33.3 | 33.3 | 33.4 |
+| Sample inventory | Donut-to-pie button | 33.2 | 33.3 | 33.3 |
+| Recency network | Zoom button | 33.2 | 33.3 | 33.4 |
+| 100 daily timeline entries | Mount | 32.0 | 32.1 | 32.2 |
+| 100 daily timeline entries | Zoom button | 33.3 | 33.3 | 33.4 |
+| 1,000 daily timeline entries | Mount | 65.1 | 65.3 | 69.0 |
+| 1,000 daily timeline entries | Zoom button | 29.1 | 33.2 | 33.3 |
+| 10,000 daily timeline entries | Mount | 502.7 | 559.2 | 608.2 |
+| 10,000 daily timeline entries | Zoom button | 25.9 | 36.8 | 40.8 |
+| 100 entries, 99 structural edges | Mount | 24.0 | 31.6 | 34.1 |
+| 100 entries, 99 structural edges | Zoom button | 29.1 | 33.1 | 33.3 |
+
+Button medians near 33 ms largely reflect the two-frame sampling boundary;
+they do not resolve small differences in handler cost. The 10,000-entry cold
+mount within an already loaded browser page was substantially slower than the
+smaller probes, so this result does not establish an interactive capacity limit.
+
 ## Release blockers
 
 Do not treat a green check as a release decision. Before a public release,
