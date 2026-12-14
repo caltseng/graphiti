@@ -2,8 +2,9 @@
   "name": "graphiti",
   "version": "0.0.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
-  "files": ["dist/", "src/*-browser.css"],
+  "files": ["dist/", "src/*-browser.css", "THIRD_PARTY_NOTICES.md"],
   "engines": { "node": ">=24" },
   "exports": {
     ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },

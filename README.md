@@ -64,16 +64,24 @@ for component guides and capture instructions.
 
 ## Local development
 
-Use Node.js 24 and npm. From the repository root:
+Install [Node.js 24](https://nodejs.org/) with its bundled npm and verify
+`node --version` reports `v24.x`. For a clean checkout:
 
 ```sh
+git clone https://github.com/caltseng/graphiti.git
+cd graphiti
 npm install --ignore-scripts --no-package-lock
-npm run build       # ESM and TypeScript declarations in dist/
-npm run typecheck   # static checks without writing build output
-npm test            # build and run the pure model fixtures
-npm run test:package # after a build: install and verify the tarball offline
-npm run demo        # build and serve the gallery on http://127.0.0.1:4173
+npm run build        # ESM and TypeScript declarations in dist/
+npm run typecheck    # static checks without writing build output
+npm test             # build and run the pure model fixtures
+npm run test:package # install and verify the built tarball offline
 ```
+
+The first install fetches pinned development tools from the npm registry.
+To open the gallery, run `npm run demo`, then visit `http://127.0.0.1:4173`
+in your browser. The command builds and serves the gallery locally; no
+account, backend setup, or deployment is needed. Stop it with Ctrl+C.
+You do not need Playwright's browser download for this step.
 
 The private package has no runtime dependencies. The ESM entry points `graphiti`
 and `graphiti/temporal` expose the [core contracts](docs/architecture/README.md#typed-core).
@@ -99,13 +107,18 @@ the [gallery and timeline measurements](docs/validation.md#reproduce-the-benchma
 After `npm run build`, run `npm pack` and install the resulting
 `graphiti-0.0.0.tgz` in a separate local host with
 `npm install --offline --ignore-scripts <path-to-tarball>`. The tarball contains
-the ESM output, declarations and three stylesheets; the gallery runs from the
-checkout and is not bundled. Import a browser mount and load its matching CSS
-through the host's asset pipeline; see the browser contracts above for mount,
-update and teardown. This is a private `0.0.0` preview, not a published library
+the ESM output, declarations, three stylesheets, license, and notices; the
+gallery runs from the checkout and is not bundled. Import a browser mount and
+load its matching CSS through the host's asset pipeline; see the browser
+contracts above for mount, update and teardown. This is a private `0.0.0`
+preview, not a published library
 or a promise of API compatibility.
 
 ## License
 
-License selection is pending. No open-source license or package publication is
-asserted by this repository.
+Graphiti-owned material is available under the [MIT license](LICENSE): you may
+use, modify, and redistribute it, including commercially, subject to retaining
+the copyright and permission notice. See [license scope and third-party
+notices](THIRD_PARTY_NOTICES.md) for what is included and what retains its own
+terms. This grant does not license ChurchTree. The npm package remains marked
+private and is not published to a registry.

@@ -84,7 +84,7 @@ smaller probes, so this result does not establish an interactive capacity limit.
 ## Release blockers
 
 Do not treat a green check as a release decision. Before a public release,
-choose a license, establish an API and compatibility policy, complete the manual
+establish an API and compatibility policy, complete the manual
 physical-touch and assistive-technology checks on supported targets, and close
 the timeline acceptance/scale gaps above. No public package publication, hosted
 deployment or ChurchTree/Heartbeat migration is part of this work.

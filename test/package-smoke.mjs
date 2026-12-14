@@ -13,7 +13,10 @@ const npm = (args, cwd) => node([process.env.npm_execpath, ...args], cwd);
 try {
   const [{ filename, files }] = JSON.parse(npm(["pack", "--json", "--pack-destination", consumer]));
   for (const { path } of files) {
-    assert.match(path, /^(dist\/.+\.(?:js|d\.ts)|src\/(?:timeline|pie|network)-browser\.css|README\.md|package\.json)$/);
+    assert.match(path, /^(dist\/.+\.(?:js|d\.ts)|src\/(?:timeline|pie|network)-browser\.css|README\.md|package\.json|LICENSE|THIRD_PARTY_NOTICES\.md)$/);
+  }
+  for (const notice of ["LICENSE", "THIRD_PARTY_NOTICES.md"]) {
+    assert.ok(files.some(({ path }) => path === notice), `Missing packed ${notice}`);
   }
   writeFileSync(join(consumer, "package.json"), JSON.stringify({ name: "graphiti-smoke-consumer", private: true }));
   npm(["install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "--no-package-lock", join(consumer, filename)], consumer);
