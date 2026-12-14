@@ -53,10 +53,42 @@ test("G3-G5: the standalone globe supports canvas, keyboard and list interaction
     })),
   });
   await touch("touchStart", [-25, 25]);
+  await touch("touchMove", [15, 65]);
+  await touch("touchEnd", []);
+  assert.equal(await image(), reset, "translating the pair at constant separation must not zoom");
+  await touch("touchStart", [-25, 25]);
   await touch("touchMove", [-60, 60]);
   await touch("touchEnd", []);
   await session.detach();
   assert.notEqual(await image(), reset);
   assert.equal(await status.textContent(), "Selected: Night Signal");
+
+  const snapshot = await page.evaluate(async () => {
+    const { mountGlobe } = await import("/dist/globe-browser.js");
+    const input = {
+      id: "marker", label: "Original marker",
+      geometry: { type: "point", point: { longitude: 10, latitude: 0 } },
+    };
+    const line = {
+      id: "route", label: "Original route",
+      geometry: { type: "line", points: [{ longitude: 10, latitude: 0 }, { longitude: 45, latitude: 10 }] },
+    };
+    const host = document.querySelector("#globe");
+    const globe = mountGlobe(host, { features: [input, line] });
+    const canvas = host.querySelector(".graphiti-globe:last-child canvas");
+    try {
+      const before = canvas.toDataURL();
+      input.geometry.point.longitude = 85;
+      line.geometry.points[0].latitude = 100;
+      globe.setView(globe.getView());
+      const unchanged = canvas.toDataURL() === before;
+      let rejected = false;
+      try { globe.update([input, line]); } catch (error) { rejected = error instanceof RangeError; }
+      return { unchanged, rejected, stillUnchanged: canvas.toDataURL() === before };
+    } finally {
+      globe.destroy();
+    }
+  });
+  assert.deepEqual(snapshot, { unchanged: true, rejected: true, stillUnchanged: true });
   assert.deepEqual(errors, []);
 });

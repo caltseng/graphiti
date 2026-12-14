@@ -15,6 +15,16 @@ export interface GlobeHandle {
   destroy(): void;
 }
 
+function snapshotFeatures(features: readonly GlobeFeature[]): GlobeFeature[] {
+  return features.map(({ id, label, geometry }) => ({
+    id,
+    label,
+    geometry: geometry.type === "point"
+      ? { type: "point", point: { ...geometry.point } }
+      : { type: "line", points: geometry.points.map((point) => ({ ...point })) },
+  }));
+}
+
 function projectFeatures(features: readonly GlobeFeature[], view: GlobeView): GlobeHitTarget[] {
   const ids = new Set<string>();
   return features.map(({ id, label, geometry }) => {
@@ -48,6 +58,7 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
   const pointers = new Map<number, GlobePoint>();
   let origin: GlobePoint | undefined;
   let dragged = false;
+  let pinch: { distance: number; view: GlobeView } | undefined;
 
   root.className = "graphiti-globe";
   controls.className = "graphiti-globe-controls";
@@ -144,12 +155,15 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
   canvas.addEventListener("pointerdown", (event) => {
     if (event.button !== 0 || pointers.size >= 2) return;
     canvas.setPointerCapture(event.pointerId);
-    pointers.set(event.pointerId, pointer(event));
+    const point = pointer(event);
+    const [other] = pointers.values();
+    pointers.set(event.pointerId, point);
     if (pointers.size === 1) {
-      origin = pointer(event);
+      origin = point;
       dragged = false;
-    } else {
+    } else if (other) {
       dragged = true;
+      pinch = { distance: Math.hypot(point.x - other.x, point.y - other.y), view };
     }
   }, { signal });
   canvas.addEventListener("pointermove", (event) => {
@@ -163,15 +177,21 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     const { radius } = viewport();
     if (!radius) return;
     if (other) {
-      const before = Math.hypot(last.x - other.x, last.y - other.y);
-      const after = Math.hypot(next.x - other.x, next.y - other.y);
-      if (before && after) move(0, 0, after / before);
+      const distance = Math.hypot(next.x - other.x, next.y - other.y);
+      if (pinch?.distance) {
+        const zoom = Math.max(1, pinch.view.zoom * (distance / pinch.distance));
+        setView(adjustGlobeView({ ...pinch.view, zoom }, 0, 0));
+      } else if (distance) {
+        pinch = { distance, view };
+      }
     } else {
       move((last.x - next.x) * 65 / radius, (next.y - last.y) * 65 / radius);
     }
   }, { signal });
   canvas.addEventListener("pointerup", (event) => {
-    if (!pointers.delete(event.pointerId) || dragged || !origin ||
+    if (!pointers.delete(event.pointerId)) return;
+    pinch = undefined;
+    if (dragged || !origin ||
         Math.hypot(event.clientX - origin.x, event.clientY - origin.y) >= 5) return;
     const { box, radius } = viewport();
     if (!radius) return;
@@ -183,19 +203,23 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
   }, { signal });
   for (const type of ["pointercancel", "lostpointercapture"] as const) {
     canvas.addEventListener(type, (event) => {
-      if (pointers.delete(event.pointerId)) dragged = true;
+      if (pointers.delete(event.pointerId)) {
+        dragged = true;
+        pinch = undefined;
+      }
     }, { signal });
   }
 
   function update(next: readonly GlobeFeature[], selected: string | null = selection): void {
-    const projected = projectFeatures(next, view);
-    if (selected !== null && !next.some(({ id }) => id === selected)) {
+    const snapshot = snapshotFeatures(next);
+    const projected = projectFeatures(snapshot, view);
+    if (selected !== null && !snapshot.some(({ id }) => id === selected)) {
       throw new Error(`Unknown globe selection: ${selected}`);
     }
     const buttons = Array.from(list.querySelectorAll("button"));
     const focused = buttons.find((button) => button === doc.activeElement);
     const existing = new Map(buttons.map((button) => [button.value, button]));
-    const items = next.map(({ id, label }) => {
+    const items = snapshot.map(({ id, label }) => {
       let button = existing.get(id);
       if (!button) {
         button = doc.createElement("button");
@@ -211,7 +235,7 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     if (focused && focused !== doc.activeElement) {
       (list.contains(focused) ? focused : canvas).focus({ preventScroll: true });
     }
-    features = next;
+    features = snapshot;
     selection = selected;
     targets = projected;
     draw();

@@ -42,3 +42,11 @@ test("G4: view changes wrap longitude, clamp at the poles and keep zoom bounded"
   assert.equal(adjustGlobeView(turned, 0, 0, 0.125).zoom, 1);
   assert.throws(() => adjustGlobeView(turned, 0, 0, 0), /positive/);
 });
+
+test("G2/G3: a line touching the limb without a painted segment is not selectable", () => {
+  const paths = projectGlobeLine([point(120), point(90), point(140)], initialGlobeView);
+  const limb = { x: 1, y: 0 };
+  const targets = [{ id: "route", paths }];
+  assert.equal(hitTestGlobe(targets, limb, 0.04), null);
+  assert.equal(hitTestGlobe([...targets, { id: "marker", paths: [[limb]] }], limb, 0.04), "marker");
+});

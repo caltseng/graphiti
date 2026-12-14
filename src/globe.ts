@@ -136,11 +136,12 @@ export interface GlobeHitTarget {
   readonly paths: readonly (readonly GlobePoint[])[];
 }
 
-function segmentDistance(point: GlobePoint, a: GlobePoint, b: GlobePoint): number {
+function segmentDistance(point: GlobePoint, a: GlobePoint, b: GlobePoint): number | undefined {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const lengthSquared = dx * dx + dy * dy;
-  const along = lengthSquared === 0 ? 0 : Math.max(0, Math.min(1,
+  if (lengthSquared <= horizonTolerance ** 2) return undefined;
+  const along = Math.max(0, Math.min(1,
     ((point.x - a.x) * dx + (point.y - a.y) * dy) / lengthSquared));
   return Math.hypot(point.x - a.x - along * dx, point.y - a.y - along * dy);
 }
@@ -164,7 +165,7 @@ export function hitTestGlobe(
       }
       for (let i = 1; i < path.length; i++) {
         const distance = segmentDistance(point, path[i - 1]!, path[i]!);
-        if (distance <= lineDistance) {
+        if (distance !== undefined && distance <= lineDistance) {
           lineDistance = distance;
           line = id;
         }
