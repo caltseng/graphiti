@@ -6,10 +6,20 @@ interface Position {
 interface GestureCamera {
   position(event: PointerEvent | WheelEvent): Position;
   move(from: number, to: number, factor: number, cross: number): void;
+  startPinch(at: number): (to: number, factor: number, cross: number) => void;
+}
+
+function pinchPosition(a: Position, b: Position) {
+  return {
+    along: (a.along + b.along) / 2,
+    cross: (a.cross + b.cross) / 2,
+    distance: Math.max(12, Math.hypot(a.along - b.along, a.cross - b.cross)),
+  };
 }
 
 export function bindTimelineGestures(surface: HTMLElement, camera: GestureCamera, signal: AbortSignal): () => void {
   const pointers = new Map<number, Position>();
+  let pinch: { start: ReturnType<typeof pinchPosition>; move: ReturnType<GestureCamera["startPinch"]> } | undefined;
   let moving = false;
   let suppressClick = false;
   let input = "";
@@ -21,6 +31,7 @@ export function bindTimelineGestures(surface: HTMLElement, camera: GestureCamera
       if (surface.hasPointerCapture(id)) surface.releasePointerCapture(id);
     }
     pointers.clear();
+    pinch = undefined;
     moving = false;
     surface.classList.remove("is-panning");
   };
@@ -35,6 +46,11 @@ export function bindTimelineGestures(surface: HTMLElement, camera: GestureCamera
     if (pointers.size === 2) {
       moving = suppressClick = true;
       for (const id of pointers.keys()) capture(id);
+      const [a, b] = pointers.values();
+      if (a && b) {
+        const start = pinchPosition(a, b);
+        pinch = { start, move: camera.startPinch(start.along) };
+      }
     } else if (input !== "touch" && !(event.target instanceof Element && event.target.closest("button"))) {
       capture(event.pointerId);
     }
@@ -49,18 +65,18 @@ export function bindTimelineGestures(surface: HTMLElement, camera: GestureCamera
     moving = suppressClick = true;
     capture(event.pointerId);
     surface.classList.add("is-panning");
-    if (!other) {
+    if (other && pinch) {
+      const current = pinchPosition(after, other);
+      pinch.move(current.along, current.distance / pinch.start.distance, current.cross - pinch.start.cross);
+    } else {
       camera.move(before.along, after.along, 1, after.cross - before.cross);
-      return;
     }
-    const distance = (p: Position) => Math.max(12, Math.hypot(p.along - other.along, p.cross - other.cross));
-    camera.move((before.along + other.along) / 2, (after.along + other.along) / 2,
-      distance(after) / distance(before), (after.cross - before.cross) / 2);
   }, { signal });
   const release = (event: PointerEvent) => {
     // Implicit touch capture may move from a child control to the surface.
     if (event.type === "lostpointercapture" && event.target !== surface) return;
     if (!pointers.delete(event.pointerId)) return;
+    pinch = undefined;
     if (!pointers.size) clear();
   };
   for (const type of ["pointerup", "pointercancel", "lostpointercapture"] as const) {

@@ -357,6 +357,16 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       focusControl(replacement ?? viewport);
     }
   }
+  const moveDomain = (initial: TimeDomain, from: number, to: number, factor: number) => {
+    const bounds = extent();
+    const span = initial.end - initial.start;
+    const anchor = Math.max(0, Math.min(1, from / length()));
+    const destination = anchor + (to - from) / length();
+    const width = Math.min(bounds.end - bounds.start, Math.max(1, span / factor));
+    const start = initial.start + span * anchor - width * destination;
+    apply({ ...view, domain: clampDomain({ start, end: start + width }, bounds).domain });
+  };
+  const scrollAxis = () => view.orientation === "vertical" ? "scrollLeft" : "scrollTop";
   const cancelPointers = bindTimelineGestures(surface, {
     position(event) {
       const bounds = viewport.getBoundingClientRect();
@@ -365,15 +375,17 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         : { along: event.clientX - bounds.left - viewport.clientLeft - axisInset, cross: event.clientY - bounds.top };
     },
     move(from, to, factor, cross) {
-      const bounds = extent();
-      const anchor = Math.max(0, Math.min(1, from / length()));
-      const destination = anchor + (to - from) / length();
-      const width = Math.min(bounds.end - bounds.start, Math.max(1, span() / factor));
-      const start = view.domain.start + span() * anchor - width * destination;
-      const next = clampDomain({ start, end: start + width }, bounds).domain;
-      if (view.orientation === "vertical") viewport.scrollLeft -= cross;
-      else viewport.scrollTop -= cross;
-      apply({ ...view, domain: next });
+      viewport[scrollAxis()] -= cross;
+      moveDomain(view.domain, from, to, factor);
+    },
+    startPinch(at) {
+      const domain = view.domain;
+      const axis = scrollAxis();
+      const crossOrigin = viewport[axis];
+      return (to, factor, cross) => {
+        viewport[axis] = crossOrigin - cross;
+        moveDomain(domain, at, to, factor);
+      };
     },
   }, signal);
   root.addEventListener("click", (event) => {
@@ -436,7 +448,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       return;
     }
     if (!(event.target instanceof Node) || !viewport.contains(event.target) || event.altKey ||
-        event.ctrlKey || event.metaKey || event.shiftKey) return;
+        event.ctrlKey || event.metaKey || (event.shiftKey && event.key !== "+")) return;
     const vertical = view.orientation === "vertical";
     if (event.key === (vertical ? "ArrowUp" : "ArrowLeft")) pan(-0.15);
     else if (event.key === (vertical ? "ArrowDown" : "ArrowRight")) pan(0.15);

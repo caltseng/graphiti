@@ -155,7 +155,7 @@ test("B/C/F/G: measured grouping, keyboard details and focus return, internal ed
 
   const oldRange = await root.locator("output").textContent();
   await group.focus();
-  await page.keyboard.press("Equal");
+  await page.keyboard.press("Shift+Equal");
   await page.waitForFunction((range) => document.querySelector("#station-log output").textContent !== range, oldRange);
   await root.getByRole("button", { name: "Fit timeline" }).click();
   await root.locator(".gt-catalogue summary").click();
@@ -238,6 +238,17 @@ test("E: Chromium touch pinch, one-finger continuation, cancellation and fresh t
   const canceled = await viewOf(page);
   assert.equal(canceled.selection, null);
   assert.equal(await plot.locator(".is-panning").count(), 0);
+
+  await page.evaluate(() => window.probe.fit());
+  await nextFrame(page);
+  await send("touchStart", finger(1, cx - 50));
+  await send("touchStart", finger(2, cx + 50));
+  await send("touchMove", finger(1, cx - 30), finger(2, cx + 50));
+  await send("touchMove", finger(1, cx - 30), finger(2, cx + 70));
+  await nextFrame(page);
+  assert.equal(await plot.locator(".is-panning").count(), 1);
+  assert.deepEqual((await viewOf(page)).domain, initial);
+  await send("touchCancel");
 
   // With the right contact moving left, clamping the intermediate zoom would move the anchored day.
   await page.evaluate(({ start, end }) => {
