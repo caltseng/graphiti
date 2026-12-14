@@ -287,6 +287,35 @@ test("NET-F: keyboard reveal brings an offscreen map and focus into view", async
   assert.match(await status(root), /Revealed Mira Vale \[mira-north\]/);
 });
 
+test("NET-F: keyboard reveal also scrolls a clipped map within its host", async (t) => {
+  const page = await open(t, { viewport: { width: 320, height: 900 } });
+  const root = page.locator("#frequency-map");
+  await root.evaluate((e) => {
+    const panel = document.createElement("div");
+    const spacer = document.createElement("div");
+    panel.style.cssText = "position:fixed;top:270px;left:12px;width:296px;height:200px;overflow:auto;z-index:5";
+    spacer.style.height = "240px";
+    e.before(panel);
+    panel.append(e, spacer);
+  });
+  await pickerFor(root).selectOption(key("node", "mira-north"));
+  const reveal = root.getByRole("button", { name: "Reveal selection" });
+  await reveal.evaluate((e) => e.scrollIntoView({ block: "start" }));
+  const map = root.locator(".gn-map");
+  const centerVisible = (e) => {
+    const box = e.getBoundingClientRect();
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    return { inViewport: y >= 0 && y < innerHeight, hit: document.elementsFromPoint(x, y).includes(e),
+      focused: e === document.activeElement };
+  };
+  const before = await map.evaluate(centerVisible);
+  assert.equal(before.inViewport, true);
+  assert.equal(before.hit, false);
+  await reveal.press("Enter");
+  assert.deepEqual(await map.evaluate(centerVisible), { inViewport: true, hit: true, focused: true });
+});
+
 test("NET-D/F: fit preserves screen geometry when layout units change", async (t) => {
   const page = await open(t);
   await page.evaluate(async () => {

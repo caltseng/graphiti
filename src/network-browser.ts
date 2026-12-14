@@ -273,8 +273,10 @@ export function mountNetwork<N extends NetworkNode, E extends NetworkEdge, O ext
       zoom: clampZoom(Math.max(camera.zoom, 9 / (scale(1) * layout.nodeRadius))) };
     drawCamera();
     const box = map.getBoundingClientRect();
-    const mapCenter = box.top + box.height / 2;
-    if (mapCenter < 0 || mapCenter >= doc.documentElement.clientHeight) {
+    const tree = map.getRootNode();
+    const hitRoot = "elementsFromPoint" in tree && typeof tree.elementsFromPoint === "function" ? tree : doc;
+    const hitsAtCenter: Element[] = hitRoot.elementsFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    if (!hitsAtCenter.includes(map)) {
       map.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
     }
     map.focus({ preventScroll: true });
