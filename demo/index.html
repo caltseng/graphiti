@@ -52,11 +52,15 @@
       <section aria-labelledby="inventory-title" class="feature">
         <div class="section-header">
           <div><p class="eyebrow">Exhibit C / The sample register</p><h2 id="inventory-title">What the coast yielded</h2></div>
-          <p>Follow the recorded samples from the whole survey to the rocky shore. Choose a slice, numbered callout or list entry. In a list of controls, use the arrow keys or Home and End, then Enter or Space.</p>
+          <p>Follow the recorded samples from the whole survey to the rocky shore. Switch to 3D to orbit the same pie or donut; thickness is decorative, not data. Choose a surface, 2D callout or exact-value list entry. In a list, use arrows or Home and End, then Enter or Space.</p>
         </div>
         <div class="pie-demo-tools">
           <nav aria-label="Sample breakdown path" id="sample-trail"></nav>
           <button type="button" id="sample-variant" aria-pressed="false">Solid pie</button>
+          <div class="gp-controls" role="group" aria-label="Sample breakdown view">
+            <button type="button" id="sample-2d" aria-pressed="true">2D</button>
+            <button type="button" id="sample-3d" aria-pressed="false">3D</button>
+          </div>
         </div>
         <div id="sample-inventory"></div>
         <p id="sample-detail" aria-live="polite"></p>

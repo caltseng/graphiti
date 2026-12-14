@@ -6,18 +6,20 @@ import { createDemoServer } from "./server.mjs";
 
 const output = new URL("../docs/gallery/", import.meta.url);
 const timeline = 'section[aria-labelledby="log-title"]';
+const pie = 'section[aria-labelledby="inventory-title"]';
 const requested = process.argv.slice(2);
 if (requested.length === 0 && process.env.GRAPHITI_CAPTURE) requested.push(process.env.GRAPHITI_CAPTURE);
 const captures = [
   ["timeline", timeline, "#station-log .gt-surface svg > g"],
-  ["pie", 'section[aria-labelledby="inventory-title"]', "#sample-inventory .gp-chart svg > g > path"],
+  ["pie", pie, "#sample-inventory .gp-chart svg > g > path"],
   ["network", "#frequency-exhibit", "#frequency-map .gn-map svg > g"],
   ["bars", "#bars-exhibit", "#observation-bars .gb-track"],
   ["lineage", "#lineage-exhibit", "#program-lineage [data-lineage-node]"],
   ["timeline-3d", timeline, "#station-log-3d .gt3d-overlay .gt-node-label:not([hidden])"],
+  ["pie-3d", pie, "#sample-inventory .gp3d-stage"],
   ["globe", "main", "#globe canvas", "/globe"],
 ].filter(([name]) => requested.length === 0 || requested.includes(name));
-assert.ok(captures.length, "Provide one or more gallery names: timeline, timeline-3d, pie, network, bars, lineage, globe");
+assert.ok(captures.length, "Provide one or more gallery names: timeline, timeline-3d, pie, pie-3d, network, bars, lineage, globe");
 const server = createDemoServer().listen(0, "127.0.0.1");
 let browser;
 
@@ -43,6 +45,7 @@ try {
   });
   await mkdir(output, { recursive: true });
   let currentRoute;
+  let count = 0;
   for (const [name, target, ready, path = "/"] of captures) {
     if (path !== currentRoute) {
       await page.goto(`${origin}${path}`);
@@ -51,6 +54,9 @@ try {
     if (name === "timeline-3d") {
       await page.getByRole("group", { name: "Station log timeline view" }).getByRole("button", { name: "3D" }).click();
       await page.locator(ready).first().waitFor();
+    } else if (name === "pie-3d") {
+      await page.locator("#sample-3d").click();
+      await page.locator(ready).waitFor();
     } else {
       await page.locator(ready).first().waitFor({ state: "attached" });
     }
@@ -64,8 +70,17 @@ try {
     const png = await page.locator(target).screenshot({ animations: "disabled" });
     assert.deepEqual(errors, [], "Gallery must load without errors");
     await writeFile(new URL(`${name}.png`, output), png);
+    count++;
+    if (name === "pie-3d") {
+      await page.locator("#sample-inventory").getByRole("button", { name: "Orbit right", exact: true }).click({ clickCount: 3 });
+      await page.locator("#sample-variant").click();
+      const rotated = await page.locator(target).screenshot({ animations: "disabled" });
+      assert.deepEqual(errors, [], "3D pie must render without errors");
+      await writeFile(new URL("pie-3d-rotated.png", output), rotated);
+      count++;
+    }
   }
-  console.log(`Captured ${captures.length} synthetic gallery views with Chromium ${browser.version()}.`);
+  console.log(`Captured ${count} synthetic gallery views with Chromium ${browser.version()}.`);
 } finally {
   await browser?.close();
   server.close();

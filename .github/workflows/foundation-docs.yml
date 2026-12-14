@@ -47,6 +47,8 @@ jobs:
             'src/pie-browser.ts', 'src/pie-browser.css',
             'src/globe.ts', 'src/globe-browser.ts', 'src/globe-browser.css',
             'demo/globe.html', 'demo/globe-gallery.mjs', 'test/globe.test.mjs', 'test/browser/globe.mjs',
+            'src/pie-mount.ts', 'src/pie-3d.ts', 'src/pie-scene.ts',
+            'test/pie-3d.test.mjs', 'test/browser/pie-3d.mjs',
             'demo/pie-fixtures.mjs', 'demo/pie-gallery.mjs', 'demo/pie-gallery.css',
             'src/spatial-camera.ts', 'src/spatial-renderer.ts', 'src/spatial-view.ts',
             'src/timeline-scene.ts', 'src/timeline-3d.ts', 'test/browser/timeline-3d.mjs',
@@ -68,7 +70,7 @@ jobs:
             if ($file -eq '.github/workflows/foundation-docs.yml') { continue }
             if ($file -ceq 'LICENSE') { continue }
             if ($file -cmatch '^docs/brand/graphiti-(wordmark|mark)\.svg$') { continue }
-            if ($file -cmatch '^docs/gallery/(timeline|timeline-3d|pie|network|bars|lineage|globe)\.png$') { continue }
+            if ($file -cmatch '^docs/gallery/(timeline|timeline-3d|pie|pie-3d|pie-3d-rotated|network|bars|lineage|globe)\.png$') { continue }
             if ($file -cnotmatch '^(AGENTS\.md|README\.md|THIRD_PARTY_NOTICES\.md|docs/.+\.md)$') {
               throw "Unexpected non-documentation file: $file"
             }

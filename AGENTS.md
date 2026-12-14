@@ -10,7 +10,7 @@ For optional interactive 3D work, follow the
 [delivery plan](docs/interactive-3d-plan.md). Preserve 2D APIs and defaults;
 use native browser rendering and maintain equivalent keyboard/list access.
 The WebGL2 foundation (`spatial-*`) stays private: chart slices adopt it through
-their own adapter and mount (as `graphiti/timeline-3d` does), keep the synthetic
+their own adapter and mount (as `graphiti/timeline-3d` and `graphiti/pie-3d` do), keep the synthetic
 spatial harness separate from the gallery, and add no export or gallery mode
 ahead of the owning slice.
 
@@ -129,6 +129,10 @@ ahead of the owning slice.
 - Keep keyboard/pointer/list equivalents, resize-safe callouts, reduced-motion and
   interruptible transitions, serializable paths and independent lifecycle cleanup.
   Use synthetic demos, not Pew survey data, report text/images or their reuse copy.
+- Share drill state, exact-value rows and focus handling through private `pie-mount`;
+  2D and 3D presentations must not fork the part-whole controller. Spatial sectors
+  use normalized model angles and constant decorative thickness; every face shares
+  its category identity and the striped coverage gap stays unpickable.
 
 ## Network invariants
 
