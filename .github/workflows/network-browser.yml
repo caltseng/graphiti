@@ -21,3 +21,10 @@ jobs:
       - run: npm install --ignore-scripts --no-package-lock
       - run: npm exec -- playwright install --with-deps chromium
       - run: npm run test:browser:network
+      - run: npm run test:browser:lineage
+      - run: node demo/capture-gallery.mjs lineage
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: lineage-gallery
+          path: docs/gallery/lineage.png
+          if-no-files-found: error

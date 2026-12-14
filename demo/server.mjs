@@ -17,6 +17,11 @@ const files = new Map([
   ["/demo/network-gallery.mjs", ["demo/network-gallery.mjs", "text/javascript"]],
   ["/demo/network-fixtures.mjs", ["demo/network-fixtures.mjs", "text/javascript"]],
   ["/src/network-browser.css", ["src/network-browser.css", "text/css"]],
+  ["/demo/lineage-gallery.mjs", ["demo/lineage-gallery.mjs", "text/javascript"]],
+  ["/demo/lineage-fixtures.mjs", ["demo/lineage-fixtures.mjs", "text/javascript"]],
+  ["/src/lineage-browser.css", ["src/lineage-browser.css", "text/css"]],
+  ...["lineage", "lineage-browser"].map((name) =>
+    [`/dist/${name}.js`, [`dist/${name}.js`, "text/javascript"]]),
   ["/demo/bars-gallery.mjs", ["demo/bars-gallery.mjs", "text/javascript"]],
   ["/src/bars-browser.css", ["src/bars-browser.css", "text/css"]],
   ...["network", "network-browser", "network-gestures"].map((name) =>

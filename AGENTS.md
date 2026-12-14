@@ -94,7 +94,8 @@ ahead of the owning slice.
   from reusable exports. Maintain the hosted core, docs and timeline Chromium
   checks; the browser suite runs separately from pure model fixtures.
   Keep the separate `Graphiti pie Chromium` check for pie browser behavior.
-  Keep all five hosted check names and their GitHub Actions provenance intact.
+  Keep all hosted check names, including `Graphiti bars Chromium`, and their
+  GitHub Actions provenance intact.
   `Graphiti typed core` checks the installed tarball after building; `Graphiti
   timeline Chromium` also runs the integrated gallery benchmark. Record measured
   results and unfulfilled requirements in [validation](docs/validation.md).
@@ -143,3 +144,13 @@ ahead of the owning slice.
   provenance and make the full cohort and evidence reachable outside the canvas.
 - Use the [network browser contract](docs/architecture/network.md#browser-component)
   and preserve the separate hosted Chromium check for network interactions.
+
+## Ordinal lineage invariants
+
+- Follow the [lineage contract and LIN evidence map](docs/architecture/lineage.md).
+  Ordering is ordinal, not elapsed time; keep branch-lane assignments explicit.
+  Context edges must retain hidden relationship counts and must not imply direct
+  splits. Hosts own aggregate membership and replacement scopes.
+- Preserve card-clear routing, full wrapped labels, focus/selection identity and
+  atomic updates. Lineage Chromium and gallery capture run in the existing network
+  job without renaming any hosted check.

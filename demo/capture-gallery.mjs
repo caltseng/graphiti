@@ -10,11 +10,13 @@ const captures = [
   ["pie", 'section[aria-labelledby="inventory-title"]', "#sample-inventory .gp-chart svg > g > path"],
   ["network", "#frequency-exhibit", "#frequency-map .gn-map svg > g"],
   ["bars", "#bars-exhibit", "#observation-bars .gb-track"],
+  ["lineage", "#lineage-exhibit", "#program-lineage [data-lineage-node]"],
 ];
-const selected = captures.filter(([name]) => !process.env.GRAPHITI_CAPTURE || name === process.env.GRAPHITI_CAPTURE);
-const capture3D = !process.env.GRAPHITI_CAPTURE || process.env.GRAPHITI_CAPTURE === "timeline-3d";
-const capturePie3D = !process.env.GRAPHITI_CAPTURE || process.env.GRAPHITI_CAPTURE === "pie-3d";
-assert.ok(selected.length || capture3D || capturePie3D, "GRAPHITI_CAPTURE must name a gallery exhibit.");
+const requested = process.argv[2] ?? process.env.GRAPHITI_CAPTURE;
+const selected = captures.filter(([name]) => !requested || name === requested);
+const capture3D = !requested || requested === "timeline-3d";
+const capturePie3D = !requested || requested === "pie-3d";
+assert.ok(selected.length || capture3D || capturePie3D, "Unknown gallery exhibit.");
 const server = createDemoServer().listen(0, "127.0.0.1");
 let browser;
 
@@ -48,6 +50,7 @@ try {
   });
   await mkdir(output, { recursive: true });
   for (const [name, target] of selected) {
+    if (name === "lineage") await page.locator("#program-lineage").getByRole("button", { name: "Fit lineage", exact: true }).click();
     const png = await page.locator(target).screenshot({ animations: "disabled" });
     assert.deepEqual(errors, [], "Gallery must load without errors");
     await writeFile(new URL(`${name}.png`, output), png);

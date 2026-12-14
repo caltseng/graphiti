@@ -8,11 +8,13 @@ and an evidence-backed relationship network. Shared contracts do not require
 timeline-only fields or consumer-specific data.
 
 **Status:** the private package includes typed models and framework-neutral
-browser mounts for timeline, hierarchical pie/donut, and relationship network.
+browser mounts for timeline, hierarchical pie/donut, relationship network,
+and [ordinal lineage](docs/architecture/lineage.md).
 Independent fixed-scale quantitative bars are available in horizontal and vertical
 orientations with explicit unplotted values and a source-aware accessible table.
 The local gallery combines a historical timeline, a drillable sample inventory,
-and two network views for frequency and recency using only synthetic records.
+two network views for frequency and recency, fixed quantitative bars, and
+drillable program lineage using only synthetic records.
 See [validation and release limits](docs/validation.md) for measured evidence
 and what remains unverified.
 
@@ -87,6 +89,10 @@ measurements, including threshold and withheld values, on a fixed zero-to-100% s
 
 ![Independent fictional station measurements on fixed zero-to-100-percent tracks, grouped by northern and southern stations, with published values and source notes.](docs/gallery/bars.png)
 
+### Ordinal lineage
+
+![Fictional program families appear as ordered cards in branch lanes, joined by solid split routes and a dashed origin-context connection.](docs/gallery/lineage.png)
+
 ## Local development
 
 Install [Node.js 24](https://nodejs.org/) with its bundled npm and verify
@@ -117,6 +123,9 @@ and `graphiti/temporal` expose the [core contracts](docs/architecture/README.md#
 styled by the same stylesheet.
 `graphiti/network` exposes the pure network model; `graphiti/network-browser`
 and `graphiti/network.css` provide its native browser mount and styles.
+`graphiti/lineage`, `graphiti/lineage-browser` and `graphiti/lineage.css` provide
+the [ordinal card/lane model, routed ancestry and SVG mount](docs/architecture/lineage.md),
+including explicit collapsed context and host-owned aggregate drilldown.
 `graphiti/pie` exposes the [pure pie/donut model](docs/architecture/README.md#pie-model)
 for hierarchy validation, truthful slice geometry and host-owned drill state.
 `graphiti/pie-browser` and `graphiti/pie.css` provide the
@@ -129,6 +138,7 @@ and run `npm run test:browser` for timeline (2D and 3D) or `npm run test:browser
 On Linux, install the browser's system dependencies
 as documented by Playwright, or use `npm exec -- playwright install --with-deps chromium`.
 Run `npm run test:browser:network` for the separate network suite.
+Run `npm run test:browser:lineage` for lineage keyboard, scope, focus and mobile evidence.
 `graphiti/bars`, `graphiti/bars-browser` and `graphiti/bars.css` provide the
 [fixed-domain bar model, mount and styles](docs/architecture/bars.md).
 Run `npm run test:browser:bars` for the 360/768/1280px bar browser suite.
