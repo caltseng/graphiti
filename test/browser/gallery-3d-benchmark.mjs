@@ -69,6 +69,15 @@ const instrument = () => {
   window.drawsOn = (canvas) => draws.get(canvas) ?? 0;
   window.allDraws = () => [...draws.values()].reduce((sum, n) => sum + n, 0);
   addEventListener("pointerdown", (event) => { window.lastPointerDown = event.timeStamp; }, { capture: true });
+  window.pointerLog = [];
+  for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel", "pointerleave", "lostpointercapture"]) {
+    addEventListener(type, (event) => {
+      const last = window.pointerLog.at(-1);
+      const entry = `${type}#${event.pointerId}@${event.target?.tagName ?? "?"}.${event.target?.className ?? ""}/b${event.buttons}`;
+      if (last?.entry === entry) last.count++;
+      else if (window.pointerLog.length < 12) window.pointerLog.push({ entry, count: 1 });
+    }, { capture: true });
+  }
 };
 
 const stats = (values) => {
@@ -129,6 +138,7 @@ try {
       };
       requestAnimationFrame(tick);
       window.recording = record;
+      window.pointerLog.length = 0;
     }, canvas);
     await page.mouse.move(point.x, point.y);
     await page.mouse.down();
@@ -145,7 +155,8 @@ try {
       record.observer.disconnect();
       const intervals = record.times.slice(1).map((time, i) => time - record.times[i]);
       return { intervals, longTasks: record.longTasks,
-        draws: record.canvas ? window.drawsOn(record.canvas) - record.draws : null, allDraws: window.allDraws() - record.allDraws };
+        draws: record.canvas ? window.drawsOn(record.canvas) - record.draws : null, allDraws: window.allDraws() - record.allDraws,
+        pointers: window.pointerLog.map(({ entry, count }) => `${entry}x${count}`).join(" ") };
     });
   }
 
@@ -271,10 +282,10 @@ try {
         { handle: workload.handle, target: workload.picks[0] });
         orbitRuns.push(run);
       }
-      orbitRuns.forEach(({ draws, allDraws, intervals, moved }, i) => {
+      orbitRuns.forEach(({ draws, allDraws, intervals, moved, pointers }, i) => {
         if (!moved || draws <= intervals.length * .5) {
           problems.push(`${workload.id} orbit run ${i + 1}: moved=${moved}, canvas draws=${draws}, `
-            + `all draws=${allDraws}, frames=${intervals.length}`);
+            + `all draws=${allDraws}, frames=${intervals.length}, pointers: ${pointers}`);
         }
       });
       const intervals3d = orbitRuns.flatMap(({ intervals }) => intervals);
@@ -315,7 +326,15 @@ try {
       for (let i = 0; i < selections; i++) {
         const before = await evaluate(workload.flat.selected);
         const { locator, nth } = workload.flat.select(i);
-        const target = page.locator(locator).nth(nth);
+        let target = page.locator(locator).nth(nth);
+        if (workload.chart === "timeline") {
+          // Labels move with selection; choose one that names a different record.
+          const actions = await page.locator(locator).evaluateAll((nodes) =>
+            nodes.map((node) => node.getAttribute("data-gt-action") ?? ""));
+          const others = actions.flatMap((action, k) =>
+            before !== undefined && action.includes(JSON.stringify(before)) ? [] : [k]);
+          target = page.locator(locator).nth(others[i % Math.min(2, others.length)]);
+        }
         const expected = workload.chart === "timeline" ? undefined
           : workload.chart === "pie" ? `site-${1 + i % 2}` : workload.picks[i % 2].id;
         picks2d.push(await select(async () => {
