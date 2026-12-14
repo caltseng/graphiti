@@ -292,6 +292,14 @@ const labelOffset = 16;
 const enterGap = 0;
 const exitGap = 6;
 
+function layoutCoordinate(value: number): number {
+  // Routing relies on a one-pixel clearance remaining representable.
+  if (!Number.isFinite(value) || Math.abs(value) >= Number.MAX_SAFE_INTEGER) {
+    throw new RangeError("Timeline layout exceeds representable pixel clearance.");
+  }
+  return value;
+}
+
 function clearTransit(goal: number, obstacles: readonly PixelRange[]): number {
   let left = goal;
   let right = goal;
@@ -311,8 +319,14 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
   const vertical = view.orientation === "vertical";
   const { along: length, cross: crossSize } = labelAxes(options.size, vertical, "viewport");
   if (crossSize <= 0) throw new RangeError("Viewport cross-axis size must be positive.");
-  const { project } = timeScale(view.domain, length);
-  const point = (along: number, cross: number): Point => vertical ? { x: cross, y: along } : { x: along, y: cross };
+  const scale = timeScale(view.domain, layoutCoordinate(length));
+  layoutCoordinate(crossSize);
+  const project = (day: number) => layoutCoordinate(scale.project(day));
+  const point = (along: number, cross: number): Point => {
+    layoutCoordinate(along);
+    layoutCoordinate(cross);
+    return vertical ? { x: cross, y: along } : { x: along, y: cross };
+  };
   const rect = (along: number, cross: number, size: LabelSize) => ({ ...point(along, cross), ...size });
   const visible = timeline.nodes.filter(options.visible ?? (() => true));
   const visibleIds = new Set(visible.map(({ record }) => record.id));
@@ -398,9 +412,9 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
     const occupied = entries.map(({ entry, size, glyph }) => {
       const id = entry.kind === "node" ? entry.node.record.id : entry.id;
       const { along, cross: width } = labelAxes(size, vertical, id);
-      const left = glyph.start - Math.max(hitHalf, along / 2);
-      const right = Math.max(glyph.start + Math.max(hitHalf, along / 2), glyph.end ?? -Infinity,
-        glyph.startPrecision?.[1] ?? -Infinity, glyph.endPrecision?.[1] ?? -Infinity);
+      const left = layoutCoordinate(glyph.start - Math.max(hitHalf, along / 2));
+      const right = layoutCoordinate(Math.max(glyph.start + Math.max(hitHalf, along / 2), glyph.end ?? -Infinity,
+        glyph.startPrecision?.[1] ?? -Infinity, glyph.endPrecision?.[1] ?? -Infinity));
       return { entry, size, glyph, along, width, left, right, id };
     }).sort((a, b) => a.left - b.left || compare(a.entry.kind, b.entry.kind) || compare(a.id, b.id));
     for (const item of occupied) {
@@ -433,9 +447,9 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
             ...(entry.kind === "group" ? { internal } : {}) });
         }
       }
-      cross += labelOffset + track.width + gutter + hitHalf;
+      cross = layoutCoordinate(cross + labelOffset + track.width + gutter + hitHalf);
     }
-    cross += gutter;
+    cross = layoutCoordinate(cross + gutter);
     laneBands.push({ id: lane, cross: [laneStart, cross - hitHalf] });
   }
   const routes = new Map<string, Omit<TimelineRoute<E>, "edges"> & { edges: TimelineEdge<E>[] }>();
@@ -469,7 +483,7 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
     } else {
       const low = Math.min(from.cross, to.cross);
       const high = Math.max(from.cross, to.cross);
-      const transit = clearTransit((a + b) / 2, obstacles
+      const transit = clearTransit(a / 2 + b / 2, obstacles
         .filter(({ cross: [start, end] }) => start <= high && end >= low)
         .map(({ along }) => along));
       points = [point(a, from.cross), point(transit, from.cross), point(transit, to.cross), point(b, to.cross)];

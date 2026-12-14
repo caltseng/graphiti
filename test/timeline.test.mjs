@@ -167,6 +167,10 @@ test("D / P0-05: anchored transforms, rotate/resize, persistence, reveal and upd
     ...restored, domain: { start: 0, end: Number.MIN_VALUE },
   }))), /representable time domain/);
   assert.throws(() => timeScale({ start: 0, end: 1e-306 }, 1000).project(10957), /non-finite coordinate/);
+  const separateLanes = model([point("a", "2000-01-01"), point("b", "2001-01-01", "other")],
+    [edge("ab", "a", "b")], categories);
+  assert.throws(() => layout(separateLanes, "horizontal", {}, { start: 0, end: 1e-301 }),
+    /representable pixel clearance/);
   assert.throws(() => timeScale({ start: 2, end: 1 }, 500), /start before end/);
 });
 
