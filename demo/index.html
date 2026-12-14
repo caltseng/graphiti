@@ -8,10 +8,12 @@
     <link rel="stylesheet" href="/src/timeline-browser.css">
     <link rel="stylesheet" href="/src/pie-browser.css">
     <link rel="stylesheet" href="/src/network-browser.css">
+    <link rel="stylesheet" href="/src/lineage-browser.css">
     <link rel="stylesheet" href="/demo/gallery.css">
     <link rel="stylesheet" href="/demo/pie-gallery.css">
     <script type="module" src="/demo/gallery.mjs"></script>
     <script type="module" src="/demo/pie-gallery.mjs"></script>
+    <script type="module" src="/demo/lineage-gallery.mjs"></script>
   </head>
   <body>
     <header class="mast">
@@ -69,6 +71,18 @@
         <h3>Recency across sixty relays</h3>
         <p>Pick any relay or original edge, even when marks are dense. Reveal centers the selected record and brings an offscreen map into view.</p>
         <div id="recency-map"></div>
+      </section>
+      <section aria-labelledby="lineage-title" class="feature" id="lineage-exhibit">
+        <div class="section-header">
+          <div><p class="eyebrow">Exhibit E / Ordinal lineage</p><h2 id="lineage-title">How programs branched</h2></div>
+          <p>Follow fictional program families across branch lanes. Equal card spacing shows first-appearance order, not elapsed years. Activate a family card to explore its members without remounting the chart.</p>
+        </div>
+        <div class="mode-bar">
+          <button type="button" id="lineage-up" disabled>All families</button>
+          <span id="lineage-scope">All program families</span>
+        </div>
+        <div id="program-lineage"></div>
+        <p id="lineage-detail" aria-live="polite">Choose a card or connection to inspect its lineage.</p>
       </section>
       <p class="footnote">All records, dates and relationships shown here are synthetic. The gallery makes no network requests beyond its local assets.</p>
     </main>

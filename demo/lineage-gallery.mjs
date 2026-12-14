@@ -1,0 +1,24 @@
+import { mountLineage } from "../dist/lineage-browser.js";
+import { lineageOverview, lineageScope } from "./lineage-fixtures.mjs";
+
+const host = document.querySelector("#program-lineage");
+const scope = document.querySelector("#lineage-scope");
+const detail = document.querySelector("#lineage-detail");
+const up = document.querySelector("#lineage-up");
+const mounted = mountLineage(host, lineageOverview, {
+  name: "Program lineage",
+  onSelect(selection) {
+    detail.textContent = selection ? selection.type === "node" ? selection.record.label
+      : `${selection.record.label}${selection.record.role === "collapsed-ancestry" ? `: ${selection.record.hiddenHops} hidden relationships, not a direct split` : ""}`
+      : "Choose a card or connection to inspect its lineage.";
+  },
+  onDrill(node) { changeScope(lineageScope(node.id)); },
+});
+if (!mounted.ok) throw new Error(JSON.stringify(mounted.diagnostics));
+function changeScope(next) {
+  const result = mounted.value.update(next);
+  if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+  scope.textContent = next.scope;
+  up.disabled = next === lineageOverview;
+}
+up.addEventListener("click", () => changeScope(lineageOverview));

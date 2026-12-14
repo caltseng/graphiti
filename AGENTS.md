@@ -139,3 +139,13 @@ ahead of the owning slice.
   provenance and make the full cohort and evidence reachable outside the canvas.
 - Use the [network browser contract](docs/architecture/network.md#browser-component)
   and preserve the separate hosted Chromium check for network interactions.
+
+## Ordinal lineage invariants
+
+- Follow the [lineage contract and LIN evidence map](docs/architecture/lineage.md).
+  Ordering is ordinal, not elapsed time; keep branch-lane assignments explicit.
+  Context edges must retain hidden relationship counts and must not imply direct
+  splits. Hosts own aggregate membership and replacement scopes.
+- Preserve card-clear routing, full wrapped labels, focus/selection identity and
+  atomic updates. Lineage Chromium and gallery capture run in the existing network
+  job without renaming any hosted check.

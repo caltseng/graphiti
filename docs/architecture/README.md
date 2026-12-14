@@ -1,8 +1,9 @@
 # Architecture and component boundaries
 
-The [typed core](#typed-core) supports three separate model/browser pairs:
+The [typed core](#typed-core) supports separate model/browser pairs:
 [timeline](#browser-timeline), [pie/donut](#browser-pie) and
-[network](network.md#browser-component). See the
+[network](network.md#browser-component), plus
+[ordinal lineage](lineage.md). See the
 [staged plan](../implementation-plan.md) for delivery boundaries.
 
 The [interactive 3D architecture](interactive-3d.md) describes optional adapters
@@ -16,6 +17,7 @@ is exported; pie/donut and network 3D remain planned.
 | Timeline | Time normalization, proportional placement, branch lanes, typed routing, measured-bounds semantic grouping and temporal viewport mapping | Fabricated dates, inferred ancestry or additive totals |
 | Pie/donut | Explicit hierarchy and display/geometry values, arc geometry, drill paths and transition targets | General graph traversal or a spatial camera |
 | [Network](network.md) | Explicit roles, supplied evidence and band policy, deterministic radial placement, [browser camera and full-cohort evidence access](network.md#browser-component) | Collection, identity matching, message aggregation or inferred closeness |
+| [Lineage](lineage.md) | Ordinal cards and branch lanes, explicit directed split/context edges, clear-card routes, host-owned aggregate scope and SVG interaction | Elapsed-time scales, inferred or automatically collapsed ancestry, consumer-specific family policy |
 | Shared browser primitives | Spatial camera where applicable, stable selection identity, safe text, focus/list equivalents, resize and lifecycle cleanup | Routing, host details content or fixed product vocabulary |
 | Synthetic gallery | Curated fixtures, responsive themes, component examples and host composition | Runtime exports, real data, telemetry or accounts |
 

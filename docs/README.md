@@ -4,6 +4,7 @@
   [pie/donut](spec/pie-component-requirements.md), and
   [relationship network](spec/network-component-requirements.md). Each spec owns
   its requirement IDs, scenarios and source provenance.
+- **Ordinal lineage:** [model/browser contract, LIN requirements and evidence map](architecture/lineage.md).
 - **Component integration:** [browser timeline](architecture/README.md#browser-timeline),
   [browser pie/donut](architecture/README.md#browser-pie), and
   [browser network](architecture/network.md#browser-component).
@@ -49,6 +50,12 @@ groups stations by evidence from a ten-date ledger, not relationship strength.
 
 ![The signal desk and its linked stations drawn inside concentric frequency bands, with a legend for interpreting the rings.](gallery/network.png)
 
+**[Lineage](architecture/lineage.md):** Program families use equal ordinal card
+spacing, branch lanes and explicitly dashed origin context. Activate a family
+to drill into synthetic members; All families replaces scope without remounting.
+
+![Ordered fictional program-family cards in three branch lanes with side-channel split routes and a dashed origin-context connector.](gallery/lineage.png)
+
 ### Refresh the screenshots
 
 From the repository root, use Node.js 24 and the existing Playwright Chromium
@@ -62,8 +69,10 @@ node demo/capture-gallery.mjs
 
 The script serves the synthetic gallery on loopback and captures its timeline
 (2D, then switched to 3D with SwiftShader WebGL2),
-donut and frequency network, including their exhibit headings, in a 1280 by 900
+donut, frequency network and lineage, including their exhibit headings, in a 1280 by 900
 light-mode Chromium viewport.
+For a lineage-only change, use `node demo/capture-gallery.mjs lineage` to refresh
+only `docs/gallery/lineage.png` without rewriting unchanged captures.
 When using hosted CI, download only the four PNGs from the capture run and remove
 any temporary capture/upload steps before final review. Inspect all four images,
 update the alt text if what they depict changed, and commit the shared files in
