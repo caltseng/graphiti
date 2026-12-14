@@ -23,10 +23,12 @@ const files = new Map([
   ...["lineage", "lineage-browser"].map((name) =>
     [`/dist/${name}.js`, [`dist/${name}.js`, "text/javascript"]]),
   ["/demo/bars-gallery.mjs", ["demo/bars-gallery.mjs", "text/javascript"]],
+  ["/demo/dense-gallery.mjs", ["demo/dense-gallery.mjs", "text/javascript"]],
+  ["/demo/dense-fixtures.mjs", ["demo/dense-fixtures.mjs", "text/javascript"]],
   ["/src/bars-browser.css", ["src/bars-browser.css", "text/css"]],
   ...["network", "network-browser", "network-gestures"].map((name) =>
     [`/dist/${name}.js`, [`dist/${name}.js`, "text/javascript"]]),
-  ...["index", "validation", "temporal", "timeline", "timeline-viewport",
+  ...["index", "validation", "temporal", "timeline", "timeline-viewport", "timeline-calendar",
     "timeline-browser", "timeline-gestures", "timeline-plot", "pie", "pie-browser", "bars", "bars-browser",
     "timeline-3d", "timeline-scene", "spatial-view", "spatial-camera", "spatial-renderer"].map((name) =>
     [`/dist/${name}.js`, [`dist/${name}.js`, "text/javascript"]]),

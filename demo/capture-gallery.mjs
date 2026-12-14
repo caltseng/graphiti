@@ -7,6 +7,7 @@ import { createDemoServer } from "./server.mjs";
 const output = new URL("../docs/gallery/", import.meta.url);
 const captures = [
   ["timeline", 'section[aria-labelledby="log-title"]', "#station-log .gt-surface svg > g"],
+  ["timeline-dense", "#dense-exhibit", "#dense-registry .gt-surface svg > g"],
   ["pie", 'section[aria-labelledby="inventory-title"]', "#sample-inventory .gp-chart svg > g > path"],
   ["network", "#frequency-exhibit", "#frequency-map .gn-map svg > g"],
   ["bars", "#bars-exhibit", "#observation-bars .gb-track"],

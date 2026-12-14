@@ -101,6 +101,9 @@ h2 { font-size: clamp(1.7rem, 3vw, 2.65rem); margin: .2rem 0 .5rem; }
 .mode-switch button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .mode-note { margin: 0; color: var(--muted); font-size: .85rem; }
 .mode-note:empty { display: none; }
+#dense-registry { --gt-height: clamp(18rem, 80vh, 48rem); }
+#dense-density { border: 1px solid var(--rule); border-radius: 2rem; background: var(--wash); color: var(--ink); font: inherit; font-weight: 700; padding: .35rem .9rem; cursor: pointer; }
+#dense-density[aria-pressed="true"] { background: var(--accent); color: var(--page); }
 @media (max-height: 420px) {
   .hero { padding-block: .8rem; }
   .feature { margin-block: 1rem; }

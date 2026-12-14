@@ -37,6 +37,11 @@ dated station histories and how projects split or converge.
 
 ![Fictional station histories drawn as horizontal bars against a year axis with links between related records.](gallery/timeline.png)
 
+Exhibit G uses compact density, a pinned calendar axis and host-supplied lane
+titles to fit eighteen station families on one desktop screen.
+
+![Eighteen uppercase lane headings with short labeled entries and grouped spans against century ticks from 1100 to 1900.](gallery/timeline-dense.png)
+
 The **3D** switch shows the same records on an orbitable stage: time stays on
 one horizontal scale while lanes and overlap rows recede into depth.
 

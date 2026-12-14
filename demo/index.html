@@ -16,6 +16,7 @@
     <script type="module" src="/demo/pie-gallery.mjs"></script>
     <script type="module" src="/demo/lineage-gallery.mjs"></script>
     <script type="module" src="/demo/bars-gallery.mjs"></script>
+    <script type="module" src="/demo/dense-gallery.mjs"></script>
   </head>
   <body>
     <header class="mast">
@@ -94,6 +95,16 @@
         </div>
         <div id="program-lineage"></div>
         <p id="lineage-detail" aria-live="polite">Choose a card or connection to inspect its lineage.</p>
+      </section>
+      <section aria-labelledby="dense-title" class="feature" id="dense-exhibit">
+        <div class="section-header">
+          <div><p class="eyebrow">Exhibit G / 1054–2009, eighteen lanes</p><h2 id="dense-title">Every station family at once</h2></div>
+          <p>Compact density fits every titled lane on one desktop screen. The date axis stays put while lanes scroll, and lane titles are headings for screen-reader navigation. Labels shorten visually; their full names stay in the accessible list.</p>
+        </div>
+        <div class="mode-bar">
+          <button type="button" id="dense-density" aria-pressed="true">Compact density</button>
+        </div>
+        <div id="dense-registry"></div>
       </section>
       <p class="footnote">All records, dates and relationships shown here are synthetic. The gallery makes no network requests beyond its local assets.</p>
     </main>
