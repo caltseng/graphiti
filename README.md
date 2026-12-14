@@ -8,8 +8,11 @@ and an evidence-backed relationship network. Shared contracts do not require
 timeline-only fields or consumer-specific data.
 
 **Status:** the private typed core supports graph validation and calendar-day
-normalization. There is no layout, browser renderer or demo yet. Requirements are
+normalization. There is no browser renderer or demo yet. Requirements are
 targets, not claims of shipped support or certification.
+
+The [pure radial network model](docs/architecture/network.md) lays out
+host-assigned bands and preserves the full cohort and its evidence.
 
 Graphiti will implement its own model, timeline and network layouts, relationship routing,
 semantic zoom, viewport interaction and browser renderer rather than wrapping or
@@ -54,6 +57,7 @@ npm test            # build and run the focused core tests
 
 The private package has no runtime dependencies. The ESM entry points `graphiti`
 and `graphiti/temporal` expose the [core contracts](docs/architecture/README.md#typed-core).
+`graphiti/network` exposes the pure network model.
 There is no browser app to start at this stage.
 
 ## License
