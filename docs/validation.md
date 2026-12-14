@@ -33,6 +33,10 @@ hooks, band and thread caption clearance and viewBox fit, clipped raster
 images and badge slots under image CSP, and distinct activity/membership
 strokes with an arrowless membership tie. Model fixtures target deterministic
 band stagger and safe host overrides without a DOM.
+NET-H targets accessible link names, script-free activation, deterministic tab
+order and painted keyboard focus in the opted-in network. The package check
+targets URL escaping and rejection of unsupported protocols. These fixtures do
+not establish screen-reader or cross-engine behavior.
 
 ## Ordinal lineage evidence
 

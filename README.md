@@ -225,6 +225,18 @@ visible node labels and captions, ring captions, mark styling hooks, clipped
 data-URI images and text badges. Add `img-src 'self' data:` to the report CSP
 when showing node images.
 
+The network defaults to a noninteractive image. To make each node and edge a
+named, keyboard-focusable link, pass `interactive.hrefForMark`:
+
+```js
+const svg = renderNetworkSvg(network, "Signal network", {
+  interactive: { hrefForMark: ({ kind, id }) => `/details/${kind}/${encodeURIComponent(id)}` },
+});
+```
+
+See the [interactive links contract](docs/architecture/network.md#interactive-links)
+for tab order, link targets and focus styling.
+
 Keep a visible, host-owned text alternative for exact records and provenance.
 For optional highlight selection, wrap each SVG and its initially hidden
 `select[data-graphiti-select]` in a separate `[data-graphiti-static]` element.

@@ -12,10 +12,10 @@ function unwrap(result) {
 const escapeHtml = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;")
   .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+const id = 'relay "&<north> \u{1F4A1}\uFFFE\uFFFF';
 const relayImage = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAANSURBVBhXYzBvWP4fAASuAl5kbFRPAAAAAElFTkSuQmCC";
 
-export function renderReport(label = "North relay", { enhance = true } = {}) {
-  const id = 'relay "&<north> \u{1F4A1}\uFFFE\uFFFF';
+export function renderSampleNetwork(label, options) {
   const centerId = id.replace(/[\uFFFE\uFFFF]/g, "\uFFFD");
   const network = unwrap(layoutNetwork({
     observation: { id: "sample" },
@@ -31,6 +31,10 @@ export function renderReport(label = "North relay", { enhance = true } = {}) {
       { id: "membership", source: id, target: "roundtable", kind: "subscription", role: "membership", label: "Roster entry" },
     ],
   }, { nodeRadius: 8, gap: 20 }));
+  return renderNetworkSvg(network, "Signal network", options);
+}
+
+export function renderReport(label = "North relay", { enhance = true } = {}) {
   const timeline = unwrap(createTimeline({
     nodes: [{ id, kind: "station", label }, { id: "unplaced", kind: "station", label: "East relay" },
       { id: "before-view", kind: "station", label: "Earlier relay" }], edges: [],
@@ -59,7 +63,7 @@ export function renderReport(label = "North relay", { enhance = true } = {}) {
   const panel = unwrap(pie.panel(pie.initialState, radii));
 
   const charts = [
-    ["Signal network", renderNetworkSvg(network, "Signal network", {
+    ["Signal network", renderSampleNetwork(label, {
       idPrefix: "signal-network",
       ringCaptions: true,
       node: (node) => node.role === "peer" ? {
@@ -68,8 +72,8 @@ export function renderReport(label = "North relay", { enhance = true } = {}) {
       } : { label: node.label },
       edge: ({ role }) => ({ directed: role !== "membership", className: `edge-${role}`, dataAttributes: { "data-tie": role } }),
     }), "node",
-    `<ul><li>Signal desk sent a signal to ${escapeHtml(label)} (frequent band).</li>` +
-    `<li>Signal desk posted to Relay roundtable; ${escapeHtml(label)} is on the roundtable roster.</li></ul>`],
+      `<ul><li>Signal desk sent a signal to ${escapeHtml(label)} (frequent band).</li>` +
+      `<li>Signal desk posted to Relay roundtable; ${escapeHtml(label)} is on the roundtable roster.</li></ul>`],
     ["Station timeline", renderTimelineSvg(plot, view, size.width, "Station timeline", (node) => node.label, "station-timeline"), "node",
       `<ul><li>${escapeHtml(label)}: January 1 to January 31, 2026</li><li>East relay: date not supplied.</li></ul>`],
     ["Relay inventory", renderPieSvg(panel, radii.outer, "Relay inventory", "inventory"), "slice",

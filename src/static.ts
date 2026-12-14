@@ -23,7 +23,7 @@ interface StaticMarkAttributes {
   readonly dataAttributes?: Readonly<Record<`data-${string}`, string>>;
 }
 
-function mark(kind: MarkKind, id: string, title: string, content: string, hooks?: StaticMarkAttributes): string {
+function mark(kind: MarkKind, id: string, title: string, content: string, hooks?: StaticMarkAttributes, href?: string): string {
   let attributes = hooks?.className === undefined ? "" : ` class="${escapeSvg(hooks.className)}"`;
   for (const [name, value] of Object.entries<string>(hooks?.dataAttributes ?? {})) {
     if (!/^data-[a-z][a-z0-9_-]*$/.test(name) || name.startsWith("data-graphiti-")) {
@@ -31,11 +31,13 @@ function mark(kind: MarkKind, id: string, title: string, content: string, hooks?
     }
     attributes += ` ${name}="${escapeSvg(value)}"`;
   }
-  return `<g data-graphiti-mark="${escapeSvg(staticMarkKey(kind, id))}"${attributes}><title>${escapeSvg(title)}</title>${content}</g>`;
+  const tag = href === undefined ? "g" : "a";
+  if (href !== undefined) attributes += ` href="${escapeSvg(href)}" tabindex="0" aria-label="${escapeSvg(title)}"`;
+  return `<${tag} data-graphiti-mark="${escapeSvg(staticMarkKey(kind, id))}"${attributes}><title>${escapeSvg(title)}</title>${content}</${tag}>`;
 }
 
-function svg(title: string, viewBox: string, graphics: string, description: string): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" overflow="hidden" role="img" aria-label="${escapeSvg(title)}" font-family="sans-serif">` +
+function svg(title: string, viewBox: string, graphics: string, description: string, role: "img" | "group" = "img"): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" overflow="hidden" role="${role}" aria-label="${escapeSvg(title)}" font-family="sans-serif">` +
     `<title>${escapeSvg(title)}</title><desc>${escapeSvg(description)}</desc>${graphics}</svg>`;
 }
 
@@ -64,6 +66,9 @@ export interface StaticNetworkOptions<N extends NetworkNode, E extends NetworkEd
   readonly edge?: (edge: E) => StaticNetworkEdgeOptions | undefined;
   readonly ringCaptions?: boolean;
   readonly idPrefix?: string;
+  readonly interactive?: {
+    readonly hrefForMark: (mark: { readonly kind: "node" | "edge"; readonly id: string }) => string;
+  };
 }
 
 type SvgBounds = NetworkLayout<NetworkNode, NetworkEdge, NetworkObservation>["bounds"];
@@ -82,6 +87,17 @@ function networkNodeShape(role: NetworkNode["role"], r: number, attributes = "")
 export function renderNetworkSvg<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation>(
   layout: NetworkLayout<N, E, O>, title: string, options: StaticNetworkOptions<N, E> = {},
 ): string {
+  const { interactive } = options;
+  const hrefFor = (kind: "node" | "edge", id: string): string | undefined => {
+    if (!interactive) return undefined;
+    const href = interactive.hrefForMark({ kind, id });
+    const base = "https://graphiti.invalid/";
+    if (typeof href === "string" && href.trim() && !/[\u0000-\u001f\u007f]/.test(href) && URL.canParse(href, base)) {
+      const { protocol } = new URL(href, base);
+      if (protocol === "http:" || protocol === "https:") return href;
+    }
+    throw new TypeError(`Expected a relative or HTTP(S) URL for network ${kind} ${JSON.stringify(id)}.`);
+  };
   let { minX, minY, maxX, maxY } = layout.bounds;
   const r = layout.nodeRadius;
   const occupied: SvgBounds[] = [];
@@ -105,7 +121,7 @@ export function renderNetworkSvg<N extends NetworkNode, E extends NetworkEdge, O
       : role === "membership" ? ` stroke-dasharray="${r * 0.125} ${r * 0.5}" stroke-linecap="round"` : "";
     const endpoints = `${route.source.node.label}${directed ? " to " : " and "}${route.target.node.label}`;
     return mark("edge", id, `${role}: ${label} (${endpoints})`, `<path d="${path}"${treatment}/>` +
-      (directed ? `<path d="${arrow}" transform="${transform}"/>` : ""), hooks);
+      (directed ? `<path d="${arrow}" transform="${transform}"/>` : ""), hooks, hrefFor("edge", id));
   });
   const clips: string[] = [];
   const nodes = layout.nodes.map(({ x, y, node }, index) => {
@@ -146,7 +162,7 @@ export function renderNetworkSvg<N extends NetworkNode, E extends NetworkEdge, O
     content += nodeText(hooks?.label, "label", 2 * r, r) +
       nodeText(hooks?.caption, "caption", (hooks?.label ? 3.4 : 2) * r, r * 0.8);
     const name = `${node.role}: ${hooks?.label || node.label}${hooks?.caption ? `. ${hooks.caption}` : ""}`;
-    return mark("node", node.id, name, `<g transform="translate(${x} ${y})">${content}</g>`, hooks);
+    return mark("node", node.id, name, `<g transform="translate(${x} ${y})">${content}</g>`, hooks, hrefFor("node", node.id));
   });
   const captions: string[] = [];
   if (options.ringCaptions) {
@@ -181,7 +197,8 @@ export function renderNetworkSvg<N extends NetworkNode, E extends NetworkEdge, O
     `<g fill="none" stroke="#455a64" stroke-width="${r / 8}">${edges.join("")}</g>` +
     (captions.length ? `<g fill="#455a64">${captions.join("")}</g>` : "") +
     `<g fill="#23627b" stroke="#fff" stroke-width="${r / 8}">${nodes.join("")}</g>`,
-    layout.nodes.length ? `Bands from center outward: ${layout.bands.map(({ label }) => label).join("; ")}.` : "No nodes.");
+    layout.nodes.length ? `Bands from center outward: ${layout.bands.map(({ label }) => label).join("; ")}.` : "No nodes.",
+    interactive ? "group" : "img");
 }
 
 /** Render a fixed timeline view. Size and text measurement come from the same layout call. */

@@ -45,6 +45,7 @@ network from scratch with the [shared boundaries](../architecture/README.md).
 | NET-E: Snapshot change | NET-03, NET-05, NET-06 | Replace a period/source snapshot and confirm the map, list and selected evidence switch together, or selection clears accessibly if its ID disappeared. A stale snapshot reference is diagnosed. |
 | NET-F: Small screen and input | NET-04, NET-06, NET-07 | At 320px the legend and evidence remain reachable without whole-page horizontal scrolling. Mouse, touch, keyboard and list open the same evidence; canceled drag does not activate; clear restores focus. |
 | NET-G: Independent lifecycle | NET-01, NET-06, NET-07 | Mount two synthetic networks; update, resize and destroy one while the other's selection and camera remain unchanged. Markup-like source text stays inert. |
+| NET-H: Interactive static report | NET-01, NET-02, NET-06, NET-07 | Default inline SVG is an image with no tab stops. An opted-in SVG is a named group whose node and directed edge links expose their names, receive visible focus in drawing order, and navigate to host destinations without script. |
 
 ## Model coverage
 
@@ -58,7 +59,7 @@ The [radial layout contract](../architecture/network.md) and
 | NET-C | A host-assigned fixture supplies 5, 2 and 1 of 10 dates and all six bands; lower bounds, unknown and covered zero remain unchanged. Graphiti does not compute or validate those thresholds. |
 | NET-D | An 80-peer fixture exercises ring growth, clearance, order independence and full record/edge access. A four-peer-per-band fixture targets half-step staggering and inner-node clearance for center spokes. These are not supported-scale or visual tests. |
 | NET-E | The model atomically returns a new layout or rejects a stale tagged record. |
-| NET-F/G | Model fixtures use synthetic evidence only; interaction and lifecycle are browser concerns. |
+| NET-F/G/H | Model fixtures use synthetic evidence only; interaction and lifecycle are browser concerns. |
 
 ## Browser coverage
 
@@ -72,6 +73,10 @@ resize/cleanup and inert markup (G). The [browser contract](../architecture/netw
 defines camera state and the complete picker as an alternative to dense marks.
 Physical touch hardware, assistive-technology use and WCAG conformance are not
 validated by that suite.
+
+[`test/browser/static-report.mjs`](../../test/browser/static-report.mjs) targets
+NET-H in Chromium under strict CSP, including keyboard order, painted focus and
+native link activation. See the [interactive links contract](../architecture/network.md#interactive-links).
 
 The 3D network fixtures target world-space radial placements and real mesh
 depth, forward/reverse and cyclic edges, obscured mark selection, and complete

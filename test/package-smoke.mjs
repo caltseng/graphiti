@@ -139,7 +139,7 @@ assert.ok(!renderReport(label, { enhance: false }).html.includes("<script>"));
 const require = createRequire(import.meta.url);
 const classic = readFileSync(require.resolve("graphiti/static-classic.js"), "utf8");
 assert.doesNotMatch(classic, /<\\/script|\\r|\\u0000|^\\uFEFF/i);
-const context = {};
+const context = { URL };
 runInNewContext(classic, context);
 const commonLayout = require("graphiti/network").layoutNetwork;
 const commonStatic = require("graphiti/static");
@@ -152,6 +152,12 @@ const options = { nodeRadius: 8, gap: 20 };
 const esm = layoutNetwork(input, options);
 assert.ok(esm.ok);
 const expectedSvg = renderNetworkSvg(esm.value, "Network");
+const relative = 'details?q="relay"&band=frequent';
+const links = { interactive: { hrefForMark: () => relative } };
+const expectedLinks = renderNetworkSvg(esm.value, "Network", links);
+assert.ok(expectedLinks.includes('href="details?q=&quot;relay&quot;&amp;band=frequent"'));
+assert.throws(() => renderNetworkSvg(esm.value, "Network", { interactive: { hrefForMark: () => "data:text/plain,relay" } }),
+  /Expected a relative or HTTP\\(S\\) URL for network node "center"/);
 for (const [layout, render] of [
   [commonLayout, commonStatic.renderNetworkSvg],
   [context.GraphitiStatic.layoutNetwork, context.GraphitiStatic.renderNetworkSvg],
@@ -159,6 +165,7 @@ for (const [layout, render] of [
   const result = layout(input, options);
   assert.ok(result.ok);
   assert.equal(render(result.value, "Network"), expectedSvg);
+  assert.equal(render(result.value, "Network", links), expectedLinks);
 }
 for (const api of [commonStatic, context.GraphitiStatic]) {
   assert.equal(typeof api.renderTimelineSvg, "function");

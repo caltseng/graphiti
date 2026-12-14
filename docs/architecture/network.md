@@ -64,7 +64,7 @@ const svg = renderNetworkSvg(layout, "Signal routes", {
 Both callbacks receive the original typed record and can return `undefined`
 to keep defaults. Node `caption` adds a smaller second line; `badges` maps
 `top-left`, `top-right`, `bottom-left` and `bottom-right` to short text.
-`className` and `dataAttributes` go on the selectable node or edge group.
+`className` and `dataAttributes` go on the node or edge mark.
 Attribute names must start with `data-` followed by a lowercase ASCII letter
 and can then contain lowercase ASCII letters, digits, underscores or hyphens.
 The `data-graphiti-` namespace is reserved. Text and attribute values are
@@ -81,6 +81,26 @@ node content near the ring's top, and the SVG viewBox expands for text and
 badges. Bounds reserve room for glyphs without font measurement; dense node
 labels are not individually deconflicted. Keep a host-owned text alternative
 for exact records and provenance.
+
+### Interactive links
+
+The default SVG is an image (`role="img"`) with no tab stops. When embedded
+inline in HTML, the optional `interactive: { hrefForMark }` changes the root
+to a named group and each edge and node mark to a named SVG link. The callback
+receives the mark's `kind` and original `id`, and must return a nonempty
+relative, fragment, or HTTP(S) URL for every mark. Invalid URLs or other
+schemes throw `TypeError` with the mark's identity. Graphiti escapes URLs for
+SVG markup; hosts own destination selection and should encode IDs used in
+URL components.
+
+Tab follows drawing order: the layout's edges first, then its nodes. Links
+keep the marks' styling hooks and tooltip names, including both endpoints
+in source-to-target order for directed edges. The browser supplies the visible
+focus outline and normal link activation with Enter. Links need no script,
+stylesheet or extra CSP allowance; host styles must not suppress the focus
+indicator. The optional [report highlight picker](../../README.md#static-reports)
+still recognizes the same mark keys. Use the browser mounts for camera or
+selection state.
 
 ## Browser component
 

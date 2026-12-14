@@ -150,6 +150,8 @@ escaped mark hooks, optional node and ring text, role-specific strokes and
 arrow suppression, and clipped embedded images with badges. It uses the
 [static SVG contract](architecture/network.md#static-svg) and the same package
 and Chromium checks without changing gallery fixtures or hosted check names.
+The interactive static network follow-on keeps the default image and adds
+opt-in, host-destined links; its NET-H keyboard case runs in the same Chromium job.
 Coordinate check-policy changes; do not mark an absent or
 untrusted check as passed.
 
