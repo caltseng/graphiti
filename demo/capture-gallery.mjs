@@ -11,6 +11,7 @@ const requested = process.argv.slice(2);
 if (requested.length === 0 && process.env.GRAPHITI_CAPTURE) requested.push(process.env.GRAPHITI_CAPTURE);
 const captures = [
   ["timeline", timeline, "#station-log .gt-surface svg > g"],
+  ["timeline-dense", "#dense-exhibit", "#dense-registry .gt-surface svg > g"],
   ["pie", pie, "#sample-inventory .gp-chart svg > g > path"],
   ["network", "#frequency-exhibit", "#frequency-map .gn-map svg > g"],
   ["bars", "#bars-exhibit", "#observation-bars .gb-track"],

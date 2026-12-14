@@ -317,6 +317,20 @@ or the plot if it is gone. Plot focus follows a replaced node or group where pos
 CSS variables on `.graphiti-timeline` define theme colors and `--gt-height`
 sets the plot height. There are no animated transitions.
 
+The date axis is a non-scrolling overlay pinned to the top (horizontal) or left
+(vertical) of the plot. It stays visible while lanes scroll, and pointer input
+passes through it. Layout reserves its band so nothing starts hidden. Ticks come
+from `calendarTicks` (exported with `formatYear`, `formatCalendarDay` and
+`formatCalendarRange` from `graphiti/timeline`). Ticks snap to days, months,
+years, decades, centuries or millennia, chosen by zoom. Year-scale views label
+years, not ISO days. Display years at or before astronomical year 0 read as
+`1 BCE`, `2 BCE` and so on; input dates remain 0001-9999. The optional
+`laneTitle(lane)` option returns a title per lane. Each non-blank title renders
+as an `h3` lane heading in the accessible order. `density: "compact"` (default
+`"comfortable"`) packs labels into single-line rows beside their anchors and
+truncates them with an ellipsis, keeping full accessible names. On coarse
+pointers, compact targets stay at least 44px.
+
 Drag along the plot's time axis to pan, and roll the wheel/trackpad to zoom
 at the pointer. One finger pans; a second finger pinches and leaving one down
 continues panning from its last position. Drag across the plot to scroll tracks.

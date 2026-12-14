@@ -318,3 +318,95 @@ test("G: desktop, short landscape and 320px portrait, dark mode and untruncated 
   assert.equal(await station.locator(".gt-inspector h3").textContent(), longLabel);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth === window.innerWidth));
 });
+
+const labelOverlaps = (root) => root.evaluate((node) => {
+  const rects = [...node.querySelectorAll(".gt-labels .gt-label, .gt-labels .gt-lane-title")].map((e) => {
+    const b = e.getBoundingClientRect();
+    return { text: e.textContent, x: b.x, y: b.y, w: b.width, h: b.height };
+  });
+  const overlaps = [];
+  for (const [i, a] of rects.entries()) {
+    for (const b of rects.slice(i + 1)) {
+      if (a.x < b.x + b.w - .5 && b.x < a.x + a.w - .5 && a.y < b.y + b.h - .5 && b.y < a.y + a.h - .5) {
+        overlaps.push([a.text, b.text]);
+      }
+    }
+  }
+  return { count: rects.length, overlaps };
+});
+
+test("J: calendar axis stays visible over scrolled lanes; titled compact lanes fit 1440px", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  const root = page.locator("#dense-registry");
+  await root.locator(".gt-lane-title").first().waitFor();
+  await root.evaluate((host) => host.style.setProperty("--gt-height", "780px"));
+  await nextFrame(page);
+  await root.evaluate((host) => host.scrollIntoView({ block: "start" }));
+  const plot = root.locator(".gt-viewport");
+  const fit = await plot.evaluate((node) => ({
+    scroll: node.scrollHeight, client: node.clientHeight, bottom: node.getBoundingClientRect().bottom,
+    width: node.getBoundingClientRect().width,
+  }));
+  assert.ok(fit.scroll <= fit.client + 1, `compact lanes scroll: ${JSON.stringify(fit)}`);
+  assert.ok(fit.bottom <= 900 && fit.width > 1000, JSON.stringify(fit));
+  const compact = await labelOverlaps(root);
+  assert.ok(compact.count > 18, "labels and titles render");
+  assert.deepEqual(compact.overlaps, []);
+  const families = ["Northern Capes", "Harbor Wardens", "Buoy Tenders"];
+  for (const name of families) {
+    await root.getByRole("heading", { level: 3, name: new RegExp(`^${name}$`, "i") }).waitFor();
+  }
+  assert.equal(await root.locator(".gt-lane-title").count(), 18);
+  const ticks = await root.locator(".gt-axis .gt-date").allTextContents();
+  assert.ok(ticks.length >= 5 && ticks.every((label) => /^\d{1,4}( BCE)?$/.test(label)), ticks.join());
+  assert.equal(await root.locator("output").textContent(), "1054 \u2013 2009");
+  assert.ok(await root.locator(".gt-node-label").evaluateAll((labels) =>
+    labels.every((label) => label.getBoundingClientRect().height >= 20)));
+
+  await page.locator("#dense-density").click();
+  await root.locator(".graphiti-timeline[data-density='comfortable']").waitFor();
+  await nextFrame(page);
+  const comfortable = await plot.evaluate((node) => {
+    node.scrollTop = node.scrollHeight;
+    return { scroll: node.scrollHeight, client: node.clientHeight, top: node.scrollTop };
+  });
+  assert.ok(comfortable.scroll > fit.scroll * 2 && comfortable.top > 0, JSON.stringify(comfortable));
+  assert.deepEqual((await labelOverlaps(root)).overlaps, []);
+  const pinned = await root.evaluate((node) => {
+    const plotBox = node.querySelector(".gt-viewport").getBoundingClientRect();
+    const tick = node.querySelector(".gt-axis .gt-date").getBoundingClientRect();
+    return { tickTop: tick.top - plotBox.top, tickBottom: tick.bottom - plotBox.top };
+  });
+  assert.ok(pinned.tickTop >= 0 && pinned.tickBottom <= 22, `axis labels scroll away: ${JSON.stringify(pinned)}`);
+  // The overlay passes background drags through to the plot.
+  const box = await plot.boundingBox();
+  const before = await page.evaluate(() => window.graphitiDense.timeline.getView().domain);
+  await page.mouse.move(box.x + box.width / 2, box.y + 10);
+  await page.mouse.wheel(0, -240);
+  await page.waitForFunction((start) => window.graphitiDense.timeline.getView().domain.start > start, before.start);
+
+  await root.getByRole("button", { name: "Switch timeline orientation" }).click();
+  await nextFrame(page);
+  const vertical = await root.evaluate((node) => {
+    const plotNode = node.querySelector(".gt-viewport");
+    plotNode.scrollLeft = plotNode.scrollWidth;
+    const tick = node.querySelector(".gt-axis .gt-date").getBoundingClientRect();
+    return { scrolled: plotNode.scrollLeft, tickLeft: tick.left - plotNode.getBoundingClientRect().left };
+  });
+  assert.ok(vertical.scrolled > 0 && vertical.tickLeft >= 0 && vertical.tickLeft < 12, JSON.stringify(vertical));
+  assert.deepEqual((await labelOverlaps(root)).overlaps, []);
+});
+
+test("J: compact density keeps 44px touch targets on a coarse-pointer phone", async (t) => {
+  const page = await pageFor(t, { hasTouch: true, isMobile: true, viewport: { width: 390, height: 780 } });
+  const root = page.locator("#dense-registry");
+  await root.locator(".gt-lane-title").first().waitFor();
+  const sizes = await root.locator(".gt-labels .gt-label, .gt-labels .gt-hit").evaluateAll((targets) =>
+    targets.map((target) => {
+      const { width, height } = target.getBoundingClientRect();
+      return Math.min(width, height);
+    }));
+  assert.ok(sizes.length > 0 && Math.min(...sizes) >= 44, `smallest target ${Math.min(...sizes)}px`);
+  assert.deepEqual((await labelOverlaps(root)).overlaps, []);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+});

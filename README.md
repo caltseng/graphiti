@@ -35,7 +35,7 @@ browser APIs and ordinary development tooling are acceptable.
 
 - [Contributor and agent guide](AGENTS.md)
 - [Documentation index](docs/README.md)
-- [Standalone timeline requirements and acceptance A-I](docs/spec/timeline-library-requirements.md)
+- [Standalone timeline requirements and acceptance A-J](docs/spec/timeline-library-requirements.md)
 - [Standalone hierarchical pie/donut requirements](docs/spec/pie-component-requirements.md)
 - [Standalone network requirements](docs/spec/network-component-requirements.md)
 - [Staged implementation plan](docs/implementation-plan.md)
@@ -65,6 +65,10 @@ for component guides and capture instructions.
 ### Relationship timeline
 
 ![The Station Log plots fictional coastal stations as dated bars linked by branches and merges.](docs/gallery/timeline.png)
+
+### Dense timeline
+
+![Eighteen titled lanes of fictional station families from 1054 to 2009 fit one screen in compact density under a century axis.](docs/gallery/timeline-dense.png)
 
 ### Timeline in 3D
 

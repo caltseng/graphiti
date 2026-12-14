@@ -1,7 +1,8 @@
 import type { GraphEdge, GraphNode } from "./index.js";
 import type { NormalizedDate, NormalizedPlacement } from "./temporal.js";
-import type { LabelSize, Point, TimelineView, layoutTimeline } from "./timeline.js";
-import { describePlacement, timelineTicks } from "./timeline-annotations.js";
+import { timeScale } from "./timeline.js";
+import type { CalendarTicks, LabelSize, Point, TimelineView, layoutTimeline } from "./timeline.js";
+import { describePlacement } from "./timeline-annotations.js";
 
 export { describePlacement, formatDay } from "./timeline-annotations.js";
 
@@ -44,11 +45,12 @@ export function addQualifier(button: HTMLButtonElement, qualifier: string): void
 }
 
 export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
-  svg: SVGSVGElement, labels: HTMLElement, size: LabelSize, view: TimelineView,
+  svg: SVGSVGElement, labels: HTMLElement, axis: HTMLElement, size: LabelSize, view: TimelineView,
   layout: ReturnType<typeof layoutTimeline<N, E>>,
   nodeLabel: (node: N) => string,
   action: (kind: "node" | "edge" | "group" | "route", id: string, label: string, text?: string) => HTMLButtonElement,
-  hasDates: boolean,
+  ticks: CalendarTicks | null,
+  laneTitle: (lane: string) => string | undefined,
 ): void {
   const doc = svg.ownerDocument;
   const vertical = view.orientation === "vertical";
@@ -79,24 +81,42 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     if (Math.max(start, end) < 0 || Math.min(start, end) > length) return;
     line(point(within(start), cross), point(within(end), cross), type, group);
   };
-  const fitLabel = (button: HTMLElement, x: number, y: number, label: LabelSize) => {
+  const fitLabel = (button: HTMLElement, x: number, y: number, label: LabelSize, parent: Node = buttons) => {
     button.style.left = `${x + (vertical ? 0 : axisInset)}px`;
     button.style.top = `${y + (vertical ? axisInset : 0)}px`;
     button.style.width = `${label.width}px`;
     button.style.height = `${label.height}px`;
-    buttons.appendChild(button);
+    parent.appendChild(button);
   };
-  for (const { along, label } of hasDates ? timelineTicks(view.domain, length) : []) {
+  const scale = timeScale(view.domain, length);
+  const axisLabels = doc.createDocumentFragment();
+  for (const { day, label } of ticks?.ticks ?? []) {
+    const along = scale.project(day);
+    if (along >= length) continue;
     line(point(along, 0), point(along, layout.crossExtent), "gt-grid", group);
-    const p = point(along, 0);
-    const tick = element("text", {
-      x: vertical ? 5 : within(p.x + 4), y: vertical ? p.y - 3 : 13, class: "gt-date",
-      ...(vertical || along <= length - 88 ? {} : { "text-anchor": "end" }),
-    }, group);
+    const tick = doc.createElement("span");
+    tick.className = "gt-date";
     tick.textContent = label;
+    if (vertical) tick.style.top = `${axisInset + along}px`;
+    else {
+      tick.style.left = `${axisInset + along}px`;
+      if (along > length - 88) tick.dataset.end = "";
+    }
+    axisLabels.append(tick);
   }
+  const lanes = new Map<string, HTMLElement>();
   for (const lane of layout.laneBands) {
     line(point(0, lane.cross[1]), point(length, lane.cross[1]), "gt-grid", group);
+    const wrapper = doc.createElement("div");
+    wrapper.className = "gt-lane";
+    const title = laneTitle(lane.id);
+    if (title && lane.title) {
+      const heading = doc.createElement("h3");
+      heading.className = "gt-lane-title";
+      heading.textContent = title;
+      fitLabel(heading, lane.title.x, lane.title.y, lane.title, wrapper);
+    }
+    lanes.set(lane.id, wrapper);
   }
   for (const route of layout.routes) {
     const path = route.points.map(({ x, y }) => `${x},${y}`).join(" ");
@@ -149,19 +169,30 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     const displayAlong = Math.max(0, Math.min(length - labelLength, labelAlong));
     const x = vertical ? label.x : displayAlong;
     const y = vertical ? displayAlong : label.y;
-    if (startVisible) line(origin, point(displayAlong + labelLength / 2, vertical ? x : y), "gt-leader", group);
+    // Compact labels start beside their anchor; a leader is only needed when clamping moved the label.
+    const adjacent = labelAlong > glyph.start && displayAlong === labelAlong;
+    if (startVisible && !adjacent) line(origin, point(displayAlong + labelLength / 2, vertical ? x : y), "gt-leader", group);
     const button = action(entry.kind, id, name, text);
     button.classList.add("gt-label", isGroup ? "gt-group-label" : "gt-node-label");
     if (entry.kind === "node") addQualifier(button, placementQualifier(entry.node.placement));
+    const parent = lanes.get(entry.kind === "group" ? entry.lane : entry.node.lane) ?? buttons;
     if (startVisible) {
       const target = action(entry.kind, id, name, "");
       target.classList.add("gt-hit");
       target.tabIndex = -1;
       target.setAttribute("aria-hidden", "true");
-      fitLabel(target, hit.x, hit.y, hit);
+      fitLabel(target, hit.x, hit.y, hit, parent);
     }
-    fitLabel(button, x, y, label);
+    fitLabel(button, x, y, label, parent);
   }
+  for (const lane of lanes.values()) if (lane.hasChildNodes()) buttons.appendChild(lane);
   svg.replaceChildren(graphics);
   labels.replaceChildren(buttons);
+  axis.replaceChildren(axisLabels);
+  // An end-aligned final tick reads leftward and can collide with its neighbor; keep the neighbor.
+  const endTick = axis.querySelector(".gt-date[data-end]");
+  const beforeEnd = endTick?.previousElementSibling;
+  if (endTick && beforeEnd && beforeEnd.getBoundingClientRect().right > endTick.getBoundingClientRect().left) {
+    endTick.remove();
+  }
 }

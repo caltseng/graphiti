@@ -6,6 +6,7 @@ import { clampDomain, fitDomain, revealDomain, timeScale } from "./timeline-view
 import type { TimeDomain, TimelineOrientation, TimelineView } from "./timeline-viewport.js";
 
 export * from "./timeline-viewport.js";
+export * from "./timeline-calendar.js";
 
 export interface TimelineOptions<N, E> {
   readonly placementOf: (node: N) => TemporalPlacement | undefined;
@@ -205,6 +206,13 @@ export interface Point {
   readonly y: number;
 }
 
+/**
+ * `comfortable` (default) places each label across the axis from its anchor. `compact` packs one
+ * single-row label beside each anchor, starting at the anchor and extending later in time, to fit
+ * many lanes in one viewport.
+ */
+export type TimelineDensity = "comfortable" | "compact";
+
 export interface TimelineLayoutOptions<N> {
   readonly size: LabelSize;
   readonly measureNode: (node: TimelineNode<N>) => LabelSize;
@@ -214,6 +222,20 @@ export interface TimelineLayoutOptions<N> {
   readonly visible?: (node: TimelineNode<N>) => boolean;
   readonly previousGroups?: readonly (readonly string[])[];
   readonly expandGroups?: boolean;
+  readonly density?: TimelineDensity;
+  /** Compact only: minimum hit-target size in pixels (default 24; use 44 for coarse pointers). */
+  readonly minTarget?: number;
+  /** Cross-axis pixels reserved before the first lane, for example under an overlaid axis. */
+  readonly crossStart?: number;
+  /** Size of a lane's title, or undefined for an untitled lane. Titles occupy the lane's first row at the axis start. */
+  readonly measureLaneTitle?: (lane: string) => LabelSize | undefined;
+}
+
+export interface TimelineLaneBand {
+  readonly id: string;
+  /** Cross-axis pixel range of the lane. */
+  readonly cross: PixelRange;
+  readonly title: (Point & LabelSize) | null;
 }
 
 export type TimelineEntry<N> =
@@ -291,6 +313,11 @@ const gutter = 12;
 const labelOffset = 16;
 const enterGap = 0;
 const exitGap = 6;
+const compactTarget = 24;
+const compactInset = 6;
+const compactBar = 4;
+const compactGap = 2;
+const compactLaneGap = 6;
 
 function layoutCoordinate(value: number): number {
   // Routing relies on a one-pixel clearance remaining representable.
@@ -343,14 +370,29 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
   options.previousGroups?.forEach((ids, index) => ids.forEach((id) => previous.set(id, index)));
   const marks: TimelineMark<N>[] = [];
   const groups: { mark: TimelineMark<N>; internalEdges: TimelineEdge<E>[] }[] = [];
-  const laneBands: { id: string; cross: PixelRange }[] = [];
+  const laneBands: TimelineLaneBand[] = [];
   const obstacles: { along: PixelRange; cross: PixelRange }[] = [];
   const endpoints = new Map<string, {
     ref: TimelineRoute<E>["from"]; along: number; cross: number; glyph: TimelineGlyph; internal?: TimelineEdge<E>[];
   }>();
-  let cross = gutter + hitHalf;
+  const compact = options.density === "compact";
+  const target = compact ? options.minTarget ?? compactTarget : 2 * hitHalf;
+  const crossStart = options.crossStart ?? 0;
+  if (!Number.isFinite(target) || target <= 0 || !Number.isFinite(crossStart) || crossStart < 0) {
+    throw new RangeError("Expected a positive minimum target and a finite, nonnegative cross start.");
+  }
+  // Compact labels start just after their anchor. Visible anchors keep the label inside the viewport, as the
+  // renderer does; offscreen anchors keep their own position so they never crowd or group with visible marks.
+  const compactStart = (start: number, along: number) => start < 0 || start > length
+    ? start + compactInset : Math.max(0, Math.min(length - along, start + compactInset));
+  // Along-axis extent a label claims around its anchor at glyph start.
+  const claim = (start: number, along: number): PixelRange => compact
+    ? [Math.min(start - target / 2, compactStart(start, along)),
+      Math.max(start + target / 2, compactStart(start, along) + along)]
+    : [start - Math.max(hitHalf, along / 2), start + Math.max(hitHalf, along / 2)];
+  let cross = layoutCoordinate(crossStart + (compact ? compactLaneGap : gutter + hitHalf));
   for (const lane of timeline.lanes) {
-    const laneStart = cross - hitHalf;
+    const laneStart = compact ? cross : cross - hitHalf;
     const items = lanes.get(lane) ?? [];
     const partitions = new Map<string, { node: Placed<N>; size: LabelSize; range: PixelRange }[]>();
     const entries: { entry: TimelineEntry<N>; size: LabelSize; glyph: TimelineGlyph }[] = [];
@@ -364,7 +406,7 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
       }
       const key = options.partition?.(node) ?? "";
       const center = project(node.bounds.start);
-      const range: PixelRange = [center - Math.max(hitHalf, along / 2), center + Math.max(hitHalf, along / 2)];
+      const range = claim(center, along);
       const partition = partitions.get(key);
       if (partition) partition.push({ node, size, range });
       else partitions.set(key, [{ node, size, range }]);
@@ -406,17 +448,27 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
       }
       flush();
     }
-    const tracks: { end: number; width: number; items: {
-      entry: TimelineEntry<N>; size: LabelSize; glyph: TimelineGlyph; along: number;
-    }[] }[] = [];
-    const occupied = entries.map(({ entry, size, glyph }) => {
+    type Occupant = {
+      entry: TimelineEntry<N> | null; size: LabelSize; glyph: TimelineGlyph | null; along: number; width: number;
+      left: number; right: number; id: string;
+    };
+    const tracks: { end: number; width: number; items: Occupant[] }[] = [];
+    const occupied: Occupant[] = entries.map(({ entry, size, glyph }) => {
       const id = entry.kind === "node" ? entry.node.record.id : entry.id;
       const { along, cross: width } = labelAxes(size, vertical, id);
-      const left = layoutCoordinate(glyph.start - Math.max(hitHalf, along / 2));
-      const right = layoutCoordinate(Math.max(glyph.start + Math.max(hitHalf, along / 2), glyph.end ?? -Infinity,
+      const [left, claimed] = claim(glyph.start, along);
+      const right = layoutCoordinate(Math.max(claimed, glyph.end ?? -Infinity,
         glyph.startPrecision?.[1] ?? -Infinity, glyph.endPrecision?.[1] ?? -Infinity));
-      return { entry, size, glyph, along, width, left, right, id };
-    }).sort((a, b) => a.left - b.left || compare(a.entry.kind, b.entry.kind) || compare(a.id, b.id));
+      return { entry, size, glyph, along, width, left: layoutCoordinate(left), right, id };
+    }).sort((a, b) => a.left - b.left || compare(a.entry?.kind ?? "", b.entry?.kind ?? "") || compare(a.id, b.id));
+    const titleSize = options.measureLaneTitle?.(lane);
+    if (titleSize) {
+      // The title claims the start of the lane's first row, so marks near the axis start move to later rows.
+      const { along, cross: width } = labelAxes(titleSize, vertical, lane);
+      occupied.unshift({ entry: null, size: titleSize, glyph: null, along, width,
+        left: -Infinity, right: along + (compact ? compactInset : gutter), id: lane });
+    }
+    let title: (Point & LabelSize) | null = null;
     for (const item of occupied) {
       const track = tracks.find(({ end }) => end < item.left);
       if (track) {
@@ -426,13 +478,24 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
       } else tracks.push({ end: item.right, width: item.width, items: [item] });
     }
     for (const track of tracks) {
+      // Comfortable: `cross` is the anchor line and labels sit beyond it. Compact: `cross` is the row top;
+      // labels sit before the anchor line, which runs along the row's far edge.
+      const row = compact ? Math.max(target, track.width + compactBar) : 0;
+      const labelCross = compact ? cross + (row - track.width - compactBar) / 2 : cross + labelOffset;
+      const anchor = compact ? labelCross + track.width + compactBar / 2 + 1 : cross;
       for (const { entry, size, glyph, along } of track.items) {
-        const labelStart = glyph.start - along / 2;
-        const labelCross = cross + labelOffset;
+        if (!entry || !glyph) {
+          title = rect(0, labelCross, size);
+          continue;
+        }
+        const labelStart = compact ? compactStart(glyph.start, along) : glyph.start - along / 2;
+        const hitSize = vertical ? { width: row, height: target } : { width: target, height: row };
         const mark = {
-          entry, glyph, origin: point(glyph.start, cross),
+          entry, glyph, origin: point(glyph.start, anchor),
           label: rect(labelStart, labelCross, size),
-          hit: rect(glyph.start - hitHalf, cross - hitHalf, { width: 2 * hitHalf, height: 2 * hitHalf }),
+          hit: compact
+            ? rect(glyph.start - target / 2, cross, hitSize)
+            : rect(glyph.start - hitHalf, cross - hitHalf, { width: 2 * hitHalf, height: 2 * hitHalf }),
         };
         marks.push(mark);
         obstacles.push({ along: [labelStart, labelStart + along],
@@ -443,14 +506,20 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
           ? { kind: entry.kind, id: entry.id }
           : { kind: entry.kind, id: entry.node.record.id };
         for (const member of entry.kind === "group" ? entry.members : [entry.node]) {
-          endpoints.set(member.record.id, { ref, along: glyph.start, cross, glyph,
+          endpoints.set(member.record.id, { ref, along: glyph.start, cross: anchor, glyph,
             ...(entry.kind === "group" ? { internal } : {}) });
         }
       }
-      cross = layoutCoordinate(cross + labelOffset + track.width + gutter + hitHalf);
+      cross = layoutCoordinate(compact ? cross + row + compactGap : cross + labelOffset + track.width + gutter + hitHalf);
     }
-    cross = layoutCoordinate(cross + gutter);
-    laneBands.push({ id: lane, cross: [laneStart, cross - hitHalf] });
+    if (compact) {
+      const laneEnd = Math.max(laneStart, cross - compactGap);
+      cross = layoutCoordinate(laneEnd + compactLaneGap);
+      laneBands.push({ id: lane, cross: [laneStart, laneEnd + compactLaneGap / 2], title });
+    } else {
+      cross = layoutCoordinate(cross + gutter);
+      laneBands.push({ id: lane, cross: [laneStart, cross - hitHalf], title });
+    }
   }
   const routes = new Map<string, Omit<TimelineRoute<E>, "edges"> & { edges: TimelineEdge<E>[] }>();
   const omitted: { edge: TimelineEdge<E>; reason: "filtered" | "unplaced" }[] = [];
