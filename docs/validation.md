@@ -10,12 +10,18 @@ assistive-technology finding.
 | [Timeline](spec/timeline-library-requirements.md) | Typed core and pure timeline fixtures cover P0-01/02/03/04/05/09/10 and A/B/C/D/F/I: original ancestry, true spans/dates, deterministic lanes, grouping, filtered edges, state and invalid input. Timeline Chromium exercises B/C/D/E/F/G/H: measured labels, member and relationship details, focus, wheel/drag and emulated touch, rotation/resize and independent teardown. The gallery shows both sparse and dense periods. Scenario J: pure fixtures cover calendar ticks, BCE labels, lane titles and compact non-overlap; Chromium checks an 18-lane, 94-record exhibit (compact content 696px at 1440x900 versus 4,410px comfortable in local Chromium 1255), heading names, the pinned axis in both orientations and 44px coarse-pointer targets. | Full A-I visual/input parity in both orientations is not established (including vertical drag); no physical-touch or screen-reader evaluation. P0-11 is partial: no large dense/branching case, continuous frame timing, or supported budget. No church-lineage release example. |
 | [Pie/donut](spec/pie-component-requirements.md) | Pure and browser fixtures target PIE-01 through PIE-07 / PIE-A through PIE-J: full-circle and tiny geometry, missing/zero/threshold disclosure, overflow and gap, drill/leaf/path and focus, label/list access, animation interruption and reduced motion, safe text and isolated mounts. The synthetic register supplies drill and both variants. | No physical-touch or assistive-technology evaluation, cross-engine results or supported scale. |
 | [Network](spec/network-component-requirements.md) | Pure and browser fixtures target NET-01 through NET-07 / NET-A through NET-G: distinct identity and edge evidence, host-assigned bands and uncertainty, density and full cohort access, atomic replacement, camera/input and two-instance lifecycle. The gallery exercises 320px, short landscape and desktop in both themes. | Live sources, access/ingest and recency/frequency computation are out of scope. No physical-touch or assistive-technology evaluation, cross-engine results or supported scale. |
+| [Globe](architecture/globe.md) | G1–G4 model fixtures cover projection, clipping across the limb and antimeridian, visible hit testing and view bounds. Local desktop Chromium 158 verified canvas selection, rotation without selection, keyboard zoom, list selection and focus, and emulated pinch. The hosted Chromium fixture targets the same G3–G5 interactions. | No physical-touch, assistive-technology, cross-engine or scale evidence. |
 | [Ordinal lineage](architecture/lineage.md) | LIN-A through LIN-G target order-only spacing and stable ties, lanes, nonoverlapping cards, segment/card-interior clearance, cycles/IDs/endpoints, explicit hidden hops and member counts; Chromium keyboard/activation/drill/scope, focus, atomic updates, safe full labels, 360px, emulated touch and screenshots. | No physical-touch, screen-reader, cross-engine or supported-capacity claim. Side channels may cross other edges and grow with edge count. Hosts compute scope/context, not the library. |
 
 The package smoke test packs the private checkout, installs the tarball
 offline into an empty temporary project, and resolves all ESM/declaration
 entry points plus their CSS exports. See the
 [private package trial](../README.md#private-package-trial) for consumer setup.
+The same smoke test runs the synthetic static report from the installed
+tarball without a DOM and checks SVG text escaping, deterministic output and
+the exact script hash. The existing network Chromium check also serves the
+example with a strict CSP to check the script-free fallback, hashed script
+execution and independence between charts.
 
 ## Ordinal lineage evidence
 
@@ -60,6 +66,25 @@ The typed-core hosted check on that revision covers the four new pure-model
 tests and installed-tarball declarations/exports.
 These fixtures are not a screen-reader, physical-device, WCAG-conformance or
 cross-engine evaluation. No supported category-count or latency budget is claimed.
+
+## Timeline focus-return evidence
+
+`Graphiti timeline Chromium` intermittently failed the B/C/F/G Close-details
+focus check on unchanged timeline code (for example
+[run 49307471967](https://github.com/caltseng/graphiti/actions/runs/49307471967)).
+Instrumented hosted runs showed that focus moved to the original group label
+synchronously and stayed on the replacement label after the repaint queued by
+clearing the selection. The assertion resolved the label through a locator and
+evaluated it in a later step, so a repaint in between compared a detached
+button. Under CPU contention with `timeline-3d.mjs` running in parallel, 22/60
+and 16/60 instrumented repetitions failed; 11/15 unfixed loops of the hosted
+`node --test test/browser/timeline.mjs test/browser/timeline-3d.mjs` command failed.
+The check now reads the focused mark key in one evaluation, requires the original
+group mark both immediately after closing and after the next repaint. It passed
+15/15 loops of that command, 15/15 with every core saturated and 40/40 focused
+B/C/F/G repetitions under contention
+([run 49320237956](https://github.com/caltseng/graphiti/actions/runs/49320237956)).
+That run used temporary diagnostic workflows that are not part of the hosted checks.
 
 ## Reproduce the benchmark
 
@@ -184,3 +209,33 @@ input-to-pixel latency; read the hosted check's diagnostics for comparable
 numbers. Physical touch, screen readers, non-Chromium engines and supported
 3D timeline capacity remain unverified; very short spans stay true-scale and
 are read from details, the list or 2D.
+
+## 3D pie evidence
+
+The experimental `graphiti/pie-3d` slice adds `test/pie-3d.test.mjs` and
+`test/browser/pie-3d.mjs`; the existing `Graphiti typed core` and
+`Graphiti pie Chromium` checks own them. The 2D pie suite is retained after
+extracting the shared controller. Targeted coverage:
+
+- **3D-P geometry:** exact model start/end angles, constant decorative
+  thickness, normalized large radii, full-circle closure and open donut hole,
+  tiny and missing categories, neutral non-category gap, zero/all-missing,
+  rounded overflow and explicit resource cap.
+- **3D-01/03:** actual WebGL2 top, outer wall, underside, empty-hole, solid
+  center and gap picks, plus a side-on foreground sector occluding an
+  alphabetically earlier rear sector. Canvas activation drills the original ID.
+- **3D-02/05/06:** keyboard camera movement/reset, shared drill/leaf/Up/Back/reset
+  and focus, same-instance mode/variant continuity, rejected invalid update,
+  interrupted drag, narrow long-label list and dark theme, independent mounts,
+  context loss to working 2D/list, explicit retry and teardown.
+- **Review regressions:** a first canvas click or drag that moves focus off a
+  non-selected list row survives the highlight-only redraw, and context loss
+  while the 3D Up control is focused moves focus to the equivalent list.
+
+These suites passed on the hosted `Graphiti typed core` and
+`Graphiti pie Chromium` checks (Node 24, headless Chromium with SwiftShader
+WebGL2) in [PR #23](https://github.com/caltseng/graphiti/pull/23); no local run
+was available. `docs/gallery/pie-3d.png` and `pie-3d-rotated.png` were captured
+by the gallery capture script in that hosted job. No physical-touch, screen-reader, cross-engine,
+continuous-frame pacing, input-to-pixel latency or supported scale is claimed.
+The 4,096-segment cap is only a memory/geometry bound, not demonstrated capacity.

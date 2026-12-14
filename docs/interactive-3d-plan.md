@@ -22,7 +22,11 @@ Stage 2 (timeline) is implemented as the experimental
 [`graphiti/timeline-3d` mount](architecture/interactive-3d.md#timeline-adapter)
 with a 2D/3D switch on both timeline exhibits; the synthetic harness remains
 separate from the gallery. Its [evidence and gaps](validation.md#3d-timeline-evidence)
-are recorded; stages 3–5 remain planned.
+are recorded. Stage 3 adds experimental
+[`graphiti/pie-3d`](architecture/interactive-3d.md#pie-adapter), with a shared
+2D/3D drill controller, native sector meshes and both solid/donut variants in
+the sample register. Its [evidence and limits](validation.md#3d-pie-evidence)
+do not establish device acceptance. Stages 4–5 remain planned.
 
 Each behavioral slice updates its requirements, architecture, plan status,
 README and [validation](validation.md), including exact revision/environment,

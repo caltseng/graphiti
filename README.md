@@ -9,7 +9,7 @@ timeline-only fields or consumer-specific data.
 
 **Status:** the private package includes typed models and framework-neutral
 browser mounts for timeline, hierarchical pie/donut, relationship network,
-and [ordinal lineage](docs/architecture/lineage.md).
+[ordinal lineage](docs/architecture/lineage.md), and a geographic globe.
 Independent fixed-scale quantitative bars are available in horizontal and vertical
 orientations with explicit unplotted values and a source-aware accessible table.
 The local gallery combines a historical timeline, a drillable sample inventory,
@@ -20,8 +20,9 @@ and what remains unverified.
 
 **Experimental 3D:** both gallery timelines offer a **2D / 3D** switch backed by
 `graphiti/timeline-3d`, an orbitable native WebGL2 view with the same records,
-selection and list access; 2D stays the default. Pie/donut and network 3D views
-are planned. See the [3D requirements](docs/spec/interactive-3d-requirements.md),
+selection and list access; 2D stays the default. The sample inventory also offers
+`graphiti/pie-3d`: solid or open-hole extruded sectors with the same drill path,
+exact values and 2D/list access. Network 3D views remain planned. See the [3D requirements](docs/spec/interactive-3d-requirements.md),
 [delivery plan](docs/interactive-3d-plan.md) and
 [recorded evidence and gaps](docs/validation.md#3d-timeline-evidence).
 
@@ -77,9 +78,17 @@ for component guides and capture instructions.
 
 ![The coastal sample inventory shows a donut with labeled sample categories and a list for drilling into the breakdown.](docs/gallery/pie.png)
 
+![The synthetic sample inventory in 3D has a genuinely open donut hole, striped non-category gap, orbit controls and an exact-value category list.](docs/gallery/pie-3d.png)
+
+![The same samples as a rotated solid 3D pie: constant-height sidewalls show depth without encoding another quantity.](docs/gallery/pie-3d-rotated.png)
+
 ### Relationship network
 
 ![The harbor's frequency network links a central signal desk to fictional stations arranged in observation-frequency rings.](docs/gallery/network.png)
+
+### Geographic globe
+
+![Fictional relay paths and beacons on a dark blue globe, with the selected Northern arc highlighted in gold.](docs/gallery/globe.png)
 
 ### Fixed quantitative bars
 
@@ -129,6 +138,12 @@ including explicit collapsed context and host-owned aggregate drilldown.
 for hierarchy validation, truthful slice geometry and host-owned drill state.
 `graphiti/pie-browser` and `graphiti/pie.css` provide the
 [framework-neutral pie/donut mount and styles](docs/architecture/README.md#browser-pie).
+`graphiti/pie-3d` adds `mountPie3D` and pure `buildPieScene`, using the same
+stylesheet and model. Its [API, camera limits and fallback](docs/architecture/interactive-3d.md#pie-adapter)
+are experimental; no engine dependency is required.
+`graphiti/globe`, `graphiti/globe-browser`, and `graphiti/globe.css` expose the
+[geographic globe model, mount and styles](docs/architecture/globe.md).
+Open `http://127.0.0.1:4173/globe` for its standalone synthetic demo.
 For the focused Chromium suite, install the browser with `npm exec -- playwright install chromium`
 and run `npm run test:browser` for timeline (2D and 3D) or `npm run test:browser:pie` for pie.
 On Linux, install the browser's system dependencies
@@ -147,12 +162,60 @@ the [gallery and timeline measurements](docs/validation.md#reproduce-the-benchma
 After `npm run build`, run `npm pack` and install the resulting
 `graphiti-0.0.0.tgz` in a separate local host with
 `npm install --offline --ignore-scripts <path-to-tarball>`. The tarball contains
-the ESM output, declarations, four stylesheets, license, and notices; the
+the ESM output, declarations, stylesheets, license, and notices; the
 gallery runs from the checkout and is not bundled. Import a browser mount and
 load its matching CSS through the host's asset pipeline; see the browser
 contracts above for mount, update and teardown. This is a private `0.0.0`
 preview, not a published library
 or a promise of API compatibility.
+
+### Static reports on Node 24
+
+Build and pack from a checkout at the **full Graphiti commit SHA** you intend
+to adopt. The version is currently `0.0.0` for every revision, so keep the
+commit SHA with the tarball, store it at a stable versioned path (for example,
+`vendor/graphiti-<commit>.tgz`), and install it by path:
+
+```sh
+npm install --save-exact --offline --ignore-scripts ./vendor/graphiti-<commit>.tgz
+```
+
+Commit the host's dependency and lockfile; the lockfile records the tarball
+integrity. The built tarball requires no install scripts, registry dependencies
+or compiler in the host. Raw git checkouts are not installable artifacts.
+
+The [synthetic report example](test/static-report.mjs) is run by `npm run
+test:package` from an installed copy. It lays out a network, timeline and
+donut with the pure models, then calls `renderNetworkSvg`, `renderTimelineSvg`
+and `renderPieSvg` from `graphiti/static`. The functions return SVG markup
+directly; no DOM shims, linked CSS or JavaScript are needed to display it.
+Use the same timeline orientation/axis length and pie outer radius as the
+layout calls. Give each timeline and pie a document-unique `idPrefix` for its
+plot clip or hatch pattern.
+
+Keep a visible, host-owned text alternative for exact records and provenance.
+For optional highlight selection, wrap each SVG and its initially hidden
+`select[data-graphiti-select]` in a separate `[data-graphiti-static]` element.
+Use an empty option value for "Show all"; use the HTML-escaped result of
+`staticMarkKey(kind, id)` for a drawable record. Inline `staticEnhancementScript`
+once after all charts and hash the **exact UTF-8 bytes** between the script tags:
+
+```js
+import { createHash } from "node:crypto";
+import { staticEnhancementScript } from "graphiti/static";
+
+const hash = createHash("sha256").update(staticEnhancementScript, "utf8").digest("base64");
+const csp = `default-src 'none'; script-src 'sha256-${hash}'; style-src 'none'; base-uri 'none'`;
+const scriptTag = `<script>${staticEnhancementScript}</script>`;
+```
+
+Set `csp` as the response's `Content-Security-Policy` header (or add the hash
+to the host's existing policy). Do not interpolate data into the script or
+rewrite its whitespace after hashing. With scripts blocked or omitted, the
+picker stays hidden and the SVG and text remain visible. The script only
+highlights existing marks; use the browser mounts for pan, zoom or drill.
+Use only data approved for inclusion in the report; SVG labels and mark IDs
+are visible to anyone with the HTML. Fixtures use only synthetic records.
 
 ## License
 

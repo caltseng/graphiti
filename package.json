@@ -11,6 +11,7 @@
     "./bars-browser": { "types": "./dist/bars-browser.d.ts", "import": "./dist/bars-browser.js" },
     "./bars.css": "./src/bars-browser.css",
     ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./static": { "types": "./dist/static.d.ts", "import": "./dist/static.js" },
     "./lineage": { "types": "./dist/lineage.d.ts", "import": "./dist/lineage.js" },
     "./lineage-browser": { "types": "./dist/lineage-browser.d.ts", "import": "./dist/lineage-browser.js" },
     "./lineage.css": "./src/lineage-browser.css",
@@ -24,7 +25,11 @@
     "./timeline.css": "./src/timeline-browser.css",
     "./pie": { "types": "./dist/pie.d.ts", "import": "./dist/pie.js" },
     "./pie-browser": { "types": "./dist/pie-browser.d.ts", "import": "./dist/pie-browser.js" },
-    "./pie.css": "./src/pie-browser.css"
+    "./pie-3d": { "types": "./dist/pie-3d.d.ts", "import": "./dist/pie-3d.js" },
+    "./pie.css": "./src/pie-browser.css",
+    "./globe": { "types": "./dist/globe.d.ts", "import": "./dist/globe.js" },
+    "./globe-browser": { "types": "./dist/globe-browser.d.ts", "import": "./dist/globe-browser.js" },
+    "./globe.css": "./src/globe-browser.css"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
@@ -34,9 +39,9 @@
     "test:package": "node test/package-smoke.mjs",
     "benchmark": "node test/browser/gallery-benchmark.mjs",
     "test:browser": "npm run build && node --test test/browser/timeline.mjs test/browser/timeline-3d.mjs",
-    "test:browser:pie": "npm run build && node --test test/browser/pie.mjs",
+    "test:browser:pie": "npm run build && node --test test/browser/pie.mjs test/browser/pie-3d.mjs",
     "test:browser:bars": "npm run build && node --test test/browser/bars.mjs",
-    "test:browser:network": "npm run build && node --test test/browser/network.mjs",
+    "test:browser:network": "npm run build && node --test test/browser/network.mjs test/browser/static-report.mjs",
     "test:browser:lineage": "npm run build && node --test test/browser/lineage.mjs",
     "test:browser:spatial": "npm run build && node --test test/browser/spatial.mjs"
   },

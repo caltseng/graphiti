@@ -57,6 +57,12 @@ const geometry = (plot) => plot.evaluate((e) => {
 });
 const nextFrame = (page) => page.evaluate(() => new Promise((resolve) =>
   requestAnimationFrame(() => requestAnimationFrame(resolve))));
+// Labels are replaced on every paint, so read focus in one evaluation rather than through a
+// locator handle that a queued repaint can detach between resolution and evaluation.
+const focusedMark = (page, scope) => page.evaluate((selector) => {
+  const node = document.activeElement;
+  return node instanceof HTMLElement && node.closest(`${selector} .gt-labels`) ? node.dataset.gtAction : null;
+}, scope);
 const span = ({ start, end }) => end - start;
 const dayAt = ({ start, end }, fraction) => start + (end - start) * fraction;
 const longLabel = "Index of remote coastal stations and historical beacon locations";
@@ -132,16 +138,18 @@ test("B/C/F/G: measured grouping, keyboard details and focus return, internal ed
   const details = root.locator(".gt-inspector");
   const groupName = await group.getAttribute("aria-label");
   assert.match(groupName, /Group: \d+ entries/);
+  const groupMark = await group.getAttribute("data-gt-action");
   await group.focus();
   await page.keyboard.press("Enter");
   assert.equal(await details.locator("h3").evaluate((h) => h === document.activeElement), true);
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await page.keyboard.press("Escape");
-  assert.equal(await group.evaluate((b) => {
+  assert.equal(await focusedMark(page, "#station-log"), groupMark);
+  assert.equal(await page.evaluate(() => {
+    const b = document.activeElement;
     const box = b.getBoundingClientRect();
     const plot = b.closest(".gt-viewport").getBoundingClientRect();
-    return b === document.activeElement && box.top >= Math.max(0, plot.top) &&
-      box.bottom <= Math.min(window.innerHeight, plot.bottom);
+    return box.top >= Math.max(0, plot.top) && box.bottom <= Math.min(window.innerHeight, plot.bottom);
   }), true);
   await page.keyboard.press("Enter");
   await details.getByRole("button", { name: longNodeName, exact: true }).waitFor();
@@ -149,9 +157,12 @@ test("B/C/F/G: measured grouping, keyboard details and focus return, internal ed
   await details.getByText("logs-index", { exact: true }).waitFor();
   await details.getByRole("button", { name: "Reveal on timeline" }).click();
   await nextFrame(page);
-  assert.equal(await group.evaluate((b) => b === document.activeElement), true);
+  assert.equal(await focusedMark(page, "#station-log"), groupMark);
   await details.getByRole("button", { name: "Close details" }).click();
-  assert.equal(await group.evaluate((b) => b === document.activeElement), true);
+  assert.equal(await focusedMark(page, "#station-log"), groupMark);
+  // Clearing the selection repaints every label; focus must stay on the original mark.
+  await nextFrame(page);
+  assert.equal(await focusedMark(page, "#station-log"), groupMark);
 
   const oldRange = await root.locator("output").textContent();
   await group.focus();
@@ -348,7 +359,7 @@ test("J: calendar axis stays visible over scrolled lanes; titled compact lanes f
   assert.equal(await root.locator(".gt-lane-title").count(), 18);
   const ticks = await root.locator(".gt-axis .gt-date").allTextContents();
   assert.ok(ticks.length >= 5 && ticks.every((label) => /^\d{1,4}( BCE)?$/.test(label)), ticks.join());
-  assert.equal(await root.locator("output").textContent(), "1054 \u2013 1998");
+  assert.equal(await root.locator("output").textContent(), "1054 \u2013 2009");
   assert.ok(await root.locator(".gt-node-label").evaluateAll((labels) =>
     labels.every((label) => label.getBoundingClientRect().height >= 20)));
 

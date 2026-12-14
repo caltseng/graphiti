@@ -18,7 +18,9 @@ export const denseRegistry = (() => {
   for (const [index, [id, title, count, first]] of families.entries()) {
     const stem = title.split(" ")[0];
     for (let n = 0; n < count; n++) {
-      const year = Math.round(first + (2009 - first) * (count === 1 ? 0 : n / count) + ((index * 7 + n * 13) % 9));
+      const spread = Math.round(first + (2009 - first) * (count === 1 ? 0 : n / count) + ((index * 7 + n * 13) % 9));
+      // The final Gale Reporters record closes the span at 2009.
+      const year = id === "gale" && n === count - 1 ? 2009 : spread;
       nodes.push({
         id: `${id}-${n}`, lane: id, kind: "station",
         label: `${places[(index + n * 3) % places.length]} ${stem} ${words[(index + n) % words.length]}`,

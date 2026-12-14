@@ -140,6 +140,10 @@ Stage 8 adds `Graphiti network Chromium`. Stage 9 retains those five checks and
 adds an offline installed-package smoke test and a gallery/scale benchmark to
 existing checks. See the [integrated validation record](validation.md) for
 coverage and open release blockers.
+Static report adoption adds the Node 24 synthetic example to the existing
+installed-package smoke test and checks exact-hash enhancement in the existing
+network Chromium job. Host rollout remains a separate delivery; see the
+[static report contract](../README.md#static-reports-on-node-24).
 Coordinate check-policy changes; do not mark an absent or
 untrusted check as passed.
 
@@ -149,6 +153,11 @@ mouse drag-to-pan explicitly rather than treating generic mouse support as proof
 Zoom in/out must expand/collapse semantic groups without data loss. Preserve
 accessible reading for clustered, culled and undated records.
 
-No hosted service, CMS, consumer migration, graph types beyond the three specified,
+The independent [geographic globe](architecture/globe.md) is a follow-on slice:
+orthographic projection and limb clipping, typed caller geometry and selection,
+a canvas mount and focused interaction checks, and a standalone synthetic exhibit.
+It neither extends the graph model nor imports a consumer renderer.
+
+No hosted service, CMS, consumer migration, additional graph types,
 speculative plugin framework, paid hosting or npm publication belongs to these
 PRs. The generic graph core must remain reusable beyond the first timeline.

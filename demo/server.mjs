@@ -4,6 +4,9 @@ import { pathToFileURL } from "node:url";
 
 const files = new Map([
   ["/", ["demo/index.html", "text/html"]],
+  ["/globe", ["demo/globe.html", "text/html"]],
+  ["/demo/globe-gallery.mjs", ["demo/globe-gallery.mjs", "text/javascript"]],
+  ["/src/globe-browser.css", ["src/globe-browser.css", "text/css"]],
   ["/demo/gallery.css", ["demo/gallery.css", "text/css"]],
   ["/demo/gallery.mjs", ["demo/gallery.mjs", "text/javascript"]],
   ["/demo/fixtures.mjs", ["demo/fixtures.mjs", "text/javascript"]],
@@ -26,11 +29,13 @@ const files = new Map([
   ["/demo/dense-gallery.mjs", ["demo/dense-gallery.mjs", "text/javascript"]],
   ["/demo/dense-fixtures.mjs", ["demo/dense-fixtures.mjs", "text/javascript"]],
   ["/src/bars-browser.css", ["src/bars-browser.css", "text/css"]],
-  ...["network", "network-browser", "network-gestures"].map((name) =>
+  ...["network", "network-browser", "network-gestures", "network-geometry"].map((name) =>
     [`/dist/${name}.js`, [`dist/${name}.js`, "text/javascript"]]),
-  ...["index", "validation", "temporal", "timeline", "timeline-viewport", "timeline-calendar",
-    "timeline-browser", "timeline-gestures", "timeline-plot", "pie", "pie-browser", "bars", "bars-browser",
-    "timeline-3d", "timeline-scene", "spatial-view", "spatial-camera", "spatial-renderer"].map((name) =>
+  ...["index", "validation", "temporal", "timeline", "timeline-viewport", "timeline-annotations", "timeline-calendar",
+    "timeline-browser", "timeline-gestures", "timeline-plot", "pie", "pie-browser", "pie-mount", "pie-3d", "pie-scene",
+    "bars", "bars-browser",
+    "timeline-3d", "timeline-scene", "spatial-view", "spatial-camera", "spatial-renderer",
+    "globe", "globe-browser"].map((name) =>
     [`/dist/${name}.js`, [`dist/${name}.js`, "text/javascript"]]),
 ]);
 

@@ -1,26 +1,13 @@
 import type { GraphEdge, GraphNode } from "./index.js";
 import type { NormalizedDate, NormalizedPlacement } from "./temporal.js";
-import { formatCalendarDay, timeScale } from "./timeline.js";
+import { timeScale } from "./timeline.js";
 import type { CalendarTicks, LabelSize, Point, TimelineView, layoutTimeline } from "./timeline.js";
+import { describePlacement } from "./timeline-annotations.js";
+
+export { describePlacement, formatDay } from "./timeline-annotations.js";
 
 export const axisInset = 16;
 const svgNS = "http://www.w3.org/2000/svg";
-
-export function describePlacement(placement: NormalizedPlacement): string {
-  const date = ({ original }: NormalizedDate) => `${original.approximate ? "About " : ""}${original.value}`;
-  switch (placement.kind) {
-    case "point": return date(placement.date);
-    case "uncertain": return `Uncertain: ${date(placement.earliest)} to ${date(placement.latest)}`;
-    case "unplaced": return "Date not supplied";
-    case "interval": return `${date(placement.start)} to ${
-      placement.end.kind === "known" ? date(placement.end.date) :
-        placement.end.kind === "ongoing" ? "ongoing" : "an unknown end"}`;
-  }
-}
-
-export function formatDay(day: number): string {
-  return formatCalendarDay(day, "day");
-}
 
 export function placementQualifier(placement: NormalizedPlacement): string {
   const precision = (date: NormalizedDate) => [

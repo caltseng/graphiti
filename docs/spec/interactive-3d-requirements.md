@@ -1,7 +1,9 @@
 # Interactive 3D chart requirements
 
-**Status: experimental 3D timeline implemented; pie/donut and network views
-are planned.** `graphiti/timeline-3d` and both timeline exhibits cover 3D-01
+**Status: experimental 3D timeline and pie/donut implemented; network views
+are planned.** `graphiti/pie-3d` adds solid/open-hole sector geometry and
+the sample-register 2D/3D switch; [pie evidence and gaps](../validation.md#3d-pie-evidence)
+remain distinct from release acceptance. `graphiti/timeline-3d` and both timeline exhibits cover 3D-01
 through 3D-06 and 3D-T with the automated evidence and gaps recorded in
 [validation](../validation.md#3d-timeline-evidence); manual touch, assistive
 technology and cross-engine acceptance remain open. The 3D views are optional presentations of

@@ -22,4 +22,5 @@ jobs:
       - run: npm exec -- playwright install --with-deps chromium
       - run: npm run test:browser
       - run: node --test test/browser/spatial.mjs
+      - run: node --test test/browser/globe.mjs
       - run: npm run benchmark
