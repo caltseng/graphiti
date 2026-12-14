@@ -189,3 +189,33 @@ input-to-pixel latency; read the hosted check's diagnostics for comparable
 numbers. Physical touch, screen readers, non-Chromium engines and supported
 3D timeline capacity remain unverified; very short spans stay true-scale and
 are read from details, the list or 2D.
+
+## 3D pie evidence
+
+The experimental `graphiti/pie-3d` slice adds `test/pie-3d.test.mjs` and
+`test/browser/pie-3d.mjs`; the existing `Graphiti typed core` and
+`Graphiti pie Chromium` checks own them. The 2D pie suite is retained after
+extracting the shared controller. Targeted coverage:
+
+- **3D-P geometry:** exact model start/end angles, constant decorative
+  thickness, normalized large radii, full-circle closure and open donut hole,
+  tiny and missing categories, neutral non-category gap, zero/all-missing,
+  rounded overflow and explicit resource cap.
+- **3D-01/03:** actual WebGL2 top, outer wall, underside, empty-hole, solid
+  center and gap picks, plus a side-on foreground sector occluding an
+  alphabetically earlier rear sector. Canvas activation drills the original ID.
+- **3D-02/05/06:** keyboard camera movement/reset, shared drill/leaf/Up/Back/reset
+  and focus, same-instance mode/variant continuity, rejected invalid update,
+  interrupted drag, narrow long-label list and dark theme, independent mounts,
+  context loss to working 2D/list, explicit retry and teardown.
+- **Review regressions:** a first canvas click or drag that moves focus off a
+  non-selected list row survives the highlight-only redraw, and context loss
+  while the 3D Up control is focused moves focus to the equivalent list.
+
+These suites passed on the hosted `Graphiti typed core` and
+`Graphiti pie Chromium` checks (Node 24, headless Chromium with SwiftShader
+WebGL2) in [PR #23](https://github.com/caltseng/graphiti/pull/23); no local run
+was available. `docs/gallery/pie-3d.png` and `pie-3d-rotated.png` were captured
+by the gallery capture script in that hosted job. No physical-touch, screen-reader, cross-engine,
+continuous-frame pacing, input-to-pixel latency or supported scale is claimed.
+The 4,096-segment cap is only a memory/geometry bound, not demonstrated capacity.

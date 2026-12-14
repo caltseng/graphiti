@@ -20,8 +20,9 @@ and what remains unverified.
 
 **Experimental 3D:** both gallery timelines offer a **2D / 3D** switch backed by
 `graphiti/timeline-3d`, an orbitable native WebGL2 view with the same records,
-selection and list access; 2D stays the default. Pie/donut and network 3D views
-are planned. See the [3D requirements](docs/spec/interactive-3d-requirements.md),
+selection and list access; 2D stays the default. The sample inventory also offers
+`graphiti/pie-3d`: solid or open-hole extruded sectors with the same drill path,
+exact values and 2D/list access. Network 3D views remain planned. See the [3D requirements](docs/spec/interactive-3d-requirements.md),
 [delivery plan](docs/interactive-3d-plan.md) and
 [recorded evidence and gaps](docs/validation.md#3d-timeline-evidence).
 
@@ -72,6 +73,10 @@ for component guides and capture instructions.
 ### Hierarchical pie/donut
 
 ![The coastal sample inventory shows a donut with labeled sample categories and a list for drilling into the breakdown.](docs/gallery/pie.png)
+
+![The synthetic sample inventory in 3D has a genuinely open donut hole, striped non-category gap, orbit controls and an exact-value category list.](docs/gallery/pie-3d.png)
+
+![The same samples as a rotated solid 3D pie: constant-height sidewalls show depth without encoding another quantity.](docs/gallery/pie-3d-rotated.png)
 
 ### Relationship network
 
@@ -125,6 +130,9 @@ including explicit collapsed context and host-owned aggregate drilldown.
 for hierarchy validation, truthful slice geometry and host-owned drill state.
 `graphiti/pie-browser` and `graphiti/pie.css` provide the
 [framework-neutral pie/donut mount and styles](docs/architecture/README.md#browser-pie).
+`graphiti/pie-3d` adds `mountPie3D` and pure `buildPieScene`, using the same
+stylesheet and model. Its [API, camera limits and fallback](docs/architecture/interactive-3d.md#pie-adapter)
+are experimental; no engine dependency is required.
 For the focused Chromium suite, install the browser with `npm exec -- playwright install chromium`
 and run `npm run test:browser` for timeline (2D and 3D) or `npm run test:browser:pie` for pie.
 On Linux, install the browser's system dependencies

@@ -15,7 +15,8 @@ const captures = [
 const requested = process.argv[2] ?? process.env.GRAPHITI_CAPTURE;
 const selected = captures.filter(([name]) => !requested || name === requested);
 const capture3D = !requested || requested === "timeline-3d";
-assert.ok(selected.length || capture3D, "Unknown gallery exhibit.");
+const capturePie3D = !requested || requested === "pie-3d";
+assert.ok(selected.length || capture3D || capturePie3D, "Unknown gallery exhibit.");
 const server = createDemoServer().listen(0, "127.0.0.1");
 let browser;
 
@@ -62,7 +63,18 @@ try {
     assert.deepEqual(errors, [], "3D timeline must render without errors");
     await writeFile(new URL("timeline-3d.png", output), spatial);
   }
-  console.log(`Captured ${selected.length + Number(capture3D)} synthetic gallery views with Chromium ${browser.version()}.`);
+  if (capturePie3D) {
+    await page.locator("#sample-3d").click();
+    await page.locator("#sample-inventory .gp3d-stage").waitFor();
+    const pieTarget = page.locator('section[aria-labelledby="inventory-title"]');
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await writeFile(new URL("pie-3d.png", output), await pieTarget.screenshot({ animations: "disabled" }));
+    await page.locator("#sample-inventory").getByRole("button", { name: "Orbit right", exact: true }).click({ clickCount: 3 });
+    await page.locator("#sample-variant").click();
+    await writeFile(new URL("pie-3d-rotated.png", output), await pieTarget.screenshot({ animations: "disabled" }));
+    assert.deepEqual(errors, [], "3D pie must render without errors");
+  }
+  console.log(`Captured ${selected.length + Number(capture3D) + 2 * Number(capturePie3D)} synthetic gallery views with Chromium ${browser.version()}.`);
 } finally {
   await browser?.close();
   server.close();
