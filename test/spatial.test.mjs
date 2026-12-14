@@ -36,6 +36,21 @@ test("3D-01: pinch translation and dolly preserve an off-center surface anchor",
   assert.equal(clamped.distance, edge.distance);
 });
 
+test("3D-01: a pinch stops before a picked surface and can reverse without resetting", () => {
+  const camera = { ...fitCamera(bounds, size), yaw: 0, pitch: 0, distance: 6 };
+  const world = [0.01, 0, 1.8];
+  const pixel = project(camera, size, world);
+  const pinch = (factor) => dolly(camera, size, pixel, pixel, factor, world);
+  const approach = pinch(0.31);
+  const stopped = pinch(0.29);
+  assert.ok(stopped.distance < approach.distance);
+  assert.ok(stopped.distance > world[2]);
+  assert.ok(stopped.distance < 1.85);
+  near(project(stopped, size, world), pixel);
+  assert.equal(pinch(0.1).distance, stopped.distance);
+  near(pinch(0.31).target, approach.target);
+});
+
 test("3D-01/03: near, behind and far clipping; degenerate scenes and extremes stay finite", () => {
   const camera = { ...fitCamera(bounds, size), yaw: 0, pitch: 0, distance: 0.2 };
   assert.equal(project(camera, size, [0, 0, 0.199]), undefined);

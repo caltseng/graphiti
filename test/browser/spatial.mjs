@@ -26,6 +26,7 @@ for (let i=0; i<2; i++) {
   section.innerHTML = '<canvas aria-label="Synthetic spatial scene"></canvas><button>Orbit right</button><button>Reset camera</button><button disabled>Retry 3D</button><ul aria-label="Records"></ul><output aria-label="Selection"></output><p role="status"></p>';
   document.querySelector("main").append(section);
   const canvas = section.querySelector("canvas");
+  canvas.addEventListener("contextmenu", (event) => event.preventDefault());
   const [orbit,reset,retry] = section.querySelectorAll("button");
   const output = section.querySelector("output");
   const status = section.querySelector("p");
@@ -44,10 +45,11 @@ for (let i=0; i<2; i++) {
   const view = mountSpatialView(canvas,scene,{
     onSelect:select,
     onFallback(error){
+      const hadFocus = section.contains(document.activeElement);
       status.textContent=error.message;
       canvas.hidden=true;
       orbit.disabled=reset.disabled=true;
-      (records.get(output.textContent) ?? records.values().next().value)?.focus();
+      if (hadFocus) (records.get(output.textContent) ?? records.values().next().value)?.focus();
     },
     onRetryAvailable(){retry.disabled=false},
   });
@@ -183,6 +185,20 @@ test("3D-02/04: keyboard focus, mouse drag, multipointer cancel and explicit con
   await page.mouse.up();
   assert.deepEqual(await point(page), afterDrag);
   assert.equal(await output(page), "");
+  const beforeChord = await point(page);
+  await page.mouse.move(p.x, p.y);
+  await page.mouse.down({ button: "left" });
+  await page.mouse.down({ button: "right" });
+  await page.mouse.up({ button: "left" });
+  await page.mouse.up({ button: "right" });
+  assert.equal(await output(page), "");
+  await page.mouse.down({ button: "left" });
+  await page.mouse.down({ button: "right" });
+  await page.mouse.up({ button: "left" });
+  await page.mouse.move(p.x + 25, p.y + 15);
+  await page.mouse.up({ button: "right" });
+  assert.deepEqual(await point(page), beforeChord);
+  assert.equal(await output(page), "");
   const beforePinch = await point(page);
   const cdp = await page.context().newCDPSession(page);
   const finger = (id, offset) => ({ id, x: Math.round(p.x + offset), y: Math.round(p.y) });
@@ -194,6 +210,7 @@ test("3D-02/04: keyboard focus, mouse drag, multipointer cancel and explicit con
   await page.getByRole("button", { name: "Reset camera" }).first().press("Enter");
   await page.touchscreen.tap(p.x, p.y);
   assert.equal(await output(page), "near");
+  await orbit.focus();
   await page.evaluate(() => {
     window.loss = instances[0].canvas.getContext("webgl2").getExtension("WEBGL_lose_context");
     window.loss.loseContext();
@@ -212,4 +229,29 @@ test("3D-02/04: keyboard focus, mouse drag, multipointer cancel and explicit con
   await page.locator("section").first().getByRole("button", { name: "rear", exact: true }).click();
   await page.mouse.click(p.x, p.y);
   assert.equal(await output(page), "near");
+  const secondOrbit = page.getByRole("button", { name: "Orbit right" }).last();
+  await secondOrbit.focus();
+  await page.evaluate(() => instances[0].canvas.getContext("webgl2").getExtension("WEBGL_lose_context").loseContext());
+  await page.getByText(/context lost/).waitFor();
+  assert.equal(await secondOrbit.evaluate((el) => el === document.activeElement), true);
+});
+
+test("3D-05: smaller replacement bounds refit around the new scene without changing orbit", async (t) => {
+  const page = await open(t);
+  const projection = await page.evaluate(() => {
+    const { view } = instances[0];
+    view.orbit(.8, .3);
+    const before = view.project([.2, 0, 0]);
+    view.pan(60, -35);
+    view.zoom(.1);
+    view.update({ bounds: { center: [0, 0, 0], radius: .05 }, meshes: [{
+      id: "tiny", color: [1, 0, 0], positions: [[-.01,-.01,0],[.01,-.01,0],[0,.01,0]], indices: [0,1,2],
+    }] });
+    return { center: view.project([0, 0, 0]), scaled: view.project([.2 * .05 / 2.2, 0, 0]), before };
+  });
+  assert.ok(Math.hypot(projection.center[0] - 180, projection.center[1] - 120) < 1e-8);
+  assert.ok(Math.hypot(projection.scaled[0] - projection.before[0], projection.scaled[1] - projection.before[1]) < 1e-8);
+  const center = await point(page, [0, 0, 0]);
+  await page.mouse.click(center.x, center.y);
+  assert.equal(await output(page), "tiny");
 });

@@ -104,7 +104,10 @@ export function dolly(
 ): Camera {
   if (!Number.isFinite(factor) || factor <= 0) return camera;
   const { radius, center } = camera.bounds;
-  const distance = limit(camera.distance * factor, radius * 0.1, radius * 256);
+  const { back } = frame(camera);
+  const planeDistance = dot(sub(plane, camera.target), back);
+  const planeLimit = Math.min(camera.distance, planeDistance + radius * 0.01);
+  const distance = limit(camera.distance * factor, Math.max(radius * 0.1, planeLimit), radius * 256);
   const next = { ...camera, distance };
   const start = pointOnPlane(camera, size, from, plane);
   const end = pointOnPlane(next, size, to, plane);

@@ -99,6 +99,7 @@ export function mountSpatialView(canvas: HTMLCanvasElement, scene: Scene, option
 
   function down(event: PointerEvent) {
     if (!renderer || event.button !== 0 || contacts.has(event.pointerId)) return;
+    if (event.pointerType === "mouse" && event.buttons !== 1) return;
     const point = localPoint(event);
     contacts.set(event.pointerId, { start: point, point, pan: event.shiftKey && event.pointerType !== "touch" });
     if (contacts.size > 1) {
@@ -111,6 +112,10 @@ export function mountSpatialView(canvas: HTMLCanvasElement, scene: Scene, option
   function move(event: PointerEvent) {
     const contact = contacts.get(event.pointerId);
     if (!renderer || !contact) return;
+    if (event.pointerType === "mouse" && event.buttons !== 1) {
+      cancel();
+      return;
+    }
     const point = localPoint(event);
     const previous = contact.point;
     contact.point = point;
@@ -135,7 +140,7 @@ export function mountSpatialView(canvas: HTMLCanvasElement, scene: Scene, option
     const contact = contacts.get(event.pointerId);
     if (!contact) return;
     const point = localPoint(event);
-    const select = !suppress && separation(contact.start, point) < dragThreshold;
+    const select = event.button === 0 && !suppress && separation(contact.start, point) < dragThreshold;
     contacts.delete(event.pointerId);
     release(event.pointerId);
     if (contacts.size) rebase();
@@ -200,8 +205,10 @@ export function mountSpatialView(canvas: HTMLCanvasElement, scene: Scene, option
       const candidate = prepareMeshes(next.meshes, next.bounds);
       cancel();
       prepared = candidate;
-      const center: Point = [size.width / 2, size.height / 2];
-      camera = dolly({ ...camera, bounds: fitted.bounds }, size, center, center, 1);
+      if (fitted.bounds.radius !== camera.bounds.radius
+        || fitted.bounds.center.some((v, i) => v !== camera.bounds.center[i])) {
+        camera = { ...fitted, yaw: camera.yaw, pitch: camera.pitch };
+      }
       try { renderer?.update(candidate); } catch (error) { fail(error); }
       invalidate();
     },

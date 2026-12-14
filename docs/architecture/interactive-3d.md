@@ -26,7 +26,8 @@ distance to 0.1–256 fitting radii and pan to 16 radii, and stops pitch
 world units; very narrow viewports can reach the distance cap. Ordinary
 resize keeps the pose; reset refits. Drag starts at 5 CSS pixels. A pinch
 rebases on contact-count changes, cancellation (including Escape) ends the entire gesture, and
-Ctrl/Meta wheel remains with the browser.
+Ctrl/Meta wheel remains with the browser. Pinch and dolly stop before crossing
+an anchored surface. Mouse button chords cannot activate or continue a drag.
 
 The renderer expands indexed input into a single draw stream, limited to
 300,000 submitted vertices. Visible color and ID/depth passes reuse the same
@@ -37,7 +38,9 @@ anchor reads one encoded depth pixel; selection reads one ID pixel. Input and
 draw are suspended on loss or GPU failure. The host keeps the list usable and
 on context restoration may enable explicit retry; there is no auto-restore.
 Synchronous invalid mesh/bounds updates throw before changing the view.
-Valid scene updates replace the fitting bounds without resetting orbit.
+Changed fitting bounds recenter and refit while retaining orbit; unchanged
+bounds keep the full camera pose. Fallback focus stays within the affected mount
+only if that mount already owned focus.
 
 ## Coordinates and camera
 
