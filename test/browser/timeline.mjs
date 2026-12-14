@@ -59,6 +59,8 @@ const nextFrame = (page) => page.evaluate(() => new Promise((resolve) =>
   requestAnimationFrame(() => requestAnimationFrame(resolve))));
 const span = ({ start, end }) => end - start;
 const dayAt = ({ start, end }, fraction) => start + (end - start) * fraction;
+const longLabel = "Index of remote coastal stations and historical beacon locations";
+const longNodeName = `${longLabel}. 2020-01-09`;
 
 test("D/E/H: anchored wheel, label drag without selection, resize/orientation, and isolated teardown", async (t) => {
   const page = await pageFor(t);
@@ -136,8 +138,7 @@ test("B/C/F/G: measured grouping, keyboard details and focus return, internal ed
   await page.keyboard.press("Escape");
   assert.equal(await group.evaluate((b) => b === document.activeElement), true);
   await page.keyboard.press("Enter");
-  const longLabel = "Index of remote coastal stations and historical beacon locations";
-  await details.getByRole("button", { name: new RegExp(longLabel) }).waitFor();
+  await details.getByRole("button", { name: longNodeName, exact: true }).waitFor();
   await details.getByRole("button", { name: /Tide log opened.*Index of remote.*references/ }).click();
   await details.getByText("logs-index", { exact: true }).waitFor();
   await details.getByRole("button", { name: "Close details" }).click();
@@ -224,9 +225,8 @@ test("G: desktop, short landscape and 320px portrait, dark mode and untruncated 
   const station = page.locator("#station-log");
   await station.locator("summary").click();
   await station.locator(".gt-catalogue").getByRole("button", {
-    name: /Index of remote coastal stations and historical beacon locations/,
+    name: longNodeName, exact: true,
   }).click();
-  assert.equal(await station.locator(".gt-inspector h3").textContent(),
-    "Index of remote coastal stations and historical beacon locations");
+  assert.equal(await station.locator(".gt-inspector h3").textContent(), longLabel);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth === window.innerWidth));
 });
