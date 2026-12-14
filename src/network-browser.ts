@@ -139,8 +139,11 @@ export function mountNetwork<N extends NetworkNode, E extends NetworkEdge, O ext
   let labelWidth = 0;
   function scale(zoom = camera.zoom) {
     const { minX, minY, maxX, maxY } = layout.bounds;
-    return zoom * Math.min(Math.max(1, width - 32) / Math.max(1, maxX - minX),
-      Math.max(1, height - 32) / Math.max(1, maxY - minY));
+    return zoom * Math.min(
+      Math.max(1, width - 32) / (maxX - minX),
+      Math.max(1, height - 32) / (maxY - minY),
+      Number.MAX_VALUE / maxZoom,
+    );
   }
   function drawCamera() {
     const factor = scale();
@@ -269,6 +272,11 @@ export function mountNetwork<N extends NetworkNode, E extends NetworkEdge, O ext
     camera = { x: point.x, y: point.y,
       zoom: clampZoom(Math.max(camera.zoom, 9 / (scale(1) * layout.nodeRadius))) };
     drawCamera();
+    const box = map.getBoundingClientRect();
+    const mapCenter = box.top + box.height / 2;
+    if (mapCenter < 0 || mapCenter >= doc.documentElement.clientHeight) {
+      map.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+    }
     map.focus({ preventScroll: true });
     status.textContent = `Revealed ${selectionText(entry)}.`;
   }

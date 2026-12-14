@@ -270,3 +270,39 @@ test("NET-F: network gallery fits 320px, short landscape, and desktop in both th
     }
   }
 });
+
+test("NET-F: keyboard reveal brings an offscreen map and focus into view", async (t) => {
+  const page = await open(t, { viewport: { width: 320, height: 360 } });
+  const root = page.locator("#frequency-map");
+  await pickerFor(root).selectOption(key("node", "mira-north"));
+  const reveal = root.getByRole("button", { name: "Reveal selection" });
+  await reveal.evaluate((e) => e.scrollIntoView({ block: "start" }));
+  const map = root.locator(".gn-map");
+  assert.ok(await map.evaluate((e) => e.getBoundingClientRect().bottom <= 0));
+  await reveal.press("Enter");
+  assert.ok(await map.evaluate((e) => {
+    const bounds = e.getBoundingClientRect();
+    return e === document.activeElement && bounds.top >= 0 && bounds.bottom <= innerHeight;
+  }));
+  assert.match(await status(root), /Revealed Mira Vale \[mira-north\]/);
+});
+
+test("NET-D/F: fit preserves screen geometry when layout units change", async (t) => {
+  const page = await open(t);
+  await page.evaluate(async () => {
+    const { mountNetwork } = await import("/dist/network-browser.js");
+    const { frequency, networkOptions } = await import("/demo/network-fixtures.mjs");
+    for (const [id, factor] of [["base-units", 1], ["small-units", 0.00001]]) {
+      const host = document.createElement("div");
+      host.id = id;
+      document.querySelector("main").append(host);
+      const layout = { nodeRadius: networkOptions.nodeRadius * factor, gap: networkOptions.gap * factor };
+      if (!mountNetwork(host, frequency, { name: id, layout }).ok) throw new Error(`Could not mount ${id}`);
+    }
+  });
+  const mark = (id) => page.locator(`#${id} [data-network-node="station"] rect`);
+  const normal = await mark("base-units").boundingBox();
+  const small = await mark("small-units").boundingBox();
+  assert.ok(normal.width > 8 && Math.abs(normal.width - small.width) < .02,
+    `Fitted center width changed from ${normal.width}px to ${small.width}px with layout units`);
+});

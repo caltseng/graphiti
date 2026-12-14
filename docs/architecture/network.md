@@ -79,8 +79,10 @@ cleanup outside that container.
 Version 1 state stores the logical layout center, zoom relative to the fit scale
 (0.5–32), and an optional node or edge ID. Resize and successful update preserve
 the logical center and relative zoom, not the exact screen projection. Reordered
-or reclassified nodes may move; Reveal centers the selected node or edge and Fit
-resets the camera. The SVG has no tab stops: a labeled map region accepts arrow
+or reclassified nodes may move. Reveal centers the selected node or edge,
+scrolling only when the map center is offscreen. Fit resets the camera against
+the actual layout bounds, independent of the chosen layout units. The SVG has
+no tab stops: a labeled map region accepts arrow
 keys, `+`, `-` and `Home`, and the separately labeled picker exposes every node
 and original directed edge with its role and ID. This is the overflow strategy:
 marks are not dropped, but dense labels are kept in the picker and inspector
