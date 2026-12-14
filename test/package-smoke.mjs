@@ -28,6 +28,7 @@ import { mountTimeline } from "graphiti/timeline-browser";
 import { buildTimelineScene, mountTimeline3D } from "graphiti/timeline-3d";
 import { createPieModel } from "graphiti/pie";
 import { mountPie } from "graphiti/pie-browser";
+import { buildPieScene, mountPie3D } from "graphiti/pie-3d";
 import { layoutNetwork } from "graphiti/network";
 import { mountNetwork } from "graphiti/network-browser";
 import { layoutLineage } from "graphiti/lineage";
@@ -54,7 +55,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 ${imports}
 for (const api of [createGraph, normalizeTemporal, createTimeline, mountTimeline, buildTimelineScene, mountTimeline3D,
-  createPieModel, mountPie, layoutNetwork, mountNetwork, layoutLineage, mountLineage, createBarModel, mountBars]) {
+  createPieModel, mountPie, buildPieScene, mountPie3D, layoutNetwork, mountNetwork, layoutLineage, mountLineage,
+  createBarModel, mountBars]) {
   assert.equal(typeof api, "function");
 }
 for (const [path, selector] of [

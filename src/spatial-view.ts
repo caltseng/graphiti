@@ -36,6 +36,7 @@ export function mountSpatialView(canvas: HTMLCanvasElement, scene: Scene, option
   let pending: number | undefined;
   let destroyed = false;
   let lost = false;
+  let active = true;
   const contacts = new Map<number, Contact>();
   const listeners = new AbortController();
   let suppress = false;
@@ -67,7 +68,7 @@ export function mountSpatialView(canvas: HTMLCanvasElement, scene: Scene, option
   }
 
   function invalidate() {
-    if (!renderer || pending !== undefined) return;
+    if (!active || !renderer || pending !== undefined) return;
     pending = win!.requestAnimationFrame(() => {
       pending = undefined;
       try {
@@ -110,7 +111,7 @@ export function mountSpatialView(canvas: HTMLCanvasElement, scene: Scene, option
   }
 
   function down(event: PointerEvent) {
-    if (!renderer || event.button !== 0 || contacts.has(event.pointerId)) return;
+    if (!active || !renderer || event.button !== 0 || contacts.has(event.pointerId)) return;
     if (event.pointerType === "mouse" && event.buttons !== 1) return;
     const point = localPoint(event);
     contacts.set(event.pointerId, { start: point, point, pan: event.shiftKey && event.pointerType !== "touch" });
@@ -177,7 +178,7 @@ export function mountSpatialView(canvas: HTMLCanvasElement, scene: Scene, option
     }, { signal });
   }
   canvas.addEventListener("wheel", (event) => {
-    if (!renderer || contacts.size || event.ctrlKey || event.metaKey || !event.deltaY) return;
+    if (!active || !renderer || contacts.size || event.ctrlKey || event.metaKey || !event.deltaY) return;
     event.preventDefault();
     const point = localPoint(event);
     const size = measure();
@@ -210,12 +211,14 @@ export function mountSpatialView(canvas: HTMLCanvasElement, scene: Scene, option
   retry();
 
   return {
-    update(next: Scene) {
+    get available() { return renderer !== undefined && !destroyed; },
+    /** `keepInput` preserves in-progress contacts for appearance-only redraws with unchanged geometry. */
+    update(next: Scene, keepInput = false) {
       if (destroyed) throw new Error("Spatial view is destroyed");
       const size = measure();
       const fitted = fitCamera(next.bounds, size);
       const candidate = prepareMeshes(next.meshes, next.bounds);
-      cancel();
+      if (!keepInput) cancel();
       prepared = candidate;
       pose = next.pose;
       background = next.background;
@@ -262,6 +265,14 @@ export function mountSpatialView(canvas: HTMLCanvasElement, scene: Scene, option
       invalidate();
     },
     project(point: Vec3) { return project(camera, measure(), point); },
+    setActive(enabled: boolean) {
+      if (enabled === active || destroyed) return;
+      active = enabled;
+      cancel();
+      stopFrame();
+      invalidate();
+    },
+    resize() { invalidate(); },
     size: measure,
     retry,
     destroy() {

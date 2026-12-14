@@ -1,5 +1,5 @@
 import { createPieModel } from "/dist/pie.js";
-import { mountPie } from "/dist/pie-browser.js";
+import { mountPie3D } from "/dist/pie-3d.js";
 import { sampleInventory } from "./pie-fixtures.mjs";
 
 function unwrap(result) {
@@ -11,16 +11,28 @@ const host = document.getElementById("sample-inventory");
 const trail = document.getElementById("sample-trail");
 const detail = document.getElementById("sample-detail");
 const variant = document.getElementById("sample-variant");
+const mode2d = document.getElementById("sample-2d");
+const mode3d = document.getElementById("sample-3d");
 const labels = new Map(sampleInventory.records.map(({ id, label }) => [id, label]));
 const model = unwrap(createPieModel(sampleInventory));
-const browser = unwrap(mountPie(host, model, {
+const browser = unwrap(mountPie3D(host, model, {
   name: "Coastal sample breakdown",
+  initialMode: "2d",
+  onModeChange: showMode,
   describeMetadata: (record) => record.metadata,
   onStateChange: showPath,
   onDetail(record) {
     detail.textContent = `${record.label}: ${record.value.display}. ${record.metadata ?? "No finer breakdown is recorded."}`;
   },
 }));
+
+function showMode(mode) {
+  mode2d.setAttribute("aria-pressed", String(mode === "2d"));
+  mode3d.setAttribute("aria-pressed", String(mode === "3d"));
+}
+mode2d.addEventListener("click", () => browser.setMode("2d"));
+mode3d.addEventListener("click", () => browser.setMode("3d"));
+showMode(browser.getMode());
 
 function showPath(state) {
   detail.textContent = "Select a leaf to read its field note.";
