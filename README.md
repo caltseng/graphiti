@@ -54,6 +54,8 @@ npm test            # build and run the focused core tests
 
 The private package has no runtime dependencies. The ESM entry points `graphiti`
 and `graphiti/temporal` expose the [core contracts](docs/architecture/README.md#typed-core).
+`graphiti/pie` exposes the [pure pie/donut model](docs/architecture/README.md#pie-model)
+for hierarchy validation, truthful slice geometry and host-owned drill state.
 There is no browser app to start at this stage.
 
 ## License
