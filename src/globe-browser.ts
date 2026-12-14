@@ -1,5 +1,5 @@
 import { adjustGlobeView, hitTestGlobe, initialGlobeView, projectGlobeLine, projectGlobePoint } from "./globe.js";
-import type { GlobeFeature, GlobeHitTarget, GlobePoint, GlobeView } from "./globe.js";
+import type { GeoPoint, GlobeFeature, GlobeHitTarget, GlobePoint, GlobeView } from "./globe.js";
 
 export interface GlobeOptions {
   readonly features: readonly GlobeFeature[];
@@ -16,12 +16,13 @@ export interface GlobeHandle {
 }
 
 function snapshotFeatures(features: readonly GlobeFeature[]): GlobeFeature[] {
+  const copyPoint = ({ longitude, latitude }: GeoPoint): GeoPoint => ({ longitude, latitude });
   return features.map(({ id, label, geometry }) => ({
     id,
     label,
     geometry: geometry.type === "point"
-      ? { type: "point", point: { ...geometry.point } }
-      : { type: "line", points: geometry.points.map((point) => ({ ...point })) },
+      ? { type: "point", point: copyPoint(geometry.point) }
+      : { type: "line", points: geometry.points.map(copyPoint) },
   }));
 }
 
@@ -58,7 +59,7 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
   const pointers = new Map<number, GlobePoint>();
   let origin: GlobePoint | undefined;
   let dragged = false;
-  let pinch: { distance: number; view: GlobeView } | undefined;
+  let pinch: { distance: number; zoom: number } | undefined;
 
   root.className = "graphiti-globe";
   controls.className = "graphiti-globe-controls";
@@ -163,7 +164,7 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
       dragged = false;
     } else if (other) {
       dragged = true;
-      pinch = { distance: Math.hypot(point.x - other.x, point.y - other.y), view };
+      pinch = { distance: Math.hypot(point.x - other.x, point.y - other.y), zoom: view.zoom };
     }
   }, { signal });
   canvas.addEventListener("pointermove", (event) => {
@@ -179,10 +180,10 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     if (other) {
       const distance = Math.hypot(next.x - other.x, next.y - other.y);
       if (pinch?.distance) {
-        const zoom = Math.max(1, pinch.view.zoom * (distance / pinch.distance));
-        setView(adjustGlobeView({ ...pinch.view, zoom }, 0, 0));
+        const zoom = Math.max(1, pinch.zoom * (distance / pinch.distance));
+        setView({ ...view, zoom });
       } else if (distance) {
-        pinch = { distance, view };
+        pinch = { distance, zoom: view.zoom };
       }
     } else {
       move((last.x - next.x) * 65 / radius, (next.y - last.y) * 65 / radius);

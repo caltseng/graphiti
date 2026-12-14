@@ -46,10 +46,10 @@ test("G3-G5: the standalone globe supports canvas, keyboard and list interaction
   await canvas.press("Home");
   const reset = await image();
   const session = await page.context().newCDPSession(page);
-  const touch = (type, distances) => session.send("Input.dispatchTouchEvent", {
+  const touch = (type, distances, area = box) => session.send("Input.dispatchTouchEvent", {
     type,
     touchPoints: distances.map((distance, id) => ({
-      id, x: box.x + box.width / 2 + distance, y: box.y + box.height / 2,
+      id, x: area.x + area.width / 2 + distance, y: area.y + area.height / 2,
     })),
   });
   await touch("touchStart", [-25, 25]);
@@ -59,7 +59,6 @@ test("G3-G5: the standalone globe supports canvas, keyboard and list interaction
   await touch("touchStart", [-25, 25]);
   await touch("touchMove", [-60, 60]);
   await touch("touchEnd", []);
-  await session.detach();
   assert.notEqual(await image(), reset);
   assert.equal(await status.textContent(), "Selected: Night Signal");
 
@@ -90,5 +89,47 @@ test("G3-G5: the standalone globe supports canvas, keyboard and list interaction
     }
   });
   assert.deepEqual(snapshot, { unchanged: true, rejected: true, stillUnchanged: true });
+
+  await page.evaluate(async () => {
+    const { mountGlobe } = await import("/dist/globe-browser.js");
+    class Coordinate {
+      #longitude;
+      #latitude;
+      constructor(longitude, latitude) {
+        this.#longitude = longitude;
+        this.#latitude = latitude;
+      }
+      get longitude() { return this.#longitude; }
+      get latitude() { return this.#latitude; }
+    }
+    const a = new Coordinate(0, 0);
+    const b = new Coordinate(50, 20);
+    const host = document.createElement("div");
+    host.id = "globe-probe";
+    host.style.cssText = "position:fixed;inset:0;z-index:10;background:white";
+    document.body.append(host);
+    const globe = mountGlobe(host, { features: [
+      { id: "marker", label: "Getter marker", geometry: { type: "point", point: a } },
+      { id: "route", label: "Getter route", geometry: { type: "line", points: [a, b] } },
+    ] });
+    window.globeProbe = globe;
+  });
+  try {
+    const probe = await page.locator("#globe-probe canvas").boundingBox();
+    await touch("touchStart", [-25, 25], probe);
+    await page.evaluate(() => window.globeProbe.setView({ longitude: 35, latitude: 15, zoom: 1 }));
+    await touch("touchMove", [-60, 60], probe);
+    await touch("touchEnd", [], probe);
+    const view = await page.evaluate(() => window.globeProbe.getView());
+    assert.equal(view.longitude, 35);
+    assert.equal(view.latitude, 15);
+    assert.ok(view.zoom > 2);
+  } finally {
+    await page.evaluate(() => {
+      window.globeProbe.destroy();
+      document.querySelector("#globe-probe").remove();
+    });
+    await session.detach();
+  }
   assert.deepEqual(errors, []);
 });
