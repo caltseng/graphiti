@@ -67,6 +67,7 @@ const instrument = () => {
     return drawArrays.apply(this, args);
   };
   window.drawsOn = (canvas) => draws.get(canvas) ?? 0;
+  window.allDraws = () => [...draws.values()].reduce((sum, n) => sum + n, 0);
   addEventListener("pointerdown", (event) => { window.lastPointerDown = event.timeStamp; }, { capture: true });
 };
 
@@ -119,6 +120,7 @@ try {
     await page.evaluate((canvas) => {
       const record = { times: [], longTasks: 0, stop: false, canvas: canvas ? document.querySelector(canvas) : null };
       record.draws = record.canvas ? window.drawsOn(record.canvas) : 0;
+      record.allDraws = window.allDraws();
       record.observer = new PerformanceObserver((list) => { record.longTasks += list.getEntries().length; });
       record.observer.observe({ type: "longtask" });
       const tick = (time) => {
@@ -143,7 +145,7 @@ try {
       record.observer.disconnect();
       const intervals = record.times.slice(1).map((time, i) => time - record.times[i]);
       return { intervals, longTasks: record.longTasks,
-        draws: record.canvas ? window.drawsOn(record.canvas) - record.draws : null };
+        draws: record.canvas ? window.drawsOn(record.canvas) - record.draws : null, allDraws: window.allDraws() - record.allDraws };
     });
   }
 
@@ -164,176 +166,192 @@ try {
   }
 
   const results = [];
+  const problems = [];
   for (const workload of workloads) {
     const result = { id: workload.id, chart: workload.chart, records: workload.records };
-    const cold = [];
-    for (let i = 0; i < coldSamples; i++) {
-      await load();
-      if (workload.solid) await page.locator("#sample-variant").click();
-      await page.locator(workload.button).scrollIntoViewIfNeeded();
-      cold.push(await page.evaluate(async ({ button, stage }) => {
-        const control = document.querySelector(button);
-        const start = performance.now();
-        control.click();
-        for (let i = 0; ; i++) {
-          const canvas = document.querySelector(`${stage} canvas`);
-          if (canvas && window.drawsOn(canvas) > 0) break;
-          if (i > 600) throw new Error(`No first 3D frame for ${stage}`);
-          await new Promise((resolve) => requestAnimationFrame(resolve));
-        }
-        await new Promise((resolve) => requestAnimationFrame(resolve));
-        return performance.now() - start;
-      }, { button: workload.button, stage: workload.stage }));
-    }
-    result.coldSwitchMs = stats(cold);
-
-    const canvas = `${workload.stage} canvas`;
-    const occlusion = await page.evaluate(async ({ chart, canvas, solid }) => {
-      const { createSpatialRenderer, prepareMeshes } = await import("/dist/spatial-renderer.js");
-      const { fitCamera, frameCamera, orbit, project } = await import("/dist/spatial-camera.js");
-      const rect = document.querySelector(canvas).getBoundingClientRect();
-      const size = { width: rect.width, height: rect.height };
-      const unwrap = (result) => {
-        if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
-        return result.value;
-      };
-      let scene, marks, camera;
-      if (chart === "timeline") {
-        const { buildTimelineScene, fitTimelineFocus, timelineMarkId } = await import("/dist/timeline-scene.js");
-        const { createTimeline } = await import("/dist/timeline.js");
-        const fixtures = await import("/demo/fixtures.mjs");
-        const data = canvas.includes("station-log") ? fixtures.stationLog : fixtures.longView;
-        scene = buildTimelineScene(unwrap(createTimeline(data, fixtures.timelineOptions)));
-        marks = [...scene.entries.map(({ id, pick }) => [timelineMarkId("node", id), pick]),
-          ...scene.routes.map(({ id, midpoint }) => [timelineMarkId("edge", id), midpoint])];
-        camera = frameCamera(fitCamera(scene.bounds, size, scene.pose),
-          fitTimelineFocus(scene, null, size.width / size.height), size, scene.pose);
-      } else if (chart === "pie") {
-        const { buildPieScene } = await import("/dist/pie-3d.js");
-        const { createPieModel } = await import("/dist/pie.js");
-        const { sampleInventory } = await import("/demo/pie-fixtures.mjs");
-        const model = unwrap(createPieModel(sampleInventory));
-        scene = buildPieScene(unwrap(model.panel(model.initialState)), { outer: 1, inner: solid ? 0 : .58 });
-        marks = [...scene.anchors];
-        camera = fitCamera(scene.bounds, size, scene.pose);
-      } else {
-        const { layoutNetwork } = await import("/dist/network.js");
-        const { buildNetworkScene } = await import("/dist/network-scene.js");
-        const fixtures = await import("/demo/network-fixtures.mjs");
-        const data = canvas.includes("recency") ? fixtures.recency : fixtures.frequency;
-        scene = unwrap(buildNetworkScene(unwrap(layoutNetwork(data, fixtures.networkOptions))));
-        marks = [...scene.anchors];
-        camera = fitCamera(scene.bounds, size, scene.pose);
-      }
-      const probe = document.createElement("canvas");
-      const renderer = createSpatialRenderer(probe);
-      try {
-        renderer.update(prepareMeshes(scene.meshes, scene.bounds));
-        const count = (camera) => {
-          const tally = { marks: marks.length, frontmost: 0, coveredByAnother: 0, noHit: 0, offscreen: 0 };
-          for (const [key, at] of marks) {
-            const point = project(camera, size, at);
-            if (!point || point[0] < 0 || point[1] < 0 || point[0] >= size.width || point[1] >= size.height) {
-              tally.offscreen++;
-              continue;
-            }
-            const hit = renderer.pick(camera, size, point);
-            if (hit === key) tally.frontmost++;
-            else if (hit === undefined) tally.noHit++;
-            else tally.coveredByAnother++;
-          }
-          return tally;
-        };
-        return { canvas: [Math.round(size.width), Math.round(size.height)],
-          readingPose: count(camera), rotated: count(orbit(camera, .6, -.25)) };
-      } finally {
-        renderer.dispose();
-      }
-    }, { chart: workload.chart, canvas, solid: workload.solid });
-    result.occlusion = occlusion;
-
-    const reset = page.locator(workload.root).getByRole("button", { name: workload.reset, exact: true });
-    const canvasHit = `(hit) => hit.tagName === "CANVAS" && hit.closest(${JSON.stringify(workload.stage)}) !== null`;
-    const orbitRuns = [];
-    for (let i = 0; i < runs; i++) {
-      await reset.click();
-      orbitRuns.push(await dragRun(workload.stage, canvasHit, canvas));
-    }
-    orbitRuns.forEach(({ draws, intervals }) =>
-      assert.ok(draws > intervals.length * .5, `${workload.id}: continuous orbit redraws (${draws} draws)`));
-    const intervals3d = orbitRuns.flatMap(({ intervals }) => intervals);
-    result.orbit3d = { runs, secondsPerRun: runMs / 1000, frameIntervalMs: stats(intervals3d),
-      framesOver33Ms: intervals3d.filter((ms) => ms > 33.4).length,
-      longTasks: orbitRuns.reduce((sum, { longTasks }) => sum + longTasks, 0),
-      draws: orbitRuns.reduce((sum, { draws }) => sum + draws, 0) };
-
-    await reset.click();
-    const style = workload.chart === "timeline"
-      ? await page.addStyleTag({ content: ".gt3d-overlay button { visibility: hidden !important; }" }) : null;
-    const picks3d = [];
-    for (let i = 0; i < selections; i++) {
-      const target = workload.picks[i % 2];
-      const id = typeof target === "string" ? target : target.id;
-      picks3d.push(await select(async () => {
-        await page.locator(canvas).scrollIntoViewIfNeeded();
-        await frames();
-        const local = await page.evaluate(({ handle, target }) =>
-          new Function("target", `return ${handle}.locate(target)`)(target), { handle: workload.handle, target });
-        assert.ok(local, `${workload.id}: ${id} is in view`);
-        const box = await page.locator(canvas).boundingBox();
-        const x = box.x + local.x;
-        const y = box.y + local.y;
-        assert.equal(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.tagName, { x, y }), "CANVAS");
-        await page.mouse.click(x, y);
-      }, undefined, workload.selected, id));
-    }
-    await style?.evaluate((node) => node.remove());
-    result.select3dMs = { kind: "canvas pick", ...stats(picks3d) };
-
-    if (workload.chart === "pie") await page.locator("#sample-2d").click();
-    else if (workload.chart === "timeline") {
-      await page.getByRole("group", { name: workload.group }).getByRole("button", { name: "2D", exact: true }).click();
-    } else await page.locator(workload.root).getByRole("button", { name: "2D", exact: true }).click();
-    await frames();
-    const picks2d = [];
-    for (let i = 0; i < selections; i++) {
-      const before = await evaluate(workload.flat.selected);
-      const { locator, nth } = workload.flat.select(i);
-      const target = page.locator(locator).nth(nth);
-      const expected = workload.chart === "timeline" ? undefined
-        : workload.chart === "pie" ? `site-${1 + i % 2}` : workload.picks[i % 2].id;
-      picks2d.push(await select(async () => {
-        await target.scrollIntoViewIfNeeded();
-        await target.click();
-      }, before, workload.flat.selected, expected));
-    }
-    result.select2dMs = { kind: workload.flat.kind, ...stats(picks2d) };
-    if (workload.flat.surface) {
-      if (workload.flat.zoom) {
-        await page.locator(workload.flat.zoom).click();
-        await page.locator(workload.flat.zoom).click();
-      }
-      const flatRuns = [];
-      for (let i = 0; i < runs; i++) {
-        const before = await evaluate(workload.flat.changed);
-        flatRuns.push(await dragRun(workload.flat.surface, `(hit) => hit.closest("button, select, a") === null
-          && hit.closest(${JSON.stringify(workload.flat.surface)}) !== null`, null));
-        assert.notEqual(await evaluate(workload.flat.changed), before, `${workload.id}: 2D drag pans`);
-      }
-      const intervals2d = flatRuns.flatMap(({ intervals }) => intervals);
-      result.pan2d = { runs, secondsPerRun: runMs / 1000, frameIntervalMs: stats(intervals2d),
-        framesOver33Ms: intervals2d.filter((ms) => ms > 33.4).length,
-        longTasks: flatRuns.reduce((sum, { longTasks }) => sum + longTasks, 0) };
-    } else result.pan2d = "not applicable: 2D pie/donut has no camera; drill is semantic zoom";
-
-    result.targets = {
-      coldSwitch: Math.max(...cold) <= targets.coldSwitchMs,
-      frameP95: result.orbit3d.frameIntervalMs.p95 <= targets.frameP95Ms,
-      selectionP95: result.select3dMs.p95 <= targets.selectionP95Ms,
-    };
     results.push(result);
+    try {
+      const cold = [];
+      for (let i = 0; i < coldSamples; i++) {
+        await load();
+        if (workload.solid) await page.locator("#sample-variant").click();
+        await page.locator(workload.button).scrollIntoViewIfNeeded();
+        cold.push(await page.evaluate(async ({ button, stage }) => {
+          const control = document.querySelector(button);
+          const start = performance.now();
+          control.click();
+          for (let i = 0; ; i++) {
+            const canvas = document.querySelector(`${stage} canvas`);
+            if (canvas && window.drawsOn(canvas) > 0) break;
+            if (i > 600) throw new Error(`No first 3D frame for ${stage}`);
+            await new Promise((resolve) => requestAnimationFrame(resolve));
+          }
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+          return performance.now() - start;
+        }, { button: workload.button, stage: workload.stage }));
+      }
+      result.coldSwitchMs = stats(cold);
+
+      const canvas = `${workload.stage} canvas`;
+      const occlusion = await page.evaluate(async ({ chart, canvas, solid }) => {
+        const { createSpatialRenderer, prepareMeshes } = await import("/dist/spatial-renderer.js");
+        const { fitCamera, frameCamera, orbit, project } = await import("/dist/spatial-camera.js");
+        const rect = document.querySelector(canvas).getBoundingClientRect();
+        const size = { width: rect.width, height: rect.height };
+        const unwrap = (result) => {
+          if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+          return result.value;
+        };
+        let scene, marks, camera;
+        if (chart === "timeline") {
+          const { buildTimelineScene, fitTimelineFocus, timelineMarkId } = await import("/dist/timeline-scene.js");
+          const { createTimeline } = await import("/dist/timeline.js");
+          const fixtures = await import("/demo/fixtures.mjs");
+          const data = canvas.includes("station-log") ? fixtures.stationLog : fixtures.longView;
+          scene = buildTimelineScene(unwrap(createTimeline(data, fixtures.timelineOptions)));
+          marks = [...scene.entries.map(({ id, pick }) => [timelineMarkId("node", id), pick]),
+            ...scene.routes.map(({ id, midpoint }) => [timelineMarkId("edge", id), midpoint])];
+          camera = frameCamera(fitCamera(scene.bounds, size, scene.pose),
+            fitTimelineFocus(scene, null, size.width / size.height), size, scene.pose);
+        } else if (chart === "pie") {
+          const { buildPieScene } = await import("/dist/pie-3d.js");
+          const { createPieModel } = await import("/dist/pie.js");
+          const { sampleInventory } = await import("/demo/pie-fixtures.mjs");
+          const model = unwrap(createPieModel(sampleInventory));
+          scene = buildPieScene(unwrap(model.panel(model.initialState)), { outer: 1, inner: solid ? 0 : .58 });
+          marks = [...scene.anchors];
+          camera = fitCamera(scene.bounds, size, scene.pose);
+        } else {
+          const { layoutNetwork } = await import("/dist/network.js");
+          const { buildNetworkScene } = await import("/dist/network-scene.js");
+          const fixtures = await import("/demo/network-fixtures.mjs");
+          const data = canvas.includes("recency") ? fixtures.recency : fixtures.frequency;
+          scene = unwrap(buildNetworkScene(unwrap(layoutNetwork(data, fixtures.networkOptions))));
+          marks = [...scene.anchors];
+          camera = fitCamera(scene.bounds, size, scene.pose);
+        }
+        const probe = document.createElement("canvas");
+        const renderer = createSpatialRenderer(probe);
+        try {
+          renderer.update(prepareMeshes(scene.meshes, scene.bounds));
+          const count = (camera) => {
+            const tally = { marks: marks.length, frontmost: 0, coveredByAnother: 0, noHit: 0, offscreen: 0 };
+            for (const [key, at] of marks) {
+              const point = project(camera, size, at);
+              if (!point || point[0] < 0 || point[1] < 0 || point[0] >= size.width || point[1] >= size.height) {
+                tally.offscreen++;
+                continue;
+              }
+              const hit = renderer.pick(camera, size, point);
+              if (hit === key) tally.frontmost++;
+              else if (hit === undefined) tally.noHit++;
+              else tally.coveredByAnother++;
+            }
+            return tally;
+          };
+          return { canvas: [Math.round(size.width), Math.round(size.height)],
+            readingPose: count(camera), rotated: count(orbit(camera, .6, -.25)) };
+        } finally {
+          renderer.dispose();
+        }
+      }, { chart: workload.chart, canvas, solid: workload.solid });
+      result.occlusion = occlusion;
+
+      const reset = page.locator(workload.root).getByRole("button", { name: workload.reset, exact: true });
+      const canvasHit = `(hit) => hit.tagName === "CANVAS" && hit.closest(${JSON.stringify(workload.stage)}) !== null`;
+      const orbitRuns = [];
+      for (let i = 0; i < runs; i++) {
+        await reset.click();
+        const before = await page.evaluate(({ handle, target }) =>
+          JSON.stringify(new Function("target", `return ${handle}.locate(target)`)(target)),
+        { handle: workload.handle, target: workload.picks[0] });
+        const run = await dragRun(workload.stage, canvasHit, canvas);
+        run.moved = before !== await page.evaluate(({ handle, target }) =>
+          JSON.stringify(new Function("target", `return ${handle}.locate(target)`)(target)),
+        { handle: workload.handle, target: workload.picks[0] });
+        orbitRuns.push(run);
+      }
+      orbitRuns.forEach(({ draws, allDraws, intervals, moved }, i) => {
+        if (!moved || draws <= intervals.length * .5) {
+          problems.push(`${workload.id} orbit run ${i + 1}: moved=${moved}, canvas draws=${draws}, `
+            + `all draws=${allDraws}, frames=${intervals.length}`);
+        }
+      });
+      const intervals3d = orbitRuns.flatMap(({ intervals }) => intervals);
+      result.orbit3d = { runs, secondsPerRun: runMs / 1000, frameIntervalMs: stats(intervals3d),
+        framesOver33Ms: intervals3d.filter((ms) => ms > 33.4).length,
+        longTasks: orbitRuns.reduce((sum, { longTasks }) => sum + longTasks, 0),
+        draws: orbitRuns.reduce((sum, { draws }) => sum + draws, 0) };
+
+      await reset.click();
+      const style = workload.chart === "timeline"
+        ? await page.addStyleTag({ content: ".gt3d-overlay button { visibility: hidden !important; }" }) : null;
+      const picks3d = [];
+      for (let i = 0; i < selections; i++) {
+        const target = workload.picks[i % 2];
+        const id = typeof target === "string" ? target : target.id;
+        picks3d.push(await select(async () => {
+          await page.locator(canvas).scrollIntoViewIfNeeded();
+          await frames();
+          const local = await page.evaluate(({ handle, target }) =>
+            new Function("target", `return ${handle}.locate(target)`)(target), { handle: workload.handle, target });
+          assert.ok(local, `${workload.id}: ${id} is in view`);
+          const box = await page.locator(canvas).boundingBox();
+          const x = box.x + local.x;
+          const y = box.y + local.y;
+          assert.equal(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.tagName, { x, y }), "CANVAS");
+          await page.mouse.click(x, y);
+        }, undefined, workload.selected, id));
+      }
+      await style?.evaluate((node) => node.remove());
+      result.select3dMs = { kind: "canvas pick", ...stats(picks3d) };
+
+      if (workload.chart === "pie") await page.locator("#sample-2d").click();
+      else if (workload.chart === "timeline") {
+        await page.getByRole("group", { name: workload.group }).getByRole("button", { name: "2D", exact: true }).click();
+      } else await page.locator(workload.root).getByRole("button", { name: "2D", exact: true }).click();
+      await frames();
+      const picks2d = [];
+      for (let i = 0; i < selections; i++) {
+        const before = await evaluate(workload.flat.selected);
+        const { locator, nth } = workload.flat.select(i);
+        const target = page.locator(locator).nth(nth);
+        const expected = workload.chart === "timeline" ? undefined
+          : workload.chart === "pie" ? `site-${1 + i % 2}` : workload.picks[i % 2].id;
+        picks2d.push(await select(async () => {
+          await target.scrollIntoViewIfNeeded();
+          await target.click();
+        }, before, workload.flat.selected, expected));
+      }
+      result.select2dMs = { kind: workload.flat.kind, ...stats(picks2d) };
+      if (workload.flat.surface) {
+        if (workload.flat.zoom) {
+          await page.locator(workload.flat.zoom).click();
+          await page.locator(workload.flat.zoom).click();
+        }
+        const flatRuns = [];
+        for (let i = 0; i < runs; i++) {
+          const before = await evaluate(workload.flat.changed);
+          flatRuns.push(await dragRun(workload.flat.surface, `(hit) => hit.closest("button, select, a") === null
+            && hit.closest(${JSON.stringify(workload.flat.surface)}) !== null`, null));
+          assert.notEqual(await evaluate(workload.flat.changed), before, `${workload.id}: 2D drag pans`);
+        }
+        const intervals2d = flatRuns.flatMap(({ intervals }) => intervals);
+        result.pan2d = { runs, secondsPerRun: runMs / 1000, frameIntervalMs: stats(intervals2d),
+          framesOver33Ms: intervals2d.filter((ms) => ms > 33.4).length,
+          longTasks: flatRuns.reduce((sum, { longTasks }) => sum + longTasks, 0) };
+      } else result.pan2d = "not applicable: 2D pie/donut has no camera; drill is semantic zoom";
+
+      result.targets = {
+        coldSwitch: Math.max(...cold) <= targets.coldSwitchMs,
+        frameP95: result.orbit3d.frameIntervalMs.p95 <= targets.frameP95Ms,
+        selectionP95: result.select3dMs.p95 <= targets.selectionP95Ms,
+      };
+    } catch (error) {
+      problems.push(`${workload.id}: ${error.message.split("\n")[0]}`);
+    }
   }
-  assert.deepEqual(errors, []);
+  problems.push(...errors.map((error) => `page error: ${error}`));
   const renderer = await page.evaluate(() => {
     const gl = document.createElement("canvas").getContext("webgl2");
     const info = gl?.getExtension("WEBGL_debug_renderer_info");
@@ -352,8 +370,10 @@ try {
       "select*Ms: pointerdown event timestamp to the animation frame after the selection state changes.",
       "occlusion: anchors per record/edge at the gallery canvas size; frontmost means the pick buffer returns that record.",
     ],
+    problems,
     results,
   }, null, 2));
+  assert.deepEqual(problems, [], "every measured interaction must take effect");
 } finally {
   await browser?.close();
   if (server.listening) await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));

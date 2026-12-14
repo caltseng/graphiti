@@ -62,8 +62,8 @@ const exhibits = [
 ];
 // The fallback may already have opened the list; clicking its summary again would close it.
 async function openCatalogue(page, root) {
-  if (!await page.locator(` .gt-catalogue`).evaluate((details) => details.open)) {
-    await page.locator(` .gt-catalogue summary`).click();
+  if (!await page.locator(`${root} .gt-catalogue`).evaluate((details) => details.open)) {
+    await page.locator(`${root} .gt-catalogue summary`).click();
   }
 }
 const pickId = (exhibit) => typeof exhibit.pick === "string" ? exhibit.pick : exhibit.pick.id;
