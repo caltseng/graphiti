@@ -163,6 +163,10 @@ test("D / P0-05: anchored transforms, rotate/resize, persistence, reveal and upd
   assert.equal(shrunk.view.selection, null);
   assert.deepEqual(updateTimelineView(restored, model([])).view.domain, restored.domain);
   assert.throws(() => parseTimelineView({ ...restored, version: 2 }), /version 1/);
+  assert.throws(() => parseTimelineView(JSON.parse(JSON.stringify({
+    ...restored, domain: { start: 0, end: Number.MIN_VALUE },
+  }))), /representable time domain/);
+  assert.throws(() => timeScale({ start: 0, end: 1e-306 }, 1000).project(10957), /non-finite coordinate/);
   assert.throws(() => timeScale({ start: 2, end: 1 }, 500), /start before end/);
 });
 

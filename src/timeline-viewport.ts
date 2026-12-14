@@ -23,8 +23,8 @@ export interface DomainChange {
 
 function span(domain: TimeDomain): number {
   const length = domain.end - domain.start;
-  if (!Number.isFinite(length) || length <= 0) {
-    throw new RangeError("Expected a finite time domain with start before end.");
+  if (!Number.isFinite(length) || length <= 0 || !Number.isFinite(1 / length)) {
+    throw new RangeError("Expected a finite, representable time domain with start before end.");
   }
   return length;
 }
@@ -57,9 +57,13 @@ export function timeScale(domain: TimeDomain, pixels: number) {
   if (!Number.isFinite(pixels) || pixels <= 0) {
     throw new RangeError("Viewport time-axis size must be finite and positive.");
   }
+  const finite = (coordinate: number) => {
+    if (!Number.isFinite(coordinate)) throw new RangeError("Timeline projection produced a non-finite coordinate.");
+    return coordinate;
+  };
   return {
-    project: (day: number) => ((day - domain.start) / width) * pixels,
-    invert: (pixel: number) => domain.start + (pixel / pixels) * width,
+    project: (day: number) => finite(((day - domain.start) / width) * pixels),
+    invert: (pixel: number) => finite(domain.start + (pixel / pixels) * width),
   };
 }
 
@@ -106,15 +110,19 @@ export function parseTimelineView(input: unknown): TimelineView {
       !("selection" in input)) {
     throw new TypeError("Expected a version 1 timeline view with orientation, domain and selection.");
   }
-  const selection = input.selection;
-  if (selection !== null && (typeof selection !== "object" ||
-      !("kind" in selection) || (selection.kind !== "node" && selection.kind !== "edge") ||
-      !("id" in selection) || typeof selection.id !== "string" || !selection.id.trim())) {
-    throw new TypeError("Expected a timeline node/edge selection with a nonblank ID, or null.");
-  }
   return {
     version: 1, orientation: input.orientation,
     domain: fitDomain({ start: input.domain.start, end: input.domain.end }),
-    selection: selection === null ? null : { kind: selection.kind, id: selection.id },
+    selection: parseSelection(input.selection),
   };
+}
+
+function parseSelection(selection: unknown): TimelineSelection {
+  if (selection === null) return null;
+  if (typeof selection !== "object" ||
+      !("kind" in selection) || (selection.kind !== "node" && selection.kind !== "edge") ||
+      !("id" in selection) || typeof selection.id !== "string" || !selection.id.trim()) {
+    throw new TypeError("Expected a timeline node/edge selection with a nonblank ID, or null.");
+  }
+  return { kind: selection.kind, id: selection.id };
 }
