@@ -44,6 +44,24 @@ Reusable exports remain independent of demo UI.
 Work lands incrementally through [Phalanx](https://github.com/caltseng/phalanx)
 as individual PRs merged into main. No public deployment is in scope.
 
+## Gallery screenshots
+
+These are Chromium captures of the local **Coastal Signal Atlas** gallery.
+All records are fictional. See the [gallery documentation](docs/README.md#synthetic-gallery)
+for component guides and capture instructions.
+
+### Relationship timeline
+
+![The Station Log plots fictional coastal stations as dated bars linked by branches and merges.](docs/gallery/timeline.png)
+
+### Hierarchical pie/donut
+
+![The coastal sample inventory shows a donut with labeled sample categories and a list for drilling into the breakdown.](docs/gallery/pie.png)
+
+### Relationship network
+
+![The harbor's frequency network links a central signal desk to fictional stations arranged in observation-frequency rings.](docs/gallery/network.png)
+
 ## Local development
 
 Use Node.js 24 and npm. From the repository root:
