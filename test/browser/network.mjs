@@ -299,6 +299,7 @@ test("NET-D/F: fit preserves screen geometry when layout units change", async (t
       const layout = { nodeRadius: networkOptions.nodeRadius * factor, gap: networkOptions.gap * factor };
       if (!mountNetwork(host, frequency, { name: id, layout }).ok) throw new Error(`Could not mount ${id}`);
     }
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   });
   const mark = (id) => page.locator(`#${id} [data-network-node="station"] rect`);
   const normal = await mark("base-units").boundingBox();
