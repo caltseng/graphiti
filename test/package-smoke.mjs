@@ -74,7 +74,7 @@ assert.equal(globalThis.document, undefined);
 const label = '<img src=x onerror="alert(1)"> & demo';
 const report = renderReport(label);
 assert.deepEqual(report, renderReport(label));
-assert.equal(Array.from(report.html.matchAll(/<svg xmlns=/g)).length, 3);
+assert.equal(Array.from(report.html.matchAll(/<svg /g)).length, 3);
 assert.match(report.html, /Signal sent/);
 assert.match(report.html, /2026-01-31/);
 assert.match(report.html, /Date not supplied: East relay/);

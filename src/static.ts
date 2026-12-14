@@ -23,7 +23,7 @@ function mark(kind: MarkKind, id: string, title: string, content: string): strin
 }
 
 function svg(title: string, viewBox: string, graphics: string, description: string): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" role="img" aria-label="${escapeSvg(title)}" font-family="sans-serif">` +
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" overflow="hidden" role="img" aria-label="${escapeSvg(title)}" font-family="sans-serif">` +
     `<title>${escapeSvg(title)}</title><desc>${escapeSvg(description)}</desc>${graphics}</svg>`;
 }
 
@@ -108,8 +108,7 @@ export function renderTimelineSvg<N extends GraphNode, E extends GraphEdge>(
   const dates = layout.marks.length
     ? `View from ${formatDay(Math.floor(view.domain.start))} to ${formatDay(Math.ceil(view.domain.end))}.`
     : "No dated entries in the layout.";
-  return svg(title, `0 0 ${box}`, `<svg width="${vertical ? layout.crossExtent : axisLength}" ` +
-    `height="${vertical ? axisLength : layout.crossExtent}" overflow="hidden">${grid.join("")}${routes.join("")}${nodes.join("")}</svg>`,
+  return svg(title, `0 0 ${box}`, grid.join("") + routes.join("") + nodes.join(""),
     `${dates}${unplaced.length ? ` Date not supplied: ${unplaced.join("; ")}.` : ""}`);
 }
 
