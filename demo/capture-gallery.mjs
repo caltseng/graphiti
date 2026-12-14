@@ -6,14 +6,17 @@ import { createDemoServer } from "./server.mjs";
 
 const output = new URL("../docs/gallery/", import.meta.url);
 const timeline = 'section[aria-labelledby="log-title"]';
+const requested = process.argv.slice(2);
+if (requested.length === 0 && process.env.GRAPHITI_CAPTURE) requested.push(process.env.GRAPHITI_CAPTURE);
 const captures = [
   ["timeline", timeline, "#station-log .gt-surface svg > g"],
   ["pie", 'section[aria-labelledby="inventory-title"]', "#sample-inventory .gp-chart svg > g > path"],
   ["network", "#frequency-exhibit", "#frequency-map .gn-map svg > g"],
+  ["bars", "#bars-exhibit", "#observation-bars .gb-track"],
   ["timeline-3d", timeline, "#station-log-3d .gt3d-overlay .gt-node-label:not([hidden])"],
   ["globe", "main", "#globe canvas", "/globe"],
-].filter(([name]) => process.argv.length <= 2 || process.argv.slice(2).includes(name));
-assert.ok(captures.length, "Provide one or more gallery names: timeline, pie, network, timeline-3d, globe");
+].filter(([name]) => requested.length === 0 || requested.includes(name));
+assert.ok(captures.length, "Provide one or more gallery names: timeline, pie, network, bars, timeline-3d, globe");
 const server = createDemoServer().listen(0, "127.0.0.1");
 let browser;
 

@@ -1,0 +1,106 @@
+import type { BarModel, BarRecord } from "./bars.js";
+
+export interface BarsBrowserOptions<R> {
+  readonly caption: string;
+  readonly categoryHeader?: string;
+  readonly valueHeader?: string;
+  readonly detailsHeader?: string;
+  readonly axisLabel?: (value: number) => string;
+  readonly describeMetadata?: (record: R) => string | undefined;
+  /** Render the complete table without decorative graphics. */
+  readonly textOnly?: boolean;
+}
+
+export interface BarsBrowser<R extends BarRecord> {
+  update(model: BarModel<R>): void;
+  destroy(): void;
+}
+
+export function mountBars<R extends BarRecord>(
+  host: HTMLElement, initialModel: BarModel<R>, options: BarsBrowserOptions<R>,
+): BarsBrowser<R> {
+  const doc = host.ownerDocument;
+  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = "") => {
+    const node = doc.createElement(tag);
+    node.className = className;
+    node.textContent = text;
+    return node;
+  };
+  const root = el("div", "graphiti-bars");
+  let destroyed = false;
+  function render(model: BarModel<R>) {
+    const format = options.axisLabel ?? String;
+    const table = el("table");
+    const caption = el("caption", "", options.caption);
+    table.append(caption);
+    const head = el("thead");
+    const headers = el("tr");
+    for (const text of [options.categoryHeader ?? "Category", options.valueHeader ?? "Published value", options.detailsHeader ?? "Notes and sources"]) {
+      const th = el("th", "", text);
+      th.scope = "col";
+      headers.append(th);
+    }
+    head.append(headers);
+    table.append(head);
+    const sections = [
+      { group: undefined, rows: model.rows.filter(({ record }) => record.groupId === undefined) },
+      ...model.groups.map((group) => ({ group, rows: model.rows.filter(({ record }) => record.groupId === group.id) })),
+    ];
+    for (const { group, rows } of sections) {
+      if (!rows.length) continue;
+      const body = el("tbody");
+      if (group) {
+        const tr = el("tr", "gb-group");
+        const heading = el("th", "", group.label);
+        heading.colSpan = 3;
+        heading.scope = "rowgroup";
+        tr.append(heading);
+        body.append(tr);
+      }
+      for (const { record, fraction } of rows) {
+        const tr = el("tr");
+        tr.dataset.barId = record.id;
+        const label = el("th", "", record.label);
+        label.scope = "row";
+        const value = el("td", "gb-value");
+        value.append(el("span", "gb-display", record.display));
+        if (fraction !== null && !options.textOnly) {
+          const track = el("span", "gb-track");
+          track.setAttribute("aria-hidden", "true");
+          const fill = el("span", "gb-fill");
+          fill.style.setProperty("--gb-fraction", String(fraction));
+          track.append(fill);
+          if (model.orientation === "vertical") {
+            const graphic = el("span", "gb-vertical");
+            graphic.setAttribute("aria-hidden", "true");
+            graphic.append(el("span", "", format(model.domain[1])), track, el("span", "", format(model.domain[0])));
+            value.append(graphic);
+          } else value.append(track);
+        }
+        const details = el("td", "gb-details");
+        if (typeof record.value !== "number") details.append(el("p", "", record.value.reason));
+        const metadata = options.describeMetadata?.(record);
+        if (metadata) details.append(el("p", "", metadata));
+        tr.append(label, value, details);
+        body.append(tr);
+      }
+      table.append(body);
+    }
+    const contents: HTMLElement[] = [];
+    if (!options.textOnly && model.orientation === "horizontal") {
+      const axis = el("div", "gb-axis");
+      axis.append(el("span", "", format(model.domain[0])), el("span", "", format(model.domain[1])));
+      contents.push(axis);
+    }
+    contents.push(table);
+    root.dataset.orientation = model.orientation;
+    // Prepare everything first so a throwing host formatter leaves the previous view intact.
+    root.replaceChildren(...contents);
+  }
+  render(initialModel);
+  host.append(root);
+  return {
+    update(model) { if (!destroyed) render(model); },
+    destroy() { destroyed = true; root.remove(); },
+  };
+}

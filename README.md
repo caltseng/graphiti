@@ -8,7 +8,10 @@ and an evidence-backed relationship network. Shared contracts do not require
 timeline-only fields or consumer-specific data.
 
 **Status:** the private package includes typed models and framework-neutral
-browser mounts for timeline, hierarchical pie/donut, relationship network, and a geographic globe.
+browser mounts for timeline, hierarchical pie/donut, relationship network, and a
+geographic globe.
+Independent fixed-scale quantitative bars are available in horizontal and vertical
+orientations with explicit unplotted values and a source-aware accessible table.
 The local gallery combines a historical timeline, a drillable sample inventory,
 and two network views for frequency and recency using only synthetic records.
 See [validation and release limits](docs/validation.md) for measured evidence
@@ -77,6 +80,13 @@ for component guides and capture instructions.
 
 ![Fictional relay paths and beacons on a dark blue globe, with the selected Northern arc highlighted in gold.](docs/gallery/globe.png)
 
+### Fixed quantitative bars
+
+The **Days on watch** exhibit demonstrates independent grouped station
+measurements, including threshold and withheld values, on a fixed zero-to-100% scale.
+
+![Independent fictional station measurements on fixed zero-to-100-percent tracks, grouped by northern and southern stations, with published values and source notes.](docs/gallery/bars.png)
+
 ## Local development
 
 Install [Node.js 24](https://nodejs.org/) with its bundled npm and verify
@@ -119,6 +129,9 @@ and run `npm run test:browser` for timeline (2D and 3D) or `npm run test:browser
 On Linux, install the browser's system dependencies
 as documented by Playwright, or use `npm exec -- playwright install --with-deps chromium`.
 Run `npm run test:browser:network` for the separate network suite.
+`graphiti/bars`, `graphiti/bars-browser` and `graphiti/bars.css` provide the
+[fixed-domain bar model, mount and styles](docs/architecture/bars.md).
+Run `npm run test:browser:bars` for the 360/768/1280px bar browser suite.
 Run `npm run test:browser:spatial` for the private WebGL2 foundation harness.
 After a build and Chromium installation, use `npm run benchmark` to reproduce
 the [gallery and timeline measurements](docs/validation.md#reproduce-the-benchmark).
@@ -128,7 +141,7 @@ the [gallery and timeline measurements](docs/validation.md#reproduce-the-benchma
 After `npm run build`, run `npm pack` and install the resulting
 `graphiti-0.0.0.tgz` in a separate local host with
 `npm install --offline --ignore-scripts <path-to-tarball>`. The tarball contains
-the ESM output, declarations, four stylesheets, license, and notices; the
+the ESM output, declarations, stylesheets, license, and notices; the
 gallery runs from the checkout and is not bundled. Import a browser mount and
 load its matching CSS through the host's asset pipeline; see the browser
 contracts above for mount, update and teardown. This is a private `0.0.0`

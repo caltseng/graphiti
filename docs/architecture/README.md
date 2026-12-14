@@ -1,8 +1,8 @@
 # Architecture and component boundaries
 
-The [typed core](#typed-core) supports three separate model/browser pairs:
+The [typed core](#typed-core) supports separate model/browser pairs:
 [timeline](#browser-timeline), [pie/donut](#browser-pie) and
-[network](network.md#browser-component). See the
+[network](network.md#browser-component), plus independent [fixed quantitative bars](bars.md). See the
 [staged plan](../implementation-plan.md) for delivery boundaries.
 
 The [interactive 3D architecture](interactive-3d.md) describes optional adapters
@@ -15,6 +15,7 @@ is exported; pie/donut and network 3D remain planned.
 | Shared pure core | Stable domain-neutral node/edge IDs, typed relationships and metadata, deterministic ordering, reference diagnostics, atomic updates | Temporal fields, part-whole arithmetic, band policy or browser state |
 | Timeline | Time normalization, proportional placement, branch lanes, typed routing, measured-bounds semantic grouping and temporal viewport mapping | Fabricated dates, inferred ancestry or additive totals |
 | Pie/donut | Explicit hierarchy and display/geometry values, arc geometry, drill paths and transition targets | General graph traversal or a spatial camera |
+| [Fixed bars](bars.md) | Explicit zero-based domain, independent numeric or unplotted measurements, table-backed horizontal/vertical marks | Automatic scaling, stacking, totals or consumer source policy |
 | [Network](network.md) | Explicit roles, supplied evidence and band policy, deterministic radial placement, [browser camera and full-cohort evidence access](network.md#browser-component) | Collection, identity matching, message aggregation or inferred closeness |
 | Shared browser primitives | Spatial camera where applicable, stable selection identity, safe text, focus/list equivalents, resize and lifecycle cleanup | Routing, host details content or fixed product vocabulary |
 | Synthetic gallery | Curated fixtures, responsive themes, component examples and host composition | Runtime exports, real data, telemetry or accounts |

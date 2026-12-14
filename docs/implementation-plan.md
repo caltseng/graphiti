@@ -1,5 +1,14 @@
 # Staged implementation plan
 
+## Fixed quantitative bars follow-on
+
+Issue 19 is one independent behavioral slice, with no ChurchTree migration:
+implement the [fixed-domain model and browser contract](architecture/bars.md),
+extend the synthetic gallery, then validate BAR-A through BAR-H from the
+[bar requirements](spec/bars-component-requirements.md). Preserve existing
+hosted checks and add a focused bar Chromium check; deliver through exact-head
+review and normal merge protections. No stacking or future chart engine is planned.
+
 The [interactive 3D delivery plan](interactive-3d-plan.md) is a separate
 follow-on to this 2D baseline; it does not change the existing stage contracts.
 

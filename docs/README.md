@@ -4,6 +4,8 @@
   [pie/donut](spec/pie-component-requirements.md), and
   [relationship network](spec/network-component-requirements.md). Each spec owns
   its requirement IDs, scenarios and source provenance.
+- **Fixed bars:** [requirements](spec/bars-component-requirements.md) and
+  [model/browser integration](architecture/bars.md).
 - **Component integration:** [browser timeline](architecture/README.md#browser-timeline),
   [browser pie/donut](architecture/README.md#browser-pie),
   [browser network](architecture/network.md#browser-component), and
@@ -55,6 +57,12 @@ groups stations by evidence from a ten-date ledger, not relationship strength.
 
 ![Fictional relay paths and beacons on a dark blue globe, with the selected Northern arc highlighted in gold.](gallery/globe.png)
 
+The fixed-scale **Days on watch** exhibit uses only fictional station measurements.
+It preserves separate denominators, threshold/withheld notes and a zero-to-100%
+scale in horizontal and vertical orientations.
+
+![Independent fictional station measurements on fixed zero-to-100-percent tracks, grouped by northern and southern stations, with published values and source notes.](gallery/bars.png)
+
 ### Refresh the screenshots
 
 From the repository root, use Node.js 24 and the existing Playwright Chromium
@@ -66,9 +74,12 @@ npm run build
 node demo/capture-gallery.mjs
 ```
 
+To refresh only the bar exhibit, set `GRAPHITI_CAPTURE=bars` before the capture
+command (`$env:GRAPHITI_CAPTURE = 'bars'` in PowerShell).
+
 The script serves the synthetic gallery on loopback and captures its timeline
-(2D and 3D with SwiftShader WebGL2), donut, frequency network and globe, including
-their exhibit headings, in a 1280 by 900 light-mode Chromium viewport.
+(2D and 3D with SwiftShader WebGL2), donut, frequency network, fixed bars and
+globe, including their exhibit headings, in a 1280 by 900 light-mode Chromium viewport.
 Pass a capture name, such as `node demo/capture-gallery.mjs globe`, to refresh
 only that image. When using hosted CI, download only the intended PNGs and remove
 any temporary capture/upload steps before final review. Inspect each changed image,
