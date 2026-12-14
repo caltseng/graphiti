@@ -396,7 +396,7 @@ export function mountNetwork<N extends NetworkNode, E extends NetworkEdge, O ext
   if (!render() && hadSelection) status.textContent = "Saved selection is not in this observation.";
   host.append(root);
   resize.observe(map);
-  return {
+  const browser: NetworkBrowser<N, E, O> = {
     getState() {
       const entry = entries.get(selected);
       return { version: 1, center: { x: camera.x, y: camera.y }, zoom: camera.zoom,
@@ -433,4 +433,5 @@ export function mountNetwork<N extends NetworkNode, E extends NetworkEdge, O ext
       root.remove();
     },
   };
+  return { ok: true, value: browser };
 }
