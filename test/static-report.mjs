@@ -13,15 +13,16 @@ const escapeHtml = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;")
   .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 export function renderReport(label = "North relay", { enhance = true } = {}) {
-  const id = 'relay "&<north> \u{1F4A1}';
+  const id = 'relay "&<north> \u{1F4A1}\uFFFE\uFFFF';
+  const centerId = id.replace(/[\uFFFE\uFFFF]/g, "\uFFFD");
   const network = unwrap(layoutNetwork({
     observation: { id: "sample" },
     bands: [{ id: "frequent", label: "Frequent" }],
     nodes: [
-      { id: "desk", kind: "station", role: "center", label: "Signal desk" },
+      { id: centerId, kind: "station", role: "center", label: "Signal desk" },
       { id, kind: "station", role: "peer", bandId: "frequent", label },
     ],
-    edges: [{ id: "signal", source: "desk", target: id, kind: "signal", role: "direct", label: "Signal sent" }],
+    edges: [{ id: "signal", source: centerId, target: id, kind: "signal", role: "direct", label: "Signal sent" }],
   }, { nodeRadius: 8, gap: 20 }));
   const timeline = unwrap(createTimeline({
     nodes: [{ id, kind: "station", label }, { id: "unplaced", kind: "station", label: "East relay" }], edges: [],

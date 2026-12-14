@@ -33,7 +33,11 @@ test("static charts work without script and enhance independently under strict h
     assert.equal(await page.getByRole("combobox").count(), 3);
     const picker = page.getByRole("combobox", { name: "Highlight Signal network" });
     await picker.selectOption({ label });
-    assert.equal(await page.locator("section").first().locator('[data-graphiti-mark][opacity="0.25"]').count(), 2);
+    const section = page.locator("section").first();
+    const active = section.locator("[data-graphiti-mark]").filter({ has: page.locator("title").filter({ hasText: "peer:" }) });
+    assert.equal(await section.locator('[data-graphiti-mark][opacity="0.25"]').count(), 2);
+    assert.equal(await active.getAttribute("data-graphiti-mark"), await picker.inputValue());
+    assert.equal(await active.getAttribute("opacity"), null);
     assert.equal(await page.locator("section").nth(1).locator("[opacity]").count(), 0);
     assert.equal(await page.locator("section").nth(2).locator("[opacity]").count(), 0);
     await picker.selectOption("");

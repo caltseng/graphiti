@@ -1,6 +1,6 @@
 # Integrated validation
 
-Graphiti is a private preview. The pure model fixtures and the three separate
+Graphiti is a private preview. The pure model fixtures and the separate
 Chromium suites target the contracts below. Desktop Chromium is not a browser or
 device compatibility matrix, and an automated keyboard assertion is not an
 assistive-technology finding.
@@ -10,6 +10,7 @@ assistive-technology finding.
 | [Timeline](spec/timeline-library-requirements.md) | Typed core and pure timeline fixtures cover P0-01/02/03/04/05/09/10 and A/B/C/D/F/I: original ancestry, true spans/dates, deterministic lanes, grouping, filtered edges, state and invalid input. Timeline Chromium exercises B/C/D/E/F/G/H: measured labels, member and relationship details, focus, wheel/drag and emulated touch, rotation/resize and independent teardown. The gallery shows both sparse and dense periods. | Full A-I visual/input parity in both orientations is not established (including vertical drag); no physical-touch or screen-reader evaluation. P0-11 is partial: no large dense/branching case, continuous frame timing, or supported budget. No church-lineage release example. |
 | [Pie/donut](spec/pie-component-requirements.md) | Pure and browser fixtures target PIE-01 through PIE-07 / PIE-A through PIE-J: full-circle and tiny geometry, missing/zero/threshold disclosure, overflow and gap, drill/leaf/path and focus, label/list access, animation interruption and reduced motion, safe text and isolated mounts. The synthetic register supplies drill and both variants. | No physical-touch or assistive-technology evaluation, cross-engine results or supported scale. |
 | [Network](spec/network-component-requirements.md) | Pure and browser fixtures target NET-01 through NET-07 / NET-A through NET-G: distinct identity and edge evidence, host-assigned bands and uncertainty, density and full cohort access, atomic replacement, camera/input and two-instance lifecycle. The gallery exercises 320px, short landscape and desktop in both themes. | Live sources, access/ingest and recency/frequency computation are out of scope. No physical-touch or assistive-technology evaluation, cross-engine results or supported scale. |
+| [Ordinal lineage](architecture/lineage.md) | LIN-A through LIN-G target order-only spacing and stable ties, lanes, nonoverlapping cards, segment/card-interior clearance, cycles/IDs/endpoints, explicit hidden hops and member counts; Chromium keyboard/activation/drill/scope, focus, atomic updates, safe full labels, 360px, emulated touch and screenshots. | No physical-touch, screen-reader, cross-engine or supported-capacity claim. Side channels may cross other edges and grow with edge count. Hosts compute scope/context, not the library. |
 
 The package smoke test packs the private checkout, installs the tarball
 offline into an empty temporary project, and resolves all ESM/declaration
@@ -20,6 +21,26 @@ tarball without a DOM and checks SVG text escaping, deterministic output and
 the exact script hash. The existing network Chromium check also serves the
 example with a strict CSP to check the script-free fallback, hashed script
 execution and independence between charts.
+
+## Ordinal lineage evidence
+
+Revision `b45ea5c27630655c95f0bbb65fc7a601a5ce1474` passed the
+[typed core, model fixtures and installed-tarball check](https://github.com/caltseng/graphiti/actions/runs/49303097820)
+and [network plus lineage Chromium job](https://github.com/caltseng/graphiti/actions/runs/49303098001)
+on hosted Ubuntu 24.04 with Node 24.22.3 and Chromium 145.0.7632.6. The four
+new pure cases cover LIN-A through LIN-D; all three lineage browser cases
+(LIN-E through LIN-G) passed, including 360px and injected touch/cancel.
+After integration with the bars exhibit, [network plus lineage Chromium run 49313476420](https://github.com/caltseng/graphiti/actions/runs/49313476420)
+passed the lineage suite, including scoped focus restoration and fitting an oversized
+focused card after resize at high zoom. It rendered the current Exhibit F PNG at
+1280 by 900, light theme, device scale 1, reduced motion; the downloaded artifact
+was visually inspected. The existing exhibit screenshots were not rewritten.
+
+The prepared local writer environment had Node 20.11.0 and no TypeScript or
+Playwright installation. No dependencies were installed there; focused script
+syntax, whitespace and explicit gallery asset HTTP checks ran locally, with the
+repository's hosted environment providing compiled and Chromium evidence.
+This is evidence for the lineage slice, not a new whole-library release claim.
 
 ## Fixed bars evidence
 
@@ -58,7 +79,7 @@ npm run benchmark
 
 The harness uses the actual gallery on a loopback HTTP server, headless Chromium,
 1280 x 900 CSS pixels at device scale 1 and reduced motion. It checks that
-all five instances render, that each timed control changes component state,
+all seven 2D instances render, that each timed control changes component state,
 that branded assets load at desktop and 320px, and that the gallery requests
 only local assets. It discards one warm-up and reports min, median and max
 from seven runs in one browser context, with OS, CPU, memory and runtime
@@ -68,6 +89,10 @@ versions. Compare only matched environments and workloads.
   after document load, module setup and confirmed chart DOM. Workload: timeline
   14 nodes / 8 edges plus 5 / 0; pie 24 hierarchical records (17 immediate
   categories); network 8 nodes / 5 edges plus 61 / 48.
+  The current gallery also mounts bars with six records and lineage with
+  4 cards / 3 edges / 3 lanes; integrated navigation measurements are not workload-matched
+  to the older hosted baseline below. Isolated timeline workload definitions
+  remain unchanged.
 - Button timings measure an in-page DOM click through the same frame boundary,
   including the state change: station timeline zoom, inventory donut-to-pie
   toggle and recency network zoom. This includes frame scheduling but not device

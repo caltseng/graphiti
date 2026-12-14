@@ -14,7 +14,8 @@ function escapeSvg(value: string): string {
 
 /** Value for the host's HTML option; escape it as an HTML attribute when embedding it. */
 export function staticMarkKey(kind: MarkKind, id: string): string {
-  return JSON.stringify([kind, id]);
+  return JSON.stringify([kind, id]).replace(/[\uFFFE\uFFFF]/g, (character) =>
+    `\\u${character.charCodeAt(0).toString(16)}`);
 }
 
 function mark(kind: MarkKind, id: string, title: string, content: string): string {

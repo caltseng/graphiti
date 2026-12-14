@@ -13,7 +13,7 @@ const npm = (args, cwd) => node([process.env.npm_execpath, ...args], cwd);
 try {
   const [{ filename, files }] = JSON.parse(npm(["pack", "--json", "--pack-destination", consumer]));
   for (const { path } of files) {
-    assert.match(path, /^(dist\/.+\.(?:js|d\.ts)|src\/(?:timeline|pie|network|bars)-browser\.css|README\.md|package\.json|LICENSE|THIRD_PARTY_NOTICES\.md)$/);
+    assert.match(path, /^(dist\/.+\.(?:js|d\.ts)|src\/(?:timeline|pie|network|bars|lineage)-browser\.css|README\.md|package\.json|LICENSE|THIRD_PARTY_NOTICES\.md)$/);
   }
   for (const notice of ["LICENSE", "THIRD_PARTY_NOTICES.md"]) {
     assert.ok(files.some(({ path }) => path === notice), `Missing packed ${notice}`);
@@ -30,6 +30,8 @@ import { createPieModel } from "graphiti/pie";
 import { mountPie } from "graphiti/pie-browser";
 import { layoutNetwork } from "graphiti/network";
 import { mountNetwork } from "graphiti/network-browser";
+import { layoutLineage } from "graphiti/lineage";
+import { mountLineage } from "graphiti/lineage-browser";
 import { createBarModel } from "graphiti/bars";
 import { mountBars } from "graphiti/bars-browser";
 import { renderNetworkSvg, renderTimelineSvg, renderPieSvg, staticEnhancementScript, staticMarkKey } from "graphiti/static";
@@ -41,6 +43,10 @@ const badTimeline: Parameters<typeof createTimeline>[0] = false;
 const badPie: Parameters<typeof createPieModel>[0] = false;
 // @ts-expect-error TypeScript must see the network mount host type.
 const badHost: Parameters<typeof mountNetwork>[0] = false;
+// @ts-expect-error TypeScript must see the lineage data type.
+const badLineage: Parameters<typeof layoutLineage>[0] = false;
+// @ts-expect-error TypeScript must see the lineage mount host type.
+const badLineageHost: Parameters<typeof mountLineage>[0] = false;
 // @ts-expect-error TypeScript must see the bar value contract.
 const badBars: Parameters<typeof createBarModel>[0] = { records: [{ id: "a", label: "A", display: "?", value: "?" }] };
 // @ts-expect-error TypeScript must see the static layout type.
@@ -54,13 +60,14 @@ import { readFileSync } from "node:fs";
 import { renderReport } from "./static-report.mjs";
 ${imports}
 for (const api of [createGraph, normalizeTemporal, createTimeline, mountTimeline, buildTimelineScene, mountTimeline3D,
-  createPieModel, mountPie, layoutNetwork, mountNetwork, createBarModel, mountBars]) {
+  createPieModel, mountPie, layoutNetwork, mountNetwork, layoutLineage, mountLineage, createBarModel, mountBars]) {
   assert.equal(typeof api, "function");
 }
 for (const [path, selector] of [
   ["graphiti/timeline.css", ".graphiti-timeline"],
   ["graphiti/pie.css", ".graphiti-pie"],
   ["graphiti/network.css", ".gn-map"],
+  ["graphiti/lineage.css", ".graphiti-lineage"],
   ["graphiti/bars.css", ".graphiti-bars"],
 ]) assert.ok(readFileSync(new URL(import.meta.resolve(path)), "utf8").includes(selector), path);
 assert.equal(globalThis.document, undefined);
@@ -74,6 +81,11 @@ assert.match(report.html, /Date not supplied: East relay/);
 assert.match(report.html, /2\\.00/);
 assert.match(report.html, /fill="url\\(#inventory-gap\\)"/);
 assert.ok(report.html.includes("relay") && report.html.includes("\u{1F4A1}"));
+const noncharacters = "\\ufffe\\uffff";
+const replacement = "\\ufffd\\ufffd";
+assert.notEqual(staticMarkKey("node", noncharacters), staticMarkKey("node", replacement));
+assert.deepEqual(JSON.parse(staticMarkKey("node", noncharacters)), ["node", noncharacters]);
+assert.equal(staticMarkKey("node", noncharacters).includes(noncharacters), false);
 assert.ok(report.html.includes("&lt;img") && !report.html.includes("<img"));
 const scripts = Array.from(report.html.matchAll(/<script>([\\s\\S]*?)<\\/script>/g));
 assert.equal(scripts.length, 1);
