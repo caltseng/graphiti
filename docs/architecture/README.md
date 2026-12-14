@@ -343,3 +343,12 @@ excludes the gallery, test fixtures and implementation sources other than the
 stylesheet exports. Component contracts describe the current private preview;
 the [validation record](../validation.md) separates tested behavior from
 release and compatibility promises.
+
+`graphiti/static` serializes validated network layouts, timeline layouts and pie
+panels without creating DOM nodes or interpolating host HTML. It reuses route,
+tick and arc geometry from the existing models/renderers. Static views do not
+replace the browser mounts or evidence catalogues. The fixed inline script
+reads mark keys and updates SVG presentation attributes only within each
+wrapper. The host owns report content, data disclosure, document-unique
+timeline and pie prefixes, the accessible fallback list and the exact-byte CSP hash. See
+the [static reports guide](../../README.md#static-reports-on-node-24).

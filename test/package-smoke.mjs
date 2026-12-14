@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -37,6 +37,7 @@ import { layoutLineage } from "graphiti/lineage";
 import { mountLineage } from "graphiti/lineage-browser";
 import { createBarModel } from "graphiti/bars";
 import { mountBars } from "graphiti/bars-browser";
+import { renderNetworkSvg, renderTimelineSvg, renderPieSvg, staticEnhancementScript, staticMarkKey } from "graphiti/static";
 `;
   writeFileSync(join(consumer, "types.mts"), `${imports}
 // @ts-expect-error TypeScript must see the timeline input type.
@@ -53,10 +54,15 @@ const badLineage: Parameters<typeof layoutLineage>[0] = false;
 const badLineageHost: Parameters<typeof mountLineage>[0] = false;
 // @ts-expect-error TypeScript must see the bar value contract.
 const badBars: Parameters<typeof createBarModel>[0] = { records: [{ id: "a", label: "A", display: "?", value: "?" }] };
+// @ts-expect-error TypeScript must see the static layout type.
+renderNetworkSvg(false, "Network");
 `);
+  copyFileSync(join(root, "test", "static-report.mjs"), join(consumer, "static-report.mjs"));
   writeFileSync(join(consumer, "smoke.mjs"), `
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { renderReport } from "./static-report.mjs";
 ${imports}
 for (const api of [createGraph, normalizeTemporal, createTimeline, mountTimeline,
   buildTimelineScene, mountTimeline3D, createBarModel, mountBars, layoutLineage, mountLineage,
@@ -71,11 +77,33 @@ for (const [path, selector] of [
   ["graphiti/lineage.css", ".graphiti-lineage"],
   ["graphiti/bars.css", ".graphiti-bars"],
 ]) assert.ok(readFileSync(new URL(import.meta.resolve(path)), "utf8").includes(selector), path);
+assert.equal(globalThis.document, undefined);
+const label = '<img src=x onerror="alert(1)"> & demo';
+const report = renderReport(label);
+assert.deepEqual(report, renderReport(label));
+assert.equal(Array.from(report.html.matchAll(/<svg /g)).length, 3);
+assert.match(report.html, /Signal sent/);
+assert.match(report.html, /2026-01-31/);
+assert.match(report.html, /Date not supplied: East relay/);
+assert.match(report.html, /2\\.00/);
+assert.match(report.html, /fill="url\\(#inventory-gap\\)"/);
+assert.ok(report.html.includes("relay") && report.html.includes("\u{1F4A1}"));
+const noncharacters = "\\ufffe\\uffff";
+const replacement = "\\ufffd\\ufffd";
+assert.notEqual(staticMarkKey("node", noncharacters), staticMarkKey("node", replacement));
+assert.deepEqual(JSON.parse(staticMarkKey("node", noncharacters)), ["node", noncharacters]);
+assert.equal(staticMarkKey("node", noncharacters).includes(noncharacters), false);
+assert.ok(report.html.includes("&lt;img") && !report.html.includes("<img"));
+const scripts = Array.from(report.html.matchAll(/<script>([\\s\\S]*?)<\\/script>/g));
+assert.equal(scripts.length, 1);
+assert.equal(scripts[0][1], staticEnhancementScript);
+assert.ok(report.csp.includes("sha256-" + createHash("sha256").update(scripts[0][1]).digest("base64")));
+assert.ok(!renderReport(label, { enhance: false }).html.includes("<script>"));
 `);
   node([join(root, "node_modules", "typescript", "bin", "tsc"), "--noEmit", "--strict",
     "--module", "NodeNext", "types.mts"], consumer);
   node(["smoke.mjs"], consumer);
-  console.log("Packed Graphiti installed offline; all ESM, declaration and CSS entry points resolved.");
+  console.log("Packed Graphiti installed offline; ESM/declaration/CSS exports and the static report verified.");
 } finally {
   rmSync(consumer, { recursive: true });
 }

@@ -17,6 +17,11 @@ The package smoke test packs the private checkout, installs the tarball
 offline into an empty temporary project, and resolves all ESM/declaration
 entry points plus their CSS exports. See the
 [private package trial](../README.md#private-package-trial) for consumer setup.
+The same smoke test runs the synthetic static report from the installed
+tarball without a DOM and checks SVG text escaping, deterministic output and
+the exact script hash. The existing network Chromium check also serves the
+example with a strict CSP to check the script-free fallback, hashed script
+execution and independence between charts.
 
 ## Ordinal lineage evidence
 
