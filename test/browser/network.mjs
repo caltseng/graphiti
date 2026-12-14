@@ -107,7 +107,8 @@ test("NET-F: pointer click, drag, two-axis wheel anchor, and keyboard focus retu
   assert.notEqual(await transform(root), initial);
   assert.equal(await pickerFor(root).inputValue(), "");
 
-  const anchor = await mapPoint(map, .65, .35);
+  const wheelPoint = await mapPoint(map, .65, .35);
+  const anchor = { x: Math.round(wheelPoint.x), y: Math.round(wheelPoint.y) };
   const before = await scenePoint(map, anchor);
   const panned = await transform(root);
   await page.mouse.move(anchor.x, anchor.y);
@@ -115,7 +116,8 @@ test("NET-F: pointer click, drag, two-axis wheel anchor, and keyboard focus retu
   await page.waitForFunction((previous) =>
     document.querySelector("#frequency-map .gn-map svg > g").getAttribute("transform") !== previous, panned);
   const after = await scenePoint(map, anchor);
-  assert.ok(Math.hypot(before.x - after.x, before.y - after.y) < .02);
+  const drift = Math.hypot(before.x - after.x, before.y - after.y);
+  assert.ok(drift < .02, `Wheel anchor drifted ${drift} layout units`);
   const zoomed = await transform(root);
   await map.press("ArrowRight");
   assert.notEqual(await transform(root), zoomed);
@@ -248,6 +250,7 @@ test("NET-F: network gallery fits 320px, short landscape, and desktop in both th
   const page = await open(t);
   for (const [width, height] of [[320, 700], [667, 340], [1280, 900]]) {
     await page.setViewportSize({ width, height });
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     for (const theme of ["light", "dark"]) {
       await page.evaluate((theme) => { document.documentElement.dataset.theme = theme; }, theme);
       const bounds = await page.evaluate(() => ({
@@ -258,7 +261,7 @@ test("NET-F: network gallery fits 320px, short landscape, and desktop in both th
           return { left: map.left, right: map.right, height: map.height, legend: legend.height };
         }),
       }));
-      assert.equal(bounds.pageWidth, width);
+      assert.equal(bounds.pageWidth, width, `Gallery overflows at ${width}x${height} in ${theme} mode`);
       assert.equal(bounds.sections.length, 2);
       for (const map of bounds.sections) {
         assert.ok(map.left >= 0 && map.right <= width && map.height >= 170 && map.height <= Math.max(180, height));
