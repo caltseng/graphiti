@@ -69,6 +69,10 @@ descriptions, informed the source RFC.
 
 ## MVP requirements
 
+The [browser timeline architecture](../architecture/README.md#browser-timeline)
+describes the implemented interactions, focused Chromium scenarios and remaining
+evidence gaps. The acceptance criteria below remain the product target.
+
 Each P0 item has observable acceptance obligations. Evidence references name the
 case-study observations above, not dependencies on their implementations.
 

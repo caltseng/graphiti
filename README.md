@@ -9,7 +9,7 @@ timeline-only fields or consumer-specific data.
 
 **Status:** the private package includes the typed core, pure timeline
 layout and viewport, pure pie/donut model, and pure radial network model.
-There is no browser renderer or demo yet.
+The timeline also has a browser component and a local synthetic gallery.
 Requirements are targets, not claims of shipped support or certification.
 
 The [pure radial network model](docs/architecture/network.md) lays out
@@ -54,15 +54,20 @@ npm install --ignore-scripts --no-package-lock
 npm run build       # ESM and TypeScript declarations in dist/
 npm run typecheck   # static checks without writing build output
 npm test            # build and run the pure model fixtures
+npm run demo        # build and serve the gallery on http://127.0.0.1:4173
 ```
 
 The private package has no runtime dependencies. The ESM entry points `graphiti`
 and `graphiti/temporal` expose the [core contracts](docs/architecture/README.md#typed-core).
 `graphiti/timeline` exposes the [pure layout and viewport](docs/architecture/README.md#pure-timeline).
+`graphiti/timeline-browser` and `graphiti/timeline.css` provide the
+[framework-neutral timeline mount and styles](docs/architecture/README.md#browser-timeline).
 `graphiti/network` exposes the pure network model.
 `graphiti/pie` exposes the [pure pie/donut model](docs/architecture/README.md#pie-model)
 for hierarchy validation, truthful slice geometry and host-owned drill state.
-There is no browser app to start at this stage.
+For the focused Chromium suite, install the browser with `npm exec -- playwright install chromium`
+and run `npm run test:browser`. On Linux, install the browser's system dependencies
+as documented by Playwright, or use `npm exec -- playwright install --with-deps chromium`.
 
 ## License
 

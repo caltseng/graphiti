@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Coastal Signal Atlas | Graphiti gallery</title>
+    <link rel="icon" href="/docs/brand/graphiti-mark.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/src/timeline-browser.css">
+    <link rel="stylesheet" href="/demo/gallery.css">
+    <script type="module" src="/demo/gallery.mjs"></script>
+  </head>
+  <body>
+    <header class="mast">
+      <div class="brand"><img src="/docs/brand/graphiti-mark.svg" alt="" width="32" height="32">Graphiti <span>Local gallery</span></div>
+      <button type="button" id="theme" aria-label="Dark theme" aria-pressed="false">Dark theme</button>
+    </header>
+    <main>
+      <header class="hero">
+        <p class="eyebrow">01 / The relationship timeline</p>
+        <h1>Coastal Signal Atlas</h1>
+        <p>A fictional coastline, a century and a half of observation. Follow stations that split and later contribute to a single field program, then zoom in to read the notes left behind.</p>
+      </header>
+      <section aria-labelledby="log-title" class="feature">
+        <div class="section-header">
+          <div><p class="eyebrow">Exhibit A / 1870–2029</p><h2 id="log-title">The station log</h2></div>
+          <p>Drag the background to pan after zooming. Scroll over the plot, pinch, or use the zoom buttons. Select a group or relationship to inspect its entries.</p>
+        </div>
+        <p class="legend"><span class="duration">Known duration</span><span class="window">Uncertain date</span><span class="link">Relationship</span></p>
+        <div id="station-log"></div>
+      </section>
+      <section aria-labelledby="centuries-title" class="feature">
+        <div class="section-header">
+          <div><p class="eyebrow">Exhibit B / 1140–2029</p><h2 id="centuries-title">The long view</h2></div>
+          <p>Centuries of empty space stay empty. This second instance shares the visual language but has its own camera and selection.</p>
+        </div>
+        <div id="long-view"></div>
+      </section>
+      <p class="footnote">All records, dates and relationships shown here are synthetic. The gallery makes no network requests beyond its local assets.</p>
+    </main>
+  </body>
+</html>
