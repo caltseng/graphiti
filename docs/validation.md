@@ -13,8 +13,32 @@ assistive-technology finding.
 
 The package smoke test packs the private checkout, installs the tarball
 offline into an empty temporary project, and resolves all ESM/declaration
-entry points plus the three CSS exports. See the
+entry points plus their CSS exports. See the
 [private package trial](../README.md#private-package-trial) for consumer setup.
+
+## Fixed bars evidence
+
+The [fixed bars contract](spec/bars-component-requirements.md) has focused pure
+fixtures in `test/bars.test.mjs` (BAR-A through BAR-D) and Playwright coverage in
+`test/browser/bars.mjs` (BAR-E through BAR-H). The latter targets horizontal and
+vertical geometry at 360/768/1280px, table accessibility snapshots, published
+strings and reasons, source notes, unplotted-versus-zero, reduced motion,
+forced colors, safe text, lifecycle and the gallery's no-JS fallback.
+`Graphiti bars Chromium` retains screenshots for both orientations at all three
+widths and the synthetic gallery exhibit.
+
+Run `npm run build && node --test test/bars.test.mjs`, then
+`npm run test:browser:bars` and `npm run test:package` in the documented Node 24
+environment. Initial implementation environment: Node 20.11.0, no installed
+TypeScript/Playwright dependencies; only script syntax and whitespace checks
+were available locally. [Hosted bars run 49302696834](https://github.com/caltseng/graphiti/actions/runs/49302696834)
+passes all five browser tests on revision `223aeee253e43b802e330f50209118631641339e`.
+The 360/768/1280px horizontal and vertical screenshots were inspected; the
+1280px horizontal gallery capture is committed in `docs/gallery/bars.png`.
+The typed-core hosted check on that revision covers the four new pure-model
+tests and installed-tarball declarations/exports.
+These fixtures are not a screen-reader, physical-device, WCAG-conformance or
+cross-engine evaluation. No supported category-count or latency budget is claimed.
 
 ## Reproduce the benchmark
 
@@ -162,6 +186,6 @@ These suites passed on the hosted `Graphiti typed core` and
 `Graphiti pie Chromium` checks (Node 24, headless Chromium with SwiftShader
 WebGL2) in [PR #23](https://github.com/caltseng/graphiti/pull/23); no local run
 was available. `docs/gallery/pie-3d.png` and `pie-3d-rotated.png` were captured
-by `node demo/capture-gallery.mjs --pie` in that hosted job. No physical-touch, screen-reader, cross-engine,
+by the gallery capture script in that hosted job. No physical-touch, screen-reader, cross-engine,
 continuous-frame pacing, input-to-pixel latency or supported scale is claimed.
 The 4,096-segment cap is only a memory/geometry bound, not demonstrated capacity.

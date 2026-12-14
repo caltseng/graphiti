@@ -4,6 +4,8 @@
   [pie/donut](spec/pie-component-requirements.md), and
   [relationship network](spec/network-component-requirements.md). Each spec owns
   its requirement IDs, scenarios and source provenance.
+- **Fixed bars:** [requirements](spec/bars-component-requirements.md) and
+  [model/browser integration](architecture/bars.md).
 - **Component integration:** [browser timeline](architecture/README.md#browser-timeline),
   [browser pie/donut](architecture/README.md#browser-pie), and
   [browser network](architecture/network.md#browser-component).
@@ -59,6 +61,12 @@ groups stations by evidence from a ten-date ledger, not relationship strength.
 
 ### Refresh the screenshots
 
+The fixed-scale **Days on watch** exhibit uses only fictional station measurements.
+It preserves separate denominators, threshold/withheld notes and a zero-to-100%
+scale in horizontal and vertical orientations.
+
+![Independent fictional station measurements on fixed zero-to-100-percent tracks, grouped by northern and southern stations, with published values and source notes.](gallery/bars.png)
+
 From the repository root, use Node.js 24 and the existing Playwright Chromium
 tooling in an approved local environment or the hosted timeline Chromium job
 (`ubuntu-24.04`). After its normal npm and Chromium setup, run:
@@ -68,12 +76,14 @@ npm run build
 node demo/capture-gallery.mjs
 ```
 
+To refresh only the bar exhibit, set `GRAPHITI_CAPTURE=bars` before the capture
+command (`$env:GRAPHITI_CAPTURE = 'bars'` in PowerShell).
+
 The script serves the synthetic gallery on loopback and captures its timeline
 (2D, then switched to 3D with SwiftShader WebGL2),
-donut and frequency network, including their exhibit headings, in a 1280 by 900
-light-mode Chromium viewport. It also captures canonical 3D donut and rotated
-solid pie. Use `node demo/capture-gallery.mjs --pie` to refresh only the three
-affected pie images without changing unrelated timeline/network captures.
+donut, frequency network and fixed bars, including their exhibit headings, in a 1280 by 900
+light-mode Chromium viewport. It also captures the canonical 3D donut and rotated
+solid pie; set `GRAPHITI_CAPTURE=pie-3d` to refresh only those two images.
 When using hosted CI, download only the affected PNGs from the capture run and remove
 any temporary capture/upload steps before final review. Inspect the affected images,
 update the alt text if what they depict changed, and commit the shared files in

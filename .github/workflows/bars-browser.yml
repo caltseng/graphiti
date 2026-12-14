@@ -1,0 +1,35 @@
+name: Bars browser
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    name: Graphiti bars Chromium
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm install --ignore-scripts --no-package-lock
+      - run: npm exec -- playwright install --with-deps chromium
+      - run: npm run test:browser:bars
+        env:
+          GRAPHITI_BAR_SCREENSHOTS: ${{ runner.temp }}/bars-screenshots
+      - name: Capture synthetic bars gallery
+        run: node demo/capture-gallery.mjs
+        env:
+          GRAPHITI_CAPTURE: bars
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: bars-gallery
+          path: |
+            docs/gallery/bars.png
+            ${{ runner.temp }}/bars-screenshots/*.png
