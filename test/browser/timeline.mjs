@@ -443,6 +443,86 @@ test("J: compact span groups fit sixteen lifespan lanes in a 960x700 plot at 144
   assert.deepEqual([again.groups, again.scroll <= again.client + 1], [fit.groups, true], "zooming back out regroups");
 });
 
+test("J: vertical compact lanes fit sixteen titled lifespan lanes in a 960x700 plot at 1440x900", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  const root = page.locator("#lifespan-registry");
+  await root.locator(".gt-lane-title").first().waitFor();
+  await root.evaluate((host) => host.scrollIntoView({ block: "start" }));
+  const horizontalGroups = await root.locator(".gt-labels .gt-group-label").count();
+  await root.getByRole("button", { name: "Switch timeline orientation" }).click();
+  await nextFrame(page);
+  const fit = await root.evaluate((node) => {
+    const plot = node.querySelector(".gt-viewport");
+    const box = plot.getBoundingClientRect();
+    const titles = [...node.querySelectorAll(".gt-labels .gt-lane-title")];
+    const labels = [...node.querySelectorAll(".gt-labels .gt-label")];
+    const whole = (e) => e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1;
+    return {
+      orientation: plot.dataset.orientation, width: box.width, height: box.height,
+      scrollWidth: plot.scrollWidth, clientWidth: plot.clientWidth,
+      titles: titles.map((title) => title.textContent),
+      inside: titles.filter((title) => {
+        const r = title.getBoundingClientRect();
+        return r.top >= box.top && r.bottom <= box.bottom && r.left >= box.left && r.right <= box.right;
+      }).length,
+      wholeTitles: titles.filter(whole).length,
+      groups: labels.filter((label) => label.classList.contains("gt-group-label")).length,
+      wholeGroups: labels.filter((label) => label.classList.contains("gt-group-label") && whole(label)).length,
+      readable: labels.filter((label) => label.getBoundingClientRect().width >= 20 && label.getBoundingClientRect().height >= 20).length,
+      labels: labels.length,
+    };
+  });
+  assert.equal(fit.orientation, "vertical");
+  assert.ok(Math.abs(fit.width - 960) <= 1 && fit.height >= 696 && fit.height <= 702, JSON.stringify(fit));
+  assert.ok(fit.scrollWidth <= fit.clientWidth + 1, `vertical lifespan lanes scroll horizontally: ${JSON.stringify(fit)}`);
+  assert.equal(fit.titles.length, 16, "every lane keeps a visible title");
+  assert.equal(fit.inside, 16, `every lane title is inside the plot: ${JSON.stringify(fit)}`);
+  assert.equal(fit.wholeTitles, 16, `lane titles are untruncated: ${JSON.stringify(fit)}`);
+  assert.ok(fit.groups >= 12 && fit.wholeGroups === fit.groups, `group labels stay whole: ${JSON.stringify(fit)}`);
+  assert.equal(fit.readable, fit.labels, "every label keeps at least a 20px box");
+  assert.deepEqual((await labelOverlaps(root)).overlaps, []);
+  // Rotated titles keep their full text as heading names.
+  for (const name of ["Quill Guilds", "Lamplight Guilds", "Beacon Guilds"]) {
+    await root.getByRole("heading", { level: 3, name: new RegExp(`^${name}$`, "i") }).waitFor();
+  }
+  assert.ok(fit.titles.includes("Lamplight Guilds"), fit.titles.join());
+
+  // Phone sizes and the shortest gallery plot keep rotated titles whole and inside the plot's time axis.
+  for (const [width, height, plotHeight] of [[375, 812, ""], [320, 568, "18rem"]]) {
+    await page.setViewportSize({ width, height });
+    await root.evaluate((host, value) => host.style.setProperty("--gt-height", value), plotHeight);
+    await nextFrame(page);
+    const phone = await root.evaluate((node) => {
+      const box = node.querySelector(".gt-viewport").getBoundingClientRect();
+      const titles = [...node.querySelectorAll(".gt-labels .gt-lane-title")];
+      return {
+        height: box.height,
+        titles: titles.length,
+        whole: titles.filter((e) => e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1).length,
+        along: titles.filter((e) => {
+          const r = e.getBoundingClientRect();
+          return r.top >= box.top && r.bottom <= box.bottom;
+        }).length,
+        page: document.documentElement.scrollWidth <= window.innerWidth,
+      };
+    });
+    assert.deepEqual([phone.titles, phone.whole, phone.along, phone.page], [16, 16, 16, true],
+      `rotated titles at ${width}x${height}: ${JSON.stringify(phone)}`);
+    assert.deepEqual((await labelOverlaps(root)).overlaps, [], `${width}x${height}`);
+  }
+  await root.evaluate((host) => host.style.removeProperty("--gt-height"));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await nextFrame(page);
+
+  await root.getByRole("button", { name: "Switch timeline orientation" }).click();
+  await nextFrame(page);
+  const horizontal = await root.evaluate((node) => ({
+    writing: getComputedStyle(node.querySelector(".gt-labels .gt-label")).writingMode,
+    groups: node.querySelectorAll(".gt-labels .gt-group-label").length,
+  }));
+  assert.deepEqual(horizontal, { writing: "horizontal-tb", groups: horizontalGroups }, "horizontal layout is unchanged");
+});
+
 test("J: compact density keeps 44px touch targets on a coarse-pointer phone", async (t) => {
   const page = await pageFor(t, { hasTouch: true, isMobile: true, viewport: { width: 390, height: 780 } });
   const root = page.locator("#dense-registry");

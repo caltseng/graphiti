@@ -339,7 +339,12 @@ keep their own placement and ending in the inspector and catalogue, and
 relationships to them route to the group. Overlapping spans never separate by
 zooming alone, so once a group's extent exceeds half the time axis it falls back
 to label-collision grouping, and further zooming separates every label.
-Comfortable density still groups only points.
+Comfortable density still groups only points. In vertical orientation, compact
+labels and lane titles run along the time axis (`writing-mode: vertical-rl`),
+so each row spends about one text line of cross-axis width instead of a label's
+width; titles may use the whole time axis (at most 240px), so they truncate only
+when longer than the axis, and keep their full text as heading names. Horizontal
+compact layout is unchanged.
 
 Drag along the plot's time axis to pan, and roll the wheel/trackpad to zoom
 at the pointer. One finger pans; a second finger pinches and leaving one down

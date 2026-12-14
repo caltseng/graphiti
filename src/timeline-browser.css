@@ -167,7 +167,8 @@
   position: absolute;
   box-sizing: border-box;
   margin: 0;
-  padding: .2em .45em;
+  padding-block: .2em;
+  padding-inline: .45em;
   color: var(--gt-muted);
   background: var(--gt-panel);
   border-inline-start: 3px solid var(--gt-accent);
@@ -182,7 +183,8 @@
 .graphiti-timeline[data-density="compact"] .gt-label {
   min-height: 20px;
   max-width: 156px;
-  padding: .1em .4em;
+  padding-block: .1em;
+  padding-inline: .4em;
   border-radius: .3rem;
   font-size: .7rem;
   line-height: 1.2;
@@ -194,6 +196,17 @@
 .graphiti-timeline[data-density="compact"] .gt-qualifier { display: none; }
 .graphiti-timeline[data-density="compact"] .gt-duration { stroke-width: 3; }
 .graphiti-timeline[data-density="compact"] .gt-lane-title { padding-block: .1em; line-height: 1.35; white-space: nowrap; }
+/* Vertical compact labels and lane titles run along the time axis, so each row spends about one line of the cross
+   axis rather than a label's width. Truncated titles keep their full text for assistive technology. */
+.graphiti-timeline[data-density="compact"][data-orientation="vertical"] :is(.gt-labels, .gt-measure) :is(.gt-label, .gt-lane-title) {
+  writing-mode: vertical-rl;
+}
+.graphiti-timeline[data-density="compact"][data-orientation="vertical"] :is(.gt-labels, .gt-measure) .gt-lane-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Mirrors the 20px horizontal row; kept at this specificity so coarse pointers still get 44px targets. */
+.graphiti-timeline[data-density="compact"]:where([data-orientation="vertical"]) .gt-label { min-width: 20px; }
 @media (pointer: coarse) {
   .graphiti-timeline[data-density="compact"] .gt-label { min-width: 44px; min-height: 44px; }
 }

@@ -50,6 +50,12 @@ into a named group that zooming in expands.
 
 ![Sixteen uppercase guild lane headings in one 960 by 700 plot. Each tradition's houses after 1800 collapse into a dashed group label such as 8 entries, while early houses from 1009 to 1702 keep their own labels and split routes.](gallery/timeline-lifespan.png)
 
+In vertical orientation, compact labels and lane titles run along the time axis,
+so the same sixteen lanes fit side by side in the 960x700 plot without
+horizontal scrolling.
+
+![The same sixteen guild lanes side by side in vertical orientation: each column's rotated uppercase heading runs down from the top, with rotated house labels for early houses and dashed group labels such as 8 entries after 1800, against century ticks from 1200 to 2000; the lanes use about two thirds of the plot width.](gallery/timeline-lifespan-vertical.png)
+
 The **3D** switch shows the same records on an orbitable stage: time stays on
 one horizontal scale while lanes and overlap rows recede into depth.
 

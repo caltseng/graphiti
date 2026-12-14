@@ -76,6 +76,8 @@ for component guides and capture instructions.
 
 ![Sixteen titled lanes of fictional guild lifespans fit a 960 by 700 plot: each tradition's houses after 1800 collapse into a dashed group label, while early houses keep their own labels.](docs/gallery/timeline-lifespan.png)
 
+![The same sixteen guild lanes side by side in vertical orientation, with rotated lane headings and labels running along the time axis so every lane fits the 960 by 700 plot.](docs/gallery/timeline-lifespan-vertical.png)
+
 ### Timeline in 3D
 
 ![The same Station Log in 3D: raised bars and posts on a tilted floor keep one time scale, with arched relationship routes and grouped labels.](docs/gallery/timeline-3d.png)
