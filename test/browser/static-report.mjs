@@ -164,7 +164,8 @@ test("NET-H: static network links expose names and paint keyboard focus in stabl
     interactive: { hrefForMark: ({ id }) => id.includes("\uFFFE") ? "#relay" : `#${encodeURIComponent(id)}` },
     node: ({ role }) => role === "peer" ? { className: "relay", dataAttributes: { "data-station-name": label } } : undefined,
   });
-  const browser = await chromium.launch();
+  // Compare full rasters: partial rasterization can change antialiasing on unfocused rings.
+  const browser = await chromium.launch({ args: ["--disable-partial-raster"] });
   t.after(() => browser.close());
   const page = await browser.newPage();
   const url = "http://graphiti.test/";
@@ -177,10 +178,8 @@ test("NET-H: static network links expose names and paint keyboard focus in stabl
   await page.goto(url);
   const map = page.getByRole("group", { name: "Signal network" });
   await map.evaluate((svg) => {
-    // Keep the pixel comparison at native scale to avoid resampling the ring edges.
-    const { width, height } = svg.viewBox.baseVal;
-    svg.setAttribute("width", String(Math.round(width)));
-    svg.setAttribute("height", String(Math.round(height)));
+    svg.setAttribute("width", "320");
+    svg.setAttribute("height", "240");
   });
   const names = [
     "activity: Signal logged (Signal desk to Relay roundtable)",
