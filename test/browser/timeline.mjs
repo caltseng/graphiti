@@ -487,6 +487,33 @@ test("J: vertical compact lanes fit sixteen titled lifespan lanes in a 960x700 p
   }
   assert.ok(fit.titles.includes("Lamplight Guilds"), fit.titles.join());
 
+  // Phone sizes and the shortest gallery plot keep rotated titles whole and inside the plot's time axis.
+  for (const [width, height, plotHeight] of [[375, 812, ""], [320, 568, "18rem"]]) {
+    await page.setViewportSize({ width, height });
+    await root.evaluate((host, value) => host.style.setProperty("--gt-height", value), plotHeight);
+    await nextFrame(page);
+    const phone = await root.evaluate((node) => {
+      const box = node.querySelector(".gt-viewport").getBoundingClientRect();
+      const titles = [...node.querySelectorAll(".gt-labels .gt-lane-title")];
+      return {
+        height: box.height,
+        titles: titles.length,
+        whole: titles.filter((e) => e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1).length,
+        along: titles.filter((e) => {
+          const r = e.getBoundingClientRect();
+          return r.top >= box.top && r.bottom <= box.bottom;
+        }).length,
+        page: document.documentElement.scrollWidth <= window.innerWidth,
+      };
+    });
+    assert.deepEqual([phone.titles, phone.whole, phone.along, phone.page], [16, 16, 16, true],
+      `rotated titles at ${width}x${height}: ${JSON.stringify(phone)}`);
+    assert.deepEqual((await labelOverlaps(root)).overlaps, [], `${width}x${height}`);
+  }
+  await root.evaluate((host) => host.style.removeProperty("--gt-height"));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await nextFrame(page);
+
   await root.getByRole("button", { name: "Switch timeline orientation" }).click();
   await nextFrame(page);
   const horizontal = await root.evaluate((node) => ({

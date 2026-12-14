@@ -329,8 +329,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (size.width !== nextSize.width || size.height !== nextSize.height) measured.clear();
     size = nextSize;
     const maxWidth = Math.min(vertical ? Math.floor(width * 0.52) : size.width, 156);
-    // Vertical compact titles run along the time axis, which leaves room for longer names than a label.
-    const titleMax = density === "compact" && vertical ? Math.min(240, Math.floor(size.height / 3)) : maxWidth;
+    // Vertical compact titles run along the time axis; a long title only pushes early marks to one more narrow track,
+    // so titles may use the whole axis (up to 240px) rather than truncating on short plots.
+    const titleMax = density === "compact" && vertical ? Math.min(240, size.height) : maxWidth;
     const measureNode = (key: string, create: () => HTMLElement): LabelSize => {
       const cached = measured.get(key);
       if (cached) return cached;
