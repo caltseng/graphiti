@@ -28,7 +28,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Cannot list tracked files' }
           $coreFiles = @(
             '.github/workflows/typed-core.yml', '.gitignore', 'package.json', 'tsconfig.json',
-            'src/index.ts', 'src/temporal.ts', 'src/validation.ts', 'test/core.test.mjs'
+            'src/index.ts', 'src/temporal.ts', 'src/validation.ts', 'test/core.test.mjs',
+            'src/timeline.ts', 'src/timeline-viewport.ts', 'test/timeline.test.mjs'
           )
           $required = @(
             'AGENTS.md', 'README.md', 'docs/README.md', 'docs/architecture/README.md',

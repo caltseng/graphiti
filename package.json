@@ -6,7 +6,8 @@
   "engines": { "node": ">=24" },
   "exports": {
     ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
-    "./temporal": { "types": "./dist/temporal.d.ts", "import": "./dist/temporal.js" }
+    "./temporal": { "types": "./dist/temporal.d.ts", "import": "./dist/temporal.js" },
+    "./timeline": { "types": "./dist/timeline.d.ts", "import": "./dist/timeline.js" }
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",

@@ -1,7 +1,9 @@
 # Time-aware relationship timeline requirements
 
-**Status:** requirements baseline for authorized staged Graphiti implementation.
-No implementation or acceptance result is claimed here. P0 denotes MVP scope;
+**Status:** requirements baseline for staged Graphiti implementation. The
+[pure timeline](../architecture/README.md#pure-timeline) supplies geometry,
+semantic groups and viewport transforms; this is not browser acceptance.
+P0 denotes MVP scope;
 P1 denotes follow-on scope. Open choices remain recommendations until resolved
 and documented with the relevant implementation.
 

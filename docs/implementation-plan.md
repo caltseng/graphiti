@@ -110,7 +110,9 @@ footprint, relative links and whitespace subset without a package install.
 Stage 2 adds the `Graphiti typed core` hosted check for type checking, build and
 focused tests selected by P0 requirement/scenario IDs. It retains `Graphiti
 foundation docs` for link checks and explicitly admits the new core files into
-its footprint. Coordinate check-policy changes; do not mark an absent or
+its footprint. Stage 3 adds pure timeline fixtures to that same typed check;
+see the [timeline architecture](architecture/README.md#pure-timeline) for coverage
+and limits. Coordinate check-policy changes; do not mark an absent or
 untrusted check as passed.
 
 Never fix label collisions by fabricating dates, shifting anchors or inflating

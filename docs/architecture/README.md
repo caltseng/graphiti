@@ -1,7 +1,7 @@
 # Architecture and component boundaries
 
-The [typed core](#typed-core) is implemented. The other layers describe design
-direction for the [staged plan](../implementation-plan.md).
+The [typed core](#typed-core) and [pure timeline](#pure-timeline) are implemented.
+The other layers describe design direction for the [staged plan](../implementation-plan.md).
 
 | Layer | Owns | Does not own |
 | --- | --- | --- |
@@ -79,5 +79,78 @@ For partial or approximate endpoints, retain the bounds/qualification
 instead of substituting an exact span. An interval or window is rejected if
 its nominal ending bounds precede all possible starting days; overlapping
 precision bounds are valid. `ongoing` and `unknown` preserve different meanings
-and neither supplies a fabricated ending date. A later layout must provide
-its own explicit view/as-of policy, not get a clock-derived endpoint here.
+and neither supplies a fabricated ending date.
+
+## Pure timeline
+
+`graphiti/timeline` exports `createTimeline`, `layoutTimeline` and viewport
+functions. Construct and validate a complete replacement before swapping it in.
+Hosts provide node/edge placements independently, an explicit structural-edge
+predicate and, optionally, an ordered category assignment. Duplicate and
+unknown category IDs are diagnostics. Without categories, walk the structural
+DAG in deterministic topological order: the earliest child by nominal start
+and then ID can inherit a parent's lane. If several parents can continue into
+a merger, the earliest eligible parent wins the lane, but every edge is retained.
+Unplaced nodes sort last. Branch assignment uses the whole snapshot (not the
+visible subset), and nonstructural edges do not participate.
+
+`layoutTimeline` projects the visible elapsed-day domain linearly along x or y,
+including offscreen coordinates. It returns separate glyph, label and hit
+geometry. Both exact interval endpoints determine true duration, even for
+zero-day spans. Ongoing/unknown endings have distinct tags and no time-axis end;
+the layout never assumes an observation date. Partial/approximate dates expose
+nominal bounds rather than precise anchors. A mark's origin at a nominal
+boundary is then a presentation port, not an asserted date. Precision ranges,
+uncertainty windows and group envelopes are never durations. Overlapping marks
+and measured labels are packed into cross-axis subtracks with ordered lane
+bands; neither a displaced
+subtrack nor a 24 px hit target extends a duration.
+
+The host measures node and group label rectangles in screen pixels for the
+active orientation. Point labels and hit targets in the same lane and optional
+host partition are swept along the projected time axis. Touching intervals
+join transitively; supplying the previous frame's membership allows 6 px of
+separation before the retained group splits. Lifespan and uncertainty marks
+stay visible rather than being collapsed. Group IDs derive from sorted
+member IDs and are distinct from node IDs; group records include host titles
+and enclosing nominal day bounds. Even at maximum zoom, coincident entries
+have list access through `members`, or individual geometry via `expandGroups`.
+
+Routes travel along rails outside the label bands and cross at a time coordinate
+clear of measured label rectangles. A structural split from an exact interval
+can attach along its true span toward the child's placement port. Ports and bends are
+presentation geometry, not independent edge dates. Group routes aggregate only
+matching direction, kind and structural status, retaining each original edge
+and its dates; group details retain internal edges. Routes can share segments
+and detours can extend offscreen. Filtered or unplaced endpoints produce
+explicit omissions rather than synthetic ancestry. The snapshot remains a
+complete reading index including unplaced and offscreen records.
+
+### Timeline view state
+
+Persist the version 1 JSON shape `{ version: 1, orientation, domain: { start,
+end }, selection }`. The domain stores fractional Gregorian UTC days, not
+pixel offsets or zoom factors. `selection` is `null` or a stable
+`{ kind: "node" | "edge", id }`; group selection and hysteresis belong to the
+host's transient presentation. `parseTimelineView` checks shape and bounds.
+Viewport helpers throw on malformed ranges, zoom parameters or dimensions.
+Changing orientation or viewport dimensions does not change the state.
+
+Fit uses the enclosing population bounds of known node and edge dates. An
+empty/all-undated model has no extent; reset takes a host-provided empty
+domain. Pan and zoom report their effective domain and clamping; limits are
+the full extent and a configurable minimum of one day by default (or the
+full extent when narrower). Anchored zoom keeps the time under the requested
+axis fraction unless an extent boundary forces translation. On replacement,
+retain the prior domain when possible, otherwise clamp to the new extent;
+with no new time extent retain the prior domain. Invalidate a selection
+only if its ID disappeared from its namespace, not merely from the filter.
+Reveal moves or widens the domain to contain the selected placement; for an
+undated edge use available endpoint bounds. With no bounds it selects the
+record for list/details without moving time.
+
+The pure fixtures in `test/timeline.test.mjs` exercise A/B/C/F/I in both
+orientations and D's transforms. Whole-snapshot projection and per-route
+obstacle scans are not a claim of large-data performance. Actual text
+measurement, culling, input/focus behavior, rendering and accessibility remain
+browser-layer work.
