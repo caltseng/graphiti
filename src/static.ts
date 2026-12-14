@@ -7,12 +7,6 @@ import { describePlacement, formatDay, timelineTicks } from "./timeline-annotati
 
 type MarkKind = "node" | "edge" | "group" | "slice";
 
-export interface StaticNetworkOptions {
-  readonly interactive?: {
-    readonly hrefForMark: (mark: { readonly kind: "node" | "edge"; readonly id: string }) => string;
-  };
-}
-
 function escapeSvg(value: string): string {
   return value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\uD800-\uDFFF\uFFFE\uFFFF]/gu, "\uFFFD")
     .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -24,10 +18,22 @@ export function staticMarkKey(kind: MarkKind, id: string): string {
     `\\u${character.charCodeAt(0).toString(16)}`);
 }
 
-function mark(kind: MarkKind, id: string, title: string, content: string, href?: string): string {
+interface StaticMarkAttributes {
+  readonly className?: string;
+  readonly dataAttributes?: Readonly<Record<`data-${string}`, string>>;
+}
+
+function mark(kind: MarkKind, id: string, title: string, content: string, hooks?: StaticMarkAttributes, href?: string): string {
+  let attributes = hooks?.className === undefined ? "" : ` class="${escapeSvg(hooks.className)}"`;
+  for (const [name, value] of Object.entries<string>(hooks?.dataAttributes ?? {})) {
+    if (!/^data-[a-z][a-z0-9_-]*$/.test(name) || name.startsWith("data-graphiti-")) {
+      throw new TypeError(`Invalid static ${kind} ${JSON.stringify(id)} attribute ${JSON.stringify(name)}.`);
+    }
+    attributes += ` ${name}="${escapeSvg(value)}"`;
+  }
   const tag = href === undefined ? "g" : "a";
-  const link = href === undefined ? "" : ` href="${escapeSvg(href)}" tabindex="0" aria-label="${escapeSvg(title)}"`;
-  return `<${tag} data-graphiti-mark="${escapeSvg(staticMarkKey(kind, id))}"${link}><title>${escapeSvg(title)}</title>${content}</${tag}>`;
+  if (href !== undefined) attributes += ` href="${escapeSvg(href)}" tabindex="0" aria-label="${escapeSvg(title)}"`;
+  return `<${tag} data-graphiti-mark="${escapeSvg(staticMarkKey(kind, id))}"${attributes}><title>${escapeSvg(title)}</title>${content}</${tag}>`;
 }
 
 function svg(title: string, viewBox: string, graphics: string, description: string, role: "img" | "group" = "img"): string {
@@ -40,10 +46,48 @@ function localId(prefix: string, suffix: string): string {
   return `${prefix}-${suffix}`;
 }
 
+const badgeSlots = ["top-left", "top-right", "bottom-left", "bottom-right"] as const;
+
+export interface StaticNetworkNodeOptions extends StaticMarkAttributes {
+  readonly label?: string;
+  readonly caption?: string;
+  /** Base64 raster data URI; requires a document-unique idPrefix. */
+  readonly image?: string;
+  readonly badges?: Readonly<Partial<Record<(typeof badgeSlots)[number], string>>>;
+}
+
+export interface StaticNetworkEdgeOptions extends StaticMarkAttributes {
+  /** Set false to draw the edge without an arrowhead. */
+  readonly directed?: boolean;
+}
+
+export interface StaticNetworkOptions<N extends NetworkNode, E extends NetworkEdge> {
+  readonly node?: (node: N) => StaticNetworkNodeOptions | undefined;
+  readonly edge?: (edge: E) => StaticNetworkEdgeOptions | undefined;
+  readonly ringCaptions?: boolean;
+  readonly idPrefix?: string;
+  readonly interactive?: {
+    readonly hrefForMark: (mark: { readonly kind: "node" | "edge"; readonly id: string }) => string;
+  };
+}
+
+type SvgBounds = NetworkLayout<NetworkNode, NetworkEdge, NetworkObservation>["bounds"];
+
+// Reserve extra space for fallback fonts and glyph overhang without requiring a DOM.
+const textWidth = (value: string, size: number) => (1 + 1.25 * Array.from(value).length) * size;
+
+function networkNodeShape(role: NetworkNode["role"], r: number, attributes = ""): string {
+  const box = r / Math.SQRT2;
+  if (role === "center") return `<rect x="${-box}" y="${-box}" width="${2 * box}" height="${2 * box}"${attributes}/>`;
+  if (role === "thread") return `<path d="M 0 ${-r} L ${r} 0 L 0 ${r} L ${-r} 0 Z"${attributes}/>`;
+  return `<circle r="${r}"${attributes}/>`;
+}
+
 /** Render a validated network layout; bands retain the host's inner-to-outer order. */
 export function renderNetworkSvg<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation>(
-  layout: NetworkLayout<N, E, O>, title: string, { interactive }: StaticNetworkOptions = {},
+  layout: NetworkLayout<N, E, O>, title: string, options: StaticNetworkOptions<N, E> = {},
 ): string {
+  const { interactive } = options;
   const hrefFor = (kind: "node" | "edge", id: string): string | undefined => {
     if (!interactive) return undefined;
     const href = interactive.hrefForMark({ kind, id });
@@ -54,28 +98,104 @@ export function renderNetworkSvg<N extends NetworkNode, E extends NetworkEdge, O
     }
     throw new TypeError(`Expected a relative or HTTP(S) URL for network ${kind} ${JSON.stringify(id)}.`);
   };
-  const { minX, minY, maxX, maxY } = layout.bounds;
+  let { minX, minY, maxX, maxY } = layout.bounds;
   const r = layout.nodeRadius;
+  const occupied: SvgBounds[] = [];
+  function include(box: SvgBounds, atX = 0, atY = 0) {
+    const bounds = { minX: box.minX + atX, minY: box.minY + atY, maxX: box.maxX + atX, maxY: box.maxY + atY };
+    if (options.ringCaptions) occupied.push(bounds);
+    minX = Math.min(minX, bounds.minX);
+    minY = Math.min(minY, bounds.minY);
+    maxX = Math.max(maxX, bounds.maxX);
+    maxY = Math.max(maxY, bounds.maxY);
+  }
   const rings = layout.bands.map(({ radius, label }) =>
     `<circle r="${radius}"><title>${escapeSvg(label)}</title></circle>`);
   if (layout.threads) rings.push(`<circle r="${layout.threads.radius}" stroke-dasharray="4 3"><title>Threads</title></circle>`);
   const edges = layout.edges.map((route) => {
+    const hooks = options.edge?.(route.edge);
+    const directed = hooks?.directed !== false;
     const { path, arrow, transform } = networkEdgeGeometry(route, r);
-    return mark("edge", route.edge.id, `${route.edge.role}: ${route.edge.label} (${route.source.node.label} to ${route.target.node.label})`,
-      `<path d="${path}" ${route.edge.role === "direct" ? "" : 'stroke-dasharray="4 3" '}/>` +
-      `<path d="${arrow}" transform="${transform}"/>`, hrefFor("edge", route.edge.id));
+    const { role, id, label } = route.edge;
+    const treatment = role === "activity" ? ` stroke-dasharray="${r * 0.625} ${r * 0.5}"`
+      : role === "membership" ? ` stroke-dasharray="${r * 0.125} ${r * 0.5}" stroke-linecap="round"` : "";
+    const endpoints = `${route.source.node.label}${directed ? " to " : " and "}${route.target.node.label}`;
+    return mark("edge", id, `${role}: ${label} (${endpoints})`, `<path d="${path}"${treatment}/>` +
+      (directed ? `<path d="${arrow}" transform="${transform}"/>` : ""), hooks, hrefFor("edge", id));
   });
-  const nodes = layout.nodes.map(({ x, y, node }) => {
-    const box = r / Math.SQRT2;
-    const shape = node.role === "center"
-      ? `<rect x="${-box}" y="${-box}" width="${2 * box}" height="${2 * box}"/>`
-      : node.role === "thread" ? `<path d="M 0 ${-r} L ${r} 0 L 0 ${r} L ${-r} 0 Z"/>` : `<circle r="${r}"/>`;
-    return mark("node", node.id, `${node.role}: ${node.label}`,
-      `<g transform="translate(${x} ${y})">${shape}</g>`, hrefFor("node", node.id));
+  const clips: string[] = [];
+  const nodes = layout.nodes.map(({ x, y, node }, index) => {
+    const hooks = options.node?.(node);
+    const ink = r * (1 + 1 / 16);
+    if (options.ringCaptions) include({ minX: -ink, minY: -ink, maxX: ink, maxY: ink }, x, y);
+    let content = networkNodeShape(node.role, r);
+    if (hooks?.image !== undefined) {
+      if (!/^data:image\/(?:png|jpeg|gif|webp|avif);base64,[a-z0-9+/]+={0,2}$/i.test(hooks.image)) {
+        throw new TypeError(`Expected a base64 raster data URI for static node ${JSON.stringify(node.id)}.`);
+      }
+      const clip = localId(options.idPrefix ?? "", `network-node-${index}`);
+      clips.push(`<clipPath id="${clip}">${networkNodeShape(node.role, r)}</clipPath>`);
+      content += `<image href="${escapeSvg(hooks.image)}" x="${-r}" y="${-r}" width="${2 * r}" height="${2 * r}"` +
+        ` preserveAspectRatio="xMidYMid slice" clip-path="url(#${clip})"/>` + networkNodeShape(node.role, r, ' fill="none"');
+    }
+    for (const slot of badgeSlots) {
+      const value = hooks?.badges?.[slot];
+      if (!value) continue;
+      const size = r * 0.6;
+      const width = textWidth(value, size);
+      const cy = slot.startsWith("top") ? -r * 0.65 : r * 0.65;
+      const left = slot.endsWith("left") ? -r * 0.55 - width : r * 0.55;
+      const halfHeight = size * 0.8;
+      include({ minX: left, minY: cy - halfHeight, maxX: left + width, maxY: cy + halfHeight }, x, y);
+      content += `<g data-graphiti-badge="${slot}" stroke="none">` +
+        `<rect x="${left}" y="${cy - halfHeight}" width="${width}" height="${2 * halfHeight}" rx="${halfHeight}" fill="#455a64"/>` +
+        `<text x="${left + width / 2}" y="${cy}" text-anchor="middle" dominant-baseline="central" font-size="${size}" fill="#fff">` +
+        `${escapeSvg(value)}</text></g>`;
+    }
+    function nodeText(value: string | undefined, kind: "label" | "caption", cy: number, size: number) {
+      if (!value) return "";
+      const halfWidth = textWidth(value, size) / 2;
+      include({ minX: -halfWidth, minY: cy - size * 0.8, maxX: halfWidth, maxY: cy + size * 0.8 }, x, y);
+      return `<text data-graphiti-node-text="${kind}" y="${cy}" text-anchor="middle" dominant-baseline="central"` +
+        ` font-size="${size}" stroke="none" fill="${kind === "label" ? "#172e39" : "#455a64"}">${escapeSvg(value)}</text>`;
+    }
+    content += nodeText(hooks?.label, "label", 2 * r, r) +
+      nodeText(hooks?.caption, "caption", (hooks?.label ? 3.4 : 2) * r, r * 0.8);
+    const name = `${node.role}: ${hooks?.label || node.label}${hooks?.caption ? `. ${hooks.caption}` : ""}`;
+    return mark("node", node.id, name, `<g transform="translate(${x} ${y})">${content}</g>`, hooks, hrefFor("node", node.id));
   });
-  return svg(title, `${minX} ${minY} ${maxX - minX} ${maxY - minY}`,
+  const captions: string[] = [];
+  if (options.ringCaptions) {
+    occupied.sort((a, b) => a.minX - b.minX);
+    const margin = r * 0.25;
+    const size = r;
+    function caption(radius: number, label: string, ring: "band" | "thread") {
+      const width = textWidth(label, size);
+      const y = -radius - size * 0.5;
+      const top = y - size * 0.8;
+      const bottom = y + size * 0.8;
+      let left = margin;
+      for (const bounds of occupied) {
+        if (left + width + margin <= bounds.minX) break;
+        if (bounds.maxY + margin <= top || bounds.minY - margin >= bottom) continue;
+        left = Math.max(left, bounds.maxX + margin);
+      }
+      minY = Math.min(minY, top);
+      maxX = Math.max(maxX, left + width);
+      captions.push(`<text data-graphiti-ring-caption="${ring}" x="${left + size / 2}" y="${y}"` +
+        ` dominant-baseline="central" font-size="${size}">${escapeSvg(label)}</text>`);
+    }
+    for (const { radius, label } of layout.bands) caption(radius, label, "band");
+    if (layout.threads) caption(layout.threads.radius, "Threads", "thread");
+  }
+  const width = maxX - minX;
+  const height = maxY - minY;
+  if (!Number.isFinite(width) || !Number.isFinite(height)) throw new RangeError("Static network content exceeds finite SVG bounds.");
+  return svg(title, `${minX} ${minY} ${width} ${height}`,
+    (clips.length ? `<defs>${clips.join("")}</defs>` : "") +
     `<g fill="none" stroke="#78909c">${rings.join("")}</g>` +
     `<g fill="none" stroke="#455a64" stroke-width="${r / 8}">${edges.join("")}</g>` +
+    (captions.length ? `<g fill="#455a64">${captions.join("")}</g>` : "") +
     `<g fill="#23627b" stroke="#fff" stroke-width="${r / 8}">${nodes.join("")}</g>`,
     layout.nodes.length ? `Bands from center outward: ${layout.bands.map(({ label }) => label).join("; ")}.` : "No nodes.",
     interactive ? "group" : "img");

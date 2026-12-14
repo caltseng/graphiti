@@ -21,10 +21,13 @@ importance. Original observation, node and edge records are shared read-only
 references, not deep copies; replace records instead of mutating them.
 
 Within a ring, IDs sort by code-unit order; positions are equally spaced clockwise
-from the top. Ring radii expand to clear the previous ring and to keep neighboring
-node disks at least the requested gap apart. A single radius bounds all node
-footprints; a renderer must fit marks inside those disks and handle label fit
-separately. There is no fixed ring capacity, pagination, truncation, or claim of
+from the top or from the band's optional finite `rotationOffset` in radians.
+For two adjacent bands with the same count `n`, a relative offset of `Math.PI / n`
+staggers straight center spokes halfway between inner marks. This is a placement
+control, not general edge-obstacle routing. Ring radii expand to clear the
+previous ring and to keep neighboring node disks at least the requested gap
+apart. A single radius bounds all base node footprints; renderers account for
+decorations and label fit separately. There is no fixed ring capacity, pagination, truncation, or claim of
 supported scale. The full `nodes` array and `incidentEdges(id)` remain available
 independently of a viewport, so a renderer can fit/pan/zoom the growing scene
 and expose the same records through a list. Extremely large or numerically
@@ -36,6 +39,68 @@ do not guarantee cross-edge or edge-node collision avoidance. Renderers own
 endpoint clipping, markers, label treatment, and hit targeting. Layout does
 not implement camera/state persistence or accessible controls. See the
 [coverage breakdown](../spec/network-component-requirements.md#model-coverage).
+
+## Static SVG
+
+`renderNetworkSvg(layout, title, options?)` from `graphiti/static` uses the
+same placements without needing a DOM, CSS or scripts. The two-argument form
+keeps tooltip-only labels, no images or badges, and directed edges. Direct,
+activity and membership paths are solid, dashed and dotted, respectively.
+
+```js
+import { renderNetworkSvg } from "graphiti/static";
+
+const svg = renderNetworkSvg(layout, "Signal routes", {
+  ringCaptions: true,
+  node: (node) => ({
+    label: node.label,
+    className: `station-${node.role}`,
+    dataAttributes: { "data-station": node.id },
+  }),
+  edge: (edge) => ({ directed: edge.role !== "membership" }),
+});
+```
+
+Both callbacks receive the original typed record and can return `undefined`
+to keep defaults. Node `caption` adds a smaller second line; `badges` maps
+`top-left`, `top-right`, `bottom-left` and `bottom-right` to short text.
+`className` and `dataAttributes` go on the node or edge mark.
+Attribute names must start with `data-` followed by a lowercase ASCII letter
+and can then contain lowercase ASCII letters, digits, underscores or hyphens.
+The `data-graphiti-` namespace is reserved. Text and attribute values are
+escaped, not interpreted as HTML. Setting `directed: false` omits the arrow
+path without changing the original edge, endpoints, role or evidence.
+
+For node `image`, pass a base64 `data:image/` URI (PNG, JPEG, GIF, WebP or AVIF)
+and set a document-unique `idPrefix` in the options. The image covers and is
+clipped to the node's role shape, with its border and badges above the photo.
+No external image URL or script is needed; use `img-src 'self' data:` when
+embedding images under CSP. `ringCaptions: true` uses each band label and
+labels the outer thread ring **Threads**. Captions move right of obstructing
+node content near the ring's top, and the SVG viewBox expands for text and
+badges. Bounds reserve room for glyphs without font measurement; dense node
+labels are not individually deconflicted. Keep a host-owned text alternative
+for exact records and provenance.
+
+### Interactive links
+
+The default SVG is an image (`role="img"`) with no tab stops. When embedded
+inline in HTML, the optional `interactive: { hrefForMark }` changes the root
+to a named group and each edge and node mark to a named SVG link. The callback
+receives the mark's `kind` and original `id`, and must return a nonempty
+relative, fragment, or HTTP(S) URL for every mark. Invalid URLs or other
+schemes throw `TypeError` with the mark's identity. Graphiti escapes URLs for
+SVG markup; hosts own destination selection and should encode IDs used in
+URL components.
+
+Tab follows drawing order: the layout's edges first, then its nodes. Links
+keep the marks' styling hooks and tooltip names, including both endpoints
+in source-to-target order for directed edges. The browser supplies the visible
+focus outline and normal link activation with Enter. Links need no script,
+stylesheet or extra CSP allowance; host styles must not suppress the focus
+indicator. The optional [report highlight picker](../../README.md#static-reports-on-node-24)
+still recognizes the same mark keys. Use the browser mounts for camera or
+selection state.
 
 ## Browser component
 
@@ -94,26 +159,6 @@ zoom gestures are left to the page; touch movement over the map controls the map
 `npm run test:browser:network` covers gallery inputs and responsive layouts in
 Chromium, including injected touch and cancel events. It does not establish
 physical touch, assistive-technology, cross-browser, scale or WCAG claims.
-
-## Static SVG reports
-
-`renderNetworkSvg` from `graphiti/static` returns an image (`role="img"`) by
-default, with no tab stops. When embedded inline in HTML, the optional
-`interactive: { hrefForMark }` changes the root to a named group and each edge
-and node to a named SVG link. The callback receives the mark's `kind` and
-original `id`, and must return a nonempty relative, fragment, or HTTP(S) URL
-for every mark. Invalid URLs or other schemes throw `TypeError` with the mark's
-identity. Graphiti escapes URLs for SVG markup; hosts own destination selection
-and should encode IDs used in URL components.
-
-Tab follows drawing order: the layout's edges first, then its nodes. Names
-include the role and label, and for edges, both endpoints in source-to-target
-order. The browser supplies the visible focus outline and normal link activation
-with Enter. No script, stylesheet or change to the report's CSP is needed; host
-styles must not suppress the focus indicator. Keep the text alternative for
-exact facts and provenance. The optional [report highlight picker](../../README.md#static-reports-on-node-24)
-still recognizes the same mark keys. Use the browser mounts for camera or
-selection state.
 
 ## 3D browser component
 

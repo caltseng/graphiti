@@ -57,6 +57,17 @@ const badLineageHost: Parameters<typeof mountLineage>[0] = false;
 const badBars: Parameters<typeof createBarModel>[0] = { records: [{ id: "a", label: "A", display: "?", value: "?" }] };
 // @ts-expect-error TypeScript must see the static layout type.
 renderNetworkSvg(false, "Network");
+const network = layoutNetwork({
+  observation: { id: "sample" },
+  bands: [{ id: "outer", label: "Outer", rotationOffset: Math.PI / 4 }],
+  nodes: [{ id: "center", kind: "station", role: "center", label: "Center", ledger: "sample source" }],
+  edges: [],
+}, { nodeRadius: 8, gap: 20 });
+if (network.ok) renderNetworkSvg(network.value, "Network", {
+  node: (record) => ({ caption: record.ledger, dataAttributes: { "data-station": record.id } }),
+  edge: () => ({ directed: false }),
+  ringCaptions: true,
+});
 `);
   copyFileSync(join(root, "test", "static-report.mjs"), join(consumer, "static-report.mjs"));
   writeFileSync(join(consumer, "smoke.mjs"), `
@@ -84,6 +95,9 @@ const report = renderReport(label);
 assert.deepEqual(report, renderReport(label));
 assert.equal(Array.from(report.html.matchAll(/<svg /g)).length, 3);
 assert.match(report.html, /Signal sent/);
+assert.match(report.html, /data-graphiti-ring-caption="thread"[^>]*>Threads/);
+assert.match(report.html, /clip-path="url\\(#signal-network-network-node-1\\)"/);
+assert.ok(report.csp.includes("img-src 'self' data:"));
 assert.match(report.html, /2026-01-31/);
 assert.match(report.html, /Date not supplied: East relay/);
 assert.match(report.html, /2\\.00/);
@@ -105,7 +119,7 @@ const relative = 'details?q="relay"&band=frequent';
 const interactive = renderSampleNetwork(label, { interactive: { hrefForMark: () => relative } });
 assert.ok(interactive.includes('href="details?q=&quot;relay&quot;&amp;band=frequent"'));
 assert.throws(() => renderSampleNetwork(label, { interactive: { hrefForMark: () => "data:text/plain,relay" } }),
-  /Expected a relative or HTTP\\(S\\) URL for network edge "signal"/);
+  /Expected a relative or HTTP\\(S\\) URL for network edge "activity"/);
 `);
   node([join(root, "node_modules", "typescript", "bin", "tsc"), "--noEmit", "--strict",
     "--module", "NodeNext", "types.mts"], consumer);

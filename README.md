@@ -208,6 +208,11 @@ Use the same timeline orientation/axis length and pie outer radius as the
 layout calls. Give each timeline and pie a document-unique `idPrefix` for its
 plot clip or hatch pattern.
 
+The [static network options](docs/architecture/network.md#static-svg) add
+visible node labels and captions, ring captions, mark styling hooks, clipped
+data-URI images and text badges. Add `img-src 'self' data:` to the report CSP
+when showing node images.
+
 The network defaults to a noninteractive image. To make each node and edge a
 named, keyboard-focusable link, pass `interactive.hrefForMark`:
 
@@ -217,7 +222,7 @@ const svg = renderNetworkSvg(network, "Signal network", {
 });
 ```
 
-See the [static network contract](docs/architecture/network.md#static-svg-reports)
+See the [interactive links contract](docs/architecture/network.md#interactive-links)
 for tab order, link targets and focus styling.
 
 Keep a visible, host-owned text alternative for exact records and provenance.

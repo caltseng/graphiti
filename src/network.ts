@@ -23,6 +23,8 @@ export type NetworkEdge = GraphEdge & ObservedRecord & {
 export interface NetworkBand {
   readonly id: string;
   readonly label: string;
+  /** Clockwise radians from the top; defaults to zero. */
+  readonly rotationOffset?: number;
 }
 
 export interface NetworkOptions {
@@ -102,6 +104,9 @@ export function layoutNetwork<N extends NetworkNode, E extends NetworkEdge, O ex
     if (!nonblank(band.label)) {
       issue("invalid-band", band.id, `bands[${index}].label`, "Expected a nonblank band label.");
     }
+    if (band.rotationOffset !== undefined && !Number.isFinite(band.rotationOffset)) {
+      issue("invalid-band", band.id, `bands[${index}].rotationOffset`, "Expected a finite rotation offset in radians.");
+    }
     peers.set(band.id, []);
   }
 
@@ -165,17 +170,20 @@ export function layoutNetwork<N extends NetworkNode, E extends NetworkEdge, O ex
   const center = centerNode ? Object.freeze({ node: centerNode, x: 0, y: 0 }) : null;
   if (center) positions.set(center.node.id, center);
   let radius = 0;
-  function ring(cohort: readonly N[]) {
+  function ring(cohort: readonly N[], rotationOffset = 0) {
     radius = Math.max(radius + pitch, cohort.length > 1 ? pitch / (2 * Math.sin(Math.PI / cohort.length)) : 0);
+    const startAngle = rotationOffset % (2 * Math.PI);
     const members = cohort.map((node, index) => {
-      const angle = 2 * Math.PI * index / cohort.length;
+      const angle = startAngle + 2 * Math.PI * index / cohort.length;
       const placement = Object.freeze({ node, x: radius * Math.sin(angle), y: -radius * Math.cos(angle) });
       positions.set(node.id, placement);
       return placement;
     });
     return { radius, members: Object.freeze(members) };
   }
-  const bands = data.bands.map(({ id, label }) => Object.freeze({ id, label, ...ring(peers.get(id)!) }));
+  const bands = data.bands.map(({ id, label, rotationOffset }) => Object.freeze({
+    id, label, ...(rotationOffset === undefined ? {} : { rotationOffset }), ...ring(peers.get(id)!, rotationOffset),
+  }));
   const threadRing = threads.length ? Object.freeze(ring(threads)) : null;
   const extent = radius + pitch + nodeRadius;
   if (!Number.isFinite(2 * extent) || spacing < Number.MIN_VALUE / Number.EPSILON) {
