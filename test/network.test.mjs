@@ -1,0 +1,123 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { layoutNetwork } from "graphiti/network";
+
+const bands = ["frequent", "regular", "occasional", "group-only", "unknown", "inactive"]
+  .map((id) => ({ id, label: id }));
+const observation = {
+  id: "frequency", period: ["2026-01-01", "2026-01-11"], zone: "UTC",
+  asOf: "2026-01-12", sources: ["synthetic"], revision: "fixture",
+};
+const center = { id: "center", role: "center", kind: "person", label: "Center" };
+const thread = { id: "thread", role: "thread", kind: "channel", label: "Thread" };
+const peer = (id, bandId, metadata) => ({ id, bandId, role: "peer", kind: "person", label: "Same name", metadata });
+const edge = (id, role, source, target) => ({
+  id, role, source, target, kind: `synthetic-${role}`, label: role,
+  observationId: observation.id, evidenceKeys: [`evidence:${id}`],
+});
+const options = { nodeRadius: 10, gap: 4 };
+
+function layout(data, settings = options) {
+  const result = layoutNetwork(data, settings);
+  assert.equal(result.ok, true, JSON.stringify(result.diagnostics));
+  return result.value;
+}
+
+test("NET-A/B/C: identity, explicit directed edge roles, and host-assigned frequency bands", () => {
+  const people = [
+    peer("a", "frequent", { count: 5, certainty: "exact" }),
+    peer("b", "regular", { count: 2, certainty: "exact" }),
+    peer("c", "occasional", { count: 1, certainty: "lower-bound" }),
+    peer("d", "group-only", { coverage: "observed-group-only" }),
+    peer("e", "unknown", { coverage: "unknown" }),
+    peer("f", "inactive", { count: 0, coverage: "covered" }),
+  ];
+  const edges = [
+    edge("direct-out", "direct", "center", "a"),
+    edge("direct-in", "direct", "a", "center"),
+    edge("thread-activity", "activity", "a", "thread"),
+    edge("thread-membership", "membership", "thread", "d"),
+  ];
+  const result = layout({ observation, bands, nodes: [center, ...people, thread], edges });
+  assert.equal(result.observation, observation);
+  assert.deepEqual(result.bands.map(({ id, members }) => [id, members[0].node]), people.map((node) => [node.bandId, node]));
+  assert.notDeepEqual(result.bands[0].members[0], result.bands[1].members[0]);
+  for (const { edge: original, source, target } of result.edges) {
+    assert.equal(original, edges.find(({ id }) => id === original.id));
+    assert.equal(source.node.id, original.source);
+    assert.equal(target.node.id, original.target);
+  }
+  assert.equal(result.edges.length, edges.length);
+  assert.deepEqual(result.incidentEdges("d").map(({ edge }) => edge.id), ["thread-membership"]);
+  assert.deepEqual(result.incidentEdges("thread").map(({ edge }) => edge.id), ["thread-activity", "thread-membership"]);
+  assert.deepEqual(result.incidentEdges("e"), []);
+  const [incoming, outgoing] = result.edges;
+  assert.equal(incoming.source, outgoing.target);
+  assert.notDeepEqual(incoming.control, outgoing.control);
+});
+
+test("NET-D: dense bands grow without overlap or omissions and input order does not move nodes", () => {
+  const people = Array.from({ length: 80 }, (_, i) => Object.freeze(peer(`peer-${i}`, "frequent")));
+  const edges = Object.freeze(people.map(({ id }) => Object.freeze(edge(id, "membership", id, "thread"))));
+  const nodes = Object.freeze([center, thread, peer("inner-ring", "regular"), ...people]);
+  const data = Object.freeze({ observation, bands: Object.freeze([...bands].reverse()), nodes, edges });
+  const first = layout(data);
+  const second = layout({ ...data, nodes: [...nodes].reverse(), edges: [...edges].reverse() });
+  assert.deepEqual(first.nodes, second.nodes);
+  assert.deepEqual(first.edges, second.edges);
+  assert.equal(first.bands.at(-1).members.length, people.length);
+  assert.equal(first.nodes.length, nodes.length);
+  assert.equal(first.incidentEdges("thread").length, edges.length);
+  assert.deepEqual(first.bands.map(({ id }) => id), data.bands.map(({ id }) => id));
+  for (const [index, a] of first.nodes.entries()) {
+    const { minX, minY, maxX, maxY } = first.bounds;
+    assert.ok(a.x - options.nodeRadius >= minX && a.x + options.nodeRadius <= maxX);
+    assert.ok(a.y - options.nodeRadius >= minY && a.y + options.nodeRadius <= maxY);
+    for (const b of first.nodes.slice(index + 1)) {
+      assert.ok(Math.hypot(b.x - a.x, b.y - a.y) >= 2 * options.nodeRadius + options.gap);
+    }
+  }
+  assert.equal(nodes[0], center);
+  assert.equal(edges[0].id, people[0].id);
+});
+
+test("NET-A/E: empty replacement, domain-specific diagnostics, and separate recency observations", () => {
+  const data = { observation, bands, nodes: [center, peer("p", "regular")], edges: [] };
+  const first = layout(data);
+  const recency = { id: "recency", asOf: "2026-02-04", sourceSnapshot: "separate" };
+  const next = { ...data, observation: recency, bands: [{ id: "recent", label: "Recently observed" }],
+    nodes: [center, peer("p", "recent", { lastObserved: "2026-02-03" })] };
+  const replacement = layout(next);
+  assert.equal(replacement.observation, recency);
+  assert.equal(replacement.bands[0].members[0].node, next.nodes[1]);
+  assert.equal(replacement.bands[0].members[0].node.metadata.lastObserved, "2026-02-03");
+  const stale = layoutNetwork({ ...next, edges: [edge("stale", "direct", "center", "p")] }, options);
+  assert.equal(stale.ok, false);
+  assert.deepEqual(stale.diagnostics.map(({ code, id }) => [code, id]), [["stale-observation", "stale"]]);
+  assert.equal(first.bands[1].members[0].node.bandId, "regular");
+  assert.equal(layout({ ...data, nodes: [] }).center, null);
+  const tagged = { bands, nodes: [{ ...center, observationId: observation.id }], edges: [] };
+  for (const input of [tagged, { ...tagged, observation: null }]) {
+    const invalid = layoutNetwork(input, options);
+    assert.equal(invalid.ok, false);
+    assert.deepEqual(invalid.diagnostics.map(({ code, field }) => [code, field]),
+      [["invalid-observation", "observation.id"]]);
+  }
+  for (const [input, settings, code, id] of [
+    [{ ...data, bands: [] }, options, "invalid-band", "p"],
+    [{ ...data, bands: [...bands, bands[0]] }, options, "invalid-band", "frequent"],
+    [{ ...data, nodes: [{ ...center, bandId: "regular" }] }, options, "invalid-band", "center"],
+    [{ ...data, nodes: data.nodes.slice(1) }, options, "invalid-center", null],
+    [{ ...data, nodes: [...data.nodes, { ...center, id: "second" }] }, options, "invalid-center", "second"],
+    [{ ...data, edges: [edge("dangling", "direct", "center", "absent")] }, options, "dangling-endpoint", "dangling"],
+    [{ ...data, edges: [edge("self", "direct", "center", "center")] }, options, "invalid-endpoints", "self"],
+    [{ ...data, edges: [edge("bad", "activity", "center", "p")] }, options, "invalid-endpoints", "bad"],
+    [data, { ...options, nodeRadius: 0 }, "invalid-radius", null],
+    [data, { ...options, gap: Infinity }, "invalid-gap", null],
+    [data, { ...options, nodeRadius: Number.MAX_VALUE }, "invalid-bounds", null],
+  ]) {
+    const invalid = layoutNetwork(input, settings);
+    assert.equal(invalid.ok, false, code);
+    assert.ok(invalid.diagnostics.some((finding) => finding.code === code && finding.id === id));
+  }
+});

@@ -1,0 +1,219 @@
+import { createGraph } from "./index.js";
+import type { GraphData, GraphDiagnostic, GraphEdge, GraphNode, Result } from "./index.js";
+
+export interface NetworkObservation {
+  readonly id: string;
+}
+
+interface ObservedRecord {
+  readonly observationId?: string;
+  readonly evidenceKeys?: readonly string[];
+}
+
+export type NetworkNode = GraphNode & ObservedRecord & { readonly label: string } & (
+  | { readonly role: "center" | "thread"; readonly bandId?: never }
+  | { readonly role: "peer"; readonly bandId: string }
+);
+
+export type NetworkEdge = GraphEdge & ObservedRecord & {
+  readonly role: "direct" | "activity" | "membership";
+  readonly label: string;
+};
+
+export interface NetworkBand {
+  readonly id: string;
+  readonly label: string;
+}
+
+export interface NetworkOptions {
+  readonly nodeRadius: number;
+  readonly gap: number;
+}
+
+export interface NetworkPoint {
+  readonly x: number;
+  readonly y: number;
+}
+
+export interface NetworkPlacement<N extends NetworkNode> extends NetworkPoint {
+  readonly node: N;
+}
+
+export interface NetworkRoute<N extends NetworkNode, E extends NetworkEdge> {
+  readonly edge: E;
+  readonly source: NetworkPlacement<N>;
+  readonly target: NetworkPlacement<N>;
+  readonly control: NetworkPoint;
+}
+
+export interface NetworkLayout<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation> {
+  readonly observation: O;
+  readonly center: NetworkPlacement<N> | null;
+  readonly bands: readonly (NetworkBand & { readonly radius: number; readonly members: readonly NetworkPlacement<N>[] })[];
+  readonly threads: { readonly radius: number; readonly members: readonly NetworkPlacement<N>[] } | null;
+  readonly nodes: readonly NetworkPlacement<N>[];
+  readonly edges: readonly NetworkRoute<N, E>[];
+  readonly nodeRadius: number;
+  readonly bounds: { readonly minX: number; readonly minY: number; readonly maxX: number; readonly maxY: number };
+  readonly incidentEdges: (id: string) => readonly NetworkRoute<N, E>[];
+}
+
+export interface NetworkDiagnostic {
+  readonly code: "invalid-observation" | "stale-observation" | "invalid-band" | "invalid-center"
+    | "invalid-role" | "invalid-endpoints" | "invalid-radius" | "invalid-gap" | "invalid-bounds";
+  readonly id: string | null;
+  readonly field: string;
+  readonly message: string;
+}
+
+const nonblank = (value: unknown) => typeof value === "string" && value.trim().length > 0;
+const byId = (a: { readonly id: string }, b: { readonly id: string }) =>
+  a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+
+/** Lay out one host-classified observation. Directed cycles are allowed; self-edges are not. */
+export function layoutNetwork<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation>(
+  data: GraphData<N, E> & { readonly observation: O; readonly bands: readonly NetworkBand[] },
+  { nodeRadius, gap }: NetworkOptions,
+): Result<NetworkLayout<N, E, O>, GraphDiagnostic | NetworkDiagnostic> {
+  const graph = createGraph(data);
+  if (!graph.ok) return graph;
+  const diagnostics: NetworkDiagnostic[] = [];
+  function issue(code: NetworkDiagnostic["code"], id: string | null, field: string, message: string) {
+    diagnostics.push({ code, id, field, message });
+  }
+
+  if (!Number.isFinite(nodeRadius) || nodeRadius <= 0) {
+    issue("invalid-radius", null, "nodeRadius", "Expected a finite positive node radius.");
+  }
+  if (!Number.isFinite(gap) || gap <= 0) {
+    issue("invalid-gap", null, "gap", "Expected a finite positive gap.");
+  }
+  const observationId = data.observation?.id;
+  const hasObservation = nonblank(observationId);
+  if (!hasObservation) {
+    issue("invalid-observation", null, "observation.id", "Expected a nonblank observation ID.");
+  }
+  const peers = new Map<string, N[]>();
+  for (const [index, band] of data.bands.entries()) {
+    if (!band || !nonblank(band.id) || peers.has(band.id)) {
+      issue("invalid-band", band?.id ?? null, `bands[${index}].id`, "Expected a unique nonblank band ID.");
+      continue;
+    }
+    if (!nonblank(band.label)) {
+      issue("invalid-band", band.id, `bands[${index}].label`, "Expected a nonblank band label.");
+    }
+    peers.set(band.id, []);
+  }
+
+  function validateObservation(record: ObservedRecord & { readonly id: string }, collection: string) {
+    if (hasObservation && record.observationId !== undefined && record.observationId !== observationId) {
+      issue("stale-observation", record.id, `${collection}.observationId`,
+        `Expected observation ${JSON.stringify(observationId)}, received ${JSON.stringify(record.observationId)}.`);
+    }
+  }
+  let centerNode: N | undefined;
+  const threads: N[] = [];
+  for (const node of [...graph.value.nodes].sort(byId)) {
+    const { id } = node;
+    validateObservation(node, "nodes");
+    if (node.role === "peer") {
+      const band = peers.get(node.bandId);
+      if (band) band.push(node);
+      else issue("invalid-band", node.id, "bandId", `No band has ID ${JSON.stringify(node.bandId)}.`);
+    } else if (node.role === "center" || node.role === "thread") {
+      if (node.bandId !== undefined) {
+        issue("invalid-band", id, "bandId", "Only peers may specify a band.");
+      }
+      if (node.role === "thread") threads.push(node);
+      else if (centerNode) issue("invalid-center", node.id, "role", `Center ${JSON.stringify(centerNode.id)} already exists.`);
+      else centerNode = node;
+    } else {
+      issue("invalid-role", id, "role", "Expected center, peer or thread.");
+    }
+  }
+  if (!centerNode && graph.value.nodes.length) {
+    issue("invalid-center", null, "role", "A nonempty network requires exactly one center.");
+  }
+  const edges = [...graph.value.edges].sort(byId);
+  const parallel = new Map<string, number>();
+  const pairKey = (edge: E) => edge.source < edge.target
+    ? JSON.stringify([edge.source, edge.target]) : JSON.stringify([edge.target, edge.source]);
+  for (const edge of edges) {
+    validateObservation(edge, "edges");
+    const source = graph.value.node(edge.source)?.role;
+    const target = graph.value.node(edge.target)?.role;
+    const sourcePerson = source === "center" || source === "peer";
+    const targetPerson = target === "center" || target === "peer";
+    const key = pairKey(edge);
+    parallel.set(key, (parallel.get(key) ?? 0) + 1);
+    if (edge.role !== "direct" && edge.role !== "activity" && edge.role !== "membership") {
+      issue("invalid-role", edge.id, "role", "Expected direct, activity or membership.");
+    } else if (edge.source === edge.target || (edge.role === "direct"
+      ? !sourcePerson || !targetPerson
+      : !((sourcePerson && target === "thread") || (source === "thread" && targetPerson)))) {
+      issue("invalid-endpoints", edge.id, "source/target",
+        `${edge.role} edge ${JSON.stringify(edge.source)} -> ${JSON.stringify(edge.target)} requires ${
+          edge.role === "direct" ? "distinct center/peer nodes" : "one center/peer and one thread"}.`);
+    }
+  }
+  if (diagnostics.length) return { ok: false, diagnostics };
+
+  const spacing = 2 * nodeRadius + gap;
+  // Leave numerical margin above the exact chord/ring separation.
+  const pitch = spacing * (1 + 1e-9);
+  const positions = new Map<string, NetworkPlacement<N>>();
+  const center = centerNode ? Object.freeze({ node: centerNode, x: 0, y: 0 }) : null;
+  if (center) positions.set(center.node.id, center);
+  let radius = 0;
+  function ring(cohort: readonly N[]) {
+    radius = Math.max(radius + pitch, cohort.length > 1 ? pitch / (2 * Math.sin(Math.PI / cohort.length)) : 0);
+    const members = cohort.map((node, index) => {
+      const angle = 2 * Math.PI * index / cohort.length;
+      const placement = Object.freeze({ node, x: radius * Math.sin(angle), y: -radius * Math.cos(angle) });
+      positions.set(node.id, placement);
+      return placement;
+    });
+    return { radius, members: Object.freeze(members) };
+  }
+  const bands = data.bands.map(({ id, label }) => Object.freeze({ id, label, ...ring(peers.get(id)!) }));
+  const threadRing = threads.length ? Object.freeze(ring(threads)) : null;
+  const extent = radius + pitch + nodeRadius;
+  if (!Number.isFinite(2 * extent) || spacing < Number.MIN_VALUE / Number.EPSILON) {
+    return { ok: false, diagnostics: [{
+      code: "invalid-bounds", id: null, field: "bounds",
+      message: "Network dimensions are outside the supported finite geometry range.",
+    }] };
+  }
+
+  const routesByNode = new Map([...positions.keys()].map((id) => [id, Array<NetworkRoute<N, E>>()]));
+  const seen = new Map<string, number>();
+  const routes = edges.map((edge) => {
+    // Validation guarantees that both endpoints have placements.
+    const source = positions.get(edge.source)!;
+    const target = positions.get(edge.target)!;
+    const [a, b] = edge.source < edge.target ? [source, target] : [target, source];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const length = Math.hypot(dx, dy);
+    const key = pairKey(edge);
+    const index = seen.get(key) ?? 0;
+    seen.set(key, index + 1);
+    const count = parallel.get(key)!;
+    const offset = count === 1 ? 0 : (2 * index / (count - 1) - 1) * nodeRadius;
+    const route = Object.freeze({
+      edge, source, target,
+      control: Object.freeze({ x: a.x + dx / 2 - dy / length * offset, y: a.y + dy / 2 + dx / length * offset }),
+    });
+    routesByNode.get(edge.source)!.push(route);
+    routesByNode.get(edge.target)!.push(route);
+    return route;
+  });
+  for (const incident of routesByNode.values()) Object.freeze(incident);
+  const empty = Object.freeze([]);
+  return { ok: true, value: Object.freeze({
+    observation: data.observation, center, bands: Object.freeze(bands), threads: threadRing,
+    nodes: Object.freeze([...positions.values()]), edges: Object.freeze(routes), nodeRadius,
+    bounds: Object.freeze({ minX: -extent, minY: -extent, maxX: extent, maxY: extent }),
+    incidentEdges: (id: string) => routesByNode.get(id) ?? empty,
+  }) };
+}

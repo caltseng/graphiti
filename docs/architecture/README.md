@@ -9,7 +9,7 @@ direction for the [staged plan](../implementation-plan.md).
 | Shared pure core | Stable domain-neutral node/edge IDs, typed relationships and metadata, deterministic ordering, reference diagnostics, atomic updates | Temporal fields, part-whole arithmetic, band policy or browser state |
 | Timeline | Time normalization, proportional placement, branch lanes, typed routing, measured-bounds semantic grouping and temporal viewport mapping | Fabricated dates, inferred ancestry or additive totals |
 | Pie/donut | Explicit hierarchy and display/geometry values, arc geometry, drill paths and transition targets | General graph traversal or a spatial camera |
-| Network | Explicit center/peer/thread roles and edges, supplied evidence and band policy, deterministic placement and routing with accessible overflow | Collection, identity matching, message aggregation or inferred closeness |
+| [Network](network.md) | Explicit center/peer/thread roles and edges, supplied evidence and band policy, deterministic placement and complete cohort/edge indexes | Collection, identity matching, message aggregation or inferred closeness |
 | Shared browser primitives | Spatial camera where applicable, stable selection identity, safe text, focus/list equivalents, resize and lifecycle cleanup | Routing, host details content or fixed product vocabulary |
 | Synthetic gallery | Curated fixtures, responsive themes, component examples and host composition | Runtime exports, real data, telemetry or accounts |
 
