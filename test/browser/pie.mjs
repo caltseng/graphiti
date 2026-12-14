@@ -83,14 +83,20 @@ test("PIE-A/B/E/F: rendered geometry, unavailable values and published versus ge
   await page.evaluate(() => {
     const { makeModel, mount, numeric, root, record } = window.pie;
     const model = makeModel([root("Circle", 12), record("only", "root", "Only value", numeric(12))]);
-    window.states = mount("states", model, { radii: { outer: 1, inner: 0 } });
+    window.states = mount("states", model, { radii: { outer: Number.MAX_VALUE, inner: 0 } });
     window.circleModel = model;
   });
   const fullPath = () => slice(probe, "only").getAttribute("d");
+  assert.equal(await probe.locator(".gp-chart svg").getAttribute("viewBox"), "-1.06 -1.06 2.12 2.12");
   assert.match(await fullPath(), /^M 0 -1 A .* A .* 0 -1 Z$/);
   assert.doesNotMatch(await fullPath(), /NaN|Infinity| L /);
   await page.evaluate(() => window.pie.unwrap(window.states.update(window.circleModel, undefined, { outer: 1, inner: 0.5 })));
-  assert.equal((await fullPath()).split(" Z").length - 1, 2);
+  const donut = await fullPath();
+  assert.equal(donut.split(" Z").length - 1, 2);
+  await page.evaluate(() => window.pie.unwrap(window.states.update(window.circleModel, undefined, {
+    outer: Number.MAX_VALUE, inner: Number.MAX_VALUE / 2,
+  })));
+  assert.equal(await fullPath(), donut);
   for (const missing of [false, true]) {
     await page.evaluate((missing) => {
       const { makeModel, root, record, numeric, unwrap } = window.pie;
@@ -175,14 +181,20 @@ test("PIE-G/H: slice and label drill, center/back/reset, leaf detail and restore
   const bounds = await chart.boundingBox();
   await page.mouse.click(bounds.x + bounds.width * 0.87, bounds.y + bounds.height * 0.5);
   assert.equal(await title(gallery), "Shallow shelf");
-  await callout(gallery, "shore").click();
+  // Some browsers do not move focus on pointer activation of buttons.
+  const clickWithoutFocus = async (control) => {
+    await page.locator("#theme").focus();
+    await control.evaluate((button) => button.click());
+  };
+  await clickWithoutFocus(callout(gallery, "shore"));
   assert.equal(await title(gallery), "Rocky shore");
+  assert.equal(await page.locator(":focus").textContent(), "Rocky shore");
   await row(gallery, "ridge").click();
   assert.match(await page.locator("#sample-detail").textContent(), /Tide pool ridge.*ridge transect 04/);
   assert.equal(await title(gallery), "Rocky shore");
-  await gallery.getByRole("button", { name: "Up one level" }).click();
+  await clickWithoutFocus(gallery.getByRole("button", { name: "Up one level" }));
   assert.equal(await page.locator(":focus").getAttribute("data-gp-id"), "shore");
-  await gallery.getByRole("button", { name: "Reset", exact: true }).click();
+  await clickWithoutFocus(gallery.getByRole("button", { name: "Reset", exact: true }));
   assert.equal(await title(gallery), "Samples from the coastal survey");
   assert.equal(await page.locator(":focus").getAttribute("data-gp-id"), "shallows");
 
@@ -196,15 +208,19 @@ test("PIE-G/H: slice and label drill, center/back/reset, leaf detail and restore
     const report = document.querySelector("#restored .gp-title").textContent;
     const invalid = instance.setState({ ...restored, path: ["root", "ridge"] });
     const unchanged = instance.getState();
+    document.getElementById("theme").focus();
+    unwrap(instance.back());
+    const externalFocus = document.activeElement.id;
     const alternative = makeModel([root("Alternate classification", 0)], "alternative");
     const stale = instance.update(alternative);
     const changed = unwrap(instance.update(alternative, alternative.initialState));
-    return { report, invalid, unchanged, stale, changed };
+    return { report, invalid, unchanged, stale, changed, externalFocus };
   });
   assert.equal(states.report, "Rocky shore");
   assert.equal(states.invalid.diagnostics[0].code, "invalid-path");
   assert.deepEqual(states.unchanged.path, ["root", "shallows", "shore"]);
   assert.equal(states.stale.diagnostics[0].field, "path");
+  assert.equal(states.externalFocus, "theme");
   assert.equal(states.changed.hierarchyId, "alternative");
   assert.equal(await title(page.locator("#restored")), "Alternate classification");
 });

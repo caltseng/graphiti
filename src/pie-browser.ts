@@ -27,6 +27,15 @@ const amount = ({ display, unit }: { display: string; unit?: string }) => unit ?
 const samePath = (a: PieState, b: PieState) =>
   a.hierarchyId === b.hierarchyId && a.path.length === b.path.length && a.path.every((id, i) => id === b.path[i]);
 
+function browserPanel<R extends PieRecord>(model: PieModel<R>, state: PieState, radii: PieRadii) {
+  const { outer, inner } = radii;
+  if (!Number.isFinite(outer) || outer <= 0 || !Number.isFinite(inner) || inner < 0 || inner >= outer) {
+    return model.panel(state, radii);
+  }
+  // The CSS size is independent of radius; only the hole ratio belongs in the SVG.
+  return model.panel(state, { outer: 1, inner: Math.min(inner / outer, 1 - Number.EPSILON / 2) });
+}
+
 export function mountPie<R extends PieRecord>(
   host: HTMLElement, model: PieModel<R>, options: PieBrowserOptions<R> = {},
 ): Result<PieBrowser<R>, PieDiagnostic> {
@@ -35,7 +44,7 @@ export function mountPie<R extends PieRecord>(
   const win = doc.defaultView;
   let state = copyState(options.initialState ?? model.initialState);
   let radii = { ...(options.radii ?? { outer: 1, inner: 0.58 }) };
-  const initial = model.panel(state, radii);
+  const initial = browserPanel(model, state, radii);
   if (!initial.ok) return initial;
 
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = "") => {
@@ -72,6 +81,7 @@ export function mountPie<R extends PieRecord>(
   center.setAttribute("aria-label", "Up one level");
   const svg = svgEl("svg");
   svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("viewBox", "-1.06 -1.06 2.12 2.12");
   const connectors = svgEl("svg");
   connectors.classList.add("gp-connectors");
   connectors.setAttribute("aria-hidden", "true");
@@ -81,7 +91,11 @@ export function mountPie<R extends PieRecord>(
   hatch.id = hatchId;
   hatch.setAttribute("patternUnits", "userSpaceOnUse");
   hatch.setAttribute("patternTransform", "rotate(45)");
+  hatch.setAttribute("width", "0.08");
+  hatch.setAttribute("height", "0.08");
   const stripe = svgEl("path");
+  stripe.setAttribute("d", "M 0 0 V 0.08");
+  stripe.setAttribute("stroke-width", "0.04");
   hatch.append(stripe);
   defs.append(hatch);
   const marks = svgEl("g");
@@ -181,13 +195,6 @@ export function mountPie<R extends PieRecord>(
     const groupMetadata = options.describeMetadata?.(current.group);
     if (groupMetadata) notes.push(groupMetadata);
     coverage.textContent = notes.join(" ");
-    const outer = radii.outer;
-    svg.setAttribute("viewBox", `${-outer * 1.06} ${-outer * 1.06} ${outer * 2.12} ${outer * 2.12}`);
-    const step = outer / 12;
-    hatch.setAttribute("width", String(step));
-    hatch.setAttribute("height", String(step));
-    stripe.setAttribute("d", `M 0 0 V ${step}`);
-    stripe.setAttribute("stroke-width", String(step / 2));
     marks.replaceChildren();
     left.replaceChildren();
     right.replaceChildren();
@@ -262,9 +269,9 @@ export function mountPie<R extends PieRecord>(
   const failure = (): Result<never, PieDiagnostic> => ({
     ok: false, diagnostics: [{ code: "invalid-path", field: "state", id: null, message: "This pie instance has been destroyed." }],
   });
-  function apply(next: PieState, nextModel = model, nextRadii = radii, direction?: "drill" | "up", restore?: string, fromMark = false): Result<PieState, PieDiagnostic> {
+  function apply(next: PieState, nextModel = model, nextRadii = radii, direction?: "drill" | "up", restore?: string, fromControl = false): Result<PieState, PieDiagnostic> {
     if (disposed) return failure();
-    const result = nextModel.panel(next, nextRadii);
+    const result = browserPanel(nextModel, next, nextRadii);
     if (!result.ok) return result;
     const changed = !samePath(state, next);
     const oldFocus = activeElement();
@@ -275,7 +282,7 @@ export function mountPie<R extends PieRecord>(
     state = copyState(next);
     radii = { ...nextRadii };
     render(result.value, changed ? direction : undefined);
-    if (fromMark || wasInside && (changed || oldId !== undefined || oldFocus === center && center.hidden)) {
+    if (fromControl || wasInside && (changed || oldId !== undefined || oldFocus === center && center.hidden)) {
       const focus = restore === undefined ? (!changed && oldId !== undefined ? rowFor(oldId) : undefined) : rowFor(restore);
       moveFocus(focus instanceof win.HTMLElement ? focus : heading);
     }
@@ -284,11 +291,11 @@ export function mountPie<R extends PieRecord>(
     return { ok: true, value: snapshot };
   }
 
-  function activate(id: string, fromMark: boolean) {
+  function activate(id: string) {
     const result = model.activate(state, id);
     if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
     if (result.value.kind === "drill") {
-      const next = apply(result.value.state, model, radii, "drill", undefined, fromMark);
+      const next = apply(result.value.state, model, radii, "drill", undefined, true);
       if (!next.ok) throw new Error(JSON.stringify(next.diagnostics));
     } else {
       selected = id;
@@ -297,15 +304,16 @@ export function mountPie<R extends PieRecord>(
     }
   }
 
-  const leaveFor = (next: PieState) => apply(next, model, radii, "up", state.path[next.path.length]);
-  const back = () => {
+  const leaveFor = (next: PieState, fromControl: boolean) =>
+    apply(next, model, radii, "up", state.path[next.path.length], fromControl);
+  const back = (fromControl = false) => {
     if (disposed) return failure();
     const next = model.back(state);
-    return next.ok ? leaveFor(next.value) : next;
+    return next.ok ? leaveFor(next.value, fromControl) : next;
   };
-  const reset = () => leaveFor(model.initialState);
-  const onControl = (action: () => Result<PieState, PieDiagnostic>) => () => {
-    const result = action();
+  const reset = (fromControl = false) => leaveFor(model.initialState, fromControl);
+  const onControl = (action: (fromControl: boolean) => Result<PieState, PieDiagnostic>) => () => {
+    const result = action(true);
     if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
   };
   center.addEventListener("click", onControl(back), { signal });
@@ -313,7 +321,7 @@ export function mountPie<R extends PieRecord>(
   resetButton.addEventListener("click", onControl(reset), { signal });
   root.addEventListener("click", (event) => {
     const id = idOf(event.target);
-    if (id !== undefined) activate(id, targetOf(event.target) instanceof win.SVGElement);
+    if (id !== undefined) activate(id);
   }, { signal });
   root.addEventListener("pointerover", (event) => {
     hovered = idOf(event.target);
@@ -362,7 +370,9 @@ export function mountPie<R extends PieRecord>(
     getState: () => copyState(state),
     setState: (next) => apply(next),
     update: (nextModel, next = state, nextRadii = radii) => apply(next, nextModel, nextRadii),
-    back, reset, resize,
+    back: () => back(),
+    reset: () => reset(),
+    resize,
     destroy() {
       if (disposed) return;
       disposed = true;

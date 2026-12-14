@@ -95,8 +95,10 @@ navigation history and details. `update` retains the current path and radii by
 default, returning diagnostics without visual or state changes if either is
 invalid on the replacement. Pass an explicit state to switch hierarchies and
 new radii to switch variants (`inner: 0` is solid). `onStateChange` runs only
-when the path or hierarchy changes; `onDetail` receives the original typed
-leaf record. Metadata descriptions are plain text, not injected markup; hosts
+when the path or hierarchy changes. The browser uses the inner/outer radius
+ratio in a unit SVG; the host controls rendered size through CSS. `onDetail`
+receives the original typed leaf record. Metadata descriptions are plain text,
+not injected markup; hosts
 own source links and the rendering and sanitization of any custom details.
 `resize` refreshes connector placement after a host style change, and `destroy`
 disconnects observation, cancels motion and removes only this mount.
@@ -109,8 +111,9 @@ widths the numbered callouts wrap below the chart instead of obscuring it.
 The full numbered catalogue exposes every category, including nonnumeric and
 subpixel categories, independent of color, hover or the callout budget. Use the
 arrows/Home/End within callouts or within the catalogue; Enter/Space activate
-the native button. Drill sends focus to the new heading and back/reset restores
-it to the corresponding parent row when navigation starts inside the component.
+the native button. Interactive drill sends focus to the new heading, and
+Back/Reset/Up restore it to the corresponding parent row. Host state calls
+do not move focus from outside the component.
 The center Up button is available when the donut hole can accommodate it; the
 toolbar works for both variants. Drill/collapse animate the final marks without
 changing the angles; interruption, update, reduced motion and destruction
