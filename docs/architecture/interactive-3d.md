@@ -4,9 +4,10 @@ This is the planned architecture for the
 [3D requirements](../spec/interactive-3d-requirements.md), not a public API.
 Retain the existing models and 2D mounts. Write small chart-specific adapters
 from validated layout/geometry to indexed triangles, lines built as ribbons
-where width matters, and semantic mark IDs. Start with one private shared
-camera and renderer used by the first real slice; expose new mount entry points
-only once their contracts are exercised. No scene graph, plugin framework,
+where width matters, and semantic mark IDs. Land a private camera and renderer
+first, exercised by a minimal synthetic harness with overlapping marks. Defer
+chart adapters and any public mounts to their owning slices; expose an entry
+point only once its contract is exercised. No scene graph, plugin framework,
 external chart, graph, physics or rendering engine.
 
 ## Coordinates and camera
