@@ -42,7 +42,10 @@ jobs:
             'src/pie-browser.ts', 'src/pie-browser.css',
             'src/globe.ts', 'src/globe-browser.ts', 'src/globe-browser.css',
             'demo/globe.html', 'demo/globe-gallery.mjs', 'test/globe.test.mjs', 'test/browser/globe.mjs',
-            'demo/pie-fixtures.mjs', 'demo/pie-gallery.mjs', 'demo/pie-gallery.css'
+            'demo/pie-fixtures.mjs', 'demo/pie-gallery.mjs', 'demo/pie-gallery.css',
+            'src/spatial-camera.ts', 'src/spatial-renderer.ts', 'src/spatial-view.ts',
+            'src/timeline-scene.ts', 'src/timeline-3d.ts', 'test/browser/timeline-3d.mjs',
+            'test/spatial.test.mjs', 'test/browser/spatial.mjs',
             'test/package-smoke.mjs', 'test/browser/gallery-benchmark.mjs', 'demo/capture-gallery.mjs'
           )
           $required = @(
@@ -60,7 +63,7 @@ jobs:
             if ($file -eq '.github/workflows/foundation-docs.yml') { continue }
             if ($file -ceq 'LICENSE') { continue }
             if ($file -cmatch '^docs/brand/graphiti-(wordmark|mark)\.svg$') { continue }
-            if ($file -cmatch '^docs/gallery/(timeline|pie|network|globe)\.png$') { continue }
+            if ($file -cmatch '^docs/gallery/(timeline|timeline-3d|pie|network|globe)\.png$') { continue }
             if ($file -cnotmatch '^(AGENTS\.md|README\.md|THIRD_PARTY_NOTICES\.md|docs/.+\.md)$') {
               throw "Unexpected non-documentation file: $file"
             }

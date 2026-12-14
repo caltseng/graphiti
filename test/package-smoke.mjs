@@ -25,6 +25,7 @@ import { createGraph } from "graphiti";
 import { normalizeTemporal } from "graphiti/temporal";
 import { createTimeline } from "graphiti/timeline";
 import { mountTimeline } from "graphiti/timeline-browser";
+import { buildTimelineScene, mountTimeline3D } from "graphiti/timeline-3d";
 import { createPieModel } from "graphiti/pie";
 import { mountPie } from "graphiti/pie-browser";
 import { layoutNetwork } from "graphiti/network";
@@ -47,6 +48,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 ${imports}
 for (const api of [createGraph, normalizeTemporal, createTimeline, mountTimeline,
+  buildTimelineScene, mountTimeline3D,
   createPieModel, mountPie, layoutNetwork, mountNetwork, projectGlobePoint, mountGlobe]) {
   assert.equal(typeof api, "function");
 }

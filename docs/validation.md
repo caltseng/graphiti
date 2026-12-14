@@ -13,7 +13,7 @@ assistive-technology finding.
 | [Globe](architecture/globe.md) | G1–G4 model fixtures cover projection, clipping across the limb and antimeridian, visible hit testing and view bounds. Local desktop Chromium 158 verified canvas selection, rotation without selection, keyboard zoom, list selection and focus, and emulated pinch. The hosted Chromium fixture targets the same G3–G5 interactions. | No physical-touch, assistive-technology, cross-engine or scale evidence. |
 
 The package smoke test packs the private checkout, installs the tarball
-offline into an empty temporary project, and resolves all ten ESM/declaration
+offline into an empty temporary project, and resolves all eleven ESM/declaration
 entry points plus the four CSS exports. See the
 [private package trial](../README.md#private-package-trial) for consumer setup.
 
@@ -89,3 +89,50 @@ establish an API and compatibility policy, complete the manual
 physical-touch and assistive-technology checks on supported targets, and close
 the timeline acceptance/scale gaps above. No public package publication, hosted
 deployment or ChurchTree/Heartbeat migration is part of this work.
+## Spatial foundation evidence
+
+`npm run test:browser:spatial` exercises a private five-triangle scene, not a
+chart. The focused pure fixtures cover 3D-01/03/05 (projection and inverse,
+clipping, camera limits and mesh validation). The Chromium harness covers
+3D-01–05 with DPR 2, overlapping and coplanar marks, DOM controls, emulated
+multi-touch cancellation, context loss/retry and two mounts. Its diagnostic
+reports 20 driver-wall-clock click-plus-selection samples separately from
+gallery timings. These samples include automation overhead and do not measure
+input-to-visible pixels, continuous frame pacing or chart capacity.
+
+Physical touch, screen readers, cross-engine checks, representative chart
+timings and 3D-06 remain for later slices. No supported 3D capacity is claimed.
+
+## 3D timeline evidence
+
+`npm run test:browser` also runs `test/browser/timeline-3d.mjs` in the hosted
+`Graphiti timeline Chromium` check, and `npm test` adds two pure 3D-T fixtures
+in `test/timeline.test.mjs`. Together they cover:
+
+- **3D-T placement:** world X is linear elapsed time; a one-day interval, a
+  century-long interval, uncertain windows and ongoing/unknown caps keep their
+  true extents; same-date entries share X and gain depth rows only; lanes recede
+  in order; every typed edge keeps one route or is listed as omitted; scenes
+  over 300,000 vertices throw before changing the view.
+- **3D-01/03/06 gallery walkthrough:** select in 2D, switch to 3D with the same
+  selection and unchanged time domain, select the one-day buoy and the
+  century-long Shoal span from their own canvas marks, drag to orbit without
+  selecting, use named controls with focus kept, select from the list, return
+  to 2D with that selection revealed, and re-enter 3D after a theme change.
+- **3D-02/04/05 probes:** three same-date labels collapse into one group whose
+  details list every member and the internal relationship, and expand on
+  reveal; keyboard orbit/pan on the focused stage; two mounts where destroying
+  one leaves the other drawing; a rejected oversize update; context loss moving
+  focus to the selected list entry and an explicit **Retry 3D** after restore;
+  and a WebGL2-unavailable mount whose list and details still work.
+
+Its diagnostics report the cold 2D-to-3D switch and 20 driver-wall-clock
+selection samples for 3D canvas clicks and matched 2D label clicks. One local
+development run (Windows, Node 20.11, Playwright 1.65.2 driving Edge
+159.0.4402.55 with SwiftShader, not the hosted environment) measured a
+316–620 ms cold switch, 3D click medians of 71 ms (p95 90 ms) and 2D label
+medians of 149 ms (p95 199 ms). These include automation overhead and are not
+input-to-pixel latency; read the hosted check's diagnostics for comparable
+numbers. Physical touch, screen readers, non-Chromium engines and supported
+3D timeline capacity remain unverified; very short spans stay true-scale and
+are read from details, the list or 2D.

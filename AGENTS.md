@@ -5,6 +5,15 @@ Timeline is first, followed by hierarchical pie/donut and a relationship network
 Read the [documentation index](docs/README.md) for the independent requirements,
 architecture boundaries and staged plan before changing behavior.
 
+For optional interactive 3D work, follow the
+[3D requirements](docs/spec/interactive-3d-requirements.md) and
+[delivery plan](docs/interactive-3d-plan.md). Preserve 2D APIs and defaults;
+use native browser rendering and maintain equivalent keyboard/list access.
+The WebGL2 foundation (`spatial-*`) stays private: chart slices adopt it through
+their own adapter and mount (as `graphiti/timeline-3d` does), keep the synthetic
+spatial harness separate from the gallery, and add no export or gallery mode
+ahead of the owning slice.
+
 ## Scope and delivery
 
 - Track and execute Graphiti work through [Phalanx](https://github.com/caltseng/phalanx).

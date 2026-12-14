@@ -24,6 +24,7 @@ const files = new Map([
     [`/dist/${name}.js`, [`dist/${name}.js`, "text/javascript"]]),
   ...["index", "validation", "temporal", "timeline", "timeline-viewport",
     "timeline-browser", "timeline-gestures", "timeline-plot", "pie", "pie-browser",
+    "timeline-3d", "timeline-scene", "spatial-view", "spatial-camera", "spatial-renderer",
     "globe", "globe-browser"].map((name) =>
     [`/dist/${name}.js`, [`dist/${name}.js`, "text/javascript"]]),
 ]);
