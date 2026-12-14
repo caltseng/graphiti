@@ -225,6 +225,85 @@ test("PIE-G/H: slice and label drill, center/back/reset, leaf detail and restore
   assert.equal(await title(page.locator("#restored")), "Alternate classification");
 });
 
+test("PIE-H: Up fills the 2D donut hole without intercepting wedges", async (t) => {
+  const page = await pageFor(t, { hasTouch: true });
+  const gallery = page.locator("#sample-inventory");
+  const up = gallery.getByRole("button", { name: "Up one level" });
+  const chart = gallery.locator(".gp-chart > svg");
+
+  assert.equal(await up.count(), 0);
+  for (const [width, activate] of [[1280, "click"], [390, "tap"]]) {
+    await page.setViewportSize({ width, height: 900 });
+    await row(gallery, "shallows").click();
+    await chart.scrollIntoViewIfNeeded();
+    const edge = await chart.evaluate((svg) => {
+      const up = svg.nextElementSibling;
+      const point = (x, y) => new DOMPoint(x, y).matrixTransform(svg.getScreenCTM());
+      const hit = (x, y) => {
+        const pixel = point(x, y);
+        return document.elementFromPoint(pixel.x, pixel.y);
+      };
+      return {
+        actual: up.getBoundingClientRect().toJSON(),
+        topLeft: point(-0.58, -0.58).toJSON(),
+        bottomRight: point(0.58, 0.58).toJSON(),
+        inside: [[0.56, 0], [-0.56, 0], [0, 0.56], [0, -0.56]].every(([x, y]) => up.contains(hit(x, y))),
+        wedge: hit(0.49, 0.49)?.classList.contains("gp-slice"),
+        tapPoint: point(0.50, 0).toJSON(),
+      };
+    });
+    assert.ok(edge.actual.width >= 44 && edge.actual.height >= 44);
+    for (const [actual, expected] of [
+      [edge.actual.left, edge.topLeft.x], [edge.actual.top, edge.topLeft.y],
+      [edge.actual.right, edge.bottomRight.x], [edge.actual.bottom, edge.bottomRight.y],
+    ]) assert.ok(Math.abs(actual - expected) < 1, `Up edge ${actual} must match hole edge ${expected}`);
+    assert.equal(edge.inside, true);
+    assert.equal(edge.wedge, true);
+    const { x, y } = edge.tapPoint;
+    if (activate === "tap") await page.touchscreen.tap(x, y);
+    else await page.mouse.click(x, y);
+    assert.equal(await title(gallery), "Samples from the coastal survey");
+    assert.equal(await up.count(), 0);
+  }
+
+  for (const key of ["Enter", "Space"]) {
+    await row(gallery, "shallows").click();
+    await up.focus();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Shift+Tab");
+    assert.equal(await up.evaluate((button) => button.matches(":focus-visible") &&
+      getComputedStyle(button).outlineStyle === "solid"), true);
+    await page.keyboard.press(key);
+    assert.equal(await title(gallery), "Samples from the coastal survey");
+    assert.equal(await page.locator(":focus").getAttribute("data-gp-id"), "shallows");
+  }
+
+  await setupProbes(page);
+  await page.evaluate(() => {
+    const { model, mount } = window.pie;
+    window.narrowHole = mount("narrow-hole", model, {
+      initialState: { ...model.initialState, path: ["root", "shallows"] },
+      radii: { outer: 1, inner: 0.1 },
+    });
+  });
+  const narrow = page.locator("#narrow-hole");
+  const narrowUp = narrow.getByRole("button", { name: "Up one level" });
+  assert.equal(await narrowUp.count(), 0);
+  const back = narrow.getByRole("button", { name: "Back", exact: true });
+  assert.ok((await back.boundingBox()).height >= 44);
+  const updateRadius = (inner) => page.evaluate((inner) => {
+    const { unwrap, model } = window.pie;
+    unwrap(window.narrowHole.update(model, undefined, { outer: 1, inner }));
+  }, inner);
+  await updateRadius(0.4);
+  const svgWidth = (await narrow.locator(".gp-chart > svg").boundingBox()).width;
+  assert.ok(Math.abs((await narrowUp.boundingBox()).width - svgWidth * 0.8 / 2.12) < 1);
+  await updateRadius(0);
+  assert.equal(await narrowUp.count(), 0);
+  await back.click();
+  assert.equal(await title(narrow), "Samples from the coastal survey");
+});
+
 test("PIE-I/J: interrupted animation, reduced motion, safe text and independent lifecycle", async (t) => {
   const page = await pageFor(t, { reducedMotion: "no-preference" });
   await setupProbes(page);

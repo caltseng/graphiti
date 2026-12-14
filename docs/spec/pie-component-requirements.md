@@ -97,6 +97,8 @@ Hosts own router/history/search and alternate hierarchy choice.
 
 **Accept when:** three levels, leaf detail, back/reset and restored paths behave
 consistently by keyboard and pointer; invalidated paths are explicitly reported.
+In 2D below the root, Up covers the full circular hole without intercepting
+sectors. Below a 44 CSS pixel hole diameter (including a solid pie), use Back.
 Drill navigation is semantic zoom. Spatial pan/zoom is not required for pie;
 timeline's drag-pan requirement must not be imposed on this component.
 
@@ -151,7 +153,7 @@ ChurchTree adoption is a later goal; no current consumer migration or hosting.
 | PIE-E | Partial parent with unknown/threshold children; hatched unitemized/rounding gap, no fabricated residual category. | PIE-02, 03 |
 | PIE-F | Rounded child sum above parent; explicit normalization disclosure with unchanged published strings/denominator. | PIE-02 |
 | PIE-G | Three-level drill, leaf detail, back/reset/path restore and alternate host hierarchy; invalid path diagnostics. | PIE-01, 04 |
-| PIE-H | Pointer/slice, external label, keyboard and list equivalents, source access and focus return. | PIE-03, 04, 06 |
+| PIE-H | Pointer/slice, external label, keyboard and list equivalents, source access and focus return; radius-matched Up hit testing and small-hole fallback. | PIE-03, 04, 06 |
 | PIE-I | Rapid interrupted transition, update/destroy and reduced motion; correct final geometry and no stale work. | PIE-05, 07 |
 | PIE-J | Two instances, resize/update/destroy, scoped IDs, DOM-safe labels and independent state. | PIE-07 |
 

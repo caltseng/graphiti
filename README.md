@@ -91,6 +91,9 @@ and controls.
 
 ### Hierarchical pie/donut
 
+After drilling in 2D, tap anywhere in the donut hole to go up one level; use
+Back in the toolbar if the hole is too small to touch or the pie is solid.
+
 ![The coastal sample inventory shows a donut with labeled sample categories and a list for drilling into the breakdown.](docs/gallery/pie.png)
 
 ![The synthetic sample inventory in 3D has a genuinely open donut hole, striped non-category gap, orbit controls and an exact-value category list.](docs/gallery/pie-3d.png)
