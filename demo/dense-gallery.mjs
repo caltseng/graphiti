@@ -1,6 +1,6 @@
 import { createTimeline } from "/dist/timeline.js";
 import { mountTimeline } from "/dist/timeline-browser.js";
-import { denseLanes, denseOptions, denseRegistry } from "./dense-fixtures.mjs";
+import { denseLanes, denseOptions, denseRegistry, lifespanLanes, lifespanOptions, lifespanRegistry } from "./dense-fixtures.mjs";
 
 const host = document.getElementById("dense-registry");
 const toggle = document.getElementById("dense-density");
@@ -25,3 +25,16 @@ toggle.addEventListener("click", () => {
   toggle.setAttribute("aria-pressed", String(density === "compact"));
 });
 window.graphitiDense = { get timeline() { return timeline; } };
+
+const lifespans = createTimeline(lifespanRegistry, lifespanOptions);
+if (!lifespans.ok) {
+  document.getElementById("lifespan-registry").textContent = lifespans.diagnostics.map(({ message }) => message).join(" ");
+  throw new Error("Invalid fixture: lifespan-registry");
+}
+const guildTitles = new Map(lifespanLanes.map(({ id, title }) => [id, title]));
+window.graphitiLifespan = mountTimeline(document.getElementById("lifespan-registry"), lifespans.value, {
+  name: "Guild lifespans timeline",
+  nodeLabel: (node) => node.label,
+  laneTitle: (lane) => guildTitles.get(lane),
+  density: "compact",
+});

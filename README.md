@@ -72,6 +72,10 @@ for component guides and capture instructions.
 
 ![Eighteen titled lanes of fictional station families from 1054 to 2009 fit one screen in compact density under a century axis.](docs/gallery/timeline-dense.png)
 
+### Grouped lifespans
+
+![Sixteen titled lanes of overlapping fictional guild lifespans fit a 960 by 700 plot because compact density collapses each tradition's overlapping houses into a named group.](docs/gallery/timeline-lifespan.png)
+
 ### Timeline in 3D
 
 ![The same Station Log in 3D: raised bars and posts on a tilted floor keep one time scale, with arched relationship routes and grouped labels.](docs/gallery/timeline-3d.png)

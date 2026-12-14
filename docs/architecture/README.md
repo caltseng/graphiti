@@ -329,7 +329,15 @@ years, not ISO days. Display years at or before astronomical year 0 read as
 as an `h3` lane heading in the accessible order. `density: "compact"` (default
 `"comfortable"`) packs labels into single-line rows beside their anchors and
 truncates them with an ellipsis, keeping full accessible names. On coarse
-pointers, compact targets stay at least 44px.
+pointers, compact targets stay at least 44px. Compact density also groups
+interval and uncertain entries, not just points: entries in the same lane and
+partition whose drawn extent (label, visible span and precision windows)
+overlaps collapse into one named group whose bounds span every member. Members
+keep their own placement and ending in the inspector and catalogue, and
+relationships to them route to the group. Overlapping spans never separate by
+zooming alone, so once a group's extent exceeds half the time axis it falls back
+to label-collision grouping, and further zooming separates every label.
+Comfortable density still groups only points.
 
 Drag along the plot's time axis to pan, and roll the wheel/trackpad to zoom
 at the pointer. One finger pans; a second finger pinches and leaving one down
