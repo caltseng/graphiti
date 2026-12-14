@@ -57,9 +57,18 @@ horizontal scrolling.
 ![The same sixteen guild lanes side by side in vertical orientation: each column's rotated uppercase heading runs down from the top, with rotated house labels for early houses and dashed group labels such as 8 entries after 1800, against century ticks from 1200 to 2000; the lanes use about two thirds of the plot width.](gallery/timeline-lifespan-vertical.png)
 
 The **3D** switch shows the same records on an orbitable stage: time stays on
-one horizontal scale while lanes and overlap rows recede into depth.
+one horizontal scale while lanes and overlap rows recede into depth. The
+gallery's **Explore in 3D** guide summarizes the gestures shared by every 3D
+exhibit.
+
+![The Explore in 3D guide lists orbit, pan, zoom, reset and select gestures, and notes that depth, height and thickness are presentation only.](gallery/explore-3d.png)
 
 ![The same station histories as raised bars and posts on a tilted floor with year ticks, dashed uncertain windows, arched relationship routes and grouped labels.](gallery/timeline-3d.png)
+
+At phone width, the controls wrap above a compact stage; read exact dates in the
+list below it.
+
+![The 3D station log on a 390-pixel phone: wrapped orbit, pan, zoom and Fit controls above a compact stage with grouped entry labels and year ticks.](gallery/timeline-3d-mobile.png)
 
 **[Pie/donut](architecture/README.md#browser-pie):** The sample inventory starts
 at the full survey and lets readers drill into individual categories.
@@ -120,7 +129,9 @@ command (`$env:GRAPHITI_CAPTURE = 'bars'` in PowerShell).
 The script serves the synthetic gallery on loopback and captures its timeline
 (2D and 3D with SwiftShader WebGL2), donut, frequency network, fixed bars,
 lineage and globe, including their exhibit headings, in a 1280 by 900 light-mode
-Chromium viewport. It also captures the canonical 3D donut and rotated solid pie.
+Chromium viewport. It also captures the canonical 3D donut and rotated solid pie,
+the **Explore in 3D** guide (`explore-3d`) and the 3D station log at a 390 by
+844 phone viewport (`timeline-3d-mobile`).
 Pass a capture name to refresh only that exhibit: for example,
 `node demo/capture-gallery.mjs lineage`, `node demo/capture-gallery.mjs globe`,
 or `node demo/capture-gallery.mjs pie-3d` for the two 3D pie images.
@@ -129,7 +140,8 @@ For the network exhibits run
 to capture the default SVG view, resting 3D frequency and rotated 3D recency.
 When using hosted CI, download only the affected PNGs from the capture run and remove
 any temporary capture/upload steps before final review. The network job retains
-a lineage-only capture artifact as part of its permanent browser evidence.
+a lineage-only capture artifact, and the timeline job retains a full capture
+with the 3D benchmark JSON (`gallery-3d-evidence`), as permanent browser evidence.
 Inspect all affected images,
 update the alt text if what they depict changed, and commit the shared files in
 `docs/gallery/` without copying them into another directory.

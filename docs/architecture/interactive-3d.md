@@ -251,6 +251,12 @@ losing a context or destroying one never changes the other.
 
 ## Risks to resolve in the owning PR
 
+The [integrated gallery acceptance](../validation.md#integrated-3d-gallery-acceptance)
+exercises these mitigations across all five 3D exhibits together. Its
+pick-buffer probe records how many record anchors another mark covers at the
+reading and rotated poses, which is why the list, picker or network
+**Reveal selection** remains the guaranteed route to every record.
+
 | Risk | Mitigation and verification |
 | --- | --- |
 | Perspective distorts quantitative perception | Canonical pose, axis/legend and persistent exact values; compare the same records at reset and oblique views and keep 2D one action away. |

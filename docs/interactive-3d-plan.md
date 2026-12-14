@@ -30,7 +30,12 @@ do not establish device acceptance. Stage 4 adds
 [`graphiti/network-3d`](architecture/network.md#3d-browser-component) to the
 frequency and dense recency exhibits, sharing 2D selection and evidence. Its
 [focused evidence and limits](validation.md#3d-network-evidence) do not replace
-Stage 5 integrated acceptance, which remains planned.
+Stage 5 integrated acceptance. Stage 5 adds an in-gallery 3D guide, the
+[integrated gallery suite and 3D benchmark](validation.md#integrated-3d-gallery-acceptance)
+covering all five 3D exhibits, and measured occlusion limits. Every gallery
+workload met the release targets in hosted SwiftShader Chromium. Physical
+touch, screen-reader and cross-engine walkthroughs were not performed, so 3D
+remains experimental rather than supported.
 
 Each behavioral slice updates its requirements, architecture, plan status,
 README and [validation](validation.md), including exact revision/environment,
