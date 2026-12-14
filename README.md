@@ -80,7 +80,14 @@ for component guides and capture instructions.
 
 ### Timeline in 3D
 
+The gallery opens with a short **Explore in 3D** guide to the shared gestures
+and controls.
+
+![The Explore in 3D guide lists orbit, pan, zoom, reset and select gestures, and notes that depth, height and thickness are presentation only.](docs/gallery/explore-3d.png)
+
 ![The same Station Log in 3D: raised bars and posts on a tilted floor keep one time scale, with arched relationship routes and grouped labels.](docs/gallery/timeline-3d.png)
+
+![The 3D station log on a 390-pixel phone: wrapped orbit, pan, zoom and Fit controls above a compact stage with grouped entry labels and year ticks.](docs/gallery/timeline-3d-mobile.png)
 
 ### Hierarchical pie/donut
 
@@ -170,8 +177,12 @@ Run `npm run test:browser:lineage` for lineage keyboard, scope, focus and mobile
 [fixed-domain bar model, mount and styles](docs/architecture/bars.md).
 Run `npm run test:browser:bars` for the 360/768/1280px bar browser suite.
 Run `npm run test:browser:spatial` for the private WebGL2 foundation harness.
+Run `npm run test:browser:gallery-3d` for the integrated suite across every
+3D gallery exhibit.
 After a build and Chromium installation, use `npm run benchmark` to reproduce
-the [gallery and timeline measurements](docs/validation.md#reproduce-the-benchmark).
+the [gallery and timeline measurements](docs/validation.md#reproduce-the-benchmark),
+and `npm run benchmark:3d` for the matched 2D/3D
+[3D gallery measurements and occlusion limits](docs/validation.md#3d-benchmark).
 
 ## Private package trial
 

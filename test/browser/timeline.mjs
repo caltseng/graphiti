@@ -145,12 +145,15 @@ test("B/C/F/G: measured grouping, keyboard details and focus return, internal ed
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await page.keyboard.press("Escape");
   assert.equal(await focusedMark(page, "#station-log"), groupMark);
-  assert.equal(await page.evaluate(() => {
+  // Whole-pixel scrolling can leave a fractionally positioned label up to 1px past an edge.
+  const focusBox = await page.evaluate(() => {
     const b = document.activeElement;
     const box = b.getBoundingClientRect();
     const plot = b.closest(".gt-viewport").getBoundingClientRect();
-    return box.top >= Math.max(0, plot.top) && box.bottom <= Math.min(window.innerHeight, plot.bottom);
-  }), true);
+    return { top: box.top, bottom: box.bottom, plotTop: plot.top, plotBottom: plot.bottom, height: window.innerHeight };
+  });
+  assert.ok(focusBox.top >= Math.max(0, focusBox.plotTop) - 1
+    && focusBox.bottom <= Math.min(focusBox.height, focusBox.plotBottom) + 1, JSON.stringify(focusBox));
   await page.keyboard.press("Enter");
   await details.getByRole("button", { name: longNodeName, exact: true }).waitFor();
   await details.getByRole("button", { name: /Tide log opened.*Index of remote.*references/ }).click();

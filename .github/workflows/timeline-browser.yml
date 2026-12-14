@@ -23,4 +23,19 @@ jobs:
       - run: npm run test:browser
       - run: node --test test/browser/spatial.mjs
       - run: node --test test/browser/globe.mjs
+      - run: node --test test/browser/gallery-3d.mjs
+        if: ${{ !cancelled() }}
       - run: npm run benchmark
+      - run: node test/browser/gallery-3d-benchmark.mjs | tee gallery-3d-benchmark.json
+        if: ${{ !cancelled() }}
+        shell: bash
+      - run: node demo/capture-gallery.mjs
+        if: ${{ !cancelled() }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: gallery-3d-evidence
+          path: |
+            gallery-3d-benchmark.json
+            docs/gallery/*.png
+          if-no-files-found: warn

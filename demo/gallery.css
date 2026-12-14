@@ -63,6 +63,14 @@ h2 { font-size: clamp(1.7rem, 3vw, 2.65rem); margin: .2rem 0 .5rem; }
 .eyebrow { text-transform: uppercase; font-size: .72rem; font-weight: 750; letter-spacing: .12em; color: var(--accent); margin: 0; }
 .hero > p:last-child { max-width: 58ch; margin: 0; }
 .feature { margin: clamp(1.75rem, 4vw, 3rem) 0; }
+.explore-3d { border: 1px solid var(--rule); border-inline-start: .35rem solid var(--paint); border-radius: .9rem; padding: clamp(.75rem, 2.5vw, 1.4rem); }
+.explore-3d h2 { font-size: clamp(1.35rem, 2.4vw, 1.9rem); margin: 0 0 .35rem; }
+.explore-3d > p { margin: 0 0 .6rem; max-width: 70ch; }
+.explore-3d dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.5rem), 1fr)); gap: .5rem; margin: 0 0 .6rem; }
+.explore-3d dl > div { background: var(--wash); border-radius: .6rem; padding: .45rem .65rem; }
+.explore-3d dt { font-weight: 750; color: var(--accent); }
+.explore-3d dd { margin: 0; font-size: .88rem; }
+.explore-3d .explore-note { color: var(--muted); font-size: .85rem; margin: 0; }
 .section-header { display: flex; flex-wrap: wrap; align-items: end; gap: .25rem 2rem; justify-content: space-between; }
 .section-header > p { max-width: 55ch; margin: 0 0 .55rem; color: var(--muted); }
 .section-header .eyebrow::before {

@@ -40,7 +40,11 @@ publication or license work.
 
 ## Release evidence and limits
 
-There are **no 3D measurements or supported capacity claims yet**. The
+The [integrated gallery measurements](../validation.md#3d-benchmark) are the
+first 3D results. In hosted SwiftShader Chromium at 1280x900, every gallery
+workload met the targets below. The largest is the 61-node, 48-edge recency
+map. That is regression evidence for those fixtures only, not a supported
+capacity or a device result; 3D stays experimental. The
 [existing 2D benchmark](../validation.md#hosted-baseline) is historical
 context, not a 3D baseline or a method for measuring continuous drawing.
 Use matched 2D/3D runs on the same revision, viewport, display refresh and

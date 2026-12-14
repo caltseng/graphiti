@@ -1,6 +1,7 @@
 import { mountNetwork3D } from "/dist/network-3d.js";
 import { frequency, networkOptions, recency } from "./network-fixtures.mjs";
 
+const networks = [];
 for (const [id, name, data] of [
   ["frequency-map", "Period frequency network", frequency],
   ["recency-map", "Snapshot recency network", recency],
@@ -22,4 +23,6 @@ for (const [id, name, data] of [
     host.textContent = result.diagnostics.map(({ message }) => message).join(" ");
     throw new Error(`Invalid fixture: ${id}`);
   }
+  networks.push({ id, view: result.value });
 }
+window.graphitiNetworks = networks;

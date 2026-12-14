@@ -12,6 +12,7 @@ assistive-technology finding.
 | [Network](spec/network-component-requirements.md) | Pure and browser fixtures target NET-01 through NET-07 / NET-A through NET-G: distinct identity and edge evidence, host-assigned bands and uncertainty, density and full cohort access, atomic replacement, camera/input and two-instance lifecycle. The gallery exercises 320px, short landscape and desktop in both themes. | Live sources, access/ingest and recency/frequency computation are out of scope. No physical-touch or assistive-technology evaluation, cross-engine results or supported scale. |
 | [Globe](architecture/globe.md) | G1–G4 model fixtures cover projection, clipping across the limb and antimeridian, visible hit testing and view bounds; G6 fixtures cover filled-area interiors, holes, winding independence, horizon-disconnected pieces, a hole merged across the limb, antimeridian seams, a pole spike and fully hidden polygons. Local desktop Chromium 158 verified canvas selection, rotation without selection, keyboard zoom, list selection and focus, and emulated pinch. The hosted Chromium fixture targets the same G3–G5 interactions. | No physical-touch, assistive-technology, cross-engine or scale evidence. Filled areas have no browser rendering or real-world boundary-data evidence. |
 | [Ordinal lineage](architecture/lineage.md) | LIN-A through LIN-G target order-only spacing and stable ties, lanes, nonoverlapping cards, segment/card-interior clearance, cycles/IDs/endpoints, explicit hidden hops and member counts; Chromium keyboard/activation/drill/scope, focus, atomic updates, safe full labels, 360px, emulated touch and screenshots. | No physical-touch, screen-reader, cross-engine or supported-capacity claim. Side channels may cross other edges and grow with edge count. Hosts compute scope/context, not the library. |
+| [Interactive 3D](spec/interactive-3d-requirements.md) | Per-chart suites target 3D-T/P/N. The [integrated gallery suite](#integrated-3d-gallery-acceptance) covers 3D-01 through 3D-06 across all five 3D exhibits. The 3D benchmark records matched 2D/3D cold-switch, frame-interval, selection and occlusion measurements; every gallery workload met the release targets in hosted SwiftShader Chromium. | Experimental. No physical-touch, screen-reader, cross-engine, hardware-GPU or real-display evidence. No capacity beyond the measured gallery fixtures. |
 
 The Node 20.11 typed core check packs the private checkout, installs the tarball
 offline into an empty temporary project, and resolves all ESM/declaration
@@ -270,3 +271,121 @@ was available. `docs/gallery/pie-3d.png` and `pie-3d-rotated.png` were captured
 by the gallery capture script in that hosted job. No physical-touch, screen-reader, cross-engine,
 continuous-frame pacing, input-to-pixel latency or supported scale is claimed.
 The 4,096-segment cap is only a memory/geometry bound, not demonstrated capacity.
+
+## Integrated 3D gallery acceptance
+
+`test/browser/gallery-3d.mjs` (`npm run test:browser:gallery-3d`) drives all
+five 3D exhibits on one gallery page: both timelines, the sample register,
+and the frequency and recency networks. The hosted `Graphiti timeline Chromium`
+check runs it and covers:
+
+- **3D-01/02/03/05/06:** each exhibit enters 3D with its help text and named
+  controls; keyboard, button, mouse-drag and wheel orbit/pan/zoom move only
+  that exhibit's camera; Home or Fit/Reset restores the reading pose. A drag
+  never selects and leaves no inertia. A wheel over the plot zooms without
+  scrolling the page. With all five 3D stages mounted, a wheel outside every
+  plot still scrolls the page. A canvas click
+  selects the same record the list names, camera moves keep that selection,
+  and returning to 2D carries it.
+- **3D-05/06 layout:** at DPR 2 in 320x640, 740x360 and 1280x900, in both
+  themes, there is no page overflow. Canvas backing stores match their CSS
+  size, buttons neither cover the plot nor overlap, button text is not
+  clipped, and selection survives each resize.
+- **3D-02/03 touch:** CDP touch input at 412x860 covers one-finger orbit,
+  two-finger pinch and tap selection on every exhibit, without page scroll.
+- **3D-04:** all five contexts are lost at once. Each exhibit shows one
+  explanation, focus moves to a visible equivalent control, and the list
+  works. After restore, explicit retry returns 3D. With WebGL2 unavailable,
+  every 3D request explains once, even when repeated, and the 2D charts,
+  lists and pickers keep working.
+- **3D-05 lifecycle:** instrumented WebGL, window/document/font/media-query
+  listeners and ResizeObservers return to baseline after two of each 3D mount
+  are destroyed. A surviving pie keeps drawing while a network is destroyed,
+  and no destroyed canvas draws again.
+
+`test/package-smoke.mjs` also type-checks the three 3D mount signatures from
+the installed tarball and finds the 3D stage rules in each shipped stylesheet.
+
+### 3D benchmark
+
+`npm run benchmark:3d` runs `test/browser/gallery-3d-benchmark.mjs` against the
+built gallery. It prints JSON with its environment, method notes and a
+`problems` list. It fails only when a measured interaction does not take
+effect, not when a target is missed. It measures six workloads at 1280x900,
+DPR 1, with reduced motion:
+
+- **Cold switch:** five samples, each on a fresh page, timed from the 3D
+  button click to the animation frame after the first WebGL2 draw.
+- **Continuous orbit:** three 10-second Playwright mouse drags, recording
+  every `requestAnimationFrame` interval, long tasks and draws on that canvas.
+- **2D pan:** a matched drag on the 2D timelines and networks, asserting that
+  the view actually panned. The 2D pie has no camera, so this does not apply.
+- **Selection:** 20 canvas picks at positions from each mount's `locate`, and
+  20 matched 2D selections: label clicks, list activations or mark clicks.
+  Each is timed from the `pointerdown` event timestamp to the animation frame
+  after the selection state changes.
+- **Occlusion:** a pick-buffer probe at the gallery canvas size. At the
+  reading pose and after orbiting 0.6 rad yaw and −0.25 rad pitch, it checks
+  each record and edge anchor. The result is frontmost, covered by another
+  record, no hit, or offscreen.
+
+The [hosted run](https://github.com/caltseng/graphiti/actions/runs/49385454519)
+measured revision `76d7d174e3d6c187862cfac0d62361f67bb3553b`. Its environment
+was Ubuntu 24.04 on 4 vCPUs (Intel Xeon 6973P-C), Node 24.22.3 and headless
+Chromium 145.0.7632.6. The renderer was ANGLE on SwiftShader Vulkan 1.3. The
+run reported no problems. Times are in milliseconds, as median / p95 / max.
+
+| Workload | Cold switch | 3D frame interval | 2D frame interval | 3D pick | 2D selection |
+| --- | --- | --- | --- | --- | --- |
+| Station log timeline | 55.9 / 66.7 / 66.7 | 16.7 / 16.7 / 16.8 | 16.7 / 16.7 / 16.8 | 10.3 / 26.9 / 42.7 | 16.1 / 16.3 / 16.3 (label) |
+| Long view timeline | 52.1 / 55.4 / 55.4 | 16.7 / 16.8 / 16.8 | 16.7 / 16.8 / 16.8 | 10.5 / 10.9 / 10.9 | 15.7 / 16.2 / 16.3 (label) |
+| Sample register donut | 51.4 / 55.5 / 55.5 | 16.7 / 16.7 / 16.8 | Not applicable | 10.8 / 25.5 / 27.0 | 14.4 / 14.8 / 14.9 (list) |
+| Sample register solid | 50.4 / 50.9 / 50.9 | 16.7 / 16.7 / 16.8 | Not applicable | 10.6 / 11.5 / 27.9 | 14.5 / 14.7 / 15.1 (list) |
+| Frequency network | 46.7 / 47.3 / 47.3 | 16.7 / 16.7 / 16.8 | 16.7 / 16.7 / 16.8 | 11.1 / 11.5 / 11.5 | 14.6 / 15.0 / 15.0 (mark) |
+| Recency network (61 nodes / 48 edges) | 48.3 / 49.3 / 49.3 | 16.7 / 16.7 / 16.8 | 16.7 / 16.8 / 16.8 | 27.7 / 29.3 / 32.9 | 14.8 / 15.2 / 15.2 (mark) |
+
+Each 3D orbit run drew on nearly every frame, 1,816–1,825 draws over about
+1,800 intervals. No interval exceeded 33.4 ms, and no long tasks were
+observed. Every workload met all three
+[release targets](spec/interactive-3d-requirements.md#release-evidence-and-limits)
+in this environment. Cold switches stayed under 1 s in every sample. The p95
+frame interval was at most 33 ms, and the p95 selection was at most 100 ms.
+
+| Workload (canvas CSS px) | Anchors | Reading pose: frontmost / covered / no hit / offscreen | Rotated: frontmost / covered / no hit / offscreen |
+| --- | --- | --- | --- |
+| Station log (1118x468) | 20 | 19 / 1 / 0 / 0 | 18 / 2 / 0 / 0 |
+| Long view (1118x468) | 5 | 5 / 0 / 0 / 0 | 4 / 0 / 0 / 1 |
+| Donut (1086x432) | 16 | 16 / 0 / 0 / 0 | 16 / 0 / 0 / 0 |
+| Solid pie (1086x432) | 16 | 15 / 0 / 1 / 0 | 16 / 0 / 0 / 0 |
+| Frequency network (655x432) | 13 | 12 / 1 / 0 / 0 | 9 / 4 / 0 / 0 |
+| Recency network (655x432) | 109 | 102 / 7 / 0 / 0 | 104 / 5 / 0 / 0 |
+
+Limits and caveats:
+
+- **Occlusion is expected, so canvas picking is never the only route.** At
+  the reading pose, 1 of 20 station-log anchors, 1 of 13 frequency-network
+  anchors and 7 of 109 recency anchors are covered by another record. The
+  rotated pose hides up to 4 of 13 frequency anchors. One solid-pie anchor
+  missed every mark. Every covered or missed record stays reachable from its
+  list, picker or network **Reveal selection**. Anchors are probe points
+  inside each mark, not its whole visible area.
+- **Headless frame pacing is capped at 60 Hz.** The intervals show that
+  drawing keeps up with headless Chromium's 16.7 ms `requestAnimationFrame`
+  cadence. They are not compositor presentation, input-to-pixel latency or
+  real-display smoothness. Picks include renderer readback and the next frame.
+  Automation input, not hand-driven input, generated every sample.
+- **Gallery workloads only.** The largest measured passing workloads are
+  these fixtures: the 61-node, 48-edge recency map; the 14-entry station log;
+  and the 16-category root pie. No larger or denser workload is measured, so no
+  supported capacity beyond them is claimed.
+- **Not performed:** physical touch on real devices, screen-reader
+  walkthroughs, Firefox/Safari or other engines, hardware GPUs, high-refresh
+  displays and manual visual review on devices. Hosted SwiftShader Chromium is
+  regression evidence only. 3D remains experimental, and nothing here is a
+  WCAG certification.
+
+The same job retains the benchmark JSON and a full gallery capture in its
+`gallery-3d-evidence` artifact. `docs/gallery/explore-3d.png` and
+`timeline-3d-mobile.png` come from that capture and were inspected. The mobile
+view shows that the 3D station log remains legible but compact at 390px; read
+exact dates from the list there.

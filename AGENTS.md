@@ -98,7 +98,13 @@ ahead of the owning slice.
   Keep all hosted check names, including `Graphiti bars Chromium`, and their
   GitHub Actions provenance intact.
   `Graphiti typed core` checks the installed tarball after building; `Graphiti
-  timeline Chromium` also runs the integrated gallery benchmark. Record measured
+  timeline Chromium` also runs the integrated gallery benchmark, the integrated
+  3D gallery suite (`test/browser/gallery-3d.mjs`), the 3D benchmark
+  (`npm run benchmark:3d`) and a full gallery capture, uploaded as
+  `gallery-3d-evidence`. When a 3D exhibit or mount changes, keep the
+  integrated suite covering every 3D exhibit and re-record the 3D measurements.
+  The 3D benchmark fails only when an interaction has no effect; report missed
+  targets as results. Record measured
   results and unfulfilled requirements in [validation](docs/validation.md).
 - When a visible gallery demo changes, refresh the affected screenshots using
   the [Chromium capture instructions](docs/README.md#refresh-the-screenshots).

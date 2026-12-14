@@ -58,6 +58,12 @@ const badLineageHost: Parameters<typeof mountLineage>[0] = false;
 const badBars: Parameters<typeof createBarModel>[0] = { records: [{ id: "a", label: "A", display: "?", value: "?" }] };
 // @ts-expect-error TypeScript must see the static layout type.
 renderNetworkSvg(false, "Network");
+// @ts-expect-error TypeScript must see the 3D timeline mount host type.
+const badTimeline3DHost: Parameters<typeof mountTimeline3D>[0] = false;
+// @ts-expect-error TypeScript must see the 3D pie model type.
+const badPie3DModel: Parameters<typeof mountPie3D>[1] = false;
+// @ts-expect-error TypeScript must see the 3D network mount host type.
+const badNetwork3DHost: Parameters<typeof mountNetwork3D>[0] = false;
 const network = layoutNetwork({
   observation: { id: "sample" },
   bands: [{ id: "outer", label: "Outer", rotationOffset: Math.PI / 4 }],
@@ -95,8 +101,11 @@ for (const api of [createGraph, normalizeTemporal, createTimeline, mountTimeline
 }
 for (const [path, selector] of [
   ["graphiti/timeline.css", ".graphiti-timeline"],
+  ["graphiti/timeline.css", ".gt3d-stage"],
   ["graphiti/pie.css", ".graphiti-pie"],
+  ["graphiti/pie.css", ".gp3d-stage"],
   ["graphiti/network.css", ".gn-map"],
+  ["graphiti/network.css", ".gn-spatial-stage"],
   ["graphiti/globe.css", ".graphiti-globe"],
   ["graphiti/lineage.css", ".graphiti-lineage"],
   ["graphiti/bars.css", ".graphiti-bars"],
