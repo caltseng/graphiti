@@ -77,7 +77,8 @@ for component guides and capture instructions.
 
 ### Fixed quantitative bars
 
-![Independent fictional station measurements on fixed zero-to-100-percent tracks, grouped by northern and southern stations, with published values and source notes.](docs/gallery/bars.png)
+The **Days on watch** exhibit demonstrates independent grouped station
+measurements, including threshold and withheld values, on a fixed zero-to-100% scale.
 
 ## Local development
 
