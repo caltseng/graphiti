@@ -1,11 +1,11 @@
 import type { GraphEdge, GraphNode } from "./index.js";
 import {
-  layoutTimeline, panDomain, parseTimelineView, resetTimelineView, revealTimelineSelection,
-  updateTimelineView, zoomDomain,
+  clampDomain, layoutTimeline, panDomain, parseTimelineView, resetTimelineView, revealDomain,
+  revealTimelineSelection, updateTimelineView, zoomDomain,
 } from "./timeline.js";
 import type { LabelSize, TimeDomain, Timeline, TimelineOrientation, TimelineView } from "./timeline.js";
 import { bindTimelineGestures } from "./timeline-gestures.js";
-import { addEnding, axisInset, describePlacement, formatDay, renderTimelinePlot } from "./timeline-plot.js";
+import { addQualifier, axisInset, describePlacement, formatDay, placementQualifier, renderTimelinePlot } from "./timeline-plot.js";
 
 type Selection = NonNullable<TimelineView["selection"]>;
 type Action = Selection["kind"] | "group" | "route";
@@ -78,7 +78,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
 
   let layout: Layout<N, E> | undefined;
   let detailOrigin: HTMLButtonElement | undefined;
-  let pendingReveal: Selection | undefined;
+  let pendingReveal: { selection: Selection; focus: boolean } | undefined;
   let size: LabelSize = { width: 1, height: 1 };
   let frame: number | null = null;
   let destroyed = false;
@@ -94,6 +94,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const findButton = (scope: HTMLElement, key: string) =>
     [...scope.querySelectorAll<HTMLButtonElement>("button[data-gt-action]")]
       .find((button) => button.dataset.gtAction === key && button.tabIndex !== -1);
+  const focusControl = (control: HTMLElement) => {
+    control.focus({ preventScroll: true });
+    control.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+  };
   const button = (text: string, label = text) => {
     const node = el("button", "", text);
     node.type = "button";
@@ -152,9 +156,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     inspector.hidden = true;
     if (returnFocus) {
       const key = detailOrigin?.dataset.gtAction;
-      const target = detailOrigin?.isConnected ? detailOrigin :
+      const target = detailOrigin?.isConnected && detailOrigin.getClientRects().length ? detailOrigin :
         key ? findButton(labels, key) ?? (catalogue.open ? findButton(catalogue, key) : undefined) : undefined;
-      (target ?? viewport).focus({ preventScroll: true });
+      focusControl(target ?? viewport);
     }
     detailOrigin = undefined;
   };
@@ -165,11 +169,16 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     close.dataset.gtControl = "close";
     inspector.replaceChildren(heading, ...body, close);
     inspector.hidden = false;
-    if (focus) heading.focus();
+    if (focus) focusControl(heading);
   };
   const edgeButton = (edge: E) => {
     const label = `${labelOf(edge.source)} \u2192 ${labelOf(edge.target)} (${edge.kind})`;
     return action("edge", edge.id, label);
+  };
+  const edgeBounds = (edge: E) => {
+    const a = timeline.nodes.find(({ record }) => record.id === edge.source)?.bounds;
+    const b = timeline.nodes.find(({ record }) => record.id === edge.target)?.bounds;
+    return a && b ? { start: Math.min(a.start, b.start), end: Math.max(a.end, b.end) } : null;
   };
   const list = (buttons: readonly HTMLButtonElement[]) => {
     const items = el("ul");
@@ -205,7 +214,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         el("p", "", record.id),
         ...(edge.placement.kind === "unplaced" ? [] : [el("p", "", describePlacement(edge.placement))]),
         list([record.source, record.target].map((id) => action("node", id, labelOf(id)))),
-        revealButton(),
+        edgeBounds(record) ? revealButton() : el("p", "", "No plotted route: an endpoint is undated."),
       ], focus);
     }
   };
@@ -215,14 +224,25 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     return node;
   };
   const fit = () => apply({ ...view, domain: resetTimelineView(timeline, emptyDomain, view.orientation).domain });
-  const reveal = (selection: Selection) => {
-    const result = revealTimelineSelection(timeline, view, selection);
-    if (result.revealed) {
-      pendingReveal = selection;
+  const reveal = (selection: Selection, focus = false) => {
+    let next: TimelineView;
+    let revealed: boolean;
+    if (selection.kind === "edge") {
+      const edge = timeline.graph.edge(selection.id);
+      if (!edge) throw new RangeError(`Unknown timeline edge ${JSON.stringify(selection.id)}.`);
+      const bounds = edgeBounds(edge);
+      revealed = bounds !== null;
+      next = { ...view, selection, domain: bounds ? revealDomain(view.domain, bounds, extent()).domain : view.domain };
+    } else {
+      const result = revealTimelineSelection(timeline, view, selection);
+      ({ view: next, revealed } = result);
+    }
+    if (revealed) {
+      pendingReveal = { selection, focus };
       queue();
     }
-    apply(result.view);
-    return result.revealed;
+    apply(next);
+    return revealed;
   };
   const zoom = (factor: number, anchor = 0.5) =>
     apply({ ...view, domain: zoomDomain(view.domain, factor, anchor, extent()).domain });
@@ -235,7 +255,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         action("node", record.id, `${options.nodeLabel(record)}. ${describePlacement(placement)}`))),
       el("h3", "", "Relationships"), list(timeline.graph.edges.map(edgeButton)),
     );
-    if (key) (findButton(catalogueBody, key) ?? summary).focus({ preventScroll: true });
+    if (key) focusControl(findButton(catalogueBody, key) ?? summary);
   }
   const controls = [
     ["Earlier", "Pan earlier", () => pan(-0.25)],
@@ -273,14 +293,14 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (size.width !== nextSize.width || size.height !== nextSize.height) measured.clear();
     size = nextSize;
     const maxWidth = Math.min(vertical ? Math.floor(width * 0.52) : size.width, 156);
-    const measureLabel = (text: string, group: boolean, end: "known" | "ongoing" | "unknown" | null): LabelSize => {
-      const key = JSON.stringify([text, group, end]);
+    const measureLabel = (text: string, group: boolean, qualifier: string): LabelSize => {
+      const key = JSON.stringify([text, group, qualifier]);
       const cached = measured.get(key);
       if (cached) return cached;
       const node = button(text);
       node.className = `gt-label ${group ? "gt-group-label" : "gt-node-label"}`;
       node.style.maxWidth = `${maxWidth}px`;
-      addEnding(node, end);
+      addQualifier(node, qualifier);
       measure.append(node);
       const box = node.getBoundingClientRect();
       node.remove();
@@ -290,22 +310,29 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     };
     layout = layoutTimeline(timeline, view, {
       size,
-      measureNode: ({ record, placement }) =>
-        measureLabel(options.nodeLabel(record), false, placement.kind === "interval" ? placement.end.kind : null),
-      measureGroup: (title) => measureLabel(title, true, null),
+      measureNode: ({ record, placement }) => measureLabel(options.nodeLabel(record), false, placementQualifier(placement)),
+      measureGroup: (title) => measureLabel(title, true, ""),
       previousGroups: layout?.groups.flatMap(({ mark }) =>
         mark.entry.kind === "group" ? [mark.entry.members.map(({ record }) => record.id)] : []) ?? [],
     });
     renderTimelinePlot(svg, labels, size, view, layout, options.nodeLabel, action, timeline.extent !== null);
     const groupForNode = (id: string) => layout?.groups.find(({ mark }) => mark.entry.kind === "group" &&
       mark.entry.members.some(({ record }) => record.id === id))?.mark.entry;
+    if (pendingReveal && !sameSelection(view.selection, pendingReveal.selection)) pendingReveal = undefined;
+    const revealFocused = pendingReveal?.focus;
     if (pendingReveal) {
-      const { kind, id } = pendingReveal;
+      const { selection, focus } = pendingReveal;
       pendingReveal = undefined;
-      const group = kind === "node" ? groupForNode(id) : undefined;
-      const target = findButton(labels, JSON.stringify([kind, id])) ??
-        (group?.kind === "group" ? findButton(labels, JSON.stringify(["group", group.id])) : undefined);
-      if (target) {
+      const { kind, id } = selection;
+      const group = kind === "node" ? groupForNode(id) : layout.groups.find(({ internalEdges }) =>
+        internalEdges.some(({ record }) => record.id === id))?.mark.entry;
+      const aggregate = kind === "edge" ? layout.routes.find(({ edges }) =>
+        edges.length > 1 && edges.some(({ record }) => record.id === id)) : undefined;
+      const key = group?.kind === "group" ? ["group", group.id] : aggregate
+        ? ["route", JSON.stringify(aggregate.edges.map(({ record }) => record.id))] : [kind, id];
+      const target = findButton(labels, JSON.stringify(key));
+      if (focus) focusControl(target ?? viewport);
+      else if (target) {
         const boundary = viewport.getBoundingClientRect();
         const rect = target.getBoundingClientRect();
         if (vertical) viewport.scrollLeft += rect.left < boundary.left ? rect.left - boundary.left :
@@ -314,7 +341,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           Math.max(0, rect.bottom - boundary.top - viewport.clientHeight);
       }
     }
-    if (key) {
+    if (key && !revealFocused) {
       let replacement = findButton(labels, key);
       if (!replacement && priorGroup && priorGroup.mark.entry.kind === "group") {
         for (const { record } of priorGroup.mark.entry.members) {
@@ -327,7 +354,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         const group = groupForNode(id);
         if (group?.kind === "group") replacement = findButton(labels, JSON.stringify(["group", group.id]));
       }
-      (replacement ?? viewport).focus({ preventScroll: true });
+      focusControl(replacement ?? viewport);
     }
   }
   const cancelPointers = bindTimelineGestures(surface, {
@@ -338,9 +365,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         : { along: event.clientX - bounds.left - viewport.clientLeft - axisInset, cross: event.clientY - bounds.top };
     },
     move(from, to, factor, cross) {
+      const bounds = extent();
       const anchor = Math.max(0, Math.min(1, from / length()));
-      const { domain } = zoomDomain(view.domain, factor, anchor, extent());
-      const next = panDomain(domain, (from - to) * (domain.end - domain.start) / length(), extent()).domain;
+      const destination = anchor + (to - from) / length();
+      const width = Math.min(bounds.end - bounds.start, Math.max(1, span() / factor));
+      const start = view.domain.start + span() * anchor - width * destination;
+      const next = clampDomain({ start, end: start + width }, bounds).domain;
       if (view.orientation === "vertical") viewport.scrollLeft -= cross;
       else viewport.scrollTop -= cross;
       apply({ ...view, domain: next });
@@ -356,9 +386,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       return;
     }
     if (target.dataset.gtControl === "reveal" && view.selection) {
-      reveal(view.selection);
-      queue();
-      viewport.focus();
+      reveal(view.selection, true);
       return;
     }
     const key = target.dataset.gtAction;
@@ -437,6 +465,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     fit,
     reset: () => {
       const resumeFocus = inspector.contains(active());
+      pendingReveal = undefined;
       apply(resetTimelineView(timeline, emptyDomain));
       closeDetails(resumeFocus);
       viewport.scrollTo(0, 0);
@@ -453,7 +482,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       view = result.view;
       refreshCatalogue();
       showSelection(hadDetailFocus);
-      if (hadDetailFocus && inspector.hidden) viewport.focus({ preventScroll: true });
+      if (hadDetailFocus && inspector.hidden) focusControl(viewport);
       queue();
       if (result.selectionInvalidated || view.domain.start !== previous.domain.start ||
           view.domain.end !== previous.domain.end) notify();

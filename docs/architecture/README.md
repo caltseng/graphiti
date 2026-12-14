@@ -229,8 +229,10 @@ use the version 1 shape above; `initialView` restores it before first render.
 `setOrientation` and observed resize preserve the time domain and selection.
 `resize` remeasures after host font/style changes. `fit` resets the domain only;
 `reset` also restores horizontal orientation and clears the selection.
-`reveal` selects a node/edge and brings its known time bounds into view, returning
-false for unplaced records. `update` accepts a successfully validated full
+`reveal` selects a node/edge and brings its plotted time bounds into view; an
+edge uses both endpoint bounds and can reveal a group or an aggregate route.
+It returns false without moving time if the node or either edge endpoint is
+unplaced. `update` accepts a successfully validated full
 replacement, clamps time or clears invalid selections as above, and notifies the
 host when the view actually changes. Invalid replacement data remains a
 `createTimeline` diagnostic; do not call `update` with a failed result.
@@ -242,10 +244,11 @@ The component measures the same wrapped buttons used for labels, using the DOM
 font and width for the current orientation. Native SVG draws proportional
 durations, precision/uncertainty, relationship rails and directions, while DOM
 buttons handle access to nodes, groups and routes. All visible text is inserted
-as text, not HTML. The full catalogue covers offscreen, grouped and undated
+as text, not HTML. Visible label qualifiers distinguish date precision,
+approximation, uncertainty, and open ends. The full catalogue covers offscreen, grouped and undated
 records and edges with no plotted route. The inspector moves focus to its
-heading; Escape or Close returns to the initiating control, or the plot if
-it is gone. Plot focus follows a replaced node or group where possible.
+heading; Escape or Close brings focus back into view at the initiating control,
+or the plot if it is gone. Plot focus follows a replaced node or group where possible.
 CSS variables on `.graphiti-timeline` define theme colors and `--gt-height`
 sets the plot height. There are no animated transitions.
 

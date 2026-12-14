@@ -23,11 +23,32 @@ export function formatDay(day: number): string {
   return Number.isFinite(date.getTime()) ? date.toISOString().split("T")[0] ?? "" : String(day);
 }
 
-export function addEnding(button: HTMLButtonElement, ending: "known" | "ongoing" | "unknown" | null): void {
-  if (ending !== "ongoing" && ending !== "unknown") return;
+export function placementQualifier(placement: NormalizedPlacement): string {
+  const precision = (date: NormalizedDate) => [
+    date.original.approximate ? "Approximate" : "",
+    date.precision === "day" ? "" : `${date.precision} precision`,
+  ].filter(Boolean).join(" · ");
+  switch (placement.kind) {
+    case "point": return precision(placement.date);
+    case "uncertain": return "Uncertain window";
+    case "unplaced": return "";
+    case "interval": {
+      const start = precision(placement.start);
+      const end = placement.end.kind === "known" ? precision(placement.end.date) : "";
+      return [
+        start ? `Start: ${start}` : "",
+        end ? `End: ${end}` : "",
+        placement.end.kind === "ongoing" ? "Ongoing" : placement.end.kind === "unknown" ? "Unknown end" : "",
+      ].filter(Boolean).join("; ");
+    }
+  }
+}
+
+export function addQualifier(button: HTMLButtonElement, qualifier: string): void {
+  if (!qualifier) return;
   const indicator = button.ownerDocument.createElement("span");
-  indicator.className = "gt-ending";
-  indicator.textContent = ending === "ongoing" ? "Ongoing" : "Unknown end";
+  indicator.className = "gt-qualifier";
+  indicator.textContent = qualifier;
   indicator.setAttribute("aria-hidden", "true");
   button.append(indicator);
 }
@@ -147,7 +168,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     if (startVisible) line(origin, point(displayAlong + labelLength / 2, vertical ? x : y), "gt-leader", group);
     const button = action(entry.kind, id, name, text);
     button.classList.add("gt-label", isGroup ? "gt-group-label" : "gt-node-label");
-    addEnding(button, glyph.ending);
+    if (entry.kind === "node") addQualifier(button, placementQualifier(entry.node.placement));
     if (startVisible) {
       const target = action(entry.kind, id, name, "");
       target.classList.add("gt-hit");

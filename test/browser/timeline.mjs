@@ -135,12 +135,21 @@ test("B/C/F/G: measured grouping, keyboard details and focus return, internal ed
   await group.focus();
   await page.keyboard.press("Enter");
   assert.equal(await details.locator("h3").evaluate((h) => h === document.activeElement), true);
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await page.keyboard.press("Escape");
-  assert.equal(await group.evaluate((b) => b === document.activeElement), true);
+  assert.equal(await group.evaluate((b) => {
+    const box = b.getBoundingClientRect();
+    const plot = b.closest(".gt-viewport").getBoundingClientRect();
+    return b === document.activeElement && box.top >= Math.max(0, plot.top) &&
+      box.bottom <= Math.min(window.innerHeight, plot.bottom);
+  }), true);
   await page.keyboard.press("Enter");
   await details.getByRole("button", { name: longNodeName, exact: true }).waitFor();
   await details.getByRole("button", { name: /Tide log opened.*Index of remote.*references/ }).click();
   await details.getByText("logs-index", { exact: true }).waitFor();
+  await details.getByRole("button", { name: "Reveal on timeline" }).click();
+  await nextFrame(page);
+  assert.equal(await group.evaluate((b) => b === document.activeElement), true);
   await details.getByRole("button", { name: "Close details" }).click();
   assert.equal(await group.evaluate((b) => b === document.activeElement), true);
 
@@ -152,6 +161,9 @@ test("B/C/F/G: measured grouping, keyboard details and focus return, internal ed
   await root.locator(".gt-catalogue summary").click();
   await root.getByRole("button", { name: /Undated field notebook\. Date not supplied/ }).click();
   await details.getByText("Date not supplied", { exact: true }).waitFor();
+  await details.getByRole("button", { name: /Undated field notebook.*Atlas Field Program.*references/ }).click();
+  await details.getByText("No plotted route: an endpoint is undated.", { exact: true }).waitFor();
+  assert.equal(await details.getByRole("button", { name: "Reveal on timeline" }).count(), 0);
 
   const plot = await mountProbe(page);
   const base = (await viewOf(page)).domain;
@@ -202,6 +214,31 @@ test("E: Chromium touch pinch, one-finger continuation, cancellation and fresh t
   const canceled = await viewOf(page);
   assert.equal(canceled.selection, null);
   assert.equal(await plot.locator(".is-panning").count(), 0);
+
+  // With the right contact moving left, clamping the intermediate zoom would move the anchored day.
+  await page.evaluate(({ start, end }) => {
+    const view = window.probe.getView();
+    const width = end - start;
+    window.probe.setView({ ...view, domain: { start: start + .24 * width, end: start + .64 * width } });
+  }, initial);
+  await nextFrame(page);
+  const x1 = Math.round(box.x + .55 * box.width);
+  const x2 = Math.round(box.x + .95 * box.width);
+  const x3 = Math.round(box.x + .75 * box.width);
+  const previousFraction = ((x1 + x2) / 2 - box.x) / box.width;
+  const nextFraction = ((x1 + x3) / 2 - box.x) / box.width;
+  const beforeBoundaryZoom = (await viewOf(page)).domain;
+  await send("touchStart", finger(1, x1));
+  await send("touchStart", finger(2, x2));
+  await send("touchMove", finger(1, x1), finger(2, x3));
+  await page.waitForFunction((width) => {
+    const { start, end } = window.probe.getView().domain;
+    return end - start > width * 1.8;
+  }, span(beforeBoundaryZoom));
+  const boundaryZoom = (await viewOf(page)).domain;
+  assert.ok(boundaryZoom.start > initial.start);
+  assert.ok(Math.abs(dayAt(boundaryZoom, nextFraction) - dayAt(beforeBoundaryZoom, previousFraction)) < 1e-8);
+  await send("touchCancel");
   await page.locator("#probe").getByRole("button", { name: "Fit timeline" }).tap();
   await nextFrame(page);
   await plot.locator(".gt-node-label").first().tap();
@@ -210,6 +247,9 @@ test("E: Chromium touch pinch, one-finger continuation, cancellation and fresh t
 
 test("G: desktop, short landscape and 320px portrait, dark mode and untruncated labels", async (t) => {
   const page = await pageFor(t, { colorScheme: "light" });
+  await page.locator("#station-log .gt-labels").getByText("Uncertain window", { exact: true }).waitFor();
+  await page.locator("#long-view .gt-labels").getByText("year precision", { exact: true }).waitFor();
+  await page.locator("#long-view .gt-labels").getByText("Approximate · year precision", { exact: true }).waitFor();
   for (const [width, height] of [[1280, 900], [667, 320], [320, 680]]) {
     await page.setViewportSize({ width, height });
     await nextFrame(page);

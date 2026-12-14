@@ -101,7 +101,7 @@
   border-style: dashed;
   border-color: var(--gt-accent);
 }
-.graphiti-timeline .gt-ending {
+.graphiti-timeline .gt-qualifier {
   display: block;
   margin-top: .2em;
   color: var(--gt-muted);

@@ -45,6 +45,8 @@ export const longView = {
   nodes: [
     point("early", "Earliest shore marker", "1140-03-01"),
     point("bell", "Tide bell described", "1499"),
+    { id: "tower", label: "First signal tower", lane: "field-notes", kind: "event",
+      at: { kind: "point", date: { value: "1663", approximate: true } } },
     interval("watch", "Harbor watch", "1760-04-03", "1830-07-08"),
     point("archive", "Beacon archive opened", "2029-10-02"),
   ],
