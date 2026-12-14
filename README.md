@@ -115,14 +115,15 @@ measurements, including threshold and withheld values, on a fixed zero-to-100% s
 
 ## Local development
 
-Install [Node.js 24](https://nodejs.org/) with its bundled npm and verify
-`node --version` reports `v24.x`. For a clean checkout:
+Install [Node.js 20.11 or newer](https://nodejs.org/) with its bundled npm.
+Typed core CI checks the minimum version; the hosted Chromium jobs use Node 24.
+For a clean checkout:
 
 ```sh
 git clone https://github.com/caltseng/graphiti.git
 cd graphiti
 npm install --ignore-scripts --no-package-lock
-npm run build        # ESM and TypeScript declarations in dist/
+npm run build        # ESM, CommonJS, declarations, and the classic script in dist/
 npm run typecheck    # static checks without writing build output
 npm test             # build and run the pure model fixtures
 npm run test:package # install and verify the built tarball offline
@@ -177,14 +178,14 @@ the [gallery and timeline measurements](docs/validation.md#reproduce-the-benchma
 After `npm run build`, run `npm pack` and install the resulting
 `graphiti-0.0.0.tgz` in a separate local host with
 `npm install --offline --ignore-scripts <path-to-tarball>`. The tarball contains
-the ESM output, declarations, stylesheets, license, and notices; the
+the ESM and CommonJS output, classic script, declarations, stylesheets, license, and notices; the
 gallery runs from the checkout and is not bundled. Import a browser mount and
 load its matching CSS through the host's asset pipeline; see the browser
 contracts above for mount, update and teardown. This is a private `0.0.0`
 preview, not a published library
 or a promise of API compatibility.
 
-### Static reports on Node 24
+### Static reports
 
 Build and pack from a checkout at the **full Graphiti commit SHA** you intend
 to adopt. The version is currently `0.0.0` for every revision, so keep the
@@ -248,6 +249,36 @@ picker stays hidden and the SVG and text remain visible. The script only
 highlights existing marks; use the browser mounts for pan, zoom or drill.
 Use only data approved for inclusion in the report; SVG labels and mark IDs
 are visible to anyone with the HTML. Fixtures use only synthetic records.
+
+#### CommonJS and hash-pinned browser redraws
+
+On Node 20.11 or later, CommonJS consumers can use
+`require("graphiti/network").layoutNetwork` and the `require("graphiti/static")`
+renderers and helpers. Other JavaScript entry points remain ESM.
+
+For a self-contained HTML page that needs to lay out a network again after a
+host action, inline the built `dist/static-classic.iife.js` asset. Resolve it
+from an installed tarball as `graphiti/static-classic.js` and read it as text;
+do not import or require it as a module. It needs no imports, loader or network
+requests and exposes `GraphitiStatic` on the page. That object provides
+`layoutNetwork` and the same renderers and helpers as `graphiti/static`. Loading
+it does not mount a chart or run the optional selection script.
+
+```js
+const { readFileSync } = require("node:fs");
+const { createHash } = require("node:crypto");
+const source = readFileSync(require.resolve("graphiti/static-classic.js"), "utf8");
+const hash = createHash("sha256").update(source, "utf8").digest("base64");
+const scriptTag = `<script>${source}</script>`;
+const scriptDirective = `script-src 'sha256-${hash}'`;
+```
+
+In ESM, use `new URL(import.meta.resolve("graphiti/static-classic.js"))` in
+place of `require.resolve(...)`. Place the classic script before any host
+script that calls `GraphitiStatic.layoutNetwork(data, options)` and then
+`GraphitiStatic.renderNetworkSvg(result.value, title)` on success. Hash the host
+script separately and include both hashes in `script-src`; keep host data out
+of the bundle and preserve the exact script text, including trailing whitespace.
 
 ## License
 

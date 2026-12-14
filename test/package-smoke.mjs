@@ -13,13 +13,14 @@ const npm = (args, cwd) => node([process.env.npm_execpath, ...args], cwd);
 try {
   const [{ filename, files }] = JSON.parse(npm(["pack", "--json", "--pack-destination", consumer]));
   for (const { path } of files) {
-    assert.match(path, /^(dist\/.+\.(?:js|d\.ts)|src\/(?:timeline|pie|network|bars|lineage|globe)-browser\.css|README\.md|package\.json|LICENSE|THIRD_PARTY_NOTICES\.md)$/);
+    assert.match(path, /^(dist\/.+\.(?:js|cjs|d\.ts|d\.cts)|src\/(?:timeline|pie|network|bars|lineage|globe)-browser\.css|README\.md|package\.json|LICENSE|THIRD_PARTY_NOTICES\.md)$/);
   }
   for (const notice of ["LICENSE", "THIRD_PARTY_NOTICES.md"]) {
     assert.ok(files.some(({ path }) => path === notice), `Missing packed ${notice}`);
   }
   writeFileSync(join(consumer, "package.json"), JSON.stringify({ name: "graphiti-smoke-consumer", private: true }));
-  npm(["install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "--no-package-lock", join(consumer, filename)], consumer);
+  npm(["install", "--offline", "--ignore-scripts", "--engine-strict", "--no-audit", "--no-fund", "--no-package-lock",
+    join(consumer, filename)], consumer);
   const imports = `
 import { createGraph } from "graphiti";
 import { normalizeTemporal } from "graphiti/temporal";
@@ -69,12 +70,23 @@ if (network.ok) renderNetworkSvg(network.value, "Network", {
   ringCaptions: true,
 });
 `);
+  writeFileSync(join(consumer, "types.cts"), `
+import network = require("graphiti/network");
+import report = require("graphiti/static");
+const result = network.layoutNetwork({ observation: { id: "sample" }, bands: [], nodes: [], edges: [] },
+  { nodeRadius: 8, gap: 20 });
+if (result.ok) report.renderNetworkSvg(result.value, "Network");
+// @ts-expect-error CommonJS consumers must also see the static layout type.
+report.renderNetworkSvg(false, "Network");
+`);
   copyFileSync(join(root, "test", "static-report.mjs"), join(consumer, "static-report.mjs"));
   writeFileSync(join(consumer, "smoke.mjs"), `
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { renderReport, renderSampleNetwork } from "./static-report.mjs";
+import { createRequire } from "node:module";
+import { runInNewContext } from "node:vm";
+import { renderReport } from "./static-report.mjs";
 ${imports}
 for (const api of [createGraph, normalizeTemporal, createTimeline, mountTimeline,
   buildTimelineScene, mountTimeline3D, createBarModel, mountBars, layoutLineage, mountLineage,
@@ -114,17 +126,49 @@ assert.equal(scripts.length, 1);
 assert.equal(scripts[0][1], staticEnhancementScript);
 assert.ok(report.csp.includes("sha256-" + createHash("sha256").update(scripts[0][1]).digest("base64")));
 assert.ok(!renderReport(label, { enhance: false }).html.includes("<script>"));
-assert.equal(renderSampleNetwork(label), renderSampleNetwork(label, {}));
+
+const require = createRequire(import.meta.url);
+const classic = readFileSync(require.resolve("graphiti/static-classic.js"), "utf8");
+assert.doesNotMatch(classic, /<\\/script|\\r|\\u0000|^\\uFEFF/i);
+const context = { URL };
+runInNewContext(classic, context);
+const commonLayout = require("graphiti/network").layoutNetwork;
+const commonStatic = require("graphiti/static");
+const input = {
+  observation: { id: "sample" }, bands: [],
+  nodes: [{ id: "center", kind: "station", role: "center", label }],
+  edges: [],
+};
+const options = { nodeRadius: 8, gap: 20 };
+const esm = layoutNetwork(input, options);
+assert.ok(esm.ok);
+const expectedSvg = renderNetworkSvg(esm.value, "Network");
 const relative = 'details?q="relay"&band=frequent';
-const interactive = renderSampleNetwork(label, { interactive: { hrefForMark: () => relative } });
-assert.ok(interactive.includes('href="details?q=&quot;relay&quot;&amp;band=frequent"'));
-assert.throws(() => renderSampleNetwork(label, { interactive: { hrefForMark: () => "data:text/plain,relay" } }),
-  /Expected a relative or HTTP\\(S\\) URL for network edge "activity"/);
+const links = { interactive: { hrefForMark: () => relative } };
+const expectedLinks = renderNetworkSvg(esm.value, "Network", links);
+assert.ok(expectedLinks.includes('href="details?q=&quot;relay&quot;&amp;band=frequent"'));
+assert.throws(() => renderNetworkSvg(esm.value, "Network", { interactive: { hrefForMark: () => "data:text/plain,relay" } }),
+  /Expected a relative or HTTP\\(S\\) URL for network node "center"/);
+for (const [layout, render] of [
+  [commonLayout, commonStatic.renderNetworkSvg],
+  [context.GraphitiStatic.layoutNetwork, context.GraphitiStatic.renderNetworkSvg],
+]) {
+  const result = layout(input, options);
+  assert.ok(result.ok);
+  assert.equal(render(result.value, "Network"), expectedSvg);
+  assert.equal(render(result.value, "Network", links), expectedLinks);
+}
+for (const api of [commonStatic, context.GraphitiStatic]) {
+  assert.equal(typeof api.renderTimelineSvg, "function");
+  assert.equal(typeof api.renderPieSvg, "function");
+  assert.equal(api.staticEnhancementScript, staticEnhancementScript);
+  assert.equal(api.staticMarkKey("node", label), staticMarkKey("node", label));
+}
 `);
   node([join(root, "node_modules", "typescript", "bin", "tsc"), "--noEmit", "--strict",
-    "--module", "NodeNext", "types.mts"], consumer);
+    "--module", "NodeNext", "types.mts", "types.cts"], consumer);
   node(["smoke.mjs"], consumer);
-  console.log("Packed Graphiti installed offline; ESM/declaration/CSS exports and the static report verified.");
+  console.log("Packed Graphiti installed offline; ESM, CommonJS, CSS, and classic-script exports verified.");
 } finally {
   rmSync(consumer, { recursive: true });
 }

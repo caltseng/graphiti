@@ -5,17 +5,24 @@
   "license": "MIT",
   "type": "module",
   "files": ["dist/", "src/*-browser.css", "THIRD_PARTY_NOTICES.md"],
-  "engines": { "node": ">=24" },
+  "engines": { "node": ">=20.11" },
   "exports": {
     "./bars": { "types": "./dist/bars.d.ts", "import": "./dist/bars.js" },
     "./bars-browser": { "types": "./dist/bars-browser.d.ts", "import": "./dist/bars-browser.js" },
     "./bars.css": "./src/bars-browser.css",
     ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
-    "./static": { "types": "./dist/static.d.ts", "import": "./dist/static.js" },
+    "./static": {
+      "import": { "types": "./dist/static.d.ts", "default": "./dist/static.js" },
+      "require": { "types": "./dist/static.d.cts", "default": "./dist/static.cjs" }
+    },
+    "./static-classic.js": "./dist/static-classic.iife.js",
     "./lineage": { "types": "./dist/lineage.d.ts", "import": "./dist/lineage.js" },
     "./lineage-browser": { "types": "./dist/lineage-browser.d.ts", "import": "./dist/lineage-browser.js" },
     "./lineage.css": "./src/lineage-browser.css",
-    "./network": { "types": "./dist/network.d.ts", "import": "./dist/network.js" },
+    "./network": {
+      "import": { "types": "./dist/network.d.ts", "default": "./dist/network.js" },
+      "require": { "types": "./dist/network.d.cts", "default": "./dist/network.cjs" }
+    },
     "./network-browser": { "types": "./dist/network-browser.d.ts", "import": "./dist/network-browser.js" },
     "./network-3d": { "types": "./dist/network-3d.d.ts", "import": "./dist/network-3d.js" },
     "./network.css": "./src/network-browser.css",
@@ -33,7 +40,7 @@
     "./globe.css": "./src/globe-browser.css"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node scripts/build-static.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "npm run build && node --test test/*.test.mjs",
     "demo": "npm run build && node demo/server.mjs",
@@ -46,5 +53,5 @@
     "test:browser:lineage": "npm run build && node --test test/browser/lineage.mjs",
     "test:browser:spatial": "npm run build && node --test test/browser/spatial.mjs"
   },
-  "devDependencies": { "typescript": "5.9.3", "playwright": "1.58.2" }
+  "devDependencies": { "typescript": "5.9.3", "playwright": "1.58.2", "esbuild": "0.25.12" }
 }
