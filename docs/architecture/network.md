@@ -21,10 +21,13 @@ importance. Original observation, node and edge records are shared read-only
 references, not deep copies; replace records instead of mutating them.
 
 Within a ring, IDs sort by code-unit order; positions are equally spaced clockwise
-from the top. Ring radii expand to clear the previous ring and to keep neighboring
-node disks at least the requested gap apart. A single radius bounds all node
-footprints; a renderer must fit marks inside those disks and handle label fit
-separately. There is no fixed ring capacity, pagination, truncation, or claim of
+from the top or from the band's optional finite `rotationOffset` in radians.
+For two adjacent bands with the same count `n`, a relative offset of `Math.PI / n`
+staggers straight center spokes halfway between inner marks. This is a placement
+control, not general edge-obstacle routing. Ring radii expand to clear the
+previous ring and to keep neighboring node disks at least the requested gap
+apart. A single radius bounds all base node footprints; renderers account for
+decorations and label fit separately. There is no fixed ring capacity, pagination, truncation, or claim of
 supported scale. The full `nodes` array and `incidentEdges(id)` remain available
 independently of a viewport, so a renderer can fit/pan/zoom the growing scene
 and expose the same records through a list. Extremely large or numerically
@@ -36,6 +39,48 @@ do not guarantee cross-edge or edge-node collision avoidance. Renderers own
 endpoint clipping, markers, label treatment, and hit targeting. Layout does
 not implement camera/state persistence or accessible controls. See the
 [coverage breakdown](../spec/network-component-requirements.md#model-coverage).
+
+## Static SVG
+
+`renderNetworkSvg(layout, title, options?)` from `graphiti/static` uses the
+same placements without needing a DOM, CSS or scripts. The two-argument form
+keeps tooltip-only labels, no images or badges, and directed edges. Direct,
+activity and membership paths are solid, dashed and dotted, respectively.
+
+```js
+import { renderNetworkSvg } from "graphiti/static";
+
+const svg = renderNetworkSvg(layout, "Signal routes", {
+  ringCaptions: true,
+  node: (node) => ({
+    label: node.label,
+    className: `station-${node.role}`,
+    dataAttributes: { "data-station": node.id },
+  }),
+  edge: (edge) => ({ directed: edge.role !== "membership" }),
+});
+```
+
+Both callbacks receive the original typed record and can return `undefined`
+to keep defaults. Node `caption` adds a smaller second line; `badges` maps
+`top-left`, `top-right`, `bottom-left` and `bottom-right` to short text.
+`className` and `dataAttributes` go on the selectable node or edge group.
+Attribute names must start with `data-` followed by a lowercase ASCII letter
+and can then contain lowercase ASCII letters, digits, underscores or hyphens.
+The `data-graphiti-` namespace is reserved. Text and attribute values are
+escaped, not interpreted as HTML. Setting `directed: false` omits the arrow
+path without changing the original edge, endpoints, role or evidence.
+
+For node `image`, pass a base64 `data:image/` URI (PNG, JPEG, GIF, WebP or AVIF)
+and set a document-unique `idPrefix` in the options. The image covers and is
+clipped to the node's role shape, with its border and badges above the photo.
+No external image URL or script is needed; use `img-src 'self' data:` when
+embedding images under CSP. `ringCaptions: true` uses each band label and
+labels the outer thread ring **Threads**. Captions move right of obstructing
+node content near the ring's top, and the SVG viewBox expands for text and
+badges. Bounds reserve room for glyphs without font measurement; dense node
+labels are not individually deconflicted. Keep a host-owned text alternative
+for exact records and provenance.
 
 ## Browser component
 

@@ -56,7 +56,7 @@ The [radial layout contract](../architecture/network.md) and
 | NET-A | Equal labels keep distinct IDs and placements; empty and invalid inputs return distinct results. |
 | NET-B | Direct, activity and membership records retain separate evidence and direction in cyclic and bipartite input. |
 | NET-C | A host-assigned fixture supplies 5, 2 and 1 of 10 dates and all six bands; lower bounds, unknown and covered zero remain unchanged. Graphiti does not compute or validate those thresholds. |
-| NET-D | An 80-peer fixture exercises ring growth, clearance, order independence and full record/edge access. This is not a supported scale or a visual test. |
+| NET-D | An 80-peer fixture exercises ring growth, clearance, order independence and full record/edge access. A four-peer-per-band fixture targets half-step staggering and inner-node clearance for center spokes. These are not supported-scale or visual tests. |
 | NET-E | The model atomically returns a new layout or rejects a stale tagged record. |
 | NET-F/G | Model fixtures use synthetic evidence only; interaction and lifecycle are browser concerns. |
 

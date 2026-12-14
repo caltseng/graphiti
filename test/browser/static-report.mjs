@@ -28,6 +28,52 @@ test("static charts work without script and enhance independently under strict h
     assert.equal(await page.locator("section ul").count(), 3);
     assert.equal(await page.getByRole("combobox").count(), 0);
     assert.ok(await page.getByText("East relay: date not supplied.").isVisible());
+
+    const network = page.getByRole("img", { name: "Signal network" });
+    const relay = network.locator(".relay");
+    assert.equal(await relay.getAttribute("data-station-name"), label);
+    assert.equal(await relay.locator('[data-graphiti-node-text="label"]').textContent(), label);
+    assert.equal(await relay.locator('[data-graphiti-node-text="caption"]').textContent(), "Synthetic ledger");
+    assert.equal(await relay.locator('[data-graphiti-badge="top-right"]').textContent(), "5");
+    assert.equal(await relay.locator('[data-graphiti-badge="bottom-left"]').textContent(), "N");
+    const activity = network.locator(".edge-activity");
+    const membership = network.locator('.edge-membership[data-tie="membership"]');
+    assert.equal(await activity.locator("path").count(), 2);
+    assert.equal(await membership.locator("path").count(), 1);
+    const activityDash = await activity.locator("path").first().getAttribute("stroke-dasharray");
+    const membershipDash = await membership.locator("path").getAttribute("stroke-dasharray");
+    assert.ok(activityDash && membershipDash && activityDash !== membershipDash);
+    assert.equal(await network.locator('[data-graphiti-ring-caption="thread"]').textContent(), "Threads");
+    assert.equal(await network.locator('[data-graphiti-ring-caption="band"]').count(), 1);
+    await network.scrollIntoViewIfNeeded();
+    const visual = await network.evaluate(async (svg) => {
+      const image = svg.querySelector(".relay image");
+      const decoded = new Image();
+      decoded.src = image.getAttribute("href");
+      await decoded.decode();
+      const hitImage = (x, y) => {
+        const point = new DOMPoint(x, y).matrixTransform(image.getScreenCTM());
+        return document.elementFromPoint(point.x, point.y) === image;
+      };
+      const nodes = Array.from(svg.querySelectorAll("[data-graphiti-mark] > g > *"), (mark) => mark.getBoundingClientRect());
+      const captions = Array.from(svg.querySelectorAll("[data-graphiti-ring-caption]"));
+      const { x, y, width, height } = svg.viewBox.baseVal;
+      return {
+        insideImage: hitImage(0, 0),
+        clippedCorner: !hitImage(image.x.baseVal.value * 0.9, image.y.baseVal.value * 0.9),
+        captionsFit: captions.every((caption) => {
+          const bounds = caption.getBBox();
+          return bounds.x >= x && bounds.y >= y && bounds.x + bounds.width <= x + width && bounds.y + bounds.height <= y + height;
+        }),
+        captionsClear: captions.every((caption) => {
+          const box = caption.getBoundingClientRect();
+          return nodes.every((node) => box.right <= node.left || box.left >= node.right ||
+            box.bottom <= node.top || box.top >= node.bottom);
+        }),
+      };
+    });
+    assert.deepEqual(visual, { insideImage: true, clippedCorner: true, captionsFit: true, captionsClear: true });
+
     const timeline = page.getByRole("img", { name: "Station timeline" });
     const clipping = await timeline.evaluate((svg) => {
       const { width, height } = svg.viewBox.baseVal;
@@ -57,7 +103,7 @@ test("static charts work without script and enhance independently under strict h
     await picker.selectOption({ label });
     const section = page.locator("section").first();
     const active = section.locator("[data-graphiti-mark]").filter({ has: page.locator("title").filter({ hasText: "peer:" }) });
-    assert.equal(await section.locator('[data-graphiti-mark][opacity="0.25"]').count(), 2);
+    assert.equal(await section.locator('[data-graphiti-mark][opacity="0.25"]').count(), 5);
     assert.equal(await active.getAttribute("data-graphiti-mark"), await picker.inputValue());
     assert.equal(await active.getAttribute("opacity"), null);
     assert.equal(await page.locator("section").nth(1).locator("[opacity]").count(), 0);
