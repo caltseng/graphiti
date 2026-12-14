@@ -38,6 +38,16 @@ order and painted keyboard focus in the opted-in network. The package check
 targets URL escaping and rejection of unsupported protocols. These fixtures do
 not establish screen-reader or cross-engine behavior.
 
+## Relationship-first timeline evidence
+
+Timeline scenario K uses the synthetic dense lifespan fixture with extra
+parallel links and an undated entry. The hosted Chromium case exercises named
+endpoints, link identity and direction, date labels, focus return, and stable
+calendar zoom/selection across the presentation switch. The job includes
+desktop and narrow relationship views and a zoomed calendar under
+`gallery-3d-evidence`; these are browser fixtures, not a reading study or
+assistive-technology evaluation.
+
 ## Ordinal lineage evidence
 
 Revision `b45ea5c27630655c95f0bbb65fc7a601a5ce1474` passed the

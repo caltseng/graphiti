@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { chromium } from "playwright";
 import { createDemoServer } from "../../demo/server.mjs";
@@ -67,6 +68,75 @@ const span = ({ start, end }) => end - start;
 const dayAt = ({ start, end }, fraction) => start + (end - start) * fraction;
 const longLabel = "Index of remote coastal stations and historical beacon locations";
 const longNodeName = `${longLabel}. 2020-01-09`;
+
+test("K: dense relationship-first cards retain endpoints, types and dates across calendar zoom", async (t) => {
+  const page = await pageFor(t);
+  const records = await page.evaluate(async () => {
+    const { createTimeline } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const { lifespanRegistry, lifespanOptions } = await import("/demo/dense-fixtures.mjs");
+    const nodes = [...lifespanRegistry.nodes,
+      { id: "undated", kind: "house", label: "Unrecorded Station", lane: "quill" }];
+    const edges = [...lifespanRegistry.edges,
+      { id: "exchange", source: "lamp-1", target: "quill-0", kind: "influence", label: "Shared training" },
+      { id: "correspondence", source: "lamp-1", target: "quill-0", kind: "influence", label: "Exchanged letters" },
+      { id: "handover", source: "quill-0", target: "undated", kind: "split", label: "Handed over operations" }];
+    const model = createTimeline({ nodes, edges }, lifespanOptions);
+    if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+    const host = document.createElement("div");
+    host.id = "relationship-probe";
+    host.style.maxWidth = "1000px";
+    host.style.setProperty("--gt-height", "600px");
+    document.querySelector("main").prepend(host);
+    window.probe = mountTimeline(host, model.value, {
+      name: "Guild relationships", initialPresentation: "relationships", density: "compact",
+      nodeLabel: (record) => record.label, edgeLabel: (edge) => edge.label ?? edge.kind,
+    });
+    const label = (id) => nodes.find((record) => record.id === id).label;
+    return { center: label("quill-0"), other: label("lamp-1"), count: nodes.length };
+  });
+  const root = page.getByRole("region", { name: "Guild relationships" });
+  const relationships = root.locator(".gt-relationships");
+  const screenshots = process.env.GRAPHITI_TIMELINE_SCREENSHOTS;
+  assert.equal(await root.locator(".gt-viewport").isVisible(), false);
+  assert.equal(await relationships.getByRole("combobox").locator("option").count(), records.count);
+  await relationships.getByRole("heading", { name: records.center, exact: true }).waitFor();
+  await relationships.getByText("1009 to ongoing", { exact: true }).waitFor();
+  const incoming = relationships.locator("section").filter({ hasText: "Incoming relationships" });
+  assert.equal(await incoming.getByRole("button", { name: new RegExp(`^Explore ${records.other}`) }).count(), 2);
+  const exchange = incoming.getByRole("button", { name: /Shared training.*Non-structural link/ });
+  assert.equal(await exchange.textContent(), "Shared training");
+  await relationships.getByText("Date not supplied", { exact: true }).waitFor();
+  if (screenshots) await root.screenshot({ path: join(screenshots, "relationship-dense.png") });
+
+  await exchange.click();
+  const detail = root.locator(".gt-inspector");
+  await detail.getByText(`${records.other} → ${records.center}`, { exact: true }).waitFor();
+  assert.deepEqual((await viewOf(page)).selection, { kind: "edge", id: "exchange" });
+  await detail.getByRole("button", { name: "Close details" }).click();
+  assert.equal(await exchange.evaluate((button) => document.activeElement === button), true);
+
+  await relationships.getByRole("button", { name: /Explore Unrecorded Station/ }).click();
+  await relationships.getByRole("heading", { name: "Unrecorded Station" }).waitFor();
+  await relationships.getByRole("button", { name: new RegExp(`Explore ${records.center}`) }).click();
+  const before = await viewOf(page);
+  await root.getByRole("button", { name: "Show calendar timeline" }).click();
+  await root.locator(".gt-edge-label-text").first().waitFor();
+  assert.match(await root.locator(".gt-edge-label-text").first().textContent(), /^(Link|\d+ links)$/);
+  await root.getByRole("button", { name: "Zoom in" }).click();
+  await nextFrame(page);
+  const zoomed = await viewOf(page);
+  assert.ok(span(zoomed.domain) < span(before.domain));
+  assert.deepEqual(zoomed.selection, before.selection);
+  if (screenshots) await root.screenshot({ path: join(screenshots, "relationship-calendar-zoom.png") });
+  await root.getByRole("button", { name: "Explore relationships" }).click();
+  await relationships.getByRole("heading", { name: records.center, exact: true }).waitFor();
+  assert.deepEqual(await viewOf(page), zoomed);
+  await page.setViewportSize({ width: 360, height: 760 });
+  await nextFrame(page);
+  assert.equal(await relationships.evaluate((element) => element.scrollWidth > element.clientWidth), false);
+  if (screenshots) await root.screenshot({ path: join(screenshots, "relationship-narrow.png") });
+});
 
 test("D/E/H: anchored wheel, label drag without selection, resize/orientation, and isolated teardown", async (t) => {
   const page = await pageFor(t);

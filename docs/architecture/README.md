@@ -317,6 +317,22 @@ or the plot if it is gone. Plot focus follows a replaced node or group where pos
 CSS variables on `.graphiti-timeline` define theme colors and `--gt-height`
 sets the plot height. There are no animated transitions.
 
+Set `initialPresentation: "relationships"` to start with named, dated entry
+cards and their recorded incoming/outgoing relationships, or `"calendar"` to
+start on the proportional plot with the same switch available. Omitting the
+option keeps the existing calendar-only UI. An optional `edgeLabel(edge)`
+supplies host wording (the kind is the fallback). The entry picker includes
+undated entries. Inspecting an edge keeps both named endpoints and its
+direction; exploring an adjacent entry changes the local neighborhood. One row
+represents one recorded edge, including parallel edges. Date labels describe
+records, not distances or inferred relationships.
+
+Both views share the same selection and calendar domain; switching displays
+does not change either or emit a view-change notification. Presentation and
+the current fallback neighborhood are not serialized. `Reveal on timeline`
+explicitly opens the calendar for a dated selection. The opt-in calendar also
+uses text link buttons and a key for arrows, crossings, groups and date marks.
+
 The date axis is a non-scrolling overlay pinned to the top (horizontal) or left
 (vertical) of the plot. It stays visible while lanes scroll, and pointer input
 passes through it. Layout reserves its band so nothing starts hidden. Ticks come

@@ -16,9 +16,12 @@ type Layout<N extends GraphNode, E extends GraphEdge> = ReturnType<typeof layout
 /** Height of the overlaid horizontal time axis, in CSS pixels. */
 const axisBand = 20;
 
-export interface TimelineBrowserOptions<N> {
+export interface TimelineBrowserOptions<N, E extends GraphEdge = GraphEdge> {
   readonly name?: string;
   readonly nodeLabel: (node: N) => string;
+  readonly edgeLabel?: (edge: E) => string;
+  /** Opt into a switchable view. Omit to keep the existing calendar-only mount. */
+  readonly initialPresentation?: "relationships" | "calendar";
   readonly initialView?: TimelineView;
   readonly emptyDomain?: TimeDomain;
   readonly onViewChange?: (view: TimelineView) => void;
@@ -47,7 +50,7 @@ export interface TimelineBrowser {
 }
 
 export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
-  host: HTMLElement, model: Timeline<N, E>, options: TimelineBrowserOptions<N>,
+  host: HTMLElement, model: Timeline<N, E>, options: TimelineBrowserOptions<N, E>,
 ): TimelineBrowser & { update(model: Timeline<N, E>): void } {
   const doc = host.ownerDocument;
   const win = doc.defaultView;
@@ -80,6 +83,16 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     return typeof title === "string" && title.trim() ? title : undefined;
   };
   const toolbar = el("div", "gt-controls");
+  const switchable = options.initialPresentation !== undefined;
+  let presentation = options.initialPresentation ?? "calendar";
+  let anchorId: string | undefined;
+  const relationships = el("div", "gt-relationships");
+  const picker = el("select");
+  picker.setAttribute("aria-label", "Find an entry");
+  const context = el("div");
+  const pickerLabel = el("label", "", "Find an entry ");
+  pickerLabel.append(picker);
+  relationships.append(pickerLabel, context);
   const range = el("output", "gt-range");
   range.setAttribute("aria-live", "off");
   const viewport = el("div", "gt-viewport");
@@ -97,6 +110,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   axis.setAttribute("aria-hidden", "true");
   const plotFrame = el("div", "gt-frame");
   plotFrame.append(viewport, axis);
+  const calendarHelp = el("p", "gt-calendar-help",
+    "Solid arrows: structural relationships. Dashed arrows: non-structural relationships. " +
+    "Crossing lines do not connect. Thick bars show recorded durations; narrow bands show date uncertainty or precision. " +
+    "Groups combine overlapping entries; select one to see its members.");
+  const calendar = el("div");
+  if (switchable) calendar.append(toolbar, range, plotFrame, calendarHelp);
   const measure = el("div", "gt-measure");
   measure.setAttribute("aria-hidden", "true");
   const inspector = el("div", "gt-inspector");
@@ -104,7 +123,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const summary = el("summary", "", "All entries and relationships");
   const catalogueBody = el("div", "gt-catalogue-body");
   catalogue.append(summary, catalogueBody);
-  root.append(toolbar, range, plotFrame, inspector, catalogue, measure);
+  const switchButton = el("button");
+  switchButton.type = "button";
+  if (switchable) root.append(switchButton, relationships, calendar);
+  else root.append(toolbar, range, plotFrame);
+  root.append(inspector, catalogue, measure);
 
   let layout: Layout<N, E> | undefined;
   let detailOrigin: HTMLButtonElement | undefined;
@@ -187,8 +210,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (returnFocus) {
       const key = detailOrigin?.dataset.gtAction;
       const target = detailOrigin?.isConnected && detailOrigin.getClientRects().length ? detailOrigin :
-        key ? findButton(labels, key) ?? (catalogue.open ? findButton(catalogue, key) : undefined) : undefined;
-      focusControl(target ?? viewport);
+        key ? (presentation === "relationships" ? findButton(context, key) : findButton(labels, key)) ??
+          (catalogue.open ? findButton(catalogue, key) : undefined) : undefined;
+      focusControl(target ?? (presentation === "relationships" ? picker : viewport));
     }
     detailOrigin = undefined;
   };
@@ -201,8 +225,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     inspector.hidden = false;
     if (focus) focusControl(heading);
   };
+  const edgeTitle = (edge: E) => options.edgeLabel?.(edge).trim() || edge.kind;
+  const edgeName = (edge: E) => `${labelOf(edge.source)} \u2192 ${labelOf(edge.target)} (${edgeTitle(edge)})`;
   const edgeButton = (edge: E) => {
-    const label = `${labelOf(edge.source)} \u2192 ${labelOf(edge.target)} (${edge.kind})`;
+    const label = edgeName(edge);
     return action("edge", edge.id, label);
   };
   const edgeBounds = (edge: E) => {
@@ -220,6 +246,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     return items;
   };
   const showSelection = (focus: boolean) => {
+    if (switchable) renderRelationships();
     setPressed(catalogue);
     const selection = view.selection;
     if (!selection) {
@@ -232,14 +259,14 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const links = timeline.graph.edges.filter(({ source, target }) => source === selection.id || target === selection.id);
       openDetails(options.nodeLabel(node.record), [
         el("p", "", describePlacement(node.placement)),
-        ...(links.length ? [el("h4", "", "Related entries"), list(links.map(edgeButton))] : []),
+        ...(links.length && presentation === "calendar" ? [el("h4", "", "Related entries"), list(links.map(edgeButton))] : []),
         ...(node.bounds ? [revealButton()] : []),
       ], focus);
     } else {
       const edge = timeline.edges.find(({ record }) => record.id === selection.id);
       if (!edge) return;
       const { record } = edge;
-      openDetails(`Relationship: ${record.kind}`, [
+      openDetails(`Relationship: ${edgeTitle(record)}`, [
         el("p", "", `${labelOf(record.source)} \u2192 ${labelOf(record.target)}`),
         el("p", "", record.id),
         ...(edge.placement.kind === "unplaced" ? [] : [el("p", "", describePlacement(edge.placement))]),
@@ -267,7 +294,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const result = revealTimelineSelection(timeline, view, selection);
       ({ view: next, revealed } = result);
     }
-    if (revealed) {
+    if (revealed && (presentation === "calendar" || focus)) {
       pendingReveal = { selection, focus };
       queue();
     }
@@ -286,7 +313,80 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       el("h3", "", "Relationships"), list(timeline.graph.edges.map(edgeButton)),
     );
     if (key) focusControl(findButton(catalogueBody, key) ?? summary);
+    if (switchable) {
+      picker.replaceChildren(...timeline.nodes.map(({ record, placement }) => {
+        const option = el("option", "", `${options.nodeLabel(record)} — ${describePlacement(placement)}`);
+        option.value = record.id;
+        return option;
+      }));
+      picker.disabled = !timeline.nodes.length;
+    }
   }
+  function renderRelationships() {
+    if (presentation !== "relationships") return;
+    const selection = view.selection;
+    if (selection?.kind === "node") anchorId = selection.id;
+    if (selection?.kind === "edge") {
+      const edge = timeline.graph.edge(selection.id);
+      if (edge && anchorId !== edge.source && anchorId !== edge.target) anchorId = edge.source;
+    }
+    if (anchorId === undefined || !timeline.graph.node(anchorId)) {
+      anchorId = timeline.edges[0]?.record.source ?? timeline.nodes[0]?.record.id;
+    }
+    const nodes = new Map(timeline.nodes.map((node) => [node.record.id, node]));
+    const entry = anchorId === undefined ? undefined : nodes.get(anchorId);
+    if (!entry) {
+      context.replaceChildren(el("p", "", "No entries to explore."));
+      return;
+    }
+    picker.value = entry.record.id;
+    const name = options.nodeLabel(entry.record);
+    const title = el("h3", "", name);
+    title.tabIndex = -1;
+    const card = el("div", "gt-relationship-focus");
+    card.append(title, el("p", "", describePlacement(entry.placement)));
+    const columns = el("div", "gt-relationship-columns");
+    for (const [heading, here, there] of [
+      ["Incoming relationships", "target", "source"], ["Outgoing relationships", "source", "target"],
+    ] as const) {
+      const column = el("section");
+      column.append(el("h4", "", heading));
+      const items = el("ul");
+      for (const { record, placement, structural } of timeline.edges) {
+        if (record[here] !== entry.record.id) continue;
+        const other = nodes.get(record[there])!;
+        const otherName = options.nodeLabel(other.record);
+        const date = describePlacement(other.placement);
+        const node = action("node", other.record.id, `Explore ${otherName}. ${date}`, otherName);
+        addQualifier(node, date);
+        const type = structural ? "Structural link" : "Non-structural link";
+        const link = action("edge", record.id, `${edgeName(record)}. ${type}`, edgeTitle(record));
+        const row = el("li");
+        row.append(node, link, el("small", "", placement.kind === "unplaced" ? type :
+          `${type} · ${describePlacement(placement)}`));
+        items.append(row);
+      }
+      column.append(items.childElementCount ? items : el("p", "", "None recorded."));
+      columns.append(column);
+    }
+    context.replaceChildren(card, columns);
+  }
+  const changePresentation = (next: "relationships" | "calendar") => {
+    presentation = next;
+    relationships.hidden = next !== "relationships";
+    calendar.hidden = next !== "calendar";
+    switchButton.textContent = next === "relationships" ? "Show calendar timeline" : "Explore relationships";
+  };
+  changePresentation(presentation);
+  switchButton.addEventListener("click", () => {
+    cancelPointers();
+    changePresentation(presentation === "calendar" ? "relationships" : "calendar");
+    showSelection(false);
+    queue();
+  }, { signal });
+  picker.addEventListener("change", () => {
+    apply({ ...view, selection: { kind: "node", id: picker.value } });
+  }, { signal });
   const controls = [
     ["Earlier", "Pan earlier", () => pan(-0.25)],
     ["Later", "Pan later", () => pan(0.25)],
@@ -297,7 +397,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       apply({ ...view, orientation: view.orientation === "vertical" ? "horizontal" : "vertical" })],
   ] as const;
   const toolButtons = controls.map(([text, name, click]) => {
-    const node = button(text, name);
+    const node = button(switchable && (text === "+" || text === "\u2212") ? name : text, name);
     node.addEventListener("click", click, { signal });
     toolbar.append(node);
     return node;
@@ -385,7 +485,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       previousGroups: layout?.groups.flatMap(({ mark }) =>
         mark.entry.kind === "group" ? [mark.entry.members.map(({ record }) => record.id)] : []) ?? [],
     });
-    renderTimelinePlot(svg, labels, axis, size, view, layout, options.nodeLabel, action, ticks, laneTitle);
+    renderTimelinePlot(svg, labels, axis, size, view, layout, options.nodeLabel, action, ticks, laneTitle,
+      edgeName, switchable);
     const groupForNode = (id: string) => layout?.groups.find(({ mark }) => mark.entry.kind === "group" &&
       mark.entry.members.some(({ record }) => record.id === id))?.mark.entry;
     if (pendingReveal && !sameSelection(view.selection, pendingReveal.selection)) pendingReveal = undefined;
@@ -469,6 +570,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       return;
     }
     if (target.dataset.gtControl === "reveal" && view.selection) {
+      if (presentation === "relationships") {
+        changePresentation("calendar");
+        showSelection(false);
+      }
       reveal(view.selection, true);
       return;
     }
@@ -485,7 +590,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         view = { ...view, selection };
         queue();
       }
-      showSelection(true);
+      const navigate = kind === "node" && presentation === "relationships" && context.contains(target);
+      showSelection(!navigate);
+      if (navigate) {
+        const title = context.querySelector("h3");
+        if (title) focusControl(title);
+      }
       if (changed) notify();
     } else {
       const group = kind === "group" ? layout?.groups.find(({ mark }) =>
@@ -557,6 +667,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     update(replacement) {
       const result = updateTimelineView(view, replacement);
       const hadDetailFocus = inspector.contains(active());
+      const hadRelationshipFocus = context.contains(active());
       timeline = replacement;
       layout = undefined;
       pendingReveal = undefined;
@@ -565,7 +676,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       view = result.view;
       refreshCatalogue();
       showSelection(hadDetailFocus);
-      if (hadDetailFocus && inspector.hidden) focusControl(viewport);
+      if (hadRelationshipFocus || (hadDetailFocus && inspector.hidden)) {
+        focusControl(presentation === "relationships" ? picker : viewport);
+      }
       queue();
       if (result.selectionInvalidated || view.domain.start !== previous.domain.start ||
           view.domain.end !== previous.domain.end) notify();

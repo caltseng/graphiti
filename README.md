@@ -72,6 +72,10 @@ for component guides and capture instructions.
 
 ![Eighteen titled lanes of fictional station families from 1054 to 2009 fit one screen in compact density under a century axis.](docs/gallery/timeline-dense.png)
 
+Hosts can opt into [relationship-first browsing](docs/architecture/README.md#browser-timeline):
+start with named entries, their dates and incoming/outgoing relationships, then
+switch to the proportional calendar when timing matters.
+
 ### Grouped lifespans
 
 ![Sixteen titled lanes of fictional guild lifespans fit a 960 by 700 plot: each tradition's houses after 1800 collapse into a dashed group label, while early houses keep their own labels.](docs/gallery/timeline-lifespan.png)

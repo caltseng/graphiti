@@ -51,6 +51,8 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   action: (kind: "node" | "edge" | "group" | "route", id: string, label: string, text?: string) => HTMLButtonElement,
   ticks: CalendarTicks | null,
   laneTitle: (lane: string) => string | undefined,
+  edgeName: (edge: E) => string,
+  labeledRoutes: boolean,
 ): void {
   const doc = svg.ownerDocument;
   const vertical = view.orientation === "vertical";
@@ -120,6 +122,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   }
   for (const route of layout.routes) {
     const path = route.points.map(({ x, y }) => `${x},${y}`).join(" ");
+    if (labeledRoutes) element("polyline", { points: path, class: "gt-route-gap" }, group);
     element("polyline", { points: path, class: route.structural ? "gt-route" : "gt-route gt-dashed" }, group);
     const target = route.points.at(-1);
     const prev = route.points.slice(0, -1).reverse().find((p) => p.x !== target?.x || p.y !== target?.y);
@@ -137,11 +140,17 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     if (!midpoint || !edge) continue;
     const aggregated = route.edges.length > 1;
     const ids = route.edges.map(({ record }) => record.id);
-    const label = aggregated ? `${ids.length} ${route.kind} relationships` : `Relationship: ${route.kind} (${edge.record.source} to ${edge.record.target})`;
+    const label = aggregated ? `Show ${ids.length} ${route.kind} relationships` : `Relationship: ${edgeName(edge.record)}`;
+    const text = labeledRoutes ? aggregated ? `${ids.length} links` : "Link" : aggregated ? String(ids.length) : "↗";
     const button = action(aggregated ? "route" : "edge", aggregated ? JSON.stringify(ids) : edge.record.id,
-      label, aggregated ? String(ids.length) : "↗");
+      label, text);
     button.classList.add("gt-edge-label");
-    fitLabel(button, midpoint.x - 12, midpoint.y - 12, { width: 24, height: 24 });
+    if (labeledRoutes) button.classList.add("gt-edge-label-text");
+    const badgeWidth = labeledRoutes ? aggregated ? 62 : 42 : 24;
+    const crossLimit = layout.crossExtent;
+    const x = Math.max(0, Math.min((vertical ? crossLimit : length) - badgeWidth, midpoint.x - badgeWidth / 2));
+    const y = Math.max(0, Math.min((vertical ? length : crossLimit) - 24, midpoint.y - 12));
+    fitLabel(button, labeledRoutes ? x : midpoint.x - 12, labeledRoutes ? y : midpoint.y - 12, { width: badgeWidth, height: 24 });
   }
   for (const { entry, glyph, origin, label, hit } of layout.marks) {
     const cross = vertical ? origin.x : origin.y;
