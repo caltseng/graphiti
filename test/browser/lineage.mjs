@@ -19,6 +19,7 @@ async function open(t, options = {}) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce", ...options });
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
+  page.on("response", (response) => { if (!response.ok()) errors.push(`${response.status()} ${response.url()}`); });
   t.after(async () => { await page.context().close(); assert.deepEqual(errors, []); });
   await page.goto(url);
   await page.locator("#program-lineage [data-lineage-node]").first().waitFor();
