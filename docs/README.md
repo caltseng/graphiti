@@ -17,3 +17,42 @@
 The [typed core contract](architecture/README.md#typed-core) describes implemented
 behavior. Other requirements are targets. Update each affected page with its
 slice and evidence; do not record future commands as runnable.
+
+## Synthetic gallery
+
+The local **Coastal Signal Atlas** gallery demonstrates the browser mounts with
+fictional records. Follow the [local development instructions](../README.md#local-development)
+to explore the interactive versions.
+
+**[Timeline](architecture/README.md#browser-timeline):** The Station Log shows
+dated station histories and how projects split or converge.
+
+![Fictional station histories drawn as horizontal bars against a year axis with links between related records.](gallery/timeline.png)
+
+**[Pie/donut](architecture/README.md#browser-pie):** The sample inventory starts
+at the full survey and lets readers drill into individual categories.
+
+![A survey sample donut with labeled slices and a selectable category list.](gallery/pie.png)
+
+**[Network](architecture/network.md#browser-component):** The frequency map
+groups stations by evidence from a ten-date ledger, not relationship strength.
+
+![The signal desk and its linked stations drawn inside concentric frequency bands, with a legend for interpreting the rings.](gallery/network.png)
+
+### Refresh the screenshots
+
+From the repository root, use Node.js 24 and the existing Playwright Chromium
+tooling in an approved local environment or the hosted timeline Chromium job
+(`ubuntu-24.04`). After its normal npm and Chromium setup, run:
+
+```sh
+npm run build
+node demo/capture-gallery.mjs
+```
+
+The script serves the synthetic gallery on loopback and captures its timeline,
+donut and frequency network in a 1280 by 900 light-mode Chromium viewport.
+When using hosted CI, download only the three PNGs from the capture run and remove
+any temporary capture/upload steps before final review. Inspect all three images,
+update the alt text if what they depict changed, and commit the shared files in
+`docs/gallery/` without copying them into another directory.

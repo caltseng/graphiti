@@ -89,6 +89,11 @@ architecture boundaries and staged plan before changing behavior.
   `Graphiti typed core` checks the installed tarball after building; `Graphiti
   timeline Chromium` also runs the integrated gallery benchmark. Record measured
   results and unfulfilled requirements in [validation](docs/validation.md).
+- When a visible gallery demo changes, refresh the affected screenshots using
+  the [Chromium capture instructions](docs/README.md#refresh-the-screenshots).
+  Capture only rendered synthetic fixtures, never mocks or private data. Keep
+  one shared set of PNGs in `docs/gallery/` and maintain descriptive alt text
+  and relative links in both README files.
 - With each behavioral slice, update the relevant requirements, plan,
   architecture, and README status or commands; update this guide as conventions
   change. Link to the canonical contract instead of duplicating it.
