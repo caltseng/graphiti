@@ -37,6 +37,11 @@ test("LIN-E: connected keyboard navigation, edge activation, active names and ag
   await page.keyboard.press("ArrowDown");
   assert.equal(await focused(page, "data-lineage-edge"), "coast-origin");
   await page.keyboard.press("ArrowDown");
+  assert.equal(await focused(page, "data-lineage-edge"), "inland-origin");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await focused(page, "data-lineage-node"), "coast-family");
+  await page.keyboard.press("ArrowUp");
   assert.equal(await focused(page, "data-lineage-edge"), "relay-context");
   await page.keyboard.press("Space");
   assert.match(await root.getByRole("status").innerText(), /3 hidden relationships; not a direct split/);
