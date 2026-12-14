@@ -196,6 +196,74 @@ record for list/details without moving time.
 
 The pure fixtures in `test/timeline.test.mjs` exercise A/B/C/F/I in both
 orientations and D's transforms. Whole-snapshot projection and per-route
-obstacle scans are not a claim of large-data performance. Actual text
-measurement, culling, input/focus behavior, rendering and accessibility remain
-browser-layer work.
+obstacle scans are not a claim of large-data performance.
+
+## Browser timeline
+
+Load `graphiti/timeline.css` in the document (or the host's shadow root) and
+mount into a sized element. With a bundler, a host can use:
+
+```ts
+import { createTimeline } from "graphiti/timeline";
+import { mountTimeline } from "graphiti/timeline-browser";
+import "graphiti/timeline.css";
+
+const data = {
+  nodes: [{ id: "sample", kind: "event", label: "Sample record" }],
+  edges: [],
+};
+const model = createTimeline(data, {
+  placementOf: () => ({ kind: "point", date: { value: "2024-02-29" } }),
+  isStructural: () => false,
+});
+if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+const browser = mountTimeline(host, model.value, {
+  name: "Sample timeline",
+  nodeLabel: (node) => node.label,
+  onViewChange: (view) => { /* save state or use selection in host details */ },
+});
+```
+
+Each mount owns its DOM, observers, gestures, and state. `getView` / `setView`
+use the version 1 shape above; `initialView` restores it before first render.
+`setOrientation` and observed resize preserve the time domain and selection.
+`resize` remeasures after host font/style changes. `fit` resets the domain only;
+`reset` also restores horizontal orientation and clears the selection.
+`reveal` selects a node/edge and brings its known time bounds into view, returning
+false for unplaced records. `update` accepts a successfully validated full
+replacement, clamps time or clears invalid selections as above, and notifies the
+host when the view actually changes. Invalid replacement data remains a
+`createTimeline` diagnostic; do not call `update` with a failed result.
+`destroy` removes only that mount. Hosts can compose editorial details from
+the original snapshot and selection callback; groups and aggregated routes
+have built-in transient inspection, not serialized IDs.
+
+The component measures the same wrapped buttons used for labels, using the DOM
+font and width for the current orientation. Native SVG draws proportional
+durations, precision/uncertainty, relationship rails and directions, while DOM
+buttons handle access to nodes, groups and routes. All visible text is inserted
+as text, not HTML. The full catalogue covers offscreen, grouped and undated
+records and edges with no plotted route. The inspector moves focus to its
+heading; Escape or Close returns to the initiating control, or the plot if
+it is gone. Plot focus follows a replaced node or group where possible.
+CSS variables on `.graphiti-timeline` define theme colors and `--gt-height`
+sets the plot height. There are no animated transitions.
+
+Drag along the plot's time axis to pan, and roll the wheel/trackpad to zoom
+at the pointer. One finger pans; a second finger pinches and leaving one down
+continues panning from its last position. Drag across the plot to scroll tracks.
+Outside the plot the page keeps native gestures; Shift+wheel is not intercepted.
+Use the toolbar or focus the plot and press its time-axis arrows, `+`/`-`, or
+Home. The date range reports inclusive dates touched by the visible domain;
+exact fractional bounds are available from `getView`.
+
+The [local gallery](../../README.md#local-development) shows interval lengths,
+distinct open ends, uncertainty, split/merge relationships, a same-day group,
+and a second independent timeline across centuries. `test/browser/timeline.mjs`
+exercises B–H in Chromium: grouping and relationship inspection, measured
+duration, domain/zoom, pointer drag and CDP touch transitions/cancel, keyboard
+and focus, three viewport sizes, themes, and independent mounts. This is not
+physical touch-device, assistive-technology, cross-browser or WCAG evidence.
+The renderer still recomputes whole-snapshot layout, and dense routes and
+viewport-edge labels can overlap; use the catalogue for exact reading. Supported
+workload sizes and latency have not been measured.

@@ -1,0 +1,42 @@
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
+
+const files = new Map([
+  ["/", ["demo/index.html", "text/html"]],
+  ["/demo/gallery.css", ["demo/gallery.css", "text/css"]],
+  ["/demo/gallery.mjs", ["demo/gallery.mjs", "text/javascript"]],
+  ["/demo/fixtures.mjs", ["demo/fixtures.mjs", "text/javascript"]],
+  ["/src/timeline-browser.css", ["src/timeline-browser.css", "text/css"]],
+  ["/docs/brand/graphiti-mark.svg", ["docs/brand/graphiti-mark.svg", "image/svg+xml"]],
+  ...["index", "validation", "temporal", "timeline", "timeline-viewport",
+    "timeline-browser", "timeline-gestures", "timeline-plot"].map((name) =>
+    [`/dist/${name}.js`, [`dist/${name}.js`, "text/javascript"]]),
+]);
+
+export function createDemoServer() {
+  return createServer(async (req, res) => {
+    const file = files.get(req.url);
+    if (!file || req.method !== "GET") {
+      res.writeHead(404).end("Not found");
+      return;
+    }
+    const [path, type] = file;
+    try {
+      const body = await readFile(new URL(`../${path}`, import.meta.url));
+      res.writeHead(200, { "Content-Type": `${type}; charset=utf-8`, "X-Content-Type-Options": "nosniff" }).end(body);
+    } catch (error) {
+      console.error(`Could not serve ${path}:`, error);
+      res.writeHead(500).end("Demo asset unavailable. Run npm run build before starting the server.");
+    }
+  });
+}
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  const server = createDemoServer();
+  server.on("error", (error) => {
+    console.error(`Could not start the gallery: ${error.message}`);
+    process.exitCode = 1;
+  });
+  server.listen(4173, "127.0.0.1", () => console.log("Graphiti gallery: http://127.0.0.1:4173"));
+}

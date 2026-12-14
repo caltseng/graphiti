@@ -1,0 +1,232 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { after, before, test } from "node:test";
+import { chromium } from "playwright";
+import { createDemoServer } from "../../demo/server.mjs";
+
+let browser;
+let server;
+let url;
+before(async () => {
+  server = createDemoServer();
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  url = `http://127.0.0.1:${server.address().port}`;
+  // The CDP WebTouchEvent injector supports explicit partial releases.
+  browser = await chromium.launch({ args: ["--disable-features=SyntheticPointerActions"] });
+});
+after(async () => {
+  await browser?.close();
+  if (server) await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+});
+
+async function pageFor(t, options = {}) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce", ...options });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  t.after(async () => {
+    await page.context().close();
+    assert.deepEqual(errors, []);
+  });
+  await page.goto(url);
+  await page.locator("#station-log .gt-surface svg > g").waitFor({ state: "attached" });
+  return page;
+}
+
+async function mountProbe(page) {
+  await page.evaluate(async () => {
+    const { createTimeline } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const { stationLog, timelineOptions } = await import("/demo/fixtures.mjs");
+    const result = createTimeline(stationLog, timelineOptions);
+    if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+    const host = document.createElement("div");
+    host.id = "probe";
+    document.querySelector("main").prepend(host);
+    window.probe = mountTimeline(host, result.value, { name: "Camera probe", nodeLabel: (record) => record.label });
+  });
+  const plot = page.locator("#probe .gt-viewport");
+  await plot.scrollIntoViewIfNeeded();
+  return plot;
+}
+
+const viewOf = (page) => page.evaluate(() => window.probe.getView());
+const geometry = (plot) => plot.evaluate((e) => {
+  const r = e.getBoundingClientRect();
+  return { x: r.x + e.clientLeft + 16, y: r.y + e.clientTop, width: e.clientWidth - 32, height: e.clientHeight };
+});
+const nextFrame = (page) => page.evaluate(() => new Promise((resolve) =>
+  requestAnimationFrame(() => requestAnimationFrame(resolve))));
+const span = ({ start, end }) => end - start;
+const dayAt = ({ start, end }, fraction) => start + (end - start) * fraction;
+
+test("D/E/H: anchored wheel, label drag without selection, resize/orientation, and isolated teardown", async (t) => {
+  const page = await pageFor(t);
+  const plot = await mountProbe(page);
+  const untouched = await page.locator("#long-view output").textContent();
+  const start = await viewOf(page);
+  const box = await geometry(plot);
+  const cursor = Math.round(box.x + .35 * box.width);
+  const fraction = (cursor - box.x) / box.width;
+  await page.mouse.move(cursor, box.y + 8);
+  await page.mouse.wheel(0, -240);
+  await page.waitForFunction((original) => window.probe.getView().domain.start > original, start.domain.start);
+  const zoomed = await viewOf(page);
+  assert.ok(span(zoomed.domain) < span(start.domain));
+  assert.ok(Math.abs(dayAt(zoomed.domain, fraction) - dayAt(start.domain, fraction)) < 1e-8);
+
+  const root = page.locator("#probe");
+  const background = await geometry(plot);
+  const dragX = background.x + background.width * .65;
+  await page.mouse.move(dragX, background.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(dragX - 34, background.y + 8, { steps: 4 });
+  await page.mouse.up();
+  assert.ok((await viewOf(page)).domain.start > zoomed.domain.start);
+  const label = root.locator(".gt-node-label").first();
+  await label.scrollIntoViewIfNeeded();
+  const mark = await label.boundingBox();
+  assert.ok(mark);
+  await page.mouse.move(mark.x + mark.width / 2, mark.y + mark.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(mark.x + mark.width / 2 - 24, mark.y + mark.height / 2, { steps: 3 });
+  await page.mouse.up();
+  const moved = await viewOf(page);
+  assert.equal(moved.selection, null);
+  assert.ok(moved.domain.start > zoomed.domain.start);
+  assert.equal(await root.locator(".gt-inspector").isVisible(), false);
+
+  await page.evaluate(() => {
+    const view = window.probe.getView();
+    window.probe.setView({ ...view, selection: { kind: "node", id: "notebook" } });
+  });
+  await root.getByRole("button", { name: "Switch timeline orientation" }).click();
+  await page.setViewportSize({ width: 720, height: 410 });
+  await nextFrame(page);
+  const reoriented = await viewOf(page);
+  assert.equal(reoriented.orientation, "vertical");
+  assert.deepEqual(reoriented.domain, moved.domain);
+  assert.deepEqual(reoriented.selection, { kind: "node", id: "notebook" });
+  assert.equal(await page.locator("#long-view output").textContent(), untouched);
+  await page.evaluate(async () => {
+    const { createTimeline } = await import("/dist/timeline.js");
+    const result = createTimeline({ nodes: [], edges: [] }, { placementOf: () => undefined, isStructural: () => false });
+    if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+    window.probe.update(result.value);
+  });
+  assert.equal((await viewOf(page)).selection, null);
+  assert.deepEqual((await viewOf(page)).domain, moved.domain);
+  await root.getByText("No dated entries").waitFor();
+  await page.evaluate(() => window.probe.destroy());
+  assert.equal(await root.locator(".graphiti-timeline").count(), 0);
+  await page.locator("#long-view").getByRole("button", { name: "Zoom in" }).click();
+  await page.waitForFunction((before) => document.querySelector("#long-view output").textContent !== before, untouched);
+});
+
+test("B/C/F/G: measured grouping, keyboard details and focus return, internal edge and full unplaced labels", async (t) => {
+  const page = await pageFor(t);
+  const root = page.locator("#station-log");
+  const group = root.locator(".gt-group-label").last();
+  const details = root.locator(".gt-inspector");
+  const groupName = await group.getAttribute("aria-label");
+  assert.match(groupName, /Group: \d+ entries/);
+  await group.focus();
+  await page.keyboard.press("Enter");
+  assert.equal(await details.locator("h3").evaluate((h) => h === document.activeElement), true);
+  await page.keyboard.press("Escape");
+  assert.equal(await group.evaluate((b) => b === document.activeElement), true);
+  await page.keyboard.press("Enter");
+  const longLabel = "Index of remote coastal stations and historical beacon locations";
+  await details.getByRole("button", { name: new RegExp(longLabel) }).waitFor();
+  await details.getByRole("button", { name: /Tide log opened.*Index of remote.*references/ }).click();
+  await details.getByText("logs-index", { exact: true }).waitFor();
+  await details.getByRole("button", { name: "Close details" }).click();
+  assert.equal(await group.evaluate((b) => b === document.activeElement), true);
+
+  const oldRange = await root.locator("output").textContent();
+  await group.focus();
+  await page.keyboard.press("Equal");
+  await page.waitForFunction((range) => document.querySelector("#station-log output").textContent !== range, oldRange);
+  await root.getByRole("button", { name: "Fit timeline" }).click();
+  await root.locator(".gt-catalogue summary").click();
+  await root.getByRole("button", { name: /Undated field notebook\. Date not supplied/ }).click();
+  await details.getByText("Date not supplied", { exact: true }).waitFor();
+
+  const plot = await mountProbe(page);
+  const base = (await viewOf(page)).domain;
+  assert.equal(await plot.getByRole("button", { name: /First coastwide signal map/ }).count(), 0);
+  await page.evaluate(() => {
+    const state = window.probe.getView();
+    window.probe.setView({ ...state, domain: { start: 10000, end: state.domain.end } });
+  });
+  await nextFrame(page);
+  await plot.getByRole("button", { name: /Relay commissioned/ }).waitFor();
+  await plot.getByRole("button", { name: /First coastwide signal map/ }).waitFor();
+  await plot.getByRole("button", { name: /^Group:/ }).waitFor();
+  const dates = await plot.locator(".gt-duration").evaluateAll((lines) => lines.map((line) =>
+    Math.abs(Number(line.getAttribute("x2")) - Number(line.getAttribute("x1")))));
+  assert.ok(base.start < 10000);
+  assert.equal(dates.length, 0, "no known duration extends into the late window");
+  await page.evaluate(() => window.probe.fit());
+  await nextFrame(page);
+  assert.equal(await plot.getByRole("button", { name: /First coastwide signal map/ }).count(), 0);
+  const lengths = await plot.locator(".gt-duration").evaluateAll((lines) => lines.map((line) =>
+    Math.abs(Number(line.getAttribute("x2")) - Number(line.getAttribute("x1")))));
+  assert.ok(lengths.some((n) => n > 200) && lengths.some((n) => n > 0 && n < 1));
+});
+
+test("E: Chromium touch pinch, one-finger continuation, cancellation and fresh tap", async (t) => {
+  const page = await pageFor(t, { hasTouch: true, isMobile: true, viewport: { width: 390, height: 780 } });
+  const plot = await mountProbe(page);
+  const box = await geometry(plot);
+  const cdp = await page.context().newCDPSession(page);
+  const cx = Math.round(box.x + box.width / 2);
+  const y = Math.round(box.y + 9);
+  const finger = (id, x) => ({ id, x, y });
+  const send = (type, ...touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+  const initial = (await viewOf(page)).domain;
+  await send("touchStart", finger(1, cx - 25));
+  await send("touchStart", finger(2, cx + 25));
+  await send("touchMove", finger(1, cx - 60), finger(2, cx + 60));
+  await page.waitForFunction((width) => {
+    const { start, end } = window.probe.getView().domain;
+    return end - start < width * .85;
+  }, span(initial));
+  const pinched = (await viewOf(page)).domain;
+  await send("touchEnd", finger(2, cx + 60));
+  assert.deepEqual((await viewOf(page)).domain, pinched);
+  await send("touchMove", finger(1, cx - 78));
+  await page.waitForFunction((start) => window.probe.getView().domain.start > start, pinched.start);
+  await send("touchCancel");
+  const canceled = await viewOf(page);
+  assert.equal(canceled.selection, null);
+  assert.equal(await plot.locator(".is-panning").count(), 0);
+  await page.locator("#probe").getByRole("button", { name: "Fit timeline" }).tap();
+  await nextFrame(page);
+  await plot.locator(".gt-node-label").first().tap();
+  assert.equal((await viewOf(page)).selection?.kind, "node");
+});
+
+test("G: desktop, short landscape and 320px portrait, dark mode and untruncated labels", async (t) => {
+  const page = await pageFor(t, { colorScheme: "light" });
+  for (const [width, height] of [[1280, 900], [667, 320], [320, 680]]) {
+    await page.setViewportSize({ width, height });
+    await nextFrame(page);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      `page overflows at ${width}x${height}`);
+    assert.ok(await page.locator("#station-log .gt-viewport").evaluate((node) => node.clientHeight >= 130));
+    assert.ok(await page.locator("#station-log .gt-label").evaluateAll((labels) =>
+      labels.length > 0 && labels.every((button) => button.scrollWidth <= button.clientWidth + 1 &&
+        button.scrollHeight <= button.clientHeight + 1)));
+  }
+  await page.getByRole("button", { name: "Dark theme" }).click();
+  assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
+  const station = page.locator("#station-log");
+  await station.locator("summary").click();
+  await station.locator(".gt-catalogue").getByRole("button", {
+    name: /Index of remote coastal stations and historical beacon locations/,
+  }).click();
+  assert.equal(await station.locator(".gt-inspector h3").textContent(),
+    "Index of remote coastal stations and historical beacon locations");
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth === window.innerWidth));
+});

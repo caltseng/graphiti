@@ -81,8 +81,9 @@ architecture boundaries and staged plan before changing behavior.
   pure-model tests or emulation.
 - Use the [README commands](README.md#local-development) for the private ESM
   package. Keep production TypeScript under `src`, tests under `test`, and
-  generated `dist/` output untracked. Maintain both hosted checks: core
-  type/build/tests and the existing documentation footprint/link check.
+  generated `dist/` output untracked. Keep the gallery under `demo/`, separate
+  from reusable exports. Maintain the hosted core, docs and timeline Chromium
+  checks; the browser suite runs separately from pure model fixtures.
 - With each behavioral slice, update the relevant requirements, plan,
   architecture, and README status or commands; update this guide as conventions
   change. Link to the canonical contract instead of duplicating it.
