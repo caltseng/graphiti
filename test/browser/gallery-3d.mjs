@@ -60,6 +60,12 @@ const exhibits = [
     anchor: { kind: "node", id: "relay-30" }, pick: { kind: "node", id: "relay-01" }, reset: "Reset 3D",
   },
 ];
+// The fallback may already have opened the list; clicking its summary again would close it.
+async function openCatalogue(page, root) {
+  if (!await page.locator(` .gt-catalogue`).evaluate((details) => details.open)) {
+    await page.locator(` .gt-catalogue summary`).click();
+  }
+}
 const pickId = (exhibit) => typeof exhibit.pick === "string" ? exhibit.pick : exhibit.pick.id;
 const cameraControls = ["Orbit left", "Orbit right", "Orbit up", "Orbit down",
   "Pan left", "Pan right", "Pan up", "Pan down", "Zoom in", "Zoom out"];
@@ -360,7 +366,7 @@ test("3D-04: simultaneous context loss returns each exhibit to 2D/list once, the
     const active = document.activeElement;
     return document.querySelector("#station-log-3d").contains(active) && active.getClientRects().length > 0;
   }), true, "focus moves from the lost canvas to a visible equivalent control");
-  await page.locator("#station-log-3d .gt-catalogue summary").click();
+  await openCatalogue(page, "#station-log-3d");
   await page.locator("#station-log-3d .gt-catalogue").getByRole("button", { name: /^Shoal Observatory\. / }).click();
   await page.locator("#station-log-3d .gt-inspector h3", { hasText: "Shoal Observatory" }).waitFor();
 
@@ -396,7 +402,7 @@ test("3D-04: without WebGL2, each 3D request explains once and keeps the 2D char
     await message.first().waitFor();
     assert.equal(await message.count(), 1, `${exhibit.name}: one explanation, even after a second request`);
   }
-  await page.locator("#station-log-3d .gt-catalogue summary").click();
+  await openCatalogue(page, "#station-log-3d");
   await page.locator("#station-log-3d .gt-catalogue").getByRole("button", { name: /^Atlas Field Program\. / }).click();
   await page.locator("#station-log-3d .gt-inspector h3", { hasText: "Atlas Field Program" }).waitFor();
   await modeButton(page, exhibits[0], "2D").click();

@@ -183,7 +183,7 @@ try {
         }
         await new Promise((resolve) => requestAnimationFrame(resolve));
         return performance.now() - start;
-      }, workload));
+      }, { button: workload.button, stage: workload.stage }));
     }
     result.coldSwitchMs = stats(cold);
 

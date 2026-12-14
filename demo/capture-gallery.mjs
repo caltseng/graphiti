@@ -44,7 +44,10 @@ try {
   });
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  page.on("requestfailed", (request) => errors.push(`${request.url()}: ${request.failure().errorText}`));
+  // Reloading for a new viewport cancels in-flight asset loads; those aborts are not gallery errors.
+  page.on("requestfailed", (request) => {
+    if (request.failure().errorText !== "net::ERR_ABORTED") errors.push(`${request.url()}: ${request.failure().errorText}`);
+  });
   page.on("response", (response) => {
     if (!response.ok()) errors.push(`${response.status()} ${response.url()}`);
   });
