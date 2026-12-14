@@ -177,8 +177,10 @@ test("NET-H: static network links expose names and paint keyboard focus in stabl
   await page.goto(url);
   const map = page.getByRole("group", { name: "Signal network" });
   await map.evaluate((svg) => {
-    svg.setAttribute("width", "320");
-    svg.setAttribute("height", "240");
+    // Keep the pixel comparison at native scale to avoid resampling the ring edges.
+    const { width, height } = svg.viewBox.baseVal;
+    svg.setAttribute("width", String(Math.round(width)));
+    svg.setAttribute("height", String(Math.round(height)));
   });
   const names = [
     "activity: Signal logged (Signal desk to Relay roundtable)",
@@ -205,39 +207,7 @@ test("NET-H: static network links expose names and paint keyboard focus in stabl
   }
   await page.keyboard.press("Tab");
   assert.ok(await page.getByRole("link", { name: "After" }).evaluate((link) => link === document.activeElement));
-  const after = await map.screenshot();
-  if (!after.equals(resting)) {
-    const diff = await page.evaluate(async (images) => {
-      const bitmaps = await Promise.all(images.map((image) =>
-        createImageBitmap(new Blob([Uint8Array.from(atob(image), (char) => char.charCodeAt(0))], { type: "image/png" }))));
-      const dimensions = bitmaps.map(({ width, height }) => ({ width, height }));
-      const [{ width, height }] = dimensions;
-      const ctx = new OffscreenCanvas(width, height).getContext("2d", { willReadFrequently: true });
-      const pixels = bitmaps.map((bitmap) => {
-        ctx.clearRect(0, 0, width, height);
-        ctx.drawImage(bitmap, 0, 0);
-        return ctx.getImageData(0, 0, width, height).data;
-      });
-      let changed = 0;
-      const bounds = [width, height, -1, -1];
-      const examples = [];
-      for (let i = 0; i < pixels[0].length; i += 4) {
-        const from = Array.from(pixels[0].subarray(i, i + 4));
-        const to = Array.from(pixels[1].subarray(i, i + 4));
-        if (from.every((value, j) => value === to[j])) continue;
-        const x = (i / 4) % width;
-        const y = Math.floor(i / 4 / width);
-        changed++;
-        bounds[0] = Math.min(bounds[0], x);
-        bounds[1] = Math.min(bounds[1], y);
-        bounds[2] = Math.max(bounds[2], x);
-        bounds[3] = Math.max(bounds[3], y);
-        if (examples.length < 5) examples.push({ x, y, from, to });
-      }
-      return { dimensions, changed, bounds, examples };
-    }, [resting.toString("base64"), after.toString("base64")]);
-    assert.fail(`The SVG retained a visual focus indicator: ${JSON.stringify(diff)}`);
-  }
+  assert.ok((await map.screenshot()).equals(resting), "The SVG retained a visual focus indicator");
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Enter");
