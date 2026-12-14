@@ -209,7 +209,7 @@ export interface Point {
 /**
  * `comfortable` (default) places each label across the axis from its anchor. `compact` packs one
  * single-row label beside each anchor, starting at the anchor and extending later in time, to fit
- * many lanes in one viewport.
+ * many lanes in one viewport. Compact density also groups overlapping intervals and uncertain windows.
  */
 export type TimelineDensity = "comfortable" | "compact";
 
@@ -318,6 +318,8 @@ const compactInset = 6;
 const compactBar = 4;
 const compactGap = 2;
 const compactLaneGap = 6;
+/** Compact span clusters wider than this fraction of the time axis expand to label-collision groups. */
+const spanExpansion = 0.5;
 
 function layoutCoordinate(value: number): number {
   // Routing relies on a one-pixel clearance remaining representable.
@@ -394,59 +396,89 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
   for (const lane of timeline.lanes) {
     const laneStart = compact ? cross : cross - hitHalf;
     const items = lanes.get(lane) ?? [];
-    const partitions = new Map<string, { node: Placed<N>; size: LabelSize; range: PixelRange }[]>();
+    // `range` is the label claim; `extent` adds the drawn span and precision windows of non-point entries.
+    type Candidate = { node: Placed<N>; size: LabelSize; range: PixelRange; extent: PixelRange };
+    const partitions = new Map<string, Candidate[]>();
     const entries: { entry: TimelineEntry<N>; size: LabelSize; glyph: TimelineGlyph }[] = [];
     const add = (entry: TimelineEntry<N>, size: LabelSize) => entries.push({ entry, size, glyph: glyphFor(entry, project) });
     for (const node of items) {
       const size = options.measureNode(node);
       const { along } = labelAxes(size, vertical, node.record.id);
-      if (options.expandGroups || node.placement.kind !== "point") {
+      const isPoint = node.placement.kind === "point";
+      // Comfortable density groups only points; compact density also groups intervals and uncertain windows.
+      if (options.expandGroups || !(isPoint || compact)) {
         add({ kind: "node", node }, size);
         continue;
       }
       const key = options.partition?.(node) ?? "";
-      const center = project(node.bounds.start);
-      const range = claim(center, along);
+      let range: PixelRange;
+      let extent: PixelRange;
+      if (isPoint) {
+        range = claim(project(node.bounds.start), along);
+        extent = range;
+      } else {
+        const glyph = glyphFor({ kind: "node", node }, project);
+        range = claim(glyph.start, along);
+        // Like offscreen points, spans anchored outside the viewport cluster by their own label only, so a visible
+        // entry is never absorbed into a group whose label sits off screen.
+        extent = glyph.start < 0 || glyph.start > length ? range : [range[0], Math.max(range[1], glyph.end ?? -Infinity,
+          glyph.startPrecision?.[1] ?? -Infinity, glyph.endPrecision?.[1] ?? -Infinity)];
+      }
       const partition = partitions.get(key);
-      if (partition) partition.push({ node, size, range });
-      else partitions.set(key, [{ node, size, range }]);
+      if (partition) partition.push({ node, size, range, extent });
+      else partitions.set(key, [{ node, size, range, extent }]);
     }
-    for (const partition of partitions.values()) {
-      partition.sort((a, b) => a.range[0] - b.range[0] || compare(a.node.record.id, b.node.record.id));
-      let members: typeof partition = [];
+    const cluster = (candidates: readonly Candidate[], rangeOf: (candidate: Candidate) => PixelRange) => {
+      const sorted = [...candidates].sort((a, b) =>
+        rangeOf(a)[0] - rangeOf(b)[0] || compare(a.node.record.id, b.node.record.id));
+      const clusters: Candidate[][] = [];
+      let members: Candidate[] = [];
       const previousIds = new Set<number>();
       let end = -Infinity;
-      const flush = () => {
-        const first = members[0];
-        if (!first) return;
-        if (members.length === 1) {
-          add({ kind: "node", node: first.node }, first.size);
-        } else {
-          const nodes = members.map(({ node }) => node)
-            .sort((a, b) => a.bounds.start - b.bounds.start || compare(a.record.id, b.record.id));
-          const id = JSON.stringify(nodes.map(({ record }) => record.id).sort(compare));
-          const title = options.groupTitle?.(nodes) ?? `${nodes.length} entries`;
-          const bounds = { start: first.node.bounds.start, end: first.node.bounds.end };
-          for (const node of nodes) {
-            bounds.start = Math.min(bounds.start, node.bounds.start);
-            bounds.end = Math.max(bounds.end, node.bounds.end);
-          }
-          add({ kind: "group", id, title, members: nodes, bounds, lane }, options.measureGroup(title, nodes));
-        }
-        members = [];
-        previousIds.clear();
-        end = -Infinity;
-      };
-      for (const item of partition) {
-        const { node, range } = item;
-        const prior = previous.get(node.record.id);
+      for (const item of sorted) {
+        const [start, stop] = rangeOf(item);
+        const prior = previous.get(item.node.record.id);
         const gap = prior !== undefined && previousIds.has(prior) ? exitGap : enterGap;
-        if (range[0] > end + gap) flush();
+        if (members.length && start > end + gap) {
+          clusters.push(members);
+          members = [];
+          previousIds.clear();
+          end = -Infinity;
+        }
         members.push(item);
         if (prior !== undefined) previousIds.add(prior);
-        end = Math.max(end, range[1]);
+        end = Math.max(end, stop);
       }
-      flush();
+      if (members.length) clusters.push(members);
+      return clusters;
+    };
+    const flush = (members: readonly Candidate[]) => {
+      const first = members[0];
+      if (!first) return;
+      if (members.length === 1) {
+        add({ kind: "node", node: first.node }, first.size);
+        return;
+      }
+      const nodes = members.map(({ node }) => node)
+        .sort((a, b) => a.bounds.start - b.bounds.start || compare(a.record.id, b.record.id));
+      const id = JSON.stringify(nodes.map(({ record }) => record.id).sort(compare));
+      const title = options.groupTitle?.(nodes) ?? `${nodes.length} entries`;
+      const bounds = { start: first.node.bounds.start, end: first.node.bounds.end };
+      for (const node of nodes) {
+        bounds.start = Math.min(bounds.start, node.bounds.start);
+        bounds.end = Math.max(bounds.end, node.bounds.end);
+      }
+      add({ kind: "group", id, title, members: nodes, bounds, lane }, options.measureGroup(title, nodes));
+    };
+    for (const partition of partitions.values()) {
+      for (const spanning of cluster(partition, ({ extent }) => extent)) {
+        // Overlapping spans never separate by zooming alone, so a cluster wider than the expansion limit falls back
+        // to label collisions; further zooming then separates every label. Point-only clusters are unaffected.
+        const left = Math.min(...spanning.map(({ extent }) => extent[0]));
+        const right = Math.max(...spanning.map(({ extent }) => extent[1]));
+        const wide = spanning.length > 1 && right - left > length * spanExpansion;
+        for (const members of wide ? cluster(spanning, ({ range }) => range) : [spanning]) flush(members);
+      }
     }
     type Occupant = {
       entry: TimelineEntry<N> | null; size: LabelSize; glyph: TimelineGlyph | null; along: number; width: number;

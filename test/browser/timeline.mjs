@@ -397,6 +397,52 @@ test("J: calendar axis stays visible over scrolled lanes; titled compact lanes f
   assert.deepEqual((await labelOverlaps(root)).overlaps, []);
 });
 
+test("J: compact span groups fit sixteen lifespan lanes in a 960x700 plot at 1440x900", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  const root = page.locator("#lifespan-registry");
+  await root.locator(".gt-lane-title").first().waitFor();
+  await root.evaluate((host) => host.scrollIntoView({ block: "start" }));
+  await nextFrame(page);
+  const measure = () => root.evaluate((node) => {
+    const plot = node.querySelector(".gt-viewport");
+    const box = plot.getBoundingClientRect();
+    const titles = [...node.querySelectorAll(".gt-labels .gt-lane-title")].map((title) => title.getBoundingClientRect());
+    return {
+      width: box.width, client: plot.clientHeight, scroll: plot.scrollHeight, titles: titles.length,
+      inside: titles.filter((r) => r.top >= box.top && r.bottom <= box.bottom && r.left >= box.left && r.right <= box.right).length,
+      groups: node.querySelectorAll(".gt-labels .gt-group-label").length,
+      nodes: [...node.querySelectorAll(".gt-labels .gt-node-label")].map((label) => label.textContent),
+    };
+  });
+  const fit = await measure();
+  assert.ok(Math.abs(fit.width - 960) <= 1 && fit.client >= 696 && fit.client <= 700, JSON.stringify(fit));
+  assert.ok(fit.scroll <= fit.client + 1, `lifespan lanes scroll: ${JSON.stringify(fit)}`);
+  assert.deepEqual([fit.titles, fit.inside], [16, 16], "every lane title is visible without scrolling");
+  assert.ok(fit.groups >= 12, `span groups collapse overlapping lifespans: ${fit.groups}`);
+  assert.deepEqual((await labelOverlaps(root)).overlaps, []);
+
+  await root.locator(".gt-labels .gt-group-label").first().click();
+  const members = await root.locator(".gt-inspector button").evaluateAll((buttons) =>
+    buttons.map((button) => button.getAttribute("aria-label") ?? button.textContent));
+  assert.ok(members.some((name) => /ongoing/i.test(name)) && members.some((name) => /unknown end/i.test(name)) &&
+    members.length >= 3, `members keep their own ending in the inspector: ${members.join(" | ")}`);
+  await page.keyboard.press("Escape");
+
+  const full = await page.evaluate(() => window.graphitiLifespan.getView());
+  const day = (year) => Date.UTC(year, 0, 1) / 86_400_000;
+  await page.evaluate((domain) => window.graphitiLifespan.setView({ ...window.graphitiLifespan.getView(), domain }),
+    { start: day(1800), end: day(1900) });
+  await nextFrame(page);
+  const zoomed = await measure();
+  assert.ok(zoomed.groups < fit.groups, `zooming in expands span groups: ${JSON.stringify([fit.groups, zoomed.groups])}`);
+  assert.ok(zoomed.nodes.some((text) => text.includes("Sound Quill Hall")), "a grouped house appears on its own");
+  assert.deepEqual((await labelOverlaps(root)).overlaps, []);
+  await page.evaluate((view) => window.graphitiLifespan.setView(view), full);
+  await nextFrame(page);
+  const again = await measure();
+  assert.deepEqual([again.groups, again.scroll <= again.client + 1], [fit.groups, true], "zooming back out regroups");
+});
+
 test("J: compact density keeps 44px touch targets on a coarse-pointer phone", async (t) => {
   const page = await pageFor(t, { hasTouch: true, isMobile: true, viewport: { width: 390, height: 780 } });
   const root = page.locator("#dense-registry");

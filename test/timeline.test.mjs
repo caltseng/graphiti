@@ -395,3 +395,42 @@ test("J / P0-07, P0-08: lane titles and compact density keep labels, titles and 
   const visible = zoomed.marks.find(({ glyph }) => glyph.start >= 0 && glyph.start <= 600);
   assert.equal(visible?.entry.kind, "node", "offscreen points never group with a visible compact label");
 });
+
+test("J / P0-07, P0-08, P0-10: compact density groups overlapping spans; zooming in expands them", () => {
+  const nodes = [
+    interval("a", "1900-01-01", "1960-01-01"),
+    interval("b", "1910-01-01", { kind: "ongoing" }),
+    interval("c", "1940-01-01", { kind: "unknown" }),
+    Object.freeze({ id: "u", kind: "event", lane: "history",
+      at: Object.freeze({ kind: "uncertain", earliest: date("1950"), latest: date("1955") }) }),
+    point("p", "1700-01-01"),
+  ];
+  const timeline = model(nodes, [edge("a-c", "a", "c"), edge("p-b", "p", "b", "influence")], categories);
+  const day = (value) => Date.parse(value) / 86_400_000;
+  const wide = { start: day("1600-01-01"), end: day("2000-01-01") };
+  const groupsOf = (laid) => laid.marks.filter(({ entry }) => entry.kind === "group").map(({ entry }) => entry);
+  const compact = layout(timeline, "horizontal", { density: "compact" }, wide);
+  const [group, ...others] = groupsOf(compact);
+  assert.equal(others.length, 0);
+  assert.deepEqual(group.members.map(({ record }) => record.id), ["a", "b", "c", "u"]);
+  assert.deepEqual(group.members.map(({ placement }) => placement.kind === "interval" ? placement.end.kind : placement.kind),
+    ["known", "ongoing", "unknown", "uncertain"], "members keep their own placement and ending");
+  const a = timeline.nodes.find(({ record }) => record.id === "a");
+  assert.deepEqual(group.bounds, a.bounds, "group bounds span every member");
+  assert.equal(byId(compact, "p")?.entry.kind, "node");
+  const routed = compact.routes.find(({ edges }) => edges.some(({ record }) => record.id === "p-b"));
+  assert.deepEqual(routed.to, { kind: "group", id: group.id }, "relationships to members route to the group");
+  assert.deepEqual(compact.groups[0].internalEdges.map(({ record }) => record.id), ["a-c"]);
+  assert.equal(groupsOf(layout(timeline, "horizontal", { density: "comfortable" }, wide)).length, 0,
+    "comfortable density still groups only points");
+  const zoomed = { start: day("1895-01-01"), end: day("1965-01-01") };
+  for (let run = 0; run < 2; run++) {
+    const expanded = layout(timeline, "horizontal", { density: "compact" }, zoomed);
+    assert.equal(groupsOf(expanded).length, 0, "zooming in expands span groups deterministically");
+    for (const id of ["a", "b", "c", "u"]) assert.equal(byId(expanded, id)?.entry.kind, "node");
+  }
+  const overhang = layout(model([interval("x", "1950-01-01", "1975-01-01"), point("y", "1972-01-01")], [], categories),
+    "horizontal", { density: "compact" }, { start: day("1960-01-01"), end: day("2060-01-01") });
+  assert.equal(groupsOf(overhang).length, 0, "an offscreen-anchored span never absorbs a visible label");
+  assert.equal(byId(overhang, "y")?.entry.kind, "node");
+});

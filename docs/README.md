@@ -44,6 +44,12 @@ titles to fit eighteen station families on one desktop screen.
 
 ![Eighteen uppercase lane headings with short labeled entries and grouped spans against century ticks from 1100 to 1900.](gallery/timeline-dense.png)
 
+Exhibit H fits sixteen lanes of overlapping fictional guild lifespans in a
+960x700 plot: compact density collapses each tradition's overlapping houses
+into a named group that zooming in expands.
+
+![Sixteen uppercase guild lane headings in one 960 by 700 plot. Each tradition's houses after 1800 collapse into a dashed group label such as 8 entries, while early houses from 1009 to 1702 keep their own labels and split routes.](gallery/timeline-lifespan.png)
+
 The **3D** switch shows the same records on an orbitable stage: time stays on
 one horizontal scale while lanes and overlap rows recede into depth.
 
