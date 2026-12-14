@@ -429,4 +429,8 @@ test("J / P0-07, P0-08, P0-10: compact density groups overlapping spans; zooming
     assert.equal(groupsOf(expanded).length, 0, "zooming in expands span groups deterministically");
     for (const id of ["a", "b", "c", "u"]) assert.equal(byId(expanded, id)?.entry.kind, "node");
   }
+  const overhang = layout(model([interval("x", "1950-01-01", "1975-01-01"), point("y", "1972-01-01")], [], categories),
+    "horizontal", { density: "compact" }, { start: day("1960-01-01"), end: day("2060-01-01") });
+  assert.equal(groupsOf(overhang).length, 0, "an offscreen-anchored span never absorbs a visible label");
+  assert.equal(byId(overhang, "y")?.entry.kind, "node");
 });

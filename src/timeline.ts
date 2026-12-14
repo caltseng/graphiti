@@ -419,7 +419,9 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
       } else {
         const glyph = glyphFor({ kind: "node", node }, project);
         range = claim(glyph.start, along);
-        extent = [range[0], Math.max(range[1], glyph.end ?? -Infinity,
+        // Like offscreen points, spans anchored outside the viewport cluster by their own label only, so a visible
+        // entry is never absorbed into a group whose label sits off screen.
+        extent = glyph.start < 0 || glyph.start > length ? range : [range[0], Math.max(range[1], glyph.end ?? -Infinity,
           glyph.startPrecision?.[1] ?? -Infinity, glyph.endPrecision?.[1] ?? -Infinity)];
       }
       const partition = partitions.get(key);

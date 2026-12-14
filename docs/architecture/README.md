@@ -332,7 +332,9 @@ truncates them with an ellipsis, keeping full accessible names. On coarse
 pointers, compact targets stay at least 44px. Compact density also groups
 interval and uncertain entries, not just points: entries in the same lane and
 partition whose drawn extent (label, visible span and precision windows)
-overlaps collapse into one named group whose bounds span every member. Members
+overlaps collapse into one named group whose bounds span every member. Spans
+anchored off screen group by their label only, so visible entries are never
+hidden in an off-screen group. Members
 keep their own placement and ending in the inspector and catalogue, and
 relationships to them route to the group. Overlapping spans never separate by
 zooming alone, so once a group's extent exceeds half the time axis it falls back
