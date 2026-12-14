@@ -123,10 +123,11 @@ arrows/Home/End within callouts or within the catalogue; Enter/Space activate
 the native button. Interactive drill sends focus to the new heading, and
 Back/Reset/Up restore it to the corresponding parent row. Host state calls
 do not move focus from outside the component.
-The center Up button is available when the donut hole can accommodate it; the
-toolbar works for both variants. Drill/collapse animate the final marks without
-changing the angles; interruption, update, reduced motion and destruction
-cancel the active effect.
+Below the root, the 2D Up button fills the circular hole when its rendered
+diameter is at least 44 CSS pixels. Use toolbar Back for a solid pie or a smaller
+hole. Drill/collapse animate the final marks without changing the angles; a
+drilled donut fades without scaling so its sectors stay aligned with Up.
+Interruption, update, reduced motion and destruction cancel the active effect.
 
 The [local gallery](../../README.md#local-development) exercises three levels
 of coastal samples, partial and rounded totals, safe field notes and both

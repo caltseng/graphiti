@@ -21,11 +21,14 @@ export interface PieBrowser<R extends PieRecord> {
 }
 
 const svgNamespace = "http://www.w3.org/2000/svg";
+const viewBoxSize = 2.12;
+const minimumUpDiameter = 44;
 const palette = ["#007e84", "#524ba3", "#a53e60", "#386a37", "#9a531b", "#24628e", "#734893", "#85651b"];
 const copyState = (state: PieState): PieState => ({ ...state, path: [...state.path] });
 const amount = ({ display, unit }: { display: string; unit?: string }) => unit ? `${display} ${unit}` : display;
 const samePath = (a: PieState, b: PieState) =>
   a.hierarchyId === b.hierarchyId && a.path.length === b.path.length && a.path.every((id, i) => id === b.path[i]);
+const normalizedInnerRadius = ({ inner, outer }: PieRadii) => Math.min(inner / outer, 1 - Number.EPSILON / 2);
 
 function browserPanel<R extends PieRecord>(model: PieModel<R>, state: PieState, radii: PieRadii) {
   const { outer, inner } = radii;
@@ -33,7 +36,7 @@ function browserPanel<R extends PieRecord>(model: PieModel<R>, state: PieState, 
     return model.panel(state, radii);
   }
   // The CSS size is independent of radius; only the hole ratio belongs in the SVG.
-  return model.panel(state, { outer: 1, inner: Math.min(inner / outer, 1 - Number.EPSILON / 2) });
+  return model.panel(state, { outer: 1, inner: normalizedInnerRadius(radii) });
 }
 
 export interface PiePresentation<R extends PieRecord> {
@@ -91,7 +94,7 @@ export function mountPieWithPresentation<R extends PieRecord>(
   center.setAttribute("aria-label", "Up one level");
   const svg = svgEl("svg");
   svg.setAttribute("aria-hidden", "true");
-  svg.setAttribute("viewBox", "-1.06 -1.06 2.12 2.12");
+  svg.setAttribute("viewBox", `${-viewBoxSize / 2} ${-viewBoxSize / 2} ${viewBoxSize} ${viewBoxSize}`);
   const connectors = svgEl("svg");
   connectors.classList.add("gp-connectors");
   connectors.setAttribute("aria-hidden", "true");
@@ -172,13 +175,18 @@ export function mountPieWithPresentation<R extends PieRecord>(
     if (!bounds.width) return;
     plot.dataset.compact = String(bounds.width < 620);
     const viewport = svg.getBoundingClientRect();
+    const holeFraction = normalizedInnerRadius(radii) * 2 / viewBoxSize;
+    const hideUp = state.path.length === 1 || viewport.width * holeFraction < minimumUpDiameter;
+    if (hideUp && !backButton.disabled && activeElement() === center) moveFocus(backButton);
+    center.hidden = hideUp;
+    center.style.setProperty("--gp-hole-inset", `${(1 - holeFraction) * 50}%`);
     connectors.setAttribute("viewBox", `0 0 ${bounds.width} ${bounds.height}`);
     connectors.replaceChildren();
     if (plot.dataset.compact === "true" || !viewport.width) return;
     for (const anchor of anchors) {
       const target = anchor.button.getBoundingClientRect();
-      const x = viewport.left - bounds.left + viewport.width * (0.5 + anchor.x / 2.12);
-      const y = viewport.top - bounds.top + viewport.height * (0.5 + anchor.y / 2.12);
+      const x = viewport.left - bounds.left + viewport.width * (0.5 + anchor.x / viewBoxSize);
+      const y = viewport.top - bounds.top + viewport.height * (0.5 + anchor.y / viewBoxSize);
       const toX = (anchor.x < 0 ? target.right : target.left) - bounds.left;
       const toY = target.top + target.height / 2 - bounds.top;
       const elbow = (anchor.x < 0 ? viewport.left : viewport.right) - bounds.left;
@@ -195,7 +203,6 @@ export function mountPieWithPresentation<R extends PieRecord>(
     hovered = focused = highlighted = undefined;
     const atRoot = state.path.length === 1;
     backButton.disabled = resetButton.disabled = atRoot;
-    center.hidden = atRoot || radii.inner / radii.outer < 0.45;
     heading.textContent = current.group.label;
     const notes = [
       current.breakdown.completeness === "partial" ? "Partial breakdown." : "Complete breakdown.",
@@ -276,7 +283,8 @@ export function mountPieWithPresentation<R extends PieRecord>(
     presentation?.render(current, radii, highlighted);
     resize();
     if (direction && !motion.matches && marks.childElementCount) {
-      animation = marks.animate([
+      // Keep the inner edge aligned with the Up hit area throughout the transition.
+      animation = marks.animate(!atRoot && radii.inner > 0 ? [{ opacity: 0.25 }, { opacity: 1 }] : [
         { opacity: 0.25, transform: direction === "drill" ? "scale(.78)" : "scale(1.08)" },
         { opacity: 1, transform: "scale(1)" },
       ], { duration: 210, easing: "ease-out" });
