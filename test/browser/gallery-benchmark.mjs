@@ -71,23 +71,30 @@ try {
 
       const { createTimeline } = await import("/dist/timeline.js");
       const { mountTimeline } = await import("/dist/timeline-browser.js");
-      for (const count of [100, 1000]) {
+      for (const [name, count, branching] of [
+        ["timeline100", 100, false], ["timeline1000", 1000, false],
+        ["timeline10000", 10000, false], ["timelineBranching", 100, true],
+      ]) {
         const host = document.createElement("div");
         document.body.replaceChildren(host);
         const nodes = Array.from({ length: count }, (_, index) => ({
           kind: "event", id: `event-${index}`, label: `Synthetic entry ${index}`,
-          at: { kind: "point", date: { value: new Date(Date.UTC(2000, 0, index + 1)).toISOString().slice(0, 10) } },
+          at: { kind: "point", date: { value: new Date(Date.UTC(2000, 0,
+            1 + (branching ? Math.floor(index / 4) : index))).toISOString().slice(0, 10) } },
         }));
+        const edges = branching ? nodes.slice(1).map(({ id: target }, i) => ({
+          kind: "branch", id: `edge-${i}`, target, source: `event-${i < 49 ? i : i - 49}`,
+        })) : [];
         const start = performance.now();
-        const model = createTimeline({ nodes, edges: [] }, {
-          placementOf: (node) => node.at, isStructural: () => false,
-          lanes: { order: ["entries"], of: () => "entries" },
+        const model = createTimeline({ nodes, edges }, {
+          placementOf: (node) => node.at, isStructural: () => true,
+          ...(!branching && { lanes: { order: ["entries"], of: () => "entries" } }),
         });
         if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
         const view = mountTimeline(host, model.value, { name: "Benchmark timeline", nodeLabel: (node) => node.label });
         await nextFrame();
-        timings[`timeline${count}Mount`] = performance.now() - start;
-        timings[`timeline${count}Zoom`] = await interact('[aria-label="Zoom in"]', () => find("output").textContent);
+        timings[`${name}Mount`] = performance.now() - start;
+        timings[`${name}Zoom`] = await interact('[aria-label="Zoom in"]', () => find("output").textContent);
         view.destroy();
       }
       return timings;

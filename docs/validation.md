@@ -7,7 +7,7 @@ assistive-technology finding.
 
 | Contract | Targeted evidence | Unfulfilled or unverified |
 | --- | --- | --- |
-| [Timeline](spec/timeline-library-requirements.md) | Typed core and pure timeline fixtures cover P0-01/02/03/04/05/09/10 and A/B/C/D/F/I: original ancestry, true spans/dates, deterministic lanes, grouping, filtered edges, state and invalid input. Timeline Chromium exercises B/C/D/E/F/G/H: measured labels, member and relationship details, focus, wheel/drag and emulated touch, rotation/resize and independent teardown. The gallery shows both sparse and dense periods. | Full A-I visual/input parity in both orientations is not established (including vertical drag); no physical-touch or screen-reader evaluation. P0-11 is partial: no 10,000-entry, dense/deep branching scale evidence, continuous frame timing, or supported budget. No church-lineage release example. |
+| [Timeline](spec/timeline-library-requirements.md) | Typed core and pure timeline fixtures cover P0-01/02/03/04/05/09/10 and A/B/C/D/F/I: original ancestry, true spans/dates, deterministic lanes, grouping, filtered edges, state and invalid input. Timeline Chromium exercises B/C/D/E/F/G/H: measured labels, member and relationship details, focus, wheel/drag and emulated touch, rotation/resize and independent teardown. The gallery shows both sparse and dense periods. | Full A-I visual/input parity in both orientations is not established (including vertical drag); no physical-touch or screen-reader evaluation. P0-11 is partial: no large dense/branching case, continuous frame timing, or supported budget. No church-lineage release example. |
 | [Pie/donut](spec/pie-component-requirements.md) | Pure and browser fixtures target PIE-01 through PIE-07 / PIE-A through PIE-J: full-circle and tiny geometry, missing/zero/threshold disclosure, overflow and gap, drill/leaf/path and focus, label/list access, animation interruption and reduced motion, safe text and isolated mounts. The synthetic register supplies drill and both variants. | No physical-touch or assistive-technology evaluation, cross-engine results or supported scale. |
 | [Network](spec/network-component-requirements.md) | Pure and browser fixtures target NET-01 through NET-07 / NET-A through NET-G: distinct identity and edge evidence, host-assigned bands and uncertainty, density and full cohort access, atomic replacement, camera/input and two-instance lifecycle. The gallery exercises 320px, short landscape and desktop in both themes. | Live sources, access/ingest and recency/frequency computation are out of scope. No physical-touch or assistive-technology evaluation, cross-engine results or supported scale. |
 
@@ -45,9 +45,11 @@ versions. Compare only matched environments and workloads.
   input dispatch, compositor presentation, screen-reader latency or continuous
   pan frame rate.
 - Isolated timeline mount includes model creation, DOM setup and the frame
-  boundary for 100 and 1,000 consecutive daily points, one lane, zero edges and
-  a fresh mounted view. Zoom uses the same in-page button timing. These are
-  sparse-topology probes, not dense or branching scale claims.
+  boundary for 100, 1,000 and 10,000 consecutive daily points, one lane and zero
+  edges. A separate topology probe has 100 points (four per day), 99 edges, a
+  50-node trunk and one leaf per trunk node. Zoom uses the same in-page button
+  timing. None of these workloads represents large, dense or branching graphs
+  across an arbitrary range of dates and label sizes.
 
 The required `Graphiti timeline Chromium` check logs the structured measurements.
 The timings are observations, not pass/fail thresholds.
