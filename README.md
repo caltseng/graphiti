@@ -10,6 +10,7 @@ timeline-only fields or consumer-specific data.
 **Status:** the private package includes the typed core, pure timeline
 layout and viewport, pure pie/donut model, and pure radial network model.
 The timeline also has a browser component and a local synthetic gallery.
+The gallery includes an interactive pie/donut exhibit with synthetic coverage data.
 Requirements are targets, not claims of shipped support or certification.
 
 The [pure radial network model](docs/architecture/network.md) lays out
@@ -68,8 +69,11 @@ and `graphiti/temporal` expose the [core contracts](docs/architecture/README.md#
 and `graphiti/network.css` provide its native browser mount and styles.
 `graphiti/pie` exposes the [pure pie/donut model](docs/architecture/README.md#pie-model)
 for hierarchy validation, truthful slice geometry and host-owned drill state.
+`graphiti/pie-browser` and `graphiti/pie.css` provide the
+[framework-neutral pie/donut mount and styles](docs/architecture/README.md#browser-pie).
 For the focused Chromium suite, install the browser with `npm exec -- playwright install chromium`
-and run `npm run test:browser`. On Linux, install the browser's system dependencies
+and run `npm run test:browser` for timeline or `npm run test:browser:pie` for pie.
+On Linux, install the browser's system dependencies
 as documented by Playwright, or use `npm exec -- playwright install --with-deps chromium`.
 Run `npm run test:browser:network` for the separate network suite.
 

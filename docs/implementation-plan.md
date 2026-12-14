@@ -83,9 +83,9 @@ contract changes explicitly and keep downstream ownership informed.
   [pie spec](spec/pie-component-requirements.md#provenance-and-extraction-boundary)
   for the source boundary. The synthetic PIE-A/B/E/F/G model fixtures do not
   establish browser rendering or accessibility.
-- Stage 6: define transition cancellation/finalization, palette-independent
-  identities, resize-safe callout layout and focus restoration; eliminate source
-  site globals and shared SVG IDs. Missing values must not become fabricated slices.
+- Stage 6: see the [pie browser contract](architecture/README.md#browser-pie)
+  for transition cancellation, palette-independent identities, resize-safe
+  callouts and focus restoration. Missing values never become fabricated slices.
 - Stage 7: define snapshot and band policy inputs, placement bounds, evidence
   references and overflow guarantees; keep recency separate from frequency.
 - Stage 8: define camera persistence and selection invalidation across snapshot
@@ -116,6 +116,8 @@ its footprint. Stage 3 adds pure timeline fixtures to that same typed check;
 see the [timeline architecture](architecture/README.md#pure-timeline) for coverage
 and limits. Stage 4 adds `Graphiti timeline Chromium` for the separate hosted
 browser suite; see the [browser evidence and limits](architecture/README.md#browser-timeline).
+Stage 6 adds `Graphiti pie Chromium` for its focused renderer and gallery scenarios
+without removing or replacing the other checks.
 Coordinate check-policy changes; do not mark an absent or
 untrusted check as passed.
 

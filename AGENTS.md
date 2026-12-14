@@ -84,6 +84,7 @@ architecture boundaries and staged plan before changing behavior.
   generated `dist/` output untracked. Keep the gallery under `demo/`, separate
   from reusable exports. Maintain the hosted core, docs and timeline Chromium
   checks; the browser suite runs separately from pure model fixtures.
+  Keep the separate `Graphiti pie Chromium` check for pie browser behavior.
 - With each behavioral slice, update the relevant requirements, plan,
   architecture, and README status or commands; update this guide as conventions
   change. Link to the canonical contract instead of duplicating it.

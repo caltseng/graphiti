@@ -83,12 +83,13 @@ test("NET-F: pointer click, drag, two-axis wheel anchor, and keyboard focus retu
   const map = root.locator(".gn-map");
   const station = map.locator('[data-network-node="station"] rect');
   await map.scrollIntoViewIfNeeded();
-  const edgePoint = await map.locator('[data-network-edge="north-direct"] .gn-edge-hit').evaluate((path) => {
-    const point = path.getPointAtLength(path.getTotalLength() / 2).matrixTransform(path.getScreenCTM());
+  const edgePoint = await map.locator('[data-network-edge="oro-direct"] .gn-edge-hit').evaluate((path) => {
+    // Click past the shorter, collinear spokes. The picker covers overlapped edges.
+    const point = path.getPointAtLength(path.getTotalLength() * .15).matrixTransform(path.getScreenCTM());
     return { x: point.x, y: point.y };
   });
   await page.mouse.click(edgePoint.x, edgePoint.y);
-  assert.match(await status(root), /Selected Observed direct:.*north-direct/);
+  assert.match(await status(root), /Selected Observed direct:.*oro-direct/);
   await station.click();
   assert.match(await status(root), /Selected Harbor Signal Desk/);
   await root.getByRole("button", { name: "Clear selection" }).click();
@@ -157,12 +158,14 @@ test("NET-F: touch cancellation and pinch-to-one-finger continuation do not acti
   await touch("touchStart", a, b);
   const left = { ...a, x: a.x - 16 };
   await touch("touchMove", left, { ...b, x: b.x + 16 });
+  await page.waitForFunction((previous) =>
+    document.querySelector("#frequency-map .gn-map svg > g").getAttribute("transform") !== previous, initial);
   const pinched = await transform(root);
-  assert.notEqual(pinched, initial);
-  await touch("touchEnd", left);
+  await touch("touchEnd", { ...b, x: b.x + 16 });
   assert.equal(await transform(root), pinched);
   await touch("touchMove", { ...left, y: left.y + 24 });
-  assert.notEqual(await transform(root), pinched);
+  await page.waitForFunction((previous) =>
+    document.querySelector("#frequency-map .gn-map svg > g").getAttribute("transform") !== previous, pinched);
   await touch("touchEnd");
   assert.equal(await pickerFor(root).inputValue(), "");
   await root.getByRole("button", { name: "Fit map" }).click();
@@ -249,7 +252,7 @@ test("NET-F: network gallery fits 320px, short landscape, and desktop in both th
       await page.evaluate((theme) => { document.documentElement.dataset.theme = theme; }, theme);
       const bounds = await page.evaluate(() => ({
         pageWidth: document.documentElement.scrollWidth,
-        sections: [...document.querySelectorAll("#signals-title ~ div:has(.gn)")].map((element) => {
+        sections: [...document.querySelectorAll("#frequency-map, #recency-map")].map((element) => {
           const map = element.querySelector(".gn-map").getBoundingClientRect();
           const legend = element.querySelector(".gn-legend").getBoundingClientRect();
           return { left: map.left, right: map.right, height: map.height, legend: legend.height };

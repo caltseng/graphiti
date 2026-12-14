@@ -37,7 +37,10 @@ jobs:
             'src/timeline.ts', 'src/timeline-viewport.ts', 'test/timeline.test.mjs',
             '.github/workflows/timeline-browser.yml', 'test/browser/timeline.mjs',
             'src/timeline-browser.ts', 'src/timeline-browser.css', 'src/timeline-plot.ts', 'src/timeline-gestures.ts',
-            'demo/server.mjs', 'demo/index.html', 'demo/gallery.css', 'demo/gallery.mjs', 'demo/fixtures.mjs'
+            'demo/server.mjs', 'demo/index.html', 'demo/gallery.css', 'demo/gallery.mjs', 'demo/fixtures.mjs',
+            '.github/workflows/pie-browser.yml', 'test/browser/pie.mjs',
+            'src/pie-browser.ts', 'src/pie-browser.css',
+            'demo/pie-fixtures.mjs', 'demo/pie-gallery.mjs', 'demo/pie-gallery.css'
           )
           $required = @(
             'AGENTS.md', 'README.md', 'docs/README.md', 'docs/architecture/README.md',
