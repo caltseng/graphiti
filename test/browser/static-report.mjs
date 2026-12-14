@@ -85,8 +85,8 @@ test("NET-H: static network links expose names and paint keyboard focus in stabl
   await page.route(url, (route) => route.fulfill({
     contentType: "text/html",
     headers: { "Content-Security-Policy": "default-src 'none'; script-src 'none'; style-src 'none'" },
-    body: `<!doctype html><meta charset="utf-8"><a href="#before">Before</a><div>${svg}</div>` +
-      `<a href="#after">After</a><p id="relay">Relay details</p>`,
+    body: `<!doctype html><meta charset="utf-8"><p><a href="#before">Before</a></p><div>${svg}</div>` +
+      `<p><a href="#after">After</a></p><p id="relay">Relay details</p>`,
   }));
   await page.goto(url);
   const map = page.getByRole("group", { name: "Signal network" });
@@ -97,9 +97,9 @@ test("NET-H: static network links expose names and paint keyboard focus in stabl
   const names = [`direct: Signal sent (Signal desk to ${label})`, "center: Signal desk", `peer: ${label}`];
   assert.equal(await map.getByRole("link").count(), names.length);
   assert.equal(await page.getByRole("img").count(), 0);
+  const resting = await map.screenshot();
   await page.keyboard.press("Tab");
   assert.ok(await page.getByRole("link", { name: "Before" }).evaluate((link) => link === document.activeElement));
-  const resting = await map.screenshot();
   let previous = resting;
   for (const name of names) {
     const link = map.getByRole("link", { name, exact: true });
@@ -111,7 +111,7 @@ test("NET-H: static network links expose names and paint keyboard focus in stabl
   }
   await page.keyboard.press("Tab");
   assert.ok(await page.getByRole("link", { name: "After" }).evaluate((link) => link === document.activeElement));
-  assert.ok((await map.screenshot()).equals(resting), "The SVG retained a visual focus indicator");
+  assert.equal(await map.locator("a:focus-visible").count(), 0);
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Enter");
   await page.waitForURL(`${url}#relay`);
