@@ -94,7 +94,8 @@ cyclic relationships and explicit unsupported-geometry diagnostic.
 (frequency 8 nodes / 5 edges; dense recency 61 nodes / 48 edges) with native
 WebGL2 and Playwright Chromium. It checks foreground depth picking, keyboard
 orbit/pan/zoom, fit/reset, reusing the same selection and evidence across mode
-and observation changes, 320px layout, and explicit recovery from context loss.
+and observation changes, 320px layout, explicit recovery from context loss, and
+teardown during the first WebGL2 startup fallback.
 The [hosted network run](https://github.com/caltseng/graphiti/actions/runs/49338692696)
 passed on revision `10e431fece0b9b67bc099e862a755271c7c634a8` (Ubuntu 24.04,
 Node 24, Chromium 145.0.7632.6 using SwiftShader). It captured the default 2D,

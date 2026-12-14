@@ -139,15 +139,24 @@ export function mountNetwork3D<N extends NetworkNode, E extends NetworkEdge, O e
         display();
         if (next === "3d") {
           if (view) view.retry();
-          else view = mountSpatialView(canvas, emphasizeNetwork(scene, selected), {
-            onSelect: (key) => events.pick(key, stage),
-            onFallback: fallback,
-            onRetryAvailable: () => {
-              canEnter = true;
-              warning.textContent = "3D is available to retry. Choose 3D to return to the spatial map.";
-              display();
-            },
-          });
+          else {
+            let startupFailure: Error | undefined;
+            view = mountSpatialView(canvas, emphasizeNetwork(scene, selected), {
+              onSelect: (key) => events.pick(key, stage),
+              onFallback(error) {
+                if (view) fallback(error);
+                else startupFailure = error;
+              },
+              onRetryAvailable: () => {
+                canEnter = true;
+                warning.textContent = "3D is available to retry. Choose 3D to return to the spatial map.";
+                display();
+              },
+            });
+            // Publish the handle before notifying a host that may destroy the mount.
+            if (startupFailure) fallback(startupFailure);
+          }
+          if (signal.aborted) return false;
           view.setActive(mode === "3d");
           if (!view.available) return false;
           warning.hidden = true;

@@ -228,6 +228,34 @@ test("3D-N: camera controls preserve selection; update, context retry and destro
   assert.equal(await pickerFor(page.locator("#frequency-map")).locator("option").count(), 14);
 });
 
+test("3D-N: first-entry WebGL2 fallback can destroy the network without leaving spatial listeners", async (t) => {
+  const page = await open(t);
+  const result = await page.evaluate(async () => {
+    const { mountNetwork3D } = await import("/dist/network-3d.js");
+    const { frequency, networkOptions } = await import("/demo/network-fixtures.mjs");
+    const host = document.createElement("div");
+    document.querySelector("main").prepend(host);
+    const failures = [];
+    const mounted = mountNetwork3D(host, frequency, { name: "Probe", layout: networkOptions, initialMode: "2d",
+      onFallback(error) {
+        failures.push(error.message);
+        mounted.value.destroy();
+      } });
+    if (!mounted.ok) throw new Error(JSON.stringify(mounted.diagnostics));
+    const canvas = host.querySelector(".gn-spatial-stage canvas");
+    canvas.getContext = () => null;
+    const entered = mounted.value.setMode("3d");
+    const lost = new Event("webglcontextlost", { cancelable: true });
+    canvas.dispatchEvent(lost);
+    return { entered, failures, removed: !host.hasChildNodes(), intercepted: lost.defaultPrevented };
+  });
+  assert.equal(result.entered, false);
+  assert.equal(result.failures.length, 1);
+  assert.match(result.failures[0], /WebGL2/);
+  assert.equal(result.removed, true);
+  assert.equal(result.intercepted, false);
+});
+
 test("NET-F: pointer click, drag, two-axis wheel anchor, and keyboard focus return", async (t) => {
   const page = await open(t);
   const root = page.locator("#frequency-map");
