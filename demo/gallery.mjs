@@ -1,6 +1,7 @@
 import { createTimeline } from "/dist/timeline.js";
 import { mountTimeline } from "/dist/timeline-browser.js";
 import { longView, stationLog, timelineOptions } from "./fixtures.mjs";
+import "./network-gallery.mjs";
 
 for (const [id, name, data] of [
   ["station-log", "Station log timeline", stationLog],

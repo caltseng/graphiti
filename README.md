@@ -14,7 +14,9 @@ The gallery includes an interactive pie/donut exhibit with synthetic coverage da
 Requirements are targets, not claims of shipped support or certification.
 
 The [pure radial network model](docs/architecture/network.md) lays out
-host-assigned bands and preserves the full cohort and its evidence.
+host-assigned bands and preserves the full cohort and its evidence. The
+[network browser component](docs/architecture/network.md#browser-component)
+adds interactive maps of synthetic period frequency and snapshot recency to the gallery.
 
 Graphiti will implement its own model, timeline and network layouts, relationship routing,
 semantic zoom, viewport interaction and browser renderer rather than wrapping or
@@ -63,7 +65,8 @@ and `graphiti/temporal` expose the [core contracts](docs/architecture/README.md#
 `graphiti/timeline` exposes the [pure layout and viewport](docs/architecture/README.md#pure-timeline).
 `graphiti/timeline-browser` and `graphiti/timeline.css` provide the
 [framework-neutral timeline mount and styles](docs/architecture/README.md#browser-timeline).
-`graphiti/network` exposes the pure network model.
+`graphiti/network` exposes the pure network model; `graphiti/network-browser`
+and `graphiti/network.css` provide its native browser mount and styles.
 `graphiti/pie` exposes the [pure pie/donut model](docs/architecture/README.md#pie-model)
 for hierarchy validation, truthful slice geometry and host-owned drill state.
 `graphiti/pie-browser` and `graphiti/pie.css` provide the
@@ -72,6 +75,7 @@ For the focused Chromium suite, install the browser with `npm exec -- playwright
 and run `npm run test:browser` for timeline or `npm run test:browser:pie` for pie.
 On Linux, install the browser's system dependencies
 as documented by Playwright, or use `npm exec -- playwright install --with-deps chromium`.
+Run `npm run test:browser:network` for the separate network suite.
 
 ## License
 

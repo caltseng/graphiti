@@ -1,6 +1,6 @@
 # Evidence-backed relationship network requirements
 
-**Status:** pure model and layout implemented; browser behavior not implemented or certified.
+**Status:** pure radial layout and native browser component implemented; not certified.
 `NET` requirements are MVP priorities; alternate layouts, graph analytics and
 live collection are out of scope.
 
@@ -51,13 +51,20 @@ The [radial layout contract](../architecture/network.md) and
 
 | Scenario | Model evidence and remaining work |
 | --- | --- |
-| NET-A | Equal labels keep distinct IDs and placements; empty and invalid inputs return distinct results. Selection and empty-state rendering remain browser work. |
-| NET-B | Direct, activity and membership records retain separate evidence and direction in cyclic and bipartite input. Visual and accessible treatments remain browser work. |
+| NET-A | Equal labels keep distinct IDs and placements; empty and invalid inputs return distinct results. |
+| NET-B | Direct, activity and membership records retain separate evidence and direction in cyclic and bipartite input. |
 | NET-C | A host-assigned fixture supplies 5, 2 and 1 of 10 dates and all six bands; lower bounds, unknown and covered zero remain unchanged. Graphiti does not compute or validate those thresholds. |
 | NET-D | An 80-peer fixture exercises ring growth, clearance, order independence and full record/edge access. This is not a supported scale or a visual test. |
-| NET-E | The model atomically returns a new layout or rejects a stale tagged record; replacement selection and focus remain browser work. |
-| NET-F/G | Browser interaction, accessibility and lifecycle are pending. Model fixtures use synthetic evidence only. |
+| NET-E | The model atomically returns a new layout or rejects a stale tagged record. |
+| NET-F/G | Model fixtures use synthetic evidence only; interaction and lifecycle are browser concerns. |
 
-Verify browser behavior in the network gallery and record real touch and
-assistive-technology limits before release. Define the camera persistence
-version in the browser slice. See the [plan](../implementation-plan.md).
+## Browser coverage
+
+[`test/browser/network.mjs`](../../test/browser/network.mjs) exercises the real
+Chromium gallery and a standalone mount: original evidence and typed IDs (A–D),
+snapshot replacement/rejection and state restoration (E), pointer, wheel,
+keyboard, injected touch, focus and narrow/short layouts (F), and independent
+resize/cleanup and inert markup (G). The [browser contract](../architecture/network.md#browser-component)
+defines camera state and the complete picker as an alternative to dense marks.
+Physical touch hardware, assistive-technology use and WCAG conformance are not
+validated by that suite.
