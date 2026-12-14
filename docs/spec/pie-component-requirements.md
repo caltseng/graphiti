@@ -162,3 +162,4 @@ dataset/tests wholesale or treat pure tests as browser evidence. Known source ga
 work, not behavior to preserve. No release readiness is asserted by this spec.
 Graphiti's browser implementation uses native SVG, DOM and Web Animations from
 scratch; it does not copy the ChurchTree controller or its styling.
+See [integrated validation](../validation.md) for targeted coverage and limits.

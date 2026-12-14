@@ -118,6 +118,10 @@ and limits. Stage 4 adds `Graphiti timeline Chromium` for the separate hosted
 browser suite; see the [browser evidence and limits](architecture/README.md#browser-timeline).
 Stage 6 adds `Graphiti pie Chromium` for its focused renderer and gallery scenarios
 without removing or replacing the other checks.
+Stage 8 adds `Graphiti network Chromium`. Stage 9 retains those five checks and
+adds an offline installed-package smoke test and a gallery/scale benchmark to
+existing checks. See the [integrated validation record](validation.md) for
+coverage and open release blockers.
 Coordinate check-policy changes; do not mark an absent or
 untrusted check as passed.
 

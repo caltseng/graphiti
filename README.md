@@ -7,16 +7,12 @@ charts: a time-aware relationship timeline first, plus hierarchical pie/donut
 and an evidence-backed relationship network. Shared contracts do not require
 timeline-only fields or consumer-specific data.
 
-**Status:** the private package includes the typed core, pure timeline
-layout and viewport, pure pie/donut model, and pure radial network model.
-The timeline also has a browser component and a local synthetic gallery.
-The gallery includes an interactive pie/donut exhibit with synthetic coverage data.
-Requirements are targets, not claims of shipped support or certification.
-
-The [pure radial network model](docs/architecture/network.md) lays out
-host-assigned bands and preserves the full cohort and its evidence. The
-[network browser component](docs/architecture/network.md#browser-component)
-adds interactive maps of synthetic period frequency and snapshot recency to the gallery.
+**Status:** the private package includes typed models and framework-neutral
+browser mounts for timeline, hierarchical pie/donut, and relationship network.
+The local gallery combines a historical timeline, a drillable sample inventory,
+and two network views for frequency and recency using only synthetic records.
+See [validation and release limits](docs/validation.md) for measured evidence
+and what remains unverified.
 
 Graphiti will implement its own model, timeline and network layouts, relationship routing,
 semantic zoom, viewport interaction and browser renderer rather than wrapping or
@@ -57,6 +53,7 @@ npm install --ignore-scripts --no-package-lock
 npm run build       # ESM and TypeScript declarations in dist/
 npm run typecheck   # static checks without writing build output
 npm test            # build and run the pure model fixtures
+npm run test:package # after a build: install and verify the tarball offline
 npm run demo        # build and serve the gallery on http://127.0.0.1:4173
 ```
 
@@ -76,6 +73,19 @@ and run `npm run test:browser` for timeline or `npm run test:browser:pie` for pi
 On Linux, install the browser's system dependencies
 as documented by Playwright, or use `npm exec -- playwright install --with-deps chromium`.
 Run `npm run test:browser:network` for the separate network suite.
+After a build and Chromium installation, use `npm run benchmark` to reproduce
+the [gallery and timeline measurements](docs/validation.md#reproduce-the-benchmark).
+
+## Private package trial
+
+After `npm run build`, run `npm pack` and install the resulting
+`graphiti-0.0.0.tgz` in a separate local host with
+`npm install --offline --ignore-scripts <path-to-tarball>`. The tarball contains
+the ESM output, declarations and three stylesheets; the gallery runs from the
+checkout and is not bundled. Import a browser mount and load its matching CSS
+through the host's asset pipeline; see the browser contracts above for mount,
+update and teardown. This is a private `0.0.0` preview, not a published library
+or a promise of API compatibility.
 
 ## License
 

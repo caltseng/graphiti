@@ -238,6 +238,7 @@ including dense, deep and branching graphs. Record first usable render and
 frame/input latency. These are proposed workload targets, not observed capacity
 or speed promises; guaranteed limits and numeric latency budgets remain open
 until measured. Evidence: small model tests motivate stronger coverage.
+See [integrated validation](../validation.md) for measured cases and remaining gaps.
 
 ## Follow-on scope and open decisions
 

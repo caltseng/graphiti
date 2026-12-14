@@ -1,8 +1,9 @@
 # Architecture and component boundaries
 
-The [typed core](#typed-core), [pure timeline](#pure-timeline) and
-[pure pie model](#pie-model) are implemented. The other layers describe design
-direction for the [staged plan](../implementation-plan.md).
+The [typed core](#typed-core) supports three separate model/browser pairs:
+[timeline](#browser-timeline), [pie/donut](#browser-pie) and
+[network](network.md#browser-component). See the
+[staged plan](../implementation-plan.md) for delivery boundaries.
 
 | Layer | Owns | Does not own |
 | --- | --- | --- |
@@ -326,3 +327,11 @@ physical touch-device, assistive-technology, cross-browser or WCAG evidence.
 The renderer still recomputes whole-snapshot layout, and dense routes and
 viewport-edge labels can overlap; use the catalogue for exact reading. Supported
 workload sizes and latency have not been measured.
+# Private package boundary
+
+The installed package exposes the model/browser entry points and matching CSS
+listed in the [project README](../../README.md#local-development). Its tarball
+excludes the gallery, test fixtures and implementation sources other than the
+stylesheet exports. Component contracts describe the current private preview;
+the [validation record](../validation.md) separates tested behavior from
+release and compatibility promises.

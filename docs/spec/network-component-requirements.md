@@ -60,6 +60,8 @@ The [radial layout contract](../architecture/network.md) and
 
 ## Browser coverage
 
+See [integrated validation](../validation.md) for gallery workloads and release limits.
+
 [`test/browser/network.mjs`](../../test/browser/network.mjs) exercises the real
 Chromium gallery and a standalone mount: original evidence and typed IDs (A–D),
 snapshot replacement/rejection and state restoration (E), pointer, wheel,
