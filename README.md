@@ -171,7 +171,8 @@ donut with the pure models, then calls `renderNetworkSvg`, `renderTimelineSvg`
 and `renderPieSvg` from `graphiti/static`. The functions return SVG markup
 directly; no DOM shims, linked CSS or JavaScript are needed to display it.
 Use the same timeline orientation/axis length and pie outer radius as the
-layout calls. Give each pie a document-unique `idPrefix` for its hatch pattern.
+layout calls. Give each timeline and pie a document-unique `idPrefix` for its
+plot clip or hatch pattern.
 
 Keep a visible, host-owned text alternative for exact records and provenance.
 For optional highlight selection, wrap each SVG and its initially hidden

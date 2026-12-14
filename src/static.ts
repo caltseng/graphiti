@@ -27,6 +27,11 @@ function svg(title: string, viewBox: string, graphics: string, description: stri
     `<title>${escapeSvg(title)}</title><desc>${escapeSvg(description)}</desc>${graphics}</svg>`;
 }
 
+function localId(prefix: string, suffix: string): string {
+  if (!/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(prefix)) throw new TypeError("Expected a document-unique SVG ID prefix.");
+  return `${prefix}-${suffix}`;
+}
+
 /** Render a validated network layout; bands retain the host's inner-to-outer order. */
 export function renderNetworkSvg<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation>(
   layout: NetworkLayout<N, E, O>, title: string,
@@ -60,7 +65,7 @@ export function renderNetworkSvg<N extends NetworkNode, E extends NetworkEdge, O
 /** Render a fixed timeline view. Size and text measurement come from the same layout call. */
 export function renderTimelineSvg<N extends GraphNode, E extends GraphEdge>(
   layout: ReturnType<typeof layoutTimeline<N, E>>, view: TimelineView, axisLength: number,
-  title: string, nodeLabel: (node: N) => string,
+  title: string, nodeLabel: (node: N) => string, idPrefix: string,
 ): string {
   if (!Number.isFinite(axisLength) || axisLength <= 0) throw new RangeError("Expected a finite positive timeline axis length.");
   const vertical = view.orientation === "vertical";
@@ -103,12 +108,16 @@ export function renderTimelineSvg<N extends GraphNode, E extends GraphEdge>(
     const caption = visible ? `<text x="${x}" y="${y}" dominant-baseline="hanging" font-size="12" fill="#172e39">${escapeSvg(text)}</text>` : "";
     return mark(entry.kind, group ? entry.id : entry.node.record.id, name, duration + ranges.join("") + anchor + caption);
   });
-  const box = vertical ? `${layout.crossExtent} ${axisLength}` : `${axisLength} ${layout.crossExtent}`;
+  const width = vertical ? layout.crossExtent : axisLength;
+  const height = vertical ? axisLength : layout.crossExtent;
+  const clip = localId(idPrefix, "plot");
   const unplaced = layout.unplaced.map(({ record }) => nodeLabel(record));
   const dates = layout.marks.length
     ? `View from ${formatDay(Math.floor(view.domain.start))} to ${formatDay(Math.ceil(view.domain.end))}.`
     : "No dated entries in the layout.";
-  return svg(title, `0 0 ${box}`, grid.join("") + routes.join("") + nodes.join(""),
+  return svg(title, `0 0 ${width} ${height}`,
+    `<defs><clipPath id="${clip}"><rect width="${width}" height="${height}"/></clipPath></defs>` +
+    grid.join("") + `<g clip-path="url(#${clip})">${routes.join("")}${nodes.join("")}</g>`,
     `${dates}${unplaced.length ? ` Date not supplied: ${unplaced.join("; ")}.` : ""}`);
 }
 
@@ -120,8 +129,7 @@ export function renderPieSvg<R extends PieRecord>(
 ): string {
   const size = 2 * outerRadius;
   if (!Number.isFinite(size) || outerRadius <= 0) throw new RangeError("Expected a finite positive pie diameter.");
-  if (!/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(idPrefix)) throw new TypeError("Expected a document-unique SVG ID prefix.");
-  const hatch = `${idPrefix}-gap`;
+  const hatch = localId(idPrefix, "gap");
   const stripe = outerRadius / 12;
   const gap = panel.gap?.path
     ? `<defs><pattern id="${hatch}" patternUnits="userSpaceOnUse" width="${stripe}" height="${stripe}">` +

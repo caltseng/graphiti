@@ -28,6 +28,28 @@ test("static charts work without script and enhance independently under strict h
     assert.equal(await page.locator("section ul").count(), 3);
     assert.equal(await page.getByRole("combobox").count(), 0);
     assert.ok(await page.getByText("East relay: date not supplied.").isVisible());
+    const timeline = page.getByRole("img", { name: "Station timeline" });
+    const clipping = await timeline.evaluate((svg) => {
+      const { width, height } = svg.viewBox.baseVal;
+      svg.setAttribute("width", String(width + 240));
+      svg.setAttribute("height", String(height));
+      svg.scrollIntoView({ block: "center", inline: "nearest" });
+      const dot = Array.from(svg.querySelectorAll("[data-graphiti-mark]"))
+        .find((mark) => JSON.parse(mark.getAttribute("data-graphiti-mark"))[1] === "before-view")
+        .querySelector("circle");
+      const x = dot.cx.baseVal.value;
+      const screen = new DOMPoint(x, dot.cy.baseVal.value).matrixTransform(svg.getScreenCTM());
+      const left = svg.getBoundingClientRect().left;
+      const drawing = dot.closest("[clip-path]");
+      const clip = drawing.getAttribute("clip-path");
+      const clipped = document.elementFromPoint(screen.x, screen.y) !== dot;
+      drawing.removeAttribute("clip-path");
+      const wouldPaint = document.elementFromPoint(screen.x, screen.y) === dot;
+      drawing.setAttribute("clip-path", clip);
+      return { x, inGutter: screen.x > left && screen.y > 0 && screen.y < innerHeight, clipped, wouldPaint };
+    });
+    assert.ok(clipping.x < 0 && clipping.inGutter, JSON.stringify(clipping));
+    assert.ok(clipping.clipped && clipping.wouldPaint, JSON.stringify(clipping));
 
     await page.goto(`${origin}/enhanced`);
     assert.equal(await page.getByRole("combobox").count(), 3);

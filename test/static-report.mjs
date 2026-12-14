@@ -25,14 +25,17 @@ export function renderReport(label = "North relay", { enhance = true } = {}) {
     edges: [{ id: "signal", source: centerId, target: id, kind: "signal", role: "direct", label: "Signal sent" }],
   }, { nodeRadius: 8, gap: 20 }));
   const timeline = unwrap(createTimeline({
-    nodes: [{ id, kind: "station", label }, { id: "unplaced", kind: "station", label: "East relay" }], edges: [],
+    nodes: [{ id, kind: "station", label }, { id: "unplaced", kind: "station", label: "East relay" },
+      { id: "before-view", kind: "station", label: "Earlier relay" }], edges: [],
   }, {
     placementOf: (node) => node.id === id
       ? { kind: "interval", start: { value: "2026-01-01" }, end: { kind: "known", date: { value: "2026-01-31" } } }
-      : undefined,
+      : node.id === "before-view" ? { kind: "point", date: { value: "2025-12-29" } } : undefined,
     isStructural: () => false,
+    lanes: { order: ["reports"], of: () => "reports" },
   }));
-  const view = resetTimelineView(timeline, { start: 0, end: 1 });
+  const fullView = resetTimelineView(timeline, { start: 0, end: 1 });
+  const view = { ...fullView, domain: { ...fullView.domain, start: Date.UTC(2026, 0, 1) / 86_400_000 } };
   const size = { width: 480, height: 120 };
   const plot = layoutTimeline(timeline, view, {
     size, measureNode: () => ({ width: 100, height: 16 }), measureGroup: () => ({ width: 100, height: 16 }),
@@ -51,7 +54,7 @@ export function renderReport(label = "North relay", { enhance = true } = {}) {
   const charts = [
     ["Signal network", renderNetworkSvg(network, "Signal network"), "node",
       `<ul><li>Signal desk sent a signal to ${escapeHtml(label)} (frequent band).</li></ul>`],
-    ["Station timeline", renderTimelineSvg(plot, view, size.width, "Station timeline", (node) => node.label), "node",
+    ["Station timeline", renderTimelineSvg(plot, view, size.width, "Station timeline", (node) => node.label, "station-timeline"), "node",
       `<ul><li>${escapeHtml(label)}: January 1 to January 31, 2026</li><li>East relay: date not supplied.</li></ul>`],
     ["Relay inventory", renderPieSvg(panel, radii.outer, "Relay inventory", "inventory"), "slice",
       `<ul><li>${escapeHtml(label)}: 2.00</li><li>East relay: &lt;1 (Not itemized)</li><li>Hatching: unitemized stock.</li></ul>`],
