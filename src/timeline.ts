@@ -1,0 +1,495 @@
+import { createGraph, validateLineage } from "./index.js";
+import type { GraphData, GraphDiagnostic, GraphEdge, GraphNode, GraphSnapshot, Result } from "./index.js";
+import { normalizeTemporal } from "./temporal.js";
+import type { NormalizedPlacement, TemporalDiagnostic, TemporalPlacement, TemporalRecord } from "./temporal.js";
+import { clampDomain, fitDomain, revealDomain, timeScale } from "./timeline-viewport.js";
+import type { TimeDomain, TimelineOrientation, TimelineView } from "./timeline-viewport.js";
+
+export * from "./timeline-viewport.js";
+
+export interface TimelineOptions<N, E> {
+  readonly placementOf: (node: N) => TemporalPlacement | undefined;
+  readonly edgePlacementOf?: (edge: E) => TemporalPlacement | undefined;
+  readonly isStructural: (edge: E) => boolean;
+  readonly lanes?: { readonly order: readonly string[]; readonly of: (node: N) => string };
+}
+
+export interface TimelineNode<N> extends TemporalRecord<N> {
+  readonly lane: string;
+  readonly bounds: TimeDomain | null;
+}
+
+export interface TimelineEdge<E> extends TemporalRecord<E> {
+  readonly structural: boolean;
+}
+
+export interface Timeline<N extends GraphNode, E extends GraphEdge> {
+  readonly graph: GraphSnapshot<N, E>;
+  readonly nodes: readonly TimelineNode<N>[];
+  readonly edges: readonly TimelineEdge<E>[];
+  readonly lanes: readonly string[];
+  readonly extent: TimeDomain | null;
+}
+
+export type TimelineDiagnostic = GraphDiagnostic |
+  (TemporalDiagnostic & { readonly collection: "nodes" | "edges" }) |
+  { readonly code: "invalid-lane"; readonly id: string; readonly message: string };
+
+const compare = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
+
+function boundsOf(placement: NormalizedPlacement): TimeDomain | null {
+  switch (placement.kind) {
+    case "unplaced": return null;
+    case "point": return { start: placement.date.firstDay, end: placement.date.afterLastDay };
+    case "uncertain": return { start: placement.window.firstDay, end: placement.window.afterLastDay };
+    case "interval": return {
+      start: placement.start.firstDay,
+      end: Math.max(placement.start.afterLastDay,
+        placement.end.kind === "known" ? placement.end.date.afterLastDay : placement.start.afterLastDay),
+    };
+  }
+}
+
+function enclosing(bounds: Iterable<TimeDomain>): TimeDomain | null {
+  let start = Infinity;
+  let end = -Infinity;
+  for (const bound of bounds) {
+    start = Math.min(start, bound.start);
+    end = Math.max(end, bound.end);
+  }
+  return start < end ? { start, end } : null;
+}
+
+function branchLanes<N extends GraphNode, E extends GraphEdge>(
+  nodes: readonly TemporalRecord<N>[], edges: readonly TimelineEdge<E>[],
+) {
+  const ordered = nodes.map(({ record, placement }) => ({
+    id: record.id, start: boundsOf(placement)?.start ?? Infinity,
+  })).sort((a, b) => a.start - b.start || compare(a.id, b.id));
+  const rank = new Map(ordered.map(({ id }, index) => [id, index] as const));
+  const parents = new Map<string, Set<string>>();
+  const children = new Map<string, Set<string>>();
+  const add = (map: Map<string, Set<string>>, from: string, to: string) => {
+    const entries = map.get(from);
+    if (entries) entries.add(to);
+    else map.set(from, new Set([to]));
+  };
+  for (const { record, structural } of edges) {
+    if (!structural) continue;
+    add(parents, record.target, record.source);
+    add(children, record.source, record.target);
+  }
+  const orderIds = (ids: Iterable<string>) => [...ids].sort((a, b) => (rank.get(a) ?? 0) - (rank.get(b) ?? 0));
+  const lanes: string[] = [];
+  const assignments = new Map<string, string>();
+  const remaining = new Map([...parents].map(([id, entries]) => [id, entries.size] as const));
+  const firstChild = new Map([...children].map(([id, entries]) => [id, orderIds(entries)[0]] as const));
+  const ready = ordered.filter(({ id }) => !parents.has(id)).map(({ id }) => id);
+  for (const id of ready) {
+    const predecessors = orderIds(parents.get(id) ?? []);
+    const continuation = predecessors.find((parent) => firstChild.get(parent) === id);
+    const inherited = continuation === undefined ? undefined : assignments.get(continuation);
+    if (inherited === undefined) lanes.push(id);
+    assignments.set(id, inherited ?? id);
+    for (const child of orderIds(children.get(id) ?? [])) {
+      const count = (remaining.get(child) ?? 0) - 1;
+      remaining.set(child, count);
+      if (count === 0) ready.push(child);
+    }
+  }
+  return { lanes, assignments };
+}
+
+export function createTimeline<N extends GraphNode, E extends GraphEdge>(
+  data: GraphData<N, E>, options: TimelineOptions<N, E>,
+): Result<Timeline<N, E>, TimelineDiagnostic> {
+  const graph = createGraph(data);
+  if (!graph.ok) return graph;
+  const structural = new Set(graph.value.edges.filter(options.isStructural).map(({ id }) => id));
+  const lineage = validateLineage(graph.value, ({ id }) => structural.has(id));
+  if (!lineage.ok) return lineage;
+  const nodes = normalizeTemporal(graph.value.nodes, options.placementOf);
+  if (!nodes.ok) return { ok: false, diagnostics: nodes.diagnostics.map((d) => ({ ...d, collection: "nodes" })) };
+  const edges = normalizeTemporal(graph.value.edges, options.edgePlacementOf ?? (() => undefined));
+  if (!edges.ok) return { ok: false, diagnostics: edges.diagnostics.map((d) => ({ ...d, collection: "edges" })) };
+  const timelineEdges = edges.value.map((entry) => ({ ...entry, structural: structural.has(entry.record.id) }));
+  let lanes: readonly string[];
+  let assignments: Map<string, string>;
+  if (options.lanes) {
+    lanes = [...options.lanes.order];
+    const allowed = new Set<string>();
+    for (const id of lanes) {
+      if (!id.trim() || allowed.has(id)) {
+        return { ok: false, diagnostics: [{ code: "invalid-lane", id, message: "Lane order requires unique, nonblank IDs." }] };
+      }
+      allowed.add(id);
+    }
+    assignments = new Map();
+    for (const { record } of nodes.value) {
+      const lane = options.lanes.of(record);
+      if (!allowed.has(lane)) {
+        return { ok: false, diagnostics: [{ code: "invalid-lane", id: record.id, message: `Unknown lane ${JSON.stringify(lane)}.` }] };
+      }
+      assignments.set(record.id, lane);
+    }
+  } else {
+    ({ lanes, assignments } = branchLanes(nodes.value, timelineEdges));
+  }
+  const timelineNodes = nodes.value.map((entry) => ({
+    ...entry, lane: assignments.get(entry.record.id) ?? entry.record.id, bounds: boundsOf(entry.placement),
+  }));
+  return {
+    ok: true, value: {
+      graph: graph.value, nodes: timelineNodes, edges: timelineEdges, lanes,
+      extent: enclosing([
+        ...timelineNodes.flatMap(({ bounds }) => bounds ? [bounds] : []),
+        ...timelineEdges.flatMap(({ placement }) => {
+          const bounds = boundsOf(placement);
+          return bounds ? [bounds] : [];
+        }),
+      ]),
+    },
+  };
+}
+
+export function resetTimelineView<N extends GraphNode, E extends GraphEdge>(
+  timeline: Timeline<N, E>, emptyDomain: TimeDomain, orientation: TimelineOrientation = "horizontal",
+): TimelineView {
+  return { version: 1, orientation, domain: fitDomain(timeline.extent ?? emptyDomain), selection: null };
+}
+
+export function updateTimelineView<N extends GraphNode, E extends GraphEdge>(
+  view: TimelineView, replacement: Timeline<N, E>, minSpan = 1,
+) {
+  const { selection } = view;
+  const selectionInvalidated = selection !== null && !(selection.kind === "node"
+    ? replacement.graph.node(selection.id)
+    : replacement.graph.edge(selection.id));
+  const change = clampDomain(view.domain, replacement.extent ?? view.domain, minSpan);
+  return {
+    view: { ...view, domain: change.domain, selection: selectionInvalidated ? null : selection },
+    clamped: change.clamped, selectionInvalidated,
+  };
+}
+
+export function revealTimelineSelection<N extends GraphNode, E extends GraphEdge>(
+  timeline: Timeline<N, E>, view: TimelineView, selection: NonNullable<TimelineView["selection"]>, minSpan = 1,
+): { readonly view: TimelineView; readonly revealed: boolean; readonly clamped: boolean } {
+  const nodeBounds = (id: string) => timeline.nodes.find(({ record }) => record.id === id)?.bounds;
+  let bounds: TimeDomain | null | undefined;
+  if (selection.kind === "node") {
+    bounds = nodeBounds(selection.id);
+    if (bounds === undefined) throw new RangeError(`Unknown timeline node ${JSON.stringify(selection.id)}.`);
+  } else {
+    const edge = timeline.edges.find(({ record }) => record.id === selection.id);
+    if (!edge) throw new RangeError(`Unknown timeline edge ${JSON.stringify(selection.id)}.`);
+    bounds = boundsOf(edge.placement) ?? enclosing(
+      [nodeBounds(edge.record.source), nodeBounds(edge.record.target)].filter((bound) => bound != null),
+    );
+  }
+  if (!bounds || !timeline.extent) return { view: { ...view, selection }, revealed: false, clamped: false };
+  const change = revealDomain(view.domain, bounds, timeline.extent, minSpan);
+  return { view: { ...view, domain: change.domain, selection }, revealed: true, clamped: change.clamped };
+}
+
+type Placed<N> = TimelineNode<N> & { readonly bounds: TimeDomain };
+type PixelRange = readonly [start: number, end: number];
+
+export interface LabelSize {
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface Point {
+  readonly x: number;
+  readonly y: number;
+}
+
+export interface TimelineLayoutOptions<N> {
+  readonly size: LabelSize;
+  readonly measureNode: (node: TimelineNode<N>) => LabelSize;
+  readonly measureGroup: (title: string, members: readonly TimelineNode<N>[]) => LabelSize;
+  readonly groupTitle?: (members: readonly TimelineNode<N>[]) => string;
+  readonly partition?: (node: TimelineNode<N>) => string;
+  readonly visible?: (node: TimelineNode<N>) => boolean;
+  readonly previousGroups?: readonly (readonly string[])[];
+  readonly expandGroups?: boolean;
+}
+
+export type TimelineEntry<N> =
+  | { readonly kind: "node"; readonly node: Placed<N> }
+  | { readonly kind: "group"; readonly id: string; readonly title: string; readonly members: readonly Placed<N>[];
+      readonly bounds: TimeDomain; readonly lane: string };
+
+export interface TimelineGlyph {
+  readonly kind: "point" | "uncertain" | "interval" | "group";
+  /** Pixel offsets on the time axis. A null end has no known coordinate. */
+  readonly start: number;
+  readonly end: number | null;
+  readonly startPrecision: PixelRange | null;
+  readonly endPrecision: PixelRange | null;
+  readonly ending: "known" | "ongoing" | "unknown" | null;
+}
+
+export interface TimelineMark<N> {
+  readonly entry: TimelineEntry<N>;
+  readonly origin: Point;
+  readonly label: Point & LabelSize;
+  readonly hit: Point & LabelSize;
+  readonly glyph: TimelineGlyph;
+}
+
+export interface TimelineRoute<E> {
+  readonly from: { readonly kind: "node" | "group"; readonly id: string };
+  readonly to: { readonly kind: "node" | "group"; readonly id: string };
+  readonly structural: boolean;
+  readonly kind: string;
+  readonly edges: readonly TimelineEdge<E>[];
+  readonly points: readonly Point[];
+}
+
+function labelAxes(size: LabelSize, vertical: boolean, id: string) {
+  if (!Number.isFinite(size.width) || !Number.isFinite(size.height) || size.width < 0 || size.height < 0) {
+    throw new RangeError(`Expected finite, nonnegative label dimensions for ${JSON.stringify(id)}.`);
+  }
+  return { along: vertical ? size.height : size.width, cross: vertical ? size.width : size.height };
+}
+
+function glyphFor<N>(entry: TimelineEntry<N>, project: (day: number) => number): TimelineGlyph {
+  const base = { startPrecision: null, endPrecision: null, ending: null };
+  if (entry.kind === "group") {
+    return { ...base, kind: "group", start: project(entry.bounds.start), end: project(entry.bounds.end) };
+  }
+  const { placement, bounds } = entry.node;
+  if (placement.kind === "unplaced") throw new TypeError("Unplaced nodes do not have timeline glyphs.");
+  const dateRange = (date: { firstDay: number; afterLastDay: number }): PixelRange =>
+    [project(date.firstDay), project(date.afterLastDay)];
+  if (placement.kind === "point") {
+    const { date } = placement;
+    const start = project(date.anchorDay ?? date.firstDay);
+    return { ...base, kind: "point", start, end: date.anchorDay === null ? null : start,
+      startPrecision: date.anchorDay === null ? dateRange(date) : null };
+  }
+  if (placement.kind === "uncertain") {
+    return { ...base, kind: "uncertain", start: project(bounds.start), end: project(bounds.end) };
+  }
+  const { start, end } = placement;
+  const endDate = end.kind === "known" ? end.date : null;
+  return {
+    kind: "interval", start: project(start.anchorDay ?? start.firstDay),
+    end: endDate?.anchorDay != null && start.anchorDay !== null ? project(endDate.anchorDay) : null,
+    startPrecision: start.anchorDay === null ? dateRange(start) : null,
+    endPrecision: endDate === null ? null : endDate.anchorDay === null
+      ? dateRange(endDate)
+      : start.anchorDay === null ? [project(endDate.anchorDay), project(endDate.anchorDay)] : null,
+    ending: end.kind,
+  };
+}
+
+const hitHalf = 12;
+const gutter = 12;
+const labelOffset = 16;
+const enterGap = 0;
+const exitGap = 6;
+
+function layoutCoordinate(value: number): number {
+  // Routing relies on a one-pixel clearance remaining representable.
+  if (!Number.isFinite(value) || Math.abs(value) >= Number.MAX_SAFE_INTEGER) {
+    throw new RangeError("Timeline layout exceeds representable pixel clearance.");
+  }
+  return value;
+}
+
+function clearTransit(goal: number, obstacles: readonly PixelRange[]): number {
+  let left = goal;
+  let right = goal;
+  const sorted = [...obstacles].sort((a, b) => a[0] - b[0]);
+  for (const [start, end] of sorted) {
+    if (start <= right && right <= end) right = end + 1;
+  }
+  for (const [start, end] of sorted.reverse()) {
+    if (start <= left && left <= end) left = start - 1;
+  }
+  return right - goal < goal - left ? right : left;
+}
+
+export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
+  timeline: Timeline<N, E>, view: TimelineView, options: TimelineLayoutOptions<N>,
+) {
+  const vertical = view.orientation === "vertical";
+  const { along: length, cross: crossSize } = labelAxes(options.size, vertical, "viewport");
+  if (crossSize <= 0) throw new RangeError("Viewport cross-axis size must be positive.");
+  const scale = timeScale(view.domain, layoutCoordinate(length));
+  layoutCoordinate(crossSize);
+  const project = (day: number) => layoutCoordinate(scale.project(day));
+  const point = (along: number, cross: number): Point => {
+    layoutCoordinate(along);
+    layoutCoordinate(cross);
+    return vertical ? { x: cross, y: along } : { x: along, y: cross };
+  };
+  const rect = (along: number, cross: number, size: LabelSize) => ({ ...point(along, cross), ...size });
+  const visible = timeline.nodes.filter(options.visible ?? (() => true));
+  const visibleIds = new Set(visible.map(({ record }) => record.id));
+  const unplaced = visible.filter(({ bounds }) => bounds === null);
+  const lanes = new Map<string, Placed<N>[]>();
+  for (const node of visible) {
+    if (node.bounds === null) continue;
+    const placed = { ...node, bounds: node.bounds };
+    const lane = lanes.get(node.lane);
+    if (lane) lane.push(placed);
+    else lanes.set(node.lane, [placed]);
+  }
+  const previous = new Map<string, number>();
+  options.previousGroups?.forEach((ids, index) => ids.forEach((id) => previous.set(id, index)));
+  const marks: TimelineMark<N>[] = [];
+  const groups: { mark: TimelineMark<N>; internalEdges: TimelineEdge<E>[] }[] = [];
+  const laneBands: { id: string; cross: PixelRange }[] = [];
+  const obstacles: { along: PixelRange; cross: PixelRange }[] = [];
+  const endpoints = new Map<string, {
+    ref: TimelineRoute<E>["from"]; along: number; cross: number; glyph: TimelineGlyph; internal?: TimelineEdge<E>[];
+  }>();
+  let cross = gutter + hitHalf;
+  for (const lane of timeline.lanes) {
+    const laneStart = cross - hitHalf;
+    const items = lanes.get(lane) ?? [];
+    const partitions = new Map<string, { node: Placed<N>; size: LabelSize; range: PixelRange }[]>();
+    const entries: { entry: TimelineEntry<N>; size: LabelSize; glyph: TimelineGlyph }[] = [];
+    const add = (entry: TimelineEntry<N>, size: LabelSize) => entries.push({ entry, size, glyph: glyphFor(entry, project) });
+    for (const node of items) {
+      const size = options.measureNode(node);
+      const { along } = labelAxes(size, vertical, node.record.id);
+      if (options.expandGroups || node.placement.kind !== "point") {
+        add({ kind: "node", node }, size);
+        continue;
+      }
+      const key = options.partition?.(node) ?? "";
+      const center = project(node.bounds.start);
+      const range: PixelRange = [center - Math.max(hitHalf, along / 2), center + Math.max(hitHalf, along / 2)];
+      const partition = partitions.get(key);
+      if (partition) partition.push({ node, size, range });
+      else partitions.set(key, [{ node, size, range }]);
+    }
+    for (const partition of partitions.values()) {
+      partition.sort((a, b) => a.range[0] - b.range[0] || compare(a.node.record.id, b.node.record.id));
+      let members: typeof partition = [];
+      const previousIds = new Set<number>();
+      let end = -Infinity;
+      const flush = () => {
+        const first = members[0];
+        if (!first) return;
+        if (members.length === 1) {
+          add({ kind: "node", node: first.node }, first.size);
+        } else {
+          const nodes = members.map(({ node }) => node)
+            .sort((a, b) => a.bounds.start - b.bounds.start || compare(a.record.id, b.record.id));
+          const id = JSON.stringify(nodes.map(({ record }) => record.id).sort(compare));
+          const title = options.groupTitle?.(nodes) ?? `${nodes.length} entries`;
+          const bounds = { start: first.node.bounds.start, end: first.node.bounds.end };
+          for (const node of nodes) {
+            bounds.start = Math.min(bounds.start, node.bounds.start);
+            bounds.end = Math.max(bounds.end, node.bounds.end);
+          }
+          add({ kind: "group", id, title, members: nodes, bounds, lane }, options.measureGroup(title, nodes));
+        }
+        members = [];
+        previousIds.clear();
+        end = -Infinity;
+      };
+      for (const item of partition) {
+        const { node, range } = item;
+        const prior = previous.get(node.record.id);
+        const gap = prior !== undefined && previousIds.has(prior) ? exitGap : enterGap;
+        if (range[0] > end + gap) flush();
+        members.push(item);
+        if (prior !== undefined) previousIds.add(prior);
+        end = Math.max(end, range[1]);
+      }
+      flush();
+    }
+    const tracks: { end: number; width: number; items: {
+      entry: TimelineEntry<N>; size: LabelSize; glyph: TimelineGlyph; along: number;
+    }[] }[] = [];
+    const occupied = entries.map(({ entry, size, glyph }) => {
+      const id = entry.kind === "node" ? entry.node.record.id : entry.id;
+      const { along, cross: width } = labelAxes(size, vertical, id);
+      const left = layoutCoordinate(glyph.start - Math.max(hitHalf, along / 2));
+      const right = layoutCoordinate(Math.max(glyph.start + Math.max(hitHalf, along / 2), glyph.end ?? -Infinity,
+        glyph.startPrecision?.[1] ?? -Infinity, glyph.endPrecision?.[1] ?? -Infinity));
+      return { entry, size, glyph, along, width, left, right, id };
+    }).sort((a, b) => a.left - b.left || compare(a.entry.kind, b.entry.kind) || compare(a.id, b.id));
+    for (const item of occupied) {
+      const track = tracks.find(({ end }) => end < item.left);
+      if (track) {
+        track.end = item.right;
+        track.width = Math.max(track.width, item.width);
+        track.items.push(item);
+      } else tracks.push({ end: item.right, width: item.width, items: [item] });
+    }
+    for (const track of tracks) {
+      for (const { entry, size, glyph, along } of track.items) {
+        const labelStart = glyph.start - along / 2;
+        const labelCross = cross + labelOffset;
+        const mark = {
+          entry, glyph, origin: point(glyph.start, cross),
+          label: rect(labelStart, labelCross, size),
+          hit: rect(glyph.start - hitHalf, cross - hitHalf, { width: 2 * hitHalf, height: 2 * hitHalf }),
+        };
+        marks.push(mark);
+        obstacles.push({ along: [labelStart, labelStart + along],
+          cross: [labelCross, labelCross + (vertical ? size.width : size.height)] });
+        const internal: TimelineEdge<E>[] = [];
+        if (entry.kind === "group") groups.push({ mark, internalEdges: internal });
+        const ref = entry.kind === "group"
+          ? { kind: entry.kind, id: entry.id }
+          : { kind: entry.kind, id: entry.node.record.id };
+        for (const member of entry.kind === "group" ? entry.members : [entry.node]) {
+          endpoints.set(member.record.id, { ref, along: glyph.start, cross, glyph,
+            ...(entry.kind === "group" ? { internal } : {}) });
+        }
+      }
+      cross = layoutCoordinate(cross + labelOffset + track.width + gutter + hitHalf);
+    }
+    cross = layoutCoordinate(cross + gutter);
+    laneBands.push({ id: lane, cross: [laneStart, cross - hitHalf] });
+  }
+  const routes = new Map<string, Omit<TimelineRoute<E>, "edges"> & { edges: TimelineEdge<E>[] }>();
+  const omitted: { edge: TimelineEdge<E>; reason: "filtered" | "unplaced" }[] = [];
+  for (const edge of [...timeline.edges].sort((a, b) => compare(a.record.id, b.record.id))) {
+    const { source, target, kind, id } = edge.record;
+    const from = endpoints.get(source);
+    const to = endpoints.get(target);
+    if (!from || !to) {
+      omitted.push({ edge, reason: visibleIds.has(source) && visibleIds.has(target) ? "unplaced" : "filtered" });
+      continue;
+    }
+    if (from.internal && from.internal === to.internal) {
+      from.internal.push(edge);
+      continue;
+    }
+    const key = from.ref.kind === "node" && to.ref.kind === "node"
+      ? JSON.stringify([id])
+      : JSON.stringify([from.ref, to.ref, kind, edge.structural]);
+    const existing = routes.get(key);
+    if (existing) { existing.edges.push(edge); continue; }
+    const a = edge.structural && from.glyph.kind === "interval" && from.glyph.end !== null
+      ? Math.max(from.along, Math.min(from.glyph.end, to.along)) : from.along;
+    const b = to.along;
+    let points: Point[];
+    if (from.cross === to.cross) {
+      points = a === b
+        ? [point(a, from.cross), point(a, from.cross - gutter), point(a + gutter, from.cross - gutter),
+          point(a + gutter, from.cross), point(b, to.cross)]
+        : [point(a, from.cross), point(b, to.cross)];
+    } else {
+      const low = Math.min(from.cross, to.cross);
+      const high = Math.max(from.cross, to.cross);
+      const transit = clearTransit(a / 2 + b / 2, obstacles
+        .filter(({ cross: [start, end] }) => start <= high && end >= low)
+        .map(({ along }) => along));
+      points = [point(a, from.cross), point(transit, from.cross), point(transit, to.cross), point(b, to.cross)];
+    }
+    routes.set(key, { from: from.ref, to: to.ref, kind, structural: edge.structural, edges: [edge], points });
+  }
+  return { marks, groups, routes: [...routes.values()], omitted, unplaced, laneBands,
+    crossExtent: Math.max(crossSize, cross) };
+}
