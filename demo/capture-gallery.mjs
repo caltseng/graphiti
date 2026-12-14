@@ -8,7 +8,7 @@ const output = new URL("../docs/gallery/", import.meta.url);
 const captures = [
   ["timeline", 'section[aria-labelledby="log-title"]', "#station-log .gt-surface svg > g"],
   ["pie", 'section[aria-labelledby="inventory-title"]', "#sample-inventory .gp-chart svg > g > path"],
-  ["network", "#frequency-map", "#frequency-map .gn-map svg > g"],
+  ["network", "#frequency-exhibit", "#frequency-map .gn-map svg > g"],
 ];
 const server = createDemoServer().listen(0, "127.0.0.1");
 let browser;
