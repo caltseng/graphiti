@@ -8,9 +8,13 @@ const files = new Map([
   ["/demo/gallery.mjs", ["demo/gallery.mjs", "text/javascript"]],
   ["/demo/fixtures.mjs", ["demo/fixtures.mjs", "text/javascript"]],
   ["/src/timeline-browser.css", ["src/timeline-browser.css", "text/css"]],
+  ["/demo/pie-fixtures.mjs", ["demo/pie-fixtures.mjs", "text/javascript"]],
+  ["/demo/pie-gallery.mjs", ["demo/pie-gallery.mjs", "text/javascript"]],
+  ["/demo/pie-gallery.css", ["demo/pie-gallery.css", "text/css"]],
+  ["/src/pie-browser.css", ["src/pie-browser.css", "text/css"]],
   ["/docs/brand/graphiti-mark.svg", ["docs/brand/graphiti-mark.svg", "image/svg+xml"]],
   ...["index", "validation", "temporal", "timeline", "timeline-viewport",
-    "timeline-browser", "timeline-gestures", "timeline-plot"].map((name) =>
+    "timeline-browser", "timeline-gestures", "timeline-plot", "pie", "pie-browser"].map((name) =>
     [`/dist/${name}.js`, [`dist/${name}.js`, "text/javascript"]]),
 ]);
 

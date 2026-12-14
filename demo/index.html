@@ -6,8 +6,11 @@
     <title>Coastal Signal Atlas | Graphiti gallery</title>
     <link rel="icon" href="/docs/brand/graphiti-mark.svg" type="image/svg+xml">
     <link rel="stylesheet" href="/src/timeline-browser.css">
+    <link rel="stylesheet" href="/src/pie-browser.css">
     <link rel="stylesheet" href="/demo/gallery.css">
+    <link rel="stylesheet" href="/demo/pie-gallery.css">
     <script type="module" src="/demo/gallery.mjs"></script>
+    <script type="module" src="/demo/pie-gallery.mjs"></script>
   </head>
   <body>
     <header class="mast">
@@ -34,6 +37,18 @@
           <p>Centuries of empty space stay empty. This second instance shares the visual language but has its own camera and selection.</p>
         </div>
         <div id="long-view"></div>
+      </section>
+      <section aria-labelledby="inventory-title" class="feature">
+        <div class="section-header">
+          <div><p class="eyebrow">Exhibit C / The sample register</p><h2 id="inventory-title">What the coast yielded</h2></div>
+          <p>Follow the recorded samples from the whole survey to the rocky shore. Choose a slice, numbered callout or list entry. In a list of controls, use the arrow keys or Home and End, then Enter or Space.</p>
+        </div>
+        <div class="pie-demo-tools">
+          <nav aria-label="Sample breakdown path" id="sample-trail"></nav>
+          <button type="button" id="sample-variant" aria-pressed="false">Solid pie</button>
+        </div>
+        <div id="sample-inventory"></div>
+        <p id="sample-detail" aria-live="polite"></p>
       </section>
       <p class="footnote">All records, dates and relationships shown here are synthetic. The gallery makes no network requests beyond its local assets.</p>
     </main>

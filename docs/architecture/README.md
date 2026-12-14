@@ -69,6 +69,62 @@ model. Decode external data before using these typed contracts.
 See [the pie spec](../spec/pie-component-requirements.md) for pinned provenance
 and acceptance evidence. The model does not own labels, focus, animation or DOM.
 
+## Browser pie
+
+Load `graphiti/pie.css` in the document or shadow root. From a validated model:
+
+```ts
+import { mountPie } from "graphiti/pie-browser";
+import "graphiti/pie.css";
+
+const mounted = mountPie(host, model, {
+  name: "Sample breakdown",
+  radii: { outer: 1, inner: 0.58 },
+  onStateChange: savePath,
+  onDetail: showRecord,
+  describeMetadata: (record) => record.metadata?.source,
+});
+if (!mounted.ok) throw new Error(JSON.stringify(mounted.diagnostics));
+const pie = mounted.value;
+```
+
+The mount appends only its own DOM. `initialState` restores a saved path on
+mount; `getState` returns a detached snapshot. Use `setState` with a validated
+prefix for host breadcrumbs. `back` and `reset` preserve host ownership of
+navigation history and details. `update` retains the current path and radii by
+default, returning diagnostics without visual or state changes if either is
+invalid on the replacement. Pass an explicit state to switch hierarchies and
+new radii to switch variants (`inner: 0` is solid). `onStateChange` runs only
+when the path or hierarchy changes. The browser uses the inner/outer radius
+ratio in a unit SVG; the host controls rendered size through CSS. `onDetail`
+receives the original typed leaf record. Metadata descriptions are plain text,
+not injected markup; hosts
+own source links and the rendering and sanitization of any custom details.
+`resize` refreshes connector placement after a host style change, and `destroy`
+disconnects observation, cancels motion and removes only this mount.
+
+The view reports the published denominator, known sum and coverage separately.
+Visual slices use the model's exact paths; hatching identifies uncovered extent,
+not an interactive category. Beside a wide chart, bounded columns and connectors
+prioritize tiny visible slices without moving their angular position. At narrow
+widths the numbered callouts wrap below the chart instead of obscuring it.
+The full numbered catalogue exposes every category, including nonnumeric and
+subpixel categories, independent of color, hover or the callout budget. Use the
+arrows/Home/End within callouts or within the catalogue; Enter/Space activate
+the native button. Interactive drill sends focus to the new heading, and
+Back/Reset/Up restore it to the corresponding parent row. Host state calls
+do not move focus from outside the component.
+The center Up button is available when the donut hole can accommodate it; the
+toolbar works for both variants. Drill/collapse animate the final marks without
+changing the angles; interruption, update, reduced motion and destruction
+cancel the active effect.
+
+The [local gallery](../../README.md#local-development) exercises three levels
+of coastal samples, partial and rounded totals, safe field notes and both
+variants. `npm run test:browser:pie` covers the PIE-A through PIE-J fixtures
+in Chromium. This is not physical touch, assistive-technology, cross-browser or
+WCAG conformance evidence. Supported scale and latency remain unmeasured.
+
 ## Typed core
 
 - `graphiti` exports `createGraph({ nodes, edges })`. Node and edge IDs are
