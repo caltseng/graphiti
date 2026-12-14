@@ -17,6 +17,25 @@ offline into an empty temporary project, and resolves all ten ESM/declaration
 entry points plus the four CSS exports. See the
 [private package trial](../README.md#private-package-trial) for consumer setup.
 
+## Ordinal lineage evidence
+
+Revision `b45ea5c27630655c95f0bbb65fc7a601a5ce1474` passed the
+[typed core, model fixtures and installed-tarball check](https://github.com/caltseng/graphiti/actions/runs/49303097820)
+and [network plus lineage Chromium job](https://github.com/caltseng/graphiti/actions/runs/49303098001)
+on hosted Ubuntu 24.04 with Node 24.22.3 and Chromium 145.0.7632.6. The four
+new pure cases cover LIN-A through LIN-D; all three lineage browser cases
+(LIN-E through LIN-G) passed, including 360px and injected touch/cancel.
+The same job rendered `docs/gallery/lineage.png` at 1280 by 900, light theme,
+device scale 1, reduced motion; the downloaded artifact was visually inspected.
+Only that new screenshot was added; the four existing gallery images were not
+rewritten.
+
+The prepared local writer environment had Node 20.11.0 and no TypeScript or
+Playwright installation. No dependencies were installed there; focused script
+syntax, whitespace and explicit gallery asset HTTP checks ran locally, with the
+repository's hosted environment providing compiled and Chromium evidence.
+This is evidence for the lineage slice, not a new whole-library release claim.
+
 ## Reproduce the benchmark
 
 Use Node.js 24 and the Playwright Chromium version selected by the repository:

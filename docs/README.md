@@ -73,7 +73,9 @@ donut, frequency network and lineage, including their exhibit headings, in a 128
 light-mode Chromium viewport.
 For a lineage-only change, use `node demo/capture-gallery.mjs lineage` to refresh
 only `docs/gallery/lineage.png` without rewriting unchanged captures.
-When using hosted CI, download only the four PNGs from the capture run and remove
-any temporary capture/upload steps before final review. Inspect all four images,
+When using hosted CI, download only the affected PNGs from the capture run and remove
+any temporary capture/upload steps before final review. The network job retains
+a lineage-only capture artifact as part of its permanent browser evidence.
+Inspect all affected images,
 update the alt text if what they depict changed, and commit the shared files in
 `docs/gallery/` without copying them into another directory.
