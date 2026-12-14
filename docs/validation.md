@@ -95,6 +95,12 @@ cyclic relationships and explicit unsupported-geometry diagnostic.
 WebGL2 and Playwright Chromium. It checks foreground depth picking, keyboard
 orbit/pan/zoom, fit/reset, reusing the same selection and evidence across mode
 and observation changes, 320px layout, and explicit recovery from context loss.
+The [hosted network run](https://github.com/caltseng/graphiti/actions/runs/49338692696)
+passed on revision `10e431fece0b9b67bc099e862a755271c7c634a8` (Ubuntu 24.04,
+Node 24, Chromium 145.0.7632.6 using SwiftShader). It captured the default 2D,
+resting frequency 3D and rotated recency 3D views at 1280 by 900, light mode,
+DPR 1 and reduced motion; the three images were inspected. Local Chromium
+was not available in the prepared writer environment.
 This is functional evidence, not continuous-frame or selection latency data.
 Matched device timings, physical touch, assistive-technology and cross-engine
 evaluation remain outstanding. Neither the mesh budget nor these fixture sizes

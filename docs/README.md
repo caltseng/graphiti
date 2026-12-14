@@ -65,6 +65,10 @@ changing its observation or band.
 
 ![The signal desk and its linked stations drawn inside concentric frequency bands, with a legend for interpreting the rings.](gallery/network.png)
 
+![The frequency ledger's raised 3D marks and directed routes, with the selected contact's lower-bound evidence beside the map.](gallery/network-frequency-3d.png)
+
+![Sixty relays on a rotated 3D recency map; the selected relay has an unknown last-observed date, not zero activity.](gallery/network-recency-3d.png)
+
 **[Globe](architecture/globe.md):** Signal routes is a standalone exhibit at
 `http://127.0.0.1:4173/globe` with fictional relay paths and beacons.
 

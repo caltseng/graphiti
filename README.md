@@ -84,6 +84,10 @@ for component guides and capture instructions.
 
 ![The harbor's frequency network links a central signal desk to fictional stations arranged in observation-frequency rings.](docs/gallery/network.png)
 
+![The same ledger in 3D, with elevated shapes, a gold selected contact and its lower-bound evidence in the adjacent inspector.](docs/gallery/network-frequency-3d.png)
+
+![The rotated 3D recency map shows three bands of fictional relays, with an unknown observation date explained beside the map.](docs/gallery/network-recency-3d.png)
+
 ### Geographic globe
 
 ![Fictional relay paths and beacons on a dark blue globe, with the selected Northern arc highlighted in gold.](docs/gallery/globe.png)
