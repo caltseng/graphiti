@@ -146,6 +146,36 @@ test("3D-P/02/05: drill, leaf, Up/Back/reset, mode/variant state and atomic inte
   assert.deepEqual(await page.evaluate(() => window.pie3d.view.getState().path), ["root"]);
 });
 
+test("3D-P/02/04: list-to-canvas focus keeps the first click/drag; fallback moves focus off a hidden Up", async (t) => {
+  const page = await setup(t);
+  const probe = page.locator("#probe3d");
+  await row(page, "site-2").focus();
+  await clickAnchor(page, "site-1");
+  assert.deepEqual(await page.evaluate(() => window.pie3d.details), ["site-1"],
+    "blurring a non-selected row must not cancel the canvas click that moved focus");
+  await row(page, "site-2").focus();
+  const before = await page.evaluate(() => window.pie3d.view.locate("shallows"));
+  const canvas = probe.locator("canvas");
+  const box = await canvas.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height * .8);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 80, box.y + box.height * .8, { steps: 5 });
+  await page.mouse.up();
+  assert.notDeepEqual(await page.evaluate(() => window.pie3d.view.locate("shallows")), before,
+    "the first drag after leaving the list orbits the camera");
+
+  await row(page, "shallows").click();
+  const up = probe.getByRole("button", { name: "Up one level", exact: true });
+  await up.focus();
+  await page.evaluate(() => {
+    window.pie3d.host.querySelector("canvas").getContext("webgl2").getExtension("WEBGL_lose_context").loseContext();
+  });
+  await probe.locator(".gp3d-status").waitFor();
+  assert.equal(await up.isVisible(), false);
+  assert.ok(await page.locator(":focus").getAttribute("data-gp-id"), "focus moves to the equivalent list");
+  assert.equal(await page.evaluate(() => window.pie3d.view.getState().path.join("/")), "root/shallows");
+});
+
 test("3D-P/04/05/06: mobile exact long labels, independent mounts, context loss and cleanup", async (t) => {
   const page = await setup(t, { width: 320, height: 740 });
   const probe = page.locator("#probe3d");

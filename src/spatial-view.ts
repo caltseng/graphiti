@@ -212,12 +212,13 @@ export function mountSpatialView(canvas: HTMLCanvasElement, scene: Scene, option
 
   return {
     get available() { return renderer !== undefined && !destroyed; },
-    update(next: Scene) {
+    /** `keepInput` preserves in-progress contacts for appearance-only redraws with unchanged geometry. */
+    update(next: Scene, keepInput = false) {
       if (destroyed) throw new Error("Spatial view is destroyed");
       const size = measure();
       const fitted = fitCamera(next.bounds, size);
       const candidate = prepareMeshes(next.meshes, next.bounds);
-      cancel();
+      if (!keepInput) cancel();
       prepared = candidate;
       pose = next.pose;
       background = next.background;

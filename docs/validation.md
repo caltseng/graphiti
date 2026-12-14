@@ -154,6 +154,9 @@ extracting the shared controller. Targeted coverage:
   and focus, same-instance mode/variant continuity, rejected invalid update,
   interrupted drag, narrow long-label list and dark theme, independent mounts,
   context loss to working 2D/list, explicit retry and teardown.
+- **Review regressions:** a first canvas click or drag that moves focus off a
+  non-selected list row survives the highlight-only redraw, and context loss
+  while the 3D Up control is focused moves focus to the equivalent list.
 
 These suites passed on the hosted `Graphiti typed core` and
 `Graphiti pie Chromium` checks (Node 24, headless Chromium with SwiftShader

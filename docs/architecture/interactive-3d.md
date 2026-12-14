@@ -151,12 +151,14 @@ and `onFallback`. The returned instance retains `getState`, `setState`,
 - **Lifecycle and failure.** Model/radii/path failures are atomic and retain
   the last valid view. Scene/GPU failure displays the same 2D plot and list,
   cancels camera input and announces the reason once per failure message.
-  Focus owned by the camera controls moves to the highlighted exact list action
+  Focus owned by the camera controls or the 3D Up control moves to the highlighted exact list action
   (or the first when none is highlighted);
   leaf highlight and drill state persist. Context restoration enables an
   explicit Retry button; there is no automatic switch back. Updates replace
   current geometry synchronously, cancel outstanding gestures and interrupt
-  2D transitions; destroy disposes resources/listeners/observers independently.
+  2D transitions; highlight-only recolouring (hover/focus/selection) keeps an
+  in-progress pointer contact so the first click or drag from the list survives.
+  Destroy disposes resources/listeners/observers independently.
 
 See [3D pie evidence and remaining limits](../validation.md#3d-pie-evidence);
 the segment cap is a resource bound, not a supported interactive workload.

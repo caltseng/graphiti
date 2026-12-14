@@ -114,7 +114,7 @@ export function mountPie3D<R extends PieRecord>(
     function fallback(error: Error) {
       const tree = root.getRootNode();
       const active = tree instanceof win!.ShadowRoot ? tree.activeElement : doc.activeElement;
-      const restore = stage.contains(active) || controls.contains(active) || active === retry;
+      const restore = stage.contains(active) || controls.contains(active) || active === retry || active === up;
       available = false;
       mode = "2d";
       status.hidden = false;
@@ -129,7 +129,7 @@ export function mountPie3D<R extends PieRecord>(
       }
       options.onModeChange?.(mode);
     }
-    function draw() {
+    function draw(highlightOnly = false) {
       if (!panel || mode === "2d" && !spatial) {
         displayMode();
         return;
@@ -137,7 +137,8 @@ export function mountPie3D<R extends PieRecord>(
       try {
         scene = buildPieScene(panel, radii, highlighted);
         if (spatial) {
-          spatial.update(scene);
+          // A focus/hover change recolours the same sectors; keep any pointer contact that just started.
+          spatial.update(scene, highlightOnly);
           if (spatial.available && !available) {
             available = true;
             status.hidden = true;
@@ -157,7 +158,7 @@ export function mountPie3D<R extends PieRecord>(
       }
       displayMode();
     }
-    refresh = draw;
+    refresh = () => draw();
     const cameraButtons: [string, () => void][] = [
       ["Orbit left", () => spatial?.orbit(-.2, 0)], ["Orbit right", () => spatial?.orbit(.2, 0)],
       ["Orbit up", () => spatial?.orbit(0, .15)], ["Orbit down", () => spatial?.orbit(0, -.15)],
@@ -197,7 +198,7 @@ export function mountPie3D<R extends PieRecord>(
       highlight(id) {
         highlighted = id;
         showExact();
-        draw();
+        draw(true);
       },
       resize() { spatial?.resize(); },
       destroy() {
