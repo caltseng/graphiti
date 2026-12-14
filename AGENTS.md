@@ -85,6 +85,10 @@ architecture boundaries and staged plan before changing behavior.
   from reusable exports. Maintain the hosted core, docs and timeline Chromium
   checks; the browser suite runs separately from pure model fixtures.
   Keep the separate `Graphiti pie Chromium` check for pie browser behavior.
+  Keep all five hosted check names and their GitHub Actions provenance intact.
+  `Graphiti typed core` checks the installed tarball after building; `Graphiti
+  timeline Chromium` also runs the integrated gallery benchmark. Record measured
+  results and unfulfilled requirements in [validation](docs/validation.md).
 - With each behavioral slice, update the relevant requirements, plan,
   architecture, and README status or commands; update this guide as conventions
   change. Link to the canonical contract instead of duplicating it.

@@ -32,7 +32,11 @@ html[data-theme="dark"] {
 body { margin: 0; }
 .mast, main { box-sizing: border-box; max-width: 78rem; padding-inline: clamp(.75rem, 4vw, 3.5rem); margin: auto; }
 .mast { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: space-between; padding-block: .85rem; border-bottom: 1px solid var(--rule); }
-.brand { display: flex; gap: .5rem; align-items: center; font-weight: 750; }
+.brand { display: flex; gap: .5rem; align-items: center; }
+.brand img { display: block; width: 160px; height: auto; }
+@media (max-width: 420px) {
+  .brand img { width: 32px; }
+}
 .brand span { color: var(--muted); font-size: .75rem; font-weight: 500; border-left: 1px solid var(--rule); padding-left: .5rem; }
 #theme { border: 1px solid var(--rule); border-radius: 2rem; background: var(--wash); color: var(--ink); font: inherit; padding: .35rem .8rem; cursor: pointer; }
 .hero { border-radius: 1.2rem; padding: clamp(1rem, 5vw, 4rem); margin: clamp(.75rem, 3vw, 2rem) 0; background: linear-gradient(105deg, var(--wash), var(--page)); border: 1px solid var(--rule); }

@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "files": ["dist/", "src/*-browser.css"],
   "engines": { "node": ">=24" },
   "exports": {
     ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
@@ -22,6 +23,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "npm run build && node --test test/*.test.mjs",
     "demo": "npm run build && node demo/server.mjs",
+    "test:package": "node test/package-smoke.mjs",
+    "benchmark": "node test/browser/gallery-benchmark.mjs",
     "test:browser": "npm run build && node --test test/browser/timeline.mjs",
     "test:browser:pie": "npm run build && node --test test/browser/pie.mjs",
     "test:browser:network": "npm run build && node --test test/browser/network.mjs"
