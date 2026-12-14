@@ -109,7 +109,7 @@ returns a diagnostic before mounting.
 Initial and changed scopes start at a readable scale (at least 0.65); large
 scenes may extend outside the viewport. Pan, focus navigation, picker reveal and
 Fit provide access without page-width overflow at 360px. Resize keeps the logical
-camera unless it needs to recenter to keep a focused mark visible. Scope changes use a
+camera unless it needs to recenter or zoom out to keep a focused mark visible. Scope changes use a
 replacement snapshot via `update`, not a remount. Invalid updates leave DOM,
 selection, camera and focus unchanged. Valid replacements rebind selections to
 fresh records by typed ID and notify `onSelect` when a previous selection exists.

@@ -146,7 +146,12 @@ export function mountLineage<N extends LineageNode, E extends LineageEdge>(
       : layout.edges.find(({ edge }) => edge.id === id)?.target;
     if (!card) return;
     const { width, height } = size();
-    if (Math.abs(card.x + card.width / 2 - cx) + card.width / 2 > width / (2 * zoom) ||
+    const fitsAtCurrentZoom = card.width * zoom <= width && card.height * zoom <= height;
+    if (!fitsAtCurrentZoom) {
+      zoom = Math.min(Math.max(1, width - 8) / card.width, Math.max(1, height - 8) / card.height);
+    }
+    if (!fitsAtCurrentZoom ||
+        Math.abs(card.x + card.width / 2 - cx) + card.width / 2 > width / (2 * zoom) ||
         Math.abs(card.y + card.height / 2 - cy) + card.height / 2 > height / (2 * zoom)) {
       cx = card.x + card.width / 2; cy = card.y + card.height / 2; paintCamera();
     }

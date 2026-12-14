@@ -159,17 +159,27 @@ test("LIN-G: 360px controls, drag-versus-click, touch/pinch, resize and rendered
   await root.getByRole("button", { name: "Fit lineage", exact: true }).click();
   const relay = root.locator('[data-lineage-node="relay-family"]');
   await relay.focus();
-  const desktopCamera = await transform();
-  await page.setViewportSize({ width: 360, height: 800 });
-  await page.waitForFunction((previous) =>
-    document.querySelector("#program-lineage svg > g").getAttribute("transform") !== previous, desktopCamera);
-  assert.equal(await focused(page, "data-lineage-node"), "relay-family");
-  assert.equal(await relay.locator("rect").evaluate((card) => {
+  const visible = () => relay.locator("rect").evaluate((card) => {
     const bounds = card.getBoundingClientRect();
     const viewport = card.closest(".gl-surface").getBoundingClientRect();
     return bounds.left >= viewport.left && bounds.right <= viewport.right &&
       bounds.top >= viewport.top && bounds.bottom <= viewport.bottom;
-  }), true);
+  });
+  async function narrowWithFocus() {
+    const desktopCamera = await transform();
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.waitForFunction((previous) =>
+      document.querySelector("#program-lineage svg > g").getAttribute("transform") !== previous, desktopCamera);
+    assert.equal(await focused(page, "data-lineage-node"), "relay-family");
+    assert.equal(await visible(), true);
+  }
+  await narrowWithFocus();
+  await page.setViewportSize({ width: 720, height: 800 });
+  const zoomIn = root.getByRole("button", { name: "Zoom in", exact: true });
+  for (let i = 0; i < 5; i++) await zoomIn.click();
+  await relay.focus();
+  assert.ok((await relay.locator("rect").boundingBox()).width > 360, "Zoomed card must require zoom reduction when narrowed");
+  await narrowWithFocus();
   await page.keyboard.press("Space");
   assert.equal(await root.locator('[data-lineage-node="north"]').count(), 1);
   const screenshot = await root.screenshot({ animations: "disabled" });
