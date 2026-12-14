@@ -1,8 +1,9 @@
 # Interactive 3D architecture
 
-This is the planned architecture for the
-[3D requirements](../spec/interactive-3d-requirements.md), not a public API.
-Retain the existing models and 2D mounts. Write small chart-specific adapters
+This is the architecture for the
+[3D requirements](../spec/interactive-3d-requirements.md). Only the
+[timeline adapter](#timeline-adapter) is a public (experimental) entry point;
+the spatial foundation stays private. Retain the existing models and 2D mounts. Write small chart-specific adapters
 from validated layout/geometry to indexed triangles, lines built as ribbons
 where width matters, and semantic mark IDs. Land a private camera and renderer
 first, exercised by a minimal synthetic harness with overlapping marks. Defer
@@ -41,6 +42,50 @@ Synchronous invalid mesh/bounds updates throw before changing the view.
 Changed fitting bounds recenter and refit while retaining orbit; unchanged
 bounds keep the full camera pose. Fallback focus stays within the affected mount
 only if that mount already owned focus.
+
+A scene may supply its own reset `pose` and `background`. `frame(focus,
+keepOrbit)` fits a focus sphere inside the scene's limits, at the scene pose
+or the current orbit; `onFrame` runs after each drawn frame so a host can
+place DOM overlays without per-frame readbacks; `project` and `size` map world
+points to canvas CSS pixels.
+
+## Timeline adapter
+
+`graphiti/timeline-3d` exports the pure `buildTimelineScene(timeline, options)`
+and the browser `mountTimeline3D(host, model, options)`; load
+`graphiti/timeline.css` as for 2D. Options mirror the 2D mount (`name`,
+`nodeLabel`, `initialView`, `emptyDomain`, `onViewChange`) plus optional
+`laneLabel` and `onFallback`. The mount returns `available`, `getView`,
+`setView`, `reveal`, `locate`, `fit`, `reset`, `resize`, `refreshTheme`,
+`update` and `destroy`, and uses the 2D version 1 view shape.
+
+- **Mapping.** World X is linear elapsed days from the extent midpoint, with
+  the full extent spanning 100 units (`origin`, `unitsPerDay`). Posts stand at
+  exact starts and ends, a bar joins them only when both are exact, dashed
+  windows show imprecise or uncertain dates, and fixed-size caps mark ongoing
+  (pyramid) or unknown (cube) ends without encoding elapsed time. Depth rows
+  hold the host's lanes front to back, adding first-fit rows only where world
+  footprints would overlap; height, thickness and row distance carry no time,
+  value or ancestry. Typed relationships are one route per edge identity,
+  solid when structural and dashed otherwise, with arrowheads; edges with an
+  undated endpoint are listed as omitted, not drawn. Scenes over 300,000
+  vertices throw a `RangeError` before changing the view.
+- **Labels and grouping.** Labels are DOM buttons placed from projected anchors
+  after each frame. Same-lane labels whose measured boxes overlap collapse
+  into an "N entries" group button (with a 6 CSS-pixel exit hysteresis); its
+  details list every member and internal relationship. The selected label is
+  always pinned. Ticks and lane names are decorative; the list, details and
+  named controls carry the semantics.
+- **Continuity.** Selection carries between modes. Entering 3D frames the
+  carried 2D time domain; camera moves never rewrite that domain, and `fit`
+  frames the whole extent. The gallery reframes only when the 2D domain
+  changed and reveals a record selected in 3D on return to 2D.
+- **Limits.** The closest zoom spans about one tenth of the extent, so very
+  short spans stay true-scale but small; read exact days in details, the list
+  or the 2D view. Without WebGL2, on context loss or for an unsupported scene,
+  the stage is hidden, the list opens, focus moves to the selected entry if
+  the mount owned focus, `onFallback` is called and the 2D view remains the
+  supported reading; after restoration a **Retry 3D** button rebuilds.
 
 ## Coordinates and camera
 

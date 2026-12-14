@@ -155,3 +155,71 @@
 .graphiti-timeline ul { margin: .2rem 0 .7rem; padding-inline-start: 1.4rem; }
 .graphiti-timeline li + li { margin-top: .25rem; }
 .graphiti-timeline li button { text-align: start; max-width: 100%; }
+
+.graphiti-timeline.gt3d .gt3d-group {
+  display: inline-flex;
+  align-items: center;
+  gap: .2rem;
+  padding-inline-end: .35rem;
+  margin-inline-end: .1rem;
+  border-inline-end: 1px solid var(--gt-border);
+}
+.graphiti-timeline.gt3d .gt3d-group:last-child { border: 0; }
+.graphiti-timeline.gt3d .gt3d-caption {
+  color: var(--gt-muted);
+  font-size: .72rem;
+  font-weight: 650;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.graphiti-timeline.gt3d .gt3d-help,
+.graphiti-timeline.gt3d .gt3d-depth {
+  margin: .45rem 0 0;
+  color: var(--gt-muted);
+  font-size: .82rem;
+  max-width: 78ch;
+}
+.graphiti-timeline.gt3d .gt3d-depth { margin-bottom: .55rem; }
+.graphiti-timeline.gt3d .gt3d-stage {
+  position: relative;
+  height: var(--gt-height, clamp(16rem, 52vh, 30rem));
+  background: var(--gt-panel);
+  border: 1px solid var(--gt-border);
+  border-radius: .6rem;
+  overflow: hidden;
+}
+.graphiti-timeline.gt3d .gt3d-stage[hidden] { display: none; }
+.graphiti-timeline.gt3d .gt3d-stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+.graphiti-timeline.gt3d .gt3d-overlay { position: absolute; inset: 0; pointer-events: none; }
+.graphiti-timeline.gt3d .gt3d-overlay button { position: absolute; pointer-events: auto; white-space: normal; }
+.graphiti-timeline.gt3d .gt3d-overlay [hidden] { display: none; }
+.graphiti-timeline.gt3d .gt3d-tick,
+.graphiti-timeline.gt3d .gt3d-lane {
+  position: absolute;
+  color: var(--gt-muted);
+  font-size: 11px;
+  line-height: 1.2;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.graphiti-timeline.gt3d .gt3d-lane { font-weight: 650; text-transform: uppercase; letter-spacing: .06em; }
+.graphiti-timeline.gt3d .gt3d-status {
+  margin: .5rem 0;
+  padding: .55rem .75rem;
+  border-inline-start: 3px solid var(--gt-accent);
+  background: var(--gt-panel);
+}
+.graphiti-timeline.gt3d .gt3d-announce {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  margin: 0;
+}

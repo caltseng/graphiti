@@ -231,3 +231,75 @@ test("I / P0-03,04: filtering omits incident paths and does not invent direct an
     }, timeline).selectionInvalidated, false);
   }
 });
+
+test("3D-T: world X is linear elapsed time; short, uncertain and open-ended spans are never stretched", async () => {
+  const { buildTimelineScene, defaultTimelinePalette, fitTimelineFocus } = await import("graphiti/timeline-3d");
+  const palette = { ...defaultTimelinePalette, duration: [0.1, 0.2, 0.3], anchor: [0.4, 0.5, 0.6], window: [0.7, 0.8, 0.9] };
+  const timeline = model([
+    interval("long", "1900-01-01", "1980-01-01"), interval("short", "1950-06-01", "1950-06-02"),
+    interval("open", "1960-01-01", { kind: "ongoing" }), interval("lost", "1970-01-01", { kind: "unknown" }),
+    { id: "maybe", kind: "event", lane: "other", at: { kind: "uncertain", earliest: date("1981-04"), latest: date("1985-10") } },
+    point("same-a", "2000-01-01", "other"), point("same-b", "2000-01-01", "other"),
+    { id: "undated", kind: "note", lane: "other" },
+  ], [], categories);
+  const scene = buildTimelineScene(timeline, { palette });
+  const x = (day) => (day - scene.origin) * scene.unitsPerDay;
+  const day = (value) => Date.parse(value) / 86_400_000;
+  const xs = (id, color) => scene.meshes.filter((mesh) => mesh.id === JSON.stringify(["node", id])
+    && mesh.color.every((v, i) => v === color[i])).flatMap(({ positions }) => positions.map(([px]) => px));
+  const span = (id) => [Math.min(...xs(id, palette.duration)), Math.max(...xs(id, palette.duration))];
+  assert.deepEqual(span("long").map((v) => v.toFixed(9)), [x(day("1900-01-01")), x(day("1980-01-01"))].map((v) => v.toFixed(9)));
+  const [s0, s1] = span("short");
+  assert.ok(Math.abs((s1 - s0) - scene.unitsPerDay) < 1e-9, "a one-day duration stays one day long");
+  const [l0, l1] = span("long");
+  assert.ok(Math.abs((l1 - l0) / (s1 - s0) - (day("1980-01-01") - day("1900-01-01"))) < 1e-6);
+  for (const id of ["open", "lost"]) {
+    const entry = scene.entries.find((e) => e.id === id);
+    assert.equal(entry.end, entry.start, `${id} has no fabricated end`);
+    assert.equal(xs(id, palette.duration).length, 0);
+  }
+  const maybe = scene.entries.find((e) => e.id === "maybe");
+  assert.deepEqual([maybe.start, maybe.end], [day("1981-04-01"), day("1985-11-01")]);
+  for (const px of xs("maybe", palette.window)) assert.ok(px >= x(maybe.start) - 1e-9 && px <= x(maybe.end) + 1e-9);
+  const [a, b] = ["same-a", "same-b"].map((id) => scene.entries.find((e) => e.id === id));
+  assert.equal(a.anchor[0], b.anchor[0], "same-date entries keep the same time coordinate");
+  assert.notEqual(a.row, b.row, "overlapping footprints get separate depth rows");
+  assert.ok(Math.max(...scene.entries.filter((e) => e.lane === "other").map((e) => e.anchor[2]))
+    < Math.min(...scene.entries.filter((e) => e.lane === "history").map((e) => e.anchor[2])), "lanes recede in order");
+  assert.deepEqual(scene.unplaced, ["undated"]);
+  const full = fitTimelineFocus(scene, null, 2);
+  const part = fitTimelineFocus(scene, { start: day("1940-01-01"), end: day("1960-01-01") }, 2);
+  assert.ok(Math.abs(part.center[0] - (x(day("1940-01-01")) + x(day("1960-01-01"))) / 2) < 1e-9 && part.radius < full.radius);
+});
+
+test("3D-T: routes keep every typed edge identity, splits/merges and omissions; IDs and bounds are renderable", async () => {
+  const { buildTimelineScene, parseTimelineMarkId } = await import("graphiti/timeline-3d");
+  const { prepareMeshes } = await import("../dist/spatial-renderer.js");
+  const timeline = model([
+    interval("root", "1900-01-01", "1950-01-01"), interval("east", "1920-01-01", "1940-01-01"),
+    interval("west", "1925-01-01", "1945-01-01"), interval("joint", "1946-01-01", { kind: "ongoing" }),
+    { id: "loose", kind: "note", lane: "history" },
+  ], [
+    edge("split-e", "root", "east"), edge("split-w", "root", "west"),
+    edge("merge-e", "east", "joint"), edge("merge-w", "west", "joint"),
+    edge("cite-a", "east", "west", "cites"), edge("cite-b", "east", "west", "cites"), edge("orphan", "loose", "joint", "cites"),
+  ]);
+  const scene = buildTimelineScene(timeline, { selection: { kind: "edge", id: "merge-w" } });
+  assert.deepEqual(scene.routes.map(({ id, kind, structural }) => [id, kind, structural]), [
+    ["cite-a", "cites", false], ["cite-b", "cites", false], ["merge-e", "lineage", true],
+    ["merge-w", "lineage", true], ["split-e", "lineage", true], ["split-w", "lineage", true],
+  ]);
+  assert.deepEqual(scene.omitted, ["orphan"]);
+  assert.deepEqual(scene.routes.filter(({ target }) => target === "joint").map(({ source }) => source), ["east", "west"]);
+  const [citeA, citeB] = scene.routes;
+  assert.notDeepEqual(citeA.midpoint, citeB.midpoint, "parallel edges stay separately pickable");
+  for (const { id } of scene.meshes) {
+    if (id === null) continue;
+    const mark = parseTimelineMarkId(id);
+    assert.ok(mark.kind === "node" ? timeline.graph.node(mark.id) : timeline.graph.edge(mark.id), id);
+  }
+  assert.equal(parseTimelineMarkId("decoration"), undefined);
+  assert.doesNotThrow(() => prepareMeshes(scene.meshes, scene.bounds));
+  const many = model(Array.from({ length: 9000 }, (_, i) => point(`p${i}`, `20${String(i % 100).padStart(2, "0")}-01-01`)), [], categories);
+  assert.throws(() => buildTimelineScene(many), /3D vertices; the limit is 300000/);
+});
