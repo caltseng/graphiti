@@ -25,9 +25,11 @@ and [network plus lineage Chromium job](https://github.com/caltseng/graphiti/act
 on hosted Ubuntu 24.04 with Node 24.22.3 and Chromium 145.0.7632.6. The four
 new pure cases cover LIN-A through LIN-D; all three lineage browser cases
 (LIN-E through LIN-G) passed, including 360px and injected touch/cancel.
-The same job rendered `docs/gallery/lineage.png` at 1280 by 900, light theme,
-device scale 1, reduced motion; the downloaded artifact was visually inspected.
-Only the lineage screenshot was added; the existing gallery images were not rewritten.
+After integration with the bars exhibit, [network plus lineage Chromium run 49313476420](https://github.com/caltseng/graphiti/actions/runs/49313476420)
+passed the lineage suite, including scoped focus restoration and fitting an oversized
+focused card after resize at high zoom. It rendered the current Exhibit F PNG at
+1280 by 900, light theme, device scale 1, reduced motion; the downloaded artifact
+was visually inspected. The existing exhibit screenshots were not rewritten.
 
 The prepared local writer environment had Node 20.11.0 and no TypeScript or
 Playwright installation. No dependencies were installed there; focused script
