@@ -142,8 +142,11 @@ try {
     }, canvas);
     await page.mouse.move(point.x, point.y);
     await page.mouse.down();
+    // Small first steps cross the 5px drag threshold on the canvas, as a real mouse does,
+    // before the large oscillation can pass over overlay labels.
+    await page.mouse.move(point.x + amplitude * Math.sin(.35), point.y + amplitude * .25 * Math.sin(.245), { steps: 8 });
     const start = Date.now();
-    let phase = 0;
+    let phase = .35;
     while (Date.now() - start < runMs) {
       phase += .35;
       await page.mouse.move(point.x + amplitude * Math.sin(phase), point.y + amplitude * .25 * Math.sin(phase * .7));
