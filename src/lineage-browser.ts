@@ -263,6 +263,11 @@ export function mountLineage<N extends LineageNode, E extends LineageEdge>(
   function target(event: { readonly target: EventTarget | null }) {
     return event.target instanceof Element ? event.target.closest<SVGElement>("[data-lineage-node], [data-lineage-edge]") : null;
   }
+  function focusedMark() {
+    const tree = root.getRootNode();
+    const active = tree instanceof ShadowRoot ? tree.activeElement : root.ownerDocument.activeElement;
+    return surface.contains(active) ? target({ target: active }) : null;
+  }
   surface.addEventListener("click", (event) => {
     const element = target(event);
     if (!element) return;
@@ -337,7 +342,12 @@ export function mountLineage<N extends LineageNode, E extends LineageEdge>(
   });
   render(); host.append(root); fit(true);
   status.textContent = `${data.scope ?? options.name}: ${layout.nodes.length} cards, ${layout.edges.length} connections.`;
-  const resize = new ResizeObserver(() => paintCamera());
+  const resize = new ResizeObserver(() => {
+    paintCamera();
+    const focused = focusedMark();
+    if (focused?.dataset.lineageNode !== undefined) reveal("node", focused.dataset.lineageNode);
+    else if (focused?.dataset.lineageEdge !== undefined) reveal("edge", focused.dataset.lineageEdge);
+  });
   resize.observe(surface);
   return { ok: true, value: {
     getSelection: () => selection,
@@ -347,8 +357,7 @@ export function mountLineage<N extends LineageNode, E extends LineageEdge>(
       }] };
       const replacement = prepare(next);
       if (!replacement.ok) return replacement;
-      const active = document.activeElement;
-      const focused = active instanceof SVGElement && surface.contains(active) ? target({ target: active }) : null;
+      const focused = focusedMark();
       const oldNode = focused?.dataset.lineageNode, oldEdge = focused?.dataset.lineageEdge;
       const oldSelection = selection;
       const scopeChanged = data.scope !== next.scope;

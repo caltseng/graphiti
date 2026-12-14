@@ -55,8 +55,9 @@ test("LIN-E: connected keyboard navigation, edge activation, active names and ag
   assert.equal(await focused(page, "data-lineage-node"), "beacon");
   assert.equal(await page.locator("#lineage-scope").innerText(), "Coastal watch programs");
   assert.equal(await identity.evaluate((e) => e === document.querySelector("#program-lineage section")), true);
-  await page.locator("#lineage-up").click();
+  await page.locator("#lineage-up").press("Enter");
   assert.equal(await root.locator('[data-lineage-node="coast-family"]').count(), 1);
+  assert.equal(await focused(page, "data-lineage-node"), "coast-family");
   await root.locator('[data-lineage-node="coast-family"]').click();
   assert.equal(await root.locator('[data-lineage-node="tide"]').count(), 1);
 });
@@ -106,6 +107,26 @@ test("LIN-F: atomic replacement, fresh selections, safe full wrapping, focus fal
   });
   assert.deepEqual(result, { invalid: false, unchanged: true, updated: true, freshSelection: true, focusRetained: true,
     outsideFocusPreserved: true, safe: true, wrapped: true, fallback: true, cleared: true, afterDestroy: false, initialFailure: false, clean: true, independent: true });
+
+  const shadowFocus = await page.evaluate(async () => {
+    const { mountLineage } = await import("/dist/lineage-browser.js");
+    const { lineageOverview } = await import("/demo/lineage-fixtures.mjs");
+    const container = document.body.appendChild(document.createElement("div"));
+    const shadow = container.attachShadow({ mode: "open" });
+    const host = shadow.appendChild(document.createElement("div"));
+    const mounted = mountLineage(host, lineageOverview, { name: "Shadow lineage" });
+    if (!mounted.ok) throw new Error(JSON.stringify(mounted.diagnostics));
+    shadow.querySelector('[data-lineage-node="relay-family"]').focus();
+    const initial = shadow.activeElement?.getAttribute("data-lineage-node");
+    mounted.value.update(lineageOverview);
+    const retained = shadow.activeElement?.getAttribute("data-lineage-node");
+    mounted.value.update({ nodes: [], edges: [], lanes: [] });
+    const fallback = shadow.activeElement === shadow.querySelector(".gl-surface");
+    mounted.value.destroy();
+    container.remove();
+    return { initial, retained, fallback };
+  });
+  assert.deepEqual(shadowFocus, { initial: "relay-family", retained: "relay-family", fallback: true });
 });
 
 test("LIN-G: 360px controls, drag-versus-click, touch/pinch, resize and rendered screenshots", async (t) => {
@@ -135,6 +156,20 @@ test("LIN-G: 360px controls, drag-versus-click, touch/pinch, resize and rendered
   assert.equal(await focused(page, "data-lineage-node"), "relay-family");
   await page.setViewportSize({ width: 720, height: 800 });
   assert.equal(await focused(page, "data-lineage-node"), "relay-family");
+  await root.getByRole("button", { name: "Fit lineage", exact: true }).click();
+  const relay = root.locator('[data-lineage-node="relay-family"]');
+  await relay.focus();
+  const desktopCamera = await transform();
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.waitForFunction((previous) =>
+    document.querySelector("#program-lineage svg > g").getAttribute("transform") !== previous, desktopCamera);
+  assert.equal(await focused(page, "data-lineage-node"), "relay-family");
+  assert.equal(await relay.locator("rect").evaluate((card) => {
+    const bounds = card.getBoundingClientRect();
+    const viewport = card.closest(".gl-surface").getBoundingClientRect();
+    return bounds.left >= viewport.left && bounds.right <= viewport.right &&
+      bounds.top >= viewport.top && bounds.bottom <= viewport.bottom;
+  }), true);
   await page.keyboard.press("Space");
   assert.equal(await root.locator('[data-lineage-node="north"]').count(), 1);
   const screenshot = await root.screenshot({ animations: "disabled" });

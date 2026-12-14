@@ -5,6 +5,7 @@ const host = document.querySelector("#program-lineage");
 const scope = document.querySelector("#lineage-scope");
 const detail = document.querySelector("#lineage-detail");
 const up = document.querySelector("#lineage-up");
+let openedFamily;
 const mounted = mountLineage(host, lineageOverview, {
   name: "Program lineage",
   onSelect(selection) {
@@ -12,7 +13,10 @@ const mounted = mountLineage(host, lineageOverview, {
       : `${selection.record.label}${selection.record.role === "collapsed-ancestry" ? `: ${selection.record.hiddenHops} hidden relationships, not a direct split` : ""}`
       : "Choose a card or connection to inspect its lineage.";
   },
-  onDrill(node) { changeScope(lineageScope(node.id)); },
+  onDrill(node) {
+    changeScope(lineageScope(node.id));
+    openedFamily = node.id;
+  },
 });
 if (!mounted.ok) throw new Error(JSON.stringify(mounted.diagnostics));
 function changeScope(next) {
@@ -21,4 +25,8 @@ function changeScope(next) {
   scope.textContent = next.scope;
   up.disabled = next === lineageOverview;
 }
-up.addEventListener("click", () => changeScope(lineageOverview));
+up.addEventListener("click", () => {
+  changeScope(lineageOverview);
+  const cards = [...host.querySelectorAll("[data-lineage-node]")];
+  (cards.find((card) => card.dataset.lineageNode === openedFamily) ?? cards[0])?.focus();
+});

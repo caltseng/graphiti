@@ -108,13 +108,14 @@ returns a diagnostic before mounting.
 
 Initial and changed scopes start at a readable scale (at least 0.65); large
 scenes may extend outside the viewport. Pan, focus navigation, picker reveal and
-Fit provide access without page-width overflow at 360px. Resize keeps logical
-camera and focused identity, not a fixed screen projection. Scope changes use a
+Fit provide access without page-width overflow at 360px. Resize keeps the logical
+camera unless it needs to recenter to keep a focused mark visible. Scope changes use a
 replacement snapshot via `update`, not a remount. Invalid updates leave DOM,
 selection, camera and focus unchanged. Valid replacements rebind selections to
 fresh records by typed ID and notify `onSelect` when a previous selection exists.
 Removed selections clear and are announced. A removed focused item transfers
-focus to the first card, or the background when empty. Outside focus stays outside.
+focus to the first card, or the background when empty, including inside shadow
+roots. Outside focus stays outside.
 Clear restores focus to the selected item. Callback effects outside the mount
 remain host-owned; synchronous `update` from `onDrill` is supported.
 
