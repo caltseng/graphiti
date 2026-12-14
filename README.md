@@ -140,6 +140,53 @@ contracts above for mount, update and teardown. This is a private `0.0.0`
 preview, not a published library
 or a promise of API compatibility.
 
+### Static reports on Node 24
+
+Build and pack from a checkout at the **full Graphiti commit SHA** you intend
+to adopt. The version is currently `0.0.0` for every revision, so keep the
+commit SHA with the tarball, store it at a stable versioned path (for example,
+`vendor/graphiti-<commit>.tgz`), and install it by path:
+
+```sh
+npm install --save-exact --offline --ignore-scripts ./vendor/graphiti-<commit>.tgz
+```
+
+Commit the host's dependency and lockfile; the lockfile records the tarball
+integrity. The built tarball requires no install scripts, registry dependencies
+or compiler in the host. Raw git checkouts are not installable artifacts.
+
+The [synthetic report example](test/static-report.mjs) is run by `npm run
+test:package` from an installed copy. It lays out a network, timeline and
+donut with the pure models, then calls `renderNetworkSvg`, `renderTimelineSvg`
+and `renderPieSvg` from `graphiti/static`. The functions return SVG markup
+directly; no DOM shims, linked CSS or JavaScript are needed to display it.
+Use the same timeline orientation/axis length and pie outer radius as the
+layout calls. Give each pie a document-unique `idPrefix` for its hatch pattern.
+
+Keep a visible, host-owned text alternative for exact records and provenance.
+For optional highlight selection, wrap each SVG and its initially hidden
+`select[data-graphiti-select]` in a separate `[data-graphiti-static]` element.
+Use an empty option value for "Show all"; use the HTML-escaped result of
+`staticMarkKey(kind, id)` for a drawable record. Inline `staticEnhancementScript`
+once after all charts and hash the **exact UTF-8 bytes** between the script tags:
+
+```js
+import { createHash } from "node:crypto";
+import { staticEnhancementScript } from "graphiti/static";
+
+const hash = createHash("sha256").update(staticEnhancementScript, "utf8").digest("base64");
+const csp = `default-src 'none'; script-src 'sha256-${hash}'; style-src 'none'; base-uri 'none'`;
+const scriptTag = `<script>${staticEnhancementScript}</script>`;
+```
+
+Set `csp` as the response's `Content-Security-Policy` header (or add the hash
+to the host's existing policy). Do not interpolate data into the script or
+rewrite its whitespace after hashing. With scripts blocked or omitted, the
+picker stays hidden and the SVG and text remain visible. The script only
+highlights existing marks; use the browser mounts for pan, zoom or drill.
+Use only data approved for inclusion in the report; SVG labels and mark IDs
+are visible to anyone with the HTML. Fixtures use only synthetic records.
+
 ## License
 
 Graphiti-owned material is available under the [MIT license](LICENSE): you may

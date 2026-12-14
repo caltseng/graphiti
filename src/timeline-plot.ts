@@ -1,27 +1,12 @@
 import type { GraphEdge, GraphNode } from "./index.js";
 import type { NormalizedDate, NormalizedPlacement } from "./temporal.js";
-import { timeScale } from "./timeline.js";
 import type { LabelSize, Point, TimelineView, layoutTimeline } from "./timeline.js";
+import { describePlacement, timelineTicks } from "./timeline-annotations.js";
+
+export { describePlacement, formatDay } from "./timeline-annotations.js";
 
 export const axisInset = 16;
 const svgNS = "http://www.w3.org/2000/svg";
-
-export function describePlacement(placement: NormalizedPlacement): string {
-  const date = ({ original }: NormalizedDate) => `${original.approximate ? "About " : ""}${original.value}`;
-  switch (placement.kind) {
-    case "point": return date(placement.date);
-    case "uncertain": return `Uncertain: ${date(placement.earliest)} to ${date(placement.latest)}`;
-    case "unplaced": return "Date not supplied";
-    case "interval": return `${date(placement.start)} to ${
-      placement.end.kind === "known" ? date(placement.end.date) :
-        placement.end.kind === "ongoing" ? "ongoing" : "an unknown end"}`;
-  }
-}
-
-export function formatDay(day: number): string {
-  const date = new Date(day * 86_400_000);
-  return Number.isFinite(date.getTime()) ? date.toISOString().split("T")[0] ?? "" : String(day);
-}
 
 export function placementQualifier(placement: NormalizedPlacement): string {
   const precision = (date: NormalizedDate) => [
@@ -101,20 +86,14 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     button.style.height = `${label.height}px`;
     buttons.appendChild(button);
   };
-  const scale = timeScale(view.domain, length);
-  const step = Math.max(1, niceStep((view.domain.end - view.domain.start) / Math.max(2, Math.floor(length / 110))));
-  const ticks = hasDates ? Math.max(2, Math.floor(length / 110)) + 1 : 0;
-  for (let index = 0; index < ticks; index++) {
-    const day = (Math.ceil(view.domain.start / step) + index) * step;
-    if (!Number.isFinite(day) || day >= view.domain.end) break;
-    const along = scale.project(day);
+  for (const { along, label } of hasDates ? timelineTicks(view.domain, length) : []) {
     line(point(along, 0), point(along, layout.crossExtent), "gt-grid", group);
     const p = point(along, 0);
     const tick = element("text", {
       x: vertical ? 5 : within(p.x + 4), y: vertical ? p.y - 3 : 13, class: "gt-date",
       ...(vertical || along <= length - 88 ? {} : { "text-anchor": "end" }),
     }, group);
-    tick.textContent = formatDay(day);
+    tick.textContent = label;
   }
   for (const lane of layout.laneBands) {
     line(point(0, lane.cross[1]), point(length, lane.cross[1]), "gt-grid", group);
@@ -185,9 +164,4 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   }
   svg.replaceChildren(graphics);
   labels.replaceChildren(buttons);
-}
-
-function niceStep(value: number): number {
-  const unit = 10 ** Math.floor(Math.log10(value));
-  return ([1, 2, 5, 10].find((n) => n * unit >= value) ?? 10) * unit;
 }

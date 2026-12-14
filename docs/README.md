@@ -10,6 +10,7 @@
   [browser pie/donut](architecture/README.md#browser-pie), and
   [browser network](architecture/network.md#browser-component).
 - **Validation:** [integrated evidence, benchmark and release limits](validation.md).
+- **Static reports:** [pinning the tarball and adding CSP-safe selection](../README.md#static-reports-on-node-24).
 - **Plan:** [incremental PR sequence and acceptance evidence](implementation-plan.md).
 - **Interactive 3D (experimental timeline; others planned):**
   [requirements](spec/interactive-3d-requirements.md),

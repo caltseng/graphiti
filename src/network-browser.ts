@@ -5,6 +5,7 @@ import type {
   NetworkObservation, NetworkOptions, NetworkPoint,
 } from "./network.js";
 import { bindNetworkGestures } from "./network-gestures.js";
+import { networkEdgeGeometry } from "./network-geometry.js";
 
 type Snapshot<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation> =
   GraphData<N, E> & { readonly bands: readonly NetworkBand[]; readonly observation: O };
@@ -323,28 +324,12 @@ export function mountNetwork<N extends NetworkNode, E extends NetworkEdge, O ext
       scene.append(mark);
     }
     const r = layout.nodeRadius;
-    const clip = (point: NetworkPoint, toward: NetworkPoint, opposite: NetworkPoint) => {
-      let length = Math.hypot(toward.x - point.x, toward.y - point.y);
-      if (length <= r) {
-        toward = opposite;
-        length = Math.hypot(toward.x - point.x, toward.y - point.y);
-      }
-      return {
-        x: point.x + (toward.x - point.x) * r / length,
-        y: point.y + (toward.y - point.y) * r / length,
-      };
-    };
     for (const route of layout.edges) {
-      const { source, target, control, edge } = route;
-      const start = clip(source, control, target);
-      const end = clip(target, control, source);
-      const tangent = end.x === control.x && end.y === control.y ? start : control;
-      const angle = Math.atan2(end.y - tangent.y, end.x - tangent.x) * 180 / Math.PI;
-      const path = `M ${start.x} ${start.y} Q ${control.x} ${control.y} ${end.x} ${end.y}`;
+      const { edge } = route;
+      const { path, arrow, transform } = networkEdgeGeometry(route, r);
       const mark = svgEl("g", { class: `gn-edge gn-${edge.role}`, "data-network-edge": edge.id });
       mark.append(svgEl("path", { d: path, class: "gn-edge-hit" }), svgEl("path", { d: path, class: "gn-edge-line" }),
-        svgEl("path", { d: `M ${-r * 0.7} ${-r * 0.32} L 0 0 L ${-r * 0.7} ${r * 0.32}`,
-          class: "gn-arrow", transform: `translate(${end.x} ${end.y}) rotate(${angle})` }));
+        svgEl("path", { d: arrow, class: "gn-arrow", transform }));
       register({ kind: "edge", record: edge }, mark, edges, edgeLabel(route));
     }
     for (const { x, y, node } of layout.nodes) {

@@ -1,0 +1,69 @@
+import { createHash } from "node:crypto";
+import { layoutNetwork } from "graphiti/network";
+import { createPieModel } from "graphiti/pie";
+import { createTimeline, layoutTimeline, resetTimelineView } from "graphiti/timeline";
+import { renderNetworkSvg, renderPieSvg, renderTimelineSvg, staticEnhancementScript, staticMarkKey } from "graphiti/static";
+
+function unwrap(result) {
+  if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+  return result.value;
+}
+
+const escapeHtml = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;")
+  .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+export function renderReport(label = "North relay", { enhance = true } = {}) {
+  const id = 'relay "&<north> \u{1F4A1}';
+  const network = unwrap(layoutNetwork({
+    observation: { id: "sample" },
+    bands: [{ id: "frequent", label: "Frequent" }],
+    nodes: [
+      { id: "desk", kind: "station", role: "center", label: "Signal desk" },
+      { id, kind: "station", role: "peer", bandId: "frequent", label },
+    ],
+    edges: [{ id: "signal", source: "desk", target: id, kind: "signal", role: "direct", label: "Signal sent" }],
+  }, { nodeRadius: 8, gap: 20 }));
+  const timeline = unwrap(createTimeline({
+    nodes: [{ id, kind: "station", label }, { id: "unplaced", kind: "station", label: "East relay" }], edges: [],
+  }, {
+    placementOf: (node) => node.id === id
+      ? { kind: "interval", start: { value: "2026-01-01" }, end: { kind: "known", date: { value: "2026-01-31" } } }
+      : undefined,
+    isStructural: () => false,
+  }));
+  const view = resetTimelineView(timeline, { start: 0, end: 1 });
+  const size = { width: 480, height: 120 };
+  const plot = layoutTimeline(timeline, view, {
+    size, measureNode: () => ({ width: 100, height: 16 }), measureGroup: () => ({ width: 100, height: 16 }),
+  });
+  const pie = unwrap(createPieModel({
+    id: "inventory", records: [
+      { id: "stock", parentId: null, label: "Stock", value: { kind: "numeric", value: 5, display: "5" },
+        breakdown: { completeness: "partial", normalization: "denominator-or-sum", denominator: { value: 5, display: "5" } } },
+      { id, parentId: "stock", label, value: { kind: "numeric", value: 2, display: "2.00" } },
+      { id: "east", parentId: "stock", label: "East relay", value: { kind: "threshold", display: "<1", reason: "Not itemized" } },
+    ],
+  }));
+  const radii = { outer: 50, inner: 22 };
+  const panel = unwrap(pie.panel(pie.initialState, radii));
+
+  const charts = [
+    ["Signal network", renderNetworkSvg(network, "Signal network"), "node",
+      `<ul><li>Signal desk sent a signal to ${escapeHtml(label)} (frequent band).</li></ul>`],
+    ["Station timeline", renderTimelineSvg(plot, view, size.width, "Station timeline", (node) => node.label), "node",
+      `<ul><li>${escapeHtml(label)}: January 1 to January 31, 2026</li><li>East relay: date not supplied.</li></ul>`],
+    ["Relay inventory", renderPieSvg(panel, radii.outer, "Relay inventory", "inventory"), "slice",
+      `<ul><li>${escapeHtml(label)}: 2.00</li><li>East relay: &lt;1 (Not itemized)</li><li>Hatching: unitemized stock.</li></ul>`],
+  ];
+  const hash = createHash("sha256").update(staticEnhancementScript, "utf8").digest("base64");
+  const csp = `default-src 'none'; script-src ${enhance ? `'sha256-${hash}'` : "'none'"}; style-src 'none'; base-uri 'none'`;
+  return {
+    csp,
+    html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Synthetic station report</title></head><body>` +
+      charts.map(([title, svg, kind, fallback]) => `<section data-graphiti-static><h2>${title}</h2>${svg}${fallback}` +
+        `<select data-graphiti-select aria-label="Highlight ${title}" hidden>` +
+        `<option value="">Show all</option><option value="${escapeHtml(staticMarkKey(kind, id))}">${escapeHtml(label)}</option>` +
+        `</select></section>`).join("") +
+      (enhance ? `<script>${staticEnhancementScript}</script>` : "") + `</body></html>`,
+  };
+}
