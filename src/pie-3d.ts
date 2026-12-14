@@ -107,7 +107,7 @@ export function mountPie3D<R extends PieRecord>(
       const spatialMode = mode === "3d" && available;
       plot.hidden = spatialMode;
       stage.hidden = controls.hidden = help.hidden = truth.hidden = !spatialMode;
-      exact.hidden = !spatialMode;
+      exact.hidden = up.hidden = !spatialMode;
       spatial?.setActive(spatialMode);
       spatial?.resize();
     };
