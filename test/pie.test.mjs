@@ -103,6 +103,19 @@ test("PIE-A/E: tiny values keep their proportional sweep without forced angular 
   assert.equal(degenerate.record, invisible);
 });
 
+test("PIE-F: a finite sum near the numeric limit is accepted in either input order", () => {
+  const max = Number.MAX_VALUE;
+  const ulp = 2 ** 971;
+  const rows = [max - 3 * ulp, 0.75 * ulp, 0.75 * ulp, 0.75 * ulp, 0.5 * ulp]
+    .map((value, index) => record(`child-${index}`, numeric(value)));
+  for (const order of [rows, [...rows].reverse()]) {
+    const result = panel(order);
+    assert.equal(result.knownTotal, max);
+    assert.equal(result.slices.at(-1).end, turn);
+    assert.ok(result.slices.every(({ start, end, sweep }) => [start, end, sweep].every(Number.isFinite)));
+  }
+});
+
 test("PIE-G: drill, restore, detail and back are host-owned; stale and foreign paths fail", () => {
   const a = record("a", hidden("unavailable", "n/a"), "root", known());
   const b = record("b", numeric(1), "a", known());

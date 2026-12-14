@@ -114,14 +114,23 @@ function arc(start: number, end: number, sweep: number, { outer, inner }: PieRad
 function accumulator() {
   let total = 0;
   let error = 0;
+  let scale = 1;
   return (value: number) => {
-    const next = total + value;
+    let term = value / scale;
+    if (scale === 1 && total + term === Infinity) {
+      // Leave room for the saved correction before deciding whether the sum overflows.
+      scale = 2;
+      total /= scale;
+      error /= scale;
+      term /= scale;
+    }
+    const next = total + term;
     // Keep low-order terms when small observations follow a much larger one.
     if (Number.isFinite(next)) {
-      error += total >= value ? (total - next) + value : (value - next) + total;
+      error += total >= term ? (total - next) + term : (term - next) + total;
     }
     total = next;
-    return total + error;
+    return (total + error) * scale;
   };
 }
 
