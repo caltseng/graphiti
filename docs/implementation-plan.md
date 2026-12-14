@@ -78,9 +78,11 @@ contract changes explicitly and keep downstream ownership informed.
 - Stage 4: choose SVG/DOM/Canvas on concrete rendering/accessibility needs, not an
   imported graph engine. Document custom rendering trust, gesture ownership,
   focus replacement and host integration. No shared mutable globals.
-- Stage 5: decide explicit hierarchy/additivity/completeness and numeric display
-  contracts, normalization policy and path versioning; review extracted pie code
-  provenance/notices and fix full-circle approximation rather than copying its gap.
+- Stage 5: see the [pie model contract](architecture/README.md#pie-model) for
+  hierarchy, normalization and path decisions, and the
+  [pie spec](spec/pie-component-requirements.md#provenance-and-extraction-boundary)
+  for the source boundary. The synthetic PIE-A/B/E/F/G model fixtures do not
+  establish browser rendering or accessibility.
 - Stage 6: define transition cancellation/finalization, palette-independent
   identities, resize-safe callout layout and focus restoration; eliminate source
   site globals and shared SVG IDs. Missing values must not become fabricated slices.

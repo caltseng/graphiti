@@ -29,7 +29,8 @@ jobs:
           $coreFiles = @(
             '.github/workflows/typed-core.yml', '.gitignore', 'package.json', 'tsconfig.json',
             'src/index.ts', 'src/temporal.ts', 'src/validation.ts', 'test/core.test.mjs',
-            'src/network.ts', 'test/network.test.mjs'
+            'src/network.ts', 'test/network.test.mjs',
+            'src/pie.ts', 'test/pie.test.mjs'
           )
           $required = @(
             'AGENTS.md', 'README.md', 'docs/README.md', 'docs/architecture/README.md',
