@@ -81,8 +81,10 @@ function angularDistance(a: Vector, b: Vector): number {
 }
 
 export function projectGlobeLine(points: readonly GeoPoint[], view: GeoPoint): GlobePoint[][] {
-  const project = camera(view);
-  const vectors = points.map(project);
+  return visiblePaths(points.map(camera(view)));
+}
+
+function visiblePaths(vectors: readonly Vector[]): GlobePoint[][] {
   const paths: GlobePoint[][] = [];
   let path: GlobePoint[] | undefined;
   for (let i = 1; i < vectors.length; i++) {
@@ -117,6 +119,151 @@ export function projectGlobeLine(points: readonly GeoPoint[], view: GeoPoint): G
     if (!lastVisible) path = undefined;
   }
   return paths;
+}
+
+export interface GlobePolygon {
+  readonly exterior: readonly GeoPoint[];
+  readonly holes?: readonly (readonly GeoPoint[])[];
+}
+
+const tau = 2 * Math.PI;
+const vertexTolerance = 1e-9;
+const limbStep = 3 * radians;
+
+function dot(a: Vector, b: Vector): number {
+  return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
+function cross(a: Vector, b: Vector): Vector {
+  return { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x };
+}
+
+function along(a: Vector, b: Vector, scale: number): Vector {
+  return { x: a.x - b.x * scale, y: a.y - b.y * scale, z: a.z - b.z * scale };
+}
+
+function sameVertex(a: Vector, b: Vector): boolean {
+  return angularDistance(a, b) <= vertexTolerance;
+}
+
+function ringVectors(ring: readonly GeoPoint[], project: (point: GeoPoint) => Vector, label: string): Vector[] {
+  const vectors: Vector[] = [];
+  for (const point of ring) {
+    const vector = project(point);
+    if (!vectors.length || !sameVertex(vectors.at(-1)!, vector)) vectors.push(vector);
+  }
+  while (vectors.length > 1 && sameVertex(vectors[0]!, vectors.at(-1)!)) vectors.pop();
+  // Remove there-and-back spikes, such as a pole edge between longitudes 180 and -180.
+  for (let i = 0; vectors.length >= 3 && i < vectors.length;) {
+    const next = (i + 1) % vectors.length;
+    if (!sameVertex(vectors[(i + vectors.length - 1) % vectors.length]!, vectors[next]!)) {
+      i++;
+      continue;
+    }
+    if (next > i) {
+      vectors.splice(i, 2);
+    } else {
+      vectors.splice(i, 1);
+      vectors.splice(0, 1);
+    }
+    i = Math.max(0, i - 1);
+  }
+  if (vectors.length < 3) throw new RangeError(`Globe polygon ${label} needs at least three distinct vertices`);
+  return vectors;
+}
+
+// Area to the left of the ring, from the Gauss-Bonnet turning sum.
+function leftArea(ring: readonly Vector[]): number {
+  let turning = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[(i + ring.length - 1) % ring.length]!;
+    const b = ring[i]!;
+    const c = ring[(i + 1) % ring.length]!;
+    // Tangents at b: backward toward a and forward toward c.
+    const backward = along(a, b, dot(a, b));
+    const outgoing = along(c, b, dot(c, b));
+    turning += Math.atan2(-dot(b, cross(backward, outgoing)), -dot(backward, outgoing));
+  }
+  return ((tau - turning) % (2 * tau) + 2 * tau) % (2 * tau);
+}
+
+function appendLimbArc(contour: GlobePoint[], from: number, gap: number): void {
+  const steps = Math.ceil(gap / limbStep);
+  for (let step = 1; step < steps; step++) {
+    const angle = from + gap * step / steps;
+    contour.push({ x: Math.cos(angle), y: Math.sin(angle) });
+  }
+}
+
+export function projectGlobePolygon(polygon: GlobePolygon, view: GeoPoint): GlobePoint[][] {
+  const project = camera(view);
+  const rings = [
+    { ring: ringVectors(polygon.exterior, project, "exterior"), hole: false },
+    ...(polygon.holes ?? []).map((ring, i) => ({ ring: ringVectors(ring, project, `hole ${i}`), hole: true })),
+  ];
+  const contours: GlobePoint[][] = [];
+  const chunks: GlobePoint[][] = [];
+  for (const { ring, hole } of rings) {
+    // Each ring bounds its smaller side; orient so the filled area lies on its left.
+    const oriented = (leftArea(ring) > tau) !== hole ? [...ring].reverse() : ring;
+    const paths = visiblePaths([...oriented, oriented[0]!]);
+    if (oriented.every(({ z }) => z >= -horizonTolerance)) {
+      const contour = paths[0]!;
+      contour[contour.length - 1] = contour[0]!;
+      contours.push(contour);
+      continue;
+    }
+    if (oriented[0]!.z >= -horizonTolerance && paths.length > 1) {
+      const last = paths.pop()!;
+      paths[0] = [...last, ...paths[0]!.slice(1)];
+    }
+    chunks.push(...paths.filter((path) =>
+      path.some(({ x, y }) => Math.hypot(x - path[0]!.x, y - path[0]!.y) > vertexTolerance)));
+  }
+
+  // Join limb-to-limb pieces along the limb, keeping the filled area on the left.
+  const angle = ({ x, y }: GlobePoint) => Math.atan2(y, x);
+  const unused = new Set(chunks.keys());
+  for (const first of chunks.keys()) {
+    if (!unused.delete(first)) continue;
+    const contour = [...chunks[first]!];
+    for (;;) {
+      const exit = angle(contour.at(-1)!);
+      let next = first;
+      let nextGap = Infinity;
+      for (const candidate of [...unused, first]) {
+        let gap = ((angle(chunks[candidate]![0]!) - exit) % tau + tau) % tau;
+        if (tau - gap <= vertexTolerance) gap = 0;
+        if (gap < nextGap) {
+          next = candidate;
+          nextGap = gap;
+        }
+      }
+      appendLimbArc(contour, exit, nextGap);
+      if (next === first) break;
+      unused.delete(next);
+      contour.push(...chunks[next]!);
+    }
+    contour.push(contour[0]!);
+    contours.push(contour);
+  }
+  return contours;
+}
+
+export function globeAreaContains(contours: readonly (readonly GlobePoint[])[], point: GlobePoint): boolean {
+  if (!Number.isFinite(point.x) || !Number.isFinite(point.y) || Math.hypot(point.x, point.y) > 1 + horizonTolerance) {
+    return false;
+  }
+  let inside = false;
+  for (const contour of contours) {
+    for (let i = 0, j = contour.length - 1; i < contour.length; j = i++) {
+      const a = contour[i]!;
+      const b = contour[j]!;
+      if ((a.y > point.y) !== (b.y > point.y)
+        && point.x < a.x + (point.y - a.y) * (b.x - a.x) / (b.y - a.y)) inside = !inside;
+    }
+  }
+  return inside;
 }
 
 export function adjustGlobeView(view: GlobeView, east: number, north: number, zoomFactor = 1): GlobeView {
