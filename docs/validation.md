@@ -12,7 +12,7 @@ assistive-technology finding.
 | [Network](spec/network-component-requirements.md) | Pure and browser fixtures target NET-01 through NET-07 / NET-A through NET-G: distinct identity and edge evidence, host-assigned bands and uncertainty, density and full cohort access, atomic replacement, camera/input and two-instance lifecycle. The gallery exercises 320px, short landscape and desktop in both themes. | Live sources, access/ingest and recency/frequency computation are out of scope. No physical-touch or assistive-technology evaluation, cross-engine results or supported scale. |
 
 The package smoke test packs the private checkout, installs the tarball
-offline into an empty temporary project, and resolves all eight ESM/declaration
+offline into an empty temporary project, and resolves all ESM/declaration
 entry points plus the three CSS exports. See the
 [private package trial](../README.md#private-package-trial) for consumer setup.
 
@@ -135,3 +135,29 @@ input-to-pixel latency; read the hosted check's diagnostics for comparable
 numbers. Physical touch, screen readers, non-Chromium engines and supported
 3D timeline capacity remain unverified; very short spans stay true-scale and
 are read from details, the list or 2D.
+
+## 3D pie evidence
+
+The experimental `graphiti/pie-3d` slice adds `test/pie-3d.test.mjs` and
+`test/browser/pie-3d.mjs`; the existing `Graphiti typed core` and
+`Graphiti pie Chromium` checks own them. The 2D pie suite is retained after
+extracting the shared controller. Targeted coverage:
+
+- **3D-P geometry:** exact model start/end angles, constant decorative
+  thickness, normalized large radii, full-circle closure and open donut hole,
+  tiny and missing categories, neutral non-category gap, zero/all-missing,
+  rounded overflow and explicit resource cap.
+- **3D-01/03:** actual WebGL2 top, outer wall, underside, empty-hole, solid
+  center and gap picks, plus a side-on foreground sector occluding an
+  alphabetically earlier rear sector. Canvas activation drills the original ID.
+- **3D-02/05/06:** keyboard camera movement/reset, shared drill/leaf/Up/Back/reset
+  and focus, same-instance mode/variant continuity, rejected invalid update,
+  interrupted drag, narrow long-label list and dark theme, independent mounts,
+  context loss to working 2D/list, explicit retry and teardown.
+
+Local execution and rendered capture evidence will be recorded after the
+Captain-provisioned check environment is available. The initial local build
+could not run because TypeScript was not installed in the prepared worktree;
+this is not a test pass. No physical-touch, screen-reader, cross-engine,
+continuous-frame pacing, input-to-pixel latency or supported scale is claimed.
+The 4,096-segment cap is only a memory/geometry bound, not demonstrated capacity.

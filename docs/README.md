@@ -9,7 +9,7 @@
   [browser network](architecture/network.md#browser-component).
 - **Validation:** [integrated evidence, benchmark and release limits](validation.md).
 - **Plan:** [incremental PR sequence and acceptance evidence](implementation-plan.md).
-- **Interactive 3D (experimental timeline; others planned):**
+- **Interactive 3D (experimental timeline and pie/donut; network planned):**
   [requirements](spec/interactive-3d-requirements.md),
   [architecture and 3D timeline mount](architecture/interactive-3d.md) and
   [delivery plan](interactive-3d-plan.md).
@@ -44,6 +44,14 @@ at the full survey and lets readers drill into individual categories.
 
 ![A survey sample donut with labeled slices and a selectable category list.](gallery/pie.png)
 
+The **2D / 3D** and **Solid pie** controls preserve the current drill path and
+leaf selection. In 3D, orbit/zoom/pan the constant-thickness sectors, then read
+the exact labels and missing-value explanations in the shared list.
+
+![The sample-register donut in native 3D, with an open hole, striped coverage gap and named camera controls above its exact-value list.](gallery/pie-3d.png)
+
+![The same inventory as a rotated solid pie with constant-height sidewalls; perspective changes appearance, not its values.](gallery/pie-3d-rotated.png)
+
 **[Network](architecture/network.md#browser-component):** The frequency map
 groups stations by evidence from a ten-date ledger, not relationship strength.
 
@@ -63,8 +71,10 @@ node demo/capture-gallery.mjs
 The script serves the synthetic gallery on loopback and captures its timeline
 (2D, then switched to 3D with SwiftShader WebGL2),
 donut and frequency network, including their exhibit headings, in a 1280 by 900
-light-mode Chromium viewport.
-When using hosted CI, download only the four PNGs from the capture run and remove
-any temporary capture/upload steps before final review. Inspect all four images,
+light-mode Chromium viewport. It also captures canonical 3D donut and rotated
+solid pie. Use `node demo/capture-gallery.mjs --pie` to refresh only the three
+affected pie images without changing unrelated timeline/network captures.
+When using hosted CI, download only the affected PNGs from the capture run and remove
+any temporary capture/upload steps before final review. Inspect the affected images,
 update the alt text if what they depict changed, and commit the shared files in
 `docs/gallery/` without copying them into another directory.

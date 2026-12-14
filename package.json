@@ -18,6 +18,7 @@
     "./timeline.css": "./src/timeline-browser.css",
     "./pie": { "types": "./dist/pie.d.ts", "import": "./dist/pie.js" },
     "./pie-browser": { "types": "./dist/pie-browser.d.ts", "import": "./dist/pie-browser.js" },
+    "./pie-3d": { "types": "./dist/pie-3d.d.ts", "import": "./dist/pie-3d.js" },
     "./pie.css": "./src/pie-browser.css"
   },
   "scripts": {
@@ -28,7 +29,7 @@
     "test:package": "node test/package-smoke.mjs",
     "benchmark": "node test/browser/gallery-benchmark.mjs",
     "test:browser": "npm run build && node --test test/browser/timeline.mjs test/browser/timeline-3d.mjs",
-    "test:browser:pie": "npm run build && node --test test/browser/pie.mjs",
+    "test:browser:pie": "npm run build && node --test test/browser/pie.mjs test/browser/pie-3d.mjs",
     "test:browser:network": "npm run build && node --test test/browser/network.mjs",
     "test:browser:spatial": "npm run build && node --test test/browser/spatial.mjs"
   },

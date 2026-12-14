@@ -2,7 +2,7 @@
 
 This is the architecture for the
 [3D requirements](../spec/interactive-3d-requirements.md). Only the
-[timeline adapter](#timeline-adapter) is a public (experimental) entry point;
+[timeline adapter](#timeline-adapter) and [pie adapter](#pie-adapter) have public (experimental) entry points;
 the spatial foundation stays private. Retain the existing models and 2D mounts. Write small chart-specific adapters
 from validated layout/geometry to indexed triangles, lines built as ribbons
 where width matters, and semantic mark IDs. Land a private camera and renderer
@@ -86,6 +86,80 @@ and the browser `mountTimeline3D(host, model, options)`; load
   the stage is hidden, the list opens, focus moves to the selected entry if
   the mount owned focus, `onFallback` is called and the 2D view remains the
   supported reading; after restoration a **Retry 3D** button rebuilds.
+
+## Pie adapter
+
+`graphiti/pie-3d` exports `mountPie3D`, `buildPieScene`, `Pie3D`,
+`Pie3DOptions`, `PieScene`, `pieSceneThickness` and `pieSceneSegmentLimit`.
+Load `graphiti/pie.css`. No rendering library or consumer-specific data is
+included. The existing `mountPie` signature, defaults and state shape remain
+unchanged; both mounts delegate semantic navigation and text/focus handling
+to the private `pie-mount` controller.
+
+```ts
+import { mountPie3D } from "graphiti/pie-3d";
+// model is a successful createPieModel result; host belongs to the caller.
+const mounted = mountPie3D(host, model, {
+  radii: { outer: 1, inner: 0.58 }, // inner: 0 selects solid pie
+  initialMode: "2d", // optional; mountPie3D itself defaults to "3d"
+  onDetail: (record) => showHostDetails(record),
+});
+if (!mounted.ok) showDiagnostics(mounted.diagnostics);
+else {
+  mounted.value.setMode("3d");
+  // On host teardown:
+  mounted.value.destroy();
+}
+```
+
+Options include the same `name`, `radii`, `initialState`, `onStateChange`,
+`onDetail` and `describeMetadata` as 2D, plus `initialMode`, `onModeChange`
+and `onFallback`. The returned instance retains `getState`, `setState`,
+`update`, `back`, `reset`, `resize`, `destroy`, adding:
+
+| API | Meaning |
+| --- | --- |
+| `available` | True after a successful WebGL2 mount and before failure/destroy; false before lazy initialization in 2D. |
+| `getMode()` / `setMode("2d" \| "3d")` | One controller, same path, exact rows and leaf highlight; return false when unavailable/destroyed. Entering 3D lazily allocates GPU resources. Switching suspends drawing and cancels gestures, without changing camera or semantic state. |
+| `resetCamera()` | Refit at yaw 0.18, pitch 0.85 radians; unlike semantic `reset()`, does not leave the drill path. |
+| `locate(id)` | Project a current sector's anchor into canvas CSS pixels. This is not a visibility/pick guarantee; occluded anchors and tiny sectors still use the list. |
+| `buildPieScene(panel, radii?, highlightedId?)` | Pure triangle meshes/bounds/reset pose and category anchors. Invalid radii or excess tessellation throw `RangeError`; model diagnostics remain on the existing model/mount results. |
+
+- **Geometry.** Model angles map clockwise from twelve o'clock to the XZ
+  plane at unit outer radius; arbitrary valid radii supply only the hole ratio.
+  Every sector has top/bottom and outer/inner walls plus radial walls for
+  partial turns. Full circles close exactly without radial seams or a filled
+  hole. Constant Y thickness is 0.18 world units, never another quantity.
+  Curve tessellation is at most 1.875 degrees per chord, without minimum
+  angle inflation. The bound is 4,096 total segments (at most 147,456 submitted
+  vertices including sector end walls), below the shared renderer budget.
+  A scene that exceeds it falls back explicitly, not by dropping categories.
+- **Meaning and picking.** Every face uses its original category ID;
+  back/bottom faces become selectable when visible. The same depth-tested
+  frontmost ID pass handles top, side and underside. The open hole has no
+  fill or hit target. The alternating neutral coverage gap writes depth but
+  no category ID; its disclosure distinguishes unitemized and rounding gaps.
+  Known/geometry totals, original denominator/display strings, overflow,
+  missing/threshold/suppression reasons and zero rows come from `PiePanel`.
+- **Inspectability.** A fixed readable exact-value callout follows current
+  focus/leaf highlight rather than projecting overlapping text onto faces.
+  Every category, including hidden, tiny, zero and missing values, remains
+  in the keyboard-operable list. Thin rings/subpixel sectors are not enlarged;
+  extreme ratios can disappear at GPU precision and use the exact list/2D.
+  The shared camera limits above apply; no inertia or animated camera moves.
+  Spatial zoom never drills, and semantic Back/Up/Reset never changes values.
+- **Lifecycle and failure.** Model/radii/path failures are atomic and retain
+  the last valid view. Scene/GPU failure displays the same 2D plot and list,
+  cancels camera input and announces the reason once per failure message.
+  Focus owned by the camera controls moves to the highlighted exact list action
+  (or the first when none is highlighted);
+  leaf highlight and drill state persist. Context restoration enables an
+  explicit Retry button; there is no automatic switch back. Updates replace
+  current geometry synchronously, cancel outstanding gestures and interrupt
+  2D transitions; destroy disposes resources/listeners/observers independently.
+
+See [3D pie evidence and remaining limits](../validation.md#3d-pie-evidence);
+the segment cap is a resource bound, not a supported interactive workload.
 
 ## Coordinates and camera
 
