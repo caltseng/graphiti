@@ -9,7 +9,9 @@ const captures = [
   ["timeline", 'section[aria-labelledby="log-title"]', "#station-log .gt-surface svg > g"],
   ["pie", 'section[aria-labelledby="inventory-title"]', "#sample-inventory .gp-chart svg > g > path"],
   ["network", "#frequency-map", "#frequency-map .gn-map svg > g"],
-];
+  ["globe", "main", "#globe canvas", "/globe"],
+].filter(([name]) => process.argv.length <= 2 || process.argv.slice(2).includes(name));
+assert.ok(captures.length, "Provide one or more gallery names: timeline, pie, network, globe");
 const server = createDemoServer().listen(0, "127.0.0.1");
 let browser;
 
@@ -33,16 +35,18 @@ try {
     if (new URL(route.request().url()).origin === origin) return route.continue();
     return route.abort();
   });
-  await page.goto(origin);
-  for (const [, , ready] of captures) {
-    await page.locator(ready).first().waitFor({ state: "attached" });
-  }
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-  });
   await mkdir(output, { recursive: true });
-  for (const [name, target] of captures) {
+  let currentRoute;
+  for (const [name, target, ready, path = "/"] of captures) {
+    if (path !== currentRoute) {
+      await page.goto(`${origin}${path}`);
+      currentRoute = path;
+    }
+    await page.locator(ready).first().waitFor({ state: "attached" });
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
     const png = await page.locator(target).screenshot({ animations: "disabled" });
     assert.deepEqual(errors, [], "Gallery must load without errors");
     await writeFile(new URL(`${name}.png`, output), png);

@@ -10,10 +10,11 @@ assistive-technology finding.
 | [Timeline](spec/timeline-library-requirements.md) | Typed core and pure timeline fixtures cover P0-01/02/03/04/05/09/10 and A/B/C/D/F/I: original ancestry, true spans/dates, deterministic lanes, grouping, filtered edges, state and invalid input. Timeline Chromium exercises B/C/D/E/F/G/H: measured labels, member and relationship details, focus, wheel/drag and emulated touch, rotation/resize and independent teardown. The gallery shows both sparse and dense periods. | Full A-I visual/input parity in both orientations is not established (including vertical drag); no physical-touch or screen-reader evaluation. P0-11 is partial: no large dense/branching case, continuous frame timing, or supported budget. No church-lineage release example. |
 | [Pie/donut](spec/pie-component-requirements.md) | Pure and browser fixtures target PIE-01 through PIE-07 / PIE-A through PIE-J: full-circle and tiny geometry, missing/zero/threshold disclosure, overflow and gap, drill/leaf/path and focus, label/list access, animation interruption and reduced motion, safe text and isolated mounts. The synthetic register supplies drill and both variants. | No physical-touch or assistive-technology evaluation, cross-engine results or supported scale. |
 | [Network](spec/network-component-requirements.md) | Pure and browser fixtures target NET-01 through NET-07 / NET-A through NET-G: distinct identity and edge evidence, host-assigned bands and uncertainty, density and full cohort access, atomic replacement, camera/input and two-instance lifecycle. The gallery exercises 320px, short landscape and desktop in both themes. | Live sources, access/ingest and recency/frequency computation are out of scope. No physical-touch or assistive-technology evaluation, cross-engine results or supported scale. |
+| [Globe](architecture/globe.md) | G1–G4 model fixtures cover projection, clipping across the limb and antimeridian, visible hit testing and view bounds. Local desktop Chromium 158 verified canvas selection, rotation without selection, keyboard zoom, list selection and focus, and emulated pinch. The hosted Chromium fixture targets the same G3–G5 interactions. | No physical-touch, assistive-technology, cross-engine or scale evidence. |
 
 The package smoke test packs the private checkout, installs the tarball
-offline into an empty temporary project, and resolves all eight ESM/declaration
-entry points plus the three CSS exports. See the
+offline into an empty temporary project, and resolves all ten ESM/declaration
+entry points plus the four CSS exports. See the
 [private package trial](../README.md#private-package-trial) for consumer setup.
 
 ## Reproduce the benchmark

@@ -6,7 +6,8 @@
   its requirement IDs, scenarios and source provenance.
 - **Component integration:** [browser timeline](architecture/README.md#browser-timeline),
   [browser pie/donut](architecture/README.md#browser-pie), and
-  [browser network](architecture/network.md#browser-component).
+  [browser network](architecture/network.md#browser-component), and
+  [geographic globe](architecture/globe.md).
 - **Validation:** [integrated evidence, benchmark and release limits](validation.md).
 - **Plan:** [incremental PR sequence and acceptance evidence](implementation-plan.md).
 - **Architecture:** [shared contracts and layout boundaries](architecture/README.md).
@@ -39,6 +40,11 @@ groups stations by evidence from a ten-date ledger, not relationship strength.
 
 ![The signal desk and its linked stations drawn inside concentric frequency bands, with a legend for interpreting the rings.](gallery/network.png)
 
+**[Globe](architecture/globe.md):** Signal routes is a standalone exhibit at
+`http://127.0.0.1:4173/globe` with fictional relay paths and beacons.
+
+![Fictional relay paths and beacons on a dark blue globe, with the selected Northern arc highlighted in gold.](gallery/globe.png)
+
 ### Refresh the screenshots
 
 From the repository root, use Node.js 24 and the existing Playwright Chromium
@@ -51,8 +57,9 @@ node demo/capture-gallery.mjs
 ```
 
 The script serves the synthetic gallery on loopback and captures its timeline,
-donut and frequency network in a 1280 by 900 light-mode Chromium viewport.
-When using hosted CI, download only the three PNGs from the capture run and remove
-any temporary capture/upload steps before final review. Inspect all three images,
+donut, frequency network and globe in a 1280 by 900 light-mode Chromium viewport.
+Pass a capture name, such as `node demo/capture-gallery.mjs globe`, to refresh
+only that image. When using hosted CI, download only the intended PNGs and remove
+any temporary capture/upload steps before final review. Inspect each changed image,
 update the alt text if what they depict changed, and commit the shared files in
 `docs/gallery/` without copying them into another directory.

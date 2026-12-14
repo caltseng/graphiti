@@ -13,7 +13,7 @@ const npm = (args, cwd) => node([process.env.npm_execpath, ...args], cwd);
 try {
   const [{ filename, files }] = JSON.parse(npm(["pack", "--json", "--pack-destination", consumer]));
   for (const { path } of files) {
-    assert.match(path, /^(dist\/.+\.(?:js|d\.ts)|src\/(?:timeline|pie|network)-browser\.css|README\.md|package\.json|LICENSE|THIRD_PARTY_NOTICES\.md)$/);
+    assert.match(path, /^(dist\/.+\.(?:js|d\.ts)|src\/(?:timeline|pie|network|globe)-browser\.css|README\.md|package\.json|LICENSE|THIRD_PARTY_NOTICES\.md)$/);
   }
   for (const notice of ["LICENSE", "THIRD_PARTY_NOTICES.md"]) {
     assert.ok(files.some(({ path }) => path === notice), `Missing packed ${notice}`);
@@ -29,6 +29,8 @@ import { createPieModel } from "graphiti/pie";
 import { mountPie } from "graphiti/pie-browser";
 import { layoutNetwork } from "graphiti/network";
 import { mountNetwork } from "graphiti/network-browser";
+import { projectGlobePoint } from "graphiti/globe";
+import { mountGlobe } from "graphiti/globe-browser";
 `;
   writeFileSync(join(consumer, "types.mts"), `${imports}
 // @ts-expect-error TypeScript must see the timeline input type.
@@ -37,19 +39,22 @@ const badTimeline: Parameters<typeof createTimeline>[0] = false;
 const badPie: Parameters<typeof createPieModel>[0] = false;
 // @ts-expect-error TypeScript must see the network mount host type.
 const badHost: Parameters<typeof mountNetwork>[0] = false;
+// @ts-expect-error TypeScript must see the globe coordinate type.
+const badCoordinate: Parameters<typeof projectGlobePoint>[0] = { longitude: 3 };
 `);
   writeFileSync(join(consumer, "smoke.mjs"), `
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 ${imports}
 for (const api of [createGraph, normalizeTemporal, createTimeline, mountTimeline,
-  createPieModel, mountPie, layoutNetwork, mountNetwork]) {
+  createPieModel, mountPie, layoutNetwork, mountNetwork, projectGlobePoint, mountGlobe]) {
   assert.equal(typeof api, "function");
 }
 for (const [path, selector] of [
   ["graphiti/timeline.css", ".graphiti-timeline"],
   ["graphiti/pie.css", ".graphiti-pie"],
   ["graphiti/network.css", ".gn-map"],
+  ["graphiti/globe.css", ".graphiti-globe"],
 ]) assert.ok(readFileSync(new URL(import.meta.resolve(path)), "utf8").includes(selector), path);
 `);
   node([join(root, "node_modules", "typescript", "bin", "tsc"), "--noEmit", "--strict",

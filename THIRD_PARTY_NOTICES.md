@@ -23,6 +23,8 @@ referenced by Graphiti.
   was found in the pinned source files or at their repository or component
   roots. The original controller, survey data, and Pew report text and images
   are not included.
+- The globe projection, interaction, and synthetic geography were independently
+  implemented in Graphiti. No ChurchTree renderer, assets or datasets were used.
 - The gallery uses original SVGs, fictional records, and Chromium captures of
   the rendered gallery. Its fonts come from the viewer's system or browser;
   no font files, stock images, or third-party datasets are bundled. References

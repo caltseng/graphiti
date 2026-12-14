@@ -21,4 +21,5 @@ jobs:
       - run: npm install --ignore-scripts --no-package-lock
       - run: npm exec -- playwright install --with-deps chromium
       - run: npm run test:browser
+      - run: node --test test/browser/globe.mjs
       - run: npm run benchmark
