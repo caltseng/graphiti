@@ -61,6 +61,25 @@ tests and installed-tarball declarations/exports.
 These fixtures are not a screen-reader, physical-device, WCAG-conformance or
 cross-engine evaluation. No supported category-count or latency budget is claimed.
 
+## Timeline focus-return evidence
+
+`Graphiti timeline Chromium` intermittently failed the B/C/F/G Close-details
+focus check on unchanged timeline code (for example
+[run 49307471967](https://github.com/caltseng/graphiti/actions/runs/49307471967)).
+Instrumented hosted runs showed that focus moved to the original group label
+synchronously and stayed on the replacement label after the repaint queued by
+clearing the selection. The assertion resolved the label through a locator and
+evaluated it in a later step, so a repaint in between compared a detached
+button. Under CPU contention with `timeline-3d.mjs` running in parallel, 22/60
+and 16/60 instrumented repetitions failed; 11/15 unfixed loops of the hosted
+`node --test test/browser/timeline.mjs test/browser/timeline-3d.mjs` command failed.
+The check now reads the focused mark key in one evaluation, requires the original
+group mark both immediately after closing and after the next repaint. It passed
+15/15 loops of that command, 15/15 with every core saturated and 40/40 focused
+B/C/F/G repetitions under contention
+([run 49320237956](https://github.com/caltseng/graphiti/actions/runs/49320237956)).
+That run used temporary diagnostic workflows that are not part of the hosted checks.
+
 ## Reproduce the benchmark
 
 Use Node.js 24 and the Playwright Chromium version selected by the repository:
