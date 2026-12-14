@@ -9,7 +9,7 @@ independent [fixed quantitative bars](bars.md). See the
 The [interactive 3D architecture](interactive-3d.md) describes optional adapters
 over these models. Only the experimental
 [3D timeline mount](interactive-3d.md#timeline-adapter) (`graphiti/timeline-3d`)
-is exported; pie/donut and network 3D remain planned.
+is exported alongside optional pie/donut and network 3D mounts.
 
 | Layer | Owns | Does not own |
 | --- | --- | --- |

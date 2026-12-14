@@ -1,6 +1,8 @@
 # Evidence-backed relationship network requirements
 
 **Status:** pure radial layout and native browser component implemented; not certified.
+The experimental [3D presentation](../architecture/network.md#3d-browser-component)
+uses the same observation contract; see [3D-N](interactive-3d-requirements.md#chart-specific-acceptance).
 `NET` requirements are MVP priorities; alternate layouts, graph analytics and
 live collection are out of scope.
 
@@ -70,3 +72,9 @@ resize/cleanup and inert markup (G). The [browser contract](../architecture/netw
 defines camera state and the complete picker as an alternative to dense marks.
 Physical touch hardware, assistive-technology use and WCAG conformance are not
 validated by that suite.
+
+The 3D network fixtures target world-space radial placements and real mesh
+depth, forward/reverse and cyclic edges, obscured mark selection, and complete
+picker access for both frequency and dense recency. Switching mode retains the
+typed ID and exact source qualifications; nonmetric height and orbit change
+neither the band's definition nor the edge set.

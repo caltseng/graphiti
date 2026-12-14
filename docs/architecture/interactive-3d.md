@@ -1,8 +1,9 @@
 # Interactive 3D architecture
 
 This is the architecture for the
-[3D requirements](../spec/interactive-3d-requirements.md). Only the
-[timeline adapter](#timeline-adapter) and [pie adapter](#pie-adapter) have public (experimental) entry points;
+[3D requirements](../spec/interactive-3d-requirements.md). The
+[timeline](#timeline-adapter), [pie](#pie-adapter) and [network](#network-adapter)
+adapters have public experimental entry points;
 the spatial foundation stays private. Retain the existing models and 2D mounts. Write small chart-specific adapters
 from validated layout/geometry to indexed triangles, lines built as ribbons
 where width matters, and semantic mark IDs. Land a private camera and renderer
@@ -162,6 +163,17 @@ and `onFallback`. The returned instance retains `getState`, `setState`,
 
 See [3D pie evidence and remaining limits](../validation.md#3d-pie-evidence);
 the segment cap is a resource bound, not a supported interactive workload.
+
+## Network adapter
+
+[`graphiti/network-3d`](network.md#3d-browser-component) adds native 3D camera
+controls and a 2D fallback to the existing network layout. Both modes share
+`network-mount`'s typed selection, observation, picker and details; the 2D
+entry point imports no spatial runtime. `network-scene` is private and maps
+radial placements to solid meshes, directed curved tubes and reference rings.
+Only the declared observation bands are encoded by the radius; elevation and
+route arch height are nonmetric. The complete picker and exact host details
+are the alternatives to overlapping marks; the renderer never infers edges.
 
 ## Coordinates and camera
 

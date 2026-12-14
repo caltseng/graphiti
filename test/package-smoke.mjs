@@ -31,6 +31,7 @@ import { mountPie } from "graphiti/pie-browser";
 import { buildPieScene, mountPie3D } from "graphiti/pie-3d";
 import { layoutNetwork } from "graphiti/network";
 import { mountNetwork } from "graphiti/network-browser";
+import { mountNetwork3D } from "graphiti/network-3d";
 import { projectGlobePoint } from "graphiti/globe";
 import { mountGlobe } from "graphiti/globe-browser";
 import { layoutLineage } from "graphiti/lineage";
@@ -66,7 +67,7 @@ import { renderReport } from "./static-report.mjs";
 ${imports}
 for (const api of [createGraph, normalizeTemporal, createTimeline, mountTimeline,
   buildTimelineScene, mountTimeline3D, createBarModel, mountBars, layoutLineage, mountLineage,
-  createPieModel, mountPie, buildPieScene, mountPie3D, layoutNetwork, mountNetwork, projectGlobePoint, mountGlobe]) {
+  createPieModel, mountPie, buildPieScene, mountPie3D, layoutNetwork, mountNetwork, mountNetwork3D, projectGlobePoint, mountGlobe]) {
   assert.equal(typeof api, "function");
 }
 for (const [path, selector] of [

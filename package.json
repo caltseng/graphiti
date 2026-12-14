@@ -17,6 +17,7 @@
     "./lineage.css": "./src/lineage-browser.css",
     "./network": { "types": "./dist/network.d.ts", "import": "./dist/network.js" },
     "./network-browser": { "types": "./dist/network-browser.d.ts", "import": "./dist/network-browser.js" },
+    "./network-3d": { "types": "./dist/network-3d.d.ts", "import": "./dist/network-3d.js" },
     "./network.css": "./src/network-browser.css",
     "./temporal": { "types": "./dist/temporal.d.ts", "import": "./dist/temporal.js" },
     "./timeline": { "types": "./dist/timeline.d.ts", "import": "./dist/timeline.js" },

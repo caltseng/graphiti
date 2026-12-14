@@ -1,4 +1,4 @@
-import { mountNetwork } from "/dist/network-browser.js";
+import { mountNetwork3D } from "/dist/network-3d.js";
 import { frequency, networkOptions, recency } from "./network-fixtures.mjs";
 
 for (const [id, name, data] of [
@@ -6,8 +6,9 @@ for (const [id, name, data] of [
   ["recency-map", "Snapshot recency network", recency],
 ]) {
   const host = document.getElementById(id);
-  const result = mountNetwork(host, data, {
+  const result = mountNetwork3D(host, data, {
     name,
+    initialMode: "2d",
     layout: networkOptions,
     describeObservation: ({ description }) => description,
     renderDetails(container, { record }) {

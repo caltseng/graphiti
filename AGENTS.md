@@ -10,7 +10,8 @@ For optional interactive 3D work, follow the
 [delivery plan](docs/interactive-3d-plan.md). Preserve 2D APIs and defaults;
 use native browser rendering and maintain equivalent keyboard/list access.
 The WebGL2 foundation (`spatial-*`) stays private: chart slices adopt it through
-their own adapter and mount (as `graphiti/timeline-3d` and `graphiti/pie-3d` do), keep the synthetic
+their own adapter and mount (`graphiti/timeline-3d`, `graphiti/pie-3d`
+and `graphiti/network-3d`), keep the synthetic
 spatial harness separate from the gallery, and add no export or gallery mode
 ahead of the owning slice.
 
@@ -144,6 +145,9 @@ ahead of the owning slice.
   provenance and make the full cohort and evidence reachable outside the canvas.
 - Use the [network browser contract](docs/architecture/network.md#browser-component)
   and preserve the separate hosted Chromium check for network interactions.
+- Both network presentations use the private `network-mount` picker and
+  typed selection. Keep radial placement on the reference plane; 3D height
+  is decorative and must not change bands, direction, provenance or evidence.
 
 ## Ordinal lineage invariants
 

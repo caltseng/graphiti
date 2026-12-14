@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { layoutNetwork } from "graphiti/network";
+import { buildNetworkScene } from "../dist/network-scene.js";
+import { prepareMeshes } from "../dist/spatial-renderer.js";
 
 const bands = ["frequent", "regular", "occasional", "group-only", "unknown", "inactive"]
   .map((id) => ({ id, label: id }));
@@ -120,4 +122,48 @@ test("NET-A/E: empty replacement, domain-specific diagnostics, and separate rece
     assert.equal(invalid.ok, false, code);
     assert.ok(invalid.diagnostics.some((finding) => finding.code === code && finding.id === id));
   }
+});
+
+test("3D-N: world-space geometry keeps radial placements, directed cycles and exact record IDs", () => {
+  const nodes = [center, peer("a", "frequent"), peer("b", "regular"), thread];
+  const edges = [
+    edge("a-center", "direct", "a", "center"), edge("center-a", "direct", "center", "a"),
+    edge("center-thread", "activity", "center", "thread"),
+    edge("thread-a", "membership", "thread", "a"),
+  ];
+  const source = layout({ observation, bands, nodes, edges });
+  const result = buildNetworkScene(source);
+  assert.equal(result.ok, true, JSON.stringify(result.diagnostics));
+  const scene = result.value;
+  const { ids } = prepareMeshes(scene.meshes, scene.bounds);
+  const key = (kind, id) => JSON.stringify([kind, id]);
+  assert.deepEqual(ids, [...nodes.map(({ id }) => key("node", id)), ...edges.map(({ id }) => key("edge", id))].sort());
+  const planarScale = 100 / source.bounds.maxX;
+  for (const { node, x, y } of source.nodes) {
+    const id = key("node", node.id);
+    const [worldX, elevation, worldZ] = scene.anchors.get(id);
+    assert.ok(Math.abs(worldX - x * planarScale) < 1e-8 && Math.abs(worldZ - y * planarScale) < 1e-8);
+    assert.ok(elevation > 0);
+    const vertices = scene.meshes.filter((mesh) => mesh.id === id).flatMap(({ positions }) => positions);
+    assert.ok(vertices.some((point) => point[1] > elevation) && vertices.some((point) => point[1] < elevation));
+  }
+  for (const record of edges) {
+    const { positions } = scene.meshes.find(({ id }) => id === key("edge", record.id));
+    const arrowTip = positions.at(-1);
+    const distance = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
+    assert.ok(distance(arrowTip, scene.anchors.get(key("node", record.target))) <
+      distance(arrowTip, scene.anchors.get(key("node", record.source))));
+  }
+  assert.notDeepEqual(scene.anchors.get(key("edge", "a-center")), scene.anchors.get(key("edge", "center-a")));
+  const reordered = layout({ observation, bands, nodes: [...nodes].reverse(), edges: [...edges].reverse() });
+  assert.deepEqual(buildNetworkScene(reordered).value, scene);
+});
+
+test("3D-N: a valid 2D network outside the spatial mesh budget is explicitly rejected", () => {
+  const manyBands = Array.from({ length: 530 }, (_, i) => ({ id: `band-${i}`, label: `Band ${i}` }));
+  const source = layout({ observation, bands: manyBands, nodes: [center], edges: [] });
+  const result = buildNetworkScene(source);
+  assert.equal(source.bands.length, manyBands.length);
+  assert.equal(result.ok, false);
+  assert.match(result.diagnostics[0].message, /mesh budget.*2D/);
 });

@@ -94,3 +94,60 @@ zoom gestures are left to the page; touch movement over the map controls the map
 `npm run test:browser:network` covers gallery inputs and responsive layouts in
 Chromium, including injected touch and cancel events. It does not establish
 physical touch, assistive-technology, cross-browser, scale or WCAG claims.
+
+## 3D browser component
+
+Load the same `graphiti/network.css` with the experimental `mountNetwork3D`.
+It accepts the same snapshot and options as the 2D mount, plus optional
+`initialMode` (defaults to `"3d"`) and `onFallback(error)`.
+
+```ts
+import { mountNetwork3D } from "graphiti/network-3d";
+
+const mounted = mountNetwork3D(host, snapshot, {
+  name: "Signal routes",
+  layout: { nodeRadius: 9, gap: 18 },
+  initialMode: "2d",
+  describeObservation: (observation) => `Observation: ${observation.id}`,
+  renderDetails(container, { record }, observation) {
+    container.textContent = `${record.label} in ${observation.id}`;
+  },
+});
+if (!mounted.ok) reportDiagnostics(mounted.diagnostics);
+else mounted.value.setMode("3d"); // The built-in 2D / 3D buttons do the same.
+```
+
+- **Mapping:** layout X/Y become world X/Z at a single scale; the center and
+  supplied band radii (including empty bands) and outer dashed thread ring
+  are unchanged. World Y raises a cube (center), faceted sphere (peer) or
+  diamond (thread) in a deterministic stagger. Heights, arched routes and
+  perspective do not encode frequency, time, certainty, contact or closeness.
+  Direct, activity and membership tubes use solid, dashed and dotted strokes
+  and a directed arrowhead. Every face of a record has the same typed ID;
+  rings have none. Depth picks the visible foreground geometry, not the
+  nearest projected anchor. All original evidence remains in the picker,
+  including missing dates, covered zeros, lower bounds and same-name IDs.
+- **Navigation:** orbit by dragging, Shift+drag to pan and wheel to zoom
+  against the surface under the pointer. One finger orbits; two pan and pinch.
+  Use named buttons or arrows (Shift pans), plus/minus and Home to reset.
+  **Fit 3D** frames all marks at the current angle. **Reset 3D** restores
+  yaw -0.32 and pitch 0.91 radians. **Reveal selection** centers the node or
+  relationship at that pose without changing selection. A fixed label and the
+  shared inspector avoid overlapping projected text. Camera moves do not
+  change facts, steal focus or animate.
+- **Lifecycle:** `mode`, `setMode`, `locate({ kind, id })` and `resize()` are
+  added to the usual `getState`, `update` and `destroy`. `locate` returns
+  canvas-relative CSS pixels for an on-screen anchor (not a visibility
+  guarantee). State version 1 stores the 2D camera and shared selection,
+  not the 3D pose. The 3D camera is instance-local; switching retains both
+  cameras, and resizing preserves pose. Changes to fitting bounds refit
+  the 3D scene while retaining orbit. All input validation and spatial
+  budget failures leave the previous observation and selection intact.
+- **Fallback:** entering 3D allocates WebGL2 lazily. GPU failure switches to
+  the same 2D view and picker with a single reason and moves focus only if
+  the 3D controls or stage owned it. Context restoration enables an explicit
+  **3D** retry; it never switches automatically. A scene beyond the shared
+  300,000 submitted-vertex budget or an unrepresentable node-to-scene ratio
+  returns an `invalid-bounds` diagnostic instead of dropping records.
+  Use `mountNetwork` for those snapshots. The geometry budget is not a
+  supported mark count or latency guarantee.

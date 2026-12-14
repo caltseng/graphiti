@@ -11,7 +11,7 @@ before(async () => {
   server = createDemoServer().listen(0, "127.0.0.1");
   await once(server, "listening");
   url = `http://127.0.0.1:${server.address().port}`;
-  browser = await chromium.launch({ args: ["--disable-features=SyntheticPointerActions"] });
+  browser = await chromium.launch({ args: ["--disable-features=SyntheticPointerActions", "--enable-unsafe-swiftshader"] });
 });
 after(async () => {
   await browser?.close();
@@ -75,6 +75,185 @@ test("NET-A/B/C/D: all evidence is reachable and labels distinguish roles, cover
   assert.equal(await page.evaluate(() => scrollY), scroll);
   assert.match(await status(recency), /Revealed Relay 60/);
   assert.match(await status(frequency), /pax-membership/);
+});
+
+test("3D-N: both exhibits keep valid evidence, picker selection and keyboard access in either view", async (t) => {
+  const page = await open(t, { viewport: { width: 320, height: 640 }, colorScheme: "dark" });
+  const frequency = page.locator("#frequency-map");
+  const recency = page.locator("#recency-map");
+  const details = (root) => root.locator(".gn-details").innerText();
+  const enter = (root) => root.getByRole("button", { name: "3D", exact: true });
+  for (const [root, options] of [[frequency, 14], [recency, 110]]) {
+    await enter(root).focus();
+    await enter(root).press("Enter");
+    assert.equal(await enter(root).getAttribute("aria-pressed"), "true");
+    const stage = root.locator(".gn-spatial-stage");
+    await stage.waitFor();
+    await stage.press("ArrowRight");
+    await stage.press("Shift+ArrowUp");
+    await stage.press("Equal");
+    await stage.press("Home");
+    assert.ok(await stage.evaluate((e) => e === document.activeElement));
+    assert.equal(await pickerFor(root).locator("option").count(), options);
+  }
+  assert.match(await frequency.locator(".gn-observation").innerText(), /Period:.*UTC.*As of.*revision 1/);
+  assert.match(await recency.locator(".gn-observation").innerText(), /Snapshot:.*UTC.*revision 2/);
+  for (const [id, expected] of [
+    ["mira-north", /mira-north.*5 of 10/s], ["mira-south", /mira-south.*2 of 10/s],
+    ["pax", /unknown, not zero/], ["sol", /0 direct active dates/], ["oro", /lower bound/],
+  ]) {
+    await pickerFor(frequency).selectOption(key("node", id));
+    assert.match(await details(frequency), expected);
+  }
+  for (const [id, expected] of [
+    ["juno-activity", /Observed thread activity:.*juno.*to.*logbook.*logbook:jun-08/s],
+    ["pax-membership", /Thread membership:.*logbook.*to.*pax.*logbook:roster-4/s],
+  ]) {
+    await pickerFor(frequency).selectOption(key("edge", id));
+    assert.match(await details(frequency), expected);
+  }
+  await pickerFor(recency).selectOption(key("node", "relay-60"));
+  assert.match(await details(recency), /unknown; not evidence of inactivity/);
+  await recency.getByRole("button", { name: "Reveal selection" }).click();
+  assert.match(await status(recency), /Revealed Relay 60/);
+  await recency.getByRole("button", { name: "2D", exact: true }).click();
+  assert.equal(await pickerFor(recency).inputValue(), key("node", "relay-60"));
+  assert.equal(await pickerFor(frequency).inputValue(), key("edge", "pax-membership"));
+  assert.equal(await enter(frequency).getAttribute("aria-pressed"), "true");
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+});
+
+test("3D-N: native depth picks the overlapping foreground node and the original directed edge", async (t) => {
+  const page = await open(t);
+  const picks = await page.evaluate(async () => {
+    const { layoutNetwork } = await import("/dist/network.js");
+    const { buildNetworkScene, networkKey } = await import("/dist/network-scene.js");
+    const { fitCamera, frameCamera, project } = await import("/dist/spatial-camera.js");
+    const { createSpatialRenderer, prepareMeshes } = await import("/dist/spatial-renderer.js");
+    const data = { observation: { id: "pick" }, bands: [{ id: "b", label: "Observed" }],
+      nodes: [{ id: "a-back", label: "Same label", role: "peer", kind: "person", bandId: "b" },
+        { id: "z-front", label: "Same label", role: "center", kind: "person" }],
+      edges: [{ id: "signal", label: "Signal", role: "direct", kind: "signal", source: "a-back", target: "z-front" }] };
+    const model = layoutNetwork(data, { gap: 20, nodeRadius: 9 });
+    const scene = buildNetworkScene(model.value).value;
+    const canvas = document.createElement("canvas");
+    const renderer = createSpatialRenderer(canvas);
+    const size = { width: 500, height: 480 };
+    const anchor = (kind, id) => scene.anchors.get(networkKey({ kind, id }));
+    const back = anchor("node", "a-back"), front = anchor("node", "z-front");
+    const canonical = fitCamera(scene.bounds, size, scene.pose);
+    const overlap = frameCamera(canonical, { center: back, radius: scene.bounds.radius }, size,
+      { yaw: 0, pitch: Math.atan2(front[1] - back[1], front[2] - back[2]) });
+    const pick = (camera, point) => JSON.parse(renderer.pick(camera, size, project(camera, size, point)) ?? "null");
+    try {
+      renderer.update(prepareMeshes(scene.meshes, scene.bounds));
+      return [pick(overlap, back), pick(canonical, back), pick(canonical, anchor("edge", "signal"))];
+    } finally {
+      renderer.dispose();
+    }
+  });
+  assert.deepEqual(picks, [["node", "z-front"], ["node", "a-back"], ["edge", "signal"]]);
+});
+
+test("3D-N: camera controls preserve selection; update, context retry and destroy keep equivalent 2D access", async (t) => {
+  const page = await open(t);
+  await page.evaluate(async () => {
+    const { mountNetwork3D } = await import("/dist/network-3d.js");
+    const { frequency, networkOptions } = await import("/demo/network-fixtures.mjs");
+    const host = document.createElement("div");
+    host.id = "network-spatial-probe";
+    document.querySelector("main").prepend(host);
+    const mounted = mountNetwork3D(host, frequency, { name: "Probe", layout: networkOptions,
+      describeObservation: ({ description }) => description });
+    if (!mounted.ok) throw new Error(JSON.stringify(mounted.diagnostics));
+    window.networkProbe = { view: mounted.value, frequency };
+  });
+  const root = page.locator("#network-spatial-probe");
+  const stage = root.locator(".gn-spatial-stage");
+  const picker = pickerFor(root);
+  const canvas = stage.locator("canvas");
+  const locate = () => page.evaluate(() => window.networkProbe.view.locate({ kind: "node", id: "mira-north" }));
+  await stage.waitFor();
+  await picker.selectOption(key("node", "mira-north"));
+  const initial = await locate();
+  assert.ok(initial);
+  await stage.press("ArrowRight");
+  assert.notDeepEqual(await locate(), initial);
+  await stage.press("Shift+ArrowLeft");
+  assert.notDeepEqual(await locate(), initial);
+  const angled = await locate();
+  await root.getByRole("button", { name: "Fit 3D" }).click();
+  assert.notDeepEqual(await locate(), angled);
+  await root.getByRole("button", { name: "Reset 3D" }).click();
+  assert.deepEqual(await locate(), initial);
+  assert.equal(await picker.inputValue(), key("node", "mira-north"));
+  await canvas.scrollIntoViewIfNeeded();
+  const box = await canvas.boundingBox();
+  const station = await page.evaluate(() => window.networkProbe.view.locate({ kind: "node", id: "station" }));
+  assert.ok(station);
+  await page.mouse.click(box.x + station.x, box.y + station.y);
+  assert.equal(await picker.inputValue(), key("node", "station"));
+  await picker.selectOption(key("node", "mira-north"));
+  const result = await page.evaluate(() => {
+    const { view, frequency } = window.networkProbe;
+    const invalid = view.update({ ...frequency, edges: [...frequency.edges,
+      { ...frequency.edges[0], id: "broken", target: "absent" }] });
+    const afterRejection = view.getState().selection;
+    const updated = view.update({ ...frequency,
+      observation: { id: "new-source", description: "New source; as of 14 June; revision 3." } });
+    view.resize();
+    return { invalid, afterRejection, updated, retained: view.getState().selection };
+  });
+  assert.equal(result.invalid.diagnostics[0].id, "broken");
+  assert.deepEqual(result.afterRejection, { kind: "node", id: "mira-north" });
+  assert.equal(result.updated.ok, true);
+  assert.deepEqual(result.retained, result.afterRejection);
+  assert.match(await root.locator(".gn-observation").innerText(), /New source/);
+  await stage.focus();
+  await canvas.evaluate((element) => {
+    window.networkContext = element.getContext("webgl2").getExtension("WEBGL_lose_context");
+    window.networkContext.loseContext();
+  });
+  await root.getByText(/3D unavailable:/).waitFor();
+  assert.ok(await picker.evaluate((e) => e === document.activeElement));
+  assert.equal(await picker.inputValue(), key("node", "mira-north"));
+  assert.ok(await root.locator(".gn-map").isVisible());
+  await page.evaluate(() => window.networkContext.restoreContext());
+  await root.getByText(/3D is available to retry/).waitFor();
+  await root.getByRole("button", { name: "3D", exact: true }).click();
+  await stage.waitFor();
+  assert.equal(await picker.inputValue(), key("node", "mira-north"));
+  await page.evaluate(() => window.networkProbe.view.destroy());
+  assert.equal(await root.locator(".gn").count(), 0);
+  assert.equal(await pickerFor(page.locator("#frequency-map")).locator("option").count(), 14);
+});
+
+test("3D-N: first-entry WebGL2 fallback can destroy the network without leaving spatial listeners", async (t) => {
+  const page = await open(t);
+  const result = await page.evaluate(async () => {
+    const { mountNetwork3D } = await import("/dist/network-3d.js");
+    const { frequency, networkOptions } = await import("/demo/network-fixtures.mjs");
+    const host = document.createElement("div");
+    document.querySelector("main").prepend(host);
+    const failures = [];
+    const mounted = mountNetwork3D(host, frequency, { name: "Probe", layout: networkOptions, initialMode: "2d",
+      onFallback(error) {
+        failures.push(error.message);
+        mounted.value.destroy();
+      } });
+    if (!mounted.ok) throw new Error(JSON.stringify(mounted.diagnostics));
+    const canvas = host.querySelector(".gn-spatial-stage canvas");
+    canvas.getContext = () => null;
+    const entered = mounted.value.setMode("3d");
+    const lost = new Event("webglcontextlost", { cancelable: true });
+    canvas.dispatchEvent(lost);
+    return { entered, failures, removed: !host.hasChildNodes(), intercepted: lost.defaultPrevented };
+  });
+  assert.equal(result.entered, false);
+  assert.equal(result.failures.length, 1);
+  assert.match(result.failures[0], /WebGL2/);
+  assert.equal(result.removed, true);
+  assert.equal(result.intercepted, false);
 });
 
 test("NET-F: pointer click, drag, two-axis wheel anchor, and keyboard focus return", async (t) => {

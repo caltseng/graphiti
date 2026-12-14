@@ -14,7 +14,7 @@
 - **Validation:** [integrated evidence, benchmark and release limits](validation.md).
 - **Static reports:** [pinning the tarball and adding CSP-safe selection](../README.md#static-reports-on-node-24).
 - **Plan:** [incremental PR sequence and acceptance evidence](implementation-plan.md).
-- **Interactive 3D (experimental timeline and pie/donut; network planned):**
+- **Interactive 3D (experimental timeline, pie/donut and network):**
   [requirements](spec/interactive-3d-requirements.md),
   [architecture and 3D timeline mount](architecture/interactive-3d.md) and
   [delivery plan](interactive-3d-plan.md).
@@ -64,8 +64,15 @@ the exact labels and missing-value explanations in the shared list.
 
 **[Network](architecture/network.md#browser-component):** The frequency map
 groups stations by evidence from a ten-date ledger, not relationship strength.
+Switch either exhibit to **3D** to orbit the same network. Use the picker and
+**Reveal selection** to inspect an obscured relay or relationship without
+changing its observation or band.
 
 ![The signal desk and its linked stations drawn inside concentric frequency bands, with a legend for interpreting the rings.](gallery/network.png)
+
+![The frequency ledger's raised 3D marks and directed routes, with the selected contact's lower-bound evidence beside the map.](gallery/network-frequency-3d.png)
+
+![Sixty relays on a rotated 3D recency map; the selected relay has an unknown last-observed date, not zero activity.](gallery/network-recency-3d.png)
 
 **[Globe](architecture/globe.md):** Signal routes is a standalone exhibit at
 `http://127.0.0.1:4173/globe` with fictional relay paths and beacons.
@@ -105,6 +112,9 @@ Chromium viewport. It also captures the canonical 3D donut and rotated solid pie
 Pass a capture name to refresh only that exhibit: for example,
 `node demo/capture-gallery.mjs lineage`, `node demo/capture-gallery.mjs globe`,
 or `node demo/capture-gallery.mjs pie-3d` for the two 3D pie images.
+For the network exhibits run
+`node demo/capture-gallery.mjs network network-frequency-3d network-recency-3d`
+to capture the default SVG view, resting 3D frequency and rotated 3D recency.
 When using hosted CI, download only the affected PNGs from the capture run and remove
 any temporary capture/upload steps before final review. The network job retains
 a lineage-only capture artifact as part of its permanent browser evidence.
