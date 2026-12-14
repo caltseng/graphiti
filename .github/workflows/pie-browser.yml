@@ -21,9 +21,3 @@ jobs:
       - run: npm install --ignore-scripts --no-package-lock
       - run: npm exec -- playwright install --with-deps chromium
       - run: npm run test:browser:pie
-      # Temporary hosted capture (Captain-approved); removed once PNGs are committed.
-      - run: node demo/capture-gallery.mjs --pie
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: pie-gallery-captures
-          path: docs/gallery/pie*.png

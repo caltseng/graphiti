@@ -155,9 +155,10 @@ extracting the shared controller. Targeted coverage:
   interrupted drag, narrow long-label list and dark theme, independent mounts,
   context loss to working 2D/list, explicit retry and teardown.
 
-Local execution and rendered capture evidence will be recorded after the
-Captain-provisioned check environment is available. The initial local build
-could not run because TypeScript was not installed in the prepared worktree;
-this is not a test pass. No physical-touch, screen-reader, cross-engine,
+These suites passed on the hosted `Graphiti typed core` and
+`Graphiti pie Chromium` checks (Node 24, headless Chromium with SwiftShader
+WebGL2) in [PR #23](https://github.com/caltseng/graphiti/pull/23); no local run
+was available. `docs/gallery/pie-3d.png` and `pie-3d-rotated.png` were captured
+by `node demo/capture-gallery.mjs --pie` in that hosted job. No physical-touch, screen-reader, cross-engine,
 continuous-frame pacing, input-to-pixel latency or supported scale is claimed.
 The 4,096-segment cap is only a memory/geometry bound, not demonstrated capacity.
