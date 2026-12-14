@@ -7,8 +7,8 @@ charts: a time-aware relationship timeline first, plus hierarchical pie/donut
 and an evidence-backed relationship network. Shared contracts do not require
 timeline-only fields or consumer-specific data.
 
-**Status:** the private package includes the typed core and a pure timeline
-layout and viewport model. There is no browser renderer or demo yet.
+**Status:** the private package includes the typed core, pure timeline
+layout and viewport, and pure pie/donut model. There is no browser renderer or demo yet.
 Requirements are targets, not claims of shipped support or certification.
 
 Graphiti will implement its own model, timeline and network layouts, relationship routing,
@@ -49,12 +49,14 @@ Use Node.js 24 and npm. From the repository root:
 npm install --ignore-scripts --no-package-lock
 npm run build       # ESM and TypeScript declarations in dist/
 npm run typecheck   # static checks without writing build output
-npm test            # build and run the core and timeline fixtures
+npm test            # build and run the core, timeline and pie fixtures
 ```
 
 The private package has no runtime dependencies. The ESM entry points `graphiti`
 and `graphiti/temporal` expose the [core contracts](docs/architecture/README.md#typed-core).
 `graphiti/timeline` exposes the [pure layout and viewport](docs/architecture/README.md#pure-timeline).
+`graphiti/pie` exposes the [pure pie/donut model](docs/architecture/README.md#pie-model)
+for hierarchy validation, truthful slice geometry and host-owned drill state.
 There is no browser app to start at this stage.
 
 ## License

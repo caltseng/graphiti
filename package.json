@@ -7,7 +7,8 @@
   "exports": {
     ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
     "./temporal": { "types": "./dist/temporal.d.ts", "import": "./dist/temporal.js" },
-    "./timeline": { "types": "./dist/timeline.d.ts", "import": "./dist/timeline.js" }
+    "./timeline": { "types": "./dist/timeline.d.ts", "import": "./dist/timeline.js" },
+    "./pie": { "types": "./dist/pie.d.ts", "import": "./dist/pie.js" }
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",

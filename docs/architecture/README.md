@@ -1,7 +1,8 @@
 # Architecture and component boundaries
 
-The [typed core](#typed-core) and [pure timeline](#pure-timeline) are implemented.
-The other layers describe design direction for the [staged plan](../implementation-plan.md).
+The [typed core](#typed-core), [pure timeline](#pure-timeline) and
+[pure pie model](#pie-model) are implemented. The other layers describe design
+direction for the [staged plan](../implementation-plan.md).
 
 | Layer | Owns | Does not own |
 | --- | --- | --- |
@@ -24,6 +25,49 @@ Extract shared primitives from concrete needs, not speculative future graph
 types or a plug-in framework. Implement the core and layouts from scratch. The
 only extraction exception is the provenance-scoped original ChurchTree pie
 code described in the [pie spec](../spec/pie-component-requirements.md).
+
+## Pie model
+
+`graphiti/pie` exports `createPieModel({ id, records })`. Each hierarchy has one
+root (`parentId: null`); all other records name one parent, and each parent declares
+a breakdown. Children retain input order. Supply a separate hierarchy ID for each
+alternate view. The result retains the original record, display, denominator and
+metadata references; treat passed records and nested values as immutable for the
+life of the model. Construction is atomic: a duplicate, dangling parent, cycle,
+invalid numeric value or other semantic error returns diagnostics, not a partial
+model. Decode external data before using these typed contracts.
+
+- `known-sum` normalizes to known child values alone, even when a published
+  denominator is provided for reference. `denominator-or-sum` requires a
+  denominator and uses the larger of it and the known sum. A finite zero
+  denominator is valid and disclosed as overflow if the known sum is positive.
+  Hosts supply comparable numeric values; the model does not convert units,
+  interpret display text or use a parent record's value as a denominator.
+  A child sum outside the finite numeric range is rejected.
+- A `partial` breakdown may have nonnumeric rows or omit observations. A
+  `complete` breakdown declares numeric itemization and any denominator
+  shortfall as rounding; nonnumeric children require `partial`. If geometry
+  leaves uncovered extent, `gap` describes a hatch (`unitemized` or `rounding`),
+  not a record, value estimate or invented `Other` category. `overflow` discloses
+  when the known sum exceeds the published denominator without changing either.
+- `model.panel(state, radii?)` defaults to a unit solid circle. Geometry uses
+  clockwise radians from twelve o'clock. Positive numeric values alone produce
+  slices. All rows remain accessible to a renderer; `all-zero` means at least one
+  numeric observation and none positive (possibly alongside missing rows).
+  `no-numeric-values` covers empty and all-nonnumeric rows. Very small arcs
+  keep their proportional sweep to floating-point precision; `path: null`
+  means coincident SVG endpoints, not a cue to inflate the angle.
+- `initialState` is also the reset state. `activate` on a child with known
+  children returns the deeper path; a leaf returns the original record for
+  host-owned detail. `back` returns the parent path and stays at the root if
+  already there. For breadcrumbs a host can use a prefix of the current path.
+  Save `{ version: 1, hierarchyId, path }` to restore navigation. Validate the
+  path on the candidate model before an atomic update; a foreign, moved or
+  removed branch is reported as invalid, not silently redirected. A host may
+  then explicitly reset or choose a valid ancestor.
+
+See [the pie spec](../spec/pie-component-requirements.md) for pinned provenance
+and acceptance evidence. The model does not own labels, focus, animation or DOM.
 
 ## Typed core
 
@@ -134,6 +178,7 @@ pixel offsets or zoom factors. `selection` is `null` or a stable
 `{ kind: "node" | "edge", id }`; group selection and hysteresis belong to the
 host's transient presentation. `parseTimelineView` checks shape and bounds.
 Viewport helpers throw on malformed ranges, zoom parameters or dimensions.
+Layout rejects coordinates that cannot represent its one-pixel route clearance.
 Changing orientation or viewport dimensions does not change the state.
 
 Fit uses the enclosing population bounds of known node and edge dates. An

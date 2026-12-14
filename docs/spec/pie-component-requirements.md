@@ -1,6 +1,8 @@
 # Hierarchical pie/donut component requirements
 
-**Status:** authorized incremental scope, not implemented or certified.
+**Status:** the [pure model and geometry](../architecture/README.md#pie-model) cover
+the model portions of PIE-01 through PIE-04. The browser component and certification
+are not part of this slice.
 Timeline remains first; this is a second initial reusable component, not a request
 to infer pie hierarchies from arbitrary graph relationships.
 
@@ -34,6 +36,14 @@ disclosures remain supported. License choice for Graphiti is pending.
 Do not introduce D3 or any external graph/chart engine. The original-code
 extraction exception is specific to this custom control and does not permit
 transplanting ChurchTree's timeline renderer/algorithms.
+
+Graphiti's model adapts the angle allocation and explicit
+`max(denominator, knownSum)` option from the pinned `f08690e4528d294c433d93a48ef11771dfd806aa`
+`view.js` entry points above. Its typed hierarchy, gap/disclosure policy, solid
+geometry and two-arc closed circles replace the site-specific inputs and seam
+approximation. No applicable notice was found in the pinned source file or at
+the source repository or component root. No controller, survey content or dataset
+was imported; this provenance does not select a license.
 
 ## Requirements
 
