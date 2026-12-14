@@ -41,7 +41,7 @@ jobs:
             '.github/workflows/pie-browser.yml', 'test/browser/pie.mjs',
             'src/pie-browser.ts', 'src/pie-browser.css',
             'demo/pie-fixtures.mjs', 'demo/pie-gallery.mjs', 'demo/pie-gallery.css'
-            'test/package-smoke.mjs', 'test/browser/gallery-benchmark.mjs'
+            'test/package-smoke.mjs', 'test/browser/gallery-benchmark.mjs', 'demo/capture-gallery.mjs'
           )
           $required = @(
             'AGENTS.md', 'README.md', 'docs/README.md', 'docs/architecture/README.md',
@@ -56,6 +56,7 @@ jobs:
           foreach ($file in ($files | Where-Object { $_ -cnotin $coreFiles })) {
             if ($file -eq '.github/workflows/foundation-docs.yml') { continue }
             if ($file -cmatch '^docs/brand/graphiti-(wordmark|mark)\.svg$') { continue }
+            if ($file -cmatch '^docs/gallery/(timeline|pie|network)\.png$') { continue }
             if ($file -cnotmatch '^(AGENTS\.md|README\.md|docs/.+\.md)$') {
               throw "Unexpected non-documentation file: $file"
             }
