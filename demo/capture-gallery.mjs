@@ -8,7 +8,7 @@ const output = new URL("../docs/gallery/", import.meta.url);
 const captures = [
   ["timeline", 'section[aria-labelledby="log-title"]', "#station-log .gt-surface svg > g"],
   ["pie", 'section[aria-labelledby="inventory-title"]', "#sample-inventory .gp-chart svg > g > path"],
-  ["network", "#frequency-map", "#frequency-map .gn-map svg > g"],
+  ["network", "#frequency-exhibit", "#frequency-map .gn-map svg > g"],
   ["globe", "main", "#globe canvas", "/globe"],
 ].filter(([name]) => process.argv.length <= 2 || process.argv.slice(2).includes(name));
 assert.ok(captures.length, "Provide one or more gallery names: timeline, pie, network, globe");

@@ -22,7 +22,8 @@ slice and evidence; do not record future commands as runnable.
 ## Synthetic gallery
 
 The local **Coastal Signal Atlas** gallery demonstrates the browser mounts with
-fictional records. Follow the [local development instructions](../README.md#local-development)
+fictional records. Painted accents mark the exhibit headings without changing
+the charts or their controls. Follow the [local development instructions](../README.md#local-development)
 to explore the interactive versions.
 
 **[Timeline](architecture/README.md#browser-timeline):** The Station Log shows
@@ -57,7 +58,8 @@ node demo/capture-gallery.mjs
 ```
 
 The script serves the synthetic gallery on loopback and captures its timeline,
-donut, frequency network and globe in a 1280 by 900 light-mode Chromium viewport.
+donut, frequency network and globe, including their exhibit headings, in a 1280
+by 900 light-mode Chromium viewport.
 Pass a capture name, such as `node demo/capture-gallery.mjs globe`, to refresh
 only that image. When using hosted CI, download only the intended PNGs and remove
 any temporary capture/upload steps before final review. Inspect each changed image,
