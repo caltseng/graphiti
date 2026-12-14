@@ -57,6 +57,8 @@ The fixed-scale **Days on watch** exhibit uses only fictional station measuremen
 It preserves separate denominators, threshold/withheld notes and a zero-to-100%
 scale in horizontal and vertical orientations.
 
+![Independent fictional station measurements on fixed zero-to-100-percent tracks, grouped by northern and southern stations, with published values and source notes.](gallery/bars.png)
+
 From the repository root, use Node.js 24 and the existing Playwright Chromium
 tooling in an approved local environment or the hosted timeline Chromium job
 (`ubuntu-24.04`). After its normal npm and Chromium setup, run:

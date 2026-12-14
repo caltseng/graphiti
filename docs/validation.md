@@ -12,7 +12,7 @@ assistive-technology finding.
 | [Network](spec/network-component-requirements.md) | Pure and browser fixtures target NET-01 through NET-07 / NET-A through NET-G: distinct identity and edge evidence, host-assigned bands and uncertainty, density and full cohort access, atomic replacement, camera/input and two-instance lifecycle. The gallery exercises 320px, short landscape and desktop in both themes. | Live sources, access/ingest and recency/frequency computation are out of scope. No physical-touch or assistive-technology evaluation, cross-engine results or supported scale. |
 
 The package smoke test packs the private checkout, installs the tarball
-offline into an empty temporary project, and resolves all eight ESM/declaration
+offline into an empty temporary project, and resolves all ESM/declaration
 entry points plus their CSS exports. See the
 [private package trial](../README.md#private-package-trial) for consumer setup.
 
@@ -31,7 +31,12 @@ Run `npm run build && node --test test/bars.test.mjs`, then
 `npm run test:browser:bars` and `npm run test:package` in the documented Node 24
 environment. Initial implementation environment: Node 20.11.0, no installed
 TypeScript/Playwright dependencies; only script syntax and whitespace checks
-were available locally. Hosted results will supply executable evidence.
+were available locally. [Hosted bars run 49302696834](https://github.com/caltseng/graphiti/actions/runs/49302696834)
+passes all five browser tests on revision `223aeee253e43b802e330f50209118631641339e`.
+The 360/768/1280px horizontal and vertical screenshots were inspected; the
+1280px horizontal gallery capture is committed in `docs/gallery/bars.png`.
+The typed-core hosted check on that revision covers the four new pure-model
+tests and installed-tarball declarations/exports.
 These fixtures are not a screen-reader, physical-device, WCAG-conformance or
 cross-engine evaluation. No supported category-count or latency budget is claimed.
 

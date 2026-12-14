@@ -80,6 +80,8 @@ for component guides and capture instructions.
 The **Days on watch** exhibit demonstrates independent grouped station
 measurements, including threshold and withheld values, on a fixed zero-to-100% scale.
 
+![Independent fictional station measurements on fixed zero-to-100-percent tracks, grouped by northern and southern stations, with published values and source notes.](docs/gallery/bars.png)
+
 ## Local development
 
 Install [Node.js 24](https://nodejs.org/) with its bundled npm and verify
