@@ -49,6 +49,7 @@ try {
         `${timeline} .gt-surface svg > g`, "#long-view .gt-surface svg > g",
         `${pie} .gp-chart svg > g > path`, "#frequency-map .gn-map svg > g",
         `${network} .gn-map svg > g`,
+        "#observation-bars .gb-track",
         "#program-lineage [data-lineage-node]",
       ]) find(selector);
       await nextFrame();

@@ -94,7 +94,8 @@ ahead of the owning slice.
   from reusable exports. Maintain the hosted core, docs and timeline Chromium
   checks; the browser suite runs separately from pure model fixtures.
   Keep the separate `Graphiti pie Chromium` check for pie browser behavior.
-  Keep all five hosted check names and their GitHub Actions provenance intact.
+  Keep all hosted check names, including `Graphiti bars Chromium`, and their
+  GitHub Actions provenance intact.
   `Graphiti typed core` checks the installed tarball after building; `Graphiti
   timeline Chromium` also runs the integrated gallery benchmark. Record measured
   results and unfulfilled requirements in [validation](docs/validation.md).

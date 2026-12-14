@@ -9,11 +9,13 @@
     <link rel="stylesheet" href="/src/pie-browser.css">
     <link rel="stylesheet" href="/src/network-browser.css">
     <link rel="stylesheet" href="/src/lineage-browser.css">
+    <link rel="stylesheet" href="/src/bars-browser.css">
     <link rel="stylesheet" href="/demo/gallery.css">
     <link rel="stylesheet" href="/demo/pie-gallery.css">
     <script type="module" src="/demo/gallery.mjs"></script>
     <script type="module" src="/demo/pie-gallery.mjs"></script>
     <script type="module" src="/demo/lineage-gallery.mjs"></script>
+    <script type="module" src="/demo/bars-gallery.mjs"></script>
   </head>
   <body>
     <header class="mast">
@@ -72,9 +74,18 @@
         <p>Pick any relay or original edge, even when marks are dense. Reveal centers the selected record and brings an offscreen map into view.</p>
         <div id="recency-map"></div>
       </section>
+      <section aria-labelledby="bars-title" class="feature" id="bars-exhibit">
+        <div class="section-header">
+          <div><p class="eyebrow">Exhibit E / Independent measurements</p><h2 id="bars-title">Days on watch</h2></div>
+          <p>Each station has its own denominator. These values are not a partition: do not sum them. The fixed scale always starts at zero; thresholds and withheld values have no numeric bar.</p>
+        </div>
+        <label>Bar orientation <select id="bar-orientation"><option value="horizontal">Horizontal</option><option value="vertical">Vertical</option></select></label>
+        <div id="observation-bars"></div>
+        <noscript><p>Observation-day coverage (synthetic): Clifftop lookout 45%; Long inlet 100%; Outer shelf &lt;1% (below reporting threshold); Harbor watch 0%; Island outpost Withheld (incomplete log); Dune station 72.5%. Each station has its own denominator.</p></noscript>
+      </section>
       <section aria-labelledby="lineage-title" class="feature" id="lineage-exhibit">
         <div class="section-header">
-          <div><p class="eyebrow">Exhibit E / Ordinal lineage</p><h2 id="lineage-title">How programs branched</h2></div>
+          <div><p class="eyebrow">Exhibit F / Ordinal lineage</p><h2 id="lineage-title">How programs branched</h2></div>
           <p>Follow fictional program families across branch lanes. Equal card spacing shows first-appearance order, not elapsed years. Activate a family card to explore its members without remounting the chart.</p>
         </div>
         <div class="mode-bar">

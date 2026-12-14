@@ -13,8 +13,8 @@ assistive-technology finding.
 | [Ordinal lineage](architecture/lineage.md) | LIN-A through LIN-G target order-only spacing and stable ties, lanes, nonoverlapping cards, segment/card-interior clearance, cycles/IDs/endpoints, explicit hidden hops and member counts; Chromium keyboard/activation/drill/scope, focus, atomic updates, safe full labels, 360px, emulated touch and screenshots. | No physical-touch, screen-reader, cross-engine or supported-capacity claim. Side channels may cross other edges and grow with edge count. Hosts compute scope/context, not the library. |
 
 The package smoke test packs the private checkout, installs the tarball
-offline into an empty temporary project, and resolves all ten ESM/declaration
-entry points plus the four CSS exports. See the
+offline into an empty temporary project, and resolves all ESM/declaration
+entry points plus their CSS exports. See the
 [private package trial](../README.md#private-package-trial) for consumer setup.
 
 ## Ordinal lineage evidence
@@ -27,14 +27,37 @@ new pure cases cover LIN-A through LIN-D; all three lineage browser cases
 (LIN-E through LIN-G) passed, including 360px and injected touch/cancel.
 The same job rendered `docs/gallery/lineage.png` at 1280 by 900, light theme,
 device scale 1, reduced motion; the downloaded artifact was visually inspected.
-Only that new screenshot was added; the four existing gallery images were not
-rewritten.
+Only the lineage screenshot was added; the existing gallery images were not rewritten.
 
 The prepared local writer environment had Node 20.11.0 and no TypeScript or
 Playwright installation. No dependencies were installed there; focused script
 syntax, whitespace and explicit gallery asset HTTP checks ran locally, with the
 repository's hosted environment providing compiled and Chromium evidence.
 This is evidence for the lineage slice, not a new whole-library release claim.
+
+## Fixed bars evidence
+
+The [fixed bars contract](spec/bars-component-requirements.md) has focused pure
+fixtures in `test/bars.test.mjs` (BAR-A through BAR-D) and Playwright coverage in
+`test/browser/bars.mjs` (BAR-E through BAR-H). The latter targets horizontal and
+vertical geometry at 360/768/1280px, table accessibility snapshots, published
+strings and reasons, source notes, unplotted-versus-zero, reduced motion,
+forced colors, safe text, lifecycle and the gallery's no-JS fallback.
+`Graphiti bars Chromium` retains screenshots for both orientations at all three
+widths and the synthetic gallery exhibit.
+
+Run `npm run build && node --test test/bars.test.mjs`, then
+`npm run test:browser:bars` and `npm run test:package` in the documented Node 24
+environment. Initial implementation environment: Node 20.11.0, no installed
+TypeScript/Playwright dependencies; only script syntax and whitespace checks
+were available locally. [Hosted bars run 49302696834](https://github.com/caltseng/graphiti/actions/runs/49302696834)
+passes all five browser tests on revision `223aeee253e43b802e330f50209118631641339e`.
+The 360/768/1280px horizontal and vertical screenshots were inspected; the
+1280px horizontal gallery capture is committed in `docs/gallery/bars.png`.
+The typed-core hosted check on that revision covers the four new pure-model
+tests and installed-tarball declarations/exports.
+These fixtures are not a screen-reader, physical-device, WCAG-conformance or
+cross-engine evaluation. No supported category-count or latency budget is claimed.
 
 ## Reproduce the benchmark
 
@@ -49,7 +72,7 @@ npm run benchmark
 
 The harness uses the actual gallery on a loopback HTTP server, headless Chromium,
 1280 x 900 CSS pixels at device scale 1 and reduced motion. It checks that
-all six 2D instances render, that each timed control changes component state,
+all seven 2D instances render, that each timed control changes component state,
 that branded assets load at desktop and 320px, and that the gallery requests
 only local assets. It discards one warm-up and reports min, median and max
 from seven runs in one browser context, with OS, CPU, memory and runtime
@@ -59,8 +82,8 @@ versions. Compare only matched environments and workloads.
   after document load, module setup and confirmed chart DOM. Workload: timeline
   14 nodes / 8 edges plus 5 / 0; pie 24 hierarchical records (17 immediate
   categories); network 8 nodes / 5 edges plus 61 / 48.
-  The current gallery also mounts lineage with 4 cards / 3 edges / 3 lanes;
-  integrated navigation measurements after this addition are not workload-matched
+  The current gallery also mounts bars with six records and lineage with
+  4 cards / 3 edges / 3 lanes; integrated navigation measurements are not workload-matched
   to the older hosted baseline below. Isolated timeline workload definitions
   remain unchanged.
 - Button timings measure an in-page DOM click through the same frame boundary,

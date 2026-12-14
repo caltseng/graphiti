@@ -1,0 +1,26 @@
+import { createBarModel } from "/dist/bars.js";
+import { mountBars } from "/dist/bars-browser.js";
+
+export const barInput = {
+  groups: [{ id: "north", label: "Northern stations" }, { id: "south", label: "Southern stations" }],
+  records: [
+    { id: "cliff", groupId: "north", label: "Clifftop lookout", value: 45, display: "45%", metadata: "Synthetic log A; share of 200 observation days." },
+    { id: "inlet", groupId: "north", label: "Long inlet beneath the old navigation beacon", value: 100, display: "100%", metadata: "Synthetic log B; share of 80 observation days." },
+    { id: "shelf", groupId: "north", label: "Outer shelf", value: { kind: "unplotted", reason: "Published below the reporting threshold; no numeric estimate." }, display: "<1%", metadata: "Synthetic log C; separate station denominator." },
+    { id: "harbor", groupId: "south", label: "Harbor watch", value: 0, display: "0%", metadata: "Synthetic log D; share of 50 observation days." },
+    { id: "island", groupId: "south", label: "Island outpost", value: { kind: "unplotted", reason: "Withheld because the fictional log is incomplete." }, display: "Withheld", metadata: "Synthetic log E; no numeric observation published." },
+    { id: "dune", groupId: "south", label: "Dune station", value: 72.5, display: "72.5%", metadata: "Synthetic log F; share of 40 observation days." },
+  ],
+};
+const result = createBarModel(barInput);
+if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+const bars = mountBars(document.querySelector("#observation-bars"), result.value, {
+  caption: "Observation-day coverage by station",
+  axisLabel: (value) => `${value}%`,
+  describeMetadata: (record) => record.metadata,
+});
+document.querySelector("#bar-orientation").addEventListener("change", (event) => {
+  const next = createBarModel({ ...barInput, orientation: event.target.value });
+  if (!next.ok) throw new Error(JSON.stringify(next.diagnostics));
+  bars.update(next.value);
+});

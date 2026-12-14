@@ -10,9 +10,11 @@ timeline-only fields or consumer-specific data.
 **Status:** the private package includes typed models and framework-neutral
 browser mounts for timeline, hierarchical pie/donut, relationship network,
 and [ordinal lineage](docs/architecture/lineage.md).
+Independent fixed-scale quantitative bars are available in horizontal and vertical
+orientations with explicit unplotted values and a source-aware accessible table.
 The local gallery combines a historical timeline, a drillable sample inventory,
-two network views for frequency and recency, and drillable program lineage using
-only synthetic records.
+two network views for frequency and recency, fixed quantitative bars, and
+drillable program lineage using only synthetic records.
 See [validation and release limits](docs/validation.md) for measured evidence
 and what remains unverified.
 
@@ -75,6 +77,13 @@ for component guides and capture instructions.
 
 ![The harbor's frequency network links a central signal desk to fictional stations arranged in observation-frequency rings.](docs/gallery/network.png)
 
+### Fixed quantitative bars
+
+The **Days on watch** exhibit demonstrates independent grouped station
+measurements, including threshold and withheld values, on a fixed zero-to-100% scale.
+
+![Independent fictional station measurements on fixed zero-to-100-percent tracks, grouped by northern and southern stations, with published values and source notes.](docs/gallery/bars.png)
+
 ### Ordinal lineage
 
 ![Fictional program families appear as ordered cards in branch lanes, joined by solid split routes and a dashed origin-context connection.](docs/gallery/lineage.png)
@@ -122,6 +131,9 @@ On Linux, install the browser's system dependencies
 as documented by Playwright, or use `npm exec -- playwright install --with-deps chromium`.
 Run `npm run test:browser:network` for the separate network suite.
 Run `npm run test:browser:lineage` for lineage keyboard, scope, focus and mobile evidence.
+`graphiti/bars`, `graphiti/bars-browser` and `graphiti/bars.css` provide the
+[fixed-domain bar model, mount and styles](docs/architecture/bars.md).
+Run `npm run test:browser:bars` for the 360/768/1280px bar browser suite.
 Run `npm run test:browser:spatial` for the private WebGL2 foundation harness.
 After a build and Chromium installation, use `npm run benchmark` to reproduce
 the [gallery and timeline measurements](docs/validation.md#reproduce-the-benchmark).

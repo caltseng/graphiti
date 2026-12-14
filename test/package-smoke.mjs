@@ -13,7 +13,7 @@ const npm = (args, cwd) => node([process.env.npm_execpath, ...args], cwd);
 try {
   const [{ filename, files }] = JSON.parse(npm(["pack", "--json", "--pack-destination", consumer]));
   for (const { path } of files) {
-    assert.match(path, /^(dist\/.+\.(?:js|d\.ts)|src\/(?:timeline|pie|network|lineage)-browser\.css|README\.md|package\.json|LICENSE|THIRD_PARTY_NOTICES\.md)$/);
+    assert.match(path, /^(dist\/.+\.(?:js|d\.ts)|src\/(?:timeline|pie|network|bars|lineage)-browser\.css|README\.md|package\.json|LICENSE|THIRD_PARTY_NOTICES\.md)$/);
   }
   for (const notice of ["LICENSE", "THIRD_PARTY_NOTICES.md"]) {
     assert.ok(files.some(({ path }) => path === notice), `Missing packed ${notice}`);
@@ -32,6 +32,8 @@ import { layoutNetwork } from "graphiti/network";
 import { mountNetwork } from "graphiti/network-browser";
 import { layoutLineage } from "graphiti/lineage";
 import { mountLineage } from "graphiti/lineage-browser";
+import { createBarModel } from "graphiti/bars";
+import { mountBars } from "graphiti/bars-browser";
 `;
   writeFileSync(join(consumer, "types.mts"), `${imports}
 // @ts-expect-error TypeScript must see the timeline input type.
@@ -44,13 +46,15 @@ const badHost: Parameters<typeof mountNetwork>[0] = false;
 const badLineage: Parameters<typeof layoutLineage>[0] = false;
 // @ts-expect-error TypeScript must see the lineage mount host type.
 const badLineageHost: Parameters<typeof mountLineage>[0] = false;
+// @ts-expect-error TypeScript must see the bar value contract.
+const badBars: Parameters<typeof createBarModel>[0] = { records: [{ id: "a", label: "A", display: "?", value: "?" }] };
 `);
   writeFileSync(join(consumer, "smoke.mjs"), `
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 ${imports}
 for (const api of [createGraph, normalizeTemporal, createTimeline, mountTimeline, buildTimelineScene, mountTimeline3D,
-  createPieModel, mountPie, layoutNetwork, mountNetwork, layoutLineage, mountLineage]) {
+  createPieModel, mountPie, layoutNetwork, mountNetwork, layoutLineage, mountLineage, createBarModel, mountBars]) {
   assert.equal(typeof api, "function");
 }
 for (const [path, selector] of [
@@ -58,6 +62,7 @@ for (const [path, selector] of [
   ["graphiti/pie.css", ".graphiti-pie"],
   ["graphiti/network.css", ".gn-map"],
   ["graphiti/lineage.css", ".graphiti-lineage"],
+  ["graphiti/bars.css", ".graphiti-bars"],
 ]) assert.ok(readFileSync(new URL(import.meta.resolve(path)), "utf8").includes(selector), path);
 `);
   node([join(root, "node_modules", "typescript", "bin", "tsc"), "--noEmit", "--strict",

@@ -5,6 +5,8 @@
   [relationship network](spec/network-component-requirements.md). Each spec owns
   its requirement IDs, scenarios and source provenance.
 - **Ordinal lineage:** [model/browser contract, LIN requirements and evidence map](architecture/lineage.md).
+- **Fixed bars:** [requirements](spec/bars-component-requirements.md) and
+  [model/browser integration](architecture/bars.md).
 - **Component integration:** [browser timeline](architecture/README.md#browser-timeline),
   [browser pie/donut](architecture/README.md#browser-pie), and
   [browser network](architecture/network.md#browser-component).
@@ -56,6 +58,12 @@ to drill into synthetic members; All families replaces scope without remounting.
 
 ![Ordered fictional program-family cards in three branch lanes with side-channel split routes and a dashed origin-context connector.](gallery/lineage.png)
 
+The fixed-scale **Days on watch** exhibit uses only fictional station measurements.
+It preserves separate denominators, threshold/withheld notes and a zero-to-100%
+scale in horizontal and vertical orientations.
+
+![Independent fictional station measurements on fixed zero-to-100-percent tracks, grouped by northern and southern stations, with published values and source notes.](gallery/bars.png)
+
 ### Refresh the screenshots
 
 From the repository root, use Node.js 24 and the existing Playwright Chromium
@@ -67,9 +75,12 @@ npm run build
 node demo/capture-gallery.mjs
 ```
 
+To refresh only the bar exhibit, set `GRAPHITI_CAPTURE=bars` before the capture
+command (`$env:GRAPHITI_CAPTURE = 'bars'` in PowerShell).
+
 The script serves the synthetic gallery on loopback and captures its timeline
 (2D, then switched to 3D with SwiftShader WebGL2),
-donut, frequency network and lineage, including their exhibit headings, in a 1280 by 900
+donut, frequency network, fixed bars, and lineage, including their exhibit headings, in a 1280 by 900
 light-mode Chromium viewport.
 For a lineage-only change, use `node demo/capture-gallery.mjs lineage` to refresh
 only `docs/gallery/lineage.png` without rewriting unchanged captures.
