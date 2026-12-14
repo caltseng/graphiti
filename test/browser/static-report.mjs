@@ -111,7 +111,7 @@ test("NET-H: static network links expose names and paint keyboard focus in stabl
   }
   await page.keyboard.press("Tab");
   assert.ok(await page.getByRole("link", { name: "After" }).evaluate((link) => link === document.activeElement));
-  assert.equal(await map.locator("a:focus-visible").count(), 0);
+  assert.ok((await map.screenshot()).equals(resting), "The SVG retained a visual focus indicator");
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Enter");
   await page.waitForURL(`${url}#relay`);
