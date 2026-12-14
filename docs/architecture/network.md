@@ -95,6 +95,26 @@ zoom gestures are left to the page; touch movement over the map controls the map
 Chromium, including injected touch and cancel events. It does not establish
 physical touch, assistive-technology, cross-browser, scale or WCAG claims.
 
+## Static SVG reports
+
+`renderNetworkSvg` from `graphiti/static` returns an image (`role="img"`) by
+default, with no tab stops. When embedded inline in HTML, the optional
+`interactive: { hrefForMark }` changes the root to a named group and each edge
+and node to a named SVG link. The callback receives the mark's `kind` and
+original `id`, and must return a nonempty relative, fragment, or HTTP(S) URL
+for every mark. Invalid URLs or other schemes throw `TypeError` with the mark's
+identity. Graphiti escapes URLs for SVG markup; hosts own destination selection
+and should encode IDs used in URL components.
+
+Tab follows drawing order: the layout's edges first, then its nodes. Names
+include the role and label, and for edges, both endpoints in source-to-target
+order. The browser supplies the visible focus outline and normal link activation
+with Enter. No script, stylesheet or change to the report's CSP is needed; host
+styles must not suppress the focus indicator. Keep the text alternative for
+exact facts and provenance. The optional [report highlight picker](../../README.md#static-reports-on-node-24)
+still recognizes the same mark keys. Use the browser mounts for camera or
+selection state.
+
 ## 3D browser component
 
 Load the same `graphiti/network.css` with the experimental `mountNetwork3D`.

@@ -21,7 +21,11 @@ The same smoke test runs the synthetic static report from the installed
 tarball without a DOM and checks SVG text escaping, deterministic output and
 the exact script hash. The existing network Chromium check also serves the
 example with a strict CSP to check the script-free fallback, hashed script
-execution and independence between charts.
+execution and independence between charts. NET-H targets accessible link names,
+script-free activation, deterministic tab order and painted keyboard focus in
+the opted-in network. The package check targets URL escaping and rejection of
+unsupported protocols. These fixtures do not establish screen-reader or
+cross-engine behavior.
 
 ## Ordinal lineage evidence
 

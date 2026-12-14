@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { test } from "node:test";
 import { chromium } from "playwright";
-import { renderReport } from "../static-report.mjs";
+import { renderReport, renderSampleNetwork } from "../static-report.mjs";
 
 test("static charts work without script and enhance independently under strict hash CSP", async (t) => {
   const label = '<img src="/unexpected" onerror="alert(1)"> & demo';
@@ -25,6 +25,7 @@ test("static charts work without script and enhance independently under strict h
     });
     await page.goto(`${origin}/static`);
     assert.equal(await page.getByRole("img").count(), 3);
+    assert.equal(await page.locator("svg a, svg [tabindex]").count(), 0);
     assert.equal(await page.locator("section ul").count(), 3);
     assert.equal(await page.getByRole("combobox").count(), 0);
     assert.ok(await page.getByText("East relay: date not supplied.").isVisible());
@@ -70,4 +71,48 @@ test("static charts work without script and enhance independently under strict h
   } finally {
     await browser.close();
   }
+});
+
+test("NET-H: static network links expose names and paint keyboard focus in stable tab order", async (t) => {
+  const label = 'North <relay> & "beacon"';
+  const svg = renderSampleNetwork(label, {
+    interactive: { hrefForMark: ({ kind, id }) => kind === "edge" ? "#signal" : id.includes("\uFFFE") ? "#relay" : "#desk" },
+  });
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  const url = "http://graphiti.test/";
+  await page.route(url, (route) => route.fulfill({
+    contentType: "text/html",
+    headers: { "Content-Security-Policy": "default-src 'none'; script-src 'none'; style-src 'none'" },
+    body: `<!doctype html><meta charset="utf-8"><a href="#before">Before</a><div>${svg}</div>` +
+      `<a href="#after">After</a><p id="relay">Relay details</p>`,
+  }));
+  await page.goto(url);
+  const map = page.getByRole("group", { name: "Signal network" });
+  await map.evaluate((svg) => {
+    svg.setAttribute("width", "320");
+    svg.setAttribute("height", "240");
+  });
+  const names = [`direct: Signal sent (Signal desk to ${label})`, "center: Signal desk", `peer: ${label}`];
+  assert.equal(await map.getByRole("link").count(), names.length);
+  assert.equal(await page.getByRole("img").count(), 0);
+  await page.keyboard.press("Tab");
+  assert.ok(await page.getByRole("link", { name: "Before" }).evaluate((link) => link === document.activeElement));
+  const resting = await map.screenshot();
+  let previous = resting;
+  for (const name of names) {
+    const link = map.getByRole("link", { name, exact: true });
+    await page.keyboard.press("Tab");
+    assert.ok(await link.evaluate((element) => element === document.activeElement && element.matches(":focus-visible")), name);
+    const focused = await map.screenshot();
+    assert.ok(!focused.equals(resting) && !focused.equals(previous), `Focus did not visibly move to ${name}`);
+    previous = focused;
+  }
+  await page.keyboard.press("Tab");
+  assert.ok(await page.getByRole("link", { name: "After" }).evaluate((link) => link === document.activeElement));
+  assert.ok((await map.screenshot()).equals(resting), "The SVG retained a visual focus indicator");
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Enter");
+  await page.waitForURL(`${url}#relay`);
 });

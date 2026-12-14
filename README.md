@@ -208,6 +208,18 @@ Use the same timeline orientation/axis length and pie outer radius as the
 layout calls. Give each timeline and pie a document-unique `idPrefix` for its
 plot clip or hatch pattern.
 
+The network defaults to a noninteractive image. To make each node and edge a
+named, keyboard-focusable link, pass `interactive.hrefForMark`:
+
+```js
+const svg = renderNetworkSvg(network, "Signal network", {
+  interactive: { hrefForMark: ({ kind, id }) => `/details/${kind}/${encodeURIComponent(id)}` },
+});
+```
+
+See the [static network contract](docs/architecture/network.md#static-svg-reports)
+for tab order, link targets and focus styling.
+
 Keep a visible, host-owned text alternative for exact records and provenance.
 For optional highlight selection, wrap each SVG and its initially hidden
 `select[data-graphiti-select]` in a separate `[data-graphiti-static]` element.

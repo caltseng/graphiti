@@ -63,7 +63,7 @@ renderNetworkSvg(false, "Network");
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { renderReport } from "./static-report.mjs";
+import { renderReport, renderSampleNetwork } from "./static-report.mjs";
 ${imports}
 for (const api of [createGraph, normalizeTemporal, createTimeline, mountTimeline,
   buildTimelineScene, mountTimeline3D, createBarModel, mountBars, layoutLineage, mountLineage,
@@ -100,6 +100,12 @@ assert.equal(scripts.length, 1);
 assert.equal(scripts[0][1], staticEnhancementScript);
 assert.ok(report.csp.includes("sha256-" + createHash("sha256").update(scripts[0][1]).digest("base64")));
 assert.ok(!renderReport(label, { enhance: false }).html.includes("<script>"));
+assert.equal(renderSampleNetwork(label), renderSampleNetwork(label, {}));
+const relative = 'details?q="relay"&band=frequent';
+const interactive = renderSampleNetwork(label, { interactive: { hrefForMark: () => relative } });
+assert.ok(interactive.includes('href="details?q=&quot;relay&quot;&amp;band=frequent"'));
+assert.throws(() => renderSampleNetwork(label, { interactive: { hrefForMark: () => "data:text/plain,relay" } }),
+  /Expected a relative or HTTP\\(S\\) URL for network edge "signal"/);
 `);
   node([join(root, "node_modules", "typescript", "bin", "tsc"), "--noEmit", "--strict",
     "--module", "NodeNext", "types.mts"], consumer);

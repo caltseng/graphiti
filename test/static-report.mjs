@@ -12,8 +12,9 @@ function unwrap(result) {
 const escapeHtml = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;")
   .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-export function renderReport(label = "North relay", { enhance = true } = {}) {
-  const id = 'relay "&<north> \u{1F4A1}\uFFFE\uFFFF';
+const id = 'relay "&<north> \u{1F4A1}\uFFFE\uFFFF';
+
+export function renderSampleNetwork(label, options) {
   const centerId = id.replace(/[\uFFFE\uFFFF]/g, "\uFFFD");
   const network = unwrap(layoutNetwork({
     observation: { id: "sample" },
@@ -24,6 +25,10 @@ export function renderReport(label = "North relay", { enhance = true } = {}) {
     ],
     edges: [{ id: "signal", source: centerId, target: id, kind: "signal", role: "direct", label: "Signal sent" }],
   }, { nodeRadius: 8, gap: 20 }));
+  return renderNetworkSvg(network, "Signal network", options);
+}
+
+export function renderReport(label = "North relay", { enhance = true } = {}) {
   const timeline = unwrap(createTimeline({
     nodes: [{ id, kind: "station", label }, { id: "unplaced", kind: "station", label: "East relay" },
       { id: "before-view", kind: "station", label: "Earlier relay" }], edges: [],
@@ -52,7 +57,7 @@ export function renderReport(label = "North relay", { enhance = true } = {}) {
   const panel = unwrap(pie.panel(pie.initialState, radii));
 
   const charts = [
-    ["Signal network", renderNetworkSvg(network, "Signal network"), "node",
+    ["Signal network", renderSampleNetwork(label), "node",
       `<ul><li>Signal desk sent a signal to ${escapeHtml(label)} (frequent band).</li></ul>`],
     ["Station timeline", renderTimelineSvg(plot, view, size.width, "Station timeline", (node) => node.label, "station-timeline"), "node",
       `<ul><li>${escapeHtml(label)}: January 1 to January 31, 2026</li><li>East relay: date not supplied.</li></ul>`],

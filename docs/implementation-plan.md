@@ -144,6 +144,8 @@ Static report adoption adds the Node 24 synthetic example to the existing
 installed-package smoke test and checks exact-hash enhancement in the existing
 network Chromium job. Host rollout remains a separate delivery; see the
 [static report contract](../README.md#static-reports-on-node-24).
+The interactive static network follow-on keeps the default image and adds
+opt-in, host-destined links; its NET-H keyboard case runs in the same Chromium job.
 Coordinate check-policy changes; do not mark an absent or
 untrusted check as passed.
 
