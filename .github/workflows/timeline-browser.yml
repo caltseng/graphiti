@@ -24,9 +24,3 @@ jobs:
       - run: node --test test/browser/spatial.mjs
       - run: node --test test/browser/globe.mjs
       - run: npm run benchmark
-      # Temporary hosted capture (removed once the PNG is committed).
-      - run: node demo/capture-gallery.mjs timeline-lifespan-vertical
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: timeline-lifespan-vertical-capture
-          path: docs/gallery/timeline-lifespan-vertical.png
