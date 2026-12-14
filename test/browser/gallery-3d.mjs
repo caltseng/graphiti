@@ -341,6 +341,14 @@ test("3D-02/03: one-finger orbit, two-finger pinch and tap selection on every ex
 test("3D-04: simultaneous context loss returns each exhibit to 2D/list once, then explicit retry restores 3D", async (t) => {
   const page = await open(t);
   for (const exhibit of exhibits) await enter(page, exhibit);
+  // With all five 3D stages mounted, a wheel outside every plot still scrolls the page.
+  const guide = page.locator(".explore-3d");
+  await guide.scrollIntoViewIfNeeded();
+  const guideBox = await guide.boundingBox();
+  const scrolled = await page.evaluate(() => scrollY);
+  await page.mouse.move(guideBox.x + guideBox.width / 2, guideBox.y + guideBox.height / 2);
+  await page.mouse.wheel(0, 240);
+  await page.waitForFunction((before) => scrollY !== before, scrolled);
   await page.locator(exhibits[0].stage).focus();
   await page.evaluate((stages) => {
     window.lost = stages.map((stage) =>

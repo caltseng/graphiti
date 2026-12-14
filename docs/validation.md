@@ -283,7 +283,8 @@ check runs it and covers:
   controls; keyboard, button, mouse-drag and wheel orbit/pan/zoom move only
   that exhibit's camera; Home or Fit/Reset restores the reading pose. A drag
   never selects and leaves no inertia. A wheel over the plot zooms without
-  scrolling the page, while a wheel outside it still scrolls. A canvas click
+  scrolling the page. With all five 3D stages mounted, a wheel outside every
+  plot still scrolls the page. A canvas click
   selects the same record the list names, camera moves keep that selection,
   and returning to 2D carries it.
 - **3D-05/06 layout:** at DPR 2 in 320x640, 740x360 and 1280x900, in both
@@ -330,7 +331,7 @@ DPR 1, with reduced motion:
 
 The [hosted run](https://github.com/caltseng/graphiti/actions/runs/49385454519)
 measured revision `76d7d174e3d6c187862cfac0d62361f67bb3553b`. Its environment
-was Ubuntu 24.04 on 4 vCPUs (Intel Xeon 6975P-C), Node 24.22.3 and headless
+was Ubuntu 24.04 on 4 vCPUs (Intel Xeon 6973P-C), Node 24.22.3 and headless
 Chromium 145.0.7632.6. The renderer was ANGLE on SwiftShader Vulkan 1.3. The
 run reported no problems. Times are in milliseconds, as median / p95 / max.
 
