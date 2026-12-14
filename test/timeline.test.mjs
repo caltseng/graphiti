@@ -389,4 +389,9 @@ test("J / P0-07, P0-08: lane titles and compact density keep labels, titles and 
   for (const [i, a] of labels.entries()) {
     for (const b of labels.slice(i + 1)) assert.ok(!overlaps(a, b), `end-clamped compact labels overlap: ${JSON.stringify([a, b])}`);
   }
+  const zoomed = layout(model(["1990", "2040", "2080"].map((year) => point(`z${year}`, year)), [], categories), "horizontal", {
+    density: "compact", size: { width: 600, height: 600 }, measureNode: () => ({ width: 100, height: 20 }),
+  }, { start: Date.parse("1900-01-01") / 86_400_000, end: Date.parse("1992-01-01") / 86_400_000 });
+  const visible = zoomed.marks.find(({ glyph }) => glyph.start >= 0 && glyph.start <= 600);
+  assert.equal(visible?.entry.kind, "node", "offscreen points never group with a visible compact label");
 });

@@ -381,8 +381,10 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
   if (!Number.isFinite(target) || target <= 0 || !Number.isFinite(crossStart) || crossStart < 0) {
     throw new RangeError("Expected a positive minimum target and a finite, nonnegative cross start.");
   }
-  // Compact labels start just after their anchor, kept inside the viewport like the renderer does.
-  const compactStart = (start: number, along: number) => Math.max(0, Math.min(length - along, start + compactInset));
+  // Compact labels start just after their anchor. Visible anchors keep the label inside the viewport, as the
+  // renderer does; offscreen anchors keep their own position so they never crowd or group with visible marks.
+  const compactStart = (start: number, along: number) => start < 0 || start > length
+    ? start + compactInset : Math.max(0, Math.min(length - along, start + compactInset));
   // Along-axis extent a label claims around its anchor at glyph start.
   const claim = (start: number, along: number): PixelRange => compact
     ? [Math.min(start - target / 2, compactStart(start, along)),
