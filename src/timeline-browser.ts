@@ -112,9 +112,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   plotFrame.append(viewport, axis);
   const calendarHelp = el("p", "gt-calendar-help",
     "Solid arrows: structural relationships. Dashed arrows: non-structural relationships. " +
-    "Crossing lines do not connect. Thick bars show recorded durations; narrow bands show date uncertainty or precision. " +
-    "Groups combine overlapping entries; select one to see its members.");
-  const calendar = el("div");
+    "Crossing lines do not connect. Thick bars show recorded durations; dashed bands show date uncertainty or precision. " +
+    "Group spans cover overlapping entries, not a single duration; select a group to see its members.");
+  const calendar = el("div", "gt-calendar");
   if (switchable) calendar.append(toolbar, range, plotFrame, calendarHelp);
   const measure = el("div", "gt-measure");
   measure.setAttribute("aria-hidden", "true");

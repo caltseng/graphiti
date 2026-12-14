@@ -238,8 +238,9 @@
   text-overflow: ellipsis;
 }
 /* Compact labels keep precision in their accessible names and glyphs, not visible qualifier lines. */
-.graphiti-timeline[data-density="compact"] .gt-qualifier { display: none; }
+.graphiti-timeline[data-density="compact"] .gt-label .gt-qualifier { display: none; }
 .graphiti-timeline[data-density="compact"] .gt-duration { stroke-width: 3; }
+.graphiti-timeline[data-density] .gt-calendar .gt-duration { stroke-width: 6; }
 .graphiti-timeline[data-density="compact"] .gt-lane-title { padding-block: .1em; line-height: 1.35; white-space: nowrap; }
 /* Vertical compact labels and lane titles run along the time axis, so each row spends about one line of the cross
    axis rather than a label's width. Truncated titles keep their full text for assistive technology. */
