@@ -57,6 +57,8 @@ export function mountNetwork<N extends NetworkNode, E extends NetworkEdge, O ext
     throw new TypeError("Invalid version 1 network browser state.");
   }
   const doc = host.ownerDocument;
+  if (!doc.defaultView) throw new TypeError("Mount the network in a document with a window.");
+  const win = doc.defaultView;
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = "") => {
     const element = doc.createElement(tag);
     if (className) element.className = className;
@@ -68,7 +70,7 @@ export function mountNetwork<N extends NetworkNode, E extends NetworkEdge, O ext
     for (const [key, value] of Object.entries(attrs)) element.setAttribute(key, String(value));
     return element;
   };
-  const listeners = new AbortController();
+  const listeners = new win.AbortController();
   const { signal } = listeners;
   const root = el("section", "gn");
   root.setAttribute("aria-label", options.name);
@@ -274,8 +276,8 @@ export function mountNetwork<N extends NetworkNode, E extends NetworkEdge, O ext
     drawCamera();
     const box = map.getBoundingClientRect();
     const tree = map.getRootNode();
-    const hitRoot = "elementsFromPoint" in tree && typeof tree.elementsFromPoint === "function" ? tree : doc;
-    const hitsAtCenter: Element[] = hitRoot.elementsFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    const hitRoot = tree instanceof win.ShadowRoot ? tree : doc;
+    const hitsAtCenter = hitRoot.elementsFromPoint(box.left + box.width / 2, box.top + box.height / 2);
     if (!hitsAtCenter.includes(map)) {
       map.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
     }
@@ -396,7 +398,7 @@ export function mountNetwork<N extends NetworkNode, E extends NetworkEdge, O ext
     else return;
     event.preventDefault();
   }, { signal });
-  const resize = new ResizeObserver(([entry]) => {
+  const resize = new win.ResizeObserver(([entry]) => {
     if (!entry || !active) return;
     ({ width, height } = entry.contentRect);
     cancelGestures();
@@ -420,7 +422,8 @@ export function mountNetwork<N extends NetworkNode, E extends NetworkEdge, O ext
           id ? `${id}: ${message}` : message).join(" ")}`;
         return result;
       }
-      const focused = doc.activeElement;
+      const tree = root.getRootNode();
+      const focused = tree instanceof win.ShadowRoot ? tree.activeElement : doc.activeElement;
       const hadDetailsFocus = focused !== null && inspector.contains(focused);
       const hadSelection = Boolean(selected);
       cancelGestures();
