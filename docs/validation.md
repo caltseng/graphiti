@@ -74,8 +74,8 @@ button. Under CPU contention with `timeline-3d.mjs` running in parallel, 22/60
 and 16/60 instrumented repetitions failed; 11/15 unfixed loops of the hosted
 `node --test test/browser/timeline.mjs test/browser/timeline-3d.mjs` command failed.
 The check now reads the focused mark key in one evaluation, requires the original
-group mark both immediately after closing and after the next repaint, and passed
-0/15 loops of that command, 0/15 with every core saturated and 0/40 focused
+group mark both immediately after closing and after the next repaint. It passed
+15/15 loops of that command, 15/15 with every core saturated and 40/40 focused
 B/C/F/G repetitions under contention
 ([run 49320237956](https://github.com/caltseng/graphiti/actions/runs/49320237956)).
 That run used temporary diagnostic workflows that are not part of the hosted checks.
