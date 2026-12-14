@@ -1,0 +1,21 @@
+.pie-demo-tools, #sample-trail { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
+.pie-demo-tools { justify-content: space-between; margin-block: .4rem .65rem; }
+.pie-demo-tools button {
+  font: inherit;
+  color: var(--ink);
+  background: var(--wash);
+  border: 1px solid var(--rule);
+  border-radius: 2rem;
+  padding: .35rem .8rem;
+}
+.pie-demo-tools button:not(:disabled) { cursor: pointer; }
+.pie-demo-tools button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--accent); }
+#sample-detail { background: var(--wash); border-radius: .75rem; padding: .75rem 1rem; }
+[data-theme="dark"] .graphiti-pie {
+  --gp-ink: #edf6ef;
+  --gp-muted: #b7d0d1;
+  --gp-paper: #172b30;
+  --gp-line: #687f81;
+  --gp-focus: #f7c87c;
+  --gp-highlight: #28474a;
+}

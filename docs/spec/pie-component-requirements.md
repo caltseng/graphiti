@@ -1,8 +1,9 @@
 # Hierarchical pie/donut component requirements
 
 **Status:** the [pure model and geometry](../architecture/README.md#pie-model) cover
-the model portions of PIE-01 through PIE-04. The browser component and certification
-are not part of this slice.
+the model portions of PIE-01 through PIE-04. The [browser component and synthetic
+gallery](../architecture/README.md#browser-pie) add browser scenarios PIE-A through
+PIE-J. Physical touch, assistive-technology and cross-browser evaluation remain open.
 Timeline remains first; this is a second initial reusable component, not a request
 to infer pie hierarchies from arbitrary graph relationships.
 
@@ -159,3 +160,5 @@ for interaction, labels, focus, lifecycle and animation. Do not copy ChurchTree'
 dataset/tests wholesale or treat pure tests as browser evidence. Known source gaps
 (full-circle approximation, fixed palette and site-coupled state/IDs) are adaptation
 work, not behavior to preserve. No release readiness is asserted by this spec.
+Graphiti's browser implementation uses native SVG, DOM and Web Animations from
+scratch; it does not copy the ChurchTree controller or its styling.

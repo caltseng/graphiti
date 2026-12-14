@@ -11,14 +11,17 @@
     "./timeline": { "types": "./dist/timeline.d.ts", "import": "./dist/timeline.js" },
     "./timeline-browser": { "types": "./dist/timeline-browser.d.ts", "import": "./dist/timeline-browser.js" },
     "./timeline.css": "./src/timeline-browser.css",
-    "./pie": { "types": "./dist/pie.d.ts", "import": "./dist/pie.js" }
+    "./pie": { "types": "./dist/pie.d.ts", "import": "./dist/pie.js" },
+    "./pie-browser": { "types": "./dist/pie-browser.d.ts", "import": "./dist/pie-browser.js" },
+    "./pie.css": "./src/pie-browser.css"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "npm run build && node --test test/*.test.mjs",
     "demo": "npm run build && node demo/server.mjs",
-    "test:browser": "npm run build && node --test test/browser/timeline.mjs"
+    "test:browser": "npm run build && node --test test/browser/timeline.mjs",
+    "test:browser:pie": "npm run build && node --test test/browser/pie.mjs"
   },
   "devDependencies": { "typescript": "5.9.3", "playwright": "1.58.2" }
 }

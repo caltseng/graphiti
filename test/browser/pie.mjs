@@ -1,0 +1,260 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { after, before, test } from "node:test";
+import { chromium } from "playwright";
+import { createDemoServer } from "../../demo/server.mjs";
+
+let browser;
+let server;
+let url;
+before(async () => {
+  server = createDemoServer();
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  url = `http://127.0.0.1:${server.address().port}`;
+  browser = await chromium.launch();
+});
+after(async () => {
+  await browser?.close();
+  if (server) await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+});
+
+async function pageFor(t, options = {}) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce", ...options });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  t.after(async () => {
+    await page.context().close();
+    assert.deepEqual(errors, []);
+  });
+  await page.goto(url);
+  await page.locator("#sample-inventory .gp-catalogue button").first().waitFor();
+  return page;
+}
+
+const row = (root, id) => root.locator(`.gp-row-action[data-gp-id="${id}"]`);
+const callout = (root, id) => root.locator(`.gp-callouts button[data-gp-id="${id}"]`);
+const slice = (root, id) => root.locator(`.gp-slice[data-gp-id="${id}"]`);
+const title = (root) => root.locator(".gp-title").textContent();
+const gap = (root) => root.locator('.gp-chart g > path[fill^="url("]');
+
+async function setupProbes(page) {
+  await page.evaluate(async () => {
+    const { createPieModel } = await import("/dist/pie.js");
+    const { mountPie } = await import("/dist/pie-browser.js");
+    const { sampleInventory, record, root, numeric } = await import("/demo/pie-fixtures.mjs");
+    function unwrap(result) {
+      if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+      return result.value;
+    }
+    const model = unwrap(createPieModel(sampleInventory));
+    const makeModel = (records, id = "probe") => unwrap(createPieModel({ id, records }));
+    function mount(id, current, options) {
+      const host = document.createElement("div");
+      host.id = id;
+      document.querySelector("main").prepend(host);
+      return unwrap(mountPie(host, current, options));
+    }
+    window.pie = { mount, unwrap, model, makeModel, root, numeric, record };
+  });
+}
+
+test("PIE-A/B/E/F: rendered geometry, unavailable values and published versus geometric totals", async (t) => {
+  const page = await pageFor(t);
+  const gallery = page.locator("#sample-inventory");
+  assert.match(await gallery.locator(".gp-coverage").textContent(), /Partial breakdown.*1000 samples.*940.*not an estimated category/);
+  assert.equal(await gap(gallery).count(), 1);
+  assert.equal(await gallery.locator(".gp-slice").count(), 16);
+  assert.equal(await slice(gallery, "unavailable").count(), 0);
+  await row(gallery, "shallows").click();
+  assert.match(await gallery.locator(".gp-coverage").textContent(), /420 samples.*421.*angles use the known total/);
+  assert.match(await row(gallery, "shore").textContent(), /201 \(rounded\)/);
+  assert.equal(await gap(gallery).count(), 0);
+  await row(gallery, "shore").click();
+  assert.equal(await gallery.locator(".gp-slice").count(), 1);
+  assert.equal(await gap(gallery).count(), 1);
+  assert.match(await gallery.locator(".gp-catalogue").textContent(), /Below reporting threshold.*does not publish a count.*Withheld.*does not disclose.*Rock lagoon: 0/);
+  await page.locator("#sample-variant").click();
+  assert.equal(await page.locator("#sample-variant").getAttribute("aria-pressed"), "true");
+  assert.equal((await slice(gallery, "ridge").getAttribute("d")).includes(" L 0 0 Z"), true);
+
+  await setupProbes(page);
+  const probe = page.locator("#states");
+  await page.evaluate(() => {
+    const { makeModel, mount, numeric, root, record } = window.pie;
+    const model = makeModel([root("Circle", 12), record("only", "root", "Only value", numeric(12))]);
+    window.states = mount("states", model, { radii: { outer: 1, inner: 0 } });
+    window.circleModel = model;
+  });
+  const fullPath = () => slice(probe, "only").getAttribute("d");
+  assert.match(await fullPath(), /^M 0 -1 A .* A .* 0 -1 Z$/);
+  assert.doesNotMatch(await fullPath(), /NaN|Infinity| L /);
+  await page.evaluate(() => window.pie.unwrap(window.states.update(window.circleModel, undefined, { outer: 1, inner: 0.5 })));
+  assert.equal((await fullPath()).split(" Z").length - 1, 2);
+  for (const missing of [false, true]) {
+    await page.evaluate((missing) => {
+      const { makeModel, root, record, numeric, unwrap } = window.pie;
+      const values = missing ? [
+        { kind: "threshold", display: "<1", reason: "Not reported" },
+        { kind: "suppressed", display: "Withheld", reason: "Suppression" },
+        { kind: "unavailable", display: "—", reason: "No observation" },
+      ] : [numeric(0, "0.00")];
+      unwrap(window.states.update(makeModel([root("Empty", 0, missing ? "partial" : "complete"),
+        ...values.map((value, index) => record(`empty-${index}`, "root", `Category ${index}`, value))])));
+    }, missing);
+    assert.equal(await probe.locator(".gp-chart g > path").count(), 0);
+    assert.match(await probe.locator(".gp-coverage").textContent(), missing ? /No numeric values/ : /All known numeric values are zero/);
+    assert.match(await probe.locator(".gp-catalogue").textContent(), missing ? /<1.*Not reported.*Withheld.*Suppression.*No observation/ : /0\.00/);
+  }
+});
+
+test("PIE-C/D/H: narrow readable callouts, desktop connectors, all categories and synchronized keyboard targets", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 320, height: 900 } });
+  const gallery = page.locator("#sample-inventory");
+  const plot = gallery.locator(".gp-plot");
+  const tiny = callout(gallery, "site-15");
+  const labels = gallery.locator(".gp-callouts button");
+  const d = await slice(gallery, "site-15").getAttribute("d");
+  assert.equal(await plot.getAttribute("data-compact"), "true");
+  assert.match(await tiny.textContent(), /Easternmost inlet beneath the old navigation beacon: 1/);
+  const bounds = await labels.evaluateAll((buttons) => buttons.map((button) => {
+    const { left, top, right, bottom } = button.getBoundingClientRect();
+    return { left, top, right, bottom, fits: button.scrollWidth <= button.clientWidth && button.scrollHeight <= button.clientHeight };
+  }));
+  assert.ok(bounds.length > 2);
+  assert.ok(bounds.every(({ left, right, fits }) => left >= 0 && right <= 320 && fits));
+  assert.ok(bounds.every((a, i) => bounds.slice(i + 1).every((b) =>
+    a.bottom <= b.top || b.bottom <= a.top || a.right <= b.left || b.right <= a.left)));
+  const catalogue = gallery.locator(".gp-row-action");
+  assert.equal(await catalogue.count(), 17);
+  assert.equal(await gallery.locator('.gp-row-action[tabindex="0"]').count(), 1);
+  assert.match(await row(gallery, "unavailable").evaluate((button) =>
+    document.getElementById(button.getAttribute("aria-describedby")).textContent), /field log was incomplete/);
+  await tiny.focus();
+  assert.match(await row(gallery, "site-15").getAttribute("class"), /gp-highlight/);
+  assert.match(await slice(gallery, "site-15").getAttribute("class"), /gp-highlight/);
+  await tiny.press("Space");
+  assert.match(await page.locator("#sample-detail").textContent(), /Easternmost inlet/);
+  await row(gallery, "shallows").focus();
+  await page.keyboard.press("End");
+  assert.equal(await page.locator(":focus").getAttribute("data-gp-id"), "unavailable");
+  assert.match(await gallery.locator(".gp-catalogue").textContent(), /Not recorded.*field log was incomplete/);
+  await page.keyboard.press("ArrowDown");
+  assert.equal(await page.locator(":focus").getAttribute("data-gp-id"), "shallows");
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await page.locator(":focus").getAttribute("data-gp-id"), "site-1");
+  await page.keyboard.press("Home");
+  assert.equal(await page.locator(":focus").getAttribute("data-gp-id"), "shallows");
+  await page.keyboard.press("Enter");
+  assert.equal(await title(gallery), "Shallow shelf");
+  await gallery.getByRole("button", { name: "Back", exact: true }).click();
+  assert.equal(await page.locator(":focus").getAttribute("data-gp-id"), "shallows");
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.waitForFunction(() => document.querySelector("#sample-inventory .gp-connectors").children.length > 0);
+  assert.equal(await plot.getAttribute("data-compact"), "false");
+  assert.equal(await gallery.locator(".gp-connectors polyline").count(), await labels.count());
+  assert.equal(await slice(gallery, "site-15").getAttribute("d"), d);
+  await tiny.hover();
+  assert.match(await row(gallery, "site-15").getAttribute("class"), /gp-highlight/);
+  const expected = await page.evaluate(async () => {
+    const { createPieModel } = await import("/dist/pie.js");
+    const { sampleInventory } = await import("/demo/pie-fixtures.mjs");
+    const { value: model } = createPieModel(sampleInventory);
+    const { value: panel } = model.panel(model.initialState, { outer: 1, inner: 0.58 });
+    return panel.slices.find(({ record }) => record.id === "site-15").path;
+  });
+  assert.equal(d, expected);
+});
+
+test("PIE-G/H: slice and label drill, center/back/reset, leaf detail and restored host state", async (t) => {
+  const page = await pageFor(t);
+  const gallery = page.locator("#sample-inventory");
+  const chart = gallery.locator(".gp-chart > svg");
+  await chart.scrollIntoViewIfNeeded();
+  const bounds = await chart.boundingBox();
+  await page.mouse.click(bounds.x + bounds.width * 0.87, bounds.y + bounds.height * 0.5);
+  assert.equal(await title(gallery), "Shallow shelf");
+  await callout(gallery, "shore").click();
+  assert.equal(await title(gallery), "Rocky shore");
+  await row(gallery, "ridge").click();
+  assert.match(await page.locator("#sample-detail").textContent(), /Tide pool ridge.*ridge transect 04/);
+  assert.equal(await title(gallery), "Rocky shore");
+  await gallery.getByRole("button", { name: "Up one level" }).click();
+  assert.equal(await page.locator(":focus").getAttribute("data-gp-id"), "shore");
+  await gallery.getByRole("button", { name: "Reset", exact: true }).click();
+  assert.equal(await title(gallery), "Samples from the coastal survey");
+  assert.equal(await page.locator(":focus").getAttribute("data-gp-id"), "shallows");
+
+  await setupProbes(page);
+  const states = await page.evaluate(() => {
+    const { mount, model, unwrap, makeModel, root } = window.pie;
+    const restored = { ...model.initialState, path: ["root", "shallows", "shore"] };
+    const state = JSON.parse(JSON.stringify(restored));
+    const instance = mount("restored", model, { initialState: state });
+    state.path.pop();
+    const report = document.querySelector("#restored .gp-title").textContent;
+    const invalid = instance.setState({ ...restored, path: ["root", "ridge"] });
+    const unchanged = instance.getState();
+    const alternative = makeModel([root("Alternate classification", 0)], "alternative");
+    const stale = instance.update(alternative);
+    const changed = unwrap(instance.update(alternative, alternative.initialState));
+    return { report, invalid, unchanged, stale, changed };
+  });
+  assert.equal(states.report, "Rocky shore");
+  assert.equal(states.invalid.diagnostics[0].code, "invalid-path");
+  assert.deepEqual(states.unchanged.path, ["root", "shallows", "shore"]);
+  assert.equal(states.stale.diagnostics[0].field, "path");
+  assert.equal(states.changed.hierarchyId, "alternative");
+  assert.equal(await title(page.locator("#restored")), "Alternate classification");
+});
+
+test("PIE-I/J: interrupted animation, reduced motion, safe text and independent lifecycle", async (t) => {
+  const page = await pageFor(t, { reducedMotion: "no-preference" });
+  await setupProbes(page);
+  const result = await page.evaluate(() => {
+    const { mount, model, unwrap, makeModel, root, record, numeric } = window.pie;
+    const a = mount("instance-a", model);
+    const b = mount("instance-b", model);
+    const box = document.getElementById("instance-a");
+    const marks = box.querySelector(".gp-chart g");
+    box.querySelector('.gp-row-action[data-gp-id="shallows"]').click();
+    const active = marks.getAnimations().length;
+    box.querySelector('.gp-row-action[data-gp-id="shore"]').click();
+    box.querySelector(".gp-up").click();
+    const activeAfterInterrupt = marks.getAnimations().length;
+    const expected = unwrap(model.panel(a.getState(), { outer: 1, inner: 0.58 })).slices.map(({ path }) => path);
+    const actual = [...marks.querySelectorAll("path")].map((node) => node.getAttribute("d"));
+    const alt = makeModel([root("Literal text", 1), record("one", "root", "<img src=x onerror=alert(1)>", numeric(1))], "safe");
+    const invalid = a.update(alt, alt.initialState, { outer: 1, inner: 2 });
+    const beforeUpdate = a.getState();
+    unwrap(a.update(alt, alt.initialState));
+    const afterUpdate = marks.getAnimations().length;
+    const safe = { text: box.querySelector(".gp-row-action").textContent, images: box.querySelectorAll("img").length };
+    const ids = [...document.querySelectorAll(".gp-chart pattern")].map((node) => node.id);
+    b.resize();
+    const bMarkup = document.getElementById("instance-b").innerHTML;
+    unwrap(a.update(model, model.initialState));
+    box.querySelector('.gp-row-action[data-gp-id="shallows"]').click();
+    a.destroy();
+    return { active, activeAfterInterrupt, expected, actual, invalid, beforeUpdate, afterUpdate, safe, ids,
+      afterDestroy: marks.getAnimations().length, aChildren: box.childElementCount,
+      bUnchanged: document.getElementById("instance-b").innerHTML === bMarkup };
+  });
+  assert.equal(result.active, 1);
+  assert.equal(result.activeAfterInterrupt, 1);
+  assert.deepEqual(result.actual, result.expected);
+  assert.equal(result.invalid.diagnostics[0].code, "invalid-radii");
+  assert.deepEqual(result.beforeUpdate.path, ["root", "shallows"]);
+  assert.equal(result.afterUpdate, 0);
+  assert.deepEqual(result.safe, { text: "1. <img src=x onerror=alert(1)>: 1", images: 0 });
+  assert.equal(new Set(result.ids).size, 3);
+  assert.equal(result.aChildren, 0);
+  assert.equal(result.afterDestroy, 0);
+  assert.equal(result.bUnchanged, true);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const remaining = page.locator("#instance-b");
+  await row(remaining, "shallows").click();
+  assert.equal(await remaining.locator(".gp-chart g").evaluate((marks) => marks.getAnimations().length), 0);
+  assert.equal(await title(remaining), "Shallow shelf");
+});
