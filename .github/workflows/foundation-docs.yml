@@ -37,6 +37,7 @@ jobs:
             'demo/lineage-gallery.mjs', 'demo/lineage-fixtures.mjs',
             '.github/workflows/network-browser.yml', 'test/browser/network.mjs',
             'src/network-browser.ts', 'src/network-browser.css', 'src/network-gestures.ts',
+            'src/network-geometry.ts', 'src/timeline-annotations.ts', 'src/static.ts',
             'demo/network-gallery.mjs', 'demo/network-fixtures.mjs',
             'src/pie.ts', 'test/pie.test.mjs',
             'src/timeline.ts', 'src/timeline-viewport.ts', 'test/timeline.test.mjs',
@@ -49,7 +50,8 @@ jobs:
             'src/spatial-camera.ts', 'src/spatial-renderer.ts', 'src/spatial-view.ts',
             'src/timeline-scene.ts', 'src/timeline-3d.ts', 'test/browser/timeline-3d.mjs',
             'test/spatial.test.mjs', 'test/browser/spatial.mjs',
-            'test/package-smoke.mjs', 'test/browser/gallery-benchmark.mjs', 'demo/capture-gallery.mjs'
+            'test/package-smoke.mjs', 'test/static-report.mjs', 'test/browser/static-report.mjs',
+            'test/browser/gallery-benchmark.mjs', 'demo/capture-gallery.mjs'
           )
           $required = @(
             'AGENTS.md', 'README.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md',

@@ -24,9 +24,9 @@ const files = new Map([
     [`/dist/${name}.js`, [`dist/${name}.js`, "text/javascript"]]),
   ["/demo/bars-gallery.mjs", ["demo/bars-gallery.mjs", "text/javascript"]],
   ["/src/bars-browser.css", ["src/bars-browser.css", "text/css"]],
-  ...["network", "network-browser", "network-gestures"].map((name) =>
+  ...["network", "network-browser", "network-gestures", "network-geometry"].map((name) =>
     [`/dist/${name}.js`, [`dist/${name}.js`, "text/javascript"]]),
-  ...["index", "validation", "temporal", "timeline", "timeline-viewport",
+  ...["index", "validation", "temporal", "timeline", "timeline-viewport", "timeline-annotations",
     "timeline-browser", "timeline-gestures", "timeline-plot", "pie", "pie-browser", "bars", "bars-browser",
     "timeline-3d", "timeline-scene", "spatial-view", "spatial-camera", "spatial-renderer"].map((name) =>
     [`/dist/${name}.js`, [`dist/${name}.js`, "text/javascript"]]),
