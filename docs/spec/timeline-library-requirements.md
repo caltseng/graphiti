@@ -283,7 +283,7 @@ reduced-motion checks and real touch/assistive-technology evaluation with
 limitations recorded. Establish measured supported scale and public budgets;
 publish benchmark results rather than unsupported performance claims.
 
-Target an installable package, documented license choice (not selected here),
+Target an installable package, a [documented license](../../LICENSE),
 typed/versioned API and compatibility policy, contributor guide, reproducible
 tests/examples, and two examples: church lineage and a non-church dated chronology.
 Document unsupported cases and migration boundaries. No new dataset, hosted

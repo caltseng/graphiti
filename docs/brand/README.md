@@ -29,6 +29,5 @@ repeated instances so internal SVG IDs stay isolated.
 
 The lettering, mark, and graph details were drawn for Graphiti as original SVG
 geometry. There are no embedded fonts, stock assets, external requests, or
-third-party asset notices. The palette and sizing guidance are for use within
-Graphiti; they do not grant an external license. Repository license selection
-remains pending.
+third-party asset notices. The original SVG artwork is covered by the
+[Graphiti MIT license](../../LICENSE).

@@ -44,7 +44,8 @@ jobs:
             'test/package-smoke.mjs', 'test/browser/gallery-benchmark.mjs', 'demo/capture-gallery.mjs'
           )
           $required = @(
-            'AGENTS.md', 'README.md', 'docs/README.md', 'docs/architecture/README.md',
+            'AGENTS.md', 'README.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md',
+            'docs/README.md', 'docs/architecture/README.md',
             'docs/implementation-plan.md', 'docs/spec/timeline-library-requirements.md',
             'docs/spec/pie-component-requirements.md', 'docs/spec/network-component-requirements.md'
           )
@@ -55,9 +56,10 @@ jobs:
           $trackedPaths = @($files | ForEach-Object { [IO.Path]::GetFullPath((Join-Path $root $_)) })
           foreach ($file in ($files | Where-Object { $_ -cnotin $coreFiles })) {
             if ($file -eq '.github/workflows/foundation-docs.yml') { continue }
+            if ($file -ceq 'LICENSE') { continue }
             if ($file -cmatch '^docs/brand/graphiti-(wordmark|mark)\.svg$') { continue }
             if ($file -cmatch '^docs/gallery/(timeline|pie|network)\.png$') { continue }
-            if ($file -cnotmatch '^(AGENTS\.md|README\.md|docs/.+\.md)$') {
+            if ($file -cnotmatch '^(AGENTS\.md|README\.md|THIRD_PARTY_NOTICES\.md|docs/.+\.md)$') {
               throw "Unexpected non-documentation file: $file"
             }
             foreach ($link in [regex]::Matches((Get-Content -Raw -LiteralPath $file), '\]\(([^)\s]+)\)')) {

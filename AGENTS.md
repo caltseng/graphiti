@@ -100,8 +100,10 @@ architecture boundaries and staged plan before changing behavior.
 - Do not claim WCAG conformance, supported capacity, latency guarantees or release
   readiness without recorded evidence. Publish reproducible measurements and
   limitations, not assumed performance.
-- Do not select a license, publish packages, configure paid hosting or add secrets
-  without authorization. License choice is pending.
+- Preserve the [MIT license and notices](THIRD_PARTY_NOTICES.md). Verify new
+  third-party material's redistribution terms and preserve applicable notices
+  before adding it. Do not change licensing terms, publish packages, configure
+  paid hosting or add secrets without authorization.
 - Do not generate or update Agent assessment blocks in PR descriptions.
 
 ## Pie/donut invariants

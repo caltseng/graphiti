@@ -32,7 +32,7 @@ code; inspect that code's provenance before bringing it over. Do not copy the wh
 page controller, global styles, `window` data, site header, URL routing or survey
 content. Do not transplant Pew survey data, report text/images or source/reuse copy
 as Graphiti content. Synthetic domain-neutral fixtures only; host metadata/source
-disclosures remain supported. License choice for Graphiti is pending.
+disclosures remain supported. See [license scope and notices](../../THIRD_PARTY_NOTICES.md).
 
 Do not introduce D3 or any external graph/chart engine. The original-code
 extraction exception is specific to this custom control and does not permit
@@ -44,7 +44,7 @@ Graphiti's model adapts the angle allocation and explicit
 geometry and two-arc closed circles replace the site-specific inputs and seam
 approximation. No applicable notice was found in the pinned source file or at
 the source repository or component root. No controller, survey content or dataset
-was imported; this provenance does not select a license.
+was imported.
 
 ## Requirements
 
