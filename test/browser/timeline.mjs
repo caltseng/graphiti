@@ -164,6 +164,14 @@ test("B/C/F/G: measured grouping, keyboard details and focus return, internal ed
   await details.getByRole("button", { name: /Undated field notebook.*Atlas Field Program.*references/ }).click();
   await details.getByText("No plotted route: an endpoint is undated.", { exact: true }).waitFor();
   assert.equal(await details.getByRole("button", { name: "Reveal on timeline" }).count(), 0);
+  const catalogueEntry = root.locator(".gt-catalogue").getByRole("button", { name: /^Shoal Observatory\./ });
+  await catalogueEntry.focus();
+  await page.keyboard.press("Enter");
+  await details.getByRole("button", { name: "Reveal on timeline" }).focus();
+  await page.keyboard.press("Enter");
+  await nextFrame(page);
+  await page.keyboard.press("Escape");
+  assert.equal(await catalogueEntry.evaluate((button) => button === document.activeElement), true);
 
   const plot = await mountProbe(page);
   const base = (await viewOf(page)).domain;
@@ -186,6 +194,22 @@ test("B/C/F/G: measured grouping, keyboard details and focus return, internal ed
   const lengths = await plot.locator(".gt-duration").evaluateAll((lines) => lines.map((line) =>
     Math.abs(Number(line.getAttribute("x2")) - Number(line.getAttribute("x1")))));
   assert.ok(lengths.some((n) => n > 200) && lengths.some((n) => n > 0 && n < 1));
+  const windowLine = plot.locator(".gt-window.gt-dashed");
+  const timeBounds = (line) => [line.getAttribute("x1"), line.getAttribute("x2")];
+  const originalWindow = await windowLine.evaluate(timeBounds);
+  await page.evaluate(async () => {
+    const { createTimeline } = await import("/dist/timeline.js");
+    const { stationLog, timelineOptions } = await import("/demo/fixtures.mjs");
+    const nodes = stationLog.nodes.map((node) => node.id !== "survey" ? node : {
+      ...node, at: { ...node.at, earliest: { ...node.at.earliest, approximate: true } },
+    });
+    const result = createTimeline({ nodes, edges: stationLog.edges }, timelineOptions);
+    if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+    window.probe.update(result.value);
+  });
+  await plot.getByText("Uncertain window; Earliest: Approximate · month precision; Latest: month precision",
+    { exact: true }).waitFor();
+  assert.deepEqual(await windowLine.evaluate(timeBounds), originalWindow);
 });
 
 test("E: Chromium touch pinch, one-finger continuation, cancellation and fresh tap", async (t) => {
@@ -247,7 +271,9 @@ test("E: Chromium touch pinch, one-finger continuation, cancellation and fresh t
 
 test("G: desktop, short landscape and 320px portrait, dark mode and untruncated labels", async (t) => {
   const page = await pageFor(t, { colorScheme: "light" });
-  await page.locator("#station-log .gt-labels").getByText("Uncertain window", { exact: true }).waitFor();
+  await page.locator("#station-log .gt-labels").getByText(
+    "Uncertain window; Earliest: month precision; Latest: month precision", { exact: true },
+  ).waitFor();
   await page.locator("#long-view .gt-labels").getByText("year precision", { exact: true }).waitFor();
   await page.locator("#long-view .gt-labels").getByText("Approximate · year precision", { exact: true }).waitFor();
   for (const [width, height] of [[1280, 900], [667, 320], [320, 680]]) {

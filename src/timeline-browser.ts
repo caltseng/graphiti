@@ -122,7 +122,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       paint();
     });
   };
-  const apply = (next: TimelineView) => {
+  const apply = (next: TimelineView, restoreFocus = false) => {
     if (next.orientation === view.orientation && next.domain.start === view.domain.start &&
         next.domain.end === view.domain.end && sameSelection(next.selection, view.selection)) return;
     const changedOrientation = next.orientation !== view.orientation;
@@ -133,7 +133,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       viewport.scrollTo(0, 0);
       measured.clear();
     }
-    if (changedSelection) showSelection(inspector.contains(active()));
+    if (changedSelection) showSelection(restoreFocus || inspector.contains(active()));
     queue();
     notify();
   };
@@ -381,7 +381,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const target = event.target.closest<HTMLButtonElement>("button");
     if (!target || !root.contains(target)) return;
     if (target.dataset.gtControl === "close") {
-      if (view.selection) apply({ ...view, selection: null });
+      if (view.selection) apply({ ...view, selection: null }, true);
       else closeDetails(true);
       return;
     }

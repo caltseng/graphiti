@@ -30,7 +30,12 @@ export function placementQualifier(placement: NormalizedPlacement): string {
   ].filter(Boolean).join(" · ");
   switch (placement.kind) {
     case "point": return precision(placement.date);
-    case "uncertain": return "Uncertain window";
+    case "uncertain": {
+      const earliest = precision(placement.earliest);
+      const latest = precision(placement.latest);
+      return ["Uncertain window", earliest && `Earliest: ${earliest}`, latest && `Latest: ${latest}`]
+        .filter(Boolean).join("; ");
+    }
     case "unplaced": return "";
     case "interval": {
       const start = precision(placement.start);
