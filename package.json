@@ -6,6 +6,7 @@
   "engines": { "node": ">=24" },
   "exports": {
     ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./network": { "types": "./dist/network.d.ts", "import": "./dist/network.js" },
     "./temporal": { "types": "./dist/temporal.d.ts", "import": "./dist/temporal.js" },
     "./timeline": { "types": "./dist/timeline.d.ts", "import": "./dist/timeline.js" },
     "./pie": { "types": "./dist/pie.d.ts", "import": "./dist/pie.js" }
