@@ -29,6 +29,7 @@ for (let i=0; i<2; i++) {
   const [orbit,reset,retry] = section.querySelectorAll("button");
   const output = section.querySelector("output");
   const status = section.querySelector("p");
+  const records = new Map();
   const select = (id) => { output.textContent = id; };
   for (const mesh of scene.meshes) {
     if (!mesh.id) continue;
@@ -36,12 +37,18 @@ for (let i=0; i<2; i++) {
     const button = document.createElement("button");
     button.textContent = mesh.id;
     button.onclick = () => select(mesh.id);
+    records.set(mesh.id, button);
     row.append(button);
     section.querySelector("ul").append(row);
   }
   const view = mountSpatialView(canvas,scene,{
     onSelect:select,
-    onFallback(error){status.textContent=error.message;canvas.hidden=true; orbit.disabled=reset.disabled=true; section.querySelector("li button").focus()},
+    onFallback(error){
+      status.textContent=error.message;
+      canvas.hidden=true;
+      orbit.disabled=reset.disabled=true;
+      (records.get(output.textContent) ?? records.values().next().value)?.focus();
+    },
     onRetryAvailable(){retry.disabled=false},
   });
   orbit.onclick = () => view.orbit(.24,0);
@@ -195,6 +202,7 @@ test("3D-02/04: keyboard focus, mouse drag, multipointer cancel and explicit con
   assert.equal(await box(page).isHidden(), true);
   assert.equal(await box(page, 1).isVisible(), true);
   assert.equal(await output(page), "near");
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), "near");
   await page.evaluate(() => window.loss.restoreContext());
   const retry = page.getByRole("button", { name: "Retry 3D" }).first();
   await page.waitForFunction(() => !document.querySelector("section button:nth-of-type(3)").disabled);
