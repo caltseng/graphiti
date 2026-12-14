@@ -14,6 +14,10 @@ and two network views for frequency and recency using only synthetic records.
 See [validation and release limits](docs/validation.md) for measured evidence
 and what remains unverified.
 
+**Planned:** optional interactive 3D views alongside the existing 2D views.
+See the [3D requirements](docs/spec/interactive-3d-requirements.md) and
+[delivery plan](docs/interactive-3d-plan.md); 3D is not available yet.
+
 Graphiti will implement its own model, timeline and network layouts, relationship routing,
 semantic zoom, viewport interaction and browser renderer rather than wrapping or
 deriving from an existing graph/timeline visualization library. Original custom

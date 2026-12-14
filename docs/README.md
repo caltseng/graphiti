@@ -9,6 +9,9 @@
   [browser network](architecture/network.md#browser-component).
 - **Validation:** [integrated evidence, benchmark and release limits](validation.md).
 - **Plan:** [incremental PR sequence and acceptance evidence](implementation-plan.md).
+- **Planned interactive 3D:** [requirements](spec/interactive-3d-requirements.md),
+  [architecture](architecture/interactive-3d.md) and
+  [delivery plan](interactive-3d-plan.md).
 - **Architecture:** [shared contracts and layout boundaries](architecture/README.md).
 - **Contributing:** [scope, invariants and maintenance](../AGENTS.md).
 - **Brand:** [logo assets, palette and usage](brand/README.md).

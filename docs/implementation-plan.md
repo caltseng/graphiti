@@ -1,5 +1,8 @@
 # Staged implementation plan
 
+The [interactive 3D delivery plan](interactive-3d-plan.md) is a separate
+follow-on to this 2D baseline; it does not change the existing stage contracts.
+
 Implementation is tracked and executed through Phalanx as individual focused
 PRs. This is a sequence of
 deliverables, not a claim that any acceptance requirement already passes. Each
