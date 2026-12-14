@@ -1,8 +1,10 @@
 # Interactive 3D chart requirements
 
-**Status: private foundation only; chart views are planned.** The synthetic
-foundation harness covers shared spatial behavior but does not satisfy the
-chart-specific or release acceptance below. The 3D views are optional presentations of
+**Status: experimental 3D timeline implemented; pie/donut and network views
+are planned.** `graphiti/timeline-3d` and both timeline exhibits cover 3D-01
+through 3D-06 and 3D-T with the automated evidence and gaps recorded in
+[validation](../validation.md#3d-timeline-evidence); manual touch, assistive
+technology and cross-engine acceptance remain open. The 3D views are optional presentations of
 the existing [timeline](timeline-library-requirements.md),
 [pie/donut](pie-component-requirements.md) and
 [relationship network](network-component-requirements.md). Those contracts

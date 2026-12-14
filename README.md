@@ -14,10 +14,12 @@ and two network views for frequency and recency using only synthetic records.
 See [validation and release limits](docs/validation.md) for measured evidence
 and what remains unverified.
 
-**Planned:** optional interactive 3D views alongside the existing 2D views.
-See the [3D requirements](docs/spec/interactive-3d-requirements.md) and
-[delivery plan](docs/interactive-3d-plan.md). The private camera and picking
-foundation has a synthetic test harness; no chart exposes a 3D mode yet.
+**Experimental 3D:** both gallery timelines offer a **2D / 3D** switch backed by
+`graphiti/timeline-3d`, an orbitable native WebGL2 view with the same records,
+selection and list access; 2D stays the default. Pie/donut and network 3D views
+are planned. See the [3D requirements](docs/spec/interactive-3d-requirements.md),
+[delivery plan](docs/interactive-3d-plan.md) and
+[recorded evidence and gaps](docs/validation.md#3d-timeline-evidence).
 
 Graphiti will implement its own model, timeline and network layouts, relationship routing,
 semantic zoom, viewport interaction and browser renderer rather than wrapping or
@@ -59,6 +61,10 @@ for component guides and capture instructions.
 
 ![The Station Log plots fictional coastal stations as dated bars linked by branches and merges.](docs/gallery/timeline.png)
 
+### Timeline in 3D
+
+![The same Station Log in 3D: raised bars and posts on a tilted floor keep one time scale, with arched relationship routes and grouped labels.](docs/gallery/timeline-3d.png)
+
 ### Hierarchical pie/donut
 
 ![The coastal sample inventory shows a donut with labeled sample categories and a list for drilling into the breakdown.](docs/gallery/pie.png)
@@ -93,6 +99,8 @@ and `graphiti/temporal` expose the [core contracts](docs/architecture/README.md#
 `graphiti/timeline` exposes the [pure layout and viewport](docs/architecture/README.md#pure-timeline).
 `graphiti/timeline-browser` and `graphiti/timeline.css` provide the
 [framework-neutral timeline mount and styles](docs/architecture/README.md#browser-timeline).
+`graphiti/timeline-3d` adds the optional [3D timeline mount](docs/architecture/interactive-3d.md#timeline-adapter),
+styled by the same stylesheet.
 `graphiti/network` exposes the pure network model; `graphiti/network-browser`
 and `graphiti/network.css` provide its native browser mount and styles.
 `graphiti/pie` exposes the [pure pie/donut model](docs/architecture/README.md#pie-model)
@@ -100,7 +108,7 @@ for hierarchy validation, truthful slice geometry and host-owned drill state.
 `graphiti/pie-browser` and `graphiti/pie.css` provide the
 [framework-neutral pie/donut mount and styles](docs/architecture/README.md#browser-pie).
 For the focused Chromium suite, install the browser with `npm exec -- playwright install chromium`
-and run `npm run test:browser` for timeline or `npm run test:browser:pie` for pie.
+and run `npm run test:browser` for timeline (2D and 3D) or `npm run test:browser:pie` for pie.
 On Linux, install the browser's system dependencies
 as documented by Playwright, or use `npm exec -- playwright install --with-deps chromium`.
 Run `npm run test:browser:network` for the separate network suite.

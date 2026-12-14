@@ -2,6 +2,7 @@ export type Vec3 = readonly [number, number, number];
 export type Point = readonly [number, number];
 export type Bounds = { center: Vec3; radius: number };
 export type Size = { width: number; height: number };
+export type Pose = { yaw: number; pitch: number };
 export type Camera = {
   bounds: Bounds;
   target: Vec3;
@@ -20,9 +21,12 @@ const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const norm = (v: Vec3) => Math.hypot(...v);
 const aspect = (size: Size) => size.width / size.height;
 
-export function fitCamera(bounds: Bounds, size: Size): Camera {
+export const defaultPose: Pose = { yaw: 0.28, pitch: 0.2 };
+
+export function fitCamera(bounds: Bounds, size: Size, pose: Pose = defaultPose): Camera {
   if (!bounds.center.every((v) => Number.isFinite(v) && Math.abs(v) <= 1e5)
-    || !Number.isFinite(bounds.radius) || bounds.radius < 0 || bounds.radius > 1e5) {
+    || !Number.isFinite(bounds.radius) || bounds.radius < 0 || bounds.radius > 1e5
+    || !Number.isFinite(pose.yaw) || !Number.isFinite(pose.pitch)) {
     throw new RangeError("Invalid spatial scene bounds");
   }
   const radius = Math.max(bounds.radius, 0.01);
@@ -30,9 +34,25 @@ export function fitCamera(bounds: Bounds, size: Size): Camera {
   return {
     bounds: { center: [...bounds.center], radius },
     target: [...bounds.center],
-    yaw: 0.28,
-    pitch: 0.2,
+    yaw: pose.yaw,
+    pitch: limit(pose.pitch, -pitchLimit, pitchLimit),
     distance: Math.min(radius * 256, radius * 1.15 / Math.sin(halfAngle)),
+  };
+}
+
+/** Frames a focus sphere inside the camera's existing scene bounds and limits. */
+export function frameCamera(camera: Camera, focus: Bounds, size: Size, pose: Pose = defaultPose): Camera {
+  const fitted = fitCamera(focus, size, pose);
+  const { radius, center } = camera.bounds;
+  const offset = sub(fitted.target, center);
+  const length = norm(offset);
+  const bound = 16 * radius;
+  return {
+    ...camera,
+    yaw: fitted.yaw,
+    pitch: fitted.pitch,
+    target: length > bound ? add(center, scale(offset, bound / length)) : fitted.target,
+    distance: limit(fitted.distance, radius * 0.1, radius * 256),
   };
 }
 

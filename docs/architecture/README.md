@@ -5,8 +5,10 @@ The [typed core](#typed-core) supports three separate model/browser pairs:
 [network](network.md#browser-component). See the
 [staged plan](../implementation-plan.md) for delivery boundaries.
 
-The [interactive 3D proposal](interactive-3d.md) describes optional adapters
-over these models; it is not part of the current browser or package contract.
+The [interactive 3D architecture](interactive-3d.md) describes optional adapters
+over these models. Only the experimental
+[3D timeline mount](interactive-3d.md#timeline-adapter) (`graphiti/timeline-3d`)
+is exported; pie/donut and network 3D remain planned.
 
 | Layer | Owns | Does not own |
 | --- | --- | --- |

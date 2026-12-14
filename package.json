@@ -14,6 +14,7 @@
     "./temporal": { "types": "./dist/temporal.d.ts", "import": "./dist/temporal.js" },
     "./timeline": { "types": "./dist/timeline.d.ts", "import": "./dist/timeline.js" },
     "./timeline-browser": { "types": "./dist/timeline-browser.d.ts", "import": "./dist/timeline-browser.js" },
+    "./timeline-3d": { "types": "./dist/timeline-3d.d.ts", "import": "./dist/timeline-3d.js" },
     "./timeline.css": "./src/timeline-browser.css",
     "./pie": { "types": "./dist/pie.d.ts", "import": "./dist/pie.js" },
     "./pie-browser": { "types": "./dist/pie-browser.d.ts", "import": "./dist/pie-browser.js" },
@@ -26,7 +27,7 @@
     "demo": "npm run build && node demo/server.mjs",
     "test:package": "node test/package-smoke.mjs",
     "benchmark": "node test/browser/gallery-benchmark.mjs",
-    "test:browser": "npm run build && node --test test/browser/timeline.mjs",
+    "test:browser": "npm run build && node --test test/browser/timeline.mjs test/browser/timeline-3d.mjs",
     "test:browser:pie": "npm run build && node --test test/browser/pie.mjs",
     "test:browser:network": "npm run build && node --test test/browser/network.mjs",
     "test:browser:spatial": "npm run build && node --test test/browser/spatial.mjs"

@@ -18,7 +18,11 @@ change in this plan-only PR.
 | 5. Integrated acceptance | 4 | Verify all fixture/mode combinations, physical touch, keyboard/screen reader, reduced motion and cross-engine targets, coherent visuals and comparative timings. Land integrated checks, evidence and explicit supported limits or experimental status; fix substantive chart regressions in focused owning PRs rather than waiving them or hiding them in this row. No public release or deployment. |
 
 Stages 0 and 1 are described in the [private foundation architecture](architecture/interactive-3d.md).
-Stage 2 is the first chart integration; the synthetic harness is not a gallery mode.
+Stage 2 (timeline) is implemented as the experimental
+[`graphiti/timeline-3d` mount](architecture/interactive-3d.md#timeline-adapter)
+with a 2D/3D switch on both timeline exhibits; the synthetic harness remains
+separate from the gallery. Its [evidence and gaps](validation.md#3d-timeline-evidence)
+are recorded; stages 3–5 remain planned.
 
 Each behavioral slice updates its requirements, architecture, plan status,
 README and [validation](validation.md), including exact revision/environment,

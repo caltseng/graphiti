@@ -83,6 +83,24 @@ h2 { font-size: clamp(1.7rem, 3vw, 2.65rem); margin: .2rem 0 .5rem; }
 .legend .duration::before { border-top: 4px solid var(--accent); }
 .legend .window::before { border-top-style: dashed; }
 .footnote { font-size: .85rem; color: var(--muted); border-top: 1px solid var(--rule); padding-block: .75rem 1.5rem; }
+.mode-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .9rem; margin: 0 0 .55rem; }
+.mode-switch { display: inline-flex; padding: .2rem; border: 1px solid var(--rule); border-radius: 2rem; background: var(--wash); }
+.mode-switch button {
+  min-width: 3.2rem;
+  min-height: 2rem;
+  border: 0;
+  border-radius: 2rem;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  letter-spacing: .04em;
+  cursor: pointer;
+}
+.mode-switch button[aria-pressed="true"] { background: var(--accent); color: var(--page); box-shadow: inset 0 -3px 0 var(--paint); }
+.mode-switch button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.mode-note { margin: 0; color: var(--muted); font-size: .85rem; }
+.mode-note:empty { display: none; }
 @media (max-height: 420px) {
   .hero { padding-block: .8rem; }
   .feature { margin-block: 1rem; }

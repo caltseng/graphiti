@@ -16,7 +16,7 @@ let browser;
 try {
   await once(server, "listening");
   const origin = `http://127.0.0.1:${server.address().port}`;
-  browser = await chromium.launch();
+  browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
   const page = await browser.newPage({
     viewport: { width: 1280, height: 900 },
     deviceScaleFactor: 1,
@@ -47,7 +47,13 @@ try {
     assert.deepEqual(errors, [], "Gallery must load without errors");
     await writeFile(new URL(`${name}.png`, output), png);
   }
-  console.log(`Captured ${captures.length} synthetic gallery views with Chromium ${browser.version()}.`);
+  await page.getByRole("group", { name: "Station log timeline view" }).getByRole("button", { name: "3D" }).click();
+  await page.locator("#station-log-3d .gt3d-overlay .gt-node-label:not([hidden])").first().waitFor();
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const spatial = await page.locator(captures[0][1]).screenshot({ animations: "disabled" });
+  assert.deepEqual(errors, [], "3D timeline must render without errors");
+  await writeFile(new URL("timeline-3d.png", output), spatial);
+  console.log(`Captured ${captures.length + 1} synthetic gallery views with Chromium ${browser.version()}.`);
 } finally {
   await browser?.close();
   server.close();

@@ -127,7 +127,7 @@ export function createSpatialRenderer(canvas: HTMLCanvasElement) {
     gl.useProgram(program);
     cleanup.push(() => gl.deleteBuffer(buffer));
 
-    function render(camera: Camera, size: Size, pick: boolean) {
+    function render(camera: Camera, size: Size, pick: boolean, background: Vec3 = [0.07, 0.09, 0.13]) {
       const ratio = Math.min(canvas.ownerDocument.defaultView?.devicePixelRatio ?? 1, 2,
         hardwareLimit / Math.max(size.width, size.height));
       const w = Math.max(1, Math.round(size.width * ratio));
@@ -153,7 +153,7 @@ export function createSpatialRenderer(canvas: HTMLCanvasElement) {
       }
       gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
       gl.viewport(0, 0, w, h);
-      gl.clearColor(pick ? 0 : 0.07, pick ? 0 : 0.09, pick ? 0 : 0.13, 0);
+      gl.clearColor(pick ? 0 : background[0], pick ? 0 : background[1], pick ? 0 : background[2], 0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.uniformMatrix4fv(matrix, false, viewProjection(camera, size));
       gl.uniform1i(picking, Number(pick));
@@ -195,8 +195,8 @@ export function createSpatialRenderer(canvas: HTMLCanvasElement) {
         count = scene.data.length / 9;
         ids = scene.ids;
       },
-      draw(camera: Camera, size: Size) {
-        render(camera, size, false);
+      draw(camera: Camera, size: Size, background?: Vec3) {
+        render(camera, size, false, background);
         gl.readBuffer(gl.COLOR_ATTACHMENT0);
         gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
         gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.NEAREST);

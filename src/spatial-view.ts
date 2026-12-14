@@ -1,11 +1,14 @@
-import { dolly, fitCamera, orbit, project, type Bounds, type Camera, type Point, type Vec3 } from "./spatial-camera.js";
+import {
+  dolly, fitCamera, frameCamera, orbit, project, type Bounds, type Camera, type Point, type Pose, type Vec3,
+} from "./spatial-camera.js";
 import { createSpatialRenderer, prepareMeshes, type Mesh } from "./spatial-renderer.js";
 
-type Scene = { bounds: Bounds; meshes: readonly Mesh[] };
+type Scene = { bounds: Bounds; meshes: readonly Mesh[]; pose?: Pose | undefined; background?: Vec3 | undefined };
 type Options = {
   onSelect: (id: string) => void;
   onFallback: (reason: Error) => void;
   onRetryAvailable: () => void;
+  onFrame?: () => void;
 };
 type Contact = { start: Point; point: Point; pan: boolean };
 type Pinch = { camera: Camera; center: Point; gap: number; anchor: Vec3 | undefined };
@@ -25,7 +28,9 @@ export function mountSpatialView(canvas: HTMLCanvasElement, scene: Scene, option
     const { left, top } = canvas.getBoundingClientRect();
     return [event.clientX - left, event.clientY - top];
   };
-  let camera = fitCamera(scene.bounds, measure());
+  let pose = scene.pose;
+  let background = scene.background;
+  let camera = fitCamera(scene.bounds, measure(), pose);
   let prepared = prepareMeshes(scene.meshes, scene.bounds);
   let renderer: ReturnType<typeof createSpatialRenderer> | undefined;
   let pending: number | undefined;
@@ -65,7 +70,14 @@ export function mountSpatialView(canvas: HTMLCanvasElement, scene: Scene, option
     if (!renderer || pending !== undefined) return;
     pending = win!.requestAnimationFrame(() => {
       pending = undefined;
-      try { renderer?.draw(camera, measure()); } catch (error) { fail(error); }
+      try {
+        if (!renderer) return;
+        renderer.draw(camera, measure(), background);
+      } catch (error) {
+        fail(error);
+        return;
+      }
+      options.onFrame?.();
     });
   }
 
@@ -205,6 +217,8 @@ export function mountSpatialView(canvas: HTMLCanvasElement, scene: Scene, option
       const candidate = prepareMeshes(next.meshes, next.bounds);
       cancel();
       prepared = candidate;
+      pose = next.pose;
+      background = next.background;
       if (fitted.bounds.radius !== camera.bounds.radius
         || fitted.bounds.center.some((v, i) => v !== camera.bounds.center[i])) {
         camera = { ...fitted, yaw: camera.yaw, pitch: camera.pitch };
@@ -237,10 +251,18 @@ export function mountSpatialView(canvas: HTMLCanvasElement, scene: Scene, option
     reset() {
       if (!renderer) return;
       cancel();
-      camera = fitCamera(camera.bounds, measure());
+      camera = fitCamera(camera.bounds, measure(), pose);
+      invalidate();
+    },
+    /** Frames a focus sphere at the scene pose, or at the current orbit when requested. */
+    frame(focus: Bounds, keepOrbit = false) {
+      if (!renderer) return;
+      cancel();
+      camera = frameCamera(camera, focus, measure(), keepOrbit ? camera : pose);
       invalidate();
     },
     project(point: Vec3) { return project(camera, measure(), point); },
+    size: measure,
     retry,
     destroy() {
       if (destroyed) return;

@@ -9,8 +9,9 @@
   [browser network](architecture/network.md#browser-component).
 - **Validation:** [integrated evidence, benchmark and release limits](validation.md).
 - **Plan:** [incremental PR sequence and acceptance evidence](implementation-plan.md).
-- **Planned interactive 3D:** [requirements](spec/interactive-3d-requirements.md),
-  [architecture](architecture/interactive-3d.md) and
+- **Interactive 3D (experimental timeline; others planned):**
+  [requirements](spec/interactive-3d-requirements.md),
+  [architecture and 3D timeline mount](architecture/interactive-3d.md) and
   [delivery plan](interactive-3d-plan.md).
 - **Architecture:** [shared contracts and layout boundaries](architecture/README.md).
 - **Contributing:** [scope, invariants and maintenance](../AGENTS.md).
@@ -33,6 +34,11 @@ dated station histories and how projects split or converge.
 
 ![Fictional station histories drawn as horizontal bars against a year axis with links between related records.](gallery/timeline.png)
 
+The **3D** switch shows the same records on an orbitable stage: time stays on
+one horizontal scale while lanes and overlap rows recede into depth.
+
+![The same station histories as raised bars and posts on a tilted floor with year ticks, dashed uncertain windows, arched relationship routes and grouped labels.](gallery/timeline-3d.png)
+
 **[Pie/donut](architecture/README.md#browser-pie):** The sample inventory starts
 at the full survey and lets readers drill into individual categories.
 
@@ -54,10 +60,11 @@ npm run build
 node demo/capture-gallery.mjs
 ```
 
-The script serves the synthetic gallery on loopback and captures its timeline,
+The script serves the synthetic gallery on loopback and captures its timeline
+(2D, then switched to 3D with SwiftShader WebGL2),
 donut and frequency network, including their exhibit headings, in a 1280 by 900
 light-mode Chromium viewport.
-When using hosted CI, download only the three PNGs from the capture run and remove
-any temporary capture/upload steps before final review. Inspect all three images,
+When using hosted CI, download only the four PNGs from the capture run and remove
+any temporary capture/upload steps before final review. Inspect all four images,
 update the alt text if what they depict changed, and commit the shared files in
 `docs/gallery/` without copying them into another directory.
