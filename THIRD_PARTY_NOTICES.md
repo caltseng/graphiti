@@ -29,6 +29,12 @@ referenced by Graphiti.
   the rendered gallery. Its fonts come from the viewer's system or browser;
   no font files, stock images, or third-party datasets are bundled. References
   to external material are citations, not grants to redistribute it.
+- The ordinal lineage model, side-channel routes, browser interaction and
+  synthetic program-family fixtures are original Graphiti code. ChurchTree's
+  compact lineage behavior is requirements evidence in
+  [issue #18](https://github.com/caltseng/graphiti/issues/18), not an extraction
+  source. No ChurchTree lineage renderer, D3 code or third-party dataset is
+  copied or bundled.
 
 ## Tooling
 

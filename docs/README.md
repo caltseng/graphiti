@@ -4,6 +4,7 @@
   [pie/donut](spec/pie-component-requirements.md), and
   [relationship network](spec/network-component-requirements.md). Each spec owns
   its requirement IDs, scenarios and source provenance.
+- **Ordinal lineage:** [model/browser contract, LIN requirements and evidence map](architecture/lineage.md).
 - **Fixed bars:** [requirements](spec/bars-component-requirements.md) and
   [model/browser integration](architecture/bars.md).
 - **Component integration:** [browser timeline](architecture/README.md#browser-timeline),
@@ -57,6 +58,12 @@ groups stations by evidence from a ten-date ledger, not relationship strength.
 
 ![Fictional relay paths and beacons on a dark blue globe, with the selected Northern arc highlighted in gold.](gallery/globe.png)
 
+**[Lineage](architecture/lineage.md):** Program families use equal ordinal card
+spacing, branch lanes and explicitly dashed origin context. Activate a family
+to drill into synthetic members; All families replaces scope without remounting.
+
+![Ordered fictional program-family cards in three branch lanes with side-channel split routes and a dashed origin-context connector.](gallery/lineage.png)
+
 The fixed-scale **Days on watch** exhibit uses only fictional station measurements.
 It preserves separate denominators, threshold/withheld notes and a zero-to-100%
 scale in horizontal and vertical orientations.
@@ -78,10 +85,13 @@ To refresh only the bar exhibit, set `GRAPHITI_CAPTURE=bars` before the capture
 command (`$env:GRAPHITI_CAPTURE = 'bars'` in PowerShell).
 
 The script serves the synthetic gallery on loopback and captures its timeline
-(2D and 3D with SwiftShader WebGL2), donut, frequency network, fixed bars and
-globe, including their exhibit headings, in a 1280 by 900 light-mode Chromium viewport.
-Pass a capture name, such as `node demo/capture-gallery.mjs globe`, to refresh
-only that image. When using hosted CI, download only the intended PNGs and remove
-any temporary capture/upload steps before final review. Inspect each changed image,
+(2D and 3D with SwiftShader WebGL2), donut, frequency network, fixed bars,
+lineage and globe, including their exhibit headings, in a 1280 by 900 light-mode
+Chromium viewport. Pass a capture name such as `node demo/capture-gallery.mjs lineage`
+or `node demo/capture-gallery.mjs globe` to refresh only that image.
+When using hosted CI, download only the affected PNGs from the capture run and remove
+any temporary capture/upload steps before final review. The network job retains
+a lineage-only capture artifact as part of its permanent browser evidence.
+Inspect all affected images,
 update the alt text if what they depict changed, and commit the shared files in
 `docs/gallery/` without copying them into another directory.

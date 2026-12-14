@@ -11,6 +11,12 @@ review and normal merge protections. No stacking or future chart engine is plann
 
 The [interactive 3D delivery plan](interactive-3d-plan.md) is a separate
 follow-on to this 2D baseline; it does not change the existing stage contracts.
+The [ordinal lineage slice](architecture/lineage.md) adds a separate 2D model,
+SVG mount and synthetic gallery exhibit for issue #18. It preserves proportional
+timeline and radial-network contracts; LIN-01 through LIN-05 and scenarios
+LIN-A through LIN-G own its evidence. This focused follow-on includes package
+exports/declarations/styles/notices, host-owned aggregate scope changes, explicit
+collapsed ancestry and collision invariants in one independently reviewable PR.
 
 Implementation is tracked and executed through Phalanx as individual focused
 PRs. This is a sequence of

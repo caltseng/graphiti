@@ -32,6 +32,9 @@ jobs:
             '.github/workflows/typed-core.yml', '.gitignore', 'package.json', 'tsconfig.json',
             'src/index.ts', 'src/temporal.ts', 'src/validation.ts', 'test/core.test.mjs',
             'src/network.ts', 'test/network.test.mjs',
+            'src/lineage.ts', 'src/lineage-browser.ts', 'src/lineage-browser.css',
+            'test/lineage.test.mjs', 'test/browser/lineage.mjs',
+            'demo/lineage-gallery.mjs', 'demo/lineage-fixtures.mjs',
             '.github/workflows/network-browser.yml', 'test/browser/network.mjs',
             'src/network-browser.ts', 'src/network-browser.css', 'src/network-gestures.ts',
             'demo/network-gallery.mjs', 'demo/network-fixtures.mjs',
@@ -65,7 +68,7 @@ jobs:
             if ($file -eq '.github/workflows/foundation-docs.yml') { continue }
             if ($file -ceq 'LICENSE') { continue }
             if ($file -cmatch '^docs/brand/graphiti-(wordmark|mark)\.svg$') { continue }
-            if ($file -cmatch '^docs/gallery/(timeline|timeline-3d|pie|network|bars|globe)\.png$') { continue }
+            if ($file -cmatch '^docs/gallery/(timeline|timeline-3d|pie|network|bars|lineage|globe)\.png$') { continue }
             if ($file -cnotmatch '^(AGENTS\.md|README\.md|THIRD_PARTY_NOTICES\.md|docs/.+\.md)$') {
               throw "Unexpected non-documentation file: $file"
             }

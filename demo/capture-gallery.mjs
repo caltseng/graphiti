@@ -13,10 +13,11 @@ const captures = [
   ["pie", 'section[aria-labelledby="inventory-title"]', "#sample-inventory .gp-chart svg > g > path"],
   ["network", "#frequency-exhibit", "#frequency-map .gn-map svg > g"],
   ["bars", "#bars-exhibit", "#observation-bars .gb-track"],
+  ["lineage", "#lineage-exhibit", "#program-lineage [data-lineage-node]"],
   ["timeline-3d", timeline, "#station-log-3d .gt3d-overlay .gt-node-label:not([hidden])"],
   ["globe", "main", "#globe canvas", "/globe"],
 ].filter(([name]) => requested.length === 0 || requested.includes(name));
-assert.ok(captures.length, "Provide one or more gallery names: timeline, pie, network, bars, timeline-3d, globe");
+assert.ok(captures.length, "Provide one or more gallery names: timeline, timeline-3d, pie, network, bars, lineage, globe");
 const server = createDemoServer().listen(0, "127.0.0.1");
 let browser;
 
@@ -52,6 +53,9 @@ try {
       await page.locator(ready).first().waitFor();
     } else {
       await page.locator(ready).first().waitFor({ state: "attached" });
+    }
+    if (name === "lineage") {
+      await page.locator("#program-lineage").getByRole("button", { name: "Fit lineage", exact: true }).click();
     }
     await page.evaluate(async () => {
       await document.fonts.ready;
