@@ -9,6 +9,8 @@ For optional interactive 3D work, follow the
 [3D requirements](docs/spec/interactive-3d-requirements.md) and
 [delivery plan](docs/interactive-3d-plan.md). Preserve 2D APIs and defaults;
 use native browser rendering and maintain equivalent keyboard/list access.
+The WebGL2 foundation remains private; exercise it with the synthetic spatial
+harness, not by adding gallery modes or a public export ahead of the owning slice.
 
 ## Scope and delivery
 

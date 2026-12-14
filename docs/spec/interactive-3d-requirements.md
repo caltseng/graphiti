@@ -1,6 +1,8 @@
 # Interactive 3D chart requirements
 
-**Status: planned, not implemented.** The 3D views are optional presentations of
+**Status: private foundation only; chart views are planned.** The synthetic
+foundation harness covers shared spatial behavior but does not satisfy the
+chart-specific or release acceptance below. The 3D views are optional presentations of
 the existing [timeline](timeline-library-requirements.md),
 [pie/donut](pie-component-requirements.md) and
 [relationship network](network-component-requirements.md). Those contracts

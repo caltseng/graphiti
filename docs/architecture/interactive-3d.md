@@ -1,4 +1,4 @@
-# Interactive 3D architecture proposal
+# Interactive 3D architecture
 
 This is the planned architecture for the
 [3D requirements](../spec/interactive-3d-requirements.md), not a public API.
@@ -9,6 +9,38 @@ first, exercised by a minimal synthetic harness with overlapping marks. Defer
 chart adapters and any public mounts to their owning slices; expose an entry
 point only once its contract is exercised. No scene graph, plugin framework,
 external chart, graph, physics or rendering engine.
+
+## Private foundation
+
+The spatial camera, renderer and input mount are internal modules, with no
+package entry point. The host supplies a CSS-sized, borderless canvas with
+`touch-action: none` on the canvas only, centered finite world geometry inside
+its supplied fitting sphere, a separate DOM list, and named native controls.
+The host owns selection and labels; callbacks provide mark IDs and fallback
+state, not HTML. Use DOM text APIs for labels. Movement is immediate, without
+animation or inertia, including under reduced motion.
+
+The camera fits a padded sphere at yaw 0.28 and pitch 0.20 radians, clamps
+distance to 0.1–256 fitting radii and pan to 16 radii, and stops pitch
+0.02 radians short of either pole. The fit has a minimum radius of 0.01
+world units; very narrow viewports can reach the distance cap. Ordinary
+resize keeps the pose; reset refits. Drag starts at 5 CSS pixels. A pinch
+rebases on contact-count changes, cancellation (including Escape) ends the entire gesture, and
+Ctrl/Meta wheel remains with the browser. Pinch and dolly stop before crossing
+an anchored surface. Mouse button chords cannot activate or continue a drag.
+
+The renderer expands indexed input into a single draw stream, limited to
+300,000 submitted vertices. Visible color and ID/depth passes reuse the same
+24-bit depth buffer, geometry, projection and raster size (up to 2× DPR and
+2,048 pixels per side). Exact depth ties favor the earlier stable ID, then
+decoration; closer decoration still occludes. A gesture that needs a surface
+anchor reads one encoded depth pixel; selection reads one ID pixel. Input and
+draw are suspended on loss or GPU failure. The host keeps the list usable and
+on context restoration may enable explicit retry; there is no auto-restore.
+Synchronous invalid mesh/bounds updates throw before changing the view.
+Changed fitting bounds recenter and refit while retaining orbit; unchanged
+bounds keep the full camera pose. Fallback focus stays within the affected mount
+only if that mount already owned focus.
 
 ## Coordinates and camera
 
