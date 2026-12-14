@@ -165,7 +165,7 @@ test("3D-P/02/04: list-to-canvas focus keeps the first click/drag; fallback move
     "the first drag after leaving the list orbits the camera");
 
   await row(page, "shallows").click();
-  const up = probe.getByRole("button", { name: "Up one level", exact: true });
+  const up = probe.locator(".gp-controls button", { hasText: "Up one level" });
   await up.focus();
   await page.evaluate(() => {
     window.pie3d.host.querySelector("canvas").getContext("webgl2").getExtension("WEBGL_lose_context").loseContext();
