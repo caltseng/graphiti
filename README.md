@@ -16,7 +16,8 @@ and what remains unverified.
 
 **Planned:** optional interactive 3D views alongside the existing 2D views.
 See the [3D requirements](docs/spec/interactive-3d-requirements.md) and
-[delivery plan](docs/interactive-3d-plan.md); 3D is not available yet.
+[delivery plan](docs/interactive-3d-plan.md). The private camera and picking
+foundation has a synthetic test harness; no chart exposes a 3D mode yet.
 
 Graphiti will implement its own model, timeline and network layouts, relationship routing,
 semantic zoom, viewport interaction and browser renderer rather than wrapping or
@@ -103,6 +104,7 @@ and run `npm run test:browser` for timeline or `npm run test:browser:pie` for pi
 On Linux, install the browser's system dependencies
 as documented by Playwright, or use `npm exec -- playwright install --with-deps chromium`.
 Run `npm run test:browser:network` for the separate network suite.
+Run `npm run test:browser:spatial` for the private WebGL2 foundation harness.
 After a build and Chromium installation, use `npm run benchmark` to reproduce
 the [gallery and timeline measurements](docs/validation.md#reproduce-the-benchmark).
 

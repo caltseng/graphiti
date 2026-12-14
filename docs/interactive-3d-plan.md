@@ -17,6 +17,9 @@ change in this plan-only PR.
 | 4. Network | 3 | Reuse the spatial foundation; adapt existing roles, bands and routes and integrate **both** frequency and recency 3D examples. Cover 3D-N with overlap/direction/overflow and exact evidence access, isolated mounts, updated images and network measurements. The Pie/donut prerequisite governs delivery order, not a runtime dependency. |
 | 5. Integrated acceptance | 4 | Verify all fixture/mode combinations, physical touch, keyboard/screen reader, reduced motion and cross-engine targets, coherent visuals and comparative timings. Land integrated checks, evidence and explicit supported limits or experimental status; fix substantive chart regressions in focused owning PRs rather than waiving them or hiding them in this row. No public release or deployment. |
 
+Stages 0 and 1 are described in the [private foundation architecture](architecture/interactive-3d.md).
+Stage 2 is the first chart integration; the synthetic harness is not a gallery mode.
+
 Each behavioral slice updates its requirements, architecture, plan status,
 README and [validation](validation.md), including exact revision/environment,
 scenario IDs, measured bounds and gaps. Capture the affected real gallery

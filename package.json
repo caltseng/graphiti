@@ -28,7 +28,8 @@
     "benchmark": "node test/browser/gallery-benchmark.mjs",
     "test:browser": "npm run build && node --test test/browser/timeline.mjs",
     "test:browser:pie": "npm run build && node --test test/browser/pie.mjs",
-    "test:browser:network": "npm run build && node --test test/browser/network.mjs"
+    "test:browser:network": "npm run build && node --test test/browser/network.mjs",
+    "test:browser:spatial": "npm run build && node --test test/browser/spatial.mjs"
   },
   "devDependencies": { "typescript": "5.9.3", "playwright": "1.58.2" }
 }

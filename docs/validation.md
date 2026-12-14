@@ -88,3 +88,16 @@ establish an API and compatibility policy, complete the manual
 physical-touch and assistive-technology checks on supported targets, and close
 the timeline acceptance/scale gaps above. No public package publication, hosted
 deployment or ChurchTree/Heartbeat migration is part of this work.
+## Spatial foundation evidence
+
+`npm run test:browser:spatial` exercises a private five-triangle scene, not a
+chart. The focused pure fixtures cover 3D-01/03/05 (projection and inverse,
+clipping, camera limits and mesh validation). The Chromium harness covers
+3D-01–05 with DPR 2, overlapping and coplanar marks, DOM controls, emulated
+multi-touch cancellation, context loss/retry and two mounts. Its diagnostic
+reports 20 driver-wall-clock click-plus-selection samples separately from
+gallery timings. These samples include automation overhead and do not measure
+input-to-visible pixels, continuous frame pacing or chart capacity.
+
+Physical touch, screen readers, cross-engine checks, representative chart
+timings and 3D-06 remain for later slices. No supported 3D capacity is claimed.
