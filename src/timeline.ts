@@ -381,9 +381,12 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
   if (!Number.isFinite(target) || target <= 0 || !Number.isFinite(crossStart) || crossStart < 0) {
     throw new RangeError("Expected a positive minimum target and a finite, nonnegative cross start.");
   }
+  // Compact labels start just after their anchor, kept inside the viewport like the renderer does.
+  const compactStart = (start: number, along: number) => Math.max(0, Math.min(length - along, start + compactInset));
   // Along-axis extent a label claims around its anchor at glyph start.
   const claim = (start: number, along: number): PixelRange => compact
-    ? [start - target / 2, Math.max(start + target / 2, start + compactInset + along)]
+    ? [Math.min(start - target / 2, compactStart(start, along)),
+      Math.max(start + target / 2, compactStart(start, along) + along)]
     : [start - Math.max(hitHalf, along / 2), start + Math.max(hitHalf, along / 2)];
   let cross = layoutCoordinate(crossStart + (compact ? compactLaneGap : gutter + hitHalf));
   for (const lane of timeline.lanes) {
@@ -483,7 +486,7 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
           title = rect(0, labelCross, size);
           continue;
         }
-        const labelStart = compact ? glyph.start + compactInset : glyph.start - along / 2;
+        const labelStart = compact ? compactStart(glyph.start, along) : glyph.start - along / 2;
         const hitSize = vertical ? { width: row, height: target } : { width: target, height: row };
         const mark = {
           entry, glyph, origin: point(glyph.start, anchor),

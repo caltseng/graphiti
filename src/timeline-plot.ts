@@ -202,4 +202,10 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   svg.replaceChildren(graphics);
   labels.replaceChildren(buttons);
   axis.replaceChildren(axisLabels);
+  // An end-aligned final tick reads leftward and can collide with its neighbor; keep the neighbor.
+  const endTick = axis.querySelector(".gt-date[data-end]");
+  const beforeEnd = endTick?.previousElementSibling;
+  if (endTick && beforeEnd && beforeEnd.getBoundingClientRect().right > endTick.getBoundingClientRect().left) {
+    endTick.remove();
+  }
 }

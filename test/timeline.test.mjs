@@ -381,4 +381,12 @@ test("J / P0-07, P0-08: lane titles and compact density keep labels, titles and 
   }
   assert.ok(extents["horizontal-compact"] < extents["horizontal-comfortable"] * 0.75, JSON.stringify(extents));
   assert.throws(() => layout(timeline, "horizontal", { density: "compact", minTarget: 0 }), RangeError);
+  const edge = layout(model(["1900", "1950", "2000"].map((year) => point(`e${year}`, year)), [], categories), "horizontal", {
+    density: "compact", size: { width: 600, height: 600 }, measureNode: () => ({ width: 150, height: 20 }),
+  });
+  const labels = edge.marks.map(({ label }) => label);
+  for (const label of labels) assert.ok(label.x >= 0 && label.x + label.width <= 600, "compact labels stay inside the axis");
+  for (const [i, a] of labels.entries()) {
+    for (const b of labels.slice(i + 1)) assert.ok(!overlaps(a, b), `end-clamped compact labels overlap: ${JSON.stringify([a, b])}`);
+  }
 });
