@@ -13,15 +13,19 @@ assistive-technology finding.
 | [Globe](architecture/globe.md) | G1–G4 model fixtures cover projection, clipping across the limb and antimeridian, visible hit testing and view bounds; G6 fixtures cover filled-area interiors, holes, winding independence, horizon-disconnected pieces, a hole merged across the limb, antimeridian seams, a pole spike and fully hidden polygons. Local desktop Chromium 158 verified canvas selection, rotation without selection, keyboard zoom, list selection and focus, and emulated pinch. The hosted Chromium fixture targets the same G3–G5 interactions. | No physical-touch, assistive-technology, cross-engine or scale evidence. Filled areas have no browser rendering or real-world boundary-data evidence. |
 | [Ordinal lineage](architecture/lineage.md) | LIN-A through LIN-G target order-only spacing and stable ties, lanes, nonoverlapping cards, segment/card-interior clearance, cycles/IDs/endpoints, explicit hidden hops and member counts; Chromium keyboard/activation/drill/scope, focus, atomic updates, safe full labels, 360px, emulated touch and screenshots. | No physical-touch, screen-reader, cross-engine or supported-capacity claim. Side channels may cross other edges and grow with edge count. Hosts compute scope/context, not the library. |
 
-The package smoke test packs the private checkout, installs the tarball
+The Node 20.11 typed core check packs the private checkout, installs the tarball
 offline into an empty temporary project, and resolves all ESM/declaration
 entry points plus their CSS exports. See the
 [private package trial](../README.md#private-package-trial) for consumer setup.
 The same smoke test runs the synthetic static report from the installed
 tarball without a DOM and checks SVG text escaping, deterministic output and
-the exact script hash. The existing network Chromium check also serves the
-example with a strict CSP to check the script-free fallback, hashed script
-execution and independence between charts.
+the exact script hash. It also checks the CommonJS network/static declarations
+and compares SVG output from ESM, CommonJS and the packaged classic script.
+The existing network Chromium check serves the example with a strict CSP to
+check the script-free fallback, hashed script execution and independence
+between charts. A separate page verifies a host script can lay out and draw a
+network with the inline classic bundle while only the two exact script hashes
+are allowed.
 
 ## Ordinal lineage evidence
 

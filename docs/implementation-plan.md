@@ -140,10 +140,11 @@ Stage 8 adds `Graphiti network Chromium`. Stage 9 retains those five checks and
 adds an offline installed-package smoke test and a gallery/scale benchmark to
 existing checks. See the [integrated validation record](validation.md) for
 coverage and open release blockers.
-Static report adoption adds the Node 24 synthetic example to the existing
-installed-package smoke test and checks exact-hash enhancement in the existing
-network Chromium job. Host rollout remains a separate delivery; see the
-[static report contract](../README.md#static-reports-on-node-24).
+Static report adoption adds the synthetic report, CommonJS network/static
+entry points and classic-script asset to the installed-package smoke test on
+Node 20.11. The existing network Chromium job covers exact-hash enhancement
+and browser redraws. Host rollout remains a separate delivery; see the
+[static report contract](../README.md#static-reports).
 Coordinate check-policy changes; do not mark an absent or
 untrusted check as passed.
 

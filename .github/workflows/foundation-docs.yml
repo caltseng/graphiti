@@ -38,6 +38,7 @@ jobs:
             '.github/workflows/network-browser.yml', 'test/browser/network.mjs',
             'src/network-browser.ts', 'src/network-browser.css', 'src/network-gestures.ts',
             'src/network-geometry.ts', 'src/timeline-annotations.ts', 'src/static.ts',
+            'src/static-classic.ts', 'scripts/build-static.mjs',
             'src/network-mount.ts', 'src/network-3d.ts', 'src/network-scene.ts',
             'demo/network-gallery.mjs', 'demo/network-fixtures.mjs',
             'src/pie.ts', 'test/pie.test.mjs',

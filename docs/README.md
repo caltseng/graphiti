@@ -12,7 +12,7 @@
   [browser network](architecture/network.md#browser-component), and
   [geographic globe](architecture/globe.md).
 - **Validation:** [integrated evidence, benchmark and release limits](validation.md).
-- **Static reports:** [pinning the tarball and adding CSP-safe selection](../README.md#static-reports-on-node-24).
+- **Static reports:** [pinning the tarball, CSP-safe selection and classic-script redraws](../README.md#static-reports).
 - **Plan:** [incremental PR sequence and acceptance evidence](implementation-plan.md).
 - **Interactive 3D (experimental timeline, pie/donut and network):**
   [requirements](spec/interactive-3d-requirements.md),
