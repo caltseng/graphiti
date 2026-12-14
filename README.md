@@ -9,7 +9,7 @@ timeline-only fields or consumer-specific data.
 
 **Status:** the private package includes typed models and framework-neutral
 browser mounts for timeline, hierarchical pie/donut, relationship network,
-and [ordinal lineage](docs/architecture/lineage.md).
+[ordinal lineage](docs/architecture/lineage.md), and a geographic globe.
 Independent fixed-scale quantitative bars are available in horizontal and vertical
 orientations with explicit unplotted values and a source-aware accessible table.
 The local gallery combines a historical timeline, a drillable sample inventory,
@@ -82,6 +82,10 @@ for component guides and capture instructions.
 
 ![The harbor's frequency network links a central signal desk to fictional stations arranged in observation-frequency rings.](docs/gallery/network.png)
 
+### Geographic globe
+
+![Fictional relay paths and beacons on a dark blue globe, with the selected Northern arc highlighted in gold.](docs/gallery/globe.png)
+
 ### Fixed quantitative bars
 
 The **Days on watch** exhibit demonstrates independent grouped station
@@ -133,6 +137,9 @@ for hierarchy validation, truthful slice geometry and host-owned drill state.
 `graphiti/pie-3d` adds `mountPie3D` and pure `buildPieScene`, using the same
 stylesheet and model. Its [API, camera limits and fallback](docs/architecture/interactive-3d.md#pie-adapter)
 are experimental; no engine dependency is required.
+`graphiti/globe`, `graphiti/globe-browser`, and `graphiti/globe.css` expose the
+[geographic globe model, mount and styles](docs/architecture/globe.md).
+Open `http://127.0.0.1:4173/globe` for its standalone synthetic demo.
 For the focused Chromium suite, install the browser with `npm exec -- playwright install chromium`
 and run `npm run test:browser` for timeline (2D and 3D) or `npm run test:browser:pie` for pie.
 On Linux, install the browser's system dependencies
@@ -151,7 +158,7 @@ the [gallery and timeline measurements](docs/validation.md#reproduce-the-benchma
 After `npm run build`, run `npm pack` and install the resulting
 `graphiti-0.0.0.tgz` in a separate local host with
 `npm install --offline --ignore-scripts <path-to-tarball>`. The tarball contains
-the ESM output, declarations, four stylesheets, license, and notices; the
+the ESM output, declarations, stylesheets, license, and notices; the
 gallery runs from the checkout and is not bundled. Import a browser mount and
 load its matching CSS through the host's asset pipeline; see the browser
 contracts above for mount, update and teardown. This is a private `0.0.0`

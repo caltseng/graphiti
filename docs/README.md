@@ -8,8 +8,9 @@
 - **Fixed bars:** [requirements](spec/bars-component-requirements.md) and
   [model/browser integration](architecture/bars.md).
 - **Component integration:** [browser timeline](architecture/README.md#browser-timeline),
-  [browser pie/donut](architecture/README.md#browser-pie), and
-  [browser network](architecture/network.md#browser-component).
+  [browser pie/donut](architecture/README.md#browser-pie),
+  [browser network](architecture/network.md#browser-component), and
+  [geographic globe](architecture/globe.md).
 - **Validation:** [integrated evidence, benchmark and release limits](validation.md).
 - **Plan:** [incremental PR sequence and acceptance evidence](implementation-plan.md).
 - **Interactive 3D (experimental timeline and pie/donut; network planned):**
@@ -60,6 +61,11 @@ groups stations by evidence from a ten-date ledger, not relationship strength.
 
 ![The signal desk and its linked stations drawn inside concentric frequency bands, with a legend for interpreting the rings.](gallery/network.png)
 
+**[Globe](architecture/globe.md):** Signal routes is a standalone exhibit at
+`http://127.0.0.1:4173/globe` with fictional relay paths and beacons.
+
+![Fictional relay paths and beacons on a dark blue globe, with the selected Northern arc highlighted in gold.](gallery/globe.png)
+
 **[Lineage](architecture/lineage.md):** Program families use equal ordinal card
 spacing, branch lanes and explicitly dashed origin context. Activate a family
 to drill into synthetic members; All families replaces scope without remounting.
@@ -87,13 +93,12 @@ To refresh only the bar exhibit, set `GRAPHITI_CAPTURE=bars` before the capture
 command (`$env:GRAPHITI_CAPTURE = 'bars'` in PowerShell).
 
 The script serves the synthetic gallery on loopback and captures its timeline
-(2D, then switched to 3D with SwiftShader WebGL2),
-donut, frequency network, fixed bars, and lineage, including their exhibit headings, in a 1280 by 900
-light-mode Chromium viewport. It also captures the canonical 3D donut and rotated
-solid pie.
-For a lineage-only change, use `node demo/capture-gallery.mjs lineage` to refresh
-only `docs/gallery/lineage.png` without rewriting unchanged captures; use
-`node demo/capture-gallery.mjs pie-3d` to refresh only the two 3D pie images.
+(2D and 3D with SwiftShader WebGL2), donut, frequency network, fixed bars,
+lineage and globe, including their exhibit headings, in a 1280 by 900 light-mode
+Chromium viewport. It also captures the canonical 3D donut and rotated solid pie.
+Pass a capture name to refresh only that exhibit: for example,
+`node demo/capture-gallery.mjs lineage`, `node demo/capture-gallery.mjs globe`,
+or `node demo/capture-gallery.mjs pie-3d` for the two 3D pie images.
 When using hosted CI, download only the affected PNGs from the capture run and remove
 any temporary capture/upload steps before final review. The network job retains
 a lineage-only capture artifact as part of its permanent browser evidence.
