@@ -48,7 +48,7 @@ Exhibit H fits sixteen lanes of overlapping fictional guild lifespans in a
 960x700 plot: compact density collapses each tradition's overlapping houses
 into a named group that zooming in expands.
 
-![Sixteen uppercase guild lane headings in one 960 by 700 plot, each with a dashed group label such as 8 entries spanning the nineteenth and twentieth centuries, plus a few early houses.](gallery/timeline-lifespan.png)
+![Sixteen uppercase guild lane headings in one 960 by 700 plot. Each tradition's houses after 1800 collapse into a dashed group label such as 8 entries, while early houses from 1009 to 1702 keep their own labels and split routes.](gallery/timeline-lifespan.png)
 
 The **3D** switch shows the same records on an orbitable stage: time stays on
 one horizontal scale while lanes and overlap rows recede into depth.

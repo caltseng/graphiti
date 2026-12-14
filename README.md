@@ -74,7 +74,7 @@ for component guides and capture instructions.
 
 ### Grouped lifespans
 
-![Sixteen titled lanes of overlapping fictional guild lifespans fit a 960 by 700 plot because compact density collapses each tradition's overlapping houses into a named group.](docs/gallery/timeline-lifespan.png)
+![Sixteen titled lanes of fictional guild lifespans fit a 960 by 700 plot: each tradition's houses after 1800 collapse into a dashed group label, while early houses keep their own labels.](docs/gallery/timeline-lifespan.png)
 
 ### Timeline in 3D
 
