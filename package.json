@@ -7,6 +7,9 @@
   "files": ["dist/", "src/*-browser.css", "THIRD_PARTY_NOTICES.md"],
   "engines": { "node": ">=24" },
   "exports": {
+    "./bars": { "types": "./dist/bars.d.ts", "import": "./dist/bars.js" },
+    "./bars-browser": { "types": "./dist/bars-browser.d.ts", "import": "./dist/bars-browser.js" },
+    "./bars.css": "./src/bars-browser.css",
     ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
     "./network": { "types": "./dist/network.d.ts", "import": "./dist/network.js" },
     "./network-browser": { "types": "./dist/network-browser.d.ts", "import": "./dist/network-browser.js" },
@@ -29,6 +32,7 @@
     "benchmark": "node test/browser/gallery-benchmark.mjs",
     "test:browser": "npm run build && node --test test/browser/timeline.mjs test/browser/timeline-3d.mjs",
     "test:browser:pie": "npm run build && node --test test/browser/pie.mjs",
+    "test:browser:bars": "npm run build && node --test test/browser/bars.mjs",
     "test:browser:network": "npm run build && node --test test/browser/network.mjs",
     "test:browser:spatial": "npm run build && node --test test/browser/spatial.mjs"
   },

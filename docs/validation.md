@@ -13,8 +13,27 @@ assistive-technology finding.
 
 The package smoke test packs the private checkout, installs the tarball
 offline into an empty temporary project, and resolves all eight ESM/declaration
-entry points plus the three CSS exports. See the
+entry points plus their CSS exports. See the
 [private package trial](../README.md#private-package-trial) for consumer setup.
+
+## Fixed bars evidence
+
+The [fixed bars contract](spec/bars-component-requirements.md) has focused pure
+fixtures in `test/bars.test.mjs` (BAR-A through BAR-D) and Playwright coverage in
+`test/browser/bars.mjs` (BAR-E through BAR-H). The latter targets horizontal and
+vertical geometry at 360/768/1280px, table accessibility snapshots, published
+strings and reasons, source notes, unplotted-versus-zero, reduced motion,
+forced colors, safe text, lifecycle and the gallery's no-JS fallback.
+`Graphiti bars Chromium` retains screenshots for both orientations at all three
+widths and the synthetic gallery exhibit.
+
+Run `npm run build && node --test test/bars.test.mjs`, then
+`npm run test:browser:bars` and `npm run test:package` in the documented Node 24
+environment. Initial implementation environment: Node 20.11.0, no installed
+TypeScript/Playwright dependencies; only script syntax and whitespace checks
+were available locally. Hosted results will supply executable evidence.
+These fixtures are not a screen-reader, physical-device, WCAG-conformance or
+cross-engine evaluation. No supported category-count or latency budget is claimed.
 
 ## Reproduce the benchmark
 

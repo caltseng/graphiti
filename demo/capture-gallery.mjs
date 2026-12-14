@@ -9,6 +9,7 @@ const captures = [
   ["timeline", 'section[aria-labelledby="log-title"]', "#station-log .gt-surface svg > g"],
   ["pie", 'section[aria-labelledby="inventory-title"]', "#sample-inventory .gp-chart svg > g > path"],
   ["network", "#frequency-exhibit", "#frequency-map .gn-map svg > g"],
+  ["bars", "#bars-exhibit", "#observation-bars .gb-track"],
 ];
 const server = createDemoServer().listen(0, "127.0.0.1");
 let browser;
@@ -42,17 +43,19 @@ try {
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   });
   await mkdir(output, { recursive: true });
-  for (const [name, target] of captures) {
+  for (const [name, target] of captures.filter(([name]) => !process.env.GRAPHITI_CAPTURE || name === process.env.GRAPHITI_CAPTURE)) {
     const png = await page.locator(target).screenshot({ animations: "disabled" });
     assert.deepEqual(errors, [], "Gallery must load without errors");
     await writeFile(new URL(`${name}.png`, output), png);
   }
+  if (!process.env.GRAPHITI_CAPTURE || process.env.GRAPHITI_CAPTURE === "timeline-3d") {
   await page.getByRole("group", { name: "Station log timeline view" }).getByRole("button", { name: "3D" }).click();
   await page.locator("#station-log-3d .gt3d-overlay .gt-node-label:not([hidden])").first().waitFor();
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   const spatial = await page.locator(captures[0][1]).screenshot({ animations: "disabled" });
   assert.deepEqual(errors, [], "3D timeline must render without errors");
   await writeFile(new URL("timeline-3d.png", output), spatial);
+  }
   console.log(`Captured ${captures.length + 1} synthetic gallery views with Chromium ${browser.version()}.`);
 } finally {
   await browser?.close();
