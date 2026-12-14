@@ -293,7 +293,7 @@ test("NET-F: keyboard reveal also scrolls a clipped map within its host", async 
   await root.evaluate((e) => {
     const panel = document.createElement("div");
     const spacer = document.createElement("div");
-    panel.style.cssText = "position:fixed;top:270px;left:12px;width:296px;height:200px;overflow:auto;z-index:5";
+    panel.style.cssText = "position:fixed;top:520px;left:12px;width:296px;height:200px;overflow:auto;z-index:5";
     spacer.style.height = "240px";
     e.before(panel);
     panel.append(e, spacer);
