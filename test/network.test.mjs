@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { layoutNetwork } from "graphiti/network";
+import { renderNetworkSvg } from "graphiti/static";
 import { buildNetworkScene } from "../dist/network-scene.js";
 import { prepareMeshes } from "../dist/spatial-renderer.js";
 
@@ -81,6 +82,60 @@ test("NET-D: dense bands grow without overlap or omissions and input order does 
   }
   assert.equal(nodes[0], center);
   assert.equal(edges[0].id, people[0].id);
+});
+
+test("NET-D: a half-step rotation staggers equal-count bands and clears inner nodes from outer spokes", () => {
+  const people = Array.from({ length: 4 }, (_, i) => [
+    peer(`inner-${i}`, "frequent"), peer(`outer-${i}`, "regular"),
+  ]).flat();
+  const edges = people.filter(({ bandId }) => bandId === "regular")
+    .map(({ id }) => edge(id, "direct", "center", id));
+  const data = { observation, bands: bands.slice(0, 2), nodes: [center, ...people], edges };
+  const aligned = layout(data);
+  assert.equal(aligned.bands[0].members[0].x, 0);
+  assert.equal(aligned.bands[1].members[0].x, 0);
+  const staggered = { ...data, bands: [data.bands[0], { ...data.bands[1], rotationOffset: Math.PI / 4 }] };
+  const result = layout(staggered);
+  assert.deepEqual(result.nodes, layout({ ...staggered, nodes: [...data.nodes].reverse() }).nodes);
+  assert.deepEqual(result.bounds, aligned.bounds);
+  for (const { target: { x, y } } of result.edges) {
+    for (const inner of result.bands[0].members) {
+      assert.ok(Math.abs(x * inner.y - y * inner.x) / Math.hypot(x, y) > options.nodeRadius);
+    }
+  }
+  const invalid = layoutNetwork({ ...data, bands: [{ ...data.bands[0], rotationOffset: Infinity }, data.bands[1]] }, options);
+  assert.equal(invalid.ok, false);
+  assert.deepEqual(invalid.diagnostics.map(({ code, id, field }) => [code, id, field]),
+    [["invalid-band", "frequent", "bands[0].rotationOffset"]]);
+});
+
+test("NET-A/G: static network options preserve plain markup defaults and validate host hooks", () => {
+  const result = layout({ observation, bands: [{ id: "frequent", label: "A long band caption ".repeat(6) }],
+    nodes: [center, peer("p", "frequent"), thread], edges: [edge("connection", "direct", "center", "p")] });
+  const plain = renderNetworkSvg(result, "Plain");
+  assert.doesNotMatch(plain, /<(?:text|image|clipPath)\b/);
+  assert.match(plain, /<path d="[^"]+" transform="translate\(/);
+  const captioned = renderNetworkSvg(result, "Captioned", { ringCaptions: true });
+  const viewBox = (svg) => svg.match(/viewBox="([^"]+)"/)[1].split(" ").map(Number);
+  assert.ok(viewBox(captioned)[2] > viewBox(plain)[2]);
+
+  for (const name of ["href", "data-graphiti-mark", "data-two words"]) {
+    assert.throws(() => renderNetworkSvg(result, "Invalid", {
+      edge: () => ({ dataAttributes: { [name]: "host" } }),
+    }), /Invalid static edge "connection" attribute/);
+  }
+  assert.throws(() => renderNetworkSvg(result, "Remote image", {
+    node: () => ({ image: "https://example.invalid/relay.png" }),
+  }), /base64 raster data URI for static node "center"/);
+  const node = () => ({ image: "data:image/png;base64,AAAA" });
+  assert.throws(() => renderNetworkSvg(result, "Missing prefix", { node }), /document-unique SVG ID prefix/);
+  const [first, second] = ["first", "second"].map((idPrefix) => renderNetworkSvg(result, "Clipped", { node, idPrefix }));
+  for (const [svg, prefix] of [[first, "first"], [second, "second"]]) {
+    for (const index of result.nodes.keys()) {
+      assert.ok(svg.includes(`<clipPath id="${prefix}-network-node-${index}">`));
+      assert.ok(svg.includes(`clip-path="url(#${prefix}-network-node-${index})"`));
+    }
+  }
 });
 
 test("NET-A/E: empty replacement, domain-specific diagnostics, and separate recency observations", () => {

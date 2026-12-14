@@ -144,6 +144,11 @@ Static report adoption adds the Node 24 synthetic example to the existing
 installed-package smoke test and checks exact-hash enhancement in the existing
 network Chromium job. Host rollout remains a separate delivery; see the
 [static report contract](../README.md#static-reports-on-node-24).
+The static network follow-on covers NET-A/B/D/G: configurable stagger,
+escaped mark hooks, optional node and ring text, role-specific strokes and
+arrow suppression, and clipped embedded images with badges. It uses the
+[static SVG contract](architecture/network.md#static-svg) and the same package
+and Chromium checks without changing gallery fixtures or hosted check names.
 Coordinate check-policy changes; do not mark an absent or
 untrusted check as passed.
 

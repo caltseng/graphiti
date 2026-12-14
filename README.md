@@ -208,6 +208,11 @@ Use the same timeline orientation/axis length and pie outer radius as the
 layout calls. Give each timeline and pie a document-unique `idPrefix` for its
 plot clip or hatch pattern.
 
+The [static network options](docs/architecture/network.md#static-svg) add
+visible node labels and captions, ring captions, mark styling hooks, clipped
+data-URI images and text badges. Add `img-src 'self' data:` to the report CSP
+when showing node images.
+
 Keep a visible, host-owned text alternative for exact records and provenance.
 For optional highlight selection, wrap each SVG and its initially hidden
 `select[data-graphiti-select]` in a separate `[data-graphiti-static]` element.

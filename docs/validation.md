@@ -22,6 +22,11 @@ tarball without a DOM and checks SVG text escaping, deterministic output and
 the exact script hash. The existing network Chromium check also serves the
 example with a strict CSP to check the script-free fallback, hashed script
 execution and independence between charts.
+The static network fixture targets NET-A/B/D/G: optional visible text and mark
+hooks, band and thread caption clearance and viewBox fit, clipped raster
+images and badge slots under image CSP, and distinct activity/membership
+strokes with an arrowless membership tie. Model fixtures target deterministic
+band stagger and safe host overrides without a DOM.
 
 ## Ordinal lineage evidence
 
