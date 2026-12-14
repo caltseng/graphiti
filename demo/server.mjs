@@ -9,6 +9,11 @@ const files = new Map([
   ["/demo/fixtures.mjs", ["demo/fixtures.mjs", "text/javascript"]],
   ["/src/timeline-browser.css", ["src/timeline-browser.css", "text/css"]],
   ["/docs/brand/graphiti-mark.svg", ["docs/brand/graphiti-mark.svg", "image/svg+xml"]],
+  ["/demo/network-gallery.mjs", ["demo/network-gallery.mjs", "text/javascript"]],
+  ["/demo/network-fixtures.mjs", ["demo/network-fixtures.mjs", "text/javascript"]],
+  ["/src/network-browser.css", ["src/network-browser.css", "text/css"]],
+  ...["network", "network-browser", "network-gestures"].map((name) =>
+    [`/dist/${name}.js`, [`dist/${name}.js`, "text/javascript"]]),
   ...["index", "validation", "temporal", "timeline", "timeline-viewport",
     "timeline-browser", "timeline-gestures", "timeline-plot"].map((name) =>
     [`/dist/${name}.js`, [`dist/${name}.js`, "text/javascript"]]),

@@ -116,3 +116,5 @@ architecture boundaries and staged plan before changing behavior.
 - Keep unknown, lower-bound and covered inactivity distinct. Frequency bands are
   not emotional closeness or source-relative recency. Preserve selected-period
   provenance and make the full cohort and evidence reachable outside the canvas.
+- Use the [network browser contract](docs/architecture/network.md#browser-component)
+  and preserve the separate hosted Chromium check for network interactions.

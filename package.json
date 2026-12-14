@@ -7,6 +7,8 @@
   "exports": {
     ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
     "./network": { "types": "./dist/network.d.ts", "import": "./dist/network.js" },
+    "./network-browser": { "types": "./dist/network-browser.d.ts", "import": "./dist/network-browser.js" },
+    "./network.css": "./src/network-browser.css",
     "./temporal": { "types": "./dist/temporal.d.ts", "import": "./dist/temporal.js" },
     "./timeline": { "types": "./dist/timeline.d.ts", "import": "./dist/timeline.js" },
     "./timeline-browser": { "types": "./dist/timeline-browser.d.ts", "import": "./dist/timeline-browser.js" },
@@ -18,6 +20,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "npm run build && node --test test/*.test.mjs",
     "demo": "npm run build && node demo/server.mjs",
+    "test:browser:network": "npm run build && node --test test/browser/network.mjs",
     "test:browser": "npm run build && node --test test/browser/timeline.mjs"
   },
   "devDependencies": { "typescript": "5.9.3", "playwright": "1.58.2" }
