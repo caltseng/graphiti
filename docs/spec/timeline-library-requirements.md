@@ -276,7 +276,7 @@ Run graph scenarios in both orientations unless inherently nonvisual.
 | G: Narrow keyboard-only exploration | Node/edge/group reveal and detail focus return work at 320px. | P0-07, 08 |
 | H: Two independent instances | Updating/destroying one leaves the other functional and unchanged. | P0-09 |
 | I: Filter out intermediates | No invented direct ancestry; collapsed context remains explicit. | P0-03, 04 |
-| J: Dense multi-lane history | Eighteen titled lanes across about a millennium fit one 1440px viewport in compact density. Calendar ticks snap to centuries/decades, the axis stays visible while lanes scroll, labels do not overlap and coarse-pointer targets stay at least 44px. Sixteen titled lanes of about ninety linked lifespans, mostly in the last two centuries of a millennium, fit a 960x700 plot at 1440x900 horizontally because compact density groups overlapping intervals; members keep their own dates and endings, and zooming in expands the groups. | P0-07, 08, 10 |
+| J: Dense multi-lane history | Eighteen titled lanes across about a millennium fit one 1440px viewport in compact density. Calendar ticks snap to centuries/decades, the axis stays visible while lanes scroll, labels do not overlap and coarse-pointer targets stay at least 44px. Sixteen titled lanes of about ninety linked lifespans, mostly in the last two centuries of a millennium, fit a 960x700 plot at 1440x900 in both orientations because compact density groups overlapping intervals and, in vertical orientation, runs labels and lane titles along the time axis; members keep their own dates and endings, titles keep full accessible names, and zooming in expands the groups. | P0-07, 08, 10 |
 
 ## MVP release bar
 

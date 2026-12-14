@@ -28,7 +28,8 @@ export interface TimelineBrowserOptions<N> {
    */
   readonly laneTitle?: (lane: string) => string | undefined;
   /**
-   * `compact` packs single-row labels beside anchors to fit many lanes in one viewport.
+   * `compact` packs single-row labels beside anchors to fit many lanes in one viewport. In vertical
+   * orientation, compact labels and lane titles run along the time axis to save cross-axis width.
    * On coarse pointers, compact rows and targets keep at least 44px. Default `comfortable`.
    */
   readonly density?: TimelineDensity;
@@ -310,6 +311,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const priorNode = key && layout?.marks.find(({ entry }) =>
       entry.kind === "node" && JSON.stringify(["node", entry.node.record.id]) === key);
     viewport.dataset.orientation = view.orientation;
+    // Compact label and title styles, including those of measurement nodes, depend on orientation.
+    root.dataset.orientation = view.orientation;
     axis.dataset.orientation = view.orientation;
     if (orientationButton) orientationButton.textContent = vertical ? "Horizontal" : "Vertical";
     const { clientWidth: width, clientHeight: height } = viewport;
@@ -326,6 +329,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (size.width !== nextSize.width || size.height !== nextSize.height) measured.clear();
     size = nextSize;
     const maxWidth = Math.min(vertical ? Math.floor(width * 0.52) : size.width, 156);
+    // Vertical compact titles run along the time axis, which leaves room for longer names than a label.
+    const titleMax = density === "compact" && vertical ? Math.min(240, Math.floor(size.height / 3)) : maxWidth;
     const measureNode = (key: string, create: () => HTMLElement): LabelSize => {
       const cached = measured.get(key);
       if (cached) return cached;
@@ -341,7 +346,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       measureNode(JSON.stringify([text, group, qualifier]), () => {
         const node = button(text);
         node.className = `gt-label ${group ? "gt-group-label" : "gt-node-label"}`;
-        node.style.maxWidth = `${maxWidth}px`;
+        node.style.maxInlineSize = `${maxWidth}px`;
         addQualifier(node, qualifier);
         return node;
       });
@@ -349,7 +354,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const title = laneTitle(lane);
       return title === undefined ? undefined : measureNode(JSON.stringify(["lane", title]), () => {
         const node = el("h3", "gt-lane-title", title);
-        node.style.maxWidth = `${maxWidth}px`;
+        node.style.maxInlineSize = `${titleMax}px`;
         return node;
       });
     };

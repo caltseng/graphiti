@@ -13,6 +13,7 @@ const captures = [
   ["timeline", timeline, "#station-log .gt-surface svg > g"],
   ["timeline-dense", "#dense-exhibit", "#dense-registry .gt-surface svg > g"],
   ["timeline-lifespan", "#lifespan-exhibit", "#lifespan-registry .gt-surface svg > g"],
+  ["timeline-lifespan-vertical", "#lifespan-exhibit", "#lifespan-registry .gt-surface svg > g"],
   ["pie", pie, "#sample-inventory .gp-chart svg > g > path"],
   ["network", "#frequency-exhibit", "#frequency-map .gn-map svg > g"],
   ["network-frequency-3d", "#frequency-exhibit", "#frequency-map .gn-spatial-stage canvas"],
@@ -23,7 +24,8 @@ const captures = [
   ["pie-3d", pie, "#sample-inventory .gp3d-stage"],
   ["globe", "main", "#globe canvas", "/globe"],
 ].filter(([name]) => requested.length === 0 || requested.includes(name));
-assert.ok(captures.length, "Provide a gallery name: timeline, timeline-3d, timeline-dense, timeline-lifespan, pie, pie-3d, network, "
+assert.ok(captures.length, "Provide a gallery name: timeline, timeline-3d, timeline-dense, timeline-lifespan, "
+  + "timeline-lifespan-vertical, pie, pie-3d, network, "
   + "network-frequency-3d, network-recency-3d, bars, lineage, globe");
 const server = createDemoServer().listen(0, "127.0.0.1");
 let browser;
@@ -79,6 +81,12 @@ try {
     if (name === "lineage") {
       await page.locator("#program-lineage").getByRole("button", { name: "Fit lineage", exact: true }).click();
     }
+    if (name === "timeline-lifespan-vertical") {
+      // The 960x700 plot is the acceptance size, so capture it at the 1440x900 desktop it was measured at.
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.locator("#lifespan-registry").getByRole("button", { name: "Switch timeline orientation" }).click();
+      await page.locator("#lifespan-registry .gt-viewport[data-orientation='vertical']").waitFor();
+    }
     await page.evaluate(async () => {
       await document.fonts.ready;
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -87,6 +95,10 @@ try {
     assert.deepEqual(errors, [], "Gallery must load without errors");
     await writeFile(new URL(`${name}.png`, output), png);
     count++;
+    if (name === "timeline-lifespan-vertical") {
+      await page.locator("#lifespan-registry").getByRole("button", { name: "Switch timeline orientation" }).click();
+      await page.setViewportSize({ width: 1280, height: 900 });
+    }
     if (name === "pie-3d") {
       await page.locator("#sample-inventory").getByRole("button", { name: "Orbit right", exact: true }).click({ clickCount: 3 });
       await page.locator("#sample-variant").click();
