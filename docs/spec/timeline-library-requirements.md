@@ -198,7 +198,8 @@ Use semantic theme tokens and non-color relationship cues.
 usable in both orientations at narrow and desktop sizes. The library imposes no
 site header or router. Default text rendering is DOM-safe; custom renderers have
 explicit escaping/trusted-content responsibilities. Evidence: MOBILE-04,
-DESKTOP-01 and renderer label/presentation hooks.
+DESKTOP-01 and renderer label/presentation hooks. Scenario J adds a pinned
+calendar axis, host-supplied accessible lane titles and an opt-in compact density.
 
 ### P0-09: Integration and lifecycle contract
 
@@ -246,7 +247,8 @@ See [integrated validation](../validation.md) for measured cases and remaining g
 justifies it; never substitute it silently for proportional time.
 **P1-02:** Consider finer-than-day precision, BCE/year-zero conventions and
 additional calendars only through explicit semantics and compatibility tests,
-not inferred support.
+not inferred support. Axis display already labels years at or before astronomical
+year 0 as BCE; accepted input dates remain 0001-9999.
 **P1-03:** Add framework-specific adapters or advanced layouts after the core
 contract stabilizes; none is necessary for MVP.
 
@@ -274,10 +276,11 @@ Run graph scenarios in both orientations unless inherently nonvisual.
 | G: Narrow keyboard-only exploration | Node/edge/group reveal and detail focus return work at 320px. | P0-07, 08 |
 | H: Two independent instances | Updating/destroying one leaves the other functional and unchanged. | P0-09 |
 | I: Filter out intermediates | No invented direct ancestry; collapsed context remains explicit. | P0-03, 04 |
+| J: Dense multi-lane history | Eighteen titled lanes across about a millennium fit one 1440px viewport in compact density. Calendar ticks snap to centuries/decades, the axis stays visible while lanes scroll, labels do not overlap and coarse-pointer targets stay at least 44px. | P0-07, 08 |
 
 ## MVP release bar
 
-Release only after every P0 criterion and A-I fixture passes, including desktop,
+Release only after every P0 criterion and A-J fixture passes, including desktop,
 320px portrait and short-landscape browser checks, keyboard/focus review,
 reduced-motion checks and real touch/assistive-technology evaluation with
 limitations recorded. Establish measured supported scale and public budgets;

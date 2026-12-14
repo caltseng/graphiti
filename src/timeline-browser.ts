@@ -1,15 +1,20 @@
 import type { GraphEdge, GraphNode } from "./index.js";
 import {
-  clampDomain, layoutTimeline, panDomain, parseTimelineView, resetTimelineView, revealDomain,
-  revealTimelineSelection, updateTimelineView, zoomDomain,
+  calendarTicks, clampDomain, formatCalendarRange, layoutTimeline, panDomain, parseTimelineView, resetTimelineView,
+  revealDomain, revealTimelineSelection, updateTimelineView, zoomDomain,
 } from "./timeline.js";
-import type { LabelSize, TimeDomain, Timeline, TimelineOrientation, TimelineView } from "./timeline.js";
+import type {
+  CalendarTicks, LabelSize, TimeDomain, Timeline, TimelineDensity, TimelineOrientation, TimelineView,
+} from "./timeline.js";
 import { bindTimelineGestures } from "./timeline-gestures.js";
-import { addQualifier, axisInset, describePlacement, formatDay, placementQualifier, renderTimelinePlot } from "./timeline-plot.js";
+import { addQualifier, axisInset, describePlacement, placementQualifier, renderTimelinePlot } from "./timeline-plot.js";
 
 type Selection = NonNullable<TimelineView["selection"]>;
 type Action = Selection["kind"] | "group" | "route";
 type Layout<N extends GraphNode, E extends GraphEdge> = ReturnType<typeof layoutTimeline<N, E>>;
+
+/** Height of the overlaid horizontal time axis, in CSS pixels. */
+const axisBand = 20;
 
 export interface TimelineBrowserOptions<N> {
   readonly name?: string;
@@ -17,6 +22,16 @@ export interface TimelineBrowserOptions<N> {
   readonly initialView?: TimelineView;
   readonly emptyDomain?: TimeDomain;
   readonly onViewChange?: (view: TimelineView) => void;
+  /**
+   * Visible title for a lane ID, rendered as a level-3 heading before that lane's entries.
+   * Return undefined (or omit the option) for an untitled lane. Titles are text, never HTML.
+   */
+  readonly laneTitle?: (lane: string) => string | undefined;
+  /**
+   * `compact` packs single-row labels beside anchors to fit many lanes in one viewport.
+   * On coarse pointers, compact rows and targets keep at least 44px. Default `comfortable`.
+   */
+  readonly density?: TimelineDensity;
 }
 
 export interface TimelineBrowser {
@@ -54,6 +69,15 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const root = el("div", "graphiti-timeline");
   root.setAttribute("role", "region");
   root.setAttribute("aria-label", options.name ?? "Timeline");
+  const density = options.density ?? "comfortable";
+  if (density !== "comfortable" && density !== "compact") {
+    throw new TypeError(`Unknown timeline density ${JSON.stringify(density)}.`);
+  }
+  root.dataset.density = density;
+  const laneTitle = (lane: string) => {
+    const title = options.laneTitle?.(lane);
+    return typeof title === "string" && title.trim() ? title : undefined;
+  };
   const toolbar = el("div", "gt-controls");
   const range = el("output", "gt-range");
   range.setAttribute("aria-live", "off");
@@ -67,6 +91,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const labels = el("div", "gt-labels");
   surface.append(svg, labels);
   viewport.append(surface);
+  // The axis overlays the scrolling plot without scrolling with it, so dates stay visible across lanes.
+  const axis = el("div", "gt-axis");
+  axis.setAttribute("aria-hidden", "true");
+  const plotFrame = el("div", "gt-frame");
+  plotFrame.append(viewport, axis);
   const measure = el("div", "gt-measure");
   measure.setAttribute("aria-hidden", "true");
   const inspector = el("div", "gt-inspector");
@@ -74,7 +103,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const summary = el("summary", "", "All entries and relationships");
   const catalogueBody = el("div", "gt-catalogue-body");
   catalogue.append(summary, catalogueBody);
-  root.append(toolbar, range, viewport, inspector, catalogue, measure);
+  root.append(toolbar, range, plotFrame, inspector, catalogue, measure);
 
   let layout: Layout<N, E> | undefined;
   let detailOrigin: HTMLButtonElement | undefined;
@@ -281,26 +310,26 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const priorNode = key && layout?.marks.find(({ entry }) =>
       entry.kind === "node" && JSON.stringify(["node", entry.node.record.id]) === key);
     viewport.dataset.orientation = view.orientation;
+    axis.dataset.orientation = view.orientation;
     if (orientationButton) orientationButton.textContent = vertical ? "Horizontal" : "Vertical";
-    range.textContent = timeline.extent
-      ? `${formatDay(Math.floor(view.domain.start))} \u2013 ${formatDay(Math.ceil(view.domain.end) - 1)}`
-      : "No dated entries";
     const { clientWidth: width, clientHeight: height } = viewport;
-    if (width <= axisInset * 2 || height <= axisInset * 2) return;
+    const sized = width > axisInset * 2 && height > axisInset * 2;
     const nextSize = vertical
       ? { width, height: height - axisInset * 2 }
       : { width: width - axisInset * 2, height };
+    const axisLength = sized ? vertical ? nextSize.height : nextSize.width : length();
+    const ticks: CalendarTicks | null = timeline.extent ? calendarTicks(view.domain, Math.max(1, axisLength)) : null;
+    range.textContent = ticks
+      ? formatCalendarRange(view.domain, ticks.unit)
+      : "No dated entries";
+    if (!sized) return;
     if (size.width !== nextSize.width || size.height !== nextSize.height) measured.clear();
     size = nextSize;
     const maxWidth = Math.min(vertical ? Math.floor(width * 0.52) : size.width, 156);
-    const measureLabel = (text: string, group: boolean, qualifier: string): LabelSize => {
-      const key = JSON.stringify([text, group, qualifier]);
+    const measureNode = (key: string, create: () => HTMLElement): LabelSize => {
       const cached = measured.get(key);
       if (cached) return cached;
-      const node = button(text);
-      node.className = `gt-label ${group ? "gt-group-label" : "gt-node-label"}`;
-      node.style.maxWidth = `${maxWidth}px`;
-      addQualifier(node, qualifier);
+      const node = create();
       measure.append(node);
       const box = node.getBoundingClientRect();
       node.remove();
@@ -308,14 +337,49 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       measured.set(key, dimensions);
       return dimensions;
     };
+    const measureLabel = (text: string, group: boolean, qualifier: string): LabelSize =>
+      measureNode(JSON.stringify([text, group, qualifier]), () => {
+        const node = button(text);
+        node.className = `gt-label ${group ? "gt-group-label" : "gt-node-label"}`;
+        node.style.maxWidth = `${maxWidth}px`;
+        addQualifier(node, qualifier);
+        return node;
+      });
+    const measureTitle = (lane: string): LabelSize | undefined => {
+      const title = laneTitle(lane);
+      return title === undefined ? undefined : measureNode(JSON.stringify(["lane", title]), () => {
+        const node = el("h3", "gt-lane-title", title);
+        node.style.maxWidth = `${maxWidth}px`;
+        return node;
+      });
+    };
+    // Vertical ticks overlay the start of the cross axis, so the first lane begins after the widest label.
+    const axisCross = vertical
+      ? Math.max(0, ...(ticks?.ticks ?? []).map(({ label }) => measureNode(JSON.stringify(["tick", label]), () => {
+        const node = el("span", "gt-date", label);
+        node.dataset.measure = "";
+        return node;
+      }).width)) + 10
+      : axisBand;
+    axis.style.top = `${viewport.clientTop}px`;
+    axis.style.left = `${viewport.clientLeft}px`;
+    axis.style.width = `${vertical ? axisCross : width}px`;
+    axis.style.height = `${vertical ? height : axisCross}px`;
+    viewport.style.scrollPaddingTop = vertical ? "" : `${axisCross}px`;
+    viewport.style.scrollPaddingLeft = vertical ? `${axisCross}px` : "";
+    const coarse = doc.defaultView?.matchMedia?.("(pointer: coarse)").matches ?? false;
     layout = layoutTimeline(timeline, view, {
       size,
       measureNode: ({ record, placement }) => measureLabel(options.nodeLabel(record), false, placementQualifier(placement)),
       measureGroup: (title) => measureLabel(title, true, ""),
+      measureLaneTitle: measureTitle,
+      density,
+      ...(density === "compact" && coarse ? { minTarget: 44 } : {}),
+      crossStart: axisCross,
       previousGroups: layout?.groups.flatMap(({ mark }) =>
         mark.entry.kind === "group" ? [mark.entry.members.map(({ record }) => record.id)] : []) ?? [],
     });
-    renderTimelinePlot(svg, labels, size, view, layout, options.nodeLabel, action, timeline.extent !== null);
+    renderTimelinePlot(svg, labels, axis, size, view, layout, options.nodeLabel, action, ticks, laneTitle);
     const groupForNode = (id: string) => layout?.groups.find(({ mark }) => mark.entry.kind === "group" &&
       mark.entry.members.some(({ record }) => record.id === id))?.mark.entry;
     if (pendingReveal && !sameSelection(view.selection, pendingReveal.selection)) pendingReveal = undefined;
@@ -335,9 +399,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       else if (target) {
         const boundary = viewport.getBoundingClientRect();
         const rect = target.getBoundingClientRect();
-        if (vertical) viewport.scrollLeft += rect.left < boundary.left ? rect.left - boundary.left :
-          Math.max(0, rect.right - boundary.left - viewport.clientWidth);
-        else viewport.scrollTop += rect.top < boundary.top ? rect.top - boundary.top :
+        if (vertical) viewport.scrollLeft += rect.left < boundary.left + axisCross
+          ? rect.left - boundary.left - axisCross
+          : Math.max(0, rect.right - boundary.left - viewport.clientWidth);
+        else viewport.scrollTop += rect.top < boundary.top + axisCross ? rect.top - boundary.top - axisCross :
           Math.max(0, rect.bottom - boundary.top - viewport.clientHeight);
       }
     }

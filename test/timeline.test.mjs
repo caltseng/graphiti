@@ -303,3 +303,95 @@ test("3D-T: routes keep every typed edge identity, splits/merges and omissions; 
   const many = model(Array.from({ length: 9000 }, (_, i) => point(`p${i}`, `20${String(i % 100).padStart(2, "0")}-01-01`)), [], categories);
   assert.throws(() => buildTimelineScene(many), /3D vertices; the limit is 300000/);
 });
+
+const dayOfYear = (year, month = 1, day = 1) => {
+  const value = new Date(0);
+  value.setUTCFullYear(year, month - 1, day);
+  return value.getTime() / 86_400_000;
+};
+
+test("J / P0-08, P1-02: axis ticks snap to calendar units chosen by zoom, with BCE year labels", async () => {
+  const { calendarTicks, formatCalendarRange, formatYear } = await import("graphiti/timeline");
+  const centuries = calendarTicks({ start: dayOfYear(1054), end: dayOfYear(2010) }, 1380);
+  assert.equal(centuries.unit, "century");
+  assert.deepEqual(centuries.ticks.map(({ label }) => label), ["1100", "1200", "1300", "1400", "1500", "1600",
+    "1700", "1800", "1900", "2000"]);
+  for (const { day, label } of centuries.ticks) assert.equal(day, dayOfYear(Number(label)), "ticks sit on 1 January");
+  assert.equal(formatCalendarRange({ start: dayOfYear(1054), end: dayOfYear(2010) }, centuries.unit), "1054 \u2013 2009");
+  assert.equal(calendarTicks({ start: dayOfYear(1870), end: dayOfYear(2030) }, 1200).unit, "decade");
+  assert.equal(calendarTicks({ start: dayOfYear(1990), end: dayOfYear(2010) }, 1200).unit, "year");
+  const millennia = calendarTicks({ start: dayOfYear(-4000), end: dayOfYear(2000) }, 600);
+  assert.equal(millennia.unit, "millennium");
+  assert.deepEqual(millennia.ticks.map(({ label }) => label), ["4000 BCE", "3000 BCE", "2000 BCE", "1000 BCE", "1000", "2000"]);
+  const era = calendarTicks({ start: dayOfYear(-450), end: dayOfYear(350) }, 1200);
+  assert.equal(era.unit, "century");
+  assert.ok(era.ticks.some(({ label }) => label === "100 BCE") && era.ticks.some(({ label }) => label === "100"));
+  assert.ok(era.ticks.every(({ day }, i, all) => i === 0 || day > all[i - 1].day));
+  assert.equal(formatYear(0), "1 BCE");
+  assert.equal(formatYear(-99), "100 BCE");
+  for (const scale of [centuries, millennia, era]) {
+    assert.ok(scale.ticks.every(({ label }) => !/\d{4}-\d{2}-\d{2}/.test(label)), "no ISO-day labels at year scale");
+  }
+  const months = calendarTicks({ start: dayOfYear(2020), end: dayOfYear(2021) }, 1200);
+  assert.equal(months.unit, "month");
+  assert.equal(months.ticks[0].label, "Jan 2020");
+  const days = calendarTicks({ start: dayOfYear(2020, 1, 1), end: dayOfYear(2020, 1, 15) }, 1200);
+  assert.equal(days.unit, "day");
+  assert.equal(days.ticks[0].label, "2020-01-01");
+  assert.throws(() => calendarTicks({ start: 1, end: 1 }, 100), RangeError);
+});
+
+test("J / P0-07, P0-08: lane titles and compact density keep labels, titles and targets apart", () => {
+  const nodes = [];
+  for (let lane = 0; lane < 6; lane++) {
+    for (let n = 0; n < 5; n++) nodes.push(point(`l${lane}-${n}`, String(1100 + lane * 40 + n * 150), `lane${lane}`));
+  }
+  const lanes = { order: Array.from({ length: 6 }, (_, i) => `lane${i}`), of: (node) => node.lane };
+  const timeline = model(nodes, [], lanes);
+  const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  const extents = {};
+  for (const orientation of orientations) {
+    for (const density of ["comfortable", "compact"]) {
+      for (const minTarget of density === "compact" ? [undefined, 44] : [undefined]) {
+        const laid = layout(timeline, orientation, {
+          density, minTarget, crossStart: 20,
+          measureNode: () => ({ width: 90, height: 20 }),
+          measureGroup: () => ({ width: 70, height: 20 }),
+          measureLaneTitle: (id) => id === "lane5" ? undefined : { width: 80, height: 17 },
+        });
+        const titled = laid.laneBands.filter(({ title }) => title);
+        assert.deepEqual(laid.laneBands.map(({ id }) => id), lanes.order);
+        assert.equal(titled.length, 5);
+        assert.equal(laid.laneBands.at(-1).title, null);
+        assert.ok(laid.laneBands[0].cross[0] >= 20, "lanes start after the reserved axis band");
+        const rects = [...laid.marks.map(({ label }) => label), ...titled.map(({ title }) => title)];
+        for (const [i, a] of rects.entries()) {
+          for (const b of rects.slice(i + 1)) assert.ok(!overlaps(a, b), `${orientation} ${density}: ${JSON.stringify([a, b])}`);
+        }
+        for (const { title, cross } of titled) {
+          assert.equal(along(orientation, title), 0, "titles sit at the start of the time axis");
+          assert.ok(across(orientation, title) >= cross[0] && across(orientation, title) <= cross[1]);
+        }
+        if (minTarget) {
+          for (const { hit } of laid.marks) assert.ok(hit.width >= 44 && hit.height >= 44);
+        } else extents[`${orientation}-${density}`] = laid.laneBands.at(-1).cross[1];
+        for (const { origin, glyph } of laid.marks) assert.equal(along(orientation, origin), glyph.start);
+      }
+    }
+  }
+  assert.ok(extents["horizontal-compact"] < extents["horizontal-comfortable"] * 0.75, JSON.stringify(extents));
+  assert.throws(() => layout(timeline, "horizontal", { density: "compact", minTarget: 0 }), RangeError);
+  const edge = layout(model(["1900", "1950", "2000"].map((year) => point(`e${year}`, year)), [], categories), "horizontal", {
+    density: "compact", size: { width: 600, height: 600 }, measureNode: () => ({ width: 150, height: 20 }),
+  });
+  const labels = edge.marks.map(({ label }) => label);
+  for (const label of labels) assert.ok(label.x >= 0 && label.x + label.width <= 600, "compact labels stay inside the axis");
+  for (const [i, a] of labels.entries()) {
+    for (const b of labels.slice(i + 1)) assert.ok(!overlaps(a, b), `end-clamped compact labels overlap: ${JSON.stringify([a, b])}`);
+  }
+  const zoomed = layout(model(["1990", "2040", "2080"].map((year) => point(`z${year}`, year)), [], categories), "horizontal", {
+    density: "compact", size: { width: 600, height: 600 }, measureNode: () => ({ width: 100, height: 20 }),
+  }, { start: Date.parse("1900-01-01") / 86_400_000, end: Date.parse("1992-01-01") / 86_400_000 });
+  const visible = zoomed.marks.find(({ glyph }) => glyph.start >= 0 && glyph.start <= 600);
+  assert.equal(visible?.entry.kind, "node", "offscreen points never group with a visible compact label");
+});

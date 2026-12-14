@@ -129,7 +129,78 @@
 .graphiti-timeline .gt-duration { stroke: var(--gt-accent); stroke-width: 5; }
 .graphiti-timeline .gt-window { stroke: var(--gt-line); stroke-width: 4; }
 .graphiti-timeline .gt-anchor { fill: var(--gt-accent); }
-.graphiti-timeline .gt-date { fill: var(--gt-muted); font-size: 11px; }
+.graphiti-timeline .gt-frame { position: relative; }
+.graphiti-timeline .gt-axis {
+  position: absolute;
+  box-sizing: border-box;
+  overflow: hidden;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--gt-panel) 90%, transparent);
+}
+.graphiti-timeline .gt-axis[data-orientation="horizontal"] {
+  border-bottom: 1px solid var(--gt-border);
+  border-radius: .55rem .55rem 0 0;
+}
+.graphiti-timeline .gt-axis[data-orientation="vertical"] {
+  border-right: 1px solid var(--gt-border);
+  border-radius: .55rem 0 0 .55rem;
+}
+.graphiti-timeline .gt-date {
+  position: absolute;
+  color: var(--gt-muted);
+  font-size: 11px;
+  line-height: 14px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.graphiti-timeline .gt-axis[data-orientation="horizontal"] .gt-date { top: 3px; padding-inline-start: 4px; }
+.graphiti-timeline .gt-axis[data-orientation="horizontal"] .gt-date[data-end] {
+  transform: translateX(-100%);
+  padding-inline: 0 4px;
+}
+.graphiti-timeline .gt-axis[data-orientation="vertical"] .gt-date {
+  left: 5px;
+  transform: translateY(-100%);
+  padding-bottom: 1px;
+}
+.graphiti-timeline .gt-lane-title {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+  padding: .2em .45em;
+  color: var(--gt-muted);
+  background: var(--gt-panel);
+  border-inline-start: 3px solid var(--gt-accent);
+  font-size: .72rem;
+  font-weight: 750;
+  line-height: 1.2;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.graphiti-timeline[data-density="compact"] .gt-label {
+  min-height: 20px;
+  max-width: 156px;
+  padding: .1em .4em;
+  border-radius: .3rem;
+  font-size: .7rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Compact labels keep precision in their accessible names and glyphs, not visible qualifier lines. */
+.graphiti-timeline[data-density="compact"] .gt-qualifier { display: none; }
+.graphiti-timeline[data-density="compact"] .gt-duration { stroke-width: 3; }
+.graphiti-timeline[data-density="compact"] .gt-lane-title { padding-block: .1em; line-height: 1.35; white-space: nowrap; }
+@media (pointer: coarse) {
+  .graphiti-timeline[data-density="compact"] .gt-label { min-width: 44px; min-height: 44px; }
+}
+@media (forced-colors: active) {
+  .graphiti-timeline .gt-axis { background: Canvas; }
+  .graphiti-timeline .gt-date, .graphiti-timeline .gt-lane-title { color: CanvasText; }
+}
 .graphiti-timeline .gt-measure {
   position: absolute;
   inset: 0 auto auto 0;
