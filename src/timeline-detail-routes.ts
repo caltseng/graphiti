@@ -84,7 +84,8 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
     occupied.push(rect);
     return leader;
   };
-  const scrolling: { a: number; b: number; paint: (clipped: boolean) => void }[] = [];
+  type ClipState = "both-visible" | "one-visible" | "neither-visible";
+  const scrolling: { a: number; b: number; paint: (state: ClipState) => void }[] = [];
   const captions: (() => void)[] = [];
   const isSelected = (edges: readonly TimelineEdge<E>[]) => edges.some(({ record }) =>
     view.selection?.kind === "edge" && record.id === view.selection.id);
@@ -131,11 +132,20 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
       let leader: SVGLineElement | undefined;
       if (permanent) leader = put(button, text, tip);
       else segment.style.display = "none";
-      return (show: boolean) => {
+      let neededOverflow = false;
+      return (state: ClipState) => {
+        const show = state === "one-visible";
         segment.style.display = show ? "" : "none";
         leader?.remove();
-        if (show) leader = put(button, text, tip);
-        else button.remove();
+        if (show) {
+          leader = put(button, text, tip);
+          neededOverflow ||= overflow.includes(button);
+        } else if (state === "neither-visible" && neededOverflow) {
+          // Keep the fallback reachable as the reader scrolls down to its disclosure.
+          button.classList.remove("gt-edge-label", "gt-edge-label-text");
+          button.removeAttribute("style");
+          overflow.push(button);
+        } else button.remove();
       };
     };
     let labelAt: Point | undefined, labelPath: SVGPathElement | undefined;
@@ -162,6 +172,7 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
         point(within(b[along]), b[cross]));
       const remote = Math.abs(detail.timeline.lanes.indexOf(fromLane) - detail.timeline.lanes.indexOf(toLane)) > 1 ||
         s?.entry.kind !== "node" || t?.entry.kind !== "node" ||
+        s.entry.node.bounds.end <= view.domain.start || s.entry.node.bounds.start >= view.domain.end ||
         !a || !b || !frame.visible(b[along]) || !frame.visible(datesAt ?? a[along]) ||
         Math.abs(a[cross] - b[cross]) >= detail.viewportCross - axisCross;
       if (remote) {
@@ -185,9 +196,9 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
         }
         if (sa[cross] !== tb[cross]) {
           const to = stub(sa, target, "To", 1, edge.record.id, false), from = stub(tb, source, "From", -1, edge.record.id, false);
-          scrolling.push({ a: sa[cross], b: tb[cross], paint(clipped) {
-            curve.style.display = tips.style.display = clipped ? "none" : "";
-            to(clipped); from(clipped);
+          scrolling.push({ a: sa[cross], b: tb[cross], paint(state) {
+            curve.style.display = tips.style.display = state === "one-visible" ? "none" : "";
+            to(state); from(state);
           } });
         }
       }
@@ -204,11 +215,11 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
   let prior = "";
   return { overflow, paintLaneContinuations: (scroll: number, near = scroll + axisCross, far = scroll + detail.viewportCross) => {
     const outside = (x: number) => x < near || x > far;
-    const mask = scrolling.map(({ a, b }) => outside(a) !== outside(b) ? "1" : "0").join("");
+    const mask = scrolling.map(({ a, b }) => Number(outside(a)) + Number(outside(b))).join("");
     if (mask === prior) return;
     prior = mask;
     occupied.length = fixedRects;
     overflow.length = fixedOverflow;
-    scrolling.forEach(({ paint }, i) => paint(mask[i] === "1"));
+    scrolling.forEach(({ paint }, i) => paint(mask[i] === "1" ? "one-visible" : mask[i] === "2" ? "neither-visible" : "both-visible"));
   } };
 }

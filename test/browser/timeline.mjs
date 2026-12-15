@@ -741,10 +741,11 @@ async function mountHiddenWireProbe() {
   const { mountTimeline } = await import("/dist/timeline-browser.js");
   const { statesOptions } = await import("/demo/ww2-fixtures.mjs");
   const nodes = [["earlier", "a", "1998-06-01"], ["inside", "a", "2000-02-01"],
-    ["member", "b", "2000-05-01"], ["neighbor", "b", "2000-05-02"], ["later", "b", "2002-01-01"]]
+    ["member", "b", "2000-05-01"], ["neighbor", "b", "2000-05-02"],
+    ["solo", "b", "2000-09-01"], ["later", "b", "2002-01-01"]]
     .map(([id, lane, value]) => ({ id, kind: "event", lane, at: { kind: "point", date: { value } } }));
-  const edges = ["earlier", "inside"].map(source => ({
-    id: `${source}-member`, source, target: "member", kind: "reference", date: "2000-05-01",
+  const edges = [["earlier", "solo", "2000-09-01"], ["inside", "member", "2000-05-01"]].map(([source, target, date]) => ({
+    id: `${source}-${target}`, source, target, kind: "reference", date,
   }));
   const model = createTimeline({ nodes, edges }, { ...statesOptions, lanes: { order: ["a", "b"], of: n => n.lane } });
   if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
@@ -764,6 +765,7 @@ test("L: wire tips reveal an individual grouped target and an absent source at t
   const root = page.locator("#hidden-wire-probe");
   const initial = await viewOf(page);
   assert.equal(await root.locator('.gt-labels [data-gt-action=\'["node","member"]\']').count(), 0);
+  assert.equal(await root.locator('.gt-labels .gt-label[data-gt-action=\'["node","solo"]\']').count(), 1);
   const tip = (edge, name) => root.locator(`.gt-wire-stub[data-gt-action*="${edge}"]`).filter({ hasText: name });
   await tip("inside-member", "To member").focus();
   await page.keyboard.press("Enter");
@@ -771,7 +773,7 @@ test("L: wire tips reveal an individual grouped target and an absent source at t
   assert.equal(await focusedMark(page, "#hidden-wire-probe"), '["node","member"]');
   await page.evaluate((view) => window.probe.setView(view), initial);
   await nextFrame(page);
-  await tip("earlier-member", "From earlier").focus();
+  await tip("earlier-solo", "From earlier").focus();
   await page.keyboard.press("Enter");
   await nextFrame(page);
   assert.equal(await focusedMark(page, "#hidden-wire-probe"), '["node","earlier"]');
@@ -819,6 +821,21 @@ test("L: page scrolling swaps an adjacent-lane curve for named tips and restores
   await page.evaluate((y) => window.scrollTo(0, y), positions.onlyTarget);
   await nextFrame(page);
   const from = tips.filter({ hasText: "From Nazi Germany" });
+  const listTip = root.locator('.gt-route-overflow .gt-wire-stub[data-gt-action*="nazi>at-second"]').filter({ hasText: "To Second Austrian Republic" });
+  assert.equal(await listTip.count(), 1);
+  const disclosure = root.locator(".gt-route-overflow summary");
+  await disclosure.scrollIntoViewIfNeeded();
+  await nextFrame(page);
+  await disclosure.focus();
+  await page.keyboard.press("Enter");
+  await listTip.focus();
+  await page.keyboard.press("Enter");
+  await nextFrame(page);
+  assert.equal(await focusedMark(page, "#states"), '["node","at-second"]');
+  await page.locator("#states-period").evaluate(s => s.dispatchEvent(new Event("change")));
+  await nextFrame(page);
+  await page.evaluate((y) => window.scrollTo(0, y), positions.onlyTarget);
+  await nextFrame(page);
   await from.evaluate((b) => b.focus({ preventScroll: true }));
   await page.keyboard.press("Enter");
   await nextFrame(page);
