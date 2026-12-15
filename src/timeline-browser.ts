@@ -19,7 +19,7 @@ import type { TimelinePresentationData } from "./timeline-presentation.js";
 import { bindTimelinePreview } from "./timeline-preview.js";
 import { decorateDatedCard, decorateDetailCard, detailCardContent, detailCardLabel, usesDetailCards } from "./timeline-detail-cards.js";
 import { timelineAxis } from "./timeline-months.js";
-import { overviewPresentation } from "./timeline-overview.js";
+import { layoutOverview, overviewLabel, overviewPresentation } from "./timeline-overview.js";
 import { allowsCalendarPageFlow } from "./timeline-phone-overview.js";
 import { verticalPanelHeight, verticalPanelSize } from "./timeline-vertical.js";
 import { edgeStory, nodeStory } from "./timeline-story.js";
@@ -752,7 +752,15 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const rows = vertical ? 1 : Math.max(1, Math.floor((fitHeight - axisCross) / count / (coarse ? 54 : 38)));
     const previousGroups = layout?.groups.flatMap(({ mark }) =>
       mark.entry.kind === "group" ? [mark.entry.members.map(({ record }) => record.id)] : []) ?? [];
-    const build = (model: Timeline<N, E>, budget: number) => layoutTimeline(model, view, {
+    const overview = overviewPresentation(level, width, options.presentationData?.headlineRelationships);
+    const build = (model: Timeline<N, E>, budget: number) => (overview && !overview.phone && !vertical && !coarse
+      ? layoutOverview(model, view, size.width, axisCross, options.presentationData, options.nodeLabel, cardLabel,
+        (title, dates, inline) => measureNode(JSON.stringify(["overview", title, dates, inline]), () => {
+          const control = button("");
+          overviewLabel(control, title, dates, inline);
+          control.style.maxWidth = `${size.width}px`;
+          return control;
+        }), measureTitle) : undefined) ?? layoutTimeline(model, view, {
       size: flowing && !vertical ? { width: size.width, height: 1 } : size,
       measureNode: ({ record, placement }) => {
         const text = cardLabel(record);
@@ -794,7 +802,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const pageFlow = allowsCalendarPageFlow(vertical, zoomed, width);
       let budget = pageFlow ? Math.max(rows, Math.floor(limit / count / (coarse ? 54 : 40))) : rows;
       let panel = build(subset, budget);
-      if (flowing && !anchoredDetail && !pageFlow && budget > 1 && panel.crossExtent > fitHeight) {
+      if (!("overviewBands" in panel) && flowing && !anchoredDetail && !pageFlow && budget > 1 && panel.crossExtent > fitHeight) {
         budget = Math.max(1, Math.floor(budget * fitHeight / panel.crossExtent));
         panel = build(subset, budget);
       }
@@ -811,7 +819,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const contentHeight = panelHeight ? panelHeight * panels.length : Math.max(64, layout.crossExtent);
     if (flowing) viewport.style.height = `${Math.min(limit, contentHeight)}px`;
     surface.toggleAttribute("data-page-scroll", flowing && contentHeight > win.innerHeight * .8);
-    const overview = overviewPresentation(level, width, options.presentationData?.headlineRelationships);
     surface.toggleAttribute("data-phone-overview", Boolean(overview?.phone));
     const captions = {
       axisCross,
@@ -852,7 +859,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const overflow = plots.flatMap((plot) => plot.overflow);
     const drawn = new Set<TimelineKeyEntry>();
     for (const [entry, selector] of [
-      ["duration", ".gt-duration, .gt-anchor, .gt-hollow-duration"], ["group", ".gt-group-label"],
+      ["duration", ".gt-duration, .gt-anchor, .gt-hollow-duration"], ["group", ".gt-group-label:not(.gt-overview-label)"],
       ["uncertain", ".gt-window.gt-dashed"], ["leader", ".gt-leader"],
       ["structural", ".gt-route.gt-structural"], ["reference", ".gt-route.gt-reference"],
       ["crossings", ".gt-calendar-route"],

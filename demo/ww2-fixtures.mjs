@@ -175,6 +175,28 @@ export const statesOptions = {
   lanes: { order: statesLanes.map(({ id }) => id), of: (node) => node.lane },
 };
 
+// Editorial display metadata; membership describes eras, not succession.
+const eras = [
+  ["Allied occupation of Germany", ["zone-us", "zone-uk", "zone-fr", "zone-su", "bizone", "trizone"]],
+  ["Free French and provisional governments", ["free-france", "giraud", "cfln", "gprf"]],
+  ["Soviet-backed provisional governments", ["pkwn", "rtrp", "trjn"]],
+  ["German occupation and partition", ["slovak", "protectorate"]],
+  ["Axis partition and rival governments", ["yu-exile", "ndh", "nedic", "dfy"]],
+  ["Korea divided under occupation", ["usamgik", "sca"]],
+];
+const shortNames = { frg: "West Germany", gdr: "East Germany", "at-first": "First Republic",
+  "at-federal": "Federal State", "at-second": "Second Republic", "fr-third": "Third Republic",
+  "fr-fourth": "Fourth Republic", "fr-fifth": "Fifth Republic", "pl-exile": "Exile government" };
+export const statesPresentation = {
+  shortLabel: ({ id }) => shortNames[id], role: ({ id }) => stateRoles[id],
+  curatedGroups: eras.map(([title, members]) => ({ title, members })),
+  headlineRelationships: [
+    { edgeId: "jp-empire>kr-japan", name: "Japan annexes Korea" },
+    { edgeId: "at-federal>nazi", name: "Anschluss" },
+    { edgeId: "cs-first>nazi", name: "Munich Agreement" },
+  ],
+};
+
 const point = (id, label, lane, date) => ({ id, label, lane, kind: "event", at: { kind: "point", date: d(date) } });
 const span = (id, label, lane, start, finish) =>
   ({ id, label, lane, kind: "campaign", at: { kind: "interval", start: d(start), end: end(finish) } });
