@@ -608,6 +608,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
           if (period.startsWith("1945")) {
             for (const zone of ["us", "uk", "fr", "su"]) assert.ok(individual.has(`zone-${zone}`));
             const card = plot.locator('.gt-node-label[data-gt-action*="zone-us"]');
+            await plot.focus();
             await card.focus();
             const preview = await root.locator(".gt-preview").innerText();
             for (const text of ["Nazi Germany", "American occupation zone", "occupied as", "1945-06-05"]) {
@@ -755,7 +756,12 @@ test("L: calendar names groups, fits route badges and preserves exact relationsh
     await page.keyboard.press("ArrowUp");
     await page.setViewportSize({ width: width + 12, height });
     await nextFrame(page);
-    assert.ok(await member.evaluate((button) => button === document.activeElement));
+    const restored = await preview.evaluate((element) => ({
+      visible: !element.hidden, focused: document.activeElement?.getAttribute("aria-label"),
+      rows: [...element.querySelectorAll("li button")].map((button) => button.getAttribute("aria-label")),
+    }));
+    assert.deepEqual(restored, { visible: true, focused: "Show: Fern Watch. 2000-12-31",
+      rows: ["Show: Fern Watch. 2000-12-31", "Show: Heath Watch. 2001-01-02"] });
     await page.evaluate(() => window.refreshNamedHistory());
     await nextFrame(page);
     assert.ok(await member.evaluate((button) => button === document.activeElement));
@@ -834,6 +840,95 @@ test("L: calendar names groups, fits route badges and preserves exact relationsh
   await plot.evaluate((e) => { e.scrollTop = e.scrollHeight; });
   await nextFrame(page);
   assert.notDeepEqual(await markerPositions(), before);
+});
+
+test("L: preview controls work in shadow roots and survive route membership updates", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  await page.bringToFront();
+  for (const mode of ["open", "closed"]) {
+    await page.evaluate(async (mode) => {
+      document.querySelector("#shadow-preview-host")?.remove();
+      const { createTimeline } = await import("/dist/timeline.js");
+      const { mountTimeline } = await import("/dist/timeline-browser.js");
+      const nodes = [
+        { id: "origin", label: "Origin", lane: "coast", date: "1850-01-01" },
+        { id: "fern", label: "Fern Watch", lane: "inland", date: "2000-12-31" },
+        { id: "heath", label: "Heath Watch", lane: "inland", date: "2001-01-02" },
+      ].map((node) => ({ kind: "station", ...node }));
+      const edges = [
+        { id: "one", source: "origin", target: "fern", kind: "split" },
+        { id: "two", source: "origin", target: "heath", kind: "split" },
+        { id: "three", source: "origin", target: "fern", kind: "split" },
+      ];
+      const model = (edges) => {
+        const result = createTimeline({ nodes, edges }, {
+          placementOf: ({ date }) => ({ kind: "point", date: { value: date } }),
+          edgePlacementOf: () => ({ kind: "point", date: { value: "1952" } }),
+          isStructural: () => true,
+          lanes: { order: ["coast", "inland"], of: ({ lane }) => lane },
+        });
+        if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+        return result.value;
+      };
+      const host = document.createElement("div");
+      host.id = "shadow-preview-host";
+      document.querySelector("main").prepend(host);
+      const shadow = host.attachShadow({ mode });
+      const style = document.createElement("link");
+      style.rel = "stylesheet";
+      style.href = "/src/timeline-browser.css";
+      const loaded = new Promise((resolve, reject) => {
+        style.onload = resolve;
+        style.onerror = reject;
+      });
+      const mount = document.createElement("div");
+      mount.style.setProperty("--gt-height", "360px");
+      shadow.append(style, mount);
+      await loaded;
+      window.shadowPreview = shadow;
+      window.probe = mountTimeline(mount, model(edges), {
+        name: "Shadow preview", nodeLabel: ({ label }) => label,
+        groupTitle: () => "Watch stations", edgeGroupTitle: () => "Transfer",
+      });
+      window.reducePreviewRoute = () => window.probe.update(model(edges.slice(0, 2)));
+    }, mode);
+    await nextFrame(page);
+    const info = await page.evaluate(() => {
+      const root = window.shadowPreview;
+      const badge = [...root.querySelectorAll(".gt-labels .gt-edge-label[data-gt-action]")].find((button) =>
+        JSON.parse(button.dataset.gtAction)[0] === "route");
+      root.querySelector(".gt-viewport").focus();
+      badge?.focus();
+      return { found: !!badge, rows: root.querySelectorAll(".gt-preview li").length };
+    });
+    assert.deepEqual(info, { found: true, rows: 3 });
+    const endpointPoint = await page.evaluate(() => {
+      const control = window.shadowPreview.querySelector('[data-gt-preview-key="endpoints"]');
+      control.scrollIntoView({ block: "nearest" });
+      const box = control.getBoundingClientRect();
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    });
+    await page.mouse.click(endpointPoint.x, endpointPoint.y);
+    assert.deepEqual(await page.evaluate(() => {
+      const root = window.shadowPreview;
+      return [root.querySelector(".gt-preview").hidden,
+        root.querySelector('[data-gt-preview-key="endpoints"]').getAttribute("aria-expanded")];
+    }), [false, "true"], `${mode} shadow pointer must activate the control`);
+    await page.evaluate(() => {
+      window.shadowPreview.querySelector('[data-gt-preview-key="copy"]').focus();
+      window.reducePreviewRoute();
+    });
+    await nextFrame(page);
+    assert.deepEqual(await page.evaluate(() => {
+      const root = window.shadowPreview;
+      return [root.querySelector(".gt-preview").hidden, root.querySelectorAll(".gt-preview li").length,
+        root.activeElement?.dataset.gtPreviewKey,
+        root.querySelector('[data-gt-preview-key="endpoints"]')?.getAttribute("aria-expanded")];
+    }), [false, 2, "copy", "true"]);
+    await page.mouse.click(2, 2);
+    assert.equal(await page.evaluate(() => window.shadowPreview.querySelector(".gt-preview").hidden), true);
+    await page.evaluate(() => window.probe.destroy());
+  }
 });
 
 test("L: an out-of-range detour marks both clipped ends without changing visible dated ports", async (t) => {

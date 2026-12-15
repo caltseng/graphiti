@@ -221,8 +221,14 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
   root.addEventListener("focusout", (e) => {
     if (!(e.relatedTarget instanceof Node) || !element.contains(e.relatedTarget) && e.relatedTarget !== trigger) dismiss();
   }, { signal });
+  const insidePointers = new WeakSet<Event>();
+  root.addEventListener("pointerdown", (event) => {
+    const path = event.composedPath();
+    if (path.includes(element) || (trigger && path.includes(trigger))) insidePointers.add(event);
+  }, { signal, capture: true });
   doc.addEventListener("pointerdown", (event) => {
-    if (trigger && event.target instanceof Node && !element.contains(event.target) && !trigger.contains(event.target)) dismiss();
+    if (trigger && !insidePointers.has(event) && event.target instanceof Node &&
+        !element.contains(event.target) && !trigger.contains(event.target)) dismiss();
   }, { signal });
   doc.addEventListener("keydown", (event) => {
     if (trigger && !event.defaultPrevented && event.key === "Escape" && !root.contains(options.active())) {
