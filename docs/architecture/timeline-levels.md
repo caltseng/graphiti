@@ -18,6 +18,30 @@ restart a gesture.
 If `onLevelChange` changes the view synchronously, `onViewChange` reports
 the resulting view rather than the superseded snapshot.
 
+## Motion and focus
+
+The [motion spec](../design/timeline-zoom-design.md#transitions-between-levels)
+applies to the presentation, not the camera. The latest view renders its
+actual proportional dates and interactive controls immediately. Only card
+chrome, context-line reveal, and outgoing labels and wires animate; the
+outgoing paint is inert and dated wires are reprojected onto the current
+time scale. A group morph matches the exact member-set ID. Its member cards
+use the folded presentation as a starting or ending point; their date
+anchors and relationship identities do not take part in that movement.
+When the phone layout changes axis, its list and column crossfade rather
+than translating controls between incompatible axes.
+
+Zoom steps ease out over 220 ms; a preview opens over 160 ms. Wheel and
+pinch drive progress directly from span at the committed boundary; a pause
+in wheel input or the end of a pinch settles the remaining motion. A single
+input that skips the entire scrub range settles like a zoom step. Reduced
+motion uses a 100 ms opacity-only crossfade instead of scrubbing or moving
+the presentation. Neither change delays the level callback. Focus transfers
+by action identity: a folded member uses its group and member preview, a
+bundled relationship uses its route, and a temporarily absent control uses
+the plot. When the original becomes available, it regains focus if the
+reader is still on the replacement. Selection is unchanged.
+
 ## Host data
 
 Import `TimelinePresentationData<N, E>` from `graphiti/timeline-browser`.
@@ -136,7 +160,7 @@ vocabulary remains available to each level.
 | V | `timeline-vertical.ts`: `usesVerticalColumns`, `narrowDetailOrientation`, `columnTimeLength`, lane choice (`chooseColumns`/`toggleColumn`), `layoutVerticalColumns` and `renderVerticalMark`/`columnCurve`. Vertical page-flow detail levels place time downward at one proportional pixels-per-day scale; each lane is a column of 12px lifespan tracks plus one shared card column. Marks keep the true projected start (`origin.y`) and only card boxes move down; leaders join anchor to card. Exact sets from `detailMembership` stack at decades only when complete in view. Overview and fixed-height vertical plots keep the panel foundation (`verticalPanelHeight`/`verticalPanelSize`). |
 | S | `timeline-story.ts`: `selectedStory` derives membership from the timeline's structural edges; `storyEmphasis` marks plot actions, mark groups and detail routes `member` or `quiet`, and detail routes bundle story and non-story edges separately so a story edge is never quieted by its siblings; `storySentences` builds the inspector panel from original edges through the existing edge action. Active only with host `presentationData`. |
 | PO | `timeline-phone-overview.ts`: uses overview geometry, complete normalized record dates and the existing action contract. The list owns the controls; ordinary wheel/touch vertical movement scrolls the page. |
-| T | `timeline-level.ts` and `timeline-gestures.ts`: level thresholds and continuous gesture inputs; keep identity and selection while presentation changes. |
+| T | `timeline-motion.ts` owns interruptible presentation effects, driven by `timeline-level.ts` and `timeline-gestures.ts`. The mount restores focus using real action IDs; cloned paint never participates. |
 
 ## Tokens and evidence
 

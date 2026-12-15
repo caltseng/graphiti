@@ -430,6 +430,26 @@ for the preview surface only; plot styling and curated groups are separate
 stages. Native Chromium input exercised hover, keyboard and emulated touch;
 physical touch and assistive-technology testing were not performed.
 
+### Zoom transitions (T)
+
+The `T:` cases in `test/browser/timeline.mjs` cross all three thresholds in
+both directions, including reversals inside the 15% return margin. They
+check selection and keyboard focus, including return to the exact member
+after a fold, and distinguish gesture scrubbing from a wheel notch that
+skips the scrub range. The step, preview, and reduced-motion durations are
+220 ms, 160 ms, and 100 ms respectively. The focused native Chrome run
+(158.0.8127.108) covered the threshold sequence, touch emulation, dates,
+and timing; it was not physical touch or assistive-technology testing.
+
+The PR's paired captures use the framework test's matched cases (m1–m4,
+m6, m12, and m14), at 1440 × 900 or 390 × 844 before capture of the
+scrollable page. These are settled frames, not evidence of motion by
+themselves. The runtime still uses generic camera controls rather than the
+mock's level buttons, full relationship sentences and dates rather than
+editorial captions in the detail views, and a taller page. The matching
+overview fixture does not show the mock's world-war shading on desktop;
+the phone overview and months cases include it.
+
 ### Selected story (S, m5)
 
 Native Chrome on Windows at 1440 × 900, scale 1, the gallery's states exhibit

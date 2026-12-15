@@ -75,7 +75,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   const within = (value: number) => Math.max(0, Math.min(length, value));
   const bandIn = (target: Node) => (start: number, end: number, cross: number, type: string) => {
     if (Math.max(start, end) < 0 || Math.min(start, end) > length) return;
-    line(point(within(start), cross), point(within(end), cross), type, target);
+    return line(point(within(start), cross), point(within(end), cross), type, target);
   };
   const band = bandIn(group);
   const fitLabel = (button: HTMLElement, x: number, y: number, label: LabelSize, parent: Node = buttons) => {
@@ -115,9 +115,11 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   const wires = element("g", {}, group);
   const containerOf = new Map<string, HTMLElement>();
   for (const { entry, heading, region } of layout.containers) {
-    const background = element("rect", { ...region, rx: 8, class: "gt-group-region" }, group);
+    const motionKey = JSON.stringify(["group", entry.id]);
+    const background = element("rect", { ...region, rx: 8, class: "gt-group-region", "data-gt-group-shape": motionKey }, group);
     group.insertBefore(background, wires);
     const title = doc.createElement("h4");
+    title.dataset.gtGroupShape = motionKey;
     title.textContent = entry.title;
     decorateDetailGroup(title, groupCaption(entry.members, entry.bounds, nodeLabel, false, view.domain), false);
     const section = doc.createElement("div");

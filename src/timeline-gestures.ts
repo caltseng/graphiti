@@ -10,6 +10,7 @@ interface GestureCamera {
   /** Wheel: scale the domain about the date at at. */
   zoom(at: number, factor: number): void;
   startPinch(at: number): (to: number, factor: number, cross: number) => void;
+  endPinch(): void;
 }
 
 function pinchPosition(a: Position, b: Position) {
@@ -20,7 +21,7 @@ function pinchPosition(a: Position, b: Position) {
   };
 }
 
-export function bindTimelineGestures(surface: HTMLElement, camera: GestureCamera, signal: AbortSignal): () => void {
+export function bindTimelineGestures(surface: HTMLElement, camera: GestureCamera, signal: AbortSignal) {
   // Keep each pointer's latest event, not its position: a repaint can scroll the plot between
   // samples, so positions are read in the current frame.
   const pointers = new Map<number, PointerEvent>();
@@ -31,12 +32,22 @@ export function bindTimelineGestures(surface: HTMLElement, camera: GestureCamera
   const capture = (id: number) => {
     if (!surface.hasPointerCapture(id)) surface.setPointerCapture(id);
   };
+  const rebase = () => {
+    const [a, b] = pointers.values();
+    if (!a || !b) return;
+    const start = pinchPosition(camera.position(a), camera.position(b));
+    pinch = { start, move: camera.startPinch(start.along) };
+  };
+  const endPinch = () => {
+    if (pinch) camera.endPinch();
+    pinch = undefined;
+  };
   const clear = () => {
     for (const id of pointers.keys()) {
       if (surface.hasPointerCapture(id)) surface.releasePointerCapture(id);
     }
     pointers.clear();
-    pinch = undefined;
+    endPinch();
     moving = false;
     surface.classList.remove("is-panning");
   };
@@ -51,11 +62,7 @@ export function bindTimelineGestures(surface: HTMLElement, camera: GestureCamera
     if (pointers.size === 2) {
       moving = suppressClick = true;
       for (const id of pointers.keys()) capture(id);
-      const [a, b] = pointers.values();
-      if (a && b) {
-        const start = pinchPosition(camera.position(a), camera.position(b));
-        pinch = { start, move: camera.startPinch(start.along) };
-      }
+      rebase();
     } else if (input !== "touch" && !(event.target instanceof Element && event.target.closest("button"))) {
       capture(event.pointerId);
     }
@@ -83,7 +90,7 @@ export function bindTimelineGestures(surface: HTMLElement, camera: GestureCamera
     // Implicit touch capture may move from a child control to the surface.
     if (event.type === "lostpointercapture" && event.target !== surface) return;
     if (!pointers.delete(event.pointerId)) return;
-    pinch = undefined;
+    endPinch();
     if (!pointers.size) clear();
   };
   for (const type of ["pointerup", "pointercancel", "lostpointercapture"] as const) {
@@ -108,5 +115,5 @@ export function bindTimelineGestures(surface: HTMLElement, camera: GestureCamera
     const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 240 : 1);
     camera.zoom(at, Math.exp(-Math.max(-240, Math.min(240, delta)) / 240));
   }, { passive: false, signal });
-  return clear;
+  return { clear, rebase };
 }

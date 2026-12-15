@@ -312,6 +312,11 @@ and when zoomed in, in both orientations. This adds obligations; it does not rel
 9. **Upright text.** Entry names in vertical orientation remain horizontal by default; rotated
    labels are an explicit opt-in. (Supersedes the rotated-label clause of Scenario J; the
    eighteen-lane fit obligation stands.)
+10. **Read through a zoom transition.** Keep true date anchors and selection fixed in the
+    latest projection while era, card, container and relationship treatments change. Apply the
+    [motion spec](../design/timeline-zoom-design.md#transitions-between-levels), including
+    both directions of hysteresis, continuous wheel and pinch input, reduced-motion crossfades
+    and focus transfer to the named group when a member folds.
 
 **Accept when:** Scenarios L and M pass in Chromium at 1440x900 and 390x844 in both
 orientations, and a reviewer can answer the Scenario L questions from screenshots alone, and

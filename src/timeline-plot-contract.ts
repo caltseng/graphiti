@@ -22,7 +22,7 @@ export interface PlotMarks {
   readonly line: (a: Point, b: Point, name: string, parent?: Node) => SVGLineElement;
   readonly visible: (along: number) => boolean;
   readonly within: (along: number) => number;
-  readonly band: (start: number, end: number, cross: number, type: string) => void;
+  readonly band: (start: number, end: number, cross: number, type: string) => SVGLineElement | undefined;
   readonly noteEncoding: (entry: TimelineKeyContribution) => void;
 }
 

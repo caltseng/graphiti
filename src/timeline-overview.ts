@@ -205,7 +205,8 @@ export function overviewLabel(button: HTMLButtonElement, title: string, dates: s
 
 export function drawOverviewBand(element: PlotElement, parent: Node, b: Band) {
   const { bar } = b;
-  element("rect", { ...bar, rx: 3, class: `gt-overview-${b.style}` }, parent);
+  element("rect", { ...bar, rx: 3, class: `gt-overview-${b.style}`,
+    ...(b.kind === "group" ? { "data-gt-group-shape": JSON.stringify(["group", b.id]) } : {}) }, parent);
   const tick = (x: number, height: number) => element("line", { x1: x, x2: x, y1: bar.y + bar.height - height,
     y2: bar.y + bar.height, class: "gt-overview-tick" }, parent);
   if (!bar.width) tick(bar.x, bar.height);

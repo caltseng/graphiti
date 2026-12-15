@@ -42,12 +42,16 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
   let trigger: HTMLButtonElement | undefined;
   let suppressed: HTMLButtonElement | undefined;
   let endpointsOpen = false;
+  let repainting = false;
+  let opening: Animation | undefined;
   let swipe: { id: number; x: number; y: number } | undefined;
   const dismiss = (restore = false) => {
     const origin = trigger;
     if (!origin) return;
     // Removing a focused control can synchronously re-enter dismiss via focusout.
     trigger = undefined;
+    opening?.cancel();
+    opening = undefined;
     origin.setAttribute("aria-expanded", "false");
     element.hidden = true;
     element.replaceChildren();
@@ -166,6 +170,11 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
     element.replaceChildren(header, list, footer, endpoints, close);
     element.hidden = false;
     position();
+    if (!repainting) {
+      const reduced = win.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      opening = element.animate([{ opacity: 0 }, { opacity: 1 }],
+        { duration: reduced ? 100 : 160, easing: reduced ? "linear" : "ease-out" });
+    }
   };
   const rowButtons = () => Array.from(element.querySelectorAll<HTMLButtonElement>("li button"));
   const onKey = (event: KeyboardEvent) => {
@@ -254,5 +263,8 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
   }, { signal });
   element.addEventListener("pointercancel", () => { swipe = undefined; }, { signal });
   win.addEventListener("scroll", position, { signal, capture: true, passive: true });
-  return { element, show, dismiss, snapshot, restore, suppress, onKey, get trigger() { return trigger; } };
+  return { element, show, dismiss, snapshot, restore, suppress, onKey,
+    beginPaint() { repainting = true; dismiss(); },
+    endPaint() { repainting = false; },
+    get trigger() { return trigger; } };
 }

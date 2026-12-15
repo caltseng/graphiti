@@ -99,7 +99,8 @@ export function renderDetailMark<N extends GraphNode>(renderer: MarkRenderer<N>)
         element("path", { d: outline + hole, "fill-rule": "evenodd", class: "gt-hollow-duration" }, group);
         frame.noteEncoding({ id: "parallel", label: "Hollow lifespan: role named on card" });
       } else {
-        band(start, end, y, `gt-duration gt-detail-duration${content.context ? " gt-context-duration" : ""}`);
+        const track = band(start, end, y, `gt-duration gt-detail-duration${content.context ? " gt-context-duration" : ""}`);
+        if (track && content.context) track.dataset.gtContext = node.record.id;
       }
       if (glyph.ending === "ongoing") {
         const x = frame.length;
