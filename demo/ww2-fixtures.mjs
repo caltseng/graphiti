@@ -218,3 +218,11 @@ export const warOptions = {
   isStructural: () => false,
   lanes: { order: warLanes.map(({ id }) => id), of: (node) => node.lane },
 };
+export const stateGroups = [
+  { title: "Allied occupation of Germany", members: ["zone-us", "zone-uk", "zone-fr", "zone-su", "bizone", "trizone"] },
+  { title: "Free French and provisional governments", members: ["free-france", "giraud", "cfln", "gprf"] },
+  { title: "Soviet-backed provisional governments", members: ["pkwn", "rtrp", "trjn"] },
+  { title: "German occupation and partition", members: ["slovak", "protectorate"] },
+  { title: "Axis partition and rival governments", members: ["yu-exile", "ndh", "nedic", "dfy"] },
+  { title: "Korea divided under occupation", members: ["usamgik", "sca"] },
+];

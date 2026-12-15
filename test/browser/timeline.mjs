@@ -86,7 +86,7 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
     const domain = await page.evaluate(async ({ theme, start, end, orientation, width }) => {
       const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
       const { mountTimeline } = await import("/dist/timeline-browser.js");
-      const { stateRoles, states, statesOptions, statesLanes } = await import("/demo/ww2-fixtures.mjs");
+      const { stateGroups, stateRoles, states, statesOptions, statesLanes } = await import("/demo/ww2-fixtures.mjs");
       const day = (date) => Date.parse(date) / 86_400_000;
       const nodes = width < 600 ? states.nodes.filter((node) => node.lane === "germany") : states.nodes;
       const ids = new Set(nodes.map(({ id }) => id));
@@ -112,6 +112,7 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
         laneTitle: (id) => statesLanes.find((lane) => lane.id === id)?.title,
         initialView: { ...resetTimelineView(timeline), domain, orientation },
         presentationData: {
+          curatedGroups: stateGroups,
           shortLabel: (node) => node.id === "gdr" ? "East Germany" : undefined,
           role: (node) => stateRoles[node.id],
           relationshipPhrase: (edge) => edge.phrase,
@@ -165,7 +166,27 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
         id: JSON.parse(card.dataset.gtAction)[1], label: card.innerText,
         clipped: card.scrollWidth > card.clientWidth + 1 || card.scrollHeight > card.clientHeight + 1,
       })));
-      assert.deepEqual(actual.map(({ id }) => id).sort(), expectedIds);
+      const stacks = root.locator(".gt-labels .gt-group-stack");
+      const folded = await stacks.evaluateAll((buttons) =>
+        buttons.flatMap(button => JSON.parse(JSON.parse(button.dataset.gtAction)[1])));
+      assert.deepEqual(actual.map(({ id }) => id).concat(folded).sort(), expectedIds);
+      if (mock === "m2") {
+        const occupation = stacks.filter({ hasText: "Allied occupation of Germany" });
+        assert.match(await occupation.innerText(), /American occupation zone/);
+        assert.match(await occupation.innerText(), /6 members.*1945.*1949/s);
+      } else {
+        const heading = root.locator(".gt-labels .gt-group-heading").filter({ hasText: "Allied occupation of Germany" });
+        assert.match(await heading.innerText(), /6 members/);
+        const contained = await root.locator("rect.gt-group-region").evaluateAll(regions => regions.map(region => {
+          const box = region.getBoundingClientRect();
+          return [...region.closest(".gt-surface").querySelectorAll(".gt-dated-card")].filter(card => {
+            const r = card.getBoundingClientRect();
+            return r.x >= box.x - 1 && r.right <= box.right + 1 && r.y >= box.y && r.bottom <= box.bottom;
+          }).map(card => JSON.parse(card.dataset.gtAction)[1]).sort();
+        }));
+        assert.ok(contained.some(ids => JSON.stringify(ids) === JSON.stringify(
+          ["bizone", "trizone", "zone-fr", "zone-su", "zone-uk", "zone-us"])));
+      }
       assert.ok(actual.every(({ label, clipped }) => !clipped && /\d{4}-\d{2}-\d{2}/.test(label)));
       assert.deepEqual((await labelOverlaps(root)).overlaps, []);
       assert.match(await root.locator(".gt-context-card").first().innerText(), /Since \d{4}/);
@@ -177,8 +198,8 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
       const span = domain.end - domain.start;
       const starts = await root.locator(".gt-surface .gt-anchor").evaluateAll((dots) =>
         dots.map((dot) => Number(dot.getAttribute("cx")) / (Number(dot.ownerSVGElement.getAttribute("width")) - 32)));
-      assert.ok(starts.filter((x) => Math.abs(x - (start - domain.start) / span) < 1e-8).length >= 4);
       if (mock === "m3") {
+        assert.ok(starts.filter((x) => Math.abs(x - (start - domain.start) / span) < 1e-8).length >= 4);
         await exile.focus();
         await page.keyboard.press("Enter");
         assert.deepEqual((await viewOf(page)).selection, { kind: "node", id: "pl-exile" });
@@ -600,7 +621,8 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
           const expected = data.nodes.filter(({ at }) => {
             const first = (at.date ?? at.start).value;
             const last = at.end?.date?.value ?? first;
-            return !period || (first < end && last >= start);
+            return !period || (first < end && (last >= start ||
+              id === "states" && orientation === "horizontal" && at.end?.kind === "ongoing"));
           });
           const result = await plot.evaluate((node) => {
             const all = (selector) => [...node.querySelectorAll(selector)];

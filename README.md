@@ -135,6 +135,7 @@ measurements, including threshold and withheld values, on a fixed zero-to-100% s
 
 The 2D calendar offers light and dark themes, visible-span level notifications,
 and dated body cards with proportional lifespans in horizontal decades and years views.
+Compare [decade stacks](docs/gallery/ww2-decades.png) with [expanded year groups](docs/gallery/ww2-years.png).
 See the [calendar level framework](docs/architecture/timeline-levels.md)
 for the optional host presentation data and what the current calendar draws.
 

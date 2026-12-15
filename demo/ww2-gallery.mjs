@@ -1,6 +1,6 @@
 import { createTimeline } from "/dist/timeline.js";
 import { mountTimeline } from "/dist/timeline-browser.js";
-import { stateRoles, states, statesLanes, statesOptions, war, warLanes, warOptions } from "./ww2-fixtures.mjs";
+import { stateGroups, stateRoles, states, statesLanes, statesOptions, war, warLanes, warOptions } from "./ww2-fixtures.mjs";
 
 function exhibit(id, name, data, options, lanes) {
   const host = document.getElementById(id);
@@ -16,7 +16,7 @@ function exhibit(id, name, data, options, lanes) {
     nodeLabel: (node) => node.label,
     laneTitle: (lane) => titles.get(lane),
     maxPlotHeight: 6000,
-    ...(id === "states" ? { presentationData: { role: (node) => stateRoles[node.id] } } : {}),
+    ...(id === "states" ? { presentationData: { curatedGroups: stateGroups, role: (node) => stateRoles[node.id] } } : {}),
     edgeTypeLabel: (edge) => edge.kind,
     edgeLabel: (edge) => edge.phrase,
   });

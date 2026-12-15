@@ -159,6 +159,23 @@ before/after comparison.
 
 ## Calendar readability results
 
+**D2, horizontal WWII gallery (1440x900, native Chromium).** At the m2 range,
+six stacks and the remaining cards represented 57 distinct IDs. At m3 the
+six regions held their own members; all 53 intersecting records had cards.
+The occupation region contained exactly the four occupation zones, Bizone and
+Trizone. At the m4 range only the four zones intersected the view. Group text
+was at least 12px and no group heading, stack or individual card clipped text.
+
+| Design target | Runtime at the same range and viewport |
+| --- | --- |
+| ![Decades design](design/mocks/timeline/m2-decades.png) | ![Named stacks with member lists](gallery/ww2-decades.png) |
+| ![Years design](design/mocks/timeline/m3-years.png) | ![Individual cards inside named group regions](gallery/ww2-years.png) |
+
+The runtime captures show the gallery exhibit, including its controls and
+transition list; they do not have the prototype's full-width canvas. Groups
+use extra measured rows rather than moving dates. Relationship paths, month
+axis/events and the phone vertical layout are separate stages.
+
 The D1 horizontal card-layer probe (Edge 159 on Windows, 1440x900) found
 57/57 names in m2, 53/53 in m3, and 53/53 in Scenario L's 1936–1950
 window. The 1943–1946 month view still named 36/36 with no groups.
@@ -199,8 +216,7 @@ Polish exile politicians joined the Provisional Government of National Unity
 on June 28, 1945.
 
 **Visual limits.** These are calendar comparisons, not a completed semantic
-zoom ladder. [Decades](gallery/ww2-decades.png) shows individual dated cards
-instead of the planned curated stacks; [years](gallery/ww2-years.png) lacks titled containers;
+zoom ladder. Decades and years now include the D2 groups above;
 [months](gallery/ww2-months.png) does not combine the separate events exhibit.
 [Selection](gallery/ww2-focus.png) shows incident links rather than a story
 panel. The [phone](gallery/ww2-phone.png) uses page flow, not a landmark strip.

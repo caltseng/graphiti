@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { timelineLevel } from "../dist/timeline-level.js";
-import { curatedGroupTitle } from "../dist/timeline-groups.js";
+import { curatedGroupTitle, detailMembership } from "../dist/timeline-groups.js";
 
 const domain = (years) => ({ start: 0, end: years * 365.2425 });
 
@@ -27,6 +27,17 @@ test("P0-04: curated names match only the complete, unique measured membership",
   assert.equal(curatedGroupTitle(groups, ["us", "fr", "uk"]), "Occupation zones");
   assert.equal(curatedGroupTitle(groups, ["us", "uk"]), undefined);
   assert.equal(curatedGroupTitle(groups, ["us", "uk", "fr", "su"]), undefined);
+});
+
+test("P0-04: partial host sets never acquire their curated identity; crowded same-date starts stay lane-local", () => {
+  const nodes = [["a", "west", 1], ["b", "west", 2], ["c", "east", 1], ["d", "west", 1], ["e", "west", 1]]
+    .map(([id, lane, start]) => ({ record: { id }, lane, bounds: { start, end: start + 1 } }));
+  const groups = [{ members: ["b", "missing"] }, { members: ["a", "c"] }];
+  const sets = detailMembership(nodes, groups, 2);
+  assert.deepEqual([...sets.keys()].sort(), ["a", "d", "e"]);
+  assert.deepEqual(JSON.parse(sets.get("d")), ["a", "d", "e"]);
+  assert.equal(detailMembership(nodes, groups, 3).size, 0);
+  assert.deepEqual([...detailMembership(nodes, [{members:["a", "b"]}], 2).keys()].sort(), ["a", "b"]);
 });
 
 test("P0-12: actual CSS tokens meet text and meaningful-mark contrast in both themes", () => {
