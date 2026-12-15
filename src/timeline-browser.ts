@@ -1483,9 +1483,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const anchor = Math.max(0, Math.min(1, (from - origin.start) / time.length));
     const nextInset = headingInsetFor(nextLevel, viewport.clientWidth, root.hasAttribute("data-flow"), view.orientation === "vertical");
     const nextLength = view.orientation === "vertical" ? length() : viewport.clientWidth - nextInset - axisInset;
-    // Columns keep the day at its fraction of the domain; paint then scrolls it under the pointer,
-    // because a gesture's later positions are measured in repainted geometry.
-    const destination = showingColumns ? anchor :
+    // A column zoom keeps the day at its fraction of the domain; paint then scrolls it under the
+    // pointer, because a pinch's later positions are measured in repainted geometry. Drags pan.
+    const destination = showingColumns && factor !== 1 ? anchor :
       anchor + (to + headingInset - nextInset) / nextLength - from / time.length;
     // Columns resize their time axis and stacked blocks with the domain; paint keeps this day under the pointer.
     zoomAnchor = showingColumns ? { day: initial.start + span * anchor,

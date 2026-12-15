@@ -283,6 +283,40 @@ test("P0-12: narrow vertical zoom anchors the date under the pointer in the lane
     }
     // Each gesture crossed between one shared block and the separate events block.
     assert.deepEqual([...new Set(levels)].sort(), ["months", "years"]);
+    if (touch) continue;
+    // A plain mouse drag still pans along the columns, carrying its date with the pointer.
+    for (const level of ["years", "months"]) {
+      for (const direction of [-1, 1]) {
+        await laneBand.evaluate((band) => {
+          band.scrollIntoView({ block: "end" });
+          window.scrollBy(0, 200);
+        });
+        await nextFrame(page);
+        let { x, y } = await edge();
+        y = Math.round(y - 1);
+        if (level === "months" && direction < 0) {
+          await root.locator(".gt-surface").dispatchEvent("wheel", {
+            bubbles: true, cancelable: true, ctrlKey: true, deltaY: -120, clientX: x, clientY: y,
+          });
+          await nextFrame(page);
+          ({ x, y } = await edge());
+          y = Math.round(y - 1);
+        }
+        assert.equal(await page.evaluate(() => window.probe.getLevel()), level);
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        for (let step = 0; step < 3; step++) {
+          const before = (await viewOf(page)).domain;
+          y += direction * 40;
+          await page.mouse.move(x, y, { steps: 2 });
+          await nextFrame(page);
+          assert.notDeepEqual((await viewOf(page)).domain, before);
+          const after = await edge();
+          assert.ok(Math.abs(after.y - 1 - y) < 4, `drag ${level} ${direction} ${step}: ${after.y - 1 - y}px`);
+        }
+        await page.mouse.up();
+      }
+    }
   }
 });
 test("P0-12: vertical height-cap retry preserves focused preview", async (t) => {
