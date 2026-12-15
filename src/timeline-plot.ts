@@ -9,6 +9,7 @@ import type { PlotAction } from "./timeline-plot-contract.js";
 import { decorateDetailGroup, decorateGroupCard, groupCaption, groupContext, renderGroupMark } from "./timeline-groups.js";
 import { decorateDetailCard, placementQualifier, renderDetailMark } from "./timeline-detail-cards.js";
 import { drawOverviewLandmarks, overviewRouteOverflow, renderOverviewMark } from "./timeline-overview.js";
+import { renderVerticalMark } from "./timeline-vertical.js";
 import type { OverviewBands } from "./timeline-overview.js";
 import type { TimelineLevel } from "./timeline-level.js";
 import { mountAxisLabels, renderTimeAnnotations, renderTimeAxis } from "./timeline-months.js";
@@ -23,7 +24,7 @@ const svgNS = "http://www.w3.org/2000/svg";
 
 export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   svg: SVGSVGElement, labels: HTMLElement, axis: HTMLElement, size: LabelSize, view: TimelineView,
-  layout: ReturnType<typeof layoutTimeline<N, E>> & { readonly overviewBands?: OverviewBands },
+  layout: ReturnType<typeof layoutTimeline<N, E>> & { readonly overviewBands?: OverviewBands; readonly alongExtent?: number },
   nodeLabel: (node: N) => string,
   action: PlotAction,
   ticks: CalendarTicks | null,
@@ -36,6 +37,8 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     groupedDetail?: boolean;
     role?: (node: N) => string | undefined;
     showGroupContext: boolean;
+    /** Marks come from `layoutVerticalColumns` and render as tracks with shared card columns. */
+    columns?: boolean;
     nodeContext?: (placement: NormalizedPlacement) => string;
     annotations: AnnotationLayout;
     headingInset?: number;
@@ -49,7 +52,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   const inset = vertical ? axisInset : captions.headingInset ?? axisInset;
   const length = vertical ? size.height : size.width;
   const width = vertical ? layout.crossExtent : size.width + inset + axisInset;
-  const height = vertical ? size.height + axisInset * 2 : layout.crossExtent;
+  const height = vertical ? Math.max(size.height, layout.alongExtent ?? 0) + axisInset * 2 : layout.crossExtent;
   svg.setAttribute("width", String(width));
   svg.setAttribute("height", String(height));
   const graphics = doc.createDocumentFragment();
@@ -85,11 +88,11 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   const key: TimelineKeyContribution[] = [];
   const frame = { vertical, length, group, element, point, line, visible, within, band,
     noteEncoding: (entry: TimelineKeyContribution) => { key.push(entry); } };
-  renderTimeAnnotations(frame, view.domain, layout.crossExtent, captions.axisCross, inset,
+  const annotationRects = renderTimeAnnotations(frame, view.domain, layout.crossExtent, captions.axisCross, inset,
     captions.annotations, buttons);
   const axisLabels = renderTimeAxis(frame, inset, view.domain, ticks, layout.crossExtent);
   const lanes = new Map<string, HTMLElement>();
-  const occupied: (Point & LabelSize)[] = [];
+  const occupied: (Point & LabelSize)[] = [...annotationRects];
   const hits: (Point & LabelSize)[] = [];
   for (const lane of layout.laneBands) {
     line(point(0, lane.cross[1]), point(length, lane.cross[1]), "gt-grid", group);
@@ -182,13 +185,12 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     const parent = (entry.kind === "node" ? containerOf.get(entry.node.record.id) : undefined) ??
       lanes.get(entry.kind === "node" ? entry.node.lane : entry.lane) ?? buttons;
     const record = entry.kind === "node" ? entry.node.record : undefined;
-    const fullName = captions.anchoredDetail && record ? nodeLabel(record) : undefined;
+    const fullName = (captions.anchoredDetail || captions.columns) && record ? nodeLabel(record) : undefined;
     const emphasis = captions.story?.emphasis(entry.kind, entry.kind === "node" ? entry.node.record.id : entry.id);
     const target = emphasis ? element("g", { "data-story": emphasis }, group) : group;
     const markFrame = emphasis ? { ...frame, group: target as SVGGElement, band: bandIn(target),
       line: (a: Point, b: Point, name: string, parent: Node = target) => line(a, b, name, parent) } : frame;
-    const renderer = { level: captions.level ?? "decades", frame: markFrame, mark, action,
-      role: record ? captions.role?.(record) : undefined,
+    const renderer = { level: captions.level ?? "decades", frame: markFrame, mark, action,      role: record ? captions.role?.(record) : undefined,
       ...(record && fullName !== undefined ? { detail: { domain: view.domain, fullName,
         text: captions.cardLabel?.(record) ?? fullName } } : {}),
       placeHit: (control: HTMLButtonElement) => placeHit(control, mark.hit, parent),
@@ -197,7 +199,9 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
         occupied.push(rect);
       },
       renderFoundation: () => renderFoundation(mark, target) } as const;
-    if (layout.overviewBands) renderOverviewMark(renderer, layout.overviewBands.bands[index]);
+    if (captions.columns) renderVerticalMark(renderer, entry.kind === "group"
+      ? groupCaption(entry.members, entry.bounds, captions.cardLabel ?? nodeLabel, true, view.domain) : undefined);
+    else if (layout.overviewBands) renderOverviewMark(renderer, layout.overviewBands.bands[index]);
     else if (entry.kind === "group") renderGroupMark(renderer, captions.groupedDetail
       ? groupCaption(entry.members, entry.bounds, captions.cardLabel ?? nodeLabel, true, view.domain) : undefined);
     else renderDetailMark(renderer);

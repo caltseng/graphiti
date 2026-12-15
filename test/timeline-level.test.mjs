@@ -7,6 +7,7 @@ import { layoutTimeAnnotations, timeAnnotations } from "../dist/timeline-months.
 import { describeMonthDate } from "../dist/timeline-annotations.js";
 import { calendarTicks } from "../dist/timeline-calendar.js";
 import { layoutOverview } from "../dist/timeline-overview.js";
+import { chooseColumns, layoutVerticalColumns, narrowDetailOrientation, toggleColumn } from "../dist/timeline-vertical.js";
 import { selectedStory, storyEmphasis } from "../dist/timeline-story.js";
 import { createTimeline, resetTimelineView, timeScale } from "../dist/timeline.js";
 import { states, statesOptions, statesPresentation } from "../demo/ww2-fixtures.mjs";
@@ -91,6 +92,16 @@ test("P0-12 Scenario M: event tracks retain source precision and reserve labels 
       assert.ok(layout.eventRowCross - 6 - 5 >= 24);
     }
   }
+  // Vertical columns: one label column; labels start at their dates and only move down past the label above.
+  const stacked = layoutTimeAnnotations(annotations, domain, 100, 20, "months", true,
+    () => ({ width: 130, height: 24 }), false, true);
+  assert.deepEqual(stacked.events.map(({ row }) => row), [0, 0, 0]);
+  assert.equal(stacked.crossStart, 20 + stacked.eventRowCross);
+  for (const [i, { start, labelAlong }] of stacked.events.entries()) {
+    assert.ok(labelAlong >= start - 8);
+    if (i) assert.ok(labelAlong >= stacked.events[i - 1].labelAlong + 24 + 6);
+  }
+  assert.ok(stacked.alongExtent >= stacked.events.at(-1).labelAlong + 24 && stacked.alongExtent > 100);
   assert.equal(layoutTimeAnnotations(annotations, domain, 1000, 20, "years", false,
     () => ({ width: 130, height: 24 })).events.length, 0);
   assert.throws(() => timeAnnotations([], [events[0], events[0]]), /unique nonempty/);
@@ -181,4 +192,48 @@ test("P0-12: actual CSS tokens meet text and meaningful-mark contrast in both th
     check("group", "tint", 3);
     check("ink", "tint", 3);
   }
+});
+
+test("V: narrow detail levels read top to bottom unless the reader chose an orientation", () => {
+  assert.equal(narrowDetailOrientation("decades", 390, "horizontal", false), "vertical");
+  assert.equal(narrowDetailOrientation("overview", 390, "vertical", false), "horizontal");
+  assert.equal(narrowDetailOrientation("months", 390, "horizontal", true), "horizontal");
+  assert.equal(narrowDetailOrientation("years", 1440, "horizontal", false), "horizontal");
+  assert.deepEqual(chooseColumns(["a", "b", "c"], [], 2, (lane) => lane !== "a"), ["b", "c"]);
+  assert.deepEqual(chooseColumns(["a", "b", "c"], ["c", "a", "b"], 2, () => true), ["a", "b"]);
+  assert.deepEqual(toggleColumn(["a", "b"], "c", 2), ["b", "c"]);
+  assert.deepEqual(toggleColumn(["a", "b"], "a", 2), ["b"]);
+  assert.deepEqual(toggleColumn(["a"], "a", 2), ["a"]);
+  assert.deepEqual(toggleColumn(["a"], "b", 1), ["b"]);
+});
+
+test("V: vertical columns anchor every body at its true start and share one card column per lane", () => {
+  const { value: model } = createTimeline(states, statesOptions);
+  const day = date => Date.parse(date) / 86400000;
+  const view = { ...resetTimelineView(model), orientation: "vertical", domain: { start: day("1930-01-01"), end: day("1960-01-01") } };
+  const length = 1900;
+  const membership = detailMembership(model.nodes, statesPresentation.curatedGroups, Number.MAX_SAFE_INTEGER);
+  const layout = layoutVerticalColumns(model, view, {
+    lanes: ["germany", "poland"], length, crossStart: 40, width: 1000, header: 0, narrow: false, membership,
+    groupTitle: (members) => curatedGroupTitle(statesPresentation.curatedGroups, members.map(m => m.record.id)) ?? "group",
+    measureCard: () => ({ width: 150, height: 44 }), measureGroup: () => ({ width: 150, height: 90 }),
+    measureLaneTitle: () => ({ width: 100, height: 20 }),
+  });
+  const { project } = timeScale(view.domain, length);
+  assert.ok(layout.fits);
+  const nazi = layout.marks.find(({ entry }) => entry.kind === "node" && entry.node.record.id === "nazi");
+  assert.equal(nazi.origin.y, project(day("1933-01-30")));
+  const occupation = layout.marks.find(({ entry }) => entry.kind === "group" && entry.title === "Allied occupation of Germany");
+  assert.equal(occupation.entry.members.length, 6);
+  for (const lane of ["germany", "poland"]) {
+    const column = layout.marks.filter(({ entry }) => (entry.kind === "group" ? entry.lane : entry.node.lane) === lane)
+      .sort((a, b) => a.label.y - b.label.y);
+    assert.equal(new Set(column.map(({ label }) => label.x)).size, 1, lane);
+    for (const [i, { label, origin }] of column.entries()) {
+      assert.ok(label.y >= Math.max(0, Math.min(length, origin.y)) - 8 - 1e-9, `${lane} card above its start`);
+      if (i) assert.ok(label.y >= column[i - 1].label.y + column[i - 1].label.height, `${lane} overlapping cards`);
+      assert.ok(origin.x < label.x, `${lane} track right of card`);
+    }
+  }
+  assert.ok(layout.alongExtent >= length);
 });

@@ -23,7 +23,7 @@ function exhibit(id, name, data, options, lanes) {
       ],
       events: war.nodes.map((node) => ({ id: node.id, label: node.label, placement: node.at,
         source: ["Timeline of World War II", node.note].filter(Boolean).join(" · ") })),
-    } } : {}),
+    }, lanePickerLabel: "Countries" } : {}),
     nodeLabel: (node) => node.label,
     laneTitle: (lane) => titles.get(lane),
     maxPlotHeight: 6000,

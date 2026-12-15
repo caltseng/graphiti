@@ -103,13 +103,17 @@ export interface AnnotationLayout {
   readonly eventHeading: string;
   readonly eventHeadingSize: LabelSize;
   readonly sharedHeading: boolean;
+  /** Vertical columns: one label column whose labels move down from their dates, joined by leaders. */
+  readonly stacked: boolean;
+  /** Along-axis extent including labels moved below the time axis. */
+  readonly alongExtent: number;
 }
 
 /** Reserve independent tracks using both the measured label and the entire event span. */
 export function layoutTimeAnnotations(
   annotations: TimeAnnotations, domain: TimeDomain, length: number, axisCross: number,
   level: TimelineLevel, vertical: boolean, measure: (text: string, kind: "period" | "event" | "heading", date?: string) => LabelSize,
-  sharedHeading = false,
+  sharedHeading = false, stacked = false,
 ): AnnotationLayout {
   const scale = timeScale(domain, length);
   let periodCross = 0;
@@ -132,6 +136,20 @@ export function layoutTimeAnnotations(
     const labelAlong = Math.max(0, Math.min(start + (vertical ? 0 : 10), Math.max(0, length - labelLength)));
     return [{ event, start, end, size, labelAlong }];
   }).sort((a, b) => a.start - b.start || a.event.record.id.localeCompare(b.event.record.id)) : [];
+  if (stacked && vertical) {
+    const eventHeadingSize = candidates.length ? measure(annotations.eventHeading, "heading") : { width: 0, height: 0 };
+    let last = candidates.length ? eventHeadingSize.height + 2 : 0;
+    const events = candidates.map((candidate) => {
+      const labelAlong = Math.max(0, candidate.start - 8, last + 6);
+      last = labelAlong + candidate.size.height;
+      return { ...candidate, labelAlong, row: 0 };
+    });
+    const eventRowCross = events.length
+      ? Math.max(64, eventHeadingSize.width + 20, ...events.map(({ size }) => size.width + 20)) : 0;
+    return { periods, events, periodCross, eventHeadingCross: 0, eventRowCross,
+      eventHeading: annotations.eventHeading, eventHeadingSize, sharedHeading: false, stacked: true,
+      alongExtent: Math.max(length, last), crossStart: axisCross + periodCross + eventRowCross };
+  }
   const occupied: number[] = [];
   const events = candidates.map((candidate) => {
     const labelLength = vertical ? candidate.size.height : candidate.size.width;
@@ -149,7 +167,7 @@ export function layoutTimeAnnotations(
   const eventHeadingCross = events.length && !sharedHeading ? (vertical ? Math.max(65, eventHeadingSize.width + 4)
     : Math.max(18, eventHeadingSize.height + 4)) : 0;
   return { periods, events, periodCross, eventHeadingCross, eventRowCross,
-    eventHeading: annotations.eventHeading, eventHeadingSize, sharedHeading,
+    eventHeading: annotations.eventHeading, eventHeadingSize, sharedHeading, stacked: false, alongExtent: length,
     crossStart: axisCross + periodCross + eventHeadingCross + Math.max(
       sharedHeading ? eventHeadingSize.height : 0, occupied.length * eventRowCross) };
 }
@@ -157,7 +175,9 @@ export function layoutTimeAnnotations(
 export function renderTimeAnnotations(
   frame: PlotMarks, domain: TimeDomain, crossExtent: number, axisCross: number, inset: number,
   layout: AnnotationLayout, labels: DocumentFragment,
-): void {
+): { x: number; y: number; width: number; height: number }[] {
+  // Event controls and their heading, in plot coordinates, so captions can avoid them.
+  const placed: { x: number; y: number; width: number; height: number }[] = [];
   const { group, element, point, line, vertical, length } = frame;
   const doc = group.ownerDocument;
   const scale = timeScale(domain, length);
@@ -202,11 +222,14 @@ export function renderTimeAnnotations(
     const heading = doc.createElement("span");
     heading.className = "gt-event-heading";
     heading.textContent = layout.eventHeading;
-    heading.style.left = `${vertical ? axisCross + layout.periodCross : layout.sharedHeading ? 0 : inset + 4}px`;
+    const headingCross = axisCross + layout.periodCross + (layout.stacked ? 14 : 0);
+    heading.style.left = `${vertical ? headingCross : layout.sharedHeading ? 0 : inset + 4}px`;
     heading.style.top = `${vertical ? inset : axisCross + layout.periodCross}px`;
     heading.style.width = `${layout.eventHeadingSize.width}px`;
     heading.style.height = `${layout.eventHeadingSize.height}px`;
     labels.append(heading);
+    placed.push({ x: vertical ? headingCross : layout.sharedHeading ? -inset : 4,
+      y: vertical ? 0 : axisCross + layout.periodCross, ...layout.eventHeadingSize });
   }
   for (const { event, start, end, row, labelAlong, size } of layout.events) {
     const cross = axisCross + layout.periodCross + layout.eventHeadingCross + row * layout.eventRowCross;
@@ -230,6 +253,10 @@ export function renderTimeAnnotations(
       element("path", { d: `M${p.x} ${p.y - 5}l5 5-5 5-5-5Z`, class: "gt-event-point",
         "data-event-id": event.record.id }, group);
     }
+    if (layout.stacked && Math.abs(labelAlong + 8 - start) > 1) {
+      line(point(start, markCross), point(labelAlong + Math.min(8, size.height / 2), cross + 14),
+        "gt-leader gt-event-leader", group).dataset.eventId = event.record.id;
+    }
     const control = doc.createElement("button");
     control.type = "button";
     control.className = "gt-event-label";
@@ -243,8 +270,10 @@ export function renderTimeAnnotations(
     control.style.width = `${size.width}px`;
     control.style.height = `${size.height}px`;
     labels.append(control);
+    placed.push({ x: vertical ? cross + 14 : labelAlong, y: vertical ? labelAlong : cross, ...size });
     frame.noteEncoding({ id: "event", label: "Diamond: event · line: event duration or date window" });
   }
+  return placed;
 }
 
 export function timelineAxis(

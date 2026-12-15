@@ -265,14 +265,18 @@ Event controls are transparent over at most one visible period, whose default
 light and dark tokens meet 4.5:1 for both the emphasized event name and muted
 date; multiple periods retain the paper backing. The event control measurement
 uses the same name/date typography as the rendered control.
-With the same event-heavy fixture in flowing vertical mode, a native Chrome
-probe measured 1412/1412, 362/362 and 292/292 scroll/client widths for
-1440px, 390px and 320px hosts respectively. Narrow tracks move to separate
-repeated-axis panels without dropping event or node IDs or changing the view.
+With the same event-heavy fixture in flowing vertical mode, which now uses the
+V lane columns, a native Chrome probe measured 1044/1044, 362/362 and 292/292
+scroll/client widths for the plot at 1440px, 390px and 320px windows. At 1440px the event label column sits before the lane columns; at 390px and 320px the
+events take their own block above the single picked lane column. No event ID
+was dropped, the view did not change, and no event label overlapped another
+label, its own point or span, a card or a relationship caption. Lanes outside
+the picked columns are V's documented lane-picker behaviour.
 Panel height is reduced as needed to respect the host's plot-height limit.
 The previously failing 1943–1946 vertical gallery window also fit both axes
-at 1440x900 and emulated-touch 390x844, with all ten lane titles and no
-measured card clipping or overlaps.
+at 1440x900 and emulated-touch 390x844 with no measured card clipping or
+overlaps; its Second Republic column card reads `Apr 1945 to ongoing` and keeps
+`1945-04-27` in its accessible name.
 Fixed-height vertical hosts have not been verified for dense annotations.
 After the phone-overview integration, the native Chrome probe found 20 shaded
 strip bands and both sourced period names in the phone key. In a separate
@@ -324,8 +328,10 @@ end. Dense crossings and the long list remain visual limitations. Use
 to reproduce the comparisons (requested ranges clamp to the fixture extent).
 
 The [vertical desktop](gallery/ww2-vertical.png) and
-[vertical phone](gallery/ww2-phone-vertical.png) keep all lanes instead of
-filtering countries. The [group](gallery/ww2-preview-group.png) and
+[vertical phone](gallery/ww2-phone-vertical.png) show vertical at fit, which is
+the overview level and keeps all lanes in repeated panels; detail levels use
+the stage V columns below.
+The [group](gallery/ww2-preview-group.png) and
 [combined split](gallery/ww2-preview-route.png) gallery previews use fit. At
 1938–1952 the [phone sheet](gallery/ww2-phone-preview.png) shows the American
 zone's incident links because it renders as an individual card. Reproduce with
@@ -334,6 +340,41 @@ The D4-integrated preview images were captured with native Chrome and a
 synthetic pointerover after focus; programmatic focus alone did not open them
 in that capture probe. The local hosted Playwright capture was unavailable, so
 this does not establish keyboard preview behavior or a passing capture command.
+
+#### Stage V vertical columns (m7, m8, m14)
+
+Local headless Chrome captures of the WWII states fixture through
+`mountTimeline` at the mock ranges and viewports: [m7](gallery/vertical-m7.png)
+(1905–1962, 1440×900, Germany, Austria, Czechoslovakia, Poland and France
+chosen as columns), [m8](gallery/vertical-m8.png) and dark
+[m14](gallery/vertical-m14.png) (1930–1960, 390×844, Germany). Each image shows
+the checked-in mock on the left and the runtime capture, cropped to the
+controls and plot, on the right.
+
+| Check | m7 | m8 / m14 |
+|---|---|---|
+| Level, orientation | decades, vertical | decades, vertical (automatic below 600px) |
+| Time axis | 1,938px for 57 years | 1,938px for 30 years |
+| Label overlaps / clipped labels | 0 / 0 (31 labels) | 0 / 0 (8 labels) |
+| Smallest rendered text | 12px | 12px |
+| Page or plot horizontal overflow | none | none |
+
+Anchors and leader starts equal the projected true start dates (Nazi Germany,
+West and East Germany measure the same pixels per day), and every card in a
+lane shares one left edge. Additional local runs at 1440×900 years
+(1938–1947), 390×844 months and 1280×800 default columns also had no label
+overlap or overflow. At 390×844, selecting a node in a hidden lane added that
+lane; switching to explicit horizontal kept the same domain and selection and
+used the existing page-flow rows without overlap. The overview stays
+horizontal on phones.
+
+Differences from the mocks: cards use the D1 card text (full source dates,
+not year ranges), D3 relationship captions are full sentences rather than the
+mock's short phrases, world-war period bands do not appear in these
+captures, and lane order follows the model rather than the picker order. On
+phones explicit horizontal uses page-flow rows, not a horizontally scrolled
+minimum scale. The Chromium suite asserts m14 geometry; m7/m8 were checked
+with the local captures above.
 
 The P-stage comparisons used the 1905–1962 window at 1440 × 900 (light group,
 light route, dark route) and 390 × 844 (group sheet), with the foundation's
