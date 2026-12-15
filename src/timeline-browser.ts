@@ -18,7 +18,7 @@ import type { TimelineLevel, TimelineLevelChange, TimelineTheme } from "./timeli
 import type { TimelinePresentationData } from "./timeline-presentation.js";
 import { bindTimelinePreview } from "./timeline-preview.js";
 import { decorateDatedCard, decorateDetailCard, detailCardContent, detailCardLabel, usesDetailCards } from "./timeline-detail-cards.js";
-import { timelineAxis } from "./timeline-months.js";
+import { layoutTimeAnnotations, timeAnnotations, timelineAxis } from "./timeline-months.js";
 import { overviewPresentation } from "./timeline-overview.js";
 import { allowsCalendarPageFlow } from "./timeline-phone-overview.js";
 import { verticalPanelHeight, verticalPanelSize } from "./timeline-vertical.js";
@@ -26,7 +26,7 @@ import { edgeStory, nodeStory } from "./timeline-story.js";
 
 export type { TimelineLevel, TimelineLevelChange, TimelineTheme } from "./timeline-level.js";
 export type {
-  TimelineContextPeriod, TimelineCuratedGroup, TimelineHeadlineRelationship, TimelinePresentationData,
+  TimelineContextPeriod, TimelineCuratedGroup, TimelineEvent, TimelineHeadlineRelationship, TimelinePresentationData,
 } from "./timeline-presentation.js";
 
 type Selection = NonNullable<TimelineView["selection"]>;
@@ -114,6 +114,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   root.dataset.theme = theme;
   root.dataset.level = level;
   const density = options.density ?? "comfortable";
+  const annotations = timeAnnotations(options.presentationData?.contextPeriods, options.presentationData?.events);
   const cardLabel = (node: N) => detailCardLabel(options.nodeLabel(node), options.presentationData?.shortLabel?.(node));
   if (density !== "comfortable" && density !== "compact") {
     throw new TypeError(`Unknown timeline density ${JSON.stringify(density)}.`);
@@ -282,6 +283,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const closeDetails = (returnFocus: boolean) => {
     inspector.replaceChildren();
     inspector.hidden = true;
+    delete inspector.dataset.eventDetail;
     if (returnFocus) {
       const key = detailOrigin?.dataset.gtAction;
       const target = detailOrigin?.isConnected && detailOrigin.getClientRects().length ? detailOrigin :
@@ -292,6 +294,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     detailOrigin = undefined;
   };
   const openDetails = (title: string, body: Node[], focus: boolean) => {
+    delete inspector.dataset.eventDetail;
     const heading = el("h3", "", title);
     heading.tabIndex = -1;
     const close = button("Close details");
@@ -727,6 +730,18 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         return node;
       }).width)) + 10
       : axisBand;
+    const annotationLayout = layoutTimeAnnotations(annotations, view.domain, axisLength, axisCross, level, vertical,
+      (text, kind) => measureNode(JSON.stringify([kind, text]), () => {
+        const node = kind === "period" ? el("span", "", text) : button(text);
+        node.className = kind === "period" ? "gt-period-label" : "gt-event-label";
+        if (kind === "period") {
+          node.style.position = "static";
+          node.style.display = "inline-block";
+          node.style.width = "max-content";
+        }
+        node.style.maxInlineSize = `${Math.max(1, Math.min(300, vertical ? 200 : size.width))}px`;
+        return node;
+      }));
     axis.style.top = `${viewport.clientTop}px`;
     axis.style.left = `${viewport.clientLeft}px`;
     axis.style.width = `${vertical ? axisCross : width}px`;
@@ -749,7 +764,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         if (!anchoredDetail) {
           return measureLabel(text, false, flowing ? describePlacement(placement) : placementQualifier(placement));
         }
-        const content = detailCardContent(placement, view.domain, options.presentationData?.role?.(record));
+        const content = detailCardContent(placement, view.domain, options.presentationData?.role?.(record), level);
         return measureNode(JSON.stringify(["detail-card", text, content]), () => {
           const node = button(text);
           decorateDatedCard(node, content);
@@ -773,7 +788,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       expandGroups: anchoredDetail,
       ...(flowing ? { compactRows: budget } : {}),
       ...(density === "compact" && coarse ? { minTarget: 44 } : {}),
-      crossStart: axisCross,
+      crossStart: annotationLayout.crossStart,
       previousGroups,
     });
     const panels: Layout<N, E>[] = [];
@@ -805,6 +820,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     surface.toggleAttribute("data-phone-overview", Boolean(overview?.phone));
     const captions = {
       axisCross,
+      annotations: annotationLayout,
       level,
       anchoredDetail,
       ...(overview ? { overview } : {}),
@@ -959,7 +975,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const target = event.target.closest<HTMLButtonElement>("button");
     if (!target || !root.contains(target)) return;
     if (target.dataset.gtControl === "close") {
-      if (view.selection) apply({ ...view, selection: null }, true);
+      if (inspector.dataset.eventDetail !== undefined) closeDetails(true);
+      else if (view.selection) apply({ ...view, selection: null }, true);
       else closeDetails(true);
       return;
     }
@@ -973,6 +990,18 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     const key = target.dataset.gtAction;
     if (!key) return;
+    const [actionKind, actionId] = JSON.parse(key) as [string, string];
+    if (actionKind === "event") {
+      const event = annotations.events.find(({ record }) => record.id === actionId);
+      if (!event) return;
+      dismiss();
+      detailOrigin = target;
+      const body = [el("p", "", describePlacement(event.placement))];
+      if (event.record.source) body.push(el("p", "", `Source: ${event.record.source}`));
+      openDetails(event.record.label, body, true);
+      inspector.dataset.eventDetail = "";
+      return;
+    }
     const [kind, id]: [Action, string] = JSON.parse(key);
     const origin = preview.contains(target) ? previewController.trigger :
       target.classList.contains("gt-hit") ? findButton(surface, key) : target;

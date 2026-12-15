@@ -32,14 +32,32 @@ stay unplaced; the framework does not infer dates from targets.
 adds or removes a member, implies ancestry, or replaces edge identities.
 When no curated label matches, the existing `groupTitle` callback and
 member-name summary still apply. `role(node)`, `headlineRelationships`
-(`edgeId`, `name`) and `contextPeriods` (`label`, `start`, `end`, optional
-`source`) are available to their owning layers. In the detail cards, a nonblank
+(`edgeId`, `name`) are available to their owning layers. In the detail cards, a nonblank
 role names a parallel body (such as a government in exile) and gives an interval
-a hollow lifespan instead of a filled one. The other fields do not yet add new marks.
+a hollow lifespan instead of a filled one.
 `start`/`end` use the same `CalendarDate` shape as the graph, preserving
 precision and approximation. Supply actual record IDs, explicit editorial
 roles, named periods and source evidence; omit metadata rather than
 inventing dates, relationships or names.
+
+`contextPeriods` takes named, bounded `start`/`end` dates and an optional
+`source`. Periods shade the plot behind its marks; labels are backed by paper
+for contrast even when bands overlap. Horizontal labels sit at the band;
+vertical views name the periods and their original dates in the key, avoiding
+an extra wide column that would crowd lanes. `events` takes unique nonempty
+`id` and `label`, a point or bounded interval `placement`, and optional
+`source`. Events appear in the months level as an independent lane, not as
+graph nodes, and do not change graph membership or the fit domain. Activating
+one opens its original dates and source without changing selection; closing it
+returns focus. Invalid annotations cause an actionable `TypeError` at mount.
+
+The month axis uses calendar ticks, including two-month intervals when space
+permits. Plotted month labels never imply a day that the source did not give:
+year-only and approximate values remain qualified, while exact-day events
+retain their original dates in accessible names and details. A true day
+anchor has a diamond, a bounded event has a proportional line, and an
+imprecise date uses a dashed window without an invented point. Measured event
+tracks reserve both text and span space in either orientation.
 
 ## Ownership in later PRs
 
@@ -62,7 +80,7 @@ vocabulary remains available to each level.
 | D1 | `timeline-detail-cards.ts`: `usesDetailCards`, shared `detailCardContent`/`decorateDatedCard` for measurement and rendering, and `renderDetailMark` using `MarkRenderer.detail`, `placeCard` and `placeHit`. Role is presentation only. |
 | D2 | `timeline-groups.ts`: exact-set names and `renderGroupMark`, independent of body cards; consumed groups are the layout's actual groups. |
 | D3 | `timeline-route-plot.ts`: `renderTimelineRoutes` receives the original route/edge identities, label obstacles and drawing layers; keeps continuations and overflow as typed results. |
-| D4 | `timeline-months.ts`: `timelineAxis` receives level and context periods; `renderTimeAxis` owns the background/axis pass before marks and routes. |
+| D4 | `timeline-months.ts`: `timelineAxis`, `layoutTimeAnnotations`, `renderTimeAnnotations` and `renderTimeAxis` own period/event layout and the background/axis pass before marks and routes. |
 | V | `timeline-vertical.ts`: vertical panel sizing and grouping of lanes. Dates use the same geometry with the time axis transposed. |
 | S | `timeline-story.ts`: inspector content takes actual nodes and edges, names and existing selection/reveal controls. |
 | PO | `timeline-phone-overview.ts`: phone policy separated from overview marks; uses the overview data and existing actions without changing plot gestures. |
@@ -70,16 +88,16 @@ vocabulary remains available to each level.
 
 ## Tokens and evidence
 
-Horizontal compact page-flow calendars use anchored cards at decades and years.
+Horizontal compact page-flow calendars use anchored cards at decades, years and months.
 The layout projects true dates, clamps only card boxes at plot edges, and adds
 rows when a measured box or lifespan would overlap. Card bounds and hit bounds
 are separate routing inputs. Earlier bodies that started more than half a
 visible span before the left edge get a named context line with source dates.
 Exact dates get dots, imprecise dates retain their uncertainty windows,
 ongoing intervals point beyond the visible domain, and unknown ends get no
-invented duration. The days/months, overview, vertical and fixed-height
+invented duration. The overview, vertical and fixed-height body-card
 fallbacks keep their existing presentation. Decade group stacks and year
-containers are D2; relationship and axis styling remain D3 and D4.
+containers are D2; relationship styling remains D3.
 
 `timeline-browser.css` contains the light and dark tokens. Body teal,
 relationship blue and time ochre are distinct from ink focus and leader lines.

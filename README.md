@@ -134,13 +134,14 @@ measurements, including threshold and withheld values, on a fixed zero-to-100% s
 ### World War II readability cases
 
 The 2D calendar offers light and dark themes, visible-span level notifications,
-and dated body cards with proportional lifespans in horizontal decades and years views.
+and dated body cards with proportional lifespans in horizontal decades, years and months views.
+The months view adds sourced event points and spans alongside shaded historical periods.
 See the [calendar level framework](docs/architecture/timeline-levels.md)
 for the optional host presentation data and what the current calendar draws.
 
 Use **Focus period** and switch orientation to compare [measured readability](docs/validation.md#calendar-readability-results) at fit and close up. Hover, focus or tap a group to preview dated members.
 
-![Ten lanes of states and governments with dated cards and a chronological list of named transitions.](docs/gallery/ww2-states.png)
+![Ten lanes of states and governments with shaded world-war periods, dated cards and a chronological list of transitions.](docs/gallery/ww2-states.png)
 
 ![Five theater lanes with individually dated campaigns and conferences at fit.](docs/gallery/ww2-events.png)
 

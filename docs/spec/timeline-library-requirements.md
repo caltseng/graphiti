@@ -245,7 +245,8 @@ See [integrated validation](../validation.md) for measured cases and remaining g
 
 The [calendar level framework](../architecture/timeline-levels.md) defines
 visible-span thresholds, hysteresis, and the light/dark token and key
-contracts. Its fallback calendar does not claim the complete zoom ladder.
+contracts, including host-supplied month events and context periods. Its
+fallback calendar does not claim the complete zoom ladder.
 
 The calendar timeline must be understandable without opening details, at the default fit
 and when zoomed in, in both orientations. This adds obligations; it does not relax P0-02

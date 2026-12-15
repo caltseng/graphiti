@@ -168,6 +168,24 @@ mock because D1 shows individual names rather than the pending D2 group
 stacks. D2–D4 group containers, route treatments and axis context are not
 validated by these measurements.
 
+The D4 focused native Chrome 158.0.8127.108 probe on Windows 11 Pro
+(Ryzen 9 5900HS, 1440x900 viewport, scale 1) found 23 individually named
+Scenario M entries at fit and all 11 in April 1944–September 1945.
+At the m4 range it found 11 host-supplied event labels, with no measured
+event-label intersections or own-span collisions in either orientation.
+An approximate year retained its qualifier and dashed window with no exact
+point. Enter opened original event details; Escape restored focus and retained
+the graph selection. These are focused native desktop checks, not the
+unavailable local Playwright suite, physical-touch or assistive-technology
+evidence. Compare the [m4 mock](design/mocks/timeline/m4-months.png) with
+the [runtime capture](gallery/ww2-months-m4.png): both use a 1440x900
+viewport and the May 1944–January 1946 range; the runtime capture expands
+the gallery section to 1424px and hides the surrounding exhibits for comparison.
+The ordinary [gallery capture](gallery/ww2-months.png) retains its 1136px
+section. The events use outlined controls and separate tracks; D2 containers
+and D3 route styling remain outside this slice. No complete mock-parity
+claim is made.
+
 After the baseline above, native Chromium 159 on Windows at scale 1 measured
 the checked-in gallery, not a copy of the draft. Counts are individual cards
 / intersecting records, with groups in parentheses. L has 58 records and 57
@@ -200,8 +218,8 @@ on June 28, 1945.
 
 **Visual limits.** These are calendar comparisons, not a completed semantic
 zoom ladder. [Decades](gallery/ww2-decades.png) shows individual dated cards
-instead of the planned curated stacks; [years](gallery/ww2-years.png) lacks titled containers;
-[months](gallery/ww2-months.png) does not combine the separate events exhibit.
+instead of the planned curated stacks; [years](gallery/ww2-years.png) lacks titled containers.
+[Months](gallery/ww2-months.png) overlays host-supplied events on the states exhibit.
 [Selection](gallery/ww2-focus.png) shows incident links rather than a story
 panel. The [phone](gallery/ww2-phone.png) uses page flow, not a landmark strip.
 Named endpoint controls are in the transition list rather than at every wire

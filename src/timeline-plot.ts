@@ -10,7 +10,8 @@ import { decorateDetailCard, placementQualifier, renderDetailMark } from "./time
 import { renderOverviewMark } from "./timeline-overview.js";
 import type { OverviewPresentation } from "./timeline-overview.js";
 import type { TimelineLevel } from "./timeline-level.js";
-import { mountAxisLabels, renderTimeAxis } from "./timeline-months.js";
+import { mountAxisLabels, renderTimeAnnotations, renderTimeAxis } from "./timeline-months.js";
+import type { AnnotationLayout } from "./timeline-months.js";
 import type { TimelineKeyContribution } from "./timeline-key.js";
 
 export { describePlacement, formatDay } from "./timeline-annotations.js";
@@ -34,6 +35,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     role?: (node: N) => string | undefined;
     showGroupContext: boolean;
     nodeContext?: (placement: NormalizedPlacement) => string;
+    annotations: AnnotationLayout;
   },
 ) {
   const doc = svg.ownerDocument;
@@ -75,6 +77,8 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   const key: TimelineKeyContribution[] = [];
   const frame = { vertical, length, group, element, point, line, visible, within, band,
     noteEncoding: (entry: TimelineKeyContribution) => { key.push(entry); } };
+  renderTimeAnnotations(frame, view.domain, layout.crossExtent, captions.axisCross, axisInset,
+    captions.annotations, buttons);
   const axisLabels = renderTimeAxis(frame, axisInset, view.domain, ticks, layout.crossExtent);
   const lanes = new Map<string, HTMLElement>();
   const occupied: (Point & LabelSize)[] = [];

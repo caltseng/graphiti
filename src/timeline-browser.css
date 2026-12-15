@@ -486,6 +486,42 @@
 .graphiti-timeline[data-density] .gt-calendar .gt-detail-duration { stroke-width: 4; }
 .graphiti-timeline[data-density] .gt-calendar .gt-context-duration { stroke-width: 2; }
 .graphiti-timeline .gt-hollow-duration { fill: var(--gt-body-outline); }
+.graphiti-timeline .gt-period-band { fill: var(--gt-period); }
+.graphiti-timeline .gt-event-heading {
+  fill: var(--gt-time);
+  font: 600 12px system-ui, sans-serif;
+}
+.graphiti-timeline .gt-period-label {
+  position: absolute;
+  box-sizing: border-box;
+  color: var(--gt-time);
+  background: var(--gt-paper);
+  font: 600 12px/1.25 system-ui, sans-serif;
+  padding: 2px 4px;
+  overflow-wrap: anywhere;
+}
+.graphiti-timeline .gt-event-span { stroke: var(--gt-time); stroke-width: 3; }
+.graphiti-timeline .gt-event-uncertain { stroke-dasharray: 4 3; }
+.graphiti-timeline .gt-event-point { fill: var(--gt-time); }
+.graphiti-timeline .gt-event-label {
+  color: var(--gt-time);
+  background: var(--gt-paper);
+  font-size: 12px;
+  line-height: 1.25;
+  text-align: start;
+  padding: 2px 4px;
+}
+.graphiti-timeline[data-theme] .gt-calendar-help .gt-key-period::before {
+  height: 8px;
+  background: var(--gt-period);
+  border: 1px solid var(--gt-time);
+}
+.graphiti-timeline[data-theme] .gt-calendar-help .gt-key-event::before {
+  content: "◆";
+  color: var(--gt-time);
+  border: 0;
+  width: auto;
+}
 .graphiti-timeline .gt-ongoing-tip { fill: none; stroke: var(--gt-body-outline); stroke-width: 1.5; }
 .graphiti-timeline[data-theme] .gt-calendar-help .gt-key-parallel::before {
   height: 3px;

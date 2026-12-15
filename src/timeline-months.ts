@@ -3,8 +3,213 @@ import type { CalendarTicks } from "./timeline-calendar.js";
 import type { TimeDomain } from "./timeline-viewport.js";
 import type { TimelineLevel } from "./timeline-level.js";
 import type { TimelineContextPeriod } from "./timeline-presentation.js";
+import type { TimelineEvent } from "./timeline-presentation.js";
+import { normalizeTemporal } from "./temporal.js";
+import type { NormalizedPlacement, TemporalRecord } from "./temporal.js";
+import { describeMonthDate, describePlacement } from "./timeline-annotations.js";
+import type { LabelSize } from "./timeline.js";
 import { timeScale } from "./timeline-viewport.js";
 import type { PlotMarks } from "./timeline-plot-contract.js";
+
+type PeriodRecord = TimelineContextPeriod & { readonly id: string };
+export interface TimeAnnotations {
+  readonly periods: readonly TemporalRecord<PeriodRecord>[];
+  readonly events: readonly TemporalRecord<TimelineEvent>[];
+}
+
+/** Validate host metadata once; it is not part of graph membership or extent. */
+export function timeAnnotations(
+  periods: readonly TimelineContextPeriod[] = [], events: readonly TimelineEvent[] = [],
+): TimeAnnotations {
+  const named = periods.map((period, index) => ({ ...period, id: `period-${index}` }));
+  const ids = new Set<string>();
+  for (const event of events) {
+    if (!event.id.trim() || !event.label.trim() || ids.has(event.id)) {
+      throw new TypeError(`Timeline events require unique nonempty IDs and labels: ${JSON.stringify(event.id)}.`);
+    }
+    ids.add(event.id);
+    if (event.placement.kind !== "point" &&
+        (event.placement.kind !== "interval" || event.placement.end.kind !== "known")) {
+      throw new TypeError(`Timeline event ${JSON.stringify(event.id)} needs a point or a bounded interval.`);
+    }
+  }
+  if (named.some((period) => !period.label.trim())) throw new TypeError("Timeline context periods require labels.");
+  const normalizedPeriods = normalizeTemporal(named, (period) => ({
+    kind: "interval", start: period.start, end: { kind: "known", date: period.end },
+  }));
+  const normalizedEvents = normalizeTemporal(events, (event) => event.placement);
+  if (!normalizedPeriods.ok || !normalizedEvents.ok) {
+    const diagnostics = [
+      ...(!normalizedPeriods.ok ? normalizedPeriods.diagnostics : []),
+      ...(!normalizedEvents.ok ? normalizedEvents.diagnostics : []),
+    ];
+    throw new TypeError(`Invalid timeline annotation: ${diagnostics.map((issue) =>
+      `${issue.id} ${issue.field}: ${issue.message}`).join(" ")}`);
+  }
+  return { periods: normalizedPeriods.value, events: normalizedEvents.value };
+}
+
+function bounds(placement: NormalizedPlacement): [number, number] | undefined {
+  if (placement.kind === "point") return [placement.date.firstDay,
+    placement.date.anchorDay ?? placement.date.afterLastDay];
+  if (placement.kind === "interval" && placement.end.kind === "known") {
+    return [placement.start.firstDay, placement.end.date.anchorDay ?? placement.end.date.afterLastDay];
+  }
+  return undefined;
+}
+
+interface PositionedEvent {
+  readonly event: TemporalRecord<TimelineEvent>;
+  readonly start: number;
+  readonly end: number;
+  readonly labelAlong: number;
+  readonly row: number;
+  readonly size: LabelSize;
+}
+
+interface PositionedPeriod {
+  readonly period: TemporalRecord<PeriodRecord>;
+  readonly cross: number;
+  readonly size: LabelSize;
+}
+
+export interface AnnotationLayout {
+  readonly periods: readonly PositionedPeriod[];
+  readonly events: readonly PositionedEvent[];
+  readonly crossStart: number;
+  readonly periodCross: number;
+  readonly eventHeadingCross: number;
+  readonly eventRowCross: number;
+}
+
+/** Reserve independent tracks using both the measured label and the entire event span. */
+export function layoutTimeAnnotations(
+  annotations: TimeAnnotations, domain: TimeDomain, length: number, axisCross: number,
+  level: TimelineLevel, vertical: boolean, measure: (text: string, kind: "period" | "event") => LabelSize,
+): AnnotationLayout {
+  const scale = timeScale(domain, length);
+  let periodCross = 0;
+  const periods = annotations.periods.filter(({ placement }) => {
+    const range = bounds(placement);
+    return range !== undefined && range[0] <= domain.end && range[1] >= domain.start;
+  }).map((period) => {
+    const size = measure(period.record.label, "period");
+    const cross = periodCross;
+    if (!vertical) periodCross += size.height + 4;
+    return { period, size, cross };
+  });
+  const candidates = level === "months" ? annotations.events.flatMap((event) => {
+    const range = bounds(event.placement);
+    if (!range || range[0] > domain.end || range[1] < domain.start) return [];
+    const start = Math.max(0, scale.project(range[0]));
+    const end = Math.min(length, scale.project(range[1]));
+    const text = `${event.record.label} · ${describePlacement(event.placement, describeMonthDate)}`;
+    const size = measure(text, "event");
+    const labelLength = vertical ? size.height : size.width;
+    const labelAlong = Math.max(0, Math.min(start, Math.max(0, length - labelLength)));
+    return [{ event, start, end, size, labelAlong }];
+  }).sort((a, b) => a.start - b.start || a.event.record.id.localeCompare(b.event.record.id)) : [];
+  const occupied: number[] = [];
+  const events = candidates.map((candidate) => {
+    const labelLength = vertical ? candidate.size.height : candidate.size.width;
+    const from = Math.min(candidate.start, candidate.labelAlong);
+    const to = Math.max(candidate.end, candidate.labelAlong + labelLength);
+    let row = occupied.findIndex((end) => end + 8 <= from);
+    if (row < 0) row = occupied.length;
+    occupied[row] = to;
+    return { ...candidate, row };
+  });
+  const eventRowCross = vertical
+    ? Math.max(160, ...events.map(({ size }) => size.width + 20))
+    : Math.max(36, ...events.map(({ size }) => size.height + 12));
+  const eventHeadingCross = events.length ? (vertical ? 65 : 18) : 0;
+  return { periods, events, periodCross, eventHeadingCross, eventRowCross,
+    crossStart: axisCross + periodCross + eventHeadingCross + occupied.length * eventRowCross };
+}
+
+export function renderTimeAnnotations(
+  frame: PlotMarks, domain: TimeDomain, crossExtent: number, axisCross: number, inset: number,
+  layout: AnnotationLayout, labels: DocumentFragment,
+): void {
+  const { group, element, point, line, vertical, length } = frame;
+  const doc = group.ownerDocument;
+  const scale = timeScale(domain, length);
+  for (const { period } of layout.periods) {
+    const range = bounds(period.placement);
+    if (!range) continue;
+    const start = Math.max(0, scale.project(range[0]));
+    const end = Math.min(length, scale.project(range[1]));
+    const rect = vertical
+      ? { x: 0, y: start, width: crossExtent, height: end - start }
+      : { x: start, y: 0, width: end - start, height: crossExtent };
+    const background = element("rect", { ...rect, class: "gt-period-band" }, group);
+    const title = doc.createElementNS("http://www.w3.org/2000/svg", "title");
+    title.textContent = [period.record.label, describePlacement(period.placement), period.record.source]
+      .filter(Boolean).join(" · ");
+    background.append(title);
+  }
+  if (layout.periods.length) {
+    const label = vertical ? `Shaded: ${layout.periods.map(({ period }) =>
+      [period.record.label, describePlacement(period.placement), period.record.source].filter(Boolean).join(" · ")).join("; ")}` :
+      "Shaded period";
+    frame.noteEncoding({ id: "period", label });
+  }
+  for (const { period, size, cross } of vertical ? [] : layout.periods) {
+    const range = bounds(period.placement);
+    if (!range) continue;
+    const labelLength = vertical ? size.height : size.width;
+    const along = Math.max(0, Math.min(scale.project(range[0]), length - labelLength));
+    const label = doc.createElement("span");
+    label.className = "gt-period-label";
+    label.textContent = period.record.label;
+    label.title = [describePlacement(period.placement), period.record.source].filter(Boolean).join(" · ");
+    label.setAttribute("role", "note");
+    label.setAttribute("aria-label", [period.record.label, label.title].filter(Boolean).join(". "));
+    label.style.left = `${vertical ? axisCross + cross : along + inset}px`;
+    label.style.top = `${vertical ? along + inset : axisCross + cross}px`;
+    label.style.width = `${size.width}px`;
+    label.style.height = `${size.height}px`;
+    labels.append(label);
+  }
+  if (layout.events.length) {
+    const heading = point(4, axisCross + layout.periodCross + 13);
+    const label = element("text", { x: heading.x, y: heading.y, class: "gt-event-heading" }, group);
+    label.textContent = "Events";
+  }
+  for (const { event, start, end, row, labelAlong, size } of layout.events) {
+    const cross = axisCross + layout.periodCross + layout.eventHeadingCross + row * layout.eventRowCross;
+    const placement = event.placement;
+    const date = placement.kind === "point" ? placement.date :
+      placement.kind === "interval" ? placement.start : undefined;
+    const markCross = cross + (vertical ? 6 : layout.eventRowCross - 5);
+    if (placement.kind === "interval" || (date && date.anchorDay === null)) {
+      const uncertain = date?.anchorDay === null ||
+        (placement.kind === "interval" && placement.end.kind === "known" && placement.end.date.anchorDay === null);
+      const span = line(point(start, markCross), point(end, markCross),
+        `gt-event-span${uncertain ? " gt-event-uncertain" : ""}`, group);
+      span.dataset.eventId = event.record.id;
+    }
+    if (date?.anchorDay !== null && date?.anchorDay !== undefined && frame.visible(scale.project(date.anchorDay))) {
+      const p = point(scale.project(date.anchorDay), markCross);
+      element("path", { d: `M${p.x} ${p.y - 5}l5 5-5 5-5-5Z`, class: "gt-event-point",
+        "data-event-id": event.record.id }, group);
+    }
+    const text = `${event.record.label} · ${describePlacement(placement, describeMonthDate)}`;
+    const control = doc.createElement("button");
+    control.type = "button";
+    control.className = "gt-event-label";
+    control.textContent = text;
+    control.setAttribute("aria-label", `${event.record.label}. ${describePlacement(placement)}`);
+    control.title = [event.record.label, describePlacement(placement), event.record.source].filter(Boolean).join(" · ");
+    control.dataset.gtAction = JSON.stringify(["event", event.record.id]);
+    control.style.left = `${vertical ? cross + 14 : labelAlong + inset}px`;
+    control.style.top = `${vertical ? labelAlong + inset : cross}px`;
+    control.style.width = `${size.width}px`;
+    control.style.height = `${size.height}px`;
+    labels.append(control);
+    frame.noteEncoding({ id: "event", label: "Diamond: event · line: event duration or date window" });
+  }
+}
 
 export function timelineAxis(
   domain: TimeDomain, length: number, _level: TimelineLevel, _periods?: readonly TimelineContextPeriod[],
@@ -41,7 +246,7 @@ export function mountAxisLabels(axis: HTMLElement, labels: DocumentFragment): vo
   // An end-aligned final tick reads leftward and can collide with its neighbor.
   const endTick = axis.querySelector(".gt-date[data-end]");
   const beforeEnd = endTick?.previousElementSibling;
-  if (endTick && beforeEnd && beforeEnd.getBoundingClientRect().right > endTick.getBoundingClientRect().left) {
+  if (endTick && beforeEnd && beforeEnd.getBoundingClientRect().right + 8 > endTick.getBoundingClientRect().left) {
     endTick.remove();
   }
 }

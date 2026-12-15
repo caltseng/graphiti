@@ -3,6 +3,9 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { timelineLevel } from "../dist/timeline-level.js";
 import { curatedGroupTitle } from "../dist/timeline-groups.js";
+import { layoutTimeAnnotations, timeAnnotations } from "../dist/timeline-months.js";
+import { describeMonthDate } from "../dist/timeline-annotations.js";
+import { calendarTicks } from "../dist/timeline-calendar.js";
 
 const domain = (years) => ({ start: 0, end: years * 365.2425 });
 
@@ -27,6 +30,40 @@ test("P0-04: curated names match only the complete, unique measured membership",
   assert.equal(curatedGroupTitle(groups, ["us", "fr", "uk"]), "Occupation zones");
   assert.equal(curatedGroupTitle(groups, ["us", "uk"]), undefined);
   assert.equal(curatedGroupTitle(groups, ["us", "uk", "fr", "su"]), undefined);
+});
+
+test("P0-12 Scenario M: event tracks retain source precision and reserve labels and spans", () => {
+  const date = (value, approximate = false) => ({ value, approximate });
+  const events = [
+    { id: "span", label: "Campaign", placement: { kind: "interval", start: date("1945-04-01"),
+      end: { kind: "known", date: date("1945-06-22") } } },
+    { id: "point", label: "Surrender", placement: { kind: "point", date: date("1945-05-08") } },
+    { id: "approx", label: "Approximate", placement: { kind: "point", date: date("1945", true) } },
+  ];
+  const annotations = timeAnnotations([], events);
+  assert.equal(annotations.events[2].placement.date.anchorDay, null);
+  assert.equal(annotations.events[2].placement.date.precision, "year");
+  assert.equal(describeMonthDate(annotations.events[2].placement.date), "About 1945");
+  assert.equal(describeMonthDate(annotations.events[1].placement.date), "May 1945");
+  const day = (value) => Date.parse(value) / 86_400_000;
+  const domain = { start: day("1945-01-01"), end: day("1946-01-01") };
+  const m4Ticks = calendarTicks({ start: day("1944-05-01"), end: day("1946-01-08") }, 1300);
+  assert.equal(m4Ticks.step, 2);
+  assert.equal(m4Ticks.ticks[0].label, "May 1944");
+  for (const vertical of [false, true]) {
+    const layout = layoutTimeAnnotations(annotations, domain, 1000, 20, "months", vertical,
+      () => ({ width: 130, height: 24 }));
+    assert.equal(layout.events.length, 3);
+    assert.equal(new Set(layout.events.map((event) => event.row)).size, 3);
+    assert.equal(layout.events.find(({ event }) => event.record.id === "span").end,
+      (day("1945-06-22") - domain.start) / (domain.end - domain.start) * 1000);
+    assert.ok(layout.crossStart > 20);
+  }
+  assert.equal(layoutTimeAnnotations(annotations, domain, 1000, 20, "years", false,
+    () => ({ width: 130, height: 24 })).events.length, 0);
+  assert.throws(() => timeAnnotations([], [events[0], events[0]]), /unique nonempty/);
+  assert.throws(() => timeAnnotations([{ label: "Bad", start: date("1945-02-31"), end: date("1945") }]),
+    /Invalid timeline annotation/);
 });
 
 test("P0-12: actual CSS tokens meet text and meaningful-mark contrast in both themes", () => {

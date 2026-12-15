@@ -1,6 +1,6 @@
 import type { GraphNode } from "./index.js";
 import type { NormalizedDate, NormalizedPlacement } from "./temporal.js";
-import { describeDate, describePlacement } from "./timeline-annotations.js";
+import { describeDate, describeMonthDate, describePlacement } from "./timeline-annotations.js";
 import type { TimelineLevel } from "./timeline-level.js";
 import type { MarkRenderer } from "./timeline-plot-contract.js";
 import type { TimeDomain } from "./timeline.js";
@@ -50,15 +50,16 @@ export function detailCardLabel(fullName: string, shortName?: string): string {
 }
 
 export function usesDetailCards(level: TimelineLevel, horizontalFlow: boolean): boolean {
-  return horizontalFlow && (level === "decades" || level === "years");
+  return horizontalFlow && (level === "decades" || level === "years" || level === "months");
 }
 
-export function detailCardContent(placement: NormalizedPlacement, domain: TimeDomain, role?: string) {
+export function detailCardContent(placement: NormalizedPlacement, domain: TimeDomain, role?: string, level?: TimelineLevel) {
+  const date = level === "months" ? describeMonthDate : describeDate;
   const context = placement.kind === "interval" &&
     (placement.start.anchorDay ?? placement.start.firstDay) < domain.start - (domain.end - domain.start) / 2;
-  const dates = context ? `Since ${describeDate(placement.start)} \u00b7 ${
-    placement.end.kind === "known" ? `until ${describeDate(placement.end.date)}` :
-      placement.end.kind === "ongoing" ? "ongoing" : "end unknown"}` : describePlacement(placement);
+  const dates = context ? `Since ${date(placement.start)} \u00b7 ${
+    placement.end.kind === "known" ? `until ${date(placement.end.date)}` :
+      placement.end.kind === "ongoing" ? "ongoing" : "end unknown"}` : describePlacement(placement, date);
   return { context, dates, role: role?.trim() || undefined };
 }
 
@@ -76,7 +77,7 @@ export function renderDetailMark<N extends GraphNode>(renderer: MarkRenderer<N>)
     return;
   }
   const { entry: { node }, glyph, label, origin } = mark;
-  const content = detailCardContent(node.placement, detail.domain, renderer.role);
+  const content = detailCardContent(node.placement, detail.domain, renderer.role, renderer.level);
   const name = detail.text === detail.fullName ? detail.text : `${detail.text} (${detail.fullName})`;
   const accessibleName = [name, describePlacement(node.placement), content.role].filter(Boolean).join(". ");
   const control = action("node", node.record.id, accessibleName, detail.text);

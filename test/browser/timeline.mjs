@@ -70,11 +70,80 @@ const dayAt = ({ start, end }, fraction) => start + (end - start) * fraction;
 const longLabel = "Index of remote coastal stations and historical beacon locations";
 const longNodeName = `${longLabel}. 2020-01-09`;
 
+test("P0-12 Scenario M: months annotations keep precision, separation and keyboard details", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  await page.evaluate(async () => {
+    const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const { states, statesOptions, war } = await import("/demo/ww2-fixtures.mjs");
+    const result = createTimeline(states, statesOptions);
+    if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+    const day = (value) => Date.parse(value) / 86_400_000;
+    const host = document.createElement("div");
+    host.id = "months-probe";
+    document.querySelector("main").prepend(host);
+    const events = war.nodes.map((node) => ({ id: node.id, label: node.label, placement: node.at }));
+    events.push({ id: "uncertain", label: "Approximate year",
+      placement: { kind: "point", date: { value: "1945", approximate: true } } });
+    window.probe = mountTimeline(host, result.value, {
+      name: "Months probe", density: "compact", maxPlotHeight: 6000, nodeLabel: (node) => node.label,
+      initialView: { ...resetTimelineView(result.value), domain: {
+        start: day("1944-05-01"), end: day("1946-01-08") }, selection: { kind: "node", id: "nazi" } },
+      presentationData: { events, contextPeriods: [{
+        label: "Second World War", start: { value: "1939-09-01" }, end: { value: "1945-09-02" },
+      }] },
+    });
+  });
+  await nextFrame(page);
+  const root = page.locator("#months-probe");
+  assert.equal(await root.locator(".gt-period-label").first().textContent(), "Second World War");
+  assert.match(await root.locator(".gt-period-label").first().getAttribute("aria-label"), /1939-09-01/);
+  const axisLabels = await root.locator(".gt-axis .gt-date").evaluateAll((nodes) =>
+    nodes.map((node) => ({ left: node.getBoundingClientRect().left, right: node.getBoundingClientRect().right })));
+  assert.ok(axisLabels.every((box, i) => !i || box.left >= axisLabels[i - 1].right + 8));
+  assert.match(await root.locator('.gt-event-label[data-gt-action*="uncertain"]').textContent(), /About 1945/);
+  assert.equal(await root.locator('.gt-event-point[data-event-id="uncertain"]').count(), 0);
+  assert.equal(await root.locator('.gt-event-uncertain[data-event-id="uncertain"]').count(), 1);
+  for (const orientation of ["horizontal", "vertical"]) {
+    if (orientation === "vertical") {
+      await page.evaluate(() => window.probe.setOrientation("vertical"));
+      await nextFrame(page);
+      assert.match(await root.locator(".gt-key-period").textContent(), /Second World War/);
+    }
+    const collisions = await root.evaluate((element) => {
+      const buttons = [...element.querySelectorAll(".gt-event-label")];
+      const overlap = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      return buttons.flatMap((button, index) => {
+        const labelCollisions = buttons.slice(index + 1)
+          .filter((other) => overlap(button.getBoundingClientRect(), other.getBoundingClientRect()))
+          .map((other) => [button.textContent, other.textContent]);
+        const id = JSON.parse(button.dataset.gtAction)[1];
+        const shape = element.querySelector(`.gt-event-span[data-event-id="${id}"]`);
+        if (!shape) return labelCollisions;
+        const line = shape.getBoundingClientRect();
+        const box = { left: line.left - 2, right: line.right + 2, top: line.top - 2, bottom: line.bottom + 2 };
+        return overlap(button.getBoundingClientRect(), box) ? [...labelCollisions, id] : labelCollisions;
+      });
+    });
+    assert.deepEqual(collisions, [], orientation);
+  }
+  await page.evaluate(() => window.probe.setOrientation("horizontal"));
+  await nextFrame(page);
+  const event = root.locator('.gt-event-label[data-gt-action*="dday"]');
+  await event.focus();
+  await page.keyboard.press("Enter");
+  assert.match(await root.locator(".gt-inspector").textContent(), /1944-06-06/);
+  await page.keyboard.press("Escape");
+  assert.deepEqual((await viewOf(page)).selection, { kind: "node", id: "nazi" });
+  assert.equal(await focusedMark(page, "#months-probe"), '["event","dday"]');
+});
+
 test("P0-12 framework: levels, real labels, visible key, and mock-matched light and dark captures", async (t) => {
   const screenshots = process.env.GRAPHITI_TIMELINE_SCREENSHOTS;
   for (const [mock, theme, width, height, start, end, orientation, expected] of [
     ["m2", "light", 1440, 900, "1905-01-01", "1962-01-01", "horizontal", "decades"],
     ["m3", "light", 1440, 900, "1936-07-01", "1950-08-08", "horizontal", "years"],
+    ["m4", "light", 1440, 900, "1944-05-01", "1946-01-08", "horizontal", "months"],
     ["m12", "dark", 1440, 900, "1860-01-01", "1993-01-01", "horizontal", "overview"],
     ["m14", "dark", 390, 844, "1930-01-01", "1960-01-01", "vertical", "decades"],
   ]) {
@@ -83,10 +152,10 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
       body { margin: 0; padding: 8px; }
       body > :not(#framework-probe) { display: none; }
     ` });
-    const domain = await page.evaluate(async ({ theme, start, end, orientation, width }) => {
+    const domain = await page.evaluate(async ({ mock, theme, start, end, orientation, width }) => {
       const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
       const { mountTimeline } = await import("/dist/timeline-browser.js");
-      const { stateRoles, states, statesOptions, statesLanes } = await import("/demo/ww2-fixtures.mjs");
+      const { stateRoles, states, statesOptions, statesLanes, war } = await import("/demo/ww2-fixtures.mjs");
       const day = (date) => Date.parse(date) / 86_400_000;
       const nodes = width < 600 ? states.nodes.filter((node) => node.lane === "germany") : states.nodes;
       const ids = new Set(nodes.map(({ id }) => id));
@@ -115,6 +184,11 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
           shortLabel: (node) => node.id === "gdr" ? "East Germany" : undefined,
           role: (node) => stateRoles[node.id],
           relationshipPhrase: (edge) => edge.phrase,
+          ...(mock === "m4" ? {
+            events: war.nodes.map((node) => ({ id: node.id, label: node.label, placement: node.at })),
+            contextPeriods: [{ label: "Second World War",
+              start: { value: "1939-09-01" }, end: { value: "1945-09-02" } }],
+          } : {}),
         },
         onLevelChange: (change) => {
           window.levelChanges.push(change);
@@ -132,7 +206,7 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
         return viewChanges;
       };
       return window.probe.getView().domain;
-    }, { theme, width, start, end, orientation });
+    }, { mock, theme, width, start, end, orientation });
     const day = (date) => Date.parse(date) / 86_400_000;
     assert.deepEqual(domain, { start: day(start), end: day(end) });
     const root = page.getByRole("region", { name: "WWII calendar framework" });
@@ -140,9 +214,13 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
     assert.equal(await root.getAttribute("data-theme"), theme);
     assert.equal(await key.getAttribute("data-level"), expected);
     assert.deepEqual(await page.evaluate(() => window.levelChanges), []);
-    const fontSizes = await root.locator(".gt-date, .gt-label, .gt-edge-label, .gt-calendar-help span").evaluateAll(
+    const fontSizes = await root.locator(".gt-date, .gt-label, .gt-edge-label, .gt-event-label, .gt-period-label, .gt-calendar-help span").evaluateAll(
       (labels) => labels.map((label) => Number.parseFloat(getComputedStyle(label).fontSize)));
     assert.ok(fontSizes.length && Math.min(...fontSizes) >= 12, `${mock}: ${Math.min(...fontSizes)}px`);
+    if (mock === "m4") {
+      assert.equal(await root.locator(".gt-event-label").count(), 11);
+      assert.match(await key.locator(".gt-key-period").textContent(), /Shaded period/);
+    }
     for (const [entry, selector] of [
       ["group", ".gt-labels .gt-group-label"], ["uncertain", ".gt-surface .gt-window.gt-dashed"],
       ["structural", ".gt-surface .gt-structural"], ["reference", ".gt-surface .gt-reference"],
@@ -199,7 +277,7 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
       }
     }
     if (screenshots) await page.screenshot({ path: join(screenshots, `framework-${mock}.png`),
-      fullPage: mock === "m2" || mock === "m3" });
+      fullPage: mock === "m2" || mock === "m3" || mock === "m4" });
 
     if (mock === "m12") {
       await page.evaluate(() => {
