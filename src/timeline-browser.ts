@@ -729,7 +729,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let panelHeight = 0;
   /** Along-axis start of each stacked vertical column block (events above lanes); one block otherwise. */
   let blockStarts: readonly number[] = [0];
-  let zoomAnchor: { day: number; block: number; screen: number } | undefined;
+  // The block is semantic: narrow columns can insert or drop the events block as the level changes.
+  let zoomAnchor: { day: number; block: "events" | "lanes"; screen: number } | undefined;
   let headingInset = axisInset;
   const headingInsetFor = (nextLevel: TimelineLevel, width: number, flowing: boolean, vertical: boolean) => {
     let inset = axisInset;
@@ -1179,7 +1180,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (columns && pointerAnchor) {
       // Column time axes and stacked blocks resize with the domain, so scroll the page until the
       // zoom's day is back under the pointer in the repainted geometry.
-      const blockStart = blockStarts[Math.min(pointerAnchor.block, blockStarts.length - 1)]!;
+      const blockStart = blockStarts[pointerAnchor.block === "events" ? 0 : blockStarts.length - 1]!;
       const along = blockStart + (pointerAnchor.day - view.domain.start) / span() * size.height;
       const offset = viewportAlongOrigin() + along - pointerAnchor.screen;
       const scroller = scrollAncestor();
@@ -1484,7 +1485,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const destination = anchor + (to + headingInset - nextInset) / nextLength - from / time.length;
     // Columns resize their time axis and stacked blocks with the domain; paint keeps this day under the pointer.
     zoomAnchor = showingColumns ? { day: initial.start + span * anchor,
-      block: origin.index, screen: viewportAlongOrigin() + to } : undefined;
+      block: blockStarts.length > 1 && origin.index === 0 ? "events" : "lanes", screen: viewportAlongOrigin() + to } : undefined;
     const start = initial.start + span * anchor - width * destination;
     apply({ ...view, domain: clampDomain({ start, end: start + width }, bounds).domain });
   };

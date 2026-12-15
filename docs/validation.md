@@ -278,7 +278,9 @@ window and in a 390px window. It also used emulated two-finger pinches in a 390p
 with three moves per gesture and a repaint between moves. After every repaint, in both
 directions, the rendered edge stayed within 1.1px of the pointer. Before the fix, zooming over
 the lane block anchored to the domain end, 1946-01-08. A continued pinch also lost the
-anchor's block when the events block resized.
+anchor's block when the events block resized. A Ctrl-wheel from years (one shared block) into
+months (separate events block) and back kept the lane edge within 2.6px of the pointer.
+When the block was tracked by index rather than as events or lanes, it was 2,937px off.
 Panel height is reduced as needed to respect the host's plot-height limit.
 The previously failing 1943–1946 vertical gallery window also fit both axes
 at 1440x900 and emulated-touch 390x844 with no measured card clipping or
