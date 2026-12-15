@@ -54,8 +54,13 @@ The [architecture](architecture/README.md) defines the shared boundaries.
 Use the [calendar level framework](architecture/timeline-levels.md#ownership-in-later-prs)
 to land overview, previews and detail cards in parallel. Detail groups,
 relationships and month/event rendering then build on the detail-card seam;
-phone overview builds on overview independently. The months/event slice and its
+phone overview builds on overview independently. D2 adds horizontal detail stacks
+and opened group regions, not new relationships. The months/event slice and its
 remaining boundaries are described in [calendar levels](architecture/timeline-levels.md).
+
+Desktop band layout and landmark rendering are implemented for authored
+interval histories; [overview evidence](validation.md#desktop-overview) is
+separate from phone, preview and detail-level work.
 
 | Stage | Deliverable | P0 coverage advanced | Acceptance evidence |
 | --- | --- | --- | --- |

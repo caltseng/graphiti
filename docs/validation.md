@@ -159,14 +159,45 @@ before/after comparison.
 
 ## Calendar readability results
 
+**D2, horizontal WWII gallery (1440x900, native Chromium).** At the m2 range,
+six stacks and the remaining cards represented 57 distinct IDs. At m3 the
+six regions held their own members; all 53 intersecting records had cards.
+The occupation region contained exactly the four occupation zones, Bizone and
+Trizone. At the m4 range only the four zones intersected the view. Group text
+was at least 12px and no group heading, stack or individual card clipped text.
+
+| Design target | Runtime at the same range and viewport |
+| --- | --- |
+| ![Decades design](design/mocks/timeline/m2-decades.png) | ![Named stacks with member lists](gallery/ww2-decades.png) |
+| ![Years design](design/mocks/timeline/m3-years.png) | ![Individual cards inside named group regions](gallery/ww2-years.png) |
+
+The runtime captures show the gallery exhibit, including its controls and
+transition list; they do not have the prototype's full-width canvas. Groups
+use extra measured rows rather than moving dates. Relationship paths and the
+phone vertical layout are separate stages.
+
+### Desktop overview
+
+Actual Chromium captures of the WWII fixture, 1440 × 900, 1860-01-01 to
+1993-01-01. The comparison mount pads the camera extent, not the record dates.
+All ten lane headings fit; 37 individual labels, six exact-member eras and three
+landmark controls are shown. The mock uses a separate title gutter and more
+space between lanes; the integrated plot keeps its normal toolbar and axis.
+These overview comparison mounts predate the calendar-context stage.
+
+| Design reference | Rendered component |
+| --- | --- |
+| ![Light overview mock](design/mocks/timeline/m1-overview.png) | ![Actual light history bands and named landmarks](gallery/overview-m1.png) |
+| ![Dark overview mock](design/mocks/timeline/m12-dark-overview.png) | ![Actual dark history bands and named landmarks](gallery/overview-m12.png) |
+
+### Detail cards and earlier calendar measurements
+
 The D1 horizontal card-layer probe (Edge 159 on Windows, 1440x900) found
 57/57 names in m2, 53/53 in m3, and 53/53 in Scenario L's 1936–1950
 window. The 1943–1946 month view still named 36/36 with no groups.
 No measured card rectangles overlapped or clipped their text in those windows.
-Counts include cards below the fold. The m2 comparison is taller than the
-mock because D1 shows individual names rather than the pending D2 group
-stacks. D2–D4 group containers, route treatments and axis context are not
-validated by these measurements.
+Counts include cards below the fold. These D1 measurements predate the D2
+group containers and D4 axis context, and do not validate them or D3 routes.
 
 The D4 focused native Chrome 158.0.8127.108 probe on Windows 11 Pro
 (Ryzen 9 5900HS, 1440x900 viewport, scale 1) found 23 individually named
@@ -182,9 +213,13 @@ the [runtime capture](gallery/ww2-months-m4.png): both use a 1440x900
 viewport and the May 1944–January 1946 range; the runtime capture expands
 the gallery section to 1424px and hides the surrounding exhibits for comparison.
 The ordinary [gallery capture](gallery/ww2-months.png) retains its 1136px
-section. The events use outlined controls and separate tracks; D2 containers
-and D3 route styling remain outside this slice. No complete mock-parity
-claim is made.
+section. D2's named containers are integrated; the runtime retains separate,
+measured event tracks and paper-backed controls, while D3 route styling remains
+outside this slice. No complete mock-parity claim is made.
+
+| m4 design | Runtime at the same range and viewport |
+| --- | --- |
+| ![Month design with wartime events and group regions](design/mocks/timeline/m4-months.png) | ![Month calendar with sourced events, shaded period and group regions](gallery/ww2-months-m4.png) |
 
 After the baseline above, native Chromium 159 on Windows at scale 1 measured
 the checked-in gallery, not a copy of the draft. Counts are individual cards
@@ -217,9 +252,8 @@ Polish exile politicians joined the Provisional Government of National Unity
 on June 28, 1945.
 
 **Visual limits.** These are calendar comparisons, not a completed semantic
-zoom ladder. [Decades](gallery/ww2-decades.png) shows individual dated cards
-instead of the planned curated stacks; [years](gallery/ww2-years.png) lacks titled containers.
-[Months](gallery/ww2-months.png) overlays host-supplied events on the states exhibit.
+zoom ladder. Decades and years now include the D2 groups above;
+[months](gallery/ww2-months.png) overlays host-supplied events on the states exhibit.
 [Selection](gallery/ww2-focus.png) shows incident links rather than a story
 panel. The [phone](gallery/ww2-phone.png) uses page flow, not a landmark strip.
 Named endpoint controls are in the transition list rather than at every wire

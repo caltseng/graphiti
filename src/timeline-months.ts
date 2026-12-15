@@ -106,7 +106,7 @@ export function layoutTimeAnnotations(
     const text = `${event.record.label} · ${describePlacement(event.placement, describeMonthDate)}`;
     const size = measure(text, "event");
     const labelLength = vertical ? size.height : size.width;
-    const labelAlong = Math.max(0, Math.min(start, Math.max(0, length - labelLength)));
+    const labelAlong = Math.max(0, Math.min(start + (vertical ? 0 : 10), Math.max(0, length - labelLength)));
     return [{ event, start, end, size, labelAlong }];
   }).sort((a, b) => a.start - b.start || a.event.record.id.localeCompare(b.event.record.id)) : [];
   const occupied: number[] = [];
@@ -190,7 +190,10 @@ export function renderTimeAnnotations(
       span.dataset.eventId = event.record.id;
     }
     if (date?.anchorDay !== null && date?.anchorDay !== undefined && frame.visible(scale.project(date.anchorDay))) {
-      const p = point(scale.project(date.anchorDay), markCross);
+      const anchor = scale.project(date.anchorDay);
+      const pointCross = !vertical && (labelAlong >= anchor + 5 || labelAlong + size.width <= anchor - 5)
+        ? cross + size.height / 2 : markCross;
+      const p = point(anchor, pointCross);
       element("path", { d: `M${p.x} ${p.y - 5}l5 5-5 5-5-5Z`, class: "gt-event-point",
         "data-event-id": event.record.id }, group);
     }

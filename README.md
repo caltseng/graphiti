@@ -136,12 +136,15 @@ measurements, including threshold and withheld values, on a fixed zero-to-100% s
 The 2D calendar offers light and dark themes, visible-span level notifications,
 and dated body cards with proportional lifespans in horizontal decades, years and months views.
 The months view adds sourced event points and spans alongside shaded historical periods.
+Compare [decade stacks](docs/gallery/ww2-decades.png) with [expanded year groups](docs/gallery/ww2-years.png).
 See the [calendar level framework](docs/architecture/timeline-levels.md)
 for the optional host presentation data and what the current calendar draws.
 
 Use **Focus period** and switch orientation to compare [measured readability](docs/validation.md#calendar-readability-results) at fit and close up. Hover, focus or tap a group to preview dated members.
 
-![Ten lanes of states and governments with shaded world-war periods, dated cards and a chronological list of transitions.](docs/gallery/ww2-states.png)
+![Ten governing tracks, parallel bodies, shaded world-war periods, named occupation eras and dated landmark connections.](docs/gallery/ww2-states.png)
+
+[Light and dark desktop overview comparisons](docs/validation.md#desktop-overview).
 
 ![Five theater lanes with individually dated campaigns and conferences at fit.](docs/gallery/ww2-events.png)
 

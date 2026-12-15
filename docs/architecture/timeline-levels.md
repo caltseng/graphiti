@@ -28,8 +28,12 @@ the full name and placement. A
 does not replace the edge type, identity, or normalized date. Missing dates
 stay unplaced; the framework does not infer dates from targets.
 
-`curatedGroups` name exactly matching measured member sets; metadata never
-adds or removes a member, implies ancestry, or replaces edge identities.
+In horizontal page-flow detail views `curatedGroups` supply exact editorial sets.
+The first complete, disjoint set of at least two placed IDs in the same lane wins;
+missing, duplicate, overlapping or cross-lane sets cannot supply a partial title.
+Without a host set, only starts sharing a day and lane beyond the available row
+budget group together. This does not imply ancestry or replace edge identities.
+Other presentations use curated titles only for exact measured sets.
 When no curated label matches, the existing `groupTitle` callback and
 member-name summary still apply. `role(node)`, `headlineRelationships`
 (`edgeId`, `name`) are available to their owning layers. In the detail cards, a nonblank
@@ -58,6 +62,18 @@ retain their original dates in accessible names and details. A true day
 anchor has a diamond, a bounded event has a proportional line, and an
 imprecise date uses a dashed window without an invented point. Measured event
 tracks reserve both text and span space in either orientation.
+
+On horizontal desktop overview, supplying role, era or landmark metadata enables
+the band layout for exact-day interval histories. It packs labels separately
+from their projected dates. Overlapping bodies get additional tracks; only an
+explicit role draws a hollow bar. Ongoing intervals reach the camera boundary,
+not a fabricated end date. Named eras require a complete, distinct, same-lane
+member set with known ends. Their ticks use actual starts; selecting the era
+still opens its members. Only dated, named landmark edges are drawn. A distant
+target is named on a short stub rather than connected across intervening lanes.
+The relationship disclosure retains combined edges and their original records.
+Mixed, uncertain, month/year-precision, coarse-pointer, phone and vertical timelines retain the
+foundation representation rather than implying precise lifespan boundaries.
 
 ## Ownership in later PRs
 
@@ -95,9 +111,15 @@ are separate routing inputs. Earlier bodies that started more than half a
 visible span before the left edge get a named context line with source dates.
 Exact dates get dots, imprecise dates retain their uncertainty windows,
 ongoing intervals point beyond the visible domain, and unknown ends get no
-invented duration. The overview, vertical and fixed-height body-card
-fallbacks keep their existing presentation. Decade group stacks and year
-containers are D2; relationship styling remains D3.
+invented duration. The days, overview, vertical and fixed-height
+fallbacks keep their existing body presentation. At decades a stack lists the
+members, count and inclusive years. At years and months an outlined, named
+region reserves adjacent rows; its heading distinguishes intersecting from
+total members. Member cards and relationship endpoints retain individual IDs.
+`layoutTimeline` accepts `detailGroups` with `anchorCards`: its membership map
+keys each node to the JSON-encoded sorted IDs of its exact set. `open` returns
+separate measured `containers` rather than collapsing node marks and routes.
+Relationship styling remains D3.
 
 `timeline-browser.css` contains the light and dark tokens. Body teal,
 relationship blue and time ochre are distinct from ink focus and leader lines.
@@ -114,5 +136,5 @@ for m2 (1905–1962, 1440×900), m3 (July 1936–August 1950, 1440×900),
 m12 (1860–1993, 1440×900), and m14 (Germany,
 1930–1960, vertical, 390×844). Test-only camera padding gives m12 its empty
 start and end years without adding historical records. The m2 and m3 cases
-also verify the detail-card layer. These do not implement mock-specific
-overview bands, chapter cards, or phone-vertical picker.
+also verify the detail-card layer. For the implemented desktop overview see
+the [matched m1/m12 comparisons](../validation.md#desktop-overview).

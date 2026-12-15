@@ -10,7 +10,7 @@ import { bindTimelineGestures } from "./timeline-gestures.js";
 import {
   addQualifier, axisInset, describePlacement, placementQualifier, renderTimelinePlot,
 } from "./timeline-plot.js";
-import { addGroupContext, curatedGroupTitle, groupContext, groupRange } from "./timeline-groups.js";
+import { addGroupContext, curatedGroupTitle, decorateDetailGroup, detailMembership, groupCaption, groupContext, groupRange } from "./timeline-groups.js";
 import { renderTimelineKey } from "./timeline-key.js";
 import type { TimelineKeyEntry } from "./timeline-key.js";
 import { timelineLevel } from "./timeline-level.js";
@@ -19,7 +19,7 @@ import type { TimelinePresentationData } from "./timeline-presentation.js";
 import { bindTimelinePreview } from "./timeline-preview.js";
 import { decorateDatedCard, decorateDetailCard, detailCardContent, detailCardLabel, usesDetailCards } from "./timeline-detail-cards.js";
 import { layoutTimeAnnotations, timeAnnotations, timelineAxis } from "./timeline-months.js";
-import { overviewPresentation } from "./timeline-overview.js";
+import { layoutOverview, overviewLabel, overviewPresentation } from "./timeline-overview.js";
 import { allowsCalendarPageFlow } from "./timeline-phone-overview.js";
 import { verticalPanelHeight, verticalPanelSize } from "./timeline-vertical.js";
 import { edgeStory, nodeStory } from "./timeline-story.js";
@@ -755,9 +755,21 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     column = Math.max(44, Math.min(210, Math.floor((width - axisCross - 6) / perPanel) - 18));
     const fitHeight = Math.min(limit, win.innerHeight - 100);
     const rows = vertical ? 1 : Math.max(1, Math.floor((fitHeight - axisCross) / count / (coarse ? 54 : 38)));
+    const detailGroups = flowing && !vertical && level !== "overview" ? {
+      membership: detailMembership(timeline.nodes, options.presentationData?.curatedGroups, rows), open: level !== "decades",
+    } : undefined;
+    const groupedDetail = Boolean(detailGroups?.membership.size);
     const previousGroups = layout?.groups.flatMap(({ mark }) =>
       mark.entry.kind === "group" ? [mark.entry.members.map(({ record }) => record.id)] : []) ?? [];
-    const build = (model: Timeline<N, E>, budget: number) => layoutTimeline(model, view, {
+    const overview = overviewPresentation(level, width, options.presentationData?.headlineRelationships);
+    const build = (model: Timeline<N, E>, budget: number) => (overview && !overview.phone && !vertical && !coarse
+      ? layoutOverview(model, view, size.width, annotationLayout.crossStart, options.presentationData, options.nodeLabel, cardLabel,
+        (title, dates, inline) => measureNode(JSON.stringify(["overview", title, dates, inline]), () => {
+          const control = button("");
+          overviewLabel(control, title, dates, inline);
+          control.style.maxWidth = `${size.width}px`;
+          return control;
+        }), measureTitle) : undefined) ?? layoutTimeline(model, view, {
       size: flowing && !vertical ? { width: size.width, height: 1 } : size,
       measureNode: ({ record, placement }) => {
         const text = cardLabel(record);
@@ -772,20 +784,34 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           return node;
         });
       },
-      measureGroup: (title, _members, bounds) => measureLabel(title, true, groupRange(bounds)),
+      measureGroup: (title, members, bounds) => {
+        if (!groupedDetail) return measureLabel(title, true, groupRange(bounds));
+        const stacked = level === "decades";
+        const caption = groupCaption(members, bounds, cardLabel, stacked, view.domain);
+        return measureNode(JSON.stringify(["detail-group", stacked, title, caption]), () => {
+          const node = stacked ? button(title) : el("h4", "", title);
+          decorateDetailGroup(node, caption, stacked);
+          node.style.maxInlineSize = `${maxWidth}px`;
+          return node;
+        });
+      },
       groupTitle: (members) => {
         const curatedTitle = curatedGroupTitle(options.presentationData?.curatedGroups, members.map(({ record }) => record.id));
-        const hostTitle = curatedTitle || options.groupTitle?.(members)?.trim();
-        if (hostTitle && !/^\d+ entries$/i.test(hostTitle)) return hostTitle;
+        const meaningfulTitle = (text?: string) => text && !/^\d+(?:\s+(?:entries|members|items|nodes|records))?$/i.test(text);
+        if (meaningfulTitle(curatedTitle)) return curatedTitle;
+        const hostTitle = options.groupTitle?.(members)?.trim();
+        if (meaningfulTitle(hostTitle)) return hostTitle;
         const names = members.map(({ record }) => options.nodeLabel(record));
+        if (groupedDetail) return `${names[0]} + ${names.length - 1} more`;
         const all = names.join(" · ");
         return flowing && measureLabel(all, true, "").height <= (vertical ? 110 : 36)
           ? all : `${names[0]} + ${names.length - 1} more`;
       },
       measureLaneTitle: measureTitle,
       density,
-      anchorCards: anchoredDetail,
-      expandGroups: anchoredDetail,
+      anchorCards: anchoredDetail || groupedDetail,
+      expandGroups: anchoredDetail || groupedDetail,
+      ...(detailGroups ? { detailGroups } : {}),
       ...(flowing ? { compactRows: budget } : {}),
       ...(density === "compact" && coarse ? { minTarget: 44 } : {}),
       crossStart: annotationLayout.crossStart,
@@ -799,7 +825,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const pageFlow = allowsCalendarPageFlow(vertical, zoomed, width);
       let budget = pageFlow ? Math.max(rows, Math.floor(limit / count / (coarse ? 54 : 40))) : rows;
       let panel = build(subset, budget);
-      if (flowing && !anchoredDetail && !pageFlow && budget > 1 && panel.crossExtent > fitHeight) {
+      if (!("overviewBands" in panel) && flowing && !anchoredDetail && !pageFlow && budget > 1 && panel.crossExtent > fitHeight) {
         budget = Math.max(1, Math.floor(budget * fitHeight / panel.crossExtent));
         panel = build(subset, budget);
       }
@@ -816,13 +842,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const contentHeight = panelHeight ? panelHeight * panels.length : Math.max(64, layout.crossExtent);
     if (flowing) viewport.style.height = `${Math.min(limit, contentHeight)}px`;
     surface.toggleAttribute("data-page-scroll", flowing && contentHeight > win.innerHeight * .8);
-    const overview = overviewPresentation(level, width, options.presentationData?.headlineRelationships);
     surface.toggleAttribute("data-phone-overview", Boolean(overview?.phone));
     const captions = {
       axisCross,
       annotations: annotationLayout,
       level,
       anchoredDetail,
+      groupedDetail,
       ...(overview ? { overview } : {}),
       cardLabel,
       ...(options.presentationData?.role ? { role: options.presentationData.role } : {}),
@@ -858,7 +884,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const overflow = plots.flatMap((plot) => plot.overflow);
     const drawn = new Set<TimelineKeyEntry>();
     for (const [entry, selector] of [
-      ["duration", ".gt-duration, .gt-anchor, .gt-hollow-duration"], ["group", ".gt-group-label"],
+      ["duration", ".gt-duration, .gt-anchor, .gt-hollow-duration"], ["group", ".gt-group-label:not(.gt-overview-label)"],
       ["uncertain", ".gt-window.gt-dashed"], ["leader", ".gt-leader"],
       ["structural", ".gt-route.gt-structural"], ["reference", ".gt-route.gt-reference"],
       ["crossings", ".gt-calendar-route"],
@@ -1037,7 +1063,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         const { title, members, bounds } = group.mark.entry;
         openDetails(title, [
           el("p", "", groupContext(members.length, bounds)),
-          el("p", "", "Entries with overlapping display bounds. Zoom in to separate nearby dates; same-date entries remain available here."),
+          el("p", "", "Members keep their own dates and relationships."),
           list(members.map(memberButton)),
           ...(group.internalEdges.length ? [el("h4", "", "Within this group"),
             list(group.internalEdges.map(({ record }) => edgeButton(record)))] : []),

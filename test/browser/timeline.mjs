@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { chromium } from "playwright";
 import { createDemoServer } from "../../demo/server.mjs";
-import { states, war } from "../../demo/ww2-fixtures.mjs";
+import { states, statesPresentation, war } from "../../demo/ww2-fixtures.mjs";
 
 let browser;
 let server;
@@ -72,6 +72,14 @@ const longNodeName = `${longLabel}. 2020-01-09`;
 
 test("P0-12 Scenario M: months annotations keep precision, separation and keyboard details", async (t) => {
   const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  const overviewOverlaps = await page.locator("#states").evaluate((root) => {
+    const overlaps = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    return [...root.querySelectorAll(".gt-period-label")].flatMap((period) =>
+      [...root.querySelectorAll(".gt-overview-label, .gt-lane-title")]
+        .filter((mark) => overlaps(period.getBoundingClientRect(), mark.getBoundingClientRect()))
+        .map((mark) => [period.textContent, mark.textContent]));
+  });
+  assert.deepEqual(overviewOverlaps, []);
   await page.evaluate(async () => {
     const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
     const { mountTimeline } = await import("/dist/timeline-browser.js");
@@ -118,6 +126,10 @@ test("P0-12 Scenario M: months annotations keep precision, separation and keyboa
           .filter((other) => overlap(button.getBoundingClientRect(), other.getBoundingClientRect()))
           .map((other) => [button.textContent, other.textContent]);
         const id = JSON.parse(button.dataset.gtAction)[1];
+        const point = element.querySelector(`.gt-event-point[data-event-id="${id}"]`);
+        if (point && overlap(button.getBoundingClientRect(), point.getBoundingClientRect())) {
+          labelCollisions.push([id, "own point"]);
+        }
         const shape = element.querySelector(`.gt-event-span[data-event-id="${id}"]`);
         if (!shape) return labelCollisions;
         const line = shape.getBoundingClientRect();
@@ -141,6 +153,7 @@ test("P0-12 Scenario M: months annotations keep precision, separation and keyboa
 test("P0-12 framework: levels, real labels, visible key, and mock-matched light and dark captures", async (t) => {
   const screenshots = process.env.GRAPHITI_TIMELINE_SCREENSHOTS;
   for (const [mock, theme, width, height, start, end, orientation, expected] of [
+    ["m1", "light", 1440, 900, "1860-01-01", "1993-01-01", "horizontal", "overview"],
     ["m2", "light", 1440, 900, "1905-01-01", "1962-01-01", "horizontal", "decades"],
     ["m3", "light", 1440, 900, "1936-07-01", "1950-08-08", "horizontal", "years"],
     ["m4", "light", 1440, 900, "1944-05-01", "1946-01-08", "horizontal", "months"],
@@ -155,7 +168,7 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
     const domain = await page.evaluate(async ({ mock, theme, start, end, orientation, width }) => {
       const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
       const { mountTimeline } = await import("/dist/timeline-browser.js");
-      const { stateRoles, states, statesOptions, statesLanes, war } = await import("/demo/ww2-fixtures.mjs");
+      const { states, statesOptions, statesLanes, statesPresentation, war } = await import("/demo/ww2-fixtures.mjs");
       const day = (date) => Date.parse(date) / 86_400_000;
       const nodes = width < 600 ? states.nodes.filter((node) => node.lane === "germany") : states.nodes;
       const ids = new Set(nodes.map(({ id }) => id));
@@ -181,8 +194,7 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
         laneTitle: (id) => statesLanes.find((lane) => lane.id === id)?.title,
         initialView: { ...resetTimelineView(timeline), domain, orientation },
         presentationData: {
-          shortLabel: (node) => node.id === "gdr" ? "East Germany" : undefined,
-          role: (node) => stateRoles[node.id],
+          ...statesPresentation,
           relationshipPhrase: (edge) => edge.phrase,
           ...(mock === "m4" ? {
             events: war.nodes.map((node) => ({ id: node.id, label: node.label, placement: node.at })),
@@ -222,7 +234,7 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
       assert.match(await key.locator(".gt-key-period").textContent(), /Shaded period/);
     }
     for (const [entry, selector] of [
-      ["group", ".gt-labels .gt-group-label"], ["uncertain", ".gt-surface .gt-window.gt-dashed"],
+      ["group", ".gt-labels .gt-group-label:not(.gt-overview-label)"], ["uncertain", ".gt-surface .gt-window.gt-dashed"],
       ["structural", ".gt-surface .gt-structural"], ["reference", ".gt-surface .gt-reference"],
     ]) {
       assert.equal(Boolean(await key.locator(`.gt-key-${entry}`).count()), Boolean(await root.locator(selector).count()));
@@ -232,6 +244,20 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
       assert.match(await card.textContent(), /^East Germany/);
       assert.match(await card.getAttribute("aria-label"), /^East Germany \(German Democratic Republic\)\. 1949-10-07/);
       await root.locator(".gt-transition").filter({ hasText: "occupied as" }).first().waitFor();
+    }
+    if (expected === "overview") {
+      const era = root.locator('.gt-overview-label.gt-group-label').filter({ hasText: "Allied occupation of Germany" });
+      assert.match(await era.innerText(), /6 entries.*1945.*1949/s);
+      assert.equal(await root.locator(".gt-overview-tick").count(),
+        statesPresentation.curatedGroups.reduce((sum, group) => sum + group.members.length, 0));
+      const arrows = root.locator(".gt-overview-arrow");
+      assert.equal(await arrows.count(), 3);
+      const stubs = root.locator(".gt-overview-event").filter({ hasText: "Munich Agreement" });
+      assert.match(await stubs.innerText(), /1938.*Nazi Germany/);
+      assert.deepEqual(JSON.parse(await stubs.getAttribute("data-gt-action")), ["edge", "cs-first>nazi"]);
+      assert.match(await stubs.getAttribute("aria-label"), /1938-10-01/);
+      assert.deepEqual((await labelOverlaps(root)).overlaps, []);
+      assert.ok(await root.locator(".gt-overview-secondary").count());
     }
     if (mock === "m2" || mock === "m3") {
       const expectedIds = states.nodes.filter(({ at }) =>
@@ -243,7 +269,27 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
         id: JSON.parse(card.dataset.gtAction)[1], label: card.innerText,
         clipped: card.scrollWidth > card.clientWidth + 1 || card.scrollHeight > card.clientHeight + 1,
       })));
-      assert.deepEqual(actual.map(({ id }) => id).sort(), expectedIds);
+      const stacks = root.locator(".gt-labels .gt-group-stack");
+      const folded = await stacks.evaluateAll((buttons) =>
+        buttons.flatMap(button => JSON.parse(JSON.parse(button.dataset.gtAction)[1])));
+      assert.deepEqual(actual.map(({ id }) => id).concat(folded).sort(), expectedIds);
+      if (mock === "m2") {
+        const occupation = stacks.filter({ hasText: "Allied occupation of Germany" });
+        assert.match(await occupation.innerText(), /American occupation zone/);
+        assert.match(await occupation.innerText(), /6 members.*1945.*1949/s);
+      } else {
+        const heading = root.locator(".gt-labels .gt-group-heading").filter({ hasText: "Allied occupation of Germany" });
+        assert.match(await heading.innerText(), /6 members/);
+        const contained = await root.locator("rect.gt-group-region").evaluateAll(regions => regions.map(region => {
+          const box = region.getBoundingClientRect();
+          return [...region.closest(".gt-surface").querySelectorAll(".gt-dated-card")].filter(card => {
+            const r = card.getBoundingClientRect();
+            return r.x >= box.x - 1 && r.right <= box.right + 1 && r.y >= box.y && r.bottom <= box.bottom;
+          }).map(card => JSON.parse(card.dataset.gtAction)[1]).sort();
+        }));
+        assert.ok(contained.some(ids => JSON.stringify(ids) === JSON.stringify(
+          ["bizone", "trizone", "zone-fr", "zone-su", "zone-uk", "zone-us"])));
+      }
       assert.ok(actual.every(({ label, clipped }) => !clipped && /\d{4}-\d{2}-\d{2}/.test(label)));
       assert.deepEqual((await labelOverlaps(root)).overlaps, []);
       assert.match(await root.locator(".gt-context-card").first().innerText(), /Since \d{4}/);
@@ -255,8 +301,8 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
       const span = domain.end - domain.start;
       const starts = await root.locator(".gt-surface .gt-anchor").evaluateAll((dots) =>
         dots.map((dot) => Number(dot.getAttribute("cx")) / (Number(dot.ownerSVGElement.getAttribute("width")) - 32)));
-      assert.ok(starts.filter((x) => Math.abs(x - (start - domain.start) / span) < 1e-8).length >= 4);
       if (mock === "m3") {
+        assert.ok(starts.filter((x) => Math.abs(x - (start - domain.start) / span) < 1e-8).length >= 4);
         await exile.focus();
         await page.keyboard.press("Enter");
         assert.deepEqual((await viewOf(page)).selection, { kind: "node", id: "pl-exile" });
@@ -279,6 +325,16 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
     if (screenshots) await page.screenshot({ path: join(screenshots, `framework-${mock}.png`),
       fullPage: mock === "m2" || mock === "m3" || mock === "m4" });
 
+    if (mock === "m1") {
+      const ordinary = root.locator('.gt-transition button[data-gt-action*="weimar>nazi"]');
+      await ordinary.focus();
+      await page.keyboard.press("Enter");
+      await root.getByRole("button", { name: "Reveal on timeline" }).focus();
+      await page.keyboard.press("Enter");
+      await nextFrame(page);
+      assert.deepEqual(await page.evaluate(() => JSON.parse(document.activeElement.dataset.gtAction)),
+        ["edge", "weimar>nazi"]);
+    }
     if (mock === "m12") {
       await page.evaluate(() => {
         const day = (year) => Date.UTC(year, 0, 1) / 86_400_000;
@@ -649,6 +705,7 @@ const labelOverlaps = (root) => root.evaluate((node) => {
     const b = e.getBoundingClientRect();
     return { text: e.textContent, x: b.x, y: b.y, w: b.width, h: b.height };
   });
+
   const overlaps = [];
   for (const [i, a] of rects.entries()) {
     for (const b of rects.slice(i + 1)) {
@@ -658,6 +715,16 @@ const labelOverlaps = (root) => root.evaluate((node) => {
     }
   }
   return { count: rects.length, overlaps };
+});
+
+test("L: coarse-pointer landscape overview retains compact touch targets", async (t) => {
+  const page = await pageFor(t, { hasTouch: true, isMobile: true, viewport: { width: 1024, height: 768 } });
+  const root = page.locator("#states");
+  await root.locator(".gt-lane-title").first().waitFor();
+  assert.equal(await root.locator(".graphiti-timeline").getAttribute("data-level"), "overview");
+  const boxes = await root.locator(".gt-labels .gt-label").evaluateAll(nodes =>
+    nodes.map(n => [n.offsetWidth, n.offsetHeight]));
+  assert.ok(boxes.length && boxes.every(([w, h]) => w >= 44 && h >= 44));
 });
 
 for (const [width, height] of [[1440, 900], [390, 844]]) {
@@ -678,7 +745,8 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
           const expected = data.nodes.filter(({ at }) => {
             const first = (at.date ?? at.start).value;
             const last = at.end?.date?.value ?? first;
-            return !period || (first < end && last >= start);
+            return !period || (first < end && (last >= start ||
+              id === "states" && orientation === "horizontal" && at.end?.kind === "ongoing"));
           });
           const result = await plot.evaluate((node) => {
             const all = (selector) => [...node.querySelectorAll(selector)];
@@ -711,10 +779,14 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
             const members = kind === "node" ? [key] : JSON.parse(key);
             represented.push(...members);
             if (kind === "node") individual.add(key);
-            assert.ok(members.some((member) => names.has(member) && text.includes(names.get(member))), `${label}: ${text}`);
-            if (period) for (const member of members) assert.ok(text.includes(names.get(member)), `${label}: ${member}`);
+            const named = (member) => names.has(member) && (text.includes(names.get(member)) ||
+              (id === "states" && text.includes(statesPresentation.shortLabel({ id: member }) ?? "\0")));
+            const curated = id === "states" && kind === "group" && statesPresentation.curatedGroups.find(g =>
+              g.members.length === members.length && g.members.every(m => members.includes(m)) && text.includes(g.title));
+            assert.ok(curated || members.some(named), `${label}: ${text}`);
+            if (period && !curated) for (const member of members) assert.ok(named(member), `${label}: ${member}`);
             assert.match(text, /\d{4}/);
-            assert.doesNotMatch(text, /\b\d+ entries\b/i);
+            assert.doesNotMatch(text, /^\s*\d+ entries\b/i);
           }
           assert.deepEqual(represented.sort(), [...names.keys()].sort(), label);
           const minimum = !period ? (id === "states" ? 25 : 20) :
@@ -931,7 +1003,7 @@ test("L: an out-of-range detour marks both clipped ends without changing visible
         vertical ? { x: cross, y: along } : { x: along, y: cross });
       renderTimelinePlot(svg, labels, axis, vertical ? { width: 200, height: 100 } : { width: 100, height: 200 },
         { orientation, domain: { start: 0, end: 100 } }, {
-          crossExtent: 200, laneBands: [], marks: [],
+          crossExtent: 200, laneBands: [], marks: [], containers: [],
           routes: [{ points, from: { kind: "node", id: "a" }, to: { kind: "node", id: "b" },
             structural: true, edges: [{ record: { id: "route" } }] }],
         }, () => "", (_kind, _id, name, text) => {

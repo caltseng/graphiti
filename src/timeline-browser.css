@@ -506,6 +506,7 @@
 .graphiti-timeline .gt-event-label {
   color: var(--gt-time);
   background: var(--gt-paper);
+  border-color: transparent;
   font-size: 12px;
   line-height: 1.25;
   text-align: start;
@@ -537,6 +538,25 @@
   background: var(--gt-tint);
   border: 1px solid var(--gt-group);
 }
+.graphiti-timeline[data-theme] .gt-group-stack {
+  box-shadow: 2px 2px var(--gt-card), 3px 3px var(--gt-group), 5px 5px var(--gt-tint), 6px 6px var(--gt-group);
+}
+.graphiti-timeline .gt-group-region { fill: var(--gt-tint); stroke: var(--gt-group); pointer-events: none; }
+.graphiti-timeline[data-theme] .gt-calendar-help .gt-key-container::before {
+  background: var(--gt-tint);
+  border: 1px solid var(--gt-group);
+}
+.graphiti-timeline .gt-group-heading {
+  position: absolute;
+  width: max-content;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 2px 6px;
+  overflow-wrap: anywhere;
+  color: var(--gt-group);
+  font: 600 13px/1.3 system-ui, sans-serif;
+}
+.graphiti-timeline .gt-group-heading .gt-group-context { display: block; color: var(--gt-muted); }
 .graphiti-timeline[data-theme] :is(.gt-qualifier, .gt-group-context, .gt-date, .gt-transition time) {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
@@ -575,6 +595,35 @@
 }
 .graphiti-timeline[data-theme] .gt-calendar-route:is([data-active], [data-preview]) .gt-route { stroke: var(--gt-ink); }
 .graphiti-timeline[data-theme] .gt-calendar-route[data-active] .gt-route-source { fill: var(--gt-ink); }
+.gt-overview-body { fill: var(--gt-body); }
+.gt-overview-alternate { fill: var(--gt-body-alt); stroke: var(--gt-body-outline); }
+.gt-overview-secondary, .gt-overview-era { fill: var(--gt-paper); stroke: var(--gt-body-outline); stroke-width: 1.5; }
+.gt-overview-era { fill: var(--gt-tint); }
+.gt-overview-tick { stroke: var(--gt-group); stroke-width: 1.5; }
+.graphiti-timeline .gt-labels .gt-overview-hit { min-width: 0; min-height: 0; }
+.gt-overview-open { fill: none; stroke: var(--gt-on-body); }
+.gt-overview-open.secondary { stroke: var(--gt-group); }
+.gt-overview-arrow { fill: none; stroke: var(--gt-rel); stroke-width: 1.6; }
+.graphiti-timeline[data-theme][data-density] .gt-overview-label {
+  background: var(--gt-paper); color: var(--gt-ink); border: 0; border-radius: 2px;
+  min-width: 0; min-height: 0; padding: 1px 3px; inline-size: max-content;
+  font: 600 13px/16px system-ui, sans-serif; text-align: start; box-shadow: none;
+}
+.graphiti-timeline[data-theme] .gt-overview-label span {
+  display: block; font-size: 12px; line-height: 14px; font-weight: 400; font-variant-numeric: tabular-nums;
+}
+.graphiti-timeline[data-theme] .gt-overview-label[data-inline] span { display: inline; margin-inline-start: 4px; }
+.graphiti-timeline[data-theme][data-density] .gt-overview-label[data-inside] { color: white; background: transparent; }
+.graphiti-timeline[data-theme][data-density] .gt-overview-label[data-inside="era"] { color: var(--gt-ink); }
+.graphiti-timeline[data-theme][data-density] .gt-overview-event { color: var(--gt-rel); }
+.graphiti-timeline[data-theme] .gt-overview-label:is(:hover, [aria-pressed="true"]) { text-decoration: underline; }
+.gt-key-governing::before, .gt-key-secondary::before, .gt-key-era::before {
+  content: ""; display: inline-block; vertical-align: middle; width: 18px; height: 9px;
+  margin-right: 4px; border-radius: 2px; background: var(--gt-body);
+}
+.gt-key-secondary::before { height: 5px; background: transparent; border: 1.5px solid var(--gt-body-outline); }
+.gt-key-era::before { background: var(--gt-tint); border: 1.5px solid var(--gt-body-outline); }
+.gt-key-landmark::before { content: "\2192  "; color: var(--gt-rel); }
 
 .graphiti-timeline.gt3d .gt3d-group {
   display: inline-flex;

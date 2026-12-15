@@ -5,10 +5,10 @@ import { describePlacement } from "./timeline-annotations.js";
 import { renderTimelineRoutes } from "./timeline-route-plot.js";
 import type { RouteCaptions } from "./timeline-route-plot.js";
 import type { PlotAction } from "./timeline-plot-contract.js";
-import { decorateGroupCard, groupContext, renderGroupMark } from "./timeline-groups.js";
+import { decorateDetailGroup, decorateGroupCard, groupCaption, groupContext, renderGroupMark } from "./timeline-groups.js";
 import { decorateDetailCard, placementQualifier, renderDetailMark } from "./timeline-detail-cards.js";
-import { renderOverviewMark } from "./timeline-overview.js";
-import type { OverviewPresentation } from "./timeline-overview.js";
+import { drawOverviewLandmarks, renderOverviewMark } from "./timeline-overview.js";
+import type { OverviewBands, OverviewPresentation } from "./timeline-overview.js";
 import type { TimelineLevel } from "./timeline-level.js";
 import { mountAxisLabels, renderTimeAnnotations, renderTimeAxis } from "./timeline-months.js";
 import type { AnnotationLayout } from "./timeline-months.js";
@@ -22,7 +22,7 @@ const svgNS = "http://www.w3.org/2000/svg";
 
 export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   svg: SVGSVGElement, labels: HTMLElement, axis: HTMLElement, size: LabelSize, view: TimelineView,
-  layout: ReturnType<typeof layoutTimeline<N, E>>,
+  layout: ReturnType<typeof layoutTimeline<N, E>> & { readonly overviewBands?: OverviewBands },
   nodeLabel: (node: N) => string,
   action: PlotAction,
   ticks: CalendarTicks | null,
@@ -32,6 +32,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     overview?: OverviewPresentation;
     cardLabel?: (node: N) => string;
     anchoredDetail?: boolean;
+    groupedDetail?: boolean;
     role?: (node: N) => string | undefined;
     showGroupContext: boolean;
     nodeContext?: (placement: NormalizedPlacement) => string;
@@ -98,6 +99,22 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     lanes.set(lane.id, wrapper);
   }
   const wires = element("g", {}, group);
+  const containerOf = new Map<string, HTMLElement>();
+  for (const { entry, heading, region } of layout.containers) {
+    const background = element("rect", { ...region, rx: 8, class: "gt-group-region" }, group);
+    group.insertBefore(background, wires);
+    const title = doc.createElement("h4");
+    title.textContent = entry.title;
+    decorateDetailGroup(title, groupCaption(entry.members, entry.bounds, nodeLabel, false, view.domain), false);
+    const section = doc.createElement("div");
+    section.setAttribute("role", "group");
+    section.setAttribute("aria-label", entry.title);
+    lanes.get(entry.lane)?.append(section);
+    fitLabel(title, heading.x, heading.y, heading, section);
+    for (const { record } of entry.members) containerOf.set(record.id, section);
+    occupied.push(heading);
+    frame.noteEncoding({ id: "container", label: "Tinted region: group members" });
+  }
   const placeHit = (target: HTMLButtonElement, hit: Point & LabelSize, parent: Node) => {
     target.classList.add("gt-hit");
     target.tabIndex = -1;
@@ -142,14 +159,16 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     if (entry.kind === "node") decorateDetailCard(button, captions.nodeContext?.(entry.node.placement) ??
       placementQualifier(entry.node.placement));
     else decorateGroupCard(button, entry.bounds, captions.showGroupContext);
-    const parent = lanes.get(entry.kind === "group" ? entry.lane : entry.node.lane) ?? buttons;
+    const parent = (entry.kind === "node" ? containerOf.get(id) : undefined) ??
+      lanes.get(entry.kind === "group" ? entry.lane : entry.node.lane) ?? buttons;
     if (startVisible) placeHit(action(entry.kind, id, name, ""), hit, parent);
     fitLabel(button, label.x, label.y, label, parent);
     occupied.push(label);
   };
-  for (const mark of layout.marks) {
+  for (const [index, mark] of layout.marks.entries()) {
     const { entry } = mark;
-    const parent = lanes.get(entry.kind === "node" ? entry.node.lane : entry.lane) ?? buttons;
+    const parent = (entry.kind === "node" ? containerOf.get(entry.node.record.id) : undefined) ??
+      lanes.get(entry.kind === "node" ? entry.node.lane : entry.lane) ?? buttons;
     const record = entry.kind === "node" ? entry.node.record : undefined;
     const fullName = captions.anchoredDetail && record ? nodeLabel(record) : undefined;
     const renderer = { level: captions.level ?? "decades", frame, mark, action,
@@ -162,12 +181,24 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
         occupied.push(rect);
       },
       renderFoundation: () => renderFoundation(mark) } as const;
-    if (captions.overview) renderOverviewMark(renderer, captions.overview);
-    else if (mark.entry.kind === "group") renderGroupMark(renderer);
+    if (captions.overview) renderOverviewMark(renderer, layout.overviewBands?.bands[index]);
+    else if (entry.kind === "group") renderGroupMark(renderer, captions.groupedDetail
+      ? groupCaption(entry.members, entry.bounds, captions.cardLabel ?? nodeLabel, true, view.domain) : undefined);
     else renderDetailMark(renderer);
   }
+  if (layout.overviewBands) drawOverviewLandmarks(frame, layout.overviewBands, action, fitLabel);
   const routes = renderTimelineRoutes(frame,
-    view, size, layout.crossExtent, layout.routes, wires, occupied, hits, action, fitLabel, captions);
+    view, size, layout.crossExtent, layout.overviewBands ? [] : layout.routes, wires, occupied, hits, action, fitLabel, captions);
+  if (layout.overviewBands) {
+    const drawn = new Set(layout.overviewBands.landmarks.map(l => l.id));
+    for (const route of layout.routes) {
+      const ids = route.edges.map(e => e.record.id);
+      if (ids.length === 1 && drawn.has(ids[0]!)) continue;
+      const bundle = ids.length > 1;
+      routes.overflow.push(action(bundle ? "route" : "edge", bundle ? JSON.stringify(ids) : ids[0]!,
+        captions.routeName(route), bundle ? captions.routeCaption?.(route) : captions.routeName(route)));
+    }
+  }
   for (const lane of lanes.values()) if (lane.hasChildNodes()) buttons.appendChild(lane);
   svg.replaceChildren(graphics);
   labels.replaceChildren(buttons);

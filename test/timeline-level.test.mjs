@@ -2,12 +2,38 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { timelineLevel } from "../dist/timeline-level.js";
-import { curatedGroupTitle } from "../dist/timeline-groups.js";
+import { curatedGroupTitle, detailMembership } from "../dist/timeline-groups.js";
 import { layoutTimeAnnotations, timeAnnotations } from "../dist/timeline-months.js";
 import { describeMonthDate } from "../dist/timeline-annotations.js";
 import { calendarTicks } from "../dist/timeline-calendar.js";
+import { layoutOverview } from "../dist/timeline-overview.js";
+import { createTimeline, resetTimelineView, timeScale } from "../dist/timeline.js";
+import { states, statesOptions, statesPresentation } from "../demo/ww2-fixtures.mjs";
 
 const domain = (years) => ({ start: 0, end: years * 365.2425 });
+
+test("L: overview bars, member ticks and landmark ports keep the real days and endpoint records", () => {
+  const { value: model } = createTimeline(states, statesOptions);
+  const view = resetTimelineView(model);
+  const layout = layoutOverview(model, view, 1200, 20, statesPresentation, n => n.label, n => n.label,
+    () => ({ width: 140, height: 30 }), () => undefined);
+  const { bands, landmarks } = layout.overviewBands;
+  const day = date => Date.parse(date) / 86400000;
+  const { project } = timeScale(view.domain, 1200);
+  const { bar } = bands.find(b => b.id === "nazi");
+  assert.equal(bar.x, project(day("1933-01-30")));
+  assert.equal(bar.width, project(day("1945-05-08")) - bar.x);
+  const era = bands.find(b => b.title === "Allied occupation of Germany");
+  const starts = JSON.parse(era.id).map(id => project(day(states.nodes.find(n => n.id === id).at.start.value)));
+  assert.deepEqual([...era.ticks].sort((a, b) => a - b), starts.sort((a, b) => a - b));
+  const links = new Map(landmarks.map(l => [l.id, l]));
+  for (const [id, stub] of [["at-federal>nazi", false], ["cs-first>nazi", true]]) {
+    const edge = states.edges.find(e => e.id === id);
+    assert.equal(links.get(id).x, project(day(edge.date)));
+    assert.equal(links.get(id).stub, stub);
+    assert.ok(layout.routes.some(r => r.edges.some(e => e.record === edge)));
+  }
+});
 
 test("P0-12: calendar levels use visible span and a 15% return margin", () => {
   for (const [years, closer, wider] of [
@@ -64,6 +90,17 @@ test("P0-12 Scenario M: event tracks retain source precision and reserve labels 
   assert.throws(() => timeAnnotations([], [events[0], events[0]]), /unique nonempty/);
   assert.throws(() => timeAnnotations([{ label: "Bad", start: date("1945-02-31"), end: date("1945") }]),
     /Invalid timeline annotation/);
+});
+
+test("P0-04: partial host sets never acquire their curated identity; crowded same-date starts stay lane-local", () => {
+  const nodes = [["a", "west", 1], ["b", "west", 2], ["c", "east", 1], ["d", "west", 1], ["e", "west", 1]]
+    .map(([id, lane, start]) => ({ record: { id }, lane, bounds: { start, end: start + 1 } }));
+  const groups = [{ members: ["b", "missing"] }, { members: ["a", "c"] }];
+  const sets = detailMembership(nodes, groups, 2);
+  assert.deepEqual([...sets.keys()].sort(), ["a", "d", "e"]);
+  assert.deepEqual(JSON.parse(sets.get("d")), ["a", "d", "e"]);
+  assert.equal(detailMembership(nodes, groups, 3).size, 0);
+  assert.deepEqual([...detailMembership(nodes, [{members:["a", "b"]}], 2).keys()].sort(), ["a", "b"]);
 });
 
 test("P0-12: actual CSS tokens meet text and meaningful-mark contrast in both themes", () => {

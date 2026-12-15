@@ -118,10 +118,12 @@ scale in horizontal and vertical orientations.
 Use **Focus period** and the orientation switch to reproduce the
 [calendar readability results](validation.md#calendar-readability-results).
 The horizontal [decades](gallery/ww2-decades.png), [years](gallery/ww2-years.png)
-and [months](gallery/ww2-months.png) captures show source-dated cards and
-named continuation lines; months adds sourced event points and spans.
+and [months](gallery/ww2-months.png) captures show source-dated cards and groups;
+months adds sourced event points and spans.
 
-![States and governments at fit with shaded world-war periods, member summaries and dated transitions beneath the key.](gallery/ww2-states.png)
+![States and governments at fit with shaded world-war periods, dated bands, parallel bodies and named era summaries.](gallery/ww2-states.png)
+
+[Matched light and dark overview comparisons](validation.md#desktop-overview).
 
 ![Campaigns and conferences with separate dates for the surrender events.](gallery/ww2-events.png)
 
