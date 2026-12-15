@@ -1192,7 +1192,8 @@ test("S / m5: the selected story follows host width without resetting view or in
     });
     assert.deepEqual(layout, { windowWidth, hostWidth, sidebar, withinHost: true, pageOverflow: false });
     assert.ok(plotWidth >= 330 && inspectorWidth >= 330, `plot: ${plotWidth}px; inspector: ${inspectorWidth}px`);
-    assert.ok(await plot.locator("svg > g").count(), "the plot has rendered marks");
+    const entries = plot.locator(".gt-phone-row, .gt-label[data-gt-action]");
+    await entries.first().waitFor({ state: "visible" });
     assert.ok(await close.isVisible());
   };
   await checkLayout(1440, 390, false);
