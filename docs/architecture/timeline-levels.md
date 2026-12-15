@@ -56,6 +56,8 @@ followed by chronological era and body rows (including individual era members)
 and dated, named landmark sentences. The strip is decorative to assistive
 technology; native list controls carry the original identities and full dates,
 and use the same selection, reveal and preview actions as the desktop plot.
+Tab follows the list; Down Arrow enters a focused row's preview, and Escape
+returns to the row.
 Other relationships remain available in the disclosure, node context and
 catalogue. The phone treatment does not set or change orientation at detail
 levels. Mixed, uncertain, month/year-precision, vertical and wide coarse-pointer

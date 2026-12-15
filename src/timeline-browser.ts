@@ -883,6 +883,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (hiddenEndpoints) drawn.add("endpoints");
       else drawn.delete("endpoints");
       renderTimelineKey(calendarHelp, level, drawn, contributions);
+      if (phone && phone.groups.length) calendarHelp.append(el("small", "",
+        "Tab follows the list. Down Arrow enters a preview; Escape returns."));
     };
     paintLaneContinuations(viewport[scrollAxis()]);
     routeOverflow.hidden = overflow.length === 0;
@@ -1047,11 +1049,20 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       return;
     }
     const trigger = previewController.trigger;
-    if (trigger && active() === trigger && event.key === "Tab" && !event.shiftKey &&
-        !(trigger.classList.contains("gt-phone-row") && trigger.dataset.kind === "node")) {
-      preview.querySelector("button")?.focus();
-      event.preventDefault();
-      return;
+    if (trigger && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      const current = active();
+      const first = preview.querySelector("button");
+      const phoneRow = trigger.classList.contains("gt-phone-row");
+      if (current === trigger && first && !event.shiftKey && event.key === (phoneRow ? "ArrowDown" : "Tab")) {
+        first.focus();
+        event.preventDefault();
+        return;
+      }
+      if (phoneRow && first && current === first && event.key === "Tab" && event.shiftKey) {
+        trigger.focus({ preventScroll: true });
+        event.preventDefault();
+        return;
+      }
     }
     if (event.key === "Escape" && !inspector.hidden) {
       inspector.querySelector<HTMLButtonElement>("button[data-gt-control='close']")?.click();

@@ -70,9 +70,10 @@ export function renderPhoneOverview<N extends GraphNode, E extends GraphEdge>(
     const end = placement.end.kind === "known" ? year(placement.end.date.original.value) :
       placement.end.kind === "unknown" ? "?" : "";
     const role = data?.role?.(record)?.trim();
+    const parallel = Boolean(role) || lowerBodies.has(record.id);
+    const context = role || (parallel ? "Parallel body" : undefined);
     lanes.get(lane)!.rows.push({ kind: "node", id: record.id, day: bounds.start, title: nodeLabel(record),
-      dates: span(start, end), exact: describePlacement(placement), parallel: Boolean(role) || lowerBodies.has(record.id),
-      ...(role ? { context: role } : {}) });
+      dates: span(start, end), exact: describePlacement(placement), parallel, ...(context ? { context } : {}) });
   }
   const nodeLanes = new Map(model.nodes.map(({ record, lane }) => [record.id, lane]));
   const headlines = new Map(data?.headlineRelationships?.map(({ edgeId, name }) => [edgeId, name.trim()]));
@@ -135,12 +136,12 @@ export function renderPhoneOverview<N extends GraphNode, E extends GraphEdge>(
     list.setAttribute("role", "list");
     for (const row of [...rows.sort((a, b) => a.day - b.day), ...landmarks.sort((a, b) => a.day - b.day)]) {
       const item = doc.createElement("li");
-      const name = [row.kind === "group" ? `Named era: ${row.title}` : row.title,
-        row.exact, row.context ?? (row.parallel ? "Parallel body" : undefined)]
+      const name = [row.kind === "group" ? `Named era: ${row.title}` : row.title, row.exact, row.context]
         .filter(Boolean).join(". ");
       const control = action(row.kind, row.id, name, "");
       control.className = "gt-phone-row";
       control.dataset.kind = row.kind;
+      if (row.kind === "group") control.setAttribute("aria-keyshortcuts", "ArrowDown");
       control.toggleAttribute("data-parallel", Boolean(row.parallel));
       control.title = name;
       const date = doc.createElement("span");
