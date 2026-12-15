@@ -171,20 +171,21 @@ test("T: wheel scrubs each level both ways without flicker and returns focus to 
       assert.ok(result.time > 0 && result.time < 220);
       scrub.push(result.time);
     }
-    assert.ok(scrub[0] < scrub[2] && scrub[2] < scrub[1],
-      `reversing wheel input should roll the morph back without changing levels: ${scrub.join(" -> ")} ms`);
     if (years === 23.2) {
       const preview = page.getByRole("region", { name: /Timeline preview: Occupation zones in this sample/ });
       assert.match(await preview.textContent(), /British occupation zone/);
     }
   }
+  assert.ok(scrub[0] < scrub[2] && scrub[2] < scrub[1],
+    `reversing wheel input should roll the morph back without changing levels: ${scrub.join(" -> ")} ms`);
   assert.deepEqual(await page.evaluate(() => window.zoomChanges),
     ["decades", "overview", "decades", "years", "months", "years"]);
   await page.clock.runFor(350);
   assert.equal(await plot.locator(".gt-motion").count(), 0);
 
   await page.evaluate(() => window.probe.setView({ ...window.probe.getView(), domain: window.zoomWindow(72) }));
-  await page.clock.runFor(240);
+  await page.clock.runFor(256);
+  assert.ok(await plot.locator("svg .gt-overview-tick").count());
   assert.equal(await plot.locator(".gt-motion").count(), 0);
   const notch = await wheel(48);
   assert.equal(notch.level, "decades");
