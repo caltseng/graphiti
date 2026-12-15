@@ -1,9 +1,10 @@
 import type { GraphEdge, GraphNode } from "./index.js";
+import { actionKey, parseActionKey } from "./timeline-action.js";
 import { parseTimelineView, resetTimelineView, updateTimelineView } from "./timeline.js";
 import type { TimeDomain, Timeline, TimelineView } from "./timeline.js";
 import { addQualifier, describePlacement, placementQualifier } from "./timeline-plot.js";
 import {
-  buildTimelineScene, defaultTimelinePalette, fitTimelineFocus, parseTimelineMarkId, timelineMarkId, timelineSceneDepth,
+  buildTimelineScene, defaultTimelinePalette, fitTimelineFocus, parseTimelineMarkId, timelineSceneDepth,
 } from "./timeline-scene.js";
 import type { Bounds, TimelineScene, TimelineScenePalette, Vec3 } from "./timeline-scene.js";
 import { mountSpatialView } from "./spatial-view.js";
@@ -170,7 +171,7 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
   const same = (a: TimelineView["selection"], b: TimelineView["selection"]) => a?.id === b?.id && a?.kind === b?.kind;
   const action = (kind: "node" | "edge" | "group", id: string, name: string, text = name) => {
     const node = button(text, name);
-    node.dataset.gtAction = JSON.stringify([kind, id]);
+    node.dataset.gtAction = actionKey(kind, id);
     if (kind !== "group") node.setAttribute("aria-pressed", String(same({ kind, id }, view.selection)));
     return node;
   };
@@ -207,7 +208,7 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
       + "switch to 2D for the plotted view.";
     catalogue.open = true;
     if (hadFocus) {
-      const key = view.selection ? JSON.stringify([view.selection.kind, view.selection.id]) : undefined;
+      const key = view.selection ? actionKey(view.selection.kind, view.selection.id) : undefined;
       const target = key ? [...catalogueBody.querySelectorAll<HTMLButtonElement>("button[data-gt-action]")]
         .find((node) => node.dataset.gtAction === key) : undefined;
       focusControl(target ?? summary);
@@ -221,7 +222,7 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
     if (origin && !inspector.contains(origin)) detailOrigin = origin;
     for (const node of root.querySelectorAll<HTMLButtonElement>("button[aria-pressed][data-gt-action]")) {
       node.setAttribute("aria-pressed", String(selection !== null
-        && node.dataset.gtAction === JSON.stringify([selection.kind, selection.id])));
+        && node.dataset.gtAction === actionKey(selection.kind, selection.id)));
     }
     if (changed) {
       scene = build();
@@ -478,7 +479,7 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
       }
     }
     if (lostFocus) {
-      const [, id] = JSON.parse(lostFocus.dataset.gtAction ?? "[]") as [string?, string?];
+      const id = parseActionKey(lostFocus.dataset.gtAction)?.id;
       const key = id === undefined ? undefined : clusterOf.get(id);
       const chip = key ? chips.get(key) : undefined;
       focusControl(chip && !chip.hidden ? chip : stage);
@@ -570,11 +571,11 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
       reveal(view.selection);
       return;
     }
-    const key = target.dataset.gtAction;
-    if (!key) return;
-    const [kind, id] = JSON.parse(key) as ["node" | "edge" | "group", string];
+    const actionId = parseActionKey(target.dataset.gtAction);
+    if (!actionId) return;
+    const { kind, id } = actionId;
     if (kind === "group") {
-      const members = JSON.parse(id) as string[];
+      const { members } = actionId;
       const inside = new Set(members);
       const internal = timeline.graph.edges.filter(({ source, target: to }) => inside.has(source) && inside.has(to));
       if (view.selection) select(null);
@@ -586,6 +587,7 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
       ], true);
       return;
     }
+    if (kind !== "node" && kind !== "edge") return;
     if (kind === "node" ? !timeline.graph.node(id) : !timeline.graph.edge(id)) return;
     select({ kind, id }, target, true);
   }, { signal });

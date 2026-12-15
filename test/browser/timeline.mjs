@@ -821,7 +821,7 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
       })));
       const stacks = root.locator(".gt-labels .gt-group-stack");
       const folded = await stacks.evaluateAll((buttons) =>
-        buttons.flatMap(button => JSON.parse(JSON.parse(button.dataset.gtAction)[1])));
+        buttons.flatMap(button => JSON.parse(button.dataset.gtAction)[1]));
       assert.deepEqual(actual.map(({ id }) => id).concat(folded).sort(), expectedIds);
       if (mock === "m2") {
         const occupation = stacks.filter({ hasText: "Allied occupation of Germany" });
@@ -1422,7 +1422,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
           const individual = new Set();
           const represented = [];
           for (const [kind, key, text] of result.entries) {
-            const members = kind === "node" ? [key] : JSON.parse(key);
+            const members = kind === "node" ? [key] : key;
             if (!result.phone || kind === "node") represented.push(...members);
             if (kind === "node") individual.add(key);
             const named = (member) => names.has(member) && (text.includes(names.get(member)) ||
@@ -1721,7 +1721,7 @@ test("L: detail wires retain dated fan-outs and name both tips of a distant conn
   const badge = root.locator('.gt-edge-label[data-gt-action*="nazi>zone-us"][data-gt-action*="nazi>zone-su"]');
   assert.match(await badge.innerText(), /Nazi Germany.*four Allied occupation zones.*1945-06-05/);
   const [, members] = JSON.parse(await badge.getAttribute("data-gt-action"));
-  assert.deepEqual(JSON.parse(members), ["nazi>zone-fr", "nazi>zone-su", "nazi>zone-uk", "nazi>zone-us"]);
+  assert.deepEqual(members, ["nazi>zone-fr", "nazi>zone-su", "nazi>zone-uk", "nazi>zone-us"]);
   const actual = await root.locator('.gt-calendar-route[data-route-ids*="nazi>zone-us"] circle').first()
     .evaluate((dot) => Number(dot.getAttribute("cx")) /
       (Number(dot.ownerSVGElement.getAttribute("width")) - 32));

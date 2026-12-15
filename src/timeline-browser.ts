@@ -1,4 +1,5 @@
 import type { GraphEdge, GraphNode } from "./index.js";
+import { actionKey, memberActionKey, parseActionKey } from "./timeline-action.js";
 import {
   clampDomain, formatCalendarRange, layoutTimeline, panDomain, parseTimelineView, resetTimelineView,
   revealDomain, revealTimelineSelection, updateTimelineView, zoomDomain,
@@ -315,14 +316,14 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   };
   const action = (kind: Action, id: string, name: string, text = name) => {
     const node = button(text, name);
-    node.dataset.gtAction = JSON.stringify([kind, id]);
+    node.dataset.gtAction = actionKey(kind, id);
     if (kind === "node" || kind === "edge") {
       node.setAttribute("aria-pressed", String(sameSelection({ kind, id }, view.selection)));
     }
     return node;
   };
   const setPressed = (scope: HTMLElement) => {
-    const key = view.selection ? JSON.stringify([view.selection.kind, view.selection.id]) : null;
+    const key = view.selection ? actionKey(view.selection.kind, view.selection.id) : null;
     for (const node of scope.querySelectorAll<HTMLButtonElement>("button[aria-pressed][data-gt-action]")) {
       node.setAttribute("aria-pressed", String(node.dataset.gtAction === key));
     }
@@ -421,7 +422,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     openGroup: (trigger) => trigger.click(),
     zoomTo: (bounds) => apply({ ...view, domain: clampDomain(bounds, extent()).domain }),
     resolve(key) {
-      const [kind, id]: [Action, string] = JSON.parse(key);
+      const action = parseActionKey(key);
+      if (!action) return undefined;
+      const { kind, id } = action;
       if (kind === "group") {
         const group = layout?.groups.find(({ mark }) => mark.entry.kind === "group" && mark.entry.id === id)?.mark.entry;
         if (group?.kind === "group") return { kind, group };
@@ -678,7 +681,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const paintEndpoints = (flowing: boolean) => {
     const cards = new Map<string, HTMLButtonElement>();
     for (const card of surface.querySelectorAll<HTMLButtonElement>(".gt-node-label")) {
-      cards.set(JSON.parse(card.dataset.gtAction!)[1], card);
+      const action = parseActionKey(card.dataset.gtAction);
+      if (action?.kind === "node") cards.set(action.id, card);
     }
     const routes = new Map<string, Element[]>();
     for (const wire of surface.querySelectorAll<SVGElement>("[data-route-ids]")) {
@@ -804,8 +808,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const remembered = carry ? carry.remembered : foldedFocus?.control === active() ? foldedFocus.key : undefined;
     const key = carry ? carry.key : previewState.focused ? previewState.key :
       focusedKey(surface) ?? focusedKey(routeOverflowList) ?? remembered;
-    const priorGroup = key && layout?.groups.find(({ mark }) =>
-      mark.entry.kind === "group" && JSON.stringify(["group", mark.entry.id]) === key);
+    const focusedAction = parseActionKey(key);
+    const priorGroup = focusedAction?.kind === "group" && layout?.groups.find(({ mark }) =>
+      mark.entry.kind === "group" && mark.entry.id === focusedAction.id);
     viewport.dataset.orientation = view.orientation;
     // Compact label and title styles, including those of measurement nodes, depend on orientation.
     root.dataset.orientation = view.orientation;
@@ -1067,7 +1072,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const selected = view.selection?.kind === "node" ? view.selection.id :
         view.selection ? timeline.graph.edge(view.selection.id)?.source : undefined;
       const selectedLane = selected === undefined ? undefined : timeline.nodes.find(({ record }) => record.id === selected)?.lane;
-      const selectionKey = view.selection ? JSON.stringify([view.selection.kind, view.selection.id]) : undefined;
+      const selectionKey = view.selection ? actionKey(view.selection.kind, view.selection.id) : undefined;
       columnLimit = columnCapacity(width, bodyAnnotations.crossStart);
       const current = chooseColumns(timeline.lanes, chosenLanes, columnLimit, occupied);
       if (selectedLane !== undefined && selectionKey !== laneRevealKey && !current.includes(selectedLane)) {
@@ -1352,17 +1357,17 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const routes = showDetailRoutes ? [...detailBundles.values()] : layout?.routes ?? [];
       return routes.filter(({ edges }) => edges.some(({ record }) => ids.has(record.id)))
         .map(({ edges }) => edges.length < 2 ? undefined :
-          JSON.stringify(["route", JSON.stringify(edges.map(({ record }) => record.id))]));
+          memberActionKey("route", edges.map(({ record }) => record.id)));
     };
     const successorPreview = (previewKey: string) => {
-      const [kind, value]: [Action, string] = JSON.parse(previewKey);
-      if (kind !== "route" && kind !== "group") return undefined;
-      const ids = new Set<string>(JSON.parse(value));
-      if (kind === "group") {
+      const action = parseActionKey(previewKey);
+      if (action?.kind !== "route" && action?.kind !== "group") return undefined;
+      const ids = new Set(action.members);
+      if (action.kind === "group") {
         const candidates = layout?.marks.filter(({ entry }) => entry.kind === "group"
           ? entry.members.some(({ record }) => ids.has(record.id)) : ids.has(entry.node.record.id));
         const entry = candidates?.length === 1 ? candidates[0]?.entry : undefined;
-        return entry?.kind === "group" ? findPlotControl(JSON.stringify(["group", entry.id])) : undefined;
+        return entry?.kind === "group" ? findPlotControl(actionKey("group", entry.id)) : undefined;
       }
       const candidates = routeControlsFor(ids);
       return candidates.length === 1 && candidates[0] ? findPlotControl(candidates[0]) : undefined;
@@ -1379,10 +1384,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         edges.length > 1 && edges.some(({ record }) => record.id === id)) : undefined;
       const bundle = kind === "edge" && [...detailBundles].find(([, b]) =>
         b.edges.length > 1 && b.edges.some((e) => e.record.id === id));
-      const key = group?.kind === "group" ? ["group", group.id] : bundle ? ["route", bundle[0]] : aggregate && !showDetailRoutes
-        ? ["route", JSON.stringify(aggregate.edges.map(({ record }) => record.id))] : [kind, id];
-      const target = (phone ? findButton(surface, JSON.stringify([kind, id])) : undefined) ??
-        (focus ? findPlotControl(JSON.stringify(key)) : findButton(surface, JSON.stringify(key)));
+      const key = group?.kind === "group" ? actionKey("group", group.id) : bundle ? actionKey("route", bundle[0]) :
+        aggregate && !showDetailRoutes ? memberActionKey("route", aggregate.edges.map(({ record }) => record.id)) :
+        actionKey(kind, id);
+      const target = (phone ? findButton(surface, actionKey(kind, id)) : undefined) ??
+        (focus ? findPlotControl(key) : findButton(surface, key));
       if (focus) {
         if (target && !inspector.hidden) previewController.suppress(target);
         focusControl(target ?? viewport);
@@ -1404,13 +1410,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       let restoreMember = replacement && replacement.dataset.gtAction === previewState.key;
       if (!replacement && previewState.action) {
         replacement = findPlotControl(previewState.action);
-        const [kind, id]: [Action, string] = JSON.parse(previewState.action);
-        if (!replacement && kind === "node") {
-          const group = groupForNode(id);
-          if (group?.kind === "group") replacement = findPlotControl(JSON.stringify(["group", group.id]));
+        const action = parseActionKey(previewState.action);
+        if (!replacement && action?.kind === "node") {
+          const group = groupForNode(action.id);
+          if (group?.kind === "group") replacement = findPlotControl(actionKey("group", group.id));
           restoreMember = Boolean(replacement);
-        } else if (!replacement && kind === "edge") {
-          const [routeKey] = routeControlsFor(new Set([id]));
+        } else if (!replacement && action?.kind === "edge") {
+          const [routeKey] = routeControlsFor(new Set([action.id]));
           if (routeKey) {
             replacement = findPlotControl(routeKey);
             restoreMember = Boolean(replacement);
@@ -1423,23 +1429,22 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }
       if (!replacement && priorGroup && priorGroup.mark.entry.kind === "group") {
         for (const { record } of priorGroup.mark.entry.members) {
-          replacement = findButton(surface, JSON.stringify(["node", record.id]));
+          replacement = findButton(surface, actionKey("node", record.id));
           if (replacement) break;
         }
       }
-      const [kind, id]: [Action | "event", string] = JSON.parse(key);
-      if (!replacement && kind === "node") {
-        const group = groupForNode(id);
-        if (group?.kind === "group") replacement = findButton(surface, JSON.stringify(["group", group.id]));
+      if (!replacement && focusedAction?.kind === "node") {
+        const group = groupForNode(focusedAction.id);
+        if (group?.kind === "group") replacement = findButton(surface, actionKey("group", group.id));
       }
-      if (!replacement && kind === "edge") {
-        const route = routeControlsFor(new Set([id])).find((candidate) => candidate !== undefined);
+      if (!replacement && focusedAction?.kind === "edge") {
+        const route = routeControlsFor(new Set([focusedAction.id])).find((candidate) => candidate !== undefined);
         if (route) replacement = findPlotControl(route);
       }
-      if (!replacement && kind === "route") {
-        const ids: string[] = JSON.parse(id);
+      if (!replacement && focusedAction?.kind === "route") {
+        const ids = focusedAction.members;
         for (const edge of ids) {
-          replacement = findPlotControl(JSON.stringify(["edge", edge]));
+          replacement = findPlotControl(actionKey("edge", edge));
           if (replacement) break;
         }
         if (!replacement) {
@@ -1608,9 +1613,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     const key = target.dataset.gtAction;
     if (!key) return;
-    const [actionKind, actionId] = JSON.parse(key) as [string, string];
-    if (actionKind === "event") {
-      const event = annotations.events.find(({ record }) => record.id === actionId);
+    const action = parseActionKey(key);
+    if (!action) return;
+    const { kind, id } = action;
+    if (kind === "event") {
+      const event = annotations.events.find(({ record }) => record.id === id);
       if (!event) return;
       dismiss();
       detailOrigin = target;
@@ -1620,7 +1627,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       inspector.dataset.eventDetail = "";
       return;
     }
-    const [kind, id]: [Action, string] = JSON.parse(key);
     const origin = preview.contains(target) ? previewController.trigger :
       target.classList.contains("gt-hit") ? findButton(surface, key) : target;
     if ((kind === "group" || kind === "route") && event.detail && origin) {

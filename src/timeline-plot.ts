@@ -1,4 +1,5 @@
 import type { GraphEdge, GraphNode } from "./index.js";
+import { actionKey } from "./timeline-action.js";
 import type { NormalizedPlacement } from "./temporal.js";
 import type { CalendarTicks, LabelSize, Point, TimelineMark, TimelineView, layoutTimeline } from "./timeline.js";
 import { describePlacement } from "./timeline-annotations.js";
@@ -115,7 +116,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   const wires = element("g", {}, group);
   const containerOf = new Map<string, HTMLElement>();
   for (const { entry, heading, region } of layout.containers) {
-    const motionKey = JSON.stringify(["group", entry.id]);
+    const motionKey = actionKey("group", entry.id);
     const background = element("rect", { ...region, rx: 8, class: "gt-group-region", "data-gt-group-shape": motionKey }, group);
     group.insertBefore(background, wires);
     const title = doc.createElement("h4");

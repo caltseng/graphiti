@@ -1,4 +1,5 @@
 import type { GraphEdge, GraphNode } from "./index.js";
+import { memberActionKey } from "./timeline-action.js";
 import { describePlacement } from "./timeline-annotations.js";
 import type { PlotAction, PlotLabel, PlotMarks } from "./timeline-plot-contract.js";
 import { placeRouteLabel } from "./timeline-route-plot.js";
@@ -143,7 +144,7 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
       button.textContent = text;
       button.setAttribute("aria-label", `Reveal ${detail.label(other)}. ${title}`);
       button.className = "gt-wire-stub";
-      button.dataset.gtAction = JSON.stringify(["stub", JSON.stringify([edgeId, prefix])]);
+      button.dataset.gtAction = memberActionKey("stub", [edgeId, prefix]);
       button.addEventListener("click", (event) => { event.stopPropagation(); detail.reveal(other); });
       let leader: SVGLineElement | undefined;
       if (permanent && emphasis !== "quiet") permanentTips.push(() => { leader = put(button, text, tip); });

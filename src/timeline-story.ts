@@ -1,4 +1,5 @@
 import type { GraphEdge, GraphNode } from "./index.js";
+import { actionKey } from "./timeline-action.js";
 import type { NormalizedPlacement } from "./temporal.js";
 import type { Timeline, TimelineEdge, TimelineNode } from "./timeline.js";
 import { describePlacement } from "./timeline-annotations.js";
@@ -72,7 +73,7 @@ export function selectedStory<N extends GraphNode, E extends GraphEdge>(
   for (const edge of edges) {
     const { record, placement } = edge;
     const text = phrase(record);
-    const key = placement.kind === "unplaced" ? JSON.stringify(["edge", record.id]) :
+    const key = placement.kind === "unplaced" ? actionKey("edge", record.id) :
       JSON.stringify([record.source, text, describePlacement(placement)]);
     const sentence = sentences.get(key);
     if (sentence) sentence.edges.push(edge);
