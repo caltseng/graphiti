@@ -125,7 +125,7 @@ test("P0-12 Scenario M: months annotations keep precision, separation and keyboa
   assert.ok(axisLabels.every((box, i) => !i || box.left >= axisLabels[i - 1].right + 8));
   assert.match(await root.locator('.gt-event-label[data-gt-action*="uncertain"]').textContent(), /About 1945/);
   assert.equal(await root.locator('.gt-event-label[data-gt-action*="paris"]').textContent(),
-    "Liberation of Paris · Aug 1944");
+    "Liberation of Paris Â· Aug 1944");
   assert.equal(await root.locator('.gt-event-point[data-event-id="uncertain"]').count(), 0);
   assert.equal(await root.locator('.gt-event-uncertain[data-event-id="uncertain"]').count(), 1);
   assert.equal(await root.locator(".gt-event-label").first().evaluate(
@@ -164,26 +164,28 @@ test("P0-12 Scenario M: months annotations keep precision, separation and keyboa
   const beforeNarrow = await viewOf(page);
   const eventIds = await root.locator(".gt-event-label").evaluateAll((buttons) =>
     [...new Set(buttons.map((button) => JSON.parse(button.dataset.gtAction)[1]))].sort());
-  // A real phone window: S's selected-story inspector grid keys off window width (separate follow-up).
-  await page.setViewportSize({ width: 390, height: 844 });
-  await root.evaluate((host) => { host.style.width = "390px"; });
-  await nextFrame(page);
-  assert.ok(await root.locator(".gt-viewport").evaluate((plot) =>
-    plot.scrollWidth <= plot.clientWidth + 1 && plot.scrollHeight <= plot.clientHeight + 1));
-  assert.deepEqual(await root.locator(".gt-event-label").evaluateAll((buttons) =>
-    buttons.map((button) => JSON.parse(button.dataset.gtAction)[1]).sort()), eventIds);
-  assert.ok(await root.locator(".gt-event-label").evaluateAll((buttons) =>
-    buttons.every((button) => button.scrollWidth <= button.clientWidth + 1 && button.scrollHeight <= button.clientHeight + 1)));
-  assert.ok(await root.locator(".gt-event-heading").evaluateAll((headings) => headings.every((heading) =>
-    heading.scrollWidth <= heading.clientWidth + 1 && heading.scrollHeight <= heading.clientHeight + 1)));
-  assert.deepEqual(await viewOf(page), beforeNarrow);
-  const narrowEvent = root.locator('.gt-event-label[data-gt-action*="dday"]');
-  await narrowEvent.focus();
-  await page.keyboard.press("Enter");
-  assert.match(await root.locator(".gt-inspector").textContent(), /1944-06-06/);
-  await page.keyboard.press("Escape");
-  assert.equal(await focusedMark(page, "#months-probe"), '["event","dday"]');
-  assert.deepEqual((await viewOf(page)).selection, { kind: "node", id: "nazi" });
+  // A 390px host inside the wide window, then a real phone window.
+  for (const phoneWindow of [false, true]) {
+    if (phoneWindow) await page.setViewportSize({ width: 390, height: 844 });
+    await root.evaluate((host) => { host.style.width = "390px"; });
+    await nextFrame(page);
+    assert.ok(await root.locator(".gt-viewport").evaluate((plot) =>
+      plot.scrollWidth <= plot.clientWidth + 1 && plot.scrollHeight <= plot.clientHeight + 1));
+    assert.deepEqual(await root.locator(".gt-event-label").evaluateAll((buttons) =>
+      buttons.map((button) => JSON.parse(button.dataset.gtAction)[1]).sort()), eventIds);
+    assert.ok(await root.locator(".gt-event-label").evaluateAll((buttons) =>
+      buttons.every((button) => button.scrollWidth <= button.clientWidth + 1 && button.scrollHeight <= button.clientHeight + 1)));
+    assert.ok(await root.locator(".gt-event-heading").evaluateAll((headings) => headings.every((heading) =>
+      heading.scrollWidth <= heading.clientWidth + 1 && heading.scrollHeight <= heading.clientHeight + 1)));
+    assert.deepEqual(await viewOf(page), beforeNarrow);
+    const narrowEvent = root.locator('.gt-event-label[data-gt-action*="dday"]');
+    await narrowEvent.focus();
+    await page.keyboard.press("Enter");
+    assert.match(await root.locator(".gt-inspector").textContent(), /1944-06-06/);
+    await page.keyboard.press("Escape");
+    assert.equal(await focusedMark(page, "#months-probe"), '["event","dday"]');
+    assert.deepEqual((await viewOf(page)).selection, { kind: "node", id: "nazi" });
+  }
   await root.evaluate((host) => { host.style.removeProperty("width"); });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.evaluate(() => window.probe.setOrientation("horizontal"));
@@ -197,6 +199,70 @@ test("P0-12 Scenario M: months annotations keep precision, separation and keyboa
   assert.equal(await focusedMark(page, "#months-probe"), '["event","dday"]');
 });
 
+test("P0-12: narrow vertical zoom anchors the date under the pointer in the lane block below events", async (t) => {
+  for (const touch of [false, true]) {
+    const page = await pageFor(t, touch
+      ? { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } }
+      : { viewport: { width: 1440, height: 900 } });
+    await page.evaluate(async () => {
+      const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
+      const { mountTimeline } = await import("/dist/timeline-browser.js");
+      const { states, statesOptions, war } = await import("/demo/ww2-fixtures.mjs");
+      const result = createTimeline(states, statesOptions);
+      const day = (value) => Date.parse(value) / 86_400_000;
+      const host = document.createElement("div");
+      host.id = "gesture-probe";
+      host.style.width = "390px";
+      document.querySelector("main").prepend(host);
+      window.gesture = mountTimeline(host, result.value, {
+        name: "Gesture probe", density: "compact", maxPlotHeight: 6000, nodeLabel: (node) => node.label,
+        initialView: { ...resetTimelineView(result.value), orientation: "vertical",
+          domain: { start: day("1944-05-01"), end: day("1946-01-08") } },
+        presentationData: { events: war.nodes.map((node) => ({ id: node.id, label: node.label, placement: node.at })),
+          contextPeriods: [{ label: "Second World War", start: { value: "1939-09-01" }, end: { value: "1945-09-02" } }] },
+      });
+    });
+    await nextFrame(page);
+    const root = page.locator("#gesture-probe");
+    assert.ok(await root.locator(".graphiti-timeline").evaluate((plot) => plot.hasAttribute("data-columns")));
+    // The events take their own block above the lane column; each block shades the same period.
+    const bands = root.locator(".gt-period-band");
+    assert.equal(await bands.count(), 2);
+    const laneBand = bands.nth(1);
+    // The period ends on 1945-09-02, so its bottom edge in the lane block is that date.
+    const end = Date.parse("1945-09-02") / 86_400_000;
+    const steps = touch ? [[20, 60], [60, 20]] : [[-120], [160]];
+    for (const step of steps) {
+      await laneBand.evaluate((band) => {
+        band.scrollIntoView({ block: "end" });
+        window.scrollBy(0, 200);
+      });
+      await nextFrame(page);
+      const box = await laneBand.boundingBox();
+      const x = Math.round(box.x + 20), y = Math.round(box.y + box.height - 1);
+      const before = (await viewOf(page)).domain;
+      if (touch) {
+        const cdp = await page.context().newCDPSession(page);
+        const send = (type, ...touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+        const fingers = (gap) => [{ id: 1, x, y: y - gap }, { id: 2, x, y: y + gap }];
+        await send("touchStart", ...fingers(step[0]).slice(0, 1));
+        await send("touchStart", ...fingers(step[0]));
+        await send("touchMove", ...fingers(step[1]));
+        await send("touchEnd");
+      } else {
+        await root.locator(".gt-surface").dispatchEvent("wheel", {
+          bubbles: true, cancelable: true, ctrlKey: true, deltaY: step[0], clientX: x, clientY: y,
+        });
+      }
+      await nextFrame(page);
+      const after = (await viewOf(page)).domain;
+      assert.notEqual(span(after), span(before));
+      // The date that keeps its fraction of the domain is the one under the pointer.
+      const fixed = (after.start * span(before) - before.start * span(after)) / (span(before) - span(after));
+      assert.ok(Math.abs(fixed - end) < 3, `${touch ? "pinch" : "wheel"} ${step}: ${fixed - end} days`);
+    }
+  }
+});
 test("P0-12: vertical height-cap retry preserves focused preview", async (t) => {
   const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
   await page.evaluate(async () => {
@@ -432,7 +498,7 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
         assert.match(accessible, /\d{4}-\d{2}-\d{2}/);
         assert.ok(accessible.endsWith(`. ${role}`), accessible);
         assert.equal(await row(id).evaluate((node) => node.hasAttribute("data-parallel")), true);
-        assert.equal((await row(id).locator(".gt-phone-context").innerText()).trim(), `· ${role}`);
+        assert.equal((await row(id).locator(".gt-phone-context").innerText()).trim(), `Â· ${role}`);
       }
       assert.match(await row("gdr").getAttribute("aria-label"), /1949-10-07 to 1990-10-03/);
       assert.equal(await row("rtrp").evaluate((node) => node.hasAttribute("data-parallel")), false);
@@ -707,7 +773,7 @@ test("K: dense relationship-first cards retain endpoints, types and dates across
 
   await exchange.click();
   const detail = root.locator(".gt-inspector");
-  await detail.getByText(`${records.other} → ${records.center}`, { exact: true }).waitFor();
+  await detail.getByText(`${records.other} â†’ ${records.center}`, { exact: true }).waitFor();
   assert.deepEqual((await viewOf(page)).selection, { kind: "edge", id: "exchange" });
   await detail.getByRole("button", { name: "Close details" }).click();
   assert.equal(await exchange.evaluate((button) => document.activeElement === button), true);
@@ -890,7 +956,7 @@ test("B/C/F/G: measured grouping, keyboard details and focus return, internal ed
     if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
     window.probe.update(result.value);
   });
-  await plot.getByText("Uncertain window; Earliest: Approximate · month precision; Latest: month precision",
+  await plot.getByText("Uncertain window; Earliest: Approximate Â· month precision; Latest: month precision",
     { exact: true }).waitFor();
   assert.deepEqual(await windowLine.evaluate(timeBounds), originalWindow);
 });
@@ -969,7 +1035,7 @@ test("G: desktop, short landscape and 320px portrait, dark mode and untruncated 
     "Uncertain window; Earliest: month precision; Latest: month precision", { exact: true },
   ).waitFor();
   await page.locator("#long-view .gt-labels").getByText("year precision", { exact: true }).waitFor();
-  await page.locator("#long-view .gt-labels").getByText("Approximate · year precision", { exact: true }).waitFor();
+  await page.locator("#long-view .gt-labels").getByText("Approximate Â· year precision", { exact: true }).waitFor();
   for (const [width, height] of [[1280, 900], [667, 320], [320, 680]]) {
     await page.setViewportSize({ width, height });
     await nextFrame(page);
@@ -1107,7 +1173,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
             assert.doesNotMatch(await card.innerText(), /1945-04-27/, label);
             assert.match(await card.getAttribute("aria-label"), /1945-04-27/, label);
           }
-          for (const badge of result.badges) assert.doesNotMatch(badge, /^(?:Link|\d+(?: links?| × .+)?)$|↗/i);
+          for (const badge of result.badges) assert.doesNotMatch(badge, /^(?:Link|\d+(?: links?| Ã— .+)?)$|â†—/i);
           if (result.phone) {
             assert.equal(await plot.locator(".gt-phone-row").evaluateAll(rows => rows.every(row => {
               const box = row.getBoundingClientRect();
@@ -1396,6 +1462,89 @@ test("S / m5: a selected body's story labels its lineage, quiets other bodies an
   await page.keyboard.press("Escape");
   await nextFrame(page);
   assert.equal(await root.locator("[data-story]").count(), 0);
+});
+
+test("S / m5: the selected story follows host width without resetting view or inspector focus", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  await page.addStyleTag({ content: `
+    body { margin: 0; padding: 0; }
+    body > :not(#embedded-story) { display: none; }
+  ` });
+  await page.evaluate(async () => {
+    const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const { states, statesOptions, statesPresentation } = await import("/demo/ww2-fixtures.mjs");
+    const model = createTimeline(states, statesOptions);
+    if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+    const host = document.createElement("div");
+    host.id = "embedded-story";
+    host.style.width = "390px";
+    document.body.prepend(host);
+    window.probe = mountTimeline(host, model.value, {
+      theme: "light", density: "compact", nodeLabel: (node) => node.label,
+      presentationData: { ...statesPresentation, relationshipPhrase: (edge) => edge.phrase },
+      initialView: { ...resetTimelineView(model.value), orientation: "horizontal",
+        selection: { kind: "node", id: "de-empire" } },
+    });
+  });
+  const host = page.locator("#embedded-story");
+  const plot = host.locator(".gt-viewport");
+  const inspector = host.locator(".gt-inspector");
+  const close = inspector.getByRole("button", { name: "Close details" });
+  const checkLayout = async (windowWidth, hostWidth, sidebar) => {
+    await nextFrame(page);
+    const { plotWidth, inspectorWidth, ...layout } = await host.evaluate((node) => {
+      const bounds = node.getBoundingClientRect();
+      const plot = node.querySelector(".gt-viewport").getBoundingClientRect();
+      const details = node.querySelector(".gt-inspector").getBoundingClientRect();
+      return { windowWidth: innerWidth, hostWidth: bounds.width, plotWidth: plot.width, inspectorWidth: details.width,
+        sidebar: details.left >= plot.right, withinHost: Math.max(plot.right, details.right) <= bounds.right,
+        pageOverflow: document.documentElement.scrollWidth > innerWidth };
+    });
+    assert.deepEqual(layout, { windowWidth, hostWidth, sidebar, withinHost: true, pageOverflow: false });
+    assert.ok(plotWidth >= 330 && inspectorWidth >= 330, `plot: ${plotWidth}px; inspector: ${inspectorWidth}px`);
+    const entries = plot.locator(".gt-phone-row, .gt-label[data-gt-action]");
+    await entries.first().waitFor({ state: "visible" });
+    assert.ok(await close.isVisible());
+  };
+  await checkLayout(1440, 390, false);
+  const view = await viewOf(page);
+  assert.equal(await inspector.locator(".gt-story-sentence button").count(), 19);
+  const story = await inspector.innerHTML();
+  await close.focus();
+  const resizeHost = (width) => host.evaluate((node, value) => { node.style.width = value; }, width);
+  for (const [width, sidebar] of [[1136, true], [390, false]]) {
+    await resizeHost(`${width}px`);
+    await checkLayout(1440, width, sidebar);
+    assert.equal(await plot.locator('.gt-label[data-story="member"]').count() > 0, sidebar);
+    assert.deepEqual(await viewOf(page), view);
+    assert.equal(await inspector.innerHTML(), story);
+    assert.ok(await close.evaluate((node) => node === document.activeElement));
+  }
+  await page.evaluate(() => window.probe.setOrientation("vertical"));
+  await resizeHost("1136px");
+  await checkLayout(1440, 1136, true);
+  await resizeHost("390px");
+  await checkLayout(1440, 390, false);
+  assert.deepEqual(await viewOf(page), { ...view, orientation: "vertical" });
+  assert.equal(await inspector.innerHTML(), story);
+  assert.ok(await close.evaluate((node) => node === document.activeElement));
+
+  await resizeHost("100%");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await checkLayout(390, await page.evaluate(() => document.documentElement.clientWidth), false);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await resizeHost("1136px");
+  await host.evaluate((node) => node.style.setProperty("--gt-height", "320px"));
+  await page.evaluate(() => window.probe.setOrientation("horizontal"));
+  await checkLayout(1440, 1136, true);
+  assert.equal(await plot.evaluate((node) => getComputedStyle(node).height), "320px");
+
+  await close.click();
+  await resizeHost("100%");
+  await nextFrame(page);
+  assert.ok(await inspector.isHidden());
+  assert.ok(await plot.evaluate((node) => node.clientWidth > 1300 && getComputedStyle(node).height === "320px"));
 });
 
 test("L: repeated vertical panels preserve wheel anchors, drag distance and unfocused reveal", async (t) => {

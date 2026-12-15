@@ -717,6 +717,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     };
   };
   let panelHeight = 0;
+  /** Along-axis start of each stacked vertical column block (events above lanes); one block otherwise. */
+  let blockStarts: readonly number[] = [0];
   let headingInset = axisInset;
   const headingInsetFor = (nextLevel: TimelineLevel, width: number, flowing: boolean, vertical: boolean) => {
     let inset = axisInset;
@@ -745,6 +747,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (!win) return;
     const flowing = density === "compact" && !options.rotateLabels &&
       (options.maxPlotHeight !== undefined || !win.getComputedStyle(root).getPropertyValue("--gt-height").trim());
+    // Measure the whole timeline before sizing the plot; the sidebar itself changes the plot width.
+    const wideStory = Boolean(story) && root.clientWidth >= 1100;
+    root.toggleAttribute("data-story-wide", wideStory);
     const preferred = flowing ? narrowDetailOrientation(level, viewport.clientWidth, view.orientation, explicitOrientation)
       : view.orientation;
     if (preferred !== view.orientation) {
@@ -772,9 +777,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const columns = usesVerticalColumns(level, vertical, flowing, Boolean(options.rotateLabels));
     showingColumns = columns;
     root.toggleAttribute("data-columns", columns);
-    // The selected story re-reads the range at detail scale so each lineage member carries its own label.
-    // Like the side panel, plot emphasis needs a wide viewport; narrower layouts keep their plot and list the story.
-    const storyPlot = story && flowing && !vertical && win.matchMedia("(min-width: 1200px)").matches ? story : undefined;
+    const storyPlot = wideStory && flowing && !vertical ? story : undefined;
     root.toggleAttribute("data-story", Boolean(story));
     const shownLevel = storyPlot && level === "overview" ? "decades" : level;
     const plotAction: typeof action = (kind, id, name, text) => {
@@ -1128,6 +1131,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     layout = panels.length === 1 ? panels[0]! : { ...panels[0]!,
       marks: panels.flatMap((panel) => panel.marks), groups: panels.flatMap((panel) => panel.groups),
       routes: panels.flatMap((panel) => panel.routes) };
+    blockStarts = columns ? columnExtents.map((_, index) =>
+      columnExtents.slice(0, index).reduce((sum, extent) => sum + extent + axisInset * 2, 0)) : [0];
     const contentHeight = columns ? columnExtents.reduce((sum, extent) => sum + extent + axisInset * 2, 0) :
       panelHeight ? panelHeight * panels.length : Math.max(64, layout.crossExtent);
     if (phone) viewport.style.removeProperty("height");
@@ -1374,7 +1379,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const span = initial.end - initial.start;
     // Only the anchor is panel-local. Drag and pinch deltas must stay
     // continuous even when a pointer crosses onto the next repeated axis.
-    const offset = panelHeight ? Math.floor((from + axisInset) / panelHeight) * panelHeight : 0;
+    const offset = panelHeight ? Math.floor((from + axisInset) / panelHeight) * panelHeight :
+      Math.max(0, ...blockStarts.filter((start) => start <= from + axisInset));
     const anchor = Math.max(0, Math.min(1, (from - offset) / initialLength));
     const width = Math.min(bounds.end - bounds.start, Math.max(1, span / factor));
     const nextLevel = timelineLevel({ start: initial.start, end: initial.start + width }, level);

@@ -272,6 +272,10 @@ events take their own block above the single picked lane column. No event ID
 was dropped, the view did not change, and no event label overlapped another
 label, its own point or span, a card or a relationship caption. Lanes outside
 the picked columns are V's documented lane-picker behaviour.
+In that two-block layout, a native Chrome probe zoomed with Ctrl-wheel and an emulated
+two-finger pinch, both in and out, at the lane block's period end (1945-09-02). The fixed
+zoom date stayed on 1945-09-01 for a 390px host in a 1440px window and in a 390px window.
+Before the block-local anchor fix it was the domain end, 1946-01-08.
 Panel height is reduced as needed to respect the host's plot-height limit.
 The previously failing 1943–1946 vertical gallery window also fit both axes
 at 1440x900 and emulated-touch 390x844 with no measured card clipping or
@@ -412,8 +416,9 @@ taller; quiet bodies use the 3:1 leader grey and muted lane titles rather than
 the mock's lighter fades; the heading is the generic "Selected story" with
 "entries" and "lanes" instead of the mock's editorial title and
 "bodies / countries"; the decades-level transition list and overflow (45
-non-story captions) remain below the plot. Vertical orientation and viewports
-under 1200 px show the panel with the unchanged plot. Reproduce with
+non-story captions) remain below the plot. Vertical orientation retains its
+normal plot emphasis, and a mounted timeline under 1100 px of inner width
+stacks the inspector even in a wide window. Reproduce the wide view with
 `node demo/capture-gallery.mjs ww2-focus`.
 
 ## Ordinal lineage evidence

@@ -865,23 +865,21 @@
 }
 
 /* Selected story (m5): the lineage stays fully labelled; other bodies keep a quiet line. */
-@media (min-width: 1200px) {
-  .graphiti-timeline[data-story]:has(> .gt-inspector:not([hidden])) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 22rem;
-    column-gap: 16px;
-    align-items: start;
-  }
-  .graphiti-timeline[data-story]:has(> .gt-inspector:not([hidden])) > * { grid-column: 1; }
-  .graphiti-timeline[data-story]:has(> .gt-inspector:not([hidden])) > .gt-inspector {
-    grid-column: 2;
-    grid-row: 1 / span 8;
-    position: sticky;
-    top: 8px;
-    max-height: calc(100vh - 16px);
-    overflow: auto;
-    margin-top: 0;
-  }
+.graphiti-timeline[data-story-wide]:has(> .gt-inspector:not([hidden])) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 22rem;
+  column-gap: 16px;
+  align-items: start;
+}
+.graphiti-timeline[data-story-wide]:has(> .gt-inspector:not([hidden])) > * { grid-column: 1; }
+.graphiti-timeline[data-story-wide]:has(> .gt-inspector:not([hidden])) > .gt-inspector {
+  grid-column: 2;
+  grid-row: 1 / span 8;
+  position: sticky;
+  top: 8px;
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  margin-top: 0;
 }
 .graphiti-timeline[data-story] :is(.gt-labels, .gt-measure) .gt-label[data-story="quiet"] {
   padding: 0;

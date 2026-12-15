@@ -69,7 +69,8 @@ In vertical page-flow columns, events share one label column before the lanes:
 each label starts at its date and moves down only past the label above, with a
 leader back to its true anchor. When that column and one lane column cannot
 share the width, the events take their own block above the columns on the same
-time scale.
+time scale. Wheel and pinch zoom anchor in the block under the pointer, so zooming over
+the lane block keeps that block's date fixed.
 Month-level relationship captions use the recorded date's month when known,
 without changing source dates in accessible names, details, anchors or bundles.
 
