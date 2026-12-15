@@ -10,7 +10,8 @@ export interface PreviewGroup<N> {
 
 export type TimelinePreview<N, E> =
   | { readonly kind: "group"; readonly group: PreviewGroup<N> }
-  | { readonly kind: "route" | "node"; readonly edges: readonly TimelineEdge<E>[] };
+  | { readonly kind: "route"; readonly edges: readonly TimelineEdge<E>[]; readonly type: string; readonly title: string }
+  | { readonly kind: "node"; readonly edges: readonly TimelineEdge<E>[] };
 
 export function bindTimelinePreview<N, E extends GraphEdge>(
   root: HTMLElement,

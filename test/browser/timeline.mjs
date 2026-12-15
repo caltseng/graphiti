@@ -736,25 +736,32 @@ test("L: detail wires retain dated fan-outs and name both tips of a distant conn
   assert.equal(await page.evaluate(() => document.activeElement?.dataset.gtAction), '["node","nazi"]');
 });
 
-async function mountHiddenWireProbe() {
+async function mountHiddenWireProbe(compact = false) {
   const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
   const { mountTimeline } = await import("/dist/timeline-browser.js");
   const { statesOptions } = await import("/demo/ww2-fixtures.mjs");
   const nodes = [["earlier", "a", "1998-06-01"], ["inside", "a", "2000-02-01"],
     ["member", "b", "2000-05-01"], ["neighbor", "b", "2000-05-02"],
-    ["solo", "b", "2000-09-01"], ["later", "b", "2002-01-01"]]
+    ["solo", "b", "2000-09-01"], ["later", "b", compact ? "2012-01-01" : "2002-01-01"]]
     .map(([id, lane, value]) => ({ id, kind: "event", lane, at: { kind: "point", date: { value } } }));
   const edges = [["earlier", "solo", "2000-09-01"], ["inside", "member", "2000-05-01"]].map(([source, target, date]) => ({
     id: `${source}-${target}`, source, target, kind: "reference", date,
   }));
+  if (compact) {
+    nodes.push({ id: "ongoing", kind: "state", lane: "a", at: {
+      kind: "interval", start: { value: "1998-06-01" }, end: { kind: "ongoing" },
+    } });
+    edges.push({ id: "ongoing-solo", source: "ongoing", target: "solo", kind: "reference", date: "2000-09-01" });
+  }
   const model = createTimeline({ nodes, edges }, { ...statesOptions, lanes: { order: ["a", "b"], of: n => n.lane } });
   if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
   const host = document.createElement("div");
   document.body.prepend(host);
   host.id = "hidden-wire-probe";
   window.probe = mountTimeline(host, model.value, { name: "Hidden wire probe", nodeLabel: n => n.id,
+    ...(compact ? { density: "compact", maxPlotHeight: 1800 } : {}),
     initialView: { ...resetTimelineView(model.value), domain: {
-      start: Date.parse("2000-01-01") / 86400000, end: Date.parse("2001-01-01") / 86400000,
+      start: Date.parse("2000-01-01") / 86400000, end: Date.parse(compact ? "2010-01-01" : "2001-01-01") / 86400000,
     } } });
 }
 
@@ -777,6 +784,18 @@ test("L: wire tips reveal an individual grouped target and an absent source at t
   await page.keyboard.press("Enter");
   await nextFrame(page);
   assert.equal(await focusedMark(page, "#hidden-wire-probe"), '["node","earlier"]');
+});
+
+test("L: an ongoing detail lifespan remains a visible wire source after its start date leaves the plot", async (t) => {
+  const page = await pageFor(t);
+  await page.evaluate(mountHiddenWireProbe, true);
+  await nextFrame(page);
+  const root = page.locator("#hidden-wire-probe");
+  await root.locator(".gt-viewport").scrollIntoViewIfNeeded();
+  await nextFrame(page);
+  assert.equal(await root.locator('.gt-calendar-route[data-route-ids*="ongoing-solo"] path.gt-route[d*=" C "]').isVisible(), true);
+  assert.equal(await root.locator('.gt-wire-stub[data-gt-action*="ongoing-solo"]').count(), 0);
+  assert.equal(await root.locator('.gt-wire-stub[data-gt-action*="earlier-solo"]').filter({ hasText: "From earlier" }).count(), 1);
 });
 
 function inspectWirePaint(path) {

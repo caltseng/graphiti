@@ -189,7 +189,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   root.append(inspector, catalogue, measure);
 
   let layout: Layout<N, E> | undefined;
-  const detailBundles = new Map<string, { edges: Timeline<N, E>["edges"]; title: string }>();
+  const detailBundles = new Map<string, { edges: Timeline<N, E>["edges"]; type: string; title: string }>();
   let detailOrigin: HTMLButtonElement | undefined;
   let pendingReveal: { selection: Selection; focus: boolean } | undefined;
   let wireEndpoint: string | undefined;
@@ -375,9 +375,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         if (group?.kind === "group") return { kind, group };
       } else if (kind === "route") {
         const detail = detailBundles.get(id);
-        if (detail) return { kind, edges: detail.edges };
+        if (detail) return { kind, ...detail };
         const route = layout?.routes.find(({ edges }) => JSON.stringify(edges.map(({ record }) => record.id)) === id);
-        if (route) return { kind, edges: route.edges };
+        if (route) return { kind, edges: route.edges, type: routeType(route), title: routeCaption(route) };
       } else if (kind === "node") return { kind, edges: incident(id) };
       return undefined;
     },
@@ -824,8 +824,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       timeline, phrase, title: edgeTitle, type: edgeType, label: labelOf,
       viewportCross: vertical ? width : flowing ? Math.min(limit, contentHeight) : height,
       decades: level === "decades",
+      anchoredCards: anchoredDetail,
       ...(options.edgeGroupTitle ? { summary: options.edgeGroupTitle } : {}),
-      register: (id, edges, title) => detailBundles.set(id, { edges, title }),
+      register: (id, edges, title) => detailBundles.set(id, { edges, title, type: edgeType(edges[0]!.record) }),
       reveal: (id) => {
         wireEndpoint = id;
         reveal({ kind: "node", id }, true);

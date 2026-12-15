@@ -14,6 +14,7 @@ export interface DetailRelationships<N extends GraphNode, E extends GraphEdge> {
   label: (id: string) => string;
   viewportCross: number;
   decades: boolean;
+  anchoredCards: boolean;
   summary?: (edges: readonly E[]) => string | undefined;
   register: (id: string, edges: readonly TimelineEdge<E>[], title: string) => void;
   reveal: (id: string) => void;
@@ -172,7 +173,8 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
         point(within(b[along]), b[cross]));
       const remote = Math.abs(detail.timeline.lanes.indexOf(fromLane) - detail.timeline.lanes.indexOf(toLane)) > 1 ||
         s?.entry.kind !== "node" || t?.entry.kind !== "node" ||
-        s.entry.node.bounds.end <= view.domain.start || s.entry.node.bounds.start >= view.domain.end ||
+        s.entry.node.bounds.start >= view.domain.end || (s.entry.node.bounds.end <= view.domain.start &&
+          !(detail.anchoredCards && s.glyph.ending === "ongoing")) ||
         !a || !b || !frame.visible(b[along]) || !frame.visible(datesAt ?? a[along]) ||
         Math.abs(a[cross] - b[cross]) >= detail.viewportCross - axisCross;
       if (remote) {
