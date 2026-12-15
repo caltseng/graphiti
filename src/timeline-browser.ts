@@ -215,6 +215,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   if (switchable) root.append(switchButton, relationships, calendar);
   else root.append(toolbar, lanePicker, range, plotFrame, routeOverflow, calendarHelp);
   plotFrame.after(calendarHelp, stubs);
+  const timeScrollHint = el("small", "gt-time-scroll-hint", "Swipe or drag inside the plot to scroll through dates.");
+  timeScrollHint.hidden = true;
+  plotFrame.before(timeScrollHint);
   root.append(inspector, catalogue, measure);
 
   let layout: Layout<N, E> | undefined;
@@ -225,6 +228,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   // Derived from the selection: a selected node anchors its story; a selected story edge keeps it.
   let story: TimelineStory<E> | undefined;
   let size: LabelSize = { width: 1, height: 1 };
+  let scrollingTime = false;
+  let pendingTimeScroll: { length: number; scroll: number } | undefined;
   let paintLaneContinuations: ((scroll: number) => void) | undefined;
   let frame: number | null = null;
   let destroyed = false;
@@ -293,6 +298,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     view = next;
     if (changedOrientation) {
       cancelPointers();
+      pendingTimeScroll = undefined;
       viewport.scrollTo(0, 0);
       measured.clear();
     }
@@ -496,8 +502,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     apply(next);
     return revealed;
   };
-  const zoom = (factor: number, anchor = 0.5) =>
-    apply({ ...view, domain: zoomDomain(view.domain, factor, anchor, extent()).domain });
+  const zoom = (factor: number) => {
+    if (scrollingTime || allowsTimeScroll(root.hasAttribute("data-flow"))) {
+      const center = viewport.clientWidth / 2 - axisInset;
+      moveDomain(view.domain, center, center, factor);
+    } else apply({ ...view, domain: zoomDomain(view.domain, factor, 0.5, extent()).domain });
+  };
   const pan = (fraction: number) =>
     apply({ ...view, domain: panDomain(view.domain, span() * fraction, extent()).domain });
   function refreshCatalogue() {
@@ -719,6 +729,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let panelHeight = 0;
   /** Along-axis start of each stacked vertical column block (events above lanes); one block otherwise. */
   let blockStarts: readonly number[] = [0];
+  let zoomAnchor: { day: number; block: number; screen: number } | undefined;
   let headingInset = axisInset;
   const headingInsetFor = (nextLevel: TimelineLevel, width: number, flowing: boolean, vertical: boolean) => {
     let inset = axisInset;
@@ -740,6 +751,17 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     return inset;
   };
   let laneRevealKey: string | undefined;
+  const allowsTimeScroll = (flowing: boolean) =>
+    flowing && explicitOrientation && view.orientation === "horizontal" &&
+    viewport.offsetWidth > 0 && viewport.offsetWidth - 2 * viewport.clientLeft < narrowPlotWidth;
+  const usesTimeScroll = (candidate: TimelineLevel, flowing: boolean) =>
+    candidate !== "overview" && allowsTimeScroll(flowing);
+  const phoneTimeLength = (candidate: TimelineLevel, days: number, width: number) => {
+    // Room for month/year ticks and cards, with a scrollable canvas even for very short domains.
+    const pixelsPerYear = candidate === "months" ? 1440 : candidate === "years" ? 144 : 44;
+    return Math.round(Math.max(2 * (width - 2 * axisInset), days / 365.2425 * pixelsPerYear));
+  };
+  const syncTimeAxis = () => { axis.scrollLeft = scrollingTime ? viewport.scrollLeft : 0; };
   function paint(panelHeightCap?: number, carry?: {
     previewState: ReturnType<typeof previewController.snapshot>;
     key: string | undefined;
@@ -802,9 +824,20 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       : panelHeight || viewport.clientHeight;
     headingInset = headingInsetFor(level, width, flowing, vertical);
     const sized = width > headingInset + axisInset && height > axisInset * 2;
+    const scrolledDetail = usesTimeScroll(shownLevel, flowing);
+    const timeScroll = scrolledDetail ? pendingTimeScroll?.scroll : undefined;
+    pendingTimeScroll = undefined;
+    scrollingTime = scrolledDetail;
+    viewport.toggleAttribute("data-time-scroll", scrollingTime);
+    surface.toggleAttribute("data-time-scroll", scrollingTime);
+    axis.toggleAttribute("data-time-scroll", scrollingTime);
+    timeScrollHint.hidden = !scrollingTime;
+    viewport.setAttribute("aria-label", scrollingTime
+      ? "Timeline plot. Left and right scroll time, plus and minus zoom, Home fits."
+      : "Timeline plot. Arrow keys pan, plus and minus zoom, Home fits.");
     const nextSize = vertical
       ? { width, height: height - axisInset * 2 }
-      : { width: width - headingInset - axisInset, height };
+      : { width: scrollingTime ? phoneTimeLength(shownLevel, span(), width) : width - headingInset - axisInset, height };
     const axisLength = sized ? vertical ? nextSize.height : nextSize.width : length();
     const ticks: CalendarTicks | null = timeline.extent
       ? timelineAxis(view.domain, axisLength, shownLevel, options.presentationData?.contextPeriods) : null;
@@ -815,7 +848,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (size.width !== nextSize.width || size.height !== nextSize.height) measured.clear();
     size = nextSize;
     const coarse = coarsePointer.matches;
-    const maxWidth = flowing ? Math.min(size.width - 2, 326) :
+    const maxWidth = flowing ? Math.min((scrollingTime ? width - axisInset * 2 : size.width) - 2, 326) :
       Math.min(size.width, 240, vertical ? Math.max(coarse ? 44 : 24, Math.floor(width * 0.52)) : size.width);
     let column = 120;
     // Vertical compact titles run along the time axis; a long title only pushes early marks to one more narrow track,
@@ -846,7 +879,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           node.className = "gt-label gt-group-label";
           addGroupContext(node, qualifier);
         } else decorateDetailCard(node, qualifier);
-        const inline = group && !vertical && density === "compact" ? Math.min(size.width, 326) : maxWidth;
+        const inline = group && !vertical && density === "compact" && !scrollingTime ? Math.min(size.width, 326) : maxWidth;
         node.style.maxInlineSize = `${inline}px`;
         return node;
       });
@@ -906,6 +939,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     axis.style.left = `${viewport.clientLeft}px`;
     axis.style.width = `${vertical ? axisCross : width}px`;
     axis.style.height = `${vertical ? height : axisCross}px`;
+    axis.style.setProperty("--gt-time-width", scrollingTime ? `${size.width + axisInset * 2}px` : "0px");
     viewport.style.scrollPaddingTop = vertical ? "" : `${axisCross}px`;
     viewport.style.scrollPaddingLeft = vertical ? `${axisCross}px` : "";
     const count = Math.max(1, timeline.lanes.length);
@@ -1140,6 +1174,17 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       viewport.style.height = `${contentHeight}px`;
       axis.style.height = `${columnExtents[0]! + axisInset * 2}px`;
     } else if (flowing) viewport.style.height = `${Math.min(limit, contentHeight)}px`;
+    const pointerAnchor = zoomAnchor;
+    zoomAnchor = undefined;
+    if (columns && pointerAnchor) {
+      // Column time axes and stacked blocks resize with the domain, so scroll the page until the
+      // zoom's day is back under the pointer in the repainted geometry.
+      const blockStart = blockStarts[Math.min(pointerAnchor.block, blockStarts.length - 1)]!;
+      const along = blockStart + (pointerAnchor.day - view.domain.start) / span() * size.height;
+      const offset = viewportAlongOrigin() + along - pointerAnchor.screen;
+      const scroller = scrollAncestor();
+      if (scroller && Math.abs(offset) > .5) scroller.scrollTop += offset;
+    }
     lanePicker.hidden = !columns || timeline.lanes.length < 2;
     for (const control of lanePicker.querySelectorAll<HTMLButtonElement>("button[data-lane]")) {
       control.setAttribute("aria-pressed", String(columns && shownLanes.includes(control.dataset.lane!)));
@@ -1187,7 +1232,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       measureRoute: (text: string) => measureNode(JSON.stringify(["route", text]), () => {
         const node = button(text);
         node.className = "gt-edge-label gt-edge-label-text";
-        node.style.maxInlineSize = `${Math.max(1, Math.min(240, vertical ? width - axisCross : size.width))}px`;
+        node.style.maxInlineSize = `${Math.max(1, Math.min(240, vertical ? width - axisCross :
+          scrollingTime ? width - 2 * axisInset : size.width))}px`;
         return node;
       }),
     };
@@ -1216,6 +1262,14 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     });
     // Removing the repeated axes temporarily collapses the scroll range.
     if (panelHeight) viewport.scrollTop = panelScroll;
+    if (scrollingTime) {
+      // The lane-height cap applies to the plot, not to its border or native scrollbar.
+      const chromeHeight = viewport.offsetHeight - viewport.clientHeight;
+      viewport.style.height = `${Math.min(limit, contentHeight) + chromeHeight}px`;
+      axis.style.width = `${viewport.clientWidth}px`;
+    }
+    if (timeScroll !== undefined) viewport.scrollLeft = timeScroll;
+    syncTimeAxis();
     let lastOverflow: readonly HTMLButtonElement[] | undefined;
     const drawn = new Set<TimelineKeyEntry>();
     for (const [entry, selector] of [
@@ -1320,7 +1374,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       } else if (target) {
         const boundary = viewport.getBoundingClientRect();
         const rect = target.getBoundingClientRect();
-        if (phone || panelHeight || columns) target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+        if (phone || panelHeight || columns || scrollingTime) {
+          target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+        }
         else if (vertical) viewport.scrollLeft += rect.left < boundary.left + axisCross
           ? rect.left - boundary.left - axisCross
           : Math.max(0, rect.right - boundary.left - viewport.clientWidth);
@@ -1365,7 +1421,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         previewController.restore(replacement, previewState);
       } else {
         if (replacement && replacement.dataset.gtAction === previewState.dismissedKey) previewController.suppress(replacement);
-        focusControl(replacement ?? viewport);
+        if (timeScroll !== undefined) (replacement ?? viewport).focus({ preventScroll: true });
+        else focusControl(replacement ?? viewport);
       }
     }
     if (!previewState.focused && previewState.key && !revealFocused) {
@@ -1373,25 +1430,69 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (replacement) previewController.restore(replacement, previewState);
     }
   }
+  const timeProjection = () => pendingTimeScroll ??
+    { length: length(), scroll: scrollingTime ? viewport.scrollLeft : 0 };
+  // Client y of along-axis coordinate zero in vertical gesture coordinates.
+  const viewportAlongOrigin = () =>
+    viewport.getBoundingClientRect().top + viewport.clientTop - viewport.scrollTop + axisInset;
+  const scrollAncestor = (): Element | null => {
+    let node: Element | null = viewport.parentElement;
+    while (node) {
+      const overflow = win.getComputedStyle(node).overflowY;
+      if ((overflow === "auto" || overflow === "scroll") && node.scrollHeight > node.clientHeight) return node;
+      const tree = node.getRootNode();
+      node = node.parentElement ?? (tree instanceof ShadowRoot ? tree.host : null);
+    }
+    return host.ownerDocument.scrollingElement;
+  };
+  // Along-axis origin of the repeated panel or stacked column block under a gesture coordinate.
+  const blockOrigin = (along: number) => {
+    if (panelHeight) return { start: Math.floor((along + axisInset) / panelHeight) * panelHeight, index: 0 };
+    const index = blockStarts.reduce((found, start, at) => start <= along + axisInset ? at : found, 0);
+    return { start: blockStarts[index] ?? 0, index };
+  };
   const moveDomain = (initial: TimeDomain, from: number, to: number, factor: number,
-    initialLength = length()) => {
+    time = timeProjection(), sourceScrolls = scrollingTime, origin = blockOrigin(from)) => {
     const bounds = extent();
     const span = initial.end - initial.start;
+    const width = Math.min(bounds.end - bounds.start, Math.max(1, span / factor));
+    const nextLevel = timelineLevel({ start: 0, end: width }, level);
+    const nextScrolls = usesTimeScroll(nextLevel, root.hasAttribute("data-flow"));
+    if (view.orientation === "horizontal" && (sourceScrolls || nextScrolls)) {
+      const anchor = Math.max(0, Math.min(1, (from + time.scroll) / time.length));
+      const client = viewport.clientWidth;
+      const nextLength = nextScrolls ? phoneTimeLength(nextLevel, width, client) : client - 2 * axisInset;
+      // Preserve the projected day at the pointer, even when a level change resizes the canvas.
+      const maxScroll = Math.max(0, nextLength + 2 * axisInset - client);
+      const scroll = Math.round(Math.max(0, Math.min(maxScroll, anchor * nextLength - from)));
+      const start = initial.start + span * anchor - width * (to + scroll) / nextLength;
+      const domain = clampDomain({ start, end: start + width }, bounds).domain;
+      if (nextScrolls) {
+        const anchorDay = initial.start + span * anchor;
+        pendingTimeScroll = { length: nextLength, scroll: Math.round(Math.max(0, Math.min(maxScroll,
+          (anchorDay - domain.start) / width * nextLength - to))) };
+        queue();
+      } else pendingTimeScroll = undefined;
+      apply({ ...view, domain });
+      return;
+    }
     // Only the anchor is panel-local. Drag and pinch deltas must stay
     // continuous even when a pointer crosses onto the next repeated axis.
-    const offset = panelHeight ? Math.floor((from + axisInset) / panelHeight) * panelHeight :
-      Math.max(0, ...blockStarts.filter((start) => start <= from + axisInset));
-    const anchor = Math.max(0, Math.min(1, (from - offset) / initialLength));
-    const width = Math.min(bounds.end - bounds.start, Math.max(1, span / factor));
-    const nextLevel = timelineLevel({ start: initial.start, end: initial.start + width }, level);
+    const anchor = Math.max(0, Math.min(1, (from - origin.start) / time.length));
     const nextInset = headingInsetFor(nextLevel, viewport.clientWidth, root.hasAttribute("data-flow"), view.orientation === "vertical");
     const nextLength = view.orientation === "vertical" ? length() : viewport.clientWidth - nextInset - axisInset;
-    const destination = anchor + (to + headingInset - nextInset) / nextLength - from / initialLength;
+    const destination = anchor + (to + headingInset - nextInset) / nextLength - from / time.length;
+    // Columns resize their time axis and stacked blocks with the domain; paint keeps this day under the pointer.
+    zoomAnchor = showingColumns ? { day: initial.start + span * anchor,
+      block: origin.index, screen: viewportAlongOrigin() + to } : undefined;
     const start = initial.start + span * anchor - width * destination;
     apply({ ...view, domain: clampDomain({ start, end: start + width }, bounds).domain });
   };
   const scrollAxis = () => view.orientation === "vertical" ? "scrollLeft" : "scrollTop";
-  viewport.addEventListener("scroll", () => paintLaneContinuations?.(viewport[scrollAxis()]), { signal });
+  viewport.addEventListener("scroll", () => {
+    syncTimeAxis();
+    paintLaneContinuations?.(viewport[scrollAxis()]);
+  }, { signal });
   const outerScroll = (event: Event) => {
     if (event.target !== viewport && level !== "overview" && !options.rotateLabels) paintLaneContinuations?.(viewport[scrollAxis()]);
   };
@@ -1408,16 +1509,25 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     },
     move(from, to, factor, cross) {
       viewport[scrollAxis()] -= cross;
+      if (scrollingTime && factor === 1) {
+        const before = viewport.scrollLeft;
+        viewport.scrollLeft += from - to;
+        const remaining = to - from + viewport.scrollLeft - before;
+        if (remaining) moveDomain(view.domain, from, from + remaining, 1);
+        return;
+      }
       moveDomain(view.domain, from, to, factor);
     },
     startPinch(at) {
       const domain = view.domain;
-      const initialLength = length();
       const axis = scrollAxis();
       const crossOrigin = viewport[axis];
+      const time = timeProjection();
+      const sourceScrolls = scrollingTime;
+      const origin = blockOrigin(at);
       return (to, factor, cross) => {
         viewport[axis] = crossOrigin - cross;
-        moveDomain(domain, at, to, factor, initialLength);
+        moveDomain(domain, at, to, factor, time, sourceScrolls, origin);
       };
     },
   }, signal);
@@ -1519,7 +1629,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (!(event.target instanceof Node) || !viewport.contains(event.target) || event.altKey ||
         event.ctrlKey || event.metaKey || (event.shiftKey && event.key !== "+")) return;
     const vertical = view.orientation === "vertical";
-    if (event.key === (vertical ? "ArrowUp" : "ArrowLeft")) pan(-0.15);
+    if (scrollingTime && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+      const previous = viewport.scrollLeft;
+      const direction = event.key === "ArrowLeft" ? -1 : 1;
+      viewport.scrollLeft += direction * Math.max(40, viewport.clientWidth * .15);
+      if (viewport.scrollLeft === previous) pan(direction * .15);
+    } else if (event.key === (vertical ? "ArrowUp" : "ArrowLeft")) pan(-0.15);
     else if (event.key === (vertical ? "ArrowDown" : "ArrowRight")) pan(0.15);
     else if (event.key === "+" || event.key === "=") zoom(2);
     else if (event.key === "-") zoom(0.5);

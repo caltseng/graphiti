@@ -18,7 +18,9 @@ function pinchPosition(a: Position, b: Position) {
 }
 
 export function bindTimelineGestures(surface: HTMLElement, camera: GestureCamera, signal: AbortSignal): () => void {
-  const pointers = new Map<number, Position>();
+  // Keep each pointer's latest event, not its position: a repaint can scroll the plot between
+  // samples, so positions are read in the current frame.
+  const pointers = new Map<number, PointerEvent>();
   let pinch: { start: ReturnType<typeof pinchPosition>; move: ReturnType<GestureCamera["startPinch"]> } | undefined;
   let moving = false;
   let suppressClick = false;
@@ -42,13 +44,13 @@ export function bindTimelineGestures(surface: HTMLElement, camera: GestureCamera
       suppressClick = false;
       input = event.pointerType;
     }
-    pointers.set(event.pointerId, camera.position(event));
+    pointers.set(event.pointerId, event);
     if (pointers.size === 2) {
       moving = suppressClick = true;
       for (const id of pointers.keys()) capture(id);
       const [a, b] = pointers.values();
       if (a && b) {
-        const start = pinchPosition(a, b);
+        const start = pinchPosition(camera.position(a), camera.position(b));
         pinch = { start, move: camera.startPinch(start.along) };
       }
     } else if (input !== "touch" && !(event.target instanceof Element && event.target.closest("button"))) {
@@ -56,17 +58,19 @@ export function bindTimelineGestures(surface: HTMLElement, camera: GestureCamera
     }
   }, { signal });
   surface.addEventListener("pointermove", (event) => {
-    const before = pointers.get(event.pointerId);
-    if (!before) return;
+    const last = pointers.get(event.pointerId);
+    if (!last) return;
+    if (input === "touch" && !moving && pointers.size === 1 && surface.hasAttribute("data-time-scroll")) return;
+    const before = camera.position(last);
     const after = camera.position(event);
     if (!moving && Math.hypot(after.along - before.along, after.cross - before.cross) < 5) return;
     const other = [...pointers].find(([id]) => id !== event.pointerId)?.[1];
-    pointers.set(event.pointerId, after);
+    pointers.set(event.pointerId, event);
     moving = suppressClick = true;
     capture(event.pointerId);
     surface.classList.add("is-panning");
     if (other && pinch) {
-      const current = pinchPosition(after, other);
+      const current = pinchPosition(after, camera.position(other));
       pinch.move(current.along, current.distance / pinch.start.distance, current.cross - pinch.start.cross);
     } else {
       camera.move(before.along, after.along, 1, after.cross - before.cross);
@@ -93,6 +97,7 @@ export function bindTimelineGestures(surface: HTMLElement, camera: GestureCamera
   }, { capture: true, signal });
   surface.addEventListener("wheel", (event) => {
     if (!event.cancelable || event.shiftKey || event.deltaY === 0) return;
+    if (!event.ctrlKey && surface.hasAttribute("data-time-scroll") && Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
     if (surface.hasAttribute("data-page-scroll") && !event.ctrlKey &&
         (surface.hasAttribute("data-phone-overview") || !surface.contains(surface.ownerDocument.activeElement))) return;
     event.preventDefault();

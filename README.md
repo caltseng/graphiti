@@ -150,6 +150,8 @@ to inspect its four original relationships. A named wire tip reveals the other e
 [Light and dark desktop overview comparisons](docs/validation.md#desktop-overview).
 On phones, the overview uses proportional lane strips above dated entries and
 landmarks. [Phone overview and matched capture](docs/validation.md#phone-overview).
+Phone detail defaults to vertical; choose **Horizontal** to scroll the
+[proportional time axis inside the plot](docs/validation.md#explicit-horizontal-phone-detail).
 
 ![Five theater lanes with individually dated campaigns and conferences at fit.](docs/gallery/ww2-events.png)
 

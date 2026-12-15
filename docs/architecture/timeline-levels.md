@@ -69,8 +69,9 @@ In vertical page-flow columns, events share one label column before the lanes:
 each label starts at its date and moves down only past the label above, with a
 leader back to its true anchor. When that column and one lane column cannot
 share the width, the events take their own block above the columns on the same
-time scale. Wheel and pinch zoom anchor in the block under the pointer, so zooming over
-the lane block keeps that block's date fixed.
+time scale. Wheel and pinch zoom keep the day under the pointer. A gesture keeps its starting
+block and day, and each repaint scrolls the page so that day returns under the pointer while
+the column axes and blocks resize. Gesture positions are read again in the current frame.
 Month-level relationship captions use the recorded date's month when known,
 without changing source dates in accessible names, details, anchors or bundles.
 
@@ -99,6 +100,14 @@ Other relationships remain available in the disclosure, node context and
 catalogue. The phone treatment does not set or change orientation at detail
 levels. Mixed, uncertain, month/year-precision, vertical and wide coarse-pointer
 timelines retain the foundation representation.
+
+Narrow compact page-flow detail defaults to vertical. If the reader chooses
+horizontal, the plot (not the page) scrolls along a single proportional time
+axis, with more pixels per elapsed year at closer detail levels. Ticks pan
+with the marks but remain pinned above the lanes. Drag, swipe or use Left
+and Right inside the plot; zoom uses the time at the scrolled pointer rather
+than treating the visible slice as the whole domain. This does not change
+the overview, data or the serialized view.
 
 ## Ownership in later PRs
 
