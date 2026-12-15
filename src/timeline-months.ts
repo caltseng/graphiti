@@ -144,7 +144,7 @@ export function layoutTimeAnnotations(
   });
   const eventRowCross = vertical
     ? Math.max(64, ...events.map(({ size }) => size.width + 20))
-    : Math.max(30, ...events.map(({ size }) => size.height + 9));
+    : Math.max(30, ...events.map(({ size }) => size.height + 12));
   const eventHeadingSize = events.length ? measure(annotations.eventHeading, "heading") : { width: 0, height: 0 };
   const eventHeadingCross = events.length && !sharedHeading ? (vertical ? Math.max(65, eventHeadingSize.width + 4)
     : Math.max(18, eventHeadingSize.height + 4)) : 0;
@@ -213,7 +213,8 @@ export function renderTimeAnnotations(
     const placement = event.placement;
     const date = placement.kind === "point" ? placement.date :
       placement.kind === "interval" ? placement.start : undefined;
-    const markCross = cross + (vertical ? 6 : layout.eventRowCross - 5);
+    // The 10px diamond below a clamped label must clear its bottom edge.
+    const markCross = cross + (vertical ? 6 : layout.eventRowCross - 6);
     if (placement.kind === "interval" || (date && date.anchorDay === null)) {
       const uncertain = date?.anchorDay === null ||
         (placement.kind === "interval" && placement.end.kind === "known" && placement.end.date.anchorDay === null);

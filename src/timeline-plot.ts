@@ -39,6 +39,9 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     nodeContext?: (placement: NormalizedPlacement) => string;
     annotations: AnnotationLayout;
     headingInset?: number;
+    /** Selected-story emphasis: marks keep their geometry and are tagged `data-story` member or quiet. */
+    story?: { readonly emphasis: (kind: "node" | "group", id: string) => "member" | "quiet";
+      readonly lane: (lane: string) => boolean };
   },
 ) {
   const doc = svg.ownerDocument;
@@ -67,10 +70,11 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   const group = element("g", { transform: translate });
   const visible = (value: number) => value >= 0 && value <= length;
   const within = (value: number) => Math.max(0, Math.min(length, value));
-  const band = (start: number, end: number, cross: number, type: string) => {
+  const bandIn = (target: Node) => (start: number, end: number, cross: number, type: string) => {
     if (Math.max(start, end) < 0 || Math.min(start, end) > length) return;
-    line(point(within(start), cross), point(within(end), cross), type, group);
+    line(point(within(start), cross), point(within(end), cross), type, target);
   };
+  const band = bandIn(group);
   const fitLabel = (button: HTMLElement, x: number, y: number, label: LabelSize, parent: Node = buttons) => {
     button.style.left = `${x + (vertical ? 0 : inset)}px`;
     button.style.top = `${y + (vertical ? axisInset : 0)}px`;
@@ -96,6 +100,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
       const heading = doc.createElement("h3");
       heading.className = "gt-lane-title";
       heading.textContent = title;
+      if (captions.story && !captions.story.lane(lane.id)) heading.dataset.story = "quiet";
       fitLabel(heading, lane.title.x, lane.title.y, lane.title, wrapper);
       if (inset > axisInset && !vertical) {
         heading.style.left = "0px";
@@ -128,7 +133,8 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     fitLabel(target, hit.x, hit.y, hit, parent);
     hits.push(hit);
   };
-  const renderFoundation = ({ entry, glyph, origin, label, hit }: TimelineMark<N>) => {
+  const renderFoundation = ({ entry, glyph, origin, label, hit }: TimelineMark<N>, target: Node = group) => {
+    const band = bandIn(target);
     const cross = vertical ? origin.x : origin.y;
     const isGroup = entry.kind === "group";
     if (glyph.end !== null && (glyph.kind !== "point")) {
@@ -144,7 +150,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
         glyph.endPrecision?.[1] ?? -Infinity) >= 0;
     if (!startVisible && !rangeVisible && !captions.nodeContext) return;
     if (startVisible && !glyph.startPrecision && glyph.kind !== "uncertain" && !isGroup) {
-      element("circle", { cx: origin.x, cy: origin.y, r: 4, class: "gt-anchor" }, group);
+      element("circle", { cx: origin.x, cy: origin.y, r: 4, class: "gt-anchor" }, target);
     }
     const fullName = entry.kind === "group" ? entry.title : nodeLabel(entry.node.record);
     const text = entry.kind === "group" ? fullName : captions.cardLabel?.(entry.node.record) ?? fullName;
@@ -157,9 +163,9 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     const adjacent = labelAlong > glyph.start;
     if (captions.nodeContext) {
       const edge = vertical ? label.x + label.width : label.y + label.height;
-      line(point(within(glyph.start), cross), point(labelAlong + labelLength / 2, edge), "gt-leader", group);
+      line(point(within(glyph.start), cross), point(labelAlong + labelLength / 2, edge), "gt-leader", target);
     } else if (startVisible && !adjacent) line(origin,
-      point(labelAlong + labelLength / 2, vertical ? label.x : label.y), "gt-leader", group);
+      point(labelAlong + labelLength / 2, vertical ? label.x : label.y), "gt-leader", target);
     const button = action(entry.kind, id, name, text);
     button.title = name;
     if (entry.kind === "node") decorateDetailCard(button, captions.nodeContext?.(entry.node.placement) ??
@@ -177,7 +183,11 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
       lanes.get(entry.kind === "node" ? entry.node.lane : entry.lane) ?? buttons;
     const record = entry.kind === "node" ? entry.node.record : undefined;
     const fullName = captions.anchoredDetail && record ? nodeLabel(record) : undefined;
-    const renderer = { level: captions.level ?? "decades", frame, mark, action,
+    const emphasis = captions.story?.emphasis(entry.kind, entry.kind === "node" ? entry.node.record.id : entry.id);
+    const target = emphasis ? element("g", { "data-story": emphasis }, group) : group;
+    const markFrame = emphasis ? { ...frame, group: target as SVGGElement, band: bandIn(target),
+      line: (a: Point, b: Point, name: string, parent: Node = target) => line(a, b, name, parent) } : frame;
+    const renderer = { level: captions.level ?? "decades", frame: markFrame, mark, action,
       role: record ? captions.role?.(record) : undefined,
       ...(record && fullName !== undefined ? { detail: { domain: view.domain, fullName,
         text: captions.cardLabel?.(record) ?? fullName } } : {}),
@@ -186,13 +196,16 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
         fitLabel(control, rect.x, rect.y, rect, parent);
         occupied.push(rect);
       },
-      renderFoundation: () => renderFoundation(mark) } as const;
+      renderFoundation: () => renderFoundation(mark, target) } as const;
     if (layout.overviewBands) renderOverviewMark(renderer, layout.overviewBands.bands[index]);
     else if (entry.kind === "group") renderGroupMark(renderer, captions.groupedDetail
       ? groupCaption(entry.members, entry.bounds, captions.cardLabel ?? nodeLabel, true, view.domain) : undefined);
     else renderDetailMark(renderer);
   }
   if (layout.overviewBands) drawOverviewLandmarks(frame, layout.overviewBands, action, fitLabel);
+  if (captions.story && group.querySelector('[data-story="quiet"]')) {
+    frame.noteEncoding({ id: "story-quiet", label: "Grey line: outside the selected story" });
+  }
   const routeLabels = doc.createElement("div");
   if (captions.relationships) {
     buttons.append(routeLabels);

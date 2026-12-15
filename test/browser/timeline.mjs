@@ -1272,6 +1272,8 @@ test("L: page scrolling swaps an adjacent-lane curve for named tips and restores
   await page.keyboard.press("Enter");
   await nextFrame(page);
   assert.equal(await focusedMark(page, "#states"), '["node","at-second"]');
+  // The selected story re-lays the plot; the remaining checks use the unselected geometry measured above.
+  await page.keyboard.press("Escape");
   await page.locator("#states-period").selectOption("1936-01-01/1950-01-01");
   await nextFrame(page);
   await page.evaluate((y) => window.scrollTo(0, y), positions.onlyTarget);
@@ -1303,8 +1305,58 @@ test("L: a simple succession preserves its dated action when its decades caption
       await tip.focus();
       await page.keyboard.press("Enter");
       await page.waitForFunction(() => document.activeElement?.dataset.gtAction === '["node","zone-us"]');
+      await page.keyboard.press("Escape");
     }
   }
+});
+
+test("S / m5: a selected body's story labels its lineage, quiets other bodies and lists each original relationship", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  const root = page.locator("#states");
+  await page.locator("#states-period").evaluate((select) => {
+    const range = "1866-01-01/1993-01-01";
+    select.add(new Option(range, range)); select.value = range; select.dispatchEvent(new Event("change"));
+  });
+  await nextFrame(page);
+  await root.locator('[data-gt-action=\'["node","de-empire"]\']').first().evaluate((node) => node.click());
+  await nextFrame(page);
+  const detail = root.locator(".gt-inspector");
+  assert.equal(await detail.locator(".gt-story-summary").textContent(), "16 entries across 3 lanes \u00b7 19 relationships");
+  const sentences = detail.locator(".gt-story-sentence");
+  const years = await sentences.locator("time").allTextContents();
+  assert.deepEqual(years, [...years].sort());
+  assert.match(await sentences.filter({ hasText: "occupied as" }).innerText(),
+    /^1945\s*Nazi Germany occupied as French occupation zone, Soviet occupation zone, British occupation zone, and American occupation zone$/);
+  assert.equal(await detail.locator(".gt-story-sentence button").count(), 19);
+  assert.equal(await sentences.filter({ hasText: "First Austrian Republic" }).count(), 0, "no ancestry through a contributor");
+  // Story members keep full cards; unrelated bodies stay present and focusable as quiet lines.
+  const labels = root.locator(".gt-labels");
+  assert.match(await labels.locator('.gt-label[data-gt-action=\'["node","weimar"]\'][data-story="member"]').innerText(), /Weimar Republic/);
+  const quiet = labels.locator('.gt-label[data-gt-action=\'["node","pl-exile"]\'][data-story="quiet"]');
+  assert.equal(await quiet.count(), 1);
+  assert.match(await quiet.getAttribute("aria-label"), /Polish government-in-exile/);
+  assert.ok(await root.locator('.gt-lane-title[data-story="quiet"]').count() >= 5);
+  assert.equal(await root.locator(".gt-calendar-help .gt-key-story-quiet").count(), 1);
+  assert.ok(await root.locator('.gt-calendar-route[data-story="member"][data-route-ids*="cs-first>nazi"]').count());
+  // A bundled relationship stays individually selectable without leaving the story.
+  const zone = detail.locator(".gt-story-sentence button").filter({ hasText: "Soviet occupation zone" });
+  await zone.click();
+  await nextFrame(page);
+  assert.equal(await detail.locator('.gt-story-sentence button[aria-pressed="true"]').getAttribute("data-gt-action"),
+    JSON.stringify(["edge", "nazi>zone-su"]));
+  assert.equal(await detail.locator(".gt-story-summary").textContent(), "16 entries across 3 lanes \u00b7 19 relationships");
+  assert.equal(await detail.locator('.gt-story-sentence button[aria-pressed="true"]').textContent(), "Soviet occupation zone");
+  // A story edge bundled with non-story siblings still draws as a labelled member route.
+  const gdr = root.locator('.gt-label[data-gt-action=\'["node","gdr"]\']');
+  await gdr.focus();
+  await page.keyboard.press("Enter");
+  await nextFrame(page);
+  const gdrRoutes = await root.locator('.gt-calendar-route[data-route-ids*="nazi>zone-su"]').evaluateAll((nodes) =>
+    [...new Set(nodes.map((n) => `${n.dataset.story} ${n.dataset.routeIds}`))]);
+  assert.deepEqual(gdrRoutes, [`member ${JSON.stringify(["nazi>zone-su"])}`]);
+  await page.keyboard.press("Escape");
+  await nextFrame(page);
+  assert.equal(await root.locator("[data-story]").count(), 0);
 });
 
 test("L: repeated vertical panels preserve wheel anchors, drag distance and unfocused reveal", async (t) => {

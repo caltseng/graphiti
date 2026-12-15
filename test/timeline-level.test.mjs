@@ -7,6 +7,7 @@ import { layoutTimeAnnotations, timeAnnotations } from "../dist/timeline-months.
 import { describeMonthDate } from "../dist/timeline-annotations.js";
 import { calendarTicks } from "../dist/timeline-calendar.js";
 import { layoutOverview } from "../dist/timeline-overview.js";
+import { selectedStory, storyEmphasis } from "../dist/timeline-story.js";
 import { createTimeline, resetTimelineView, timeScale } from "../dist/timeline.js";
 import { states, statesOptions, statesPresentation } from "../demo/ww2-fixtures.mjs";
 
@@ -85,8 +86,9 @@ test("P0-12 Scenario M: event tracks retain source precision and reserve labels 
       (day("1945-06-22") - domain.start) / (domain.end - domain.start) * 1000);
     assert.ok(layout.crossStart > 20);
     if (!vertical) {
-      assert.ok(layout.eventRowCross < 36);
-      assert.ok(layout.eventRowCross - 5 - 2 >= 24);
+      assert.ok(layout.eventRowCross <= 36);
+      // The 10px point diamond (centred 6px above the row end) must clear a label clamped over it.
+      assert.ok(layout.eventRowCross - 6 - 5 >= 24);
     }
   }
   assert.equal(layoutTimeAnnotations(annotations, domain, 1000, 20, "years", false,
@@ -106,6 +108,34 @@ test("P0-04: partial host sets never acquire their curated identity; crowded sam
   assert.deepEqual(JSON.parse(sets.get("d")), ["a", "d", "e"]);
   assert.equal(detailMembership(nodes, groups, 3).size, 0);
   assert.deepEqual([...detailMembership(nodes, [{members:["a", "b"]}], 2).keys()].sort(), ["a", "b"]);
+});
+
+test("S: a selected story follows structural lineage, names contributors without ancestry and keeps every edge", () => {
+  const { value: model } = createTimeline(states, statesOptions);
+  const phrase = (edge) => statesPresentation.relationshipPhrase?.(edge) ?? edge.kind;
+  const story = selectedStory(model, "de-empire", phrase);
+  assert.equal(story.members.size, 16);
+  assert.equal(story.lanes.size, 3);
+  assert.equal(story.edges.size, 19);
+  assert.equal(story.members.get("de-empire"), "selected");
+  assert.equal(story.members.get("cs-first"), "contributor");
+  assert.equal(story.members.get("at-federal"), "contributor");
+  assert.equal(story.members.has("at-first"), false, "a contributor's own predecessors are not pulled in");
+  const claims = new Set(states.edges.filter((edge) => edge.kind === "claim").map((edge) => edge.id));
+  assert.ok([...story.edges].every((id) => !claims.has(id)));
+  const sentenced = story.sentences.flatMap((sentence) => sentence.edges.map(({ record }) => record.id));
+  assert.deepEqual(sentenced.toSorted(), [...story.edges].sort(), "each original edge appears exactly once");
+  const days = story.sentences.map(({ day }) => day);
+  assert.deepEqual(days, days.toSorted((a, b) => a - b));
+  for (const { edges, source } of story.sentences) {
+    assert.ok(edges.every(({ record, placement }) => record.source === source &&
+      JSON.stringify(placement) === JSON.stringify(edges[0].placement)));
+  }
+  const zones = story.sentences.find(({ source, edges }) => source === "nazi" && edges.length > 1);
+  assert.equal(zones.edges.length, 4);
+  assert.equal(storyEmphasis(story, "node", "pl-exile"), "quiet");
+  assert.equal(storyEmphasis(story, "route", JSON.stringify(zones.edges.map(({ record }) => record.id))), "member");
+  assert.equal(selectedStory(model, "missing", phrase), undefined);
 });
 
 test("P0-12: actual CSS tokens meet text and meaningful-mark contrast in both themes", () => {
@@ -142,7 +172,7 @@ test("P0-12: actual CSS tokens meet text and meaningful-mark contrast in both th
       for (const fg of ["ink", "muted", "group", "rel"]) check(fg, bg, 4.5);
     }
     for (const bg of ["body", "body-alt"]) check("on-body", bg, 4.5);
-    for (const bg of ["paper", "period"]) check("time", bg, 4.5);
+    for (const bg of ["paper", "period", "card"]) check("time", bg, 4.5);
     for (const fg of ["ink", "muted"]) check(fg, "period", 4.5);
     for (const bg of ["paper", "card"]) {
       for (const fg of ["body", "group", "rel", "leader", "ink"]) check(fg, bg, 3);
