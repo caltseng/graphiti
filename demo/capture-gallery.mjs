@@ -14,6 +14,8 @@ const captures = [
   ["timeline-dense", "#dense-exhibit", "#dense-registry .gt-surface svg > g"],
   ["timeline-lifespan", "#lifespan-exhibit", "#lifespan-registry .gt-surface svg > g"],
   ["timeline-lifespan-vertical", "#lifespan-exhibit", "#lifespan-registry .gt-surface svg > g"],
+  ["ww2-states", "#ww2-states", "#states .gt-labels .gt-label"],
+  ["ww2-events", "#ww2-events", "#war .gt-labels .gt-label"],
   ["pie", pie, "#sample-inventory .gp-chart svg > g > path"],
   ["network", "#frequency-exhibit", "#frequency-map .gn-map svg > g"],
   ["network-frequency-3d", "#frequency-exhibit", "#frequency-map .gn-spatial-stage canvas"],
@@ -27,7 +29,7 @@ const captures = [
   ["globe", "main", "#globe canvas", "/globe"],
 ].filter(([name]) => requested.length === 0 || requested.includes(name));
 assert.ok(captures.length, "Provide a gallery name: timeline, explore-3d, timeline-3d, timeline-3d-mobile, timeline-dense, timeline-lifespan, "
-  + "timeline-lifespan-vertical, pie, pie-3d, network, "
+  + "timeline-lifespan-vertical, ww2-states, ww2-events, pie, pie-3d, network, "
   + "network-frequency-3d, network-recency-3d, bars, lineage, globe");
 const server = createDemoServer().listen(0, "127.0.0.1");
 let browser;
@@ -116,7 +118,7 @@ try {
       count++;
     }
   }
-  console.log(`Captured ${count} synthetic gallery views with Chromium ${browser.version()}.`);
+  console.log(`Captured ${count} gallery views with Chromium ${browser.version()}.`);
 } finally {
   await browser?.close();
   server.close();

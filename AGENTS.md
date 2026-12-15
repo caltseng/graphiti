@@ -42,12 +42,15 @@ ahead of the owning slice.
 - Separate a framework-neutral typed, pure graph core from layout,
   browser rendering and host composition. Hosts own routing, editorial content,
   sourcing and search; no backend, CMS, telemetry or hosted account is required.
-- Deliver an attractive, locally runnable synthetic demo gallery alongside the
+- Deliver an attractive, locally runnable demo gallery alongside the
   first browser component, then extend it for pie/donut and network. Keep demo content/UI
   separate from reusable exports. Include actual install/build/run instructions,
   readable explanations, thoughtful typography/spacing, responsive themes and
   accessible contrast. ChurchTree and Heartbeat are future consumers; do not
-  modify or migrate either. Never use real contact, message or photo data.
+  modify or migrate either. Use synthetic fixtures except for public historical
+  facts in timeline demos: self-author names, dates and transitions with source
+  notes and alternative dates. No personal, contact, message or photo data,
+  copied datasets, prose or images, or claims of causation.
 
 ## Correctness and interaction
 
@@ -108,7 +111,7 @@ ahead of the owning slice.
   results and unfulfilled requirements in [validation](docs/validation.md).
 - When a visible gallery demo changes, refresh the affected screenshots using
   the [Chromium capture instructions](docs/README.md#refresh-the-screenshots).
-  Capture only rendered synthetic fixtures, never mocks or private data. Keep
+  Capture only rendered fixtures permitted above, never mocks or private data. Keep
   one shared set of PNGs in `docs/gallery/` and maintain descriptive alt text
   and relative links in both README files.
 - With each behavioral slice, update the relevant requirements, plan,

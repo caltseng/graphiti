@@ -241,6 +241,48 @@ or speed promises; guaranteed limits and numeric latency budgets remain open
 until measured. Evidence: small model tests motivate stronger coverage.
 See [integrated validation](../validation.md) for measured cases and remaining gaps.
 
+### P0-12: Readable at every zoom
+
+The calendar timeline must be understandable without opening details, at the default fit
+and when zoomed in, in both orientations. This adds obligations; it does not relax P0-02
+(proportional time, unmoved anchors) or P0-04 (exact membership).
+
+1. **Names before counts.** A visible group label names its members: the host `groupTitle`
+   (exposed through `mountTimeline`), else a derived title such as
+   `American occupation zone + 3 more`, plus its actual date range. A bare `N entries` is not
+   an acceptable visible label.
+2. **Expand before grouping.** Within a lane, place entries in additional rows, up to a row
+   budget derived from available space, before collapsing anything. Collapse only entries that
+   cannot be placed without label overlap. Same-date entries stack into rows; a group that
+   fits in the available rows at the current zoom must render as individual entries, and
+   zooming in may never leave a group whose members would fit.
+3. **No avoidable truncation.** A label may use the free run along the time axis up to the next
+   occupied label in its row. Truncate only when blocked, and keep the full name accessible.
+4. **Entries read as name plus dates.** Where room allows, an entry shows its name and date
+   range (for example `Vichy France 1940-1944`), with ongoing/unknown endings and uncertainty
+   distinguishable as text, not color alone.
+5. **Relationship meaning is visible.** A relationship marker shows the host relationship
+   phrase (`edgeLabel`) when it fits, else a short type name (`edgeTypeLabel`, e.g. `split`); an
+   aggregate shows type and count (`4 splits`). Never `Link`, `N links`, `↗` or a bare
+   number. Selecting or focusing an entry shows each incident relationship with both endpoint
+   names, the phrase and the date.
+6. **Endpoints stay identifiable.** When an endpoint is outside the visible domain, in another
+   scrolled lane, or inside a group, the route ends in a labeled stub naming it
+   (`from French Third Republic`) and activating the stub reveals it. Crossings and true
+   junctions are visually distinct.
+7. **A visible key.** Every encoding in use (line styles, bar styles/colors, arrowheads,
+   group styling, uncertainty bands) appears in a compact key attached to the plot.
+   Use no encoding that is not in the key; minimize the number of encodings.
+8. **Fit the content.** At fit, every lane is visible without nested vertical scrolling up to
+   a host-set maximum height; lane heights follow their visible rows and reserve no empty
+   rows for hidden or grouped content.
+9. **Upright text.** Entry names in vertical orientation remain horizontal by default; rotated
+   labels are an explicit opt-in. (Supersedes the rotated-label clause of Scenario J; the
+   eighteen-lane fit obligation stands.)
+
+**Accept when:** Scenarios L and M pass in Chromium at 1440x900 and 390x844 in both
+orientations, and a reviewer can answer the Scenario L questions from screenshots alone.
+
 ## Follow-on scope and open decisions
 
 **P1-01:** Offer explicitly labeled nonproportional compact lineage if demand
@@ -276,13 +318,47 @@ Run graph scenarios in both orientations unless inherently nonvisual.
 | G: Narrow keyboard-only exploration | Node/edge/group reveal and detail focus return work at 320px. | P0-07, 08 |
 | H: Two independent instances | Updating/destroying one leaves the other functional and unchanged. | P0-09 |
 | I: Filter out intermediates | No invented direct ancestry; collapsed context remains explicit. | P0-03, 04 |
-| J: Dense multi-lane history | Eighteen titled lanes across about a millennium fit one 1440px viewport in compact density. Calendar ticks snap to centuries/decades, the axis stays visible while lanes scroll, labels do not overlap and coarse-pointer targets stay at least 44px. Sixteen titled lanes of about ninety linked lifespans, mostly in the last two centuries of a millennium, fit a 960x700 plot at 1440x900 in both orientations because compact density groups overlapping intervals and, in vertical orientation, runs labels and lane titles along the time axis; members keep their own dates and endings, titles keep full accessible names, and zooming in expands the groups. | P0-07, 08, 10 |
+| J: Dense multi-lane history | Eighteen titled lanes across about a millennium fit one 1440px viewport in compact density. Calendar ticks snap to centuries/decades, the axis stays visible while lanes scroll, labels do not overlap and coarse-pointer targets stay at least 44px. Sixteen titled lanes of about ninety linked lifespans, mostly in the last two centuries of a millennium, fit a 960x700 plot at 1440x900 in both orientations with compact grouping of overlapping intervals and upright labels by default (rotation is opt-in per P0-12.9); members keep their own dates and endings, titles keep full accessible names, and zooming in expands the groups. | P0-07, 08, 10, 12 |
 | K: Relationship-first exploration | In the opt-in presentation, find a named dated or undated entry and explore explicitly directed incident edges without interpreting geometric distance or crossings. Retain all original edge identities, endpoint names, date qualifiers, selection, and the calendar domain when switching presentations. | P0-04, 07, 08, 10 |
-| L: Readable proportional calendar | Show host-named clusters with counts and dates and distinguish short relationship types from full titles and endpoints. At desktop and narrow widths, fit labels in either orientation, mark crossings and continuations beyond visible dates or lanes, and provide keyboard-accessible fallback for badges that cannot fit. Keep dated anchors, group membership and original directed edges. | P0-02, 03, 04, 07, 08, 10 |
+| L: Readable proportional calendar | Show host-named clusters with counts and dates and distinguish short relationship types from full titles and endpoints. At desktop and narrow widths, fit labels in either orientation, mark crossings and continuations beyond visible dates or lanes, and provide keyboard-accessible fallback for badges that cannot fit. Keep dated anchors, group membership and original directed edges. Meet the WWII succession criteria below. | P0-02, 03, 04, 07, 08, 10, 12 |
+| M: Dense dated events | Distinguish concurrent campaigns and nearby point events at fit and in the final months of WWII. | P0-02, 04, 12 |
+
+For L and M use the [gallery fixtures](../../demo/ww2-fixtures.mjs) in compact
+calendar mode. Count only individually drawn entry names, not a member mentioned
+in a group title, inspector or list. Apply unqualified rows at both viewport sizes.
+
+### Scenario L: Real-history succession, zoomed out and in (WWII states)
+
+Fixture: the WWII states/governments dataset (real public dates, sourced notes, alternative
+dates recorded, no copied dataset or prose).
+
+| View | Required outcome |
+| --- | --- |
+| Fit 1861-1990, 1440x900 | All 10 lanes visible without nested scroll. No count-only `N entries`, `Link`, `↗` or bare-number marker. Every visible group title names at least one member. At least 25 of 58 entries named individually. |
+| Fit, 390x844 | All lanes reachable by page scroll only; group titles name members; no horizontal page overflow. |
+| 1936-1950 | Every entry intersecting the domain is either named individually or in a group whose title names it; at least 80% named individually at 1440. Relationship markers show phrases or types. |
+| 1943-1946 | No groups at 1440x900; no truncated label with sufficient free run. |
+| Apr-Oct 1945 and maximum zoom (5 June 1945) | The four occupation zones are named individually; `Nazi Germany occupied as American occupation zone` (or equivalent) is visible or one action away. |
+
+A reviewer must answer from the canvas, without the details panel:
+
+- What did Nazi Germany become in June 1945?
+- Which two bodies merged into the French Committee of National Liberation in 1943?
+- What did the German Democratic Republic accede to, and when?
+- Which government did Polish exile politicians join in June 1945?
+
+### Scenario M: Dense dated events (WWII campaigns)
+
+Fixture: 23 day-precision events and campaigns in 5 theater lanes, 1939-1945.
+
+| View | Required outcome |
+| --- | --- |
+| Fit, 1440x900 | At least 20 of 23 events named individually; no truncated label with sufficient free run; plot height fits its five lanes. |
+| Apr 1944-Sep 1945 | Every event named individually, including VE Day, Potsdam Conference and Japanese surrender. |
 
 ## MVP release bar
 
-Release only after every P0 criterion and A-J fixture passes, including desktop,
+Release only after every P0 criterion and A-M fixture passes, including desktop,
 320px portrait and short-landscape browser checks, keyboard/focus review,
 reduced-motion checks and real touch/assistive-technology evaluation with
 limitations recorded. Establish measured supported scale and public budgets;
@@ -300,7 +376,11 @@ Deliver a reusable library plus an attractive locally runnable demo page/gallery
 starting alongside the first functioning browser component. Use curated synthetic
 content to show long/short/ongoing intervals, splits/mergers, dense same-date
 clusters, semantic zoom and background drag-pan; extend the gallery with pie
-drill-down and partial totals. Keep demo UI/content separate from reusable exports.
+drill-down and partial totals. Timeline demos alone may also use self-authored
+public historical facts (names, dates, transitions) with source notes and
+recorded alternative dates. No personal, contact, message or photo data,
+copied datasets, prose or images, or claims of causation.
+Keep demo UI/content separate from reusable exports.
 Prioritize visual hierarchy, typography, spacing, responsive themes, readable
 explanations and accessible contrast. Document real installation, build, run and
 interaction controls with implementation; do not invent commands now.
