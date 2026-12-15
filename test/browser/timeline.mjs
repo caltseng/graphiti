@@ -1101,11 +1101,14 @@ test("S / m5: a selected body's story labels its lineage, quiets other bodies an
   const zone = detail.locator(".gt-story-sentence button").filter({ hasText: "Soviet occupation zone" });
   await zone.click();
   await nextFrame(page);
-  assert.deepEqual((await viewOf(page)).selection, { kind: "edge", id: "nazi>zone-su" });
+  assert.equal(await detail.locator('.gt-story-sentence button[aria-pressed="true"]').getAttribute("data-gt-action"),
+    JSON.stringify(["edge", "nazi>zone-su"]));
   assert.equal(await detail.locator(".gt-story-summary").textContent(), "16 entries across 3 lanes \u00b7 19 relationships");
   assert.equal(await detail.locator('.gt-story-sentence button[aria-pressed="true"]').textContent(), "Soviet occupation zone");
   // A story edge bundled with non-story siblings still draws as a labelled member route.
-  await root.locator('[data-gt-action=\'["node","gdr"]\']').first().evaluate((node) => node.click());
+  const gdr = root.locator('.gt-label[data-gt-action=\'["node","gdr"]\']');
+  await gdr.focus();
+  await page.keyboard.press("Enter");
   await nextFrame(page);
   const gdrRoutes = await root.locator('.gt-calendar-route[data-route-ids*="nazi>zone-su"]').evaluateAll((nodes) =>
     [...new Set(nodes.map((n) => `${n.dataset.story} ${n.dataset.routeIds}`))]);
