@@ -161,6 +161,13 @@ export const states = {
   ],
 };
 
+export const stateRoles = {
+  "pl-exile": "in exile", "cs-exile": "in exile", "yu-exile": "in exile", "kr-provisional": "in exile",
+  "free-france": "in exile", giraud: "rival command", rsi: "German-backed rival state",
+  manchukuo: "Japanese puppet state", ndh: "Axis puppet state", nedic: "occupation regime",
+  saar: "French protectorate", "at-occupied": "four-power occupation", "jp-occupation": "Allied occupation",
+};
+
 export const statesOptions = {
   placementOf: (node) => node.at,
   edgePlacementOf: (edge) => ({ kind: "point", date: d(edge.date) }),
@@ -180,12 +187,8 @@ const eras = [
 const shortNames = { frg: "West Germany", gdr: "East Germany", "at-first": "First Republic",
   "at-federal": "Federal State", "at-second": "Second Republic", "fr-third": "Third Republic",
   "fr-fourth": "Fourth Republic", "fr-fifth": "Fifth Republic", "pl-exile": "Exile government" };
-const secondaryRoles = { "pl-exile": "in exile", "cs-exile": "in exile", "yu-exile": "in exile",
-  "kr-provisional": "in exile", "free-france": "in exile", giraud: "rival command", rsi: "rival state",
-  manchukuo: "puppet state", ndh: "puppet state", nedic: "occupation regime", saar: "protectorate",
-  "at-occupied": "four-power occupation", "jp-occupation": "Allied occupation" };
 export const statesPresentation = {
-  shortLabel: ({ id }) => shortNames[id], role: ({ id }) => secondaryRoles[id],
+  shortLabel: ({ id }) => shortNames[id], role: ({ id }) => stateRoles[id],
   curatedGroups: eras.map(([title, members]) => ({ title, members })),
   headlineRelationships: [
     { edgeId: "jp-empire>kr-japan", name: "Japan annexes Korea" },

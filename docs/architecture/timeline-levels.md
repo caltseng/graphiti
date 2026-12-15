@@ -33,7 +33,9 @@ adds or removes a member, implies ancestry, or replaces edge identities.
 When no curated label matches, the existing `groupTitle` callback and
 member-name summary still apply. `role(node)`, `headlineRelationships`
 (`edgeId`, `name`) and `contextPeriods` (`label`, `start`, `end`, optional
-`source`) are available to their owning layers.
+`source`) are available to their owning layers. In the detail cards, a nonblank
+role names a parallel body (such as a government in exile) and gives an interval
+a hollow lifespan instead of a filled one.
 `start`/`end` use the same `CalendarDate` shape as the graph, preserving
 precision and approximation. Supply actual record IDs, explicit editorial
 roles, named periods and source evidence; omit metadata rather than
@@ -62,13 +64,14 @@ presentation fallback. Keep time coordinates and membership in the model;
 these renderers may move card rectangles but not anchors. A renderer that adds
 an encoding calls `noteEncoding({ id, label })` **when drawn**; the per-level
 key deduplicates across repeated panels and filters foundation marks by presence.
-Style each additional swatch in the owning layer.
+Style each additional swatch in the owning layer. The shared foundation
+vocabulary remains available to each level.
 
 | Stage | Owner module and seam |
 | --- | --- |
 | O | `timeline-overview.ts`: `overviewPresentation` and `renderOverviewMark`; timed marks enter with their original positions, and headline metadata references original edge IDs. |
 | P | `timeline-preview.ts`: controller resolves a measured group with exact members/bounds or a list of original dated routed edges. Member/edge buttons go through existing activation; its scope owns preview focus, open state, clipboard text and reveal controls. `zoomTo` applies group bounds without synthesizing dates. Open in place must keep a local exact member set; endpoint actions use the route edges' source/target IDs. |
-| D1 | `timeline-detail-cards.ts`: measured short/full card labels, annotations and `renderDetailMark`; role is presentation only. |
+| D1 | `timeline-detail-cards.ts`: `usesDetailCards`, shared `detailCardContent`/`decorateDatedCard` for measurement and rendering, and `renderDetailMark` using `MarkRenderer.detail`, `placeCard` and `placeHit`. Role is presentation only. |
 | D2 | `timeline-groups.ts`: exact-set names and `renderGroupMark`, independent of body cards; consumed groups are the layout's actual groups. |
 | D3 | `timeline-route-plot.ts`: `renderTimelineRoutes` receives the original route/edge identities, label obstacles and drawing layers; keeps continuations and overflow as typed results. |
 | D4 | `timeline-months.ts`: `timelineAxis` receives level and context periods; `renderTimeAxis` owns the background/axis pass before marks and routes. |
@@ -78,6 +81,17 @@ Style each additional swatch in the owning layer.
 | T | `timeline-level.ts` and `timeline-gestures.ts`: level thresholds and continuous gesture inputs; keep identity and selection while presentation changes. |
 
 ## Tokens and evidence
+
+Horizontal compact page-flow calendars use anchored cards at decades and years.
+The layout projects true dates, clamps only card boxes at plot edges, and adds
+rows when a measured box or lifespan would overlap. Card bounds and hit bounds
+are separate routing inputs. Earlier bodies that started more than half a
+visible span before the left edge get a named context line with source dates.
+Exact dates get dots, imprecise dates retain their uncertainty windows,
+ongoing intervals point beyond the visible domain, and unknown ends get no
+invented duration. The days/months, overview, vertical and fixed-height
+fallbacks keep their existing presentation. Decade group stacks and year
+containers are D2; relationship and axis styling remain D3 and D4.
 
 `timeline-browser.css` contains the light and dark tokens. Body teal,
 relationship blue and time ochre are distinct from ink focus and leader lines.
@@ -89,10 +103,10 @@ fill alone measures 2.96:1 against dark paper, even though its white text
 passes. The CSS contrast check verifies text at 4.5:1 and meaningful boundaries
 at 3:1, including the composited time band.
 
-The timeline Chromium suite captures the existing calendar at the mock ranges
-for m2 (1905–1962, 1440×900), m12 (1860–1993, 1440×900), and m14 (Germany,
+The timeline Chromium suite captures the calendar at the mock ranges
+for m2 (1905–1962, 1440×900), m3 (July 1936–August 1950, 1440×900),
+m12 (1860–1993, 1440×900), and m14 (Germany,
 1930–1960, vertical, 390×844). Test-only camera padding gives m12 its empty
-start and end years without adding historical records. These are palette,
-type, and continuity comparisons, not implementations of the mock-specific
-chapter cards or phone-vertical picker. For the implemented overview, see the
-[matched m1/m12 comparisons](../validation.md#desktop-overview).
+start and end years without adding historical records. The m2 and m3 cases
+also verify the detail-card layer. For the implemented desktop overview see
+the [matched m1/m12 comparisons](../validation.md#desktop-overview).

@@ -1,4 +1,4 @@
-import type { LabelSize, Point } from "./timeline.js";
+import type { LabelSize, Point, TimeDomain } from "./timeline.js";
 import type { TimelineMark } from "./timeline.js";
 import type { TimelineLevel } from "./timeline-level.js";
 import type { TimelineKeyContribution } from "./timeline-key.js";
@@ -31,7 +31,9 @@ export interface MarkRenderer<N> {
   readonly frame: PlotMarks;
   readonly mark: TimelineMark<N>;
   readonly role: string | undefined;
+  readonly detail?: { readonly domain: TimeDomain; readonly text: string; readonly fullName: string };
   readonly action: PlotAction;
   readonly placeCard: (control: HTMLButtonElement, rect: Point & LabelSize) => void;
+  readonly placeHit: (control: HTMLButtonElement) => void;
   readonly renderFoundation: () => void;
 }

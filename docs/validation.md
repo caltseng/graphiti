@@ -173,7 +173,16 @@ The world-war background periods belong to the separate calendar-context stage.
 | ![Light overview mock](design/mocks/timeline/m1-overview.png) | ![Actual light history bands and named landmarks](gallery/overview-m1.png) |
 | ![Dark overview mock](design/mocks/timeline/m12-dark-overview.png) | ![Actual dark history bands and named landmarks](gallery/overview-m12.png) |
 
-### Earlier calendar measurements
+### Detail cards and earlier calendar measurements
+
+The D1 horizontal card-layer probe (Edge 159 on Windows, 1440x900) found
+57/57 names in m2, 53/53 in m3, and 53/53 in Scenario L's 1936–1950
+window. The 1943–1946 month view still named 36/36 with no groups.
+No measured card rectangles overlapped or clipped their text in those windows.
+Counts include cards below the fold. The m2 comparison is taller than the
+mock because D1 shows individual names rather than the pending D2 group
+stacks. D2–D4 group containers, route treatments and axis context are not
+validated by these measurements.
 
 After the baseline above, native Chromium 159 on Windows at scale 1 measured
 the checked-in gallery, not a copy of the draft. Counts are individual cards
@@ -206,8 +215,8 @@ Polish exile politicians joined the Provisional Government of National Unity
 on June 28, 1945.
 
 **Visual limits.** These are calendar comparisons, not a completed semantic
-zoom ladder. [Decades](gallery/ww2-decades.png) still uses measured groups,
-not curated eras; [years](gallery/ww2-years.png) lacks titled containers;
+zoom ladder. [Decades](gallery/ww2-decades.png) shows individual dated cards
+instead of the planned curated stacks; [years](gallery/ww2-years.png) lacks titled containers;
 [months](gallery/ww2-months.png) does not combine the separate events exhibit.
 [Selection](gallery/ww2-focus.png) shows incident links rather than a story
 panel. The [phone](gallery/ww2-phone.png) uses page flow, not a landmark strip.
