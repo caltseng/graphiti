@@ -85,6 +85,19 @@ test("A / P0-01,03: split continues, merger retains every predecessor, and route
   assert.deepEqual(model(nodes, edges, categories).lanes, categories.order);
 });
 
+test("P0-04: pre-window ongoing group members keep their plotted identities and routes", () => {
+  const timeline = model([interval("a", "1910-01-01", { kind: "ongoing" }),
+    interval("b", "1920-01-01", { kind: "ongoing" }), point("later", "1950-01-01")],
+    [edge("continues", "a", "later")], categories);
+  const membership = new Map(["a", "b"].map(id => [id, JSON.stringify(["a", "b"])]));
+  const day = value => Date.parse(value) / 86_400_000;
+  const placed = layout(timeline, "horizontal", { density: "compact", anchorCards: true, expandGroups: true,
+    detailGroups: { open: false, membership } }, { start: day("1940-01-01"), end: day("1970-01-01") });
+  assert.deepEqual(placed.marks.map(m => m.entry.node.record.id).sort(), ["a", "b", "later"]);
+  assert.deepEqual(placed.routes.map(r => [r.from.id, r.to.id]), [["a", "later"]]);
+  assert.deepEqual(placed.omitted, []);
+});
+
 test("B / P0-02,04,07: thirty same-date nodes remain inspectable without shifting anchors", () => {
   const nodes = Array.from({ length: 30 }, (_, i) => point(`same-${i}`, "2024-02-29"));
   nodes.push(point("separate", "2024-02-29", "other"), point("external", "2024-02-29", "other"));

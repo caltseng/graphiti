@@ -509,7 +509,10 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
       if (combined.entry.kind === "group" && combined.entry.id === id) {
         if (options.detailGroups?.open && members.some(inView)) {
           opened.set(id, { entry: combined.entry, size: combined.size });
-        } else if (!options.detailGroups?.open && members.every(inView)) {
+        } else if (!options.detailGroups?.open && members.every(inView) &&
+            combined.entry.bounds.end > view.domain.start) {
+          // A finite group window cannot represent ongoing lifespans whose
+          // only dated bounds precede the camera. Keep their individual ports.
           add(combined.entry, combined.size);
           continue;
         }
