@@ -1,6 +1,9 @@
 # Graphiti
 
-<img src="docs/brand/graphiti-wordmark.svg" alt="" width="256">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/graphiti-wordmark-dark.svg">
+  <img src="docs/brand/graphiti-wordmark.svg" alt="" width="256">
+</picture>
 
 A reusable, domain-neutral graph/chart component for beautiful, informative
 charts: a time-aware relationship timeline first, plus hierarchical pie/donut
