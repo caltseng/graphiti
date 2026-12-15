@@ -65,8 +65,10 @@ and styles with the new Graphiti modules. It used the curated cluster names
 and calendar-first lane order, not a relationship-card default. At 1744x991 and
 375x812, neither orientation had overlapping label boxes or internally clipped
 label text. Cross-lane continuations appeared when the vertical plot scrolled
-at both widths. The documented 1845 split retained its full title, date and
-source/target names at both widths. Screenshots of the pre-adoption D3 view
+at both widths. In the Methodist 1835–1855 date filter, the 1845 split kept its
+own plot button and both endpoint names, including the offscreen origin;
+Enter opened its original title and date without changing the view.
+Screenshots of the pre-adoption D3 view
 (`150c3016e124869e57c7af69d639e6fb90a32b64`) informed the curved routes and named
 groups with year spans; the old Graphiti pin had 7 desktop / 10 narrow overlaps
 in the consumer's rebuilt preview. This comparison includes host wiring and is
