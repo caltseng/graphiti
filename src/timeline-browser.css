@@ -561,13 +561,75 @@
 .graphiti-timeline[data-theme][data-density] .gt-overview-label[data-inside="era"] { color: var(--gt-ink); }
 .graphiti-timeline[data-theme][data-density] .gt-overview-event { color: var(--gt-rel); }
 .graphiti-timeline[data-theme] .gt-overview-label:is(:hover, [aria-pressed="true"]) { text-decoration: underline; }
-.gt-key-governing::before, .gt-key-secondary::before, .gt-key-era::before {
+.graphiti-timeline .gt-calendar-help :is(.gt-key-governing, .gt-key-secondary, .gt-key-era)::before {
   content: ""; display: inline-block; vertical-align: middle; width: 18px; height: 9px;
-  margin-right: 4px; border-radius: 2px; background: var(--gt-body);
+  margin-inline-end: 4px; border: 0; border-radius: 2px; background: var(--gt-body);
 }
-.gt-key-secondary::before { height: 5px; background: transparent; border: 1.5px solid var(--gt-body-outline); }
-.gt-key-era::before { background: var(--gt-tint); border: 1.5px solid var(--gt-body-outline); }
-.gt-key-landmark::before { content: "\2192  "; color: var(--gt-rel); }
+.graphiti-timeline .gt-calendar-help .gt-key-secondary::before {
+  height: 5px; background: transparent; border: 1.5px solid var(--gt-body-outline);
+}
+.graphiti-timeline .gt-calendar-help .gt-key-era::before {
+  background: var(--gt-tint); border: 1.5px solid var(--gt-body-outline);
+}
+.graphiti-timeline .gt-calendar-help .gt-key-landmark::before {
+  content: "\2192"; width: 18px; border: 0; color: var(--gt-rel);
+}
+
+.graphiti-timeline[data-phone-overview] .gt-viewport[data-orientation="horizontal"] {
+  height: auto;
+  overflow: clip;
+  scrollbar-gutter: auto;
+}
+.graphiti-timeline [data-phone-overview].gt-surface { width: 100%; }
+.graphiti-timeline [data-phone-overview].gt-surface > svg { display: none; }
+.graphiti-timeline [data-phone-overview] .gt-labels {
+  position: relative;
+  padding-block-start: 20px;
+  pointer-events: auto;
+}
+.graphiti-timeline .gt-phone-lane {
+  padding: 8px 16px;
+  border-block-end: 1px solid var(--gt-hair);
+}
+.graphiti-timeline .gt-phone-title {
+  margin: 0 0 4px;
+  font: 700 12px/1.35 system-ui, sans-serif;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+.graphiti-timeline .gt-phone-strip { position: relative; margin-block-end: 4px; }
+.graphiti-timeline .gt-phone-band-label { position: absolute; }
+.graphiti-timeline .gt-phone-lane ul { list-style: none; margin: 0; padding: 0; }
+.graphiti-timeline [data-phone-overview] button.gt-phone-row {
+  position: static;
+  display: grid;
+  grid-template-columns: minmax(0, 72px) minmax(0, 1fr);
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 2px 4px;
+  border: 0;
+  background: var(--gt-paper);
+  color: var(--gt-ink);
+  font: 600 13px/1.3 system-ui, sans-serif;
+  text-align: start;
+}
+.graphiti-timeline .gt-phone-date {
+  color: var(--gt-time);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.graphiti-timeline :is(.gt-phone-context, .gt-phone-row[data-parallel] > :last-child) {
+  color: var(--gt-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.graphiti-timeline .gt-phone-row[data-kind="edge"] > :last-child { color: var(--gt-rel); }
+.graphiti-timeline .gt-phone-row:hover > :last-child { text-decoration: underline; }
+@media (pointer: coarse) {
+  .graphiti-timeline[data-phone-overview] :is(button, summary) { min-width: 44px; min-height: 44px; }
+}
 
 .graphiti-timeline.gt3d .gt3d-group {
   display: inline-flex;

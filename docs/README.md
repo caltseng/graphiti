@@ -124,6 +124,9 @@ captures show source-dated cards and named continuation lines.
 
 [Matched light and dark overview comparisons](validation.md#desktop-overview).
 
+[Phone overview](validation.md#phone-overview): proportional lane strips above
+dated entries and landmarks, with no horizontal or nested plot scrolling.
+
 ![Campaigns and conferences with separate dates for the surrender events.](gallery/ww2-events.png)
 
 ### Refresh the screenshots

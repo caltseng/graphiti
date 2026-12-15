@@ -173,6 +173,27 @@ The world-war background periods belong to the separate calendar-context stage.
 | ![Light overview mock](design/mocks/timeline/m1-overview.png) | ![Actual light history bands and named landmarks](gallery/overview-m1.png) |
 | ![Dark overview mock](design/mocks/timeline/m12-dark-overview.png) | ![Actual dark history bands and named landmarks](gallery/overview-m12.png) |
 
+### Phone overview
+
+Chromium at 390×844, 1910-01-01 to 1992-01-01 (exclusive), at device scale 1.
+The comparison mount pads only the camera extent. The runtime renders ten
+lane strips, 58 named bodies, six exact-member eras and three dated landmarks.
+The Germany era boundaries and each member tick match the projected source dates.
+The component has no nested plot or horizontal page overflow. Emulated touch
+targets measure at least 44×44 CSS pixels, and tapping an era reveals its exact
+dated members. Keyboard selection, reveal and focus return retain the date window.
+
+| Design reference | Rendered component |
+| --- | --- |
+| ![m6 phone overview mock](design/mocks/timeline/m6-phone-overview.png) | ![Actual phone overview with proportional strips, era member rows and dated landmarks](gallery/overview-m6.png) |
+
+The comparison is taller because every member has its own row, body names wrap
+instead of being cut off, and controls use the regular toolbar and tap sizing.
+It shows the runtime fixture's authored roles and full landmark dates; war
+background shading is part of the separate calendar-context stage. The touch
+and keyboard evidence is browser-based, not a physical device or screen reader
+conformance result. See the [same view in the gallery](gallery/ww2-phone.png).
+
 ### Detail cards and earlier calendar measurements
 
 The D1 horizontal card-layer probe (Edge 159 on Windows, 1440x900) found
@@ -219,7 +240,7 @@ zoom ladder. [Decades](gallery/ww2-decades.png) shows individual dated cards
 instead of the planned curated stacks; [years](gallery/ww2-years.png) lacks titled containers;
 [months](gallery/ww2-months.png) does not combine the separate events exhibit.
 [Selection](gallery/ww2-focus.png) shows incident links rather than a story
-panel. The [phone](gallery/ww2-phone.png) uses page flow, not a landmark strip.
+panel. The [phone overview](#phone-overview) replaces the earlier phone fit layout.
 Named endpoint controls are in the transition list rather than at every wire
 end. Dense crossings and the long list remain visual limitations. Use
 `node demo/capture-gallery.mjs ww2-overview ww2-decades ww2-years ww2-months ww2-focus ww2-phone`

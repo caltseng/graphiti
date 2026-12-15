@@ -56,9 +56,10 @@ to land overview, previews and detail cards in parallel. Detail groups,
 relationships and month/event rendering then build on the detail-card seam;
 phone overview builds on overview independently.
 
-Desktop band layout and landmark rendering are implemented for authored
-interval histories; [overview evidence](validation.md#desktop-overview) is
-separate from phone, preview and detail-level work.
+Desktop bands and the phone strip-and-list overview are implemented for authored
+interval histories. See the [desktop](validation.md#desktop-overview) and
+[phone](validation.md#phone-overview) evidence separately from preview and
+detail-level work.
 
 | Stage | Deliverable | P0 coverage advanced | Acceptance evidence |
 | --- | --- | --- | --- |

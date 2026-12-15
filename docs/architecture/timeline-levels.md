@@ -50,8 +50,16 @@ member set with known ends. Their ticks use actual starts; selecting the era
 still opens its members. Only dated, named landmark edges are drawn. A distant
 target is named on a short stub rather than connected across intervening lanes.
 The relationship disclosure retains combined edges and their original records.
-Mixed, uncertain, month/year-precision, coarse-pointer, phone and vertical timelines retain the
-foundation representation rather than implying precise lifespan boundaries.
+In a horizontal plot narrower than 600 CSS pixels, the same interval overview
+uses page flow even on coarse pointers. Each lane has a proportional strip
+followed by chronological era and body rows (including individual era members)
+and dated, named landmark sentences. The strip is decorative to assistive
+technology; native list controls carry the original identities and full dates,
+and use the same selection, reveal and preview actions as the desktop plot.
+Other relationships remain available in the disclosure, node context and
+catalogue. The phone treatment does not set or change orientation at detail
+levels. Mixed, uncertain, month/year-precision, vertical and wide coarse-pointer
+timelines retain the foundation representation.
 
 ## Ownership in later PRs
 
@@ -69,7 +77,7 @@ vocabulary remains available to each level.
 
 | Stage | Owner module and seam |
 | --- | --- |
-| O | `timeline-overview.ts`: `overviewPresentation` and `renderOverviewMark`; timed marks enter with their original positions, and headline metadata references original edge IDs. |
+| O | `timeline-overview.ts`: `layoutOverview` and `renderOverviewMark`; timed marks enter with their original positions, and headline metadata references original edge IDs. |
 | P | `timeline-preview.ts`: controller resolves a measured group with exact members/bounds or a list of original dated routed edges. Member/edge buttons go through existing activation; its scope owns preview focus, open state, clipboard text and reveal controls. `zoomTo` applies group bounds without synthesizing dates. Open in place must keep a local exact member set; endpoint actions use the route edges' source/target IDs. |
 | D1 | `timeline-detail-cards.ts`: `usesDetailCards`, shared `detailCardContent`/`decorateDatedCard` for measurement and rendering, and `renderDetailMark` using `MarkRenderer.detail`, `placeCard` and `placeHit`. Role is presentation only. |
 | D2 | `timeline-groups.ts`: exact-set names and `renderGroupMark`, independent of body cards; consumed groups are the layout's actual groups. |
@@ -77,7 +85,7 @@ vocabulary remains available to each level.
 | D4 | `timeline-months.ts`: `timelineAxis` receives level and context periods; `renderTimeAxis` owns the background/axis pass before marks and routes. |
 | V | `timeline-vertical.ts`: vertical panel sizing and grouping of lanes. Dates use the same geometry with the time axis transposed. |
 | S | `timeline-story.ts`: inspector content takes actual nodes and edges, names and existing selection/reveal controls. |
-| PO | `timeline-phone-overview.ts`: phone policy separated from overview marks; uses the overview data and existing actions without changing plot gestures. |
+| PO | `timeline-phone-overview.ts`: uses overview geometry, complete normalized record dates and the existing action contract. The list owns the controls; ordinary wheel/touch vertical movement scrolls the page. |
 | T | `timeline-level.ts` and `timeline-gestures.ts`: level thresholds and continuous gesture inputs; keep identity and selection while presentation changes. |
 
 ## Tokens and evidence
@@ -104,7 +112,8 @@ passes. The CSS contrast check verifies text at 4.5:1 and meaningful boundaries
 at 3:1, including the composited time band.
 
 The timeline Chromium suite captures the calendar at the mock ranges
-for m2 (1905–1962, 1440×900), m3 (July 1936–August 1950, 1440×900),
+for m2 (1905–1962, 1440×900), m3 (July 1936–August 1950, 1440×900), m6
+(1910–1992, 390×844),
 m12 (1860–1993, 1440×900), and m14 (Germany,
 1930–1960, vertical, 390×844). Test-only camera padding gives m12 its empty
 start and end years without adding historical records. The m2 and m3 cases
