@@ -716,6 +716,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (!win) return;
     const flowing = density === "compact" && !options.rotateLabels &&
       (options.maxPlotHeight !== undefined || !win.getComputedStyle(root).getPropertyValue("--gt-height").trim());
+    // Measure the whole timeline before sizing the plot; the sidebar itself changes the plot width.
+    const wideStory = Boolean(story) && root.clientWidth >= 1100;
+    root.toggleAttribute("data-story-wide", wideStory);
     const preferred = flowing ? narrowDetailOrientation(level, viewport.clientWidth, view.orientation, explicitOrientation)
       : view.orientation;
     if (preferred !== view.orientation) {
@@ -743,9 +746,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const columns = usesVerticalColumns(level, vertical, flowing, Boolean(options.rotateLabels));
     showingColumns = columns;
     root.toggleAttribute("data-columns", columns);
-    // The selected story re-reads the range at detail scale so each lineage member carries its own label.
-    // Like the side panel, plot emphasis needs a wide viewport; narrower layouts keep their plot and list the story.
-    const storyPlot = story && flowing && !vertical && win.matchMedia("(min-width: 1200px)").matches ? story : undefined;
+    const storyPlot = wideStory && flowing && !vertical ? story : undefined;
     root.toggleAttribute("data-story", Boolean(story));
     const shownLevel = storyPlot && level === "overview" ? "decades" : level;
     const plotAction: typeof action = (kind, id, name, text) => {

@@ -1153,6 +1153,89 @@ test("S / m5: a selected body's story labels its lineage, quiets other bodies an
   assert.equal(await root.locator("[data-story]").count(), 0);
 });
 
+test("S / m5: the selected story follows host width without resetting view or inspector focus", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  await page.addStyleTag({ content: `
+    body { margin: 0; padding: 0; }
+    body > :not(#embedded-story) { display: none; }
+  ` });
+  await page.evaluate(async () => {
+    const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const { states, statesOptions, statesPresentation } = await import("/demo/ww2-fixtures.mjs");
+    const model = createTimeline(states, statesOptions);
+    if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+    const host = document.createElement("div");
+    host.id = "embedded-story";
+    host.style.width = "390px";
+    document.body.prepend(host);
+    window.probe = mountTimeline(host, model.value, {
+      theme: "light", density: "compact", nodeLabel: (node) => node.label,
+      presentationData: { ...statesPresentation, relationshipPhrase: (edge) => edge.phrase },
+      initialView: { ...resetTimelineView(model.value), orientation: "horizontal",
+        selection: { kind: "node", id: "de-empire" } },
+    });
+  });
+  const host = page.locator("#embedded-story");
+  const plot = host.locator(".gt-viewport");
+  const inspector = host.locator(".gt-inspector");
+  const close = inspector.getByRole("button", { name: "Close details" });
+  const checkLayout = async (windowWidth, hostWidth, sidebar) => {
+    await nextFrame(page);
+    const { plotWidth, inspectorWidth, ...layout } = await host.evaluate((node) => {
+      const bounds = node.getBoundingClientRect();
+      const plot = node.querySelector(".gt-viewport").getBoundingClientRect();
+      const details = node.querySelector(".gt-inspector").getBoundingClientRect();
+      return { windowWidth: innerWidth, hostWidth: bounds.width, plotWidth: plot.width, inspectorWidth: details.width,
+        sidebar: details.left >= plot.right, withinHost: Math.max(plot.right, details.right) <= bounds.right,
+        pageOverflow: document.documentElement.scrollWidth > innerWidth };
+    });
+    assert.deepEqual(layout, { windowWidth, hostWidth, sidebar, withinHost: true, pageOverflow: false });
+    assert.ok(plotWidth >= 330 && inspectorWidth >= 330, `plot: ${plotWidth}px; inspector: ${inspectorWidth}px`);
+    const entries = plot.locator(".gt-phone-row, .gt-label[data-gt-action]");
+    await entries.first().waitFor({ state: "visible" });
+    assert.ok(await close.isVisible());
+  };
+  await checkLayout(1440, 390, false);
+  const view = await viewOf(page);
+  assert.equal(await inspector.locator(".gt-story-sentence button").count(), 19);
+  const story = await inspector.innerHTML();
+  await close.focus();
+  const resizeHost = (width) => host.evaluate((node, value) => { node.style.width = value; }, width);
+  for (const [width, sidebar] of [[1136, true], [390, false]]) {
+    await resizeHost(`${width}px`);
+    await checkLayout(1440, width, sidebar);
+    assert.equal(await plot.locator('.gt-label[data-story="member"]').count() > 0, sidebar);
+    assert.deepEqual(await viewOf(page), view);
+    assert.equal(await inspector.innerHTML(), story);
+    assert.ok(await close.evaluate((node) => node === document.activeElement));
+  }
+  await page.evaluate(() => window.probe.setOrientation("vertical"));
+  await resizeHost("1136px");
+  await checkLayout(1440, 1136, true);
+  await resizeHost("390px");
+  await checkLayout(1440, 390, false);
+  assert.deepEqual(await viewOf(page), { ...view, orientation: "vertical" });
+  assert.equal(await inspector.innerHTML(), story);
+  assert.ok(await close.evaluate((node) => node === document.activeElement));
+
+  await resizeHost("100%");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await checkLayout(390, await page.evaluate(() => document.documentElement.clientWidth), false);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await resizeHost("1136px");
+  await host.evaluate((node) => node.style.setProperty("--gt-height", "320px"));
+  await page.evaluate(() => window.probe.setOrientation("horizontal"));
+  await checkLayout(1440, 1136, true);
+  assert.equal(await plot.evaluate((node) => getComputedStyle(node).height), "320px");
+
+  await close.click();
+  await resizeHost("100%");
+  await nextFrame(page);
+  assert.ok(await inspector.isHidden());
+  assert.ok(await plot.evaluate((node) => node.clientWidth > 1300 && getComputedStyle(node).height === "320px"));
+});
+
 test("L: repeated vertical panels preserve wheel anchors, drag distance and unfocused reveal", async (t) => {
   const page = await pageFor(t);
   await page.evaluate(async () => {
