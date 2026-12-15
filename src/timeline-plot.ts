@@ -3,6 +3,7 @@ import type { NormalizedPlacement } from "./temporal.js";
 import type { CalendarTicks, LabelSize, Point, TimelineMark, TimelineView, layoutTimeline } from "./timeline.js";
 import { describePlacement } from "./timeline-annotations.js";
 import { renderTimelineRoutes } from "./timeline-route-plot.js";
+import { renderDetailRelationships, type DetailRelationships } from "./timeline-detail-routes.js";
 import type { RouteCaptions } from "./timeline-route-plot.js";
 import type { PlotAction } from "./timeline-plot-contract.js";
 import { decorateDetailGroup, decorateGroupCard, groupCaption, groupContext, renderGroupMark } from "./timeline-groups.js";
@@ -31,6 +32,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     overview?: OverviewPresentation;
     cardLabel?: (node: N) => string;
     anchoredDetail?: boolean;
+    relationships?: DetailRelationships<N, E>;
     groupedDetail?: boolean;
     role?: (node: N) => string | undefined;
     showGroupContext: boolean;
@@ -71,7 +73,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     button.style.top = `${y + (vertical ? axisInset : 0)}px`;
     button.style.width = `${label.width}px`;
     button.style.height = `${label.height}px`;
-    parent.appendChild(button);
+    if (button.parentNode !== parent) parent.appendChild(button);
   };
   const key: TimelineKeyContribution[] = [];
   const frame = { vertical, length, group, element, point, line, visible, within, band,
@@ -183,8 +185,16 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     else renderDetailMark(renderer);
   }
   if (layout.overviewBands) drawOverviewLandmarks(frame, layout.overviewBands, action, fitLabel);
-  const routes = renderTimelineRoutes(frame,
-    view, size, layout.crossExtent, layout.overviewBands ? [] : layout.routes, wires, occupied, hits, action, fitLabel, captions);
+  const routeLabels = doc.createElement("div");
+  if (captions.relationships) {
+    buttons.append(routeLabels);
+    group.append(wires);
+  }
+  const routes = captions.relationships
+    ? renderDetailRelationships(frame, view, size, layout, wires, routeLabels, [...occupied, ...hits],
+      action, fitLabel, captions.measureRoute, captions.relationships, captions.axisCross)
+    : renderTimelineRoutes(frame, view, size, layout.crossExtent, layout.overviewBands ? [] : layout.routes,
+      wires, occupied, hits, action, fitLabel, captions);
   if (layout.overviewBands) {
     const drawn = new Set(layout.overviewBands.landmarks.map(l => l.id));
     for (const route of layout.routes) {

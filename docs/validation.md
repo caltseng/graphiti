@@ -159,6 +159,21 @@ before/after comparison.
 
 ## Calendar readability results
 
+**Detail relationships (D3).** At a 1440-by-900 CSS-pixel viewport, native
+Chromium rendered the [decades](gallery/ww2-decades.png), [years](gallery/ww2-years.png)
+and [months](gallery/ww2-months.png) mock ranges with no overlapping or clipped
+card/route labels in the measured plot. Thirty-six, five and one relationship
+controls, respectively, were in overflow at the measured scroll positions. The
+decades list includes the dated sentences for simple “became” arrows. The June 5, 1945 occupation sentence
+stayed on the plot and its preview contained all four original edges. The
+years capture names both Free France and the French Civil and Military Command
+as predecessors of the French Committee of National Liberation on June 3, 1943.
+The [later decades window](gallery/ww2-reunification.png) includes the October 3,
+1990 accession, which is outside m2's date range. At 390-by-844, plotted labels
+were at least 12px and did not clip in either orientation. Distant endpoints
+use named buttons; the chronology remains a separate reading order. These
+are native browser observations, not screen-reader or physical touch results.
+
 **D2, horizontal WWII gallery (1440x900, native Chromium).** At the m2 range,
 six stacks and the remaining cards represented 57 distinct IDs. At m3 the
 six regions held their own members; all 53 intersecting records had cards.

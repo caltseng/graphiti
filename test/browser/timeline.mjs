@@ -236,6 +236,49 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
     if (screenshots) await page.screenshot({ path: join(screenshots, `framework-${mock}.png`),
       fullPage: mock === "m2" || mock === "m3" });
 
+    if (mock === "m2") {
+      const badge = root.locator('.gt-edge-label[data-gt-action*="nazi>zone-us"]');
+      const copy = root.locator('.gt-preview [data-gt-preview-key="copy"]');
+      const changeFanout = async (mode) => {
+        const { createTimeline } = await import("/dist/timeline.js");
+        const { states, statesOptions } = await import("/demo/ww2-fixtures.mjs");
+        const edges = mode === "split" ? states.edges.map(edge => edge.id === "nazi>zone-fr"
+          ? { ...edge, phrase: "came under French occupation as" } : edge) : mode === "remove"
+          ? states.edges.filter(edge => edge.id !== "nazi>zone-fr") : states.edges;
+        const model = createTimeline({ ...states, edges }, statesOptions);
+        if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+        window.probe.update(model.value);
+      };
+      await badge.focus();
+      await copy.focus();
+      await page.evaluate(changeFanout, "split");
+      await nextFrame(page);
+      assert.equal(await root.locator(`button[data-gt-action='["edge","nazi>zone-fr"]']`)
+        .and(root.locator(".gt-labels button, .gt-route-overflow button")).count(), 1);
+      assert.ok(await root.locator(".gt-preview").isHidden());
+      await page.evaluate(changeFanout, "restore");
+      await nextFrame(page);
+      await badge.focus();
+      await copy.focus();
+      await page.evaluate(changeFanout, "remove");
+      await nextFrame(page);
+      assert.equal(await root.locator(".gt-preview li").count(), 3);
+      assert.ok(await copy.evaluate(button => button === document.activeElement));
+    }
+
+    if (mock === "m3") {
+      await page.evaluate(() => window.probe.setView({ ...window.probe.getView(), domain: {
+        start: Date.UTC(1945, 6, 1) / 86_400_000, end: Date.UTC(1945, 7, 1) / 86_400_000,
+      } }));
+      await nextFrame(page);
+      assert.equal(await key.getAttribute("data-level"), "months");
+      for (const id of ["at-second", "at-occupied"]) {
+        assert.equal(await root.locator(`.gt-node-label[data-gt-action='["node","${id}"]']`).count(), 1);
+      }
+      const curve = root.locator('.gt-calendar-route[data-route-ids*="at-second>at-occupied"] path.gt-route[d*=" C "]');
+      assert.ok(await curve.evaluate(path => path.getTotalLength() > 0));
+    }
+
     if (mock === "m1") {
       const ordinary = root.locator('.gt-transition button[data-gt-action*="weimar>nazi"]');
       await ordinary.focus();
@@ -729,6 +772,197 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     }
   });
 }
+
+test("L: detail wires retain dated fan-outs and name both tips of a distant connection", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  const root = page.locator("#states");
+  await page.locator("#states-period").selectOption("1936-01-01/1950-01-01");
+  await nextFrame(page);
+  const badge = root.locator('.gt-edge-label[data-gt-action*="nazi>zone-us"][data-gt-action*="nazi>zone-su"]');
+  assert.match(await badge.innerText(), /Nazi Germany.*four Allied occupation zones.*1945-06-05/);
+  const [, members] = JSON.parse(await badge.getAttribute("data-gt-action"));
+  assert.deepEqual(JSON.parse(members), ["nazi>zone-fr", "nazi>zone-su", "nazi>zone-uk", "nazi>zone-us"]);
+  const actual = await root.locator('.gt-calendar-route[data-route-ids*="nazi>zone-us"] circle').first()
+    .evaluate((dot) => Number(dot.getAttribute("cx")) /
+      (Number(dot.ownerSVGElement.getAttribute("width")) - 32));
+  const day = Date.parse;
+  assert.ok(Math.abs(actual - (day("1945-06-05") - day("1936-01-01")) /
+    (day("1950-01-01") - day("1936-01-01"))) < .00001);
+  await badge.focus();
+  await root.locator(".gt-preview:not([hidden])").waitFor();
+  for (const zone of ["American", "British", "French", "Soviet"]) {
+    assert.match(await root.locator(".gt-preview").innerText(), new RegExp(`${zone} occupation zone`));
+  }
+  await page.keyboard.press("Escape");
+  const tips = root.locator('.gt-labels .gt-wire-stub[data-gt-action*="cs-first>nazi"]');
+  assert.deepEqual((await tips.allTextContents()).sort(), ["From First Czechoslovak Republic", "To Nazi Germany"]);
+  await tips.filter({ hasText: "To Nazi Germany" }).focus();
+  await page.keyboard.press("Enter");
+  await nextFrame(page);
+  assert.equal(await page.evaluate(() => document.activeElement?.dataset.gtAction), '["node","nazi"]');
+});
+
+async function mountHiddenWireProbe(compact = false) {
+  const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
+  const { mountTimeline } = await import("/dist/timeline-browser.js");
+  const { statesOptions } = await import("/demo/ww2-fixtures.mjs");
+  const nodes = [["earlier", "a", "1998-06-01"], ["inside", "a", "2000-02-01"],
+    ["member", "b", "2000-05-01"], ["neighbor", "b", "2000-05-02"],
+    ["solo", "b", "2000-09-01"], ["later", "b", compact ? "2012-01-01" : "2002-01-01"]]
+    .map(([id, lane, value]) => ({ id, kind: "event", lane, at: { kind: "point", date: { value } } }));
+  const edges = [["earlier", "solo", "2000-09-01"], ["inside", "member", "2000-05-01"]].map(([source, target, date]) => ({
+    id: `${source}-${target}`, source, target, kind: "reference", date,
+  }));
+  if (compact) {
+    nodes.push({ id: "ongoing", kind: "state", lane: "a", at: {
+      kind: "interval", start: { value: "1998-06-01" }, end: { kind: "ongoing" },
+    } });
+    edges.push({ id: "ongoing-solo", source: "ongoing", target: "solo", kind: "reference", date: "2000-09-01" });
+  }
+  const model = createTimeline({ nodes, edges }, { ...statesOptions, lanes: { order: ["a", "b"], of: n => n.lane } });
+  if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+  const host = document.createElement("div");
+  document.body.prepend(host);
+  host.id = "hidden-wire-probe";
+  window.probe = mountTimeline(host, model.value, { name: "Hidden wire probe", nodeLabel: n => n.id,
+    ...(compact ? { density: "compact", maxPlotHeight: 1800 } : {}),
+    initialView: { ...resetTimelineView(model.value), domain: {
+      start: Date.parse("2000-01-01") / 86400000, end: Date.parse(compact ? "2010-01-01" : "2001-01-01") / 86400000,
+    } } });
+}
+
+test("L: wire tips reveal an individual grouped target and an absent source at their real dates", async (t) => {
+  const page = await pageFor(t);
+  await page.evaluate(mountHiddenWireProbe);
+  await nextFrame(page);
+  const root = page.locator("#hidden-wire-probe");
+  const initial = await viewOf(page);
+  assert.equal(await root.locator('.gt-labels [data-gt-action=\'["node","member"]\']').count(), 0);
+  assert.equal(await root.locator('.gt-labels .gt-label[data-gt-action=\'["node","solo"]\']').count(), 1);
+  const tip = (edge, name) => root.locator(`.gt-wire-stub[data-gt-action*="${edge}"]`).filter({ hasText: name });
+  await tip("inside-member", "To member").focus();
+  await page.keyboard.press("Enter");
+  await nextFrame(page);
+  assert.equal(await focusedMark(page, "#hidden-wire-probe"), '["node","member"]');
+  await page.evaluate((view) => window.probe.setView(view), initial);
+  await nextFrame(page);
+  await tip("earlier-solo", "From earlier").focus();
+  await page.keyboard.press("Enter");
+  await nextFrame(page);
+  assert.equal(await focusedMark(page, "#hidden-wire-probe"), '["node","earlier"]');
+});
+
+test("L: an ongoing detail lifespan remains a visible wire source after its start date leaves the plot", async (t) => {
+  const page = await pageFor(t);
+  await page.evaluate(mountHiddenWireProbe, true);
+  await nextFrame(page);
+  const root = page.locator("#hidden-wire-probe");
+  await root.locator(".gt-viewport").scrollIntoViewIfNeeded();
+  await nextFrame(page);
+  assert.ok(await root.locator('.gt-calendar-route[data-route-ids*="ongoing-solo"] path.gt-route[d*=" C "]')
+    .evaluate(p => p.getBoundingClientRect().height > 0));
+  assert.equal(await root.locator('.gt-wire-stub[data-gt-action*="ongoing-solo"]').count(), 0);
+  assert.equal(await root.locator('.gt-wire-stub[data-gt-action*="earlier-solo"]').filter({ hasText: "From earlier" }).count(), 1);
+});
+
+function inspectWirePaint(path) {
+  const box = path.getBoundingClientRect();
+  if (!box.height || box.bottom <= 0 || box.top >= innerHeight) return { sourceOnTop: false, crossingOnTop: null };
+  const matrix = path.getScreenCTM(), total = path.getTotalLength();
+  const hit = (length) => {
+    const p = path.getPointAtLength(length).matrixTransform(matrix);
+    return document.elementsFromPoint(p.x, p.y);
+  };
+  const origin = hit(0).filter(el => el instanceof SVGGraphicsElement);
+  const gap = path.previousElementSibling;
+  for (let i = 12; i < total - 12; i++) {
+    const stack = hit(i);
+    const life = stack.findIndex(el => el.matches(".gt-duration,.gt-hollow-duration"));
+    if (life === -1 || !stack.includes(path)) continue;
+    return { sourceOnTop: origin[0]?.matches(".gt-route-source"), crossingOnTop: stack.indexOf(gap) >= 0 && stack.indexOf(gap) < life };
+  }
+  return { sourceOnTop: origin[0]?.matches(".gt-route-source"), crossingOnTop: null };
+}
+
+test("L: page scrolling swaps an adjacent-lane curve for named tips and restores it", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  // Force one conditional tip into the disclosure regardless of platform font metrics.
+  await page.addStyleTag({ content: '#states .gt-measure [aria-label="To Second Austrian Republic"] { min-width: 2000px; }' });
+  await page.locator("#states-period").selectOption("1936-01-01/1950-01-01");
+  await nextFrame(page);
+  const root = page.locator("#states");
+  const curve = root.locator('.gt-calendar-route[data-route-ids*="nazi>at-second"] path.gt-route[d*=" C "]');
+  const tips = root.locator('.gt-wire-stub[data-gt-action*="nazi>at-second"]');
+  await page.addStyleTag({ content: "#states svg :is(path,line,circle) { pointer-events: visiblePainted; }" });
+  const positions = await curve.evaluate((p) => {
+    const top = p.ownerSVGElement.getBoundingClientRect().top + scrollY;
+    const source = top + p.getPointAtLength(0).y, target = top + p.getPointAtLength(p.getTotalLength()).y;
+    return { both: (source + target - innerHeight) / 2, onlySource: target - innerHeight - 24, onlyTarget: source + 24 };
+  });
+  for (const [position, clipped] of [["both", false], ["onlySource", true], ["onlyTarget", true], ["both", false]]) {
+    await page.evaluate((y) => window.scrollTo(0, y), positions[position]);
+    await nextFrame(page);
+    // A painted vertical SVG stroke can have zero bounding-box width.
+    assert.equal(await curve.evaluate(p => p.getBoundingClientRect().height > 0), !clipped, position);
+    if (!clipped) {
+      assert.equal((await curve.evaluate(inspectWirePaint)).sourceOnTop, true);
+      const crossings = [];
+      for (const p of await root.locator('.gt-calendar-route path.gt-route[d*=" C "]').all()) {
+        const crossing = (await p.evaluate(inspectWirePaint)).crossingOnTop;
+        if (crossing !== null) crossings.push(crossing);
+      }
+      assert.ok(crossings.includes(true), "at least one visible curve crosses a lifespan");
+      assert.ok(!crossings.includes(false), "a lifespan must not cover the crossing gap");
+    }
+    assert.deepEqual((await tips.allTextContents()).sort(), clipped ? ["From Nazi Germany", "To Second Austrian Republic"] : [], position);
+    const count = await root.locator(".gt-route-overflow button").count();
+    assert.match(await root.locator(".gt-route-overflow summary").textContent(), new RegExp(`\\(${count}\\)$`));
+  }
+  await page.evaluate((y) => window.scrollTo(0, y), positions.onlyTarget);
+  await nextFrame(page);
+  const from = tips.filter({ hasText: "From Nazi Germany" });
+  const listTip = root.locator('.gt-route-overflow .gt-wire-stub[data-gt-action*="nazi>at-second"]').filter({ hasText: "To Second Austrian Republic" });
+  assert.equal(await listTip.count(), 1);
+  const disclosure = root.locator(".gt-route-overflow summary");
+  await disclosure.scrollIntoViewIfNeeded();
+  await nextFrame(page);
+  await disclosure.focus();
+  await page.keyboard.press("Enter");
+  await listTip.focus();
+  await page.keyboard.press("Enter");
+  await nextFrame(page);
+  assert.equal(await focusedMark(page, "#states"), '["node","at-second"]');
+  await page.locator("#states-period").selectOption("1936-01-01/1950-01-01");
+  await nextFrame(page);
+  await page.evaluate((y) => window.scrollTo(0, y), positions.onlyTarget);
+  await nextFrame(page);
+  await from.evaluate((b) => b.focus({ preventScroll: true }));
+  await page.keyboard.press("Enter");
+  await nextFrame(page);
+  assert.equal(await focusedMark(page, "#states"), '["node","nazi"]');
+});
+
+test("L: a simple succession preserves its dated action when its decades caption is omitted", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  const scope = page.locator("#states");
+  const edge = '[data-gt-action=\'["edge","dfy>fpry"]\']';
+  for (const [range, plotted] of [["1905-01-01/1962-01-01", false], ["1944-05-01/1946-01-08", true]]) {
+    await page.locator("#states-period").evaluate((select, range) => {
+      select.add(new Option(range, range)); select.value = range; select.dispatchEvent(new Event("change"));
+    }, range);
+    await nextFrame(page);
+    assert.equal(await scope.locator(`.gt-labels ${edge}`).count(), Number(plotted));
+    const sentence = scope.locator(`${plotted ? ".gt-labels" : ".gt-route-overflow"} ${edge}`);
+    assert.match(await sentence.textContent(), /Democratic Federal Yugoslavia became Federal People's Republic of Yugoslavia.*1945-11-29/);
+    if (!plotted) {
+      const tip = scope.locator('.gt-wire-stub[data-gt-action*="nazi>zone-us"]').filter({ hasText: "To American occupation zone" });
+      if (await tip.evaluate(b => Boolean(b.closest(".gt-route-overflow")))) await scope.locator(".gt-route-overflow summary").click();
+      await tip.focus();
+      await page.keyboard.press("Enter");
+      await page.waitForFunction(() => document.activeElement?.dataset.gtAction === '["node","zone-us"]');
+    }
+  }
+});
 
 test("L: repeated vertical panels preserve wheel anchors, drag distance and unfocused reveal", async (t) => {
   const page = await pageFor(t);
