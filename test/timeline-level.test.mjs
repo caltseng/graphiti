@@ -142,6 +142,7 @@ test("P0-12: actual CSS tokens meet text and meaningful-mark contrast in both th
     }
     for (const bg of ["body", "body-alt"]) check("on-body", bg, 4.5);
     for (const bg of ["paper", "period"]) check("time", bg, 4.5);
+    for (const fg of ["ink", "muted"]) check(fg, "period", 4.5);
     for (const bg of ["paper", "card"]) {
       for (const fg of ["body", "group", "rel", "leader", "ink"]) check(fg, bg, 3);
     }

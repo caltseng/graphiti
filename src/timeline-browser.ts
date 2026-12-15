@@ -18,7 +18,7 @@ import type { TimelineLevel, TimelineLevelChange, TimelineTheme } from "./timeli
 import type { TimelinePresentationData } from "./timeline-presentation.js";
 import { bindTimelinePreview } from "./timeline-preview.js";
 import { decorateDatedCard, decorateDetailCard, detailCardContent, detailCardLabel, usesDetailCards } from "./timeline-detail-cards.js";
-import { layoutTimeAnnotations, timeAnnotations, timelineAxis } from "./timeline-months.js";
+import { decorateEventLabel, layoutTimeAnnotations, timeAnnotations, timelineAxis } from "./timeline-months.js";
 import type { DetailRelationships } from "./timeline-detail-routes.js";
 import { layoutOverview, overviewLabel, overviewPresentation } from "./timeline-overview.js";
 import { allowsCalendarPageFlow } from "./timeline-phone-overview.js";
@@ -749,8 +749,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }).width)) + 10
       : axisBand;
     const annotationLayout = layoutTimeAnnotations(annotations, view.domain, axisLength, axisCross, level, vertical,
-      (text, kind) => measureNode(JSON.stringify([kind, text]), () => {
-        const node = kind === "period" ? el("span", "", text) : button(text);
+      (text, kind, date) => measureNode(JSON.stringify([kind, text, date]), () => {
+        const node = kind === "period" ? el("span", "", text) : (() => {
+          const control = button(text);
+          if (date !== undefined) decorateEventLabel(control, text, date);
+          return control;
+        })();
         node.className = kind === "period" ? "gt-period-label" : "gt-event-label";
         if (kind === "period") {
           node.style.position = "static";

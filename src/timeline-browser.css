@@ -568,7 +568,7 @@
 .graphiti-timeline .gt-event-uncertain { stroke-dasharray: 4 3; }
 .graphiti-timeline .gt-event-point { fill: var(--gt-time); }
 .graphiti-timeline .gt-event-label {
-  color: var(--gt-time);
+  color: var(--gt-ink);
   background: var(--gt-paper);
   border-color: transparent;
   font-size: 12px;
@@ -577,6 +577,8 @@
   padding: 2px 4px;
 }
 .graphiti-timeline .gt-event-label[data-unbacked] { background: transparent; }
+.graphiti-timeline .gt-event-name { font-weight: 600; }
+.graphiti-timeline .gt-event-date { color: var(--gt-muted); }
 .graphiti-timeline[data-theme] .gt-calendar-help .gt-key-period::before {
   height: 8px;
   background: var(--gt-period);

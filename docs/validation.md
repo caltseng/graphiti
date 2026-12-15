@@ -234,7 +234,9 @@ heading, track and relationship presentation and overall composition; full
 mock parity is not established. The horizontal event rows were compacted after D2/P integration;
 the same native probe still found no label, own-point or own-span collisions.
 Event controls are transparent over at most one visible period, whose default
-light and dark tokens meet 4.5:1; multiple periods retain the paper backing.
+light and dark tokens meet 4.5:1 for both the emphasized event name and muted
+date; multiple periods retain the paper backing. The event control measurement
+uses the same name/date typography as the rendered control.
 With the same event-heavy fixture in flowing vertical mode, a native Chrome
 probe measured 1412/1412, 362/362 and 292/292 scroll/client widths for
 1440px, 390px and 320px hosts respectively. Narrow tracks move to separate

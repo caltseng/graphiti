@@ -66,6 +66,16 @@ function eventDate(placement: NormalizedPlacement): string {
   return describePlacement(placement, describeMonthDate);
 }
 
+export function decorateEventLabel(control: HTMLButtonElement, name: string, date: string): void {
+  const label = control.ownerDocument.createElement("span");
+  label.className = "gt-event-name";
+  label.textContent = name;
+  const when = control.ownerDocument.createElement("span");
+  when.className = "gt-event-date";
+  when.textContent = ` · ${date}`;
+  control.replaceChildren(label, when);
+}
+
 interface PositionedEvent {
   readonly event: TemporalRecord<TimelineEvent>;
   readonly start: number;
@@ -93,7 +103,7 @@ export interface AnnotationLayout {
 /** Reserve independent tracks using both the measured label and the entire event span. */
 export function layoutTimeAnnotations(
   annotations: TimeAnnotations, domain: TimeDomain, length: number, axisCross: number,
-  level: TimelineLevel, vertical: boolean, measure: (text: string, kind: "period" | "event") => LabelSize,
+  level: TimelineLevel, vertical: boolean, measure: (text: string, kind: "period" | "event", date?: string) => LabelSize,
 ): AnnotationLayout {
   const scale = timeScale(domain, length);
   let periodCross = 0;
@@ -111,8 +121,7 @@ export function layoutTimeAnnotations(
     if (!range || range[0] > domain.end || range[1] < domain.start) return [];
     const start = Math.max(0, scale.project(range[0]));
     const end = Math.min(length, scale.project(range[1]));
-    const text = `${event.record.label} · ${eventDate(event.placement)}`;
-    const size = measure(text, "event");
+    const size = measure(event.record.label, "event", eventDate(event.placement));
     const labelLength = vertical ? size.height : size.width;
     const labelAlong = Math.max(0, Math.min(start + (vertical ? 0 : 10), Math.max(0, length - labelLength)));
     return [{ event, start, end, size, labelAlong }];
@@ -205,12 +214,11 @@ export function renderTimeAnnotations(
       element("path", { d: `M${p.x} ${p.y - 5}l5 5-5 5-5-5Z`, class: "gt-event-point",
         "data-event-id": event.record.id }, group);
     }
-    const text = `${event.record.label} · ${eventDate(placement)}`;
     const control = doc.createElement("button");
     control.type = "button";
     control.className = "gt-event-label";
     if (layout.periods.length <= 1) control.dataset.unbacked = "";
-    control.textContent = text;
+    decorateEventLabel(control, event.record.label, eventDate(placement));
     control.setAttribute("aria-label", `${event.record.label}. ${describePlacement(placement)}`);
     control.title = [event.record.label, describePlacement(placement), event.record.source].filter(Boolean).join(" · ");
     control.dataset.gtAction = JSON.stringify(["event", event.record.id]);
