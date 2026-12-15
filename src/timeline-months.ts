@@ -58,6 +58,14 @@ function bounds(placement: NormalizedPlacement): [number, number] | undefined {
   return undefined;
 }
 
+function eventDate(placement: NormalizedPlacement): string {
+  if (placement.kind === "interval" && placement.end.kind === "known") {
+    const start = describeMonthDate(placement.start);
+    if (start === describeMonthDate(placement.end.date)) return start;
+  }
+  return describePlacement(placement, describeMonthDate);
+}
+
 interface PositionedEvent {
   readonly event: TemporalRecord<TimelineEvent>;
   readonly start: number;
@@ -103,7 +111,7 @@ export function layoutTimeAnnotations(
     if (!range || range[0] > domain.end || range[1] < domain.start) return [];
     const start = Math.max(0, scale.project(range[0]));
     const end = Math.min(length, scale.project(range[1]));
-    const text = `${event.record.label} · ${describePlacement(event.placement, describeMonthDate)}`;
+    const text = `${event.record.label} · ${eventDate(event.placement)}`;
     const size = measure(text, "event");
     const labelLength = vertical ? size.height : size.width;
     const labelAlong = Math.max(0, Math.min(start + (vertical ? 0 : 10), Math.max(0, length - labelLength)));
@@ -121,7 +129,7 @@ export function layoutTimeAnnotations(
   });
   const eventRowCross = vertical
     ? Math.max(160, ...events.map(({ size }) => size.width + 20))
-    : Math.max(36, ...events.map(({ size }) => size.height + 12));
+    : Math.max(30, ...events.map(({ size }) => size.height + 9));
   const eventHeadingCross = events.length ? (vertical ? 65 : 18) : 0;
   return { periods, events, periodCross, eventHeadingCross, eventRowCross,
     crossStart: axisCross + periodCross + eventHeadingCross + occupied.length * eventRowCross };
@@ -197,10 +205,11 @@ export function renderTimeAnnotations(
       element("path", { d: `M${p.x} ${p.y - 5}l5 5-5 5-5-5Z`, class: "gt-event-point",
         "data-event-id": event.record.id }, group);
     }
-    const text = `${event.record.label} · ${describePlacement(placement, describeMonthDate)}`;
+    const text = `${event.record.label} · ${eventDate(placement)}`;
     const control = doc.createElement("button");
     control.type = "button";
     control.className = "gt-event-label";
+    if (layout.periods.length <= 1) control.dataset.unbacked = "";
     control.textContent = text;
     control.setAttribute("aria-label", `${event.record.label}. ${describePlacement(placement)}`);
     control.title = [event.record.label, describePlacement(placement), event.record.source].filter(Boolean).join(" · ");

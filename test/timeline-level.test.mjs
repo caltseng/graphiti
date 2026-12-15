@@ -84,6 +84,10 @@ test("P0-12 Scenario M: event tracks retain source precision and reserve labels 
     assert.equal(layout.events.find(({ event }) => event.record.id === "span").end,
       (day("1945-06-22") - domain.start) / (domain.end - domain.start) * 1000);
     assert.ok(layout.crossStart > 20);
+    if (!vertical) {
+      assert.ok(layout.eventRowCross < 36);
+      assert.ok(layout.eventRowCross - 5 - 2 >= 24);
+    }
   }
   assert.equal(layoutTimeAnnotations(annotations, domain, 1000, 20, "years", false,
     () => ({ width: 130, height: 24 })).events.length, 0);

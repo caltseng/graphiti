@@ -213,9 +213,12 @@ the [runtime capture](gallery/ww2-months-m4.png): both use a 1440x900
 viewport and the May 1944–January 1946 range; the runtime capture expands
 the gallery section to 1424px and hides the surrounding exhibits for comparison.
 The ordinary [gallery capture](gallery/ww2-months.png) retains its 1136px
-section. D2's named containers are integrated; the runtime retains separate,
-measured event tracks and paper-backed controls, while D3 route styling remains
-outside this slice. No complete mock-parity claim is made.
+section. D2's named containers are integrated; event tracks remain separately
+measured and D3 route styling remains outside this slice. No complete mock-parity
+claim is made. The horizontal event rows were compacted after D2/P integration;
+the same native probe still found no label, own-point or own-span collisions.
+Event controls are transparent over at most one visible period, whose default
+light and dark tokens meet 4.5:1; multiple periods retain the paper backing.
 
 | m4 design | Runtime at the same range and viewport |
 | --- | --- |
@@ -264,11 +267,24 @@ to reproduce the comparisons (requested ranges clamp to the fixture extent).
 The [vertical desktop](gallery/ww2-vertical.png) and
 [vertical phone](gallery/ww2-phone-vertical.png) keep all lanes instead of
 filtering countries. The [group](gallery/ww2-preview-group.png) and
-[combined split](gallery/ww2-preview-route.png) previews use fit because
-the measured decades view already separates those members. At 1938–1952 the
-[phone preview](gallery/ww2-phone-preview.png) therefore shows the American
-zone's incident links, not a curated group's bottom sheet. Reproduce with
+[combined split](gallery/ww2-preview-route.png) gallery previews use fit. At
+1938–1952 the [phone sheet](gallery/ww2-phone-preview.png) shows the American
+zone's incident links because it renders as an individual card. Reproduce with
 `node demo/capture-gallery.mjs ww2-vertical ww2-phone-vertical ww2-preview-group ww2-preview-route ww2-phone-preview`.
+The D4-integrated preview images were captured with native Chrome and a
+synthetic pointerover after focus; programmatic focus alone did not open them
+in that capture probe. The local hosted Playwright capture was unavailable, so
+this does not establish keyboard preview behavior or a passing capture command.
+
+The P-stage comparisons used the 1905–1962 window at 1440 × 900 (light group,
+light route, dark route) and 390 × 844 (group sheet), with the foundation's
+measured membership. The occupation preview lists four desktop and three phone
+members, not the mock's six-member curated group. The route preview lists all
+four original directed relationships and their exact dates, but the measured
+route opens from overflow rather than an on-plot badge. Comparison evidence is
+for the preview surface only; plot styling and curated groups are separate
+stages. Native Chromium input exercised hover, keyboard and emulated touch;
+physical touch and assistive-technology testing were not performed.
 
 ## Ordinal lineage evidence
 
