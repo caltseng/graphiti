@@ -17,7 +17,7 @@ import { timelineLevel } from "./timeline-level.js";
 import type { TimelineLevel, TimelineLevelChange, TimelineTheme } from "./timeline-level.js";
 import type { TimelinePresentationData } from "./timeline-presentation.js";
 import { bindTimelinePreview } from "./timeline-preview.js";
-import { decorateDetailCard, detailCardLabel } from "./timeline-detail-cards.js";
+import { decorateDatedCard, decorateDetailCard, detailCardContent, detailCardLabel, usesDetailCards } from "./timeline-detail-cards.js";
 import { timelineAxis } from "./timeline-months.js";
 import { overviewPresentation } from "./timeline-overview.js";
 import { allowsCalendarPageFlow } from "./timeline-phone-overview.js";
@@ -667,6 +667,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const flowing = density === "compact" && !options.rotateLabels &&
       (options.maxPlotHeight !== undefined || !win.getComputedStyle(root).getPropertyValue("--gt-height").trim());
     root.toggleAttribute("data-flow", flowing);
+    const anchoredDetail = usesDetailCards(level, flowing && !vertical);
     const limit = options.maxPlotHeight ?? Math.max(800, win.innerHeight * 6);
     const zoomed = span() < (extent().end - extent().start) * .75;
     panelHeight = verticalPanelHeight(flowing, vertical, limit, win.innerHeight);
@@ -753,8 +754,19 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       mark.entry.kind === "group" ? [mark.entry.members.map(({ record }) => record.id)] : []) ?? [];
     const build = (model: Timeline<N, E>, budget: number) => layoutTimeline(model, view, {
       size: flowing && !vertical ? { width: size.width, height: 1 } : size,
-      measureNode: ({ record, placement }) => measureLabel(cardLabel(record), false,
-        flowing ? describePlacement(placement) : placementQualifier(placement)),
+      measureNode: ({ record, placement }) => {
+        const text = cardLabel(record);
+        if (!anchoredDetail) {
+          return measureLabel(text, false, flowing ? describePlacement(placement) : placementQualifier(placement));
+        }
+        const content = detailCardContent(placement, view.domain, options.presentationData?.role?.(record));
+        return measureNode(JSON.stringify(["detail-card", text, content]), () => {
+          const node = button(text);
+          decorateDatedCard(node, content);
+          node.style.maxInlineSize = `${maxWidth}px`;
+          return node;
+        });
+      },
       measureGroup: (title, _members, bounds) => measureLabel(title, true, groupRange(bounds)),
       groupTitle: (members) => {
         const curatedTitle = curatedGroupTitle(options.presentationData?.curatedGroups, members.map(({ record }) => record.id));
@@ -767,6 +779,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       },
       measureLaneTitle: measureTitle,
       density,
+      anchorCards: anchoredDetail,
+      expandGroups: anchoredDetail,
       ...(flowing ? { compactRows: budget } : {}),
       ...(density === "compact" && coarse ? { minTarget: 44 } : {}),
       crossStart: axisCross,
@@ -780,7 +794,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const pageFlow = allowsCalendarPageFlow(vertical, zoomed, width);
       let budget = pageFlow ? Math.max(rows, Math.floor(limit / count / (coarse ? 54 : 40))) : rows;
       let panel = build(subset, budget);
-      if (flowing && !pageFlow && budget > 1 && panel.crossExtent > fitHeight) {
+      if (flowing && !anchoredDetail && !pageFlow && budget > 1 && panel.crossExtent > fitHeight) {
         budget = Math.max(1, Math.floor(budget * fitHeight / panel.crossExtent));
         panel = build(subset, budget);
       }
@@ -802,6 +816,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const captions = {
       axisCross,
       level,
+      anchoredDetail,
       ...(overview ? { overview } : {}),
       cardLabel,
       ...(options.presentationData?.role ? { role: options.presentationData.role } : {}),
@@ -837,7 +852,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const overflow = plots.flatMap((plot) => plot.overflow);
     const drawn = new Set<TimelineKeyEntry>();
     for (const [entry, selector] of [
-      ["duration", ".gt-duration, .gt-anchor"], ["group", ".gt-group-label"],
+      ["duration", ".gt-duration, .gt-anchor, .gt-hollow-duration"], ["group", ".gt-group-label"],
       ["uncertain", ".gt-window.gt-dashed"], ["leader", ".gt-leader"],
       ["structural", ".gt-route.gt-structural"], ["reference", ".gt-route.gt-reference"],
       ["crossings", ".gt-calendar-route"],

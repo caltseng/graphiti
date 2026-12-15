@@ -532,6 +532,35 @@
 .graphiti-timeline[data-theme][data-flow] .gt-node-label {
   box-shadow: inset 0 1px var(--gt-body), 0 1px 3px #1231;
 }
+.graphiti-timeline[data-theme][data-flow] .gt-dated-card {
+  border-top: 2px solid var(--gt-body-outline);
+  padding: 3px 8px;
+}
+.graphiti-timeline[data-theme][data-flow] .gt-parallel-card {
+  border-top-color: var(--gt-group);
+  box-shadow: none;
+}
+.graphiti-timeline[data-theme][data-flow] .gt-context-card:not(:hover):not([aria-pressed="true"]) {
+  background: var(--gt-paper);
+  border-color: transparent;
+  box-shadow: none;
+}
+.graphiti-timeline[data-theme][data-flow] .gt-context-card { padding-inline: 1px; }
+.graphiti-timeline[data-theme][data-flow] .gt-context-card .gt-qualifier { display: inline; margin-inline-start: .35em; }
+.graphiti-timeline[data-density] .gt-calendar .gt-detail-duration { stroke-width: 4; }
+.graphiti-timeline[data-density] .gt-calendar .gt-context-duration { stroke-width: 2; }
+.graphiti-timeline .gt-hollow-duration { fill: var(--gt-body-outline); }
+.graphiti-timeline .gt-ongoing-tip { fill: none; stroke: var(--gt-body-outline); stroke-width: 1.5; }
+.graphiti-timeline[data-theme] .gt-calendar-help .gt-key-parallel::before {
+  height: 3px;
+  border: 1px solid var(--gt-body-outline);
+}
+.graphiti-timeline[data-theme] .gt-calendar-help .gt-key-ongoing::before {
+  content: "\2192";
+  border: 0;
+  width: auto;
+  color: var(--gt-body-outline);
+}
 .graphiti-timeline[data-theme] .gt-group-label {
   background: var(--gt-tint);
   border: 1px solid var(--gt-group);

@@ -161,6 +161,13 @@ export const states = {
   ],
 };
 
+export const stateRoles = {
+  "pl-exile": "in exile", "cs-exile": "in exile", "yu-exile": "in exile", "kr-provisional": "in exile",
+  "free-france": "in exile", giraud: "rival command", rsi: "German-backed rival state",
+  manchukuo: "Japanese puppet state", ndh: "Axis puppet state", nedic: "occupation regime",
+  saar: "French protectorate", "at-occupied": "four-power occupation", "jp-occupation": "Allied occupation",
+};
+
 export const statesOptions = {
   placementOf: (node) => node.at,
   edgePlacementOf: (edge) => ({ kind: "point", date: d(edge.date) }),

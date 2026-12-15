@@ -431,6 +431,29 @@ test("L/M / P0-12: measured rows expand coincident calls without moving anchors 
   }
 });
 
+test("L / P0-02,07,12: anchored detail rows fit boundary cards and separate ongoing bodies", () => {
+  const timeline = model([
+    interval("ongoing", "1900-01-01", { kind: "ongoing" }),
+    interval("ended", "1900-01-01", "1910-01-01"),
+    interval("unknown", "1900-01-01", { kind: "unknown" }),
+    interval("late", "1949-12-01", "1955-01-01"),
+  ], [], categories);
+  const day = (value) => Date.parse(value) / 86_400_000;
+  const domain = { start: day("1940-01-01"), end: day("1950-01-01") };
+  const result = layout(timeline, "horizontal", {
+    density: "compact", anchorCards: true, expandGroups: true,
+    size: { width: 100, height: 1 }, measureNode: () => ({ width: 40, height: 24 }),
+  }, domain);
+  const context = byId(result, "ongoing");
+  const late = byId(result, "late");
+  assert.equal(result.marks.length, 2);
+  assert.ok(context.origin.x < 0);
+  assert.equal(context.label.x, 0);
+  assert.equal(late.origin.x, timeScale(domain, 100).project(day("1949-12-01")));
+  assert.equal(late.label.x + late.label.width, 100);
+  assert.notEqual(context.origin.y, late.origin.y, "ongoing lifespan occupies its rail through the right edge");
+});
+
 test("J / P0-07, P0-08, P0-10: compact density groups overlapping spans; zooming in expands them", () => {
   const nodes = [
     interval("a", "1900-01-01", "1960-01-01"),

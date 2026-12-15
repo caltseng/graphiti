@@ -224,6 +224,8 @@ export interface TimelineLayoutOptions<N> {
   readonly expandGroups?: boolean;
   /** Pack measured compact callouts into this many rows per lane before grouping. */
   readonly compactRows?: number;
+  /** Compact horizontal detail: keep visible named cards at their dates (clamped at plot edges), using more rows. */
+  readonly anchorCards?: boolean;
   readonly density?: TimelineDensity;
   /** Compact only: minimum hit-target size in pixels (default 24; use 44 for coarse pointers). */
   readonly minTarget?: number;
@@ -381,7 +383,8 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
     ref: TimelineRoute<E>["from"]; along: number; cross: number; glyph: TimelineGlyph; internal?: TimelineEdge<E>[];
   }>();
   const compact = options.density === "compact";
-  const budget = compact ? options.compactRows : undefined;
+  const anchorCards = compact && !vertical && options.anchorCards;
+  const budget = compact && !anchorCards ? options.compactRows : undefined;
   if (budget !== undefined && (!Number.isSafeInteger(budget) || budget < 1)) {
     throw new RangeError("Expected a positive integer compact row budget.");
   }
@@ -392,12 +395,13 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
   }
   const fitted = (start: number, along: number) => Math.max(0, Math.min(length - along, start));
   const labelStart = (start: number, along: number, visible: boolean) => {
-    const preferred = compact ? start + compactInset : start - along / 2;
+    const preferred = anchorCards ? start : compact ? start + compactInset : start - along / 2;
     return visible ? fitted(preferred, along) : preferred;
   };
   const visibleAnchor = (start: number) => start >= 0 && start <= length;
   const visibleGlyph = (glyph: TimelineGlyph) => visibleAnchor(glyph.start) || (glyph.start < 0 &&
-    Math.max(glyph.end ?? -Infinity, glyph.startPrecision?.[1] ?? -Infinity, glyph.endPrecision?.[1] ?? -Infinity) >= 0);
+    (anchorCards && glyph.ending === "ongoing" ||
+      Math.max(glyph.end ?? -Infinity, glyph.startPrecision?.[1] ?? -Infinity, glyph.endPrecision?.[1] ?? -Infinity) >= 0));
   // Along-axis extent a label claims around its anchor at glyph start.
   const claim = (start: number, along: number, visible = compact && visibleAnchor(start)): PixelRange => {
     const label = labelStart(start, along, visible);
@@ -543,7 +547,8 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
       const id = entry.kind === "node" ? entry.node.record.id : entry.id;
       const { along, cross: width } = labelAxes(size, vertical, id);
       const [left, claimed] = claim(glyph.start, along, visibleGlyph(glyph));
-      const right = layoutCoordinate(Math.max(claimed, glyph.end ?? -Infinity,
+      const right = layoutCoordinate(Math.max(claimed, anchorCards && glyph.ending === "ongoing" ? length : -Infinity,
+        glyph.end ?? -Infinity,
         glyph.startPrecision?.[1] ?? -Infinity, glyph.endPrecision?.[1] ?? -Infinity));
       return { entry, size, glyph, along, width, left: layoutCoordinate(left), right, id };
     }).sort((a, b) => budget ? a.glyph!.start - b.glyph!.start :
@@ -556,9 +561,10 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     let title: (Point & LabelSize) | null = null;
     for (const item of occupied) {
-      if (budget && item.entry && item.glyph) {
+      if ((budget || anchorCards) && item.entry && item.glyph) {
         const bounds = item.entry.kind === "node" ? item.entry.node.bounds : item.entry.bounds;
-        if (bounds.end <= view.domain.start || bounds.start >= view.domain.end) {
+        if (bounds.start >= view.domain.end ||
+            (bounds.end <= view.domain.start && !(anchorCards && item.glyph.ending === "ongoing"))) {
           endpoints.set(item.id, { ref: { kind: "node", id: item.id }, along: item.glyph.start,
             cross: laneStart, glyph: item.glyph });
           continue;
@@ -615,16 +621,17 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
         cursor = labelAlong + along + compactGap;
         remaining -= along + compactGap;
         const hitSize = vertical ? { width: row, height: target } : { width: target, height: row };
+        const cardCross = anchorCards ? labelCross + track.width - size.height : labelCross;
         const mark = {
           entry, glyph, origin: point(glyph.start, anchor),
-          label: rect(labelAlong, labelCross, size),
+          label: rect(labelAlong, cardCross, size),
           hit: compact
             ? rect(glyph.start - target / 2, cross, hitSize)
             : rect(glyph.start - hitHalf, cross - hitHalf, { width: 2 * hitHalf, height: 2 * hitHalf }),
         };
         marks.push(mark);
         obstacles.push({ along: [labelAlong, labelAlong + along],
-          cross: [labelCross, labelCross + (vertical ? size.width : size.height)] });
+          cross: [cardCross, cardCross + (vertical ? size.width : size.height)] });
         const internal: TimelineEdge<E>[] = [];
         if (entry.kind === "group") groups.push({ mark, internalEdges: internal });
         const ref = entry.kind === "group"

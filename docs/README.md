@@ -117,6 +117,8 @@ scale in horizontal and vertical orientations.
 **WWII timelines:** Exhibits I and J use [public dates and transitions](../demo/ww2-fixtures.mjs).
 Use **Focus period** and the orientation switch to reproduce the
 [calendar readability results](validation.md#calendar-readability-results).
+The horizontal [decades](gallery/ww2-decades.png) and [years](gallery/ww2-years.png)
+captures show source-dated cards and named continuation lines.
 
 ![States and governments at fit with member summaries and dated transitions beneath the key.](gallery/ww2-states.png)
 
