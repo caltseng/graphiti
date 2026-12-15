@@ -72,6 +72,9 @@ const longNodeName = `${longLabel}. 2020-01-09`;
 
 test("P0-12 Scenario M: months annotations keep precision, separation and keyboard details", async (t) => {
   const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  await page.locator("#states .gt-period-label").first().waitFor({ state: "attached" });
+  await nextFrame(page);
+  assert.equal(await page.locator("#states .gt-period-label").count(), 2);
   const overviewOverlaps = await page.locator("#states").evaluate((root) => {
     const overlaps = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
     return [...root.querySelectorAll(".gt-period-label")].flatMap((period) =>
