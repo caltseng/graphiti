@@ -913,7 +913,7 @@ test("L: an out-of-range detour marks both clipped ends without changing visible
         vertical ? { x: cross, y: along } : { x: along, y: cross });
       renderTimelinePlot(svg, labels, axis, vertical ? { width: 200, height: 100 } : { width: 100, height: 200 },
         { orientation, domain: { start: 0, end: 100 } }, {
-          crossExtent: 200, laneBands: [], marks: [],
+          crossExtent: 200, laneBands: [], marks: [], containers: [],
           routes: [{ points, from: { kind: "node", id: "a" }, to: { kind: "node", id: "b" },
             structural: true, edges: [{ record: { id: "route" } }] }],
         }, () => "", (_kind, _id, name, text) => {
