@@ -10,7 +10,13 @@
   touch-action: none;
   cursor: grab;
   border-radius: 0.75rem;
-  background: #0c202e;
+  background: var(--graphiti-globe-backdrop, #edf7f9);
+}
+
+@media (prefers-color-scheme: dark) {
+  .graphiti-globe canvas {
+    background: var(--graphiti-globe-backdrop, #0c202e);
+  }
 }
 
 .graphiti-globe canvas:active {
@@ -43,6 +49,10 @@
 .graphiti-globe button[aria-pressed="true"] {
   box-shadow: inset 0 0 0 1px currentColor;
   text-decoration: underline;
+}
+
+.graphiti-globe button:disabled {
+  cursor: default;
 }
 
 .graphiti-globe :focus-visible {

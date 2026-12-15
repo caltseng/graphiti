@@ -7,7 +7,20 @@ const tide = point(64, -22);
 const night = point(142, 13);
 const beacon = (id, label, point) => ({ id, label, geometry: { type: "point", point } });
 const route = (id, label, ...points) => ({ id, label, geometry: { type: "line", points } });
+const ring = (...coordinates) => coordinates.map(([longitude, latitude]) => point(longitude, latitude));
 const features = [
+  {
+    id: "shelf", label: "Western shelf", fill: "highlighted",
+    geometry: {
+      type: "polygon",
+      exterior: ring([-62, -31], [-6, -30], [1, 27], [-61, 32]),
+      holes: [ring([-38, -9], [-20, -9], [-20, 9], [-38, 9])],
+    },
+  },
+  {
+    id: "reserve", label: "Eastern reserve", fill: "covered",
+    geometry: { type: "polygon", exterior: ring([34, -34], [83, -37], [86, 7], [32, 15]) },
+  },
   route("northern", "Northern arc", amber, meridian, point(76, 51), night),
   route("tidal", "Tidal arc", amber, point(-7, -21), tide, night),
   route("loop", "Return arc", night, point(-153, -35), point(-112, -15), amber),
@@ -22,9 +35,14 @@ const globe = mountGlobe(document.querySelector("#globe"), {
   features,
   selection: "northern",
   view: { longitude: 18, latitude: 12, zoom: 1 },
-  onSelect(id) {
+  labelMinZoom: 1,
+  autoRotate: false,
+  onPick({ id }) {
     globe.update(features, id);
     selection.textContent = `Selected: ${features.find((feature) => feature.id === id).label}`;
   },
+});
+document.querySelector("#return-to-atlas").addEventListener("click", () => {
+  globe.flyTo({ longitude: 18, latitude: 12, zoom: 1 });
 });
 selection.textContent = "Selected: Northern arc";
