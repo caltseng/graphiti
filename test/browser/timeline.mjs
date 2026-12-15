@@ -235,6 +235,19 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
     if (screenshots) await page.screenshot({ path: join(screenshots, `framework-${mock}.png`),
       fullPage: mock === "m2" || mock === "m3" });
 
+    if (mock === "m3") {
+      await page.evaluate(() => window.probe.setView({ ...window.probe.getView(), domain: {
+        start: Date.UTC(1945, 6, 1) / 86_400_000, end: Date.UTC(1945, 7, 1) / 86_400_000,
+      } }));
+      await nextFrame(page);
+      assert.equal(await key.getAttribute("data-level"), "months");
+      for (const id of ["at-second", "at-occupied"]) {
+        assert.equal(await root.locator(`.gt-node-label[data-gt-action='["node","${id}"]']`).count(), 1);
+      }
+      const curve = root.locator('.gt-calendar-route[data-route-ids*="at-second>at-occupied"] path.gt-route[d*=" C "]');
+      assert.ok(await curve.evaluate(path => path.getTotalLength() > 0));
+    }
+
     if (mock === "m1") {
       const ordinary = root.locator('.gt-transition button[data-gt-action*="weimar>nazi"]');
       await ordinary.focus();

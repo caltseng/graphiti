@@ -753,6 +753,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       ...(wireEndpoint === undefined ? {} : { revealMember: wireEndpoint }),
     } : undefined;
     const groupedDetail = Boolean(detailGroups?.membership.size);
+    const anchorCards = anchoredDetail || groupedDetail;
     const previousGroups = layout?.groups.flatMap(({ mark }) =>
       mark.entry.kind === "group" ? [mark.entry.members.map(({ record }) => record.id)] : []) ?? [];
     const overview = overviewPresentation(level, width, options.presentationData?.headlineRelationships);
@@ -805,8 +806,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       density,
       ...(showDetailRoutes && flowing && !vertical ? { relationshipGutter: 64 } : {}),
       ...(wireEndpoint !== undefined ? { partition: (node: TimelineNode<N>) => node.record.id === wireEndpoint ? "endpoint" : "" } : {}),
-      anchorCards: anchoredDetail || groupedDetail,
-      expandGroups: anchoredDetail || groupedDetail,
+      anchorCards,
+      expandGroups: anchorCards,
       ...(detailGroups ? { detailGroups } : {}),
       ...(flowing ? { compactRows: budget } : {}),
       ...(density === "compact" && coarse ? { minTarget: 44 } : {}),
@@ -843,7 +844,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       timeline, phrase, title: edgeTitle, type: edgeType, label: labelOf,
       viewportCross: vertical ? width : flowing ? Math.min(limit, contentHeight) : height,
       decades: level === "decades",
-      anchoredCards: anchoredDetail,
+      anchoredCards: anchorCards,
       ...(options.edgeGroupTitle ? { summary: options.edgeGroupTitle } : {}),
       register: (id, edges, title) => detailBundles.set(id, { edges, title, type: edgeType(edges[0]!.record) }),
       reveal: (id) => {
