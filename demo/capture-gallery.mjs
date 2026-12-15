@@ -16,6 +16,9 @@ const windows = new Map([
   ["ww2-months", "1944-05-01/1946-01-08"],
   ["ww2-focus", "1866-01-01/1993-01-01"],
   ["ww2-phone", "1910-01-01/1992-01-01"],
+  ["ww2-phone-horizontal-months", "1944-05-01/1946-01-08"],
+  ["ww2-phone-horizontal-years", "1936-07-01/1950-08-08"],
+  ["ww2-phone-horizontal-decades", "1905-01-01/1962-01-01"],
   ["ww2-vertical", "1905-01-01/1962-01-01"],
   ["ww2-phone-vertical", "1930-01-01/1960-01-01"],
   ["ww2-preview-group", "1860-01-01/1993-01-01"],
@@ -77,6 +80,9 @@ try {
   let currentRoute;
   let count = 0;
   for (const [name, target, ready, path = "/"] of captures) {
+    const phoneDetail = name.startsWith("ww2-phone-horizontal-");
+    const touch = phoneDetail ? await page.context().newCDPSession(page) : null;
+    await touch?.send("Emulation.setTouchEmulationEnabled", { enabled: true });
     const mobile = name.endsWith("-mobile") || name.startsWith("ww2-phone");
     const viewport = mobile ? { width: 390, height: 844 } : { width: windows.has(name) ? 1440 : 1280, height: 900 };
     if (path !== currentRoute || mobile || windows.has(name) || page.viewportSize().width !== viewport.width) {
@@ -116,7 +122,20 @@ try {
         select.dispatchEvent(new Event("change"));
         option.remove();
       }, windows.get(name));
-      if (name.endsWith("-vertical")) {
+      if (phoneDetail) {
+        const root = page.locator("#states");
+        const plot = root.locator(".gt-viewport");
+        await root.locator(".gt-viewport[data-orientation='vertical']").waitFor();
+        await root.getByRole("button", { name: "Switch timeline orientation" }).click();
+        await root.locator(".gt-viewport[data-time-scroll]").waitFor();
+        await plot.evaluate((node, months) => {
+          const tick = [...node.parentElement.querySelectorAll(".gt-date")].find((element) =>
+            element.textContent === (months ? "Jun 1945" : "1945"));
+          if (!tick) throw new Error("The 1945 comparison tick is missing");
+          node.scrollLeft = parseFloat(tick.style.left) - (months ? 100 : 20);
+        }, name.endsWith("-months"));
+        await page.locator(target).evaluate((node) => node.scrollIntoView({ block: "start" }));
+      } else if (name.endsWith("-vertical")) {
         await page.locator("#states").getByRole("button", { name: "Switch timeline orientation" }).click();
         await page.locator("#states .gt-viewport[data-orientation='vertical']").waitFor();
       } else if (name.includes("preview")) {
@@ -154,10 +173,12 @@ try {
       await document.fonts.ready;
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     });
-    const png = await (name.includes("preview") ? page : page.locator(target)).screenshot({ animations: "disabled" });
+    const png = await (phoneDetail || name.includes("preview") ? page : page.locator(target)).screenshot({ animations: "disabled" });
     assert.deepEqual(errors, [], "Gallery must load without errors");
     await writeFile(new URL(`${name}.png`, output), png);
     count++;
+    await touch?.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+    await touch?.detach();
     if (name === "timeline-lifespan-vertical") {
       await page.locator("#lifespan-registry").getByRole("button", { name: "Switch timeline orientation" }).click();
       await page.setViewportSize({ width: 1280, height: 900 });

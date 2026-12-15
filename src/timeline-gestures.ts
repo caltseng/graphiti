@@ -58,6 +58,7 @@ export function bindTimelineGestures(surface: HTMLElement, camera: GestureCamera
   surface.addEventListener("pointermove", (event) => {
     const before = pointers.get(event.pointerId);
     if (!before) return;
+    if (input === "touch" && !moving && pointers.size === 1 && surface.hasAttribute("data-time-scroll")) return;
     const after = camera.position(event);
     if (!moving && Math.hypot(after.along - before.along, after.cross - before.cross) < 5) return;
     const other = [...pointers].find(([id]) => id !== event.pointerId)?.[1];
@@ -93,6 +94,7 @@ export function bindTimelineGestures(surface: HTMLElement, camera: GestureCamera
   }, { capture: true, signal });
   surface.addEventListener("wheel", (event) => {
     if (!event.cancelable || event.shiftKey || event.deltaY === 0) return;
+    if (!event.ctrlKey && surface.hasAttribute("data-time-scroll") && Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
     if (surface.hasAttribute("data-page-scroll") && !event.ctrlKey &&
         (surface.hasAttribute("data-phone-overview") || !surface.contains(surface.ownerDocument.activeElement))) return;
     event.preventDefault();
