@@ -50,7 +50,7 @@ jobs:
             'src/timeline-detail-cards.ts', 'src/timeline-groups.ts', 'src/timeline-key.ts', 'src/timeline-level.ts',
             'src/timeline-months.ts', 'src/timeline-overview.ts', 'src/timeline-phone-overview.ts',
             'src/timeline-plot-contract.ts', 'src/timeline-presentation.ts', 'src/timeline-preview.ts',
-            'src/timeline-story.ts', 'src/timeline-vertical.ts', 'test/timeline-level.test.mjs',
+            'src/timeline-story.ts', 'src/timeline-selection.ts', 'src/timeline-vertical.ts', 'test/timeline-level.test.mjs',
             'demo/server.mjs', 'demo/index.html', 'demo/gallery.css', 'demo/gallery.mjs', 'demo/fixtures.mjs',
             'demo/dense-gallery.mjs', 'demo/dense-fixtures.mjs',
             'demo/ww2-gallery.mjs', 'demo/ww2-fixtures.mjs',

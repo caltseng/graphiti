@@ -55,7 +55,8 @@ points to canvas CSS pixels.
 `graphiti/timeline-3d` exports the pure `buildTimelineScene(timeline, options)`
 and the browser `mountTimeline3D(host, model, options)`; load
 `graphiti/timeline.css` as for 2D. Options mirror the 2D mount (`name`,
-`nodeLabel`, `initialView`, `emptyDomain`, `onViewChange`) plus optional
+`nodeLabel`, `initialView`, `emptyDomain`, `onViewChange`, `edgeLabel`,
+`edgeTypeLabel`, and `presentationData.relationshipPhrase`) plus optional
 `laneLabel` and `onFallback`. The mount returns `available`, `getView`,
 `setView`, `reveal`, `locate`, `fit`, `reset`, `resize`, `refreshTheme`,
 `update` and `destroy`, and uses the 2D version 1 view shape.
@@ -81,6 +82,9 @@ and the browser `mountTimeline3D(host, model, options)`; load
   carried 2D time domain; camera moves never rewrite that domain, and `fit`
   frames the whole extent. The gallery reframes only when the 2D domain
   changed and reveals a record selected in 3D on return to 2D.
+  Both mounts use the private `timeline-selection` controller for the inspector,
+  catalogue, relationship names and focus restoration. Each mount owns how
+  Reveal moves its viewport or camera.
 - **Limits.** The closest zoom spans about one tenth of the extent, so very
   short spans stay true-scale but small; read exact days in details, the list
   or the 2D view. Without WebGL2, on context loss or for an unsupported scene,
