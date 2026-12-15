@@ -15,7 +15,12 @@ const windows = new Map([
   ["ww2-years", "1936-07-01/1950-08-08"],
   ["ww2-months", "1944-05-01/1946-01-08"],
   ["ww2-focus", "1866-01-01/1993-01-01"],
-  ["ww2-phone", "1860-01-01/1993-01-01"],
+  ["ww2-phone", "1910-01-01/1992-01-01"],
+  ["ww2-vertical", "1905-01-01/1962-01-01"],
+  ["ww2-phone-vertical", "1930-01-01/1960-01-01"],
+  ["ww2-preview-group", "1860-01-01/1993-01-01"],
+  ["ww2-preview-route", "1860-01-01/1993-01-01"],
+  ["ww2-phone-preview", "1938-01-01/1952-01-01"],
 ]);
 const captures = [
   ["timeline", timeline, "#station-log .gt-surface svg > g"],
@@ -70,9 +75,9 @@ try {
   let currentRoute;
   let count = 0;
   for (const [name, target, ready, path = "/"] of captures) {
-    const mobile = name.endsWith("-mobile") || name === "ww2-phone";
+    const mobile = name.endsWith("-mobile") || name.startsWith("ww2-phone");
     const viewport = mobile ? { width: 390, height: 844 } : { width: windows.has(name) ? 1440 : 1280, height: 900 };
-    if (path !== currentRoute || mobile || page.viewportSize().width !== viewport.width) {
+    if (path !== currentRoute || mobile || windows.has(name) || page.viewportSize().width !== viewport.width) {
       await page.setViewportSize(viewport);
       await page.goto(`${origin}${path}`);
       currentRoute = path;
@@ -105,7 +110,23 @@ try {
         select.dispatchEvent(new Event("change"));
         option.remove();
       }, windows.get(name));
-      if (name === "ww2-focus") {
+      if (name.endsWith("-vertical")) {
+        await page.locator("#states").getByRole("button", { name: "Switch timeline orientation" }).click();
+        await page.locator("#states .gt-viewport[data-orientation='vertical']").waitFor();
+      } else if (name.includes("preview")) {
+        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        const kind = mobile ? "node" : name.endsWith("-group") ? "group" : "route";
+        await page.locator("#states").evaluate((root, kind) => {
+          const controls = [...root.querySelectorAll(".gt-label, .gt-edge-label, .gt-route-overflow button")];
+          const control = controls.find((button) => button.dataset.gtAction.includes("zone-us") &&
+            JSON.parse(button.dataset.gtAction)[0] === kind);
+          if (!control) throw new Error(`No American occupation zone ${kind} control`);
+          const overflow = control.closest("details");
+          if (overflow) overflow.open = true;
+          control.focus();
+        }, kind);
+        await page.locator("#states .gt-preview").waitFor();
+      } else if (name === "ww2-focus") {
         await page.locator('#states .gt-node-label[data-gt-action*="nazi"]').evaluate((node) => node.click());
       }
     }

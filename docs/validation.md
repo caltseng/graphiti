@@ -200,6 +200,15 @@ end. Dense crossings and the long list remain visual limitations. Use
 `node demo/capture-gallery.mjs ww2-overview ww2-decades ww2-years ww2-months ww2-focus ww2-phone`
 to reproduce the comparisons (requested ranges clamp to the fixture extent).
 
+The [vertical desktop](gallery/ww2-vertical.png) and
+[vertical phone](gallery/ww2-phone-vertical.png) keep all lanes instead of
+filtering countries. The [group](gallery/ww2-preview-group.png) and
+[combined split](gallery/ww2-preview-route.png) previews use fit because
+the measured decades view already separates those members. At 1938–1952 the
+[phone preview](gallery/ww2-phone-preview.png) therefore shows the American
+zone's incident links, not a curated group's bottom sheet. Reproduce with
+`node demo/capture-gallery.mjs ww2-vertical ww2-phone-vertical ww2-preview-group ww2-preview-route ww2-phone-preview`.
+
 ## Ordinal lineage evidence
 
 Revision `b45ea5c27630655c95f0bbb65fc7a601a5ce1474` passed the
