@@ -1062,6 +1062,12 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
           const minimum = !period ? (id === "states" ? 25 : 20) :
             period.startsWith("1936") ? Math.ceil(.8 * expected.length) : expected.length;
           assert.ok(individual.size >= minimum, `${label}: ${individual.size}/${expected.length}`);
+          if (id === "states" && orientation === "vertical" && period === "1943-01-01/1946-01-01" && !result.phone) {
+            const card = plot.locator(`.gt-node-label[data-gt-action='["node","at-second"]']`);
+            assert.match(await card.innerText(), /Apr 1945 to ongoing/, label);
+            assert.doesNotMatch(await card.innerText(), /1945-04-27/, label);
+            assert.match(await card.getAttribute("aria-label"), /1945-04-27/, label);
+          }
           for (const badge of result.badges) assert.doesNotMatch(badge, /^(?:Link|\d+(?: links?| × .+)?)$|↗/i);
           if (result.phone) {
             assert.equal(await plot.locator(".gt-phone-row").evaluateAll(rows => rows.every(row => {

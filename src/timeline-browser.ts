@@ -25,6 +25,7 @@ import { allowsCalendarPageFlow, isPhoneOverview, renderPhoneOverview } from "./
 import { verticalPanelHeight, verticalPanelSize } from "./timeline-vertical.js";
 import { edgeStory, nodeStory } from "./timeline-story.js";
 import { describeMonthDate } from "./timeline-annotations.js";
+import type { NormalizedPlacement } from "./temporal.js";
 
 export type { TimelineLevel, TimelineLevelChange, TimelineTheme } from "./timeline-level.js";
 export type {
@@ -703,6 +704,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       (options.maxPlotHeight !== undefined || !win.getComputedStyle(root).getPropertyValue("--gt-height").trim());
     root.toggleAttribute("data-flow", flowing);
     const anchoredDetail = usesDetailCards(level, flowing && !vertical);
+    const visibleContext = (placement: NormalizedPlacement) =>
+      level === "months" ? describePlacement(placement, describeMonthDate) : describePlacement(placement);
     const showDetailRoutes = !options.rotateLabels && level !== "overview" && timeline.edges.length > 0;
     detailBundles.clear();
     const limit = options.maxPlotHeight ?? Math.max(800, win.innerHeight * 6);
@@ -848,7 +851,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       measureNode: ({ record, placement }) => {
         const text = cardLabel(record);
         if (!anchoredDetail) {
-          return measureLabel(text, false, flowing ? describePlacement(placement) : placementQualifier(placement));
+          return measureLabel(text, false, flowing ? visibleContext(placement) : placementQualifier(placement));
         }
         const content = detailCardContent(placement, view.domain, options.presentationData?.role?.(record), level);
         return measureNode(JSON.stringify(["detail-card", text, content]), () => {
@@ -969,7 +972,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       cardLabel,
       ...(options.presentationData?.role ? { role: options.presentationData.role } : {}),
       showGroupContext: true,
-      ...(flowing ? { nodeContext: describePlacement } : {}),
+      ...(flowing ? { nodeContext: visibleContext } : {}),
       routeType,
       routeCaption,
       routeName,
