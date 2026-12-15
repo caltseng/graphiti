@@ -1123,8 +1123,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     });
     // Removing the repeated axes temporarily collapses the scroll range.
     if (panelHeight) viewport.scrollTop = panelScroll;
+    if (scrollingTime) {
+      // The lane-height cap applies to the plot, not to its border or native scrollbar.
+      const chromeHeight = viewport.offsetHeight - viewport.clientHeight;
+      viewport.style.height = `${Math.min(limit, contentHeight) + chromeHeight}px`;
+      axis.style.width = `${viewport.clientWidth}px`;
+    }
     if (timeScroll !== undefined) viewport.scrollLeft = timeScroll;
-    if (scrollingTime) axis.style.width = `${viewport.clientWidth}px`;
     syncTimeAxis();
     let lastOverflow: readonly HTMLButtonElement[] | undefined;
     const drawn = new Set<TimelineKeyEntry>();
@@ -1288,13 +1293,14 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   }
   const timeProjection = () => pendingTimeScroll ??
     { length: length(), scroll: scrollingTime ? viewport.scrollLeft : 0 };
-  const moveDomain = (initial: TimeDomain, from: number, to: number, factor: number, time = timeProjection()) => {
+  const moveDomain = (initial: TimeDomain, from: number, to: number, factor: number,
+    time = timeProjection(), sourceScrolls = scrollingTime) => {
     const bounds = extent();
     const span = initial.end - initial.start;
     const width = Math.min(bounds.end - bounds.start, Math.max(1, span / factor));
     const nextLevel = timelineLevel({ start: 0, end: width }, level);
     const nextScrolls = usesTimeScroll(nextLevel, root.hasAttribute("data-flow"));
-    if (view.orientation === "horizontal" && (scrollingTime || nextScrolls)) {
+    if (view.orientation === "horizontal" && (sourceScrolls || nextScrolls)) {
       const anchor = Math.max(0, Math.min(1, (from + time.scroll) / time.length));
       const client = viewport.clientWidth;
       const nextLength = nextScrolls ? phoneTimeLength(nextLevel, width, client) : client - 2 * axisInset;
@@ -1355,9 +1361,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const axis = scrollAxis();
       const crossOrigin = viewport[axis];
       const time = timeProjection();
+      const sourceScrolls = scrollingTime;
       return (to, factor, cross) => {
         viewport[axis] = crossOrigin - cross;
-        moveDomain(domain, at, to, factor, time);
+        moveDomain(domain, at, to, factor, time, sourceScrolls);
       };
     },
   }, signal);

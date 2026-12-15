@@ -324,12 +324,16 @@ with the local captures above.
 
 #### Explicit horizontal phone detail
 
-On main at `b8a7100`, the States and governments gallery at 390×844 used a
+On main at `fea60af0c555cc14d3272278b39e821b195740c9`, the States and governments gallery at 390×844 used a
 331px-wide plot with no horizontal scroll at any of these three ranges. The
 matched native Chrome 158.0.8127.108 run kept the same data, ranges and
 explicit horizontal setting. It scrolled the plot 150px at each level; the
 axis moved exactly 150px with the marks. The page stayed at 390px, and the
 same plot widths and date spacing fit inside a 320px page via plot-local scroll.
+For the matched comparison, build and serve each revision separately, use a
+390×844 touch viewport at device scale 1, set the States gallery domain to each
+window below, and switch from automatic vertical to horizontal. The committed
+candidate captures show the scrolled slice around June 1945.
 
 | Gallery window | Baseline time axis | Scrollable time axis (excluding insets) | 390×844 capture |
 | --- | ---: | ---: | --- |
@@ -338,10 +342,13 @@ same plot widths and date spacing fit inside a 320px page via plot-local scroll.
 | January 1905–January 1962 | 299px | 2,508px | [Decades, with the stacked occupation era](gallery/ww2-phone-horizontal-decades.png) |
 
 Local label and tick measurements at both widths found no overlaps or
-content clipping on the full canvas and a 12px minimum. The viewport shows
+content clipping on the full canvas and a 12px minimum. A forced 14px classic
+scrollbar did not introduce vertical plot overflow. The viewport shows
 only the scrolled slice. Mouse drag and one-finger horizontal swipe moved
 that slice without changing its domain. Wheel zoom kept the date under the
-pointer within one pixel before and across a level change. The selected June
+pointer within one pixel before and across a level change. A two-finger pinch
+kept its start date under the midpoint after repainting from decades to phone
+overview and continuing to zoom. The selected June
 1945 member and its keyboard focus survived both host-size and orientation
 changes.
 

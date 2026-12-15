@@ -916,6 +916,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
 
 test("V: explicit phone detail scrolls a proportional calendar at 390 and 320px", async (t) => {
   const page = await pageFor(t, { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+  await page.addStyleTag({ content: ".gt-viewport[data-time-scroll]::-webkit-scrollbar { width: 14px; height: 14px; }" });
   const root = page.locator("#states");
   const plot = root.locator(".gt-viewport");
   const switcher = root.getByRole("button", { name: "Switch timeline orientation" });
@@ -950,6 +951,8 @@ test("V: explicit phone detail scrolls a proportional calendar at 390 and 320px"
           level: node.closest(".graphiti-timeline").dataset.level,
           length: Number(surface.querySelector("svg").getAttribute("width")) - 32,
           client: node.clientWidth,
+          scrollbar: node.offsetHeight - node.clientHeight - 2 * node.clientTop,
+          laneOverflow: node.scrollHeight - node.clientHeight,
           page: document.documentElement.scrollWidth,
           dates: dates.map(e => [e.textContent, parseFloat(e.style.left) - 16]),
           small: [...labels, ...dates].filter(e => parseFloat(getComputedStyle(e).fontSize) < 12).length,
@@ -962,6 +965,8 @@ test("V: explicit phone detail scrolls a proportional calendar at 390 and 320px"
       });
       assert.equal(result.level, expected);
       assert.equal(result.page, width);
+      assert.ok(result.scrollbar >= 14, "exercise a classic scrollbar that consumes plot space");
+      assert.ok(result.laneOverflow <= 1, "bottom lanes stay visible above the scrollbar");
       assert.ok(result.length > result.client && result.length / ((end - start) / 31_556_952_000) >= minimum);
       assert.equal(result.small, 0);
       assert.deepEqual(result.clipped, []);
@@ -1033,7 +1038,8 @@ test("V: phone horizontal zoom and drag use the scrolled plot; resize and orient
   const under = () => plot.evaluate((node, x) => {
     const { start, end } = window.probe.getView().domain;
     const surface = node.querySelector(".gt-surface");
-    const length = Number(surface.querySelector("svg").getAttribute("width")) - 32;
+    const length = (node.closest(".graphiti-timeline").hasAttribute("data-phone-overview") ? node.clientWidth :
+      Number(surface.querySelector("svg").getAttribute("width"))) - 32;
     const daysPerPixel = (end - start) / length;
     return { day: start + daysPerPixel * (x - surface.getBoundingClientRect().left - 16), daysPerPixel };
   }, pointer.x);
@@ -1087,6 +1093,38 @@ test("V: phone horizontal zoom and drag use the scrolled plot; resize and orient
   await nextFrame(page);
   assert.equal(await page.evaluate(() => window.probe.getLevel()), "months");
   await assertAnchored(transitionAnchor);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => {
+    const day = date => Date.parse(date) / 86_400_000;
+    window.probe.setView({ ...window.probe.getView(), domain: { start: day("1905-01-01"), end: day("1962-01-01") } });
+  });
+  await nextFrame(page);
+  await plot.evaluate((node) => {
+    node.scrollIntoView({ block: "start" });
+    node.scrollLeft = (node.scrollWidth - node.clientWidth) / 2;
+  });
+  const pinchBox = await plot.boundingBox();
+  pointer.x = Math.round(pinchBox.x + pinchBox.width / 2);
+  const pinchAnchor = await under();
+  const pinch = await page.context().newCDPSession(page);
+  const pinchTouch = (type, radius) => pinch.send("Input.dispatchTouchEvent", { type,
+    touchPoints: radius === undefined ? [] : [-1, 1].map((side, id) => ({
+      id, x: pointer.x + side * radius, y: pinchBox.y + 100,
+    })),
+  });
+  assert.equal(await page.evaluate(() => window.probe.getLevel()), "decades");
+  await pinchTouch("touchStart", 100);
+  await pinchTouch("touchMove", 80);
+  await nextFrame(page);
+  assert.equal(await page.evaluate(() => window.probe.getLevel()), "overview");
+  await assertAnchored(pinchAnchor);
+  const firstOverview = (await viewOf(page)).domain;
+  await pinchTouch("touchMove", 73);
+  await nextFrame(page);
+  await pinchTouch("touchEnd");
+  assert.ok(span((await viewOf(page)).domain) > span(firstOverview));
+  await assertAnchored(pinchAnchor);
 });
 
 test("L: detail wires retain dated fan-outs and name both tips of a distant connection", async (t) => {
