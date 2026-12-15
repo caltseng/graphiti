@@ -94,11 +94,26 @@ vocabulary remains available to each level.
 | D3 | `timeline-route-plot.ts`: `renderTimelineRoutes` receives the original route/edge identities, label obstacles and drawing layers; keeps continuations and overflow as typed results. |
 | D4 | `timeline-months.ts`: `timelineAxis` receives level and context periods; `renderTimeAxis` owns the background/axis pass before marks and routes. |
 | V | `timeline-vertical.ts`: vertical panel sizing and grouping of lanes. Dates use the same geometry with the time axis transposed. |
-| S | `timeline-story.ts`: inspector content takes actual nodes and edges, names and existing selection/reveal controls. |
+| S | `timeline-story.ts`: `selectedStory` derives membership from the timeline's structural edges; `storyEmphasis` marks plot actions, mark groups and detail routes `member` or `quiet`, and detail routes bundle story and non-story edges separately so a story edge is never quieted by its siblings; `storySentences` builds the inspector panel from original edges through the existing edge action. Active only with host `presentationData`. |
 | PO | `timeline-phone-overview.ts`: uses overview geometry, complete normalized record dates and the existing action contract. The list owns the controls; ordinary wheel/touch vertical movement scrolls the page. |
 | T | `timeline-level.ts` and `timeline-gestures.ts`: level thresholds and continuous gesture inputs; keep identity and selection while presentation changes. |
 
 ## Tokens and evidence
+
+A selected story (m5) starts from the selected node: its transitive structural
+ancestors and descendants, plus each direct structural source of an edge into
+that line, named a contributor (an annexation or merger input), never an
+ancestor. Claims and other non-structural links neither extend nor appear in
+the story. Its relationships are exactly the structural edges between members;
+the panel bundles edges with the same source, phrase and exact date into one
+chronological sentence whose targets stay separate edge controls. Selecting a
+story edge keeps its story; any other selection replaces it. The story is
+derived from the selection, not serialized in the view. In horizontal page
+flow the plot reads an overview span at decades scale with every member as its
+own card; other bodies keep a grey lifespan line and a focusable minimal hit,
+and their relationship captions move to the overflow list. Vertical plots and
+viewports narrower than 1200px show the panel with the unchanged plot; hosts
+without presentation data keep the previous inspector.
 
 Horizontal compact page-flow calendars use anchored cards at decades and years.
 The layout projects true dates, clamps only card boxes at plot edges, and adds
