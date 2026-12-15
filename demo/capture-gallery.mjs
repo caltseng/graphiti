@@ -103,7 +103,7 @@ try {
       await page.locator(ready).first().waitFor({ state: "attached" });
     }
     if (windows.has(name)) {
-      if (mobile) {
+      if (mobile || name.includes("preview")) {
         // Tall screenshots can resize preceding exhibits and shift the clip after measurement.
         await page.addStyleTag({ content: ".mast, main > :not(#ww2-states), body > footer { display: none !important; }" });
       }
@@ -120,15 +120,16 @@ try {
       } else if (name.includes("preview")) {
         await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
         const kind = mobile ? "node" : name.endsWith("-group") ? "group" : "route";
-        await page.locator("#states").evaluate((root, kind) => {
+        await page.locator("#states").evaluate((root, { kind, mobile }) => {
           const controls = [...root.querySelectorAll(".gt-label, .gt-edge-label, .gt-route-overflow button")];
           const control = controls.find((button) => button.dataset.gtAction.includes("zone-us") &&
             JSON.parse(button.dataset.gtAction)[0] === kind);
           if (!control) throw new Error(`No American occupation zone ${kind} control`);
           const overflow = control.closest("details");
           if (overflow) overflow.open = true;
-          control.focus();
-        }, kind);
+          if (!mobile) control.scrollIntoView({ block: "nearest" });
+          control.focus({ preventScroll: true });
+        }, { kind, mobile });
         await page.locator("#states .gt-preview").waitFor();
       } else if (name === "ww2-focus") {
         await page.locator('#states .gt-node-label[data-gt-action*="nazi"]').evaluate((node) => node.click());
@@ -147,7 +148,7 @@ try {
       await document.fonts.ready;
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     });
-    const png = await page.locator(target).screenshot({ animations: "disabled" });
+    const png = await (name.includes("preview") ? page : page.locator(target)).screenshot({ animations: "disabled" });
     assert.deepEqual(errors, [], "Gallery must load without errors");
     await writeFile(new URL(`${name}.png`, output), png);
     count++;

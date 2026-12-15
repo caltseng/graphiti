@@ -77,7 +77,8 @@ for component guides and capture instructions.
 ![Eighteen titled lanes of fictional station families from 1054 to 2009 fit one screen in compact density under a century axis.](docs/gallery/timeline-dense.png)
 
 The default [proportional calendar](docs/architecture/README.md#browser-timeline)
-supports named groups and typed routes with inspectable endpoints and titles.
+supports named groups and typed routes with dated hover, keyboard and touch
+previews. On phones the same previews open in a bottom sheet.
 Hosts can opt into a switchable relationship view without changing the calendar default.
 
 ### Grouped lifespans

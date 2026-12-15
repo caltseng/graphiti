@@ -1,4 +1,6 @@
-import type { GraphEdge } from "./index.js";
+import type { GraphEdge, GraphNode } from "./index.js";
+import { describePlacement } from "./timeline-annotations.js";
+import { groupContext, groupRange } from "./timeline-groups.js";
 import type { TimeDomain, TimelineEdge, TimelineNode } from "./timeline.js";
 
 export interface PreviewGroup<N> {
@@ -10,9 +12,10 @@ export interface PreviewGroup<N> {
 
 export type TimelinePreview<N, E> =
   | { readonly kind: "group"; readonly group: PreviewGroup<N> }
-  | { readonly kind: "route" | "node"; readonly edges: readonly TimelineEdge<E>[] };
+  | { readonly kind: "route" | "node"; readonly title: string; readonly type?: string;
+      readonly edges: readonly TimelineEdge<E>[] };
 
-export function bindTimelinePreview<N, E extends GraphEdge>(
+export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
   root: HTMLElement,
   scopes: readonly HTMLElement[],
   signal: AbortSignal,
@@ -22,6 +25,10 @@ export function bindTimelinePreview<N, E extends GraphEdge>(
     readonly memberButton: (member: TimelineNode<N>) => HTMLButtonElement;
     readonly edgeButton: (edge: E) => HTMLButtonElement;
     readonly nodeLabel: (id: string) => string;
+    readonly useNaturalTabOrder: (trigger: HTMLButtonElement) => boolean;
+    readonly endpointButton: (id: string) => HTMLButtonElement;
+    readonly edgePhrase: (edge: E) => string;
+    readonly openGroup: (trigger: HTMLButtonElement) => void;
     readonly zoomTo: (bounds: TimeDomain) => void;
   },
 ) {
@@ -31,53 +38,220 @@ export function bindTimelinePreview<N, E extends GraphEdge>(
   element.className = "gt-preview";
   element.hidden = true;
   element.setAttribute("role", "region");
-  element.setAttribute("aria-label", "Timeline preview");
   let trigger: HTMLButtonElement | undefined;
-  const dismiss = () => {
+  let suppressed: HTMLButtonElement | undefined;
+  let endpointsOpen = false;
+  let swipe: { id: number; x: number; y: number } | undefined;
+  const dismiss = (restore = false) => {
+    const origin = trigger;
+    if (!origin) return;
+    // Removing a focused control can synchronously re-enter dismiss via focusout.
+    trigger = undefined;
+    origin.setAttribute("aria-expanded", "false");
     element.hidden = true;
     element.replaceChildren();
-    trigger = undefined;
+    endpointsOpen = false;
+    if (restore && origin.isConnected) {
+      suppressed = origin;
+      origin.focus({ preventScroll: true });
+    }
   };
-  const show = (target: HTMLButtonElement) => {
+  const text = <K extends keyof HTMLElementTagNameMap>(tag: K, value: string) => {
+    const node = doc.createElement(tag);
+    node.textContent = value;
+    return node;
+  };
+  const button = (label: string, key: string, onClick: () => void) => {
+    const control = text("button", label);
+    control.type = "button";
+    control.dataset.gtPreviewKey = key;
+    control.addEventListener("click", onClick);
+    return control;
+  };
+  const position = () => {
+    if (!trigger) return;
+    const box = trigger.getBoundingClientRect(), frame = root.getBoundingClientRect();
+    const height = element.offsetHeight;
+    const below = win.innerHeight - box.bottom;
+    const above = box.top;
+    const y = below >= height || below >= above ? box.bottom : box.top - height;
+    element.style.left = `${Math.max(0, Math.min(root.clientWidth - element.offsetWidth, box.left - frame.left - root.clientLeft))}px`;
+    element.style.top = `${Math.max(0, Math.min(win.innerHeight - height, y)) - frame.top - root.clientTop}px`;
+  };
+  const show = (target: HTMLButtonElement, showEndpoints = false) => {
     if (target === trigger) return;
     dismiss();
     const key = target.dataset.gtAction;
     const data = key && options.resolve(key);
     if (!data) return;
-    const controls = data.kind === "group" ? data.group.members.map(options.memberButton) :
-      data.edges.map(({ record }) => options.edgeButton(record));
-    if (!controls.length) return;
+    const group = data.kind === "group" ? data.group : undefined;
+    const edges = data.kind === "group" ? [] : data.edges;
+    const dates = [...new Set(edges.map(({ placement }) => describePlacement(placement)))];
+    const rows = data.kind === "group" ? data.group.members.map((member) => ({
+      name: options.nodeLabel(member.record.id), detail: describePlacement(member.placement),
+      label: "Show", control: options.memberButton(member),
+    })) : edges.map(({ record, placement }) => ({
+      name: `${options.nodeLabel(record.source)} \u2192 ${options.nodeLabel(record.target)}`,
+      detail: `${options.edgePhrase(record)} \u00b7 ${describePlacement(placement)}`,
+      label: "Select", control: options.edgeButton(record),
+    }));
+    if (!rows.length) return;
     trigger = target;
-    const heading = doc.createElement("strong");
-    heading.textContent = data.kind === "group" ? "Group members" : "Relationships";
+    suppressed = undefined;
+    target.setAttribute("aria-expanded", "true");
+    if (options.useNaturalTabOrder(target)) target.setAttribute("aria-keyshortcuts", "ArrowDown");
+    const title = data.kind === "group" ? data.group.title : data.title;
+    element.setAttribute("aria-label", `Timeline preview: ${title}`);
+    const header = doc.createElement("header");
+    const summary = group ? groupContext(rows.length, group.bounds) :
+      `${rows.length} ${rows.length === 1 ? "relationship" : "relationships"} \u00b7 ${dates.length === 1 ? dates[0] : "Multiple dates"}${
+        data.kind !== "group" && data.type ? ` \u00b7 ${data.type}` : ""}`;
+    const close = button("Close", "close", () => dismiss(true));
+    close.setAttribute("aria-label", "Close preview");
+    header.append(text("strong", title), text("small", summary));
     const list = doc.createElement("ul");
-    for (const control of controls) {
+    for (const { control, name, detail, label } of rows) {
       const item = doc.createElement("li");
-      item.append(control);
+      const description = doc.createElement("span");
+      description.append(text("b", name), text("small", detail));
+      control.textContent = label;
+      control.setAttribute("aria-label", `${label}: ${group ? `${name}. ${detail}` : `${name}, ${detail}`}`);
+      item.append(description, control);
       list.append(item);
     }
-    const close = doc.createElement("button");
-    close.type = "button";
-    close.textContent = "Close preview";
-    close.addEventListener("click", () => { target.focus({ preventScroll: true }); dismiss(); });
-    element.replaceChildren(heading, list, close);
+    const footer = doc.createElement("footer");
+    const status = text("span", "");
+    status.setAttribute("role", "status");
+    const endpoints = doc.createElement("div");
+    endpoints.className = "gt-preview-endpoints";
+    endpoints.hidden = true;
+    if (group) {
+      footer.append(
+        button("Open group in place", "open", () => options.openGroup(target)),
+        button(`Zoom to ${groupRange(group.bounds)}`, "zoom", () => {
+          dismiss(true);
+          options.zoomTo(group.bounds);
+        }),
+      );
+    } else {
+      const ids = new Set(edges.flatMap(({ record }) => [record.source, record.target]));
+      endpoints.append(text("strong", "Endpoints"), ...[...ids].map(options.endpointButton));
+      const toggle = button("Show all endpoints", "endpoints", () => {
+        setEndpoints(!endpointsOpen);
+        position();
+      });
+      const setEndpoints = (open: boolean) => {
+        endpointsOpen = open;
+        endpoints.hidden = !open;
+        toggle.setAttribute("aria-expanded", String(open));
+        toggle.textContent = open ? "Hide endpoints" : "Show all endpoints";
+      };
+      setEndpoints(showEndpoints);
+      footer.append(toggle, button("Copy as text", "copy", () => {
+        const content = rows.map(({ name, detail }) => `${name} \u00b7 ${detail}`).join("\n");
+        const clipboard = win.navigator.clipboard;
+        if (!clipboard) {
+          status.textContent = "Clipboard unavailable.";
+          return;
+        }
+        void clipboard.writeText(content).then(
+          () => { status.textContent = "Relationships copied."; },
+          () => { status.textContent = "Could not copy relationships."; },
+        );
+      }));
+    }
+    footer.append(status, text("small", "Esc closes \u00b7 Arrow keys move \u00b7 Enter selects"));
+    close.className = "gt-preview-close";
+    element.replaceChildren(header, list, footer, endpoints, close);
     element.hidden = false;
-    const box = target.getBoundingClientRect(), frame = root.getBoundingClientRect();
-    element.style.left = `${Math.max(0, Math.min(frame.width - element.offsetWidth - 2, box.left - frame.left))}px`;
-    element.style.top = `${(box.bottom + element.offsetHeight > win.innerHeight && box.top > element.offsetHeight
-      ? box.top - element.offsetHeight : box.bottom) - frame.top - root.clientTop}px`;
+    position();
+  };
+  const rowButtons = () => Array.from(element.querySelectorAll<HTMLButtonElement>("li button"));
+  const onKey = (event: KeyboardEvent) => {
+    const current = options.active();
+    if (!trigger || (current !== trigger && !element.contains(current))) return false;
+    const naturalTab = options.useNaturalTabOrder(trigger);
+    if (event.key === "Escape") dismiss(true);
+    else if (!naturalTab && current === trigger && event.key === "Tab" && !event.shiftKey) rowButtons()[0]?.focus();
+    else if (element.contains(current) && event.key === "Tab" && event.shiftKey && current === rowButtons()[0]) {
+      trigger.focus({ preventScroll: true });
+    } else if (event.key === "ArrowDown" || (event.key === "ArrowUp" && (!naturalTab || current !== trigger))) {
+      const rows = rowButtons();
+      const index = rows.findIndex((row) => row === current);
+      rows[index < 0 ? (event.key === "ArrowDown" ? 0 : rows.length - 1) :
+        (index + (event.key === "ArrowDown" ? 1 : rows.length - 1)) % rows.length]?.focus();
+    } else return false;
+    event.preventDefault();
+    return true;
+  };
+  const snapshot = () => {
+    const current = options.active();
+    const focused = current instanceof HTMLButtonElement && element.contains(current);
+    return { key: trigger?.dataset.gtAction, focused, action: focused ? current.dataset.gtAction : undefined,
+      control: focused ? current.dataset.gtPreviewKey : undefined, endpointsOpen,
+      dismissedKey: suppressed?.dataset.gtAction };
+  };
+  const suppress = (target: HTMLButtonElement) => {
+    suppressed = target;
+    target.setAttribute("aria-expanded", "false");
+  };
+  const restore = (target: HTMLButtonElement, state: ReturnType<typeof snapshot>) => {
+    show(target, state.endpointsOpen);
+    if (state.focused) {
+      const replacement = Array.from(element.querySelectorAll("button")).find((control) =>
+        state.action ? control.dataset.gtAction === state.action : control.dataset.gtPreviewKey === state.control);
+      (replacement ?? target).focus({ preventScroll: true });
+    }
   };
   for (const scope of scopes) {
     for (const event of ["pointerover", "focusin"]) scope.addEventListener(event, (e) => {
       const target = e.target instanceof Element && e.target.closest<HTMLButtonElement>("button[data-gt-action]");
-      if (target && target.tabIndex !== -1 && !element.contains(options.active())) show(target);
+      if (!target || target.tabIndex === -1 || target === suppressed || element.contains(options.active())) return;
+      if (e instanceof PointerEvent && e.pointerType === "touch") return;
+      show(target);
+    }, { signal });
+    scope.addEventListener("focusout", (event) => {
+      if (event.target === suppressed) suppressed = undefined;
+    }, { signal });
+    scope.addEventListener("pointerout", (event) => {
+      const { target, relatedTarget } = event;
+      if (target instanceof Node && suppressed?.contains(target) &&
+          !(relatedTarget instanceof Node && suppressed.contains(relatedTarget))) suppressed = undefined;
     }, { signal });
   }
   root.addEventListener("pointerleave", () => {
+    suppressed = undefined;
     if (!element.contains(options.active()) && options.active() !== trigger) dismiss();
   }, { signal });
   root.addEventListener("focusout", (e) => {
-    if (e.relatedTarget instanceof Node && !element.contains(e.relatedTarget) && e.relatedTarget !== trigger) dismiss();
+    if (!(e.relatedTarget instanceof Node) || !element.contains(e.relatedTarget) && e.relatedTarget !== trigger) dismiss();
   }, { signal });
-  return { element, show, dismiss, get trigger() { return trigger; } };
+  const insidePointers = new WeakSet<Event>();
+  root.addEventListener("pointerdown", (event) => {
+    const path = event.composedPath();
+    if (path.includes(element) || (trigger && path.includes(trigger))) insidePointers.add(event);
+  }, { signal, capture: true });
+  doc.addEventListener("pointerdown", (event) => {
+    if (trigger && !insidePointers.has(event) && event.target instanceof Node &&
+        !element.contains(event.target) && !trigger.contains(event.target)) dismiss();
+  }, { signal });
+  doc.addEventListener("keydown", (event) => {
+    if (trigger && !event.defaultPrevented && event.key === "Escape" && !root.contains(options.active())) {
+      dismiss(true);
+      event.preventDefault();
+    }
+  }, { signal });
+  element.addEventListener("pointerdown", (event) => {
+    if (event.pointerType !== "touch" || !(event.target instanceof HTMLElement) || !event.target.matches("header")) return;
+    swipe = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    event.target.setPointerCapture(event.pointerId);
+  }, { signal });
+  element.addEventListener("pointerup", (event) => {
+    if (swipe?.id === event.pointerId && event.clientY - swipe.y > 55 &&
+        event.clientY - swipe.y > Math.abs(event.clientX - swipe.x)) dismiss(true);
+    swipe = undefined;
+  }, { signal });
+  element.addEventListener("pointercancel", () => { swipe = undefined; }, { signal });
+  win.addEventListener("scroll", position, { signal, capture: true, passive: true });
+  return { element, show, dismiss, snapshot, restore, suppress, onKey, get trigger() { return trigger; } };
 }

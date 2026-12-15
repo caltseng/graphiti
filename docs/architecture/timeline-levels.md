@@ -63,6 +63,8 @@ and use the same selection, reveal and preview actions as the desktop plot.
 Authored role labels apply to individual members as well as standalone bodies.
 Standalone bodies on secondary bands without an authored role are labelled
 “Parallel body”; membership in a named era does not assign a role.
+The preview controller leaves Tab in list order; Down Arrow enters the
+preview, and Escape returns to the same row.
 Tab follows the list; Down Arrow enters a focused row's preview, and Escape
 returns to the row.
 Other relationships remain available in the disclosure, node context and
