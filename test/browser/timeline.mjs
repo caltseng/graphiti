@@ -59,6 +59,27 @@ const geometry = (plot) => plot.evaluate((e) => {
 });
 const nextFrame = (page) => page.evaluate(() => new Promise((resolve) =>
   requestAnimationFrame(() => requestAnimationFrame(resolve))));
+const tracePreview = (page, shadow = false) => page.evaluate((insideShadow) => {
+  const tree = insideShadow ? window.shadowPreview : document;
+  const preview = tree.querySelector(".gt-preview");
+  const root = preview.parentElement;
+  const hidden = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "hidden");
+  const name = (node) => node && `${node.tagName}.${node.className}:${node.dataset?.gtPreviewKey ?? ""}`;
+  const trace = window.previewTrace = [];
+  Object.defineProperty(preview, "hidden", {
+    configurable: true,
+    get() { return hidden.get.call(this); },
+    set(value) {
+      trace.push({ hidden: value, active: name(tree.activeElement), stack: new Error().stack });
+      hidden.set.call(this, value);
+    },
+  });
+  for (const type of ["focusin", "focusout", "pointerleave", "pointerdown"]) {
+    root.addEventListener(type, (event) => trace.push({
+      type, target: name(event.target), related: name(event.relatedTarget), active: name(tree.activeElement),
+    }), true);
+  }
+}, shadow);
 // Labels are replaced on every paint, so read focus in one evaluation rather than through a
 // locator handle that a queued repaint can detach between resolution and evaluation.
 const focusedMark = (page, scope) => page.evaluate((selector) => {
@@ -840,6 +861,7 @@ test("L: calendar names groups, fits route badges and preserves exact relationsh
     assert.ok(await preview.getByRole("button", { name: /Heath Watch/ }).evaluate((button) =>
       button === document.activeElement));
     await page.keyboard.press("ArrowUp");
+    await tracePreview(page);
     await page.setViewportSize({ width: width + 12, height });
     await nextFrame(page);
     const restored = await preview.evaluate((element) => ({
@@ -847,7 +869,8 @@ test("L: calendar names groups, fits route badges and preserves exact relationsh
       rows: [...element.querySelectorAll("li button")].map((button) => button.getAttribute("aria-label")),
     }));
     assert.deepEqual(restored, { visible: true, focused: "Show: Fern Watch. 2000-12-31",
-      rows: ["Show: Fern Watch. 2000-12-31", "Show: Heath Watch. 2001-01-02"] });
+      rows: ["Show: Fern Watch. 2000-12-31", "Show: Heath Watch. 2001-01-02"] },
+      JSON.stringify(await page.evaluate(() => window.previewTrace)));
     await page.evaluate(() => window.refreshNamedHistory());
     await nextFrame(page);
     assert.ok(await member.evaluate((button) => button === document.activeElement));
@@ -1002,6 +1025,7 @@ test("L: preview controls work in shadow roots and survive group and route membe
       return [root.querySelector(".gt-preview").hidden,
         root.querySelector('[data-gt-preview-key="endpoints"]').getAttribute("aria-expanded")];
     }), [false, "true"], `${mode} shadow pointer must activate the control`);
+    await tracePreview(page, true);
     await page.evaluate(() => {
       window.shadowPreview.querySelector('[data-gt-preview-key="copy"]').focus();
       window.reducePreviewRoute();
@@ -1012,7 +1036,7 @@ test("L: preview controls work in shadow roots and survive group and route membe
       return [root.querySelector(".gt-preview").hidden, root.querySelectorAll(".gt-preview li").length,
         root.activeElement?.dataset.gtPreviewKey,
         root.querySelector('[data-gt-preview-key="endpoints"]')?.getAttribute("aria-expanded")];
-    }), [false, 2, "copy", "true"]);
+    }), [false, 2, "copy", "true"], JSON.stringify(await page.evaluate(() => window.previewTrace)));
     assert.equal(await page.evaluate(() => {
       const root = window.shadowPreview;
       root.querySelector(".gt-viewport").focus();
