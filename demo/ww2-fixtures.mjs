@@ -115,8 +115,8 @@ export const states = {
     link("gdr", "frg", "merge", "acceded to", "1990-10-03"),
 
     link("at-first", "at-federal", "succession", "became", "1934-05-01"),
-    link("nazi", "at-second", "split", "independence declared as", "1945-04-27"),
-    link("at-second", "at-occupied", "succession", "occupied as", "1945-07-09"),
+    link("nazi", "at-second", "split", "Austria seceded as", "1945-04-27"),
+    link("at-second", "at-occupied", "succession", "placed under four-power occupation as", "1945-07-09"),
 
     link("fr-third", "vichy", "succession", "full powers voted to", "1940-07-10"),
     link("free-france", "cfln", "merge", "merged into", "1943-06-03"),

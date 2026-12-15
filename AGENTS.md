@@ -114,6 +114,14 @@ ahead of the owning slice.
   Capture only rendered fixtures permitted above, never mocks or private data. Keep
   one shared set of PNGs in `docs/gallery/` and maintain descriptive alt text
   and relative links in both README files.
+- For visible timeline (and other chart) design changes, first agree requirements
+  and a set of mocks covering every zoom level and phone, checked in under
+  `docs/design/` (see the [timeline zoom design](docs/design/timeline-zoom-design.md)).
+  Fill data gaps in host/fixture data and the documented presentation contract,
+  not with counts or icons. Implementation PRs attach screenshots of the mocked
+  views beside the matching mocks and state deviations; a design change updates
+  the mocks in the same PR. Design mocks are references only: keep them out of
+  package exports, the gallery and its captures, and never import them from `src/`.
 - With each behavioral slice, update the relevant requirements, plan,
   architecture, and README status or commands; update this guide as conventions
   change. Link to the canonical contract instead of duplicating it.
