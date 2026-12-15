@@ -59,9 +59,10 @@ and opened group regions, not new relationships or month/event marks.
 D3 supplies the detail relationship layer: dated curves, exact fan-out
 membership and named wire tips. It does not choose which body cards collapse.
 
-Desktop band layout and landmark rendering are implemented for authored
-interval histories; [overview evidence](validation.md#desktop-overview) is
-separate from phone, preview and detail-level work.
+Desktop bands and the phone strip-and-list overview are implemented for authored
+interval histories. See the [desktop](validation.md#desktop-overview) and
+[phone](validation.md#phone-overview) evidence separately from preview and
+detail-level work.
 
 | Stage | Deliverable | P0 coverage advanced | Acceptance evidence |
 | --- | --- | --- | --- |

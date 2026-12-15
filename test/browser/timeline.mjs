@@ -76,23 +76,24 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
     ["m1", "light", 1440, 900, "1860-01-01", "1993-01-01", "horizontal", "overview"],
     ["m2", "light", 1440, 900, "1905-01-01", "1962-01-01", "horizontal", "decades"],
     ["m3", "light", 1440, 900, "1936-07-01", "1950-08-08", "horizontal", "years"],
+    ["m6", "light", 390, 844, "1910-01-01", "1992-01-01", "horizontal", "overview"],
     ["m12", "dark", 1440, 900, "1860-01-01", "1993-01-01", "horizontal", "overview"],
     ["m14", "dark", 390, 844, "1930-01-01", "1960-01-01", "vertical", "decades"],
   ]) {
-    const page = await pageFor(t, { viewport: { width, height }, hasTouch: width < 600 });
+    const page = await pageFor(t, { viewport: { width, height }, hasTouch: mock === "m14" });
     await page.addStyleTag({ content: `
       body { margin: 0; padding: 8px; }
       body > :not(#framework-probe) { display: none; }
     ` });
-    const domain = await page.evaluate(async ({ theme, start, end, orientation, width }) => {
+    const domain = await page.evaluate(async ({ theme, start, end, orientation, singleLane }) => {
       const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
       const { mountTimeline } = await import("/dist/timeline-browser.js");
       const { states, statesOptions, statesLanes, statesPresentation } = await import("/demo/ww2-fixtures.mjs");
       const day = (date) => Date.parse(date) / 86_400_000;
-      const nodes = width < 600 ? states.nodes.filter((node) => node.lane === "germany") : states.nodes;
+      const nodes = singleLane ? states.nodes.filter((node) => node.lane === "germany") : states.nodes;
       const ids = new Set(nodes.map(({ id }) => id));
       const model = createTimeline({ nodes, edges: states.edges.filter(({ source, target }) =>
-        ids.has(source) && ids.has(target)) }, width < 600 ? { ...statesOptions,
+        ids.has(source) && ids.has(target)) }, singleLane ? { ...statesOptions,
         lanes: { order: ["germany"], of: statesOptions.lanes.of } } : statesOptions);
       if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
       const domain = { start: day(start), end: day(end) };
@@ -132,7 +133,7 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
         return viewChanges;
       };
       return window.probe.getView().domain;
-    }, { theme, width, start, end, orientation });
+    }, { theme, start, end, orientation, singleLane: mock === "m14" });
     const day = (date) => Date.parse(date) / 86_400_000;
     assert.deepEqual(domain, { start: day(start), end: day(end) });
     const root = page.getByRole("region", { name: "WWII calendar framework" });
@@ -156,7 +157,7 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
       assert.match(await card.getAttribute("aria-label"), /^East Germany \(German Democratic Republic\)\. 1949-10-07/);
       await root.locator(".gt-transition").filter({ hasText: "occupied as" }).first().waitFor();
     }
-    if (expected === "overview") {
+    if (expected === "overview" && mock !== "m6") {
       const era = root.locator('.gt-overview-label.gt-group-label').filter({ hasText: "Allied occupation of Germany" });
       assert.match(await era.innerText(), /6 entries.*1945.*1949/s);
       assert.equal(await root.locator(".gt-overview-tick").count(),
@@ -169,6 +170,86 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
       assert.match(await stubs.getAttribute("aria-label"), /1938-10-01/);
       assert.deepEqual((await labelOverlaps(root)).overlaps, []);
       assert.ok(await root.locator(".gt-overview-secondary").count());
+    }
+    if (mock === "m6") {
+      const plot = root.locator(".gt-viewport");
+      const strips = plot.locator(".gt-phone-strip");
+      assert.equal(await strips.count(), 10);
+      const first = strips.first();
+      const era = statesPresentation.curatedGroups[0];
+      const members = era.members.map((id) => states.nodes.find((node) => node.id === id));
+      const mark = first.locator(".gt-overview-era");
+      const band = await mark.evaluate((node) => ({
+        start: Number(node.getAttribute("x")) / node.ownerSVGElement.clientWidth,
+        end: (Number(node.getAttribute("x")) + Number(node.getAttribute("width"))) / node.ownerSVGElement.clientWidth,
+      }));
+      const days = domain.end - domain.start;
+      const a = Math.min(...members.map((node) => day(node.at.start.value)));
+      const b = Math.max(...members.map((node) => day(node.at.end.date.value)));
+      assert.ok(Math.abs(band.start - (a - domain.start) / days) < 1e-8);
+      assert.ok(Math.abs(band.end - (b - domain.start) / days) < 1e-8);
+      const ticks = await first.locator(".gt-overview-tick").evaluateAll(nodes =>
+        nodes.map(node => Number(node.getAttribute("x1")) / node.ownerSVGElement.clientWidth));
+      assert.equal(ticks.length, members.length);
+      for (const { at } of members) {
+        assert.ok(ticks.some(x => Math.abs(x - (day(at.start.value) - domain.start) / days) < 1e-8));
+      }
+      const row = (id) => plot.locator(`[data-gt-action='${JSON.stringify(["node", id])}']`);
+      const empire = row("de-empire");
+      const weimar = row("weimar");
+      const roles = {
+        gdr: "Parallel body", "zone-us": "occupation administration", "zone-uk": "occupation administration",
+        "zone-fr": "occupation administration", "zone-su": "occupation administration",
+        usamgik: "southern occupation government", sca: "northern occupation administration",
+        "free-france": "in exile",
+      };
+      for (const [id, role] of Object.entries(roles)) {
+        const accessible = await row(id).getAttribute("aria-label");
+        assert.match(accessible, /\d{4}-\d{2}-\d{2}/);
+        assert.ok(accessible.endsWith(`. ${role}`), accessible);
+        assert.equal(await row(id).evaluate((node) => node.hasAttribute("data-parallel")), true);
+        assert.equal((await row(id).locator(".gt-phone-context").innerText()).trim(), `· ${role}`);
+      }
+      assert.match(await row("gdr").getAttribute("aria-label"), /1949-10-07 to 1990-10-03/);
+      assert.equal(await row("rtrp").evaluate((node) => node.hasAttribute("data-parallel")), false);
+      assert.equal(await row("rtrp").locator(".gt-phone-context").count(), 0);
+      await empire.focus();
+      await page.keyboard.press("Tab");
+      assert.equal(await weimar.evaluate((node) => node === document.activeElement), true);
+      const member = row("zone-us");
+      const eraRow = plot.getByRole("button", { name: /^Named era: Allied occupation of Germany/ });
+      await eraRow.focus();
+      await page.keyboard.press("Tab");
+      assert.equal(await member.evaluate((node) => node === document.activeElement), true);
+      await eraRow.focus();
+      await page.keyboard.press("ArrowDown");
+      const preview = root.getByRole("region", { name: /^Timeline preview: Allied occupation of Germany$/ });
+      const firstPreviewMember = preview.getByRole("button", { name: /^Show: American occupation zone/ });
+      assert.equal(await firstPreviewMember.evaluate((node) => node === document.activeElement), true);
+      await page.keyboard.press("Shift+Tab");
+      assert.equal(await eraRow.evaluate((node) => node === document.activeElement), true);
+      await page.keyboard.press("ArrowDown");
+      assert.equal(await firstPreviewMember.evaluate((node) => node === document.activeElement), true);
+      await page.keyboard.press("Escape");
+      assert.equal(await eraRow.evaluate((node) => node === document.activeElement), true);
+      assert.equal(await preview.isVisible(), false);
+      await member.focus();
+      await page.keyboard.press("Enter");
+      const selected = await viewOf(page);
+      assert.deepEqual(selected.domain, domain);
+      assert.deepEqual(selected.selection, { kind: "node", id: "zone-us" });
+      await root.getByRole("button", { name: "Reveal on timeline" }).click();
+      await nextFrame(page);
+      assert.equal(await member.evaluate((node) => node === document.activeElement), true);
+      await plot.getByRole("button", { name: /^Named era: Free French/ }).hover();
+      assert.equal(await root.locator(".gt-preview").isVisible(), false);
+      await root.getByRole("button", { name: "Close details" }).click();
+      await nextFrame(page);
+      assert.equal(await member.evaluate((node) => node === document.activeElement), true);
+      await page.evaluate(() => {
+        document.activeElement.blur();
+        window.scrollTo(0, 0);
+      });
     }
     if (mock === "m2" || mock === "m3") {
       const expectedIds = states.nodes.filter(({ at }) =>
@@ -234,7 +315,7 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
       }
     }
     if (screenshots) await page.screenshot({ path: join(screenshots, `framework-${mock}.png`),
-      fullPage: mock === "m2" || mock === "m3" });
+      fullPage: mock === "m2" || mock === "m3" || mock === "m6" });
 
     if (mock === "m2") {
       const badge = root.locator('.gt-edge-label[data-gt-action*="nazi>zone-us"]');
@@ -704,11 +785,13 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
           });
           const result = await plot.evaluate((node) => {
             const all = (selector) => [...node.querySelectorAll(selector)];
-            const cards = all(".gt-label, .gt-edge-label, .gt-lane-title");
+            const phone = node.closest("[data-phone-overview]") !== null;
+            const cards = phone ? all(".gt-phone-row") : all(".gt-label, .gt-edge-label, .gt-lane-title");
             const frame = node.getBoundingClientRect();
             return {
               orientation: node.dataset.orientation,
-              lanes: all(".gt-lane-title").length,
+              phone,
+              lanes: all(".gt-lane-title, .gt-phone-title").length,
               overflow: document.documentElement.scrollWidth > innerWidth ||
                 node.scrollWidth > node.clientWidth + 1 || node.scrollHeight > node.clientHeight + 1,
               clipped: cards.filter((e) => {
@@ -717,8 +800,9 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
                   rect.top < frame.top || rect.bottom > frame.bottom || e.scrollWidth > e.clientWidth + 1 ||
                   e.scrollHeight > e.clientHeight + 1 || getComputedStyle(e).writingMode !== "horizontal-tb";
               }).map((e) => e.innerText),
-              entries: all(".gt-label").map((e) => [...JSON.parse(e.dataset.gtAction), e.innerText]),
-              badges: all(".gt-edge-label").map((e) => e.innerText),
+              entries: all(phone ? ".gt-phone-row:not([data-kind='edge'])" : ".gt-label")
+                .map((e) => [...JSON.parse(e.dataset.gtAction), e.innerText]),
+              badges: all(phone ? ".gt-phone-row[data-kind='edge']" : ".gt-edge-label").map((e) => e.innerText),
             };
           });
           assert.equal(result.orientation, orientation);
@@ -731,7 +815,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
           const represented = [];
           for (const [kind, key, text] of result.entries) {
             const members = kind === "node" ? [key] : JSON.parse(key);
-            represented.push(...members);
+            if (!result.phone || kind === "node") represented.push(...members);
             if (kind === "node") individual.add(key);
             const named = (member) => names.has(member) && (text.includes(names.get(member)) ||
               (id === "states" && text.includes(statesPresentation.shortLabel({ id: member }) ?? "\0")));
@@ -747,7 +831,25 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
             period.startsWith("1936") ? Math.ceil(.8 * expected.length) : expected.length;
           assert.ok(individual.size >= minimum, `${label}: ${individual.size}/${expected.length}`);
           for (const badge of result.badges) assert.doesNotMatch(badge, /^(?:Link|\d+(?: links?| × .+)?)$|↗/i);
-          if (id === "states" && !period) {
+          if (result.phone) {
+            assert.equal(await plot.locator(".gt-phone-row").evaluateAll(rows => rows.every(row => {
+              const box = row.getBoundingClientRect();
+              return box.width >= 44 && box.height >= 44 && Number.parseFloat(getComputedStyle(row).fontSize) >= 12;
+            })), true);
+            const era = statesPresentation.curatedGroups[0];
+            assert.deepEqual(result.entries.filter(([kind]) => kind === "group").map(([, key]) => key).sort(),
+              statesPresentation.curatedGroups.map(({ members }) => JSON.stringify([...members].sort())).sort());
+            assert.equal(result.badges.length, statesPresentation.headlineRelationships.length);
+            assert.ok(result.badges.some(text => /1938-03-13.*Anschluss.*Nazi Germany/s.test(text)));
+            await plot.getByRole("button", { name: new RegExp(`^Named era: ${era.title}`) }).tap();
+            const preview = await root.locator(".gt-preview").innerText();
+            for (const id of era.members) {
+              const member = names.get(id);
+              assert.ok(preview.includes(member), member);
+              assert.ok(preview.includes(data.nodes.find(node => node.id === id).at.start.value));
+            }
+            await root.getByRole("button", { name: "Close preview" }).click();
+          } else if (id === "states" && !period) {
             const strip = await root.locator(".gt-stubs").innerText();
             for (const edge of states.edges.filter(({ source, target }) => target === "cfln" ||
               source === "gdr" || (source === "pl-exile" && target === "trjn") || target.startsWith("zone-"))) {
