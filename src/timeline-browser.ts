@@ -28,8 +28,10 @@ import {
   chooseColumns, columnCapacity, columnLaneMinimum, columnTimeLength, layoutVerticalColumns, narrowDetailOrientation, narrowPlotWidth,
   toggleColumn, usesVerticalColumns, verticalPanelHeight, verticalPanelSize,
 } from "./timeline-vertical.js";
-import { edgeStory, nodeStory, selectedStory, storyEmphasis, storySentences } from "./timeline-story.js";
+import { selectedStory, storyEmphasis, storySentences } from "./timeline-story.js";
 import type { TimelineStory } from "./timeline-story.js";
+import { bindTimelineSelection, kindLabel, sameSelection, timelineElements } from "./timeline-selection.js";
+import type { TimelineSelectionOptions } from "./timeline-selection.js";
 import { describeMonthDate } from "./timeline-annotations.js";
 import type { NormalizedPlacement } from "./temporal.js";
 
@@ -39,19 +41,21 @@ export type {
 } from "./timeline-presentation.js";
 
 type Selection = NonNullable<TimelineView["selection"]>;
-type Action = Selection["kind"] | "group" | "route";
 type Layout<N extends GraphNode, E extends GraphEdge> = ReturnType<typeof layoutTimeline<N, E>>;
 
 /** Height of the overlaid horizontal time axis, in CSS pixels. */
 const axisBand = 20;
+const meaninglessGroupTitle = /^\d+(?:\s+(?:entries|members|items|nodes|records))?$/i;
+const measureStyle = { position: "static", display: "inline-block" };
 
-export interface TimelineBrowserOptions<N, E extends GraphEdge = GraphEdge> {
+function styleMeasurement(node: HTMLElement, maxInline: number, maxContent = false) {
+  Object.assign(node.style, measureStyle);
+  if (maxContent) node.style.width = "max-content";
+  node.style.maxInlineSize = `${maxInline}px`;
+}
+
+export interface TimelineBrowserOptions<N, E extends GraphEdge = GraphEdge> extends TimelineSelectionOptions<N, E> {
   readonly name?: string;
-  readonly nodeLabel: (node: N) => string;
-  /** Full recorded relationship title, used in details and contextual names. */
-  readonly edgeLabel?: (edge: E) => string;
-  /** Short relationship type for route badges. Defaults to the edge's kind. */
-  readonly edgeTypeLabel?: (edge: E) => string | undefined;
   /** Summary for a combined calendar route. Dates are added separately. */
   readonly edgeGroupTitle?: (edges: readonly E[]) => string | undefined;
   /** Limit content-sized compact plots in CSS pixels. Overrides --gt-height. */
@@ -64,7 +68,6 @@ export interface TimelineBrowserOptions<N, E extends GraphEdge = GraphEdge> {
   readonly initialPresentation?: "relationships" | "calendar";
   readonly initialView?: TimelineView;
   readonly emptyDomain?: TimeDomain;
-  readonly onViewChange?: (view: TimelineView) => void;
   readonly theme?: TimelineTheme;
   readonly presentationData?: TimelinePresentationData<N, E>;
   readonly onLevelChange?: (change: TimelineLevelChange) => void;
@@ -110,14 +113,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const win = doc.defaultView;
   if (!win) throw new TypeError("Mount the timeline in a document with a window.");
   const coarsePointer = win.matchMedia("(pointer: coarse)");
-  const el = <K extends keyof HTMLElementTagNameMap>(
-    tag: K, className = "", text = "",
-  ): HTMLElementTagNameMap[K] => {
-    const node = doc.createElement(tag);
-    node.className = className;
-    node.textContent = text;
-    return node;
-  };
+  const { el, button } = timelineElements(doc);
   const abort = new AbortController();
   const { signal } = abort;
   const emptyDomain = options.emptyDomain ?? { start: 0, end: 1 };
@@ -208,11 +204,24 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   if (switchable) calendar.append(toolbar, lanePicker, range, plotFrame, routeOverflow, calendarHelp);
   const measure = el("div", "gt-measure");
   measure.setAttribute("aria-hidden", "true");
-  const inspector = el("div", "gt-inspector");
-  const catalogue = el("details", "gt-catalogue");
-  const summary = el("summary", "", "All entries and relationships");
-  const catalogueBody = el("div", "gt-catalogue-body");
-  catalogue.append(summary, catalogueBody);
+  const {
+    inspector, catalogue, active, focusedKey, findButton, focusControl, getView: clone,
+    action, closeDetails, openDetails, setOrigin, labelOf, edgeType, phrase,
+    edgeTitle, edgeName, edgeButton, node: nodeById, list, incident, showSelection,
+    refreshCatalogue: refreshSelectionCatalogue, replaceModel,
+  } = bindTimelineSelection(root, model, options, () => view, {
+    fallbackFocus: () => presentation === "relationships" ? picker : viewport,
+    findOrigin: (key): HTMLElement | undefined => presentation === "relationships" ? findButton(context, key) : findPlotControl(key),
+    scrollFocus: true,
+    revealLabel: "Reveal on timeline",
+    canRevealEdge: (edge): boolean => Boolean(edgeBounds(edge)),
+    beforeDetails: () => {
+      if (switchable) renderRelationships();
+      refreshStory();
+    },
+    related: ({ id }) => presentation === "calendar" && !story?.edges.has(id),
+    story: (): readonly Node[] => storyPanel(),
+  });
   const switchButton = el("button");
   switchButton.type = "button";
   if (switchable) root.append(switchButton, relationships, calendar);
@@ -225,7 +234,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
 
   let layout: Layout<N, E> | undefined;
   const detailBundles = new Map<string, { edges: Timeline<N, E>["edges"]; type: string; title: string }>();
-  let detailOrigin: HTMLButtonElement | undefined;
   let pendingReveal: { selection: Selection; focus: boolean } | undefined;
   let wireEndpoint: string | undefined;
   // Derived from the selection: a selected node anchors its story; a selected story edge keeps it.
@@ -241,17 +249,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let foldedFocus: { key: string; control: HTMLElement } | undefined;
   let destroyed = false;
   const measured = new Map<string, LabelSize>();
-  const active = () => {
-    const tree = root.getRootNode();
-    return tree instanceof ShadowRoot ? tree.activeElement : doc.activeElement;
-  };
-  const focusedKey = (scope: HTMLElement) => {
-    const node = active();
-    return node instanceof HTMLElement && scope.contains(node) ? node.dataset.gtAction : undefined;
-  };
-  const findButton = (scope: HTMLElement, key: string) =>
-    [...scope.querySelectorAll<HTMLButtonElement>("button[data-gt-action]")]
-      .find((button) => button.dataset.gtAction === key && button.tabIndex !== -1);
   const findPlotControl = (key: string) => {
     const control = findButton(surface, key);
     if (control) return control;
@@ -259,20 +256,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (overflow) routeOverflow.open = true;
     return overflow;
   };
-  const focusControl = (control: HTMLElement) => {
-    control.focus({ preventScroll: true });
-    control.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
-  };
-  const button = (text: string, label = text) => {
-    const node = el("button", "", text);
-    node.type = "button";
-    node.setAttribute("aria-label", label);
-    return node;
-  };
   const extent = () => timeline.extent ?? view.domain;
   const span = () => view.domain.end - view.domain.start;
   const length = () => view.orientation === "vertical" ? size.height : size.width;
-  const clone = () => parseTimelineView(view);
   let notificationRevision = 0;
   const notify = () => {
     const revision = ++notificationRevision;
@@ -283,12 +269,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (level !== previousLevel) options.onLevelChange?.({ previousLevel, level, domain: { ...snapshot.domain } });
     if (revision === notificationRevision) options.onViewChange?.(snapshot);
   };
-  const labelOf = (id: string) => {
-    const node = timeline.graph.node(id);
-    return node ? options.nodeLabel(node) : id;
-  };
-  const sameSelection = (a: TimelineView["selection"], b: TimelineView["selection"]) =>
-    a?.id === b?.id && a?.kind === b?.kind;
   const queue = () => {
     if (destroyed || frame !== null) return;
     frame = win.requestAnimationFrame(() => {
@@ -313,56 +293,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (changedSelection) showSelection(restoreFocus || inspector.contains(active()));
     queue();
     notify();
-  };
-  const action = (kind: Action, id: string, name: string, text = name) => {
-    const node = button(text, name);
-    node.dataset.gtAction = actionKey(kind, id);
-    if (kind === "node" || kind === "edge") {
-      node.setAttribute("aria-pressed", String(sameSelection({ kind, id }, view.selection)));
-    }
-    return node;
-  };
-  const setPressed = (scope: HTMLElement) => {
-    const key = view.selection ? actionKey(view.selection.kind, view.selection.id) : null;
-    for (const node of scope.querySelectorAll<HTMLButtonElement>("button[aria-pressed][data-gt-action]")) {
-      node.setAttribute("aria-pressed", String(node.dataset.gtAction === key));
-    }
-  };
-  const closeDetails = (returnFocus: boolean) => {
-    inspector.replaceChildren();
-    inspector.hidden = true;
-    delete inspector.dataset.eventDetail;
-    if (returnFocus) {
-      const key = detailOrigin?.dataset.gtAction;
-      const target = detailOrigin?.isConnected && detailOrigin.getClientRects().length ? detailOrigin :
-        key ? (presentation === "relationships" ? findButton(context, key) : findPlotControl(key)) ??
-          (catalogue.open ? findButton(catalogue, key) : undefined) : undefined;
-      focusControl(target ?? (presentation === "relationships" ? picker : viewport));
-    }
-    detailOrigin = undefined;
-  };
-  const openDetails = (title: string, body: Node[], focus: boolean) => {
-    delete inspector.dataset.eventDetail;
-    const heading = el("h3", "", title);
-    heading.tabIndex = -1;
-    const close = button("Close details");
-    close.dataset.gtControl = "close";
-    inspector.replaceChildren(heading, ...body, close);
-    inspector.hidden = false;
-    if (focus) focusControl(heading);
-  };
-  const kindLabel = (kind: string) => kind.replace(/[-_](?=\w)/g, " ");
-  const meaningful = (text: string) => /^(?:links?|\d+(?: links?)?|[→↗])$/i.test(text) ? "" : text;
-  const edgeType = (edge: E) => meaningful(options.edgeTypeLabel?.(edge)?.trim() || kindLabel(edge.kind)) || "Relationship";
-  const phrase = (edge: E) => meaningful(options.presentationData?.relationshipPhrase?.(edge)?.trim() ?? "");
-  const edgeTitle = (edge: E) => phrase(edge) || meaningful(options.edgeLabel?.(edge).trim() ?? "") || edgeType(edge);
-  const edgeName = (edge: E) => {
-    const supplied = phrase(edge);
-    if (supplied) return `${labelOf(edge.source)} ${supplied} ${labelOf(edge.target)}`;
-    const title = edgeTitle(edge);
-    const type = edgeType(edge);
-    return `${labelOf(edge.source)} \u2192 ${labelOf(edge.target)} (${options.edgeTypeLabel && type !== title
-      ? `${type}: ${title}` : title})`;
   };
   const routeType = ({ edges, kind }: TimelineRoute<E>) => {
     const types = new Set(edges.map(({ record }) => edgeType(record)));
@@ -389,29 +319,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       edge.placement.kind === "unplaced" ? "" : `. ${describePlacement(edge.placement)}`}`;
     return `${route.edges.length} ${routeType(route)} relationships: ${endpoint(route.from)} \u2192 ${endpoint(route.to)}`;
   };
-  const edgeDates = new Map<string, string>();
-  const edgeButton = (edge: E) => {
-    const date = edgeDates.get(edge.id);
-    const label = edgeName(edge);
-    return action("edge", edge.id, date ? `${label} · ${date}` : label);
-  };
   const edgeBounds = (edge: E) => {
-    const a = timeline.nodes.find(({ record }) => record.id === edge.source)?.bounds;
-    const b = timeline.nodes.find(({ record }) => record.id === edge.target)?.bounds;
+    const a = nodeById(edge.source)?.bounds;
+    const b = nodeById(edge.target)?.bounds;
     return a && b ? { start: Math.min(a.start, b.start), end: Math.max(a.end, b.end) } : null;
-  };
-  const list = (buttons: readonly HTMLButtonElement[]) => {
-    const items = el("ul");
-    for (const control of buttons) {
-      const item = el("li");
-      item.append(control);
-      items.append(item);
-    }
-    return items;
   };
   const memberButton = ({ record, placement }: TimelineNode<N>) =>
     action("node", record.id, `${options.nodeLabel(record)}. ${describePlacement(placement)}`);
-  const incident = (id: string) => timeline.edges.filter(({ record }) => record.source === id || record.target === id);
   const isPhoneRow = (trigger: HTMLButtonElement) => trigger.classList.contains("gt-phone-row");
   const previewController = bindTimelinePreview(root, [surface, routeOverflowList], signal, {
     active, memberButton, edgeButton, nodeLabel: labelOf,
@@ -447,7 +361,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   });
   const { element: preview, dismiss, show: showPreview } = previewController;
   root.insertBefore(preview, inspector);
-  const storyText = <K extends "p" | "h4">(tag: K, text: string) => el(tag, "", text);
   const refreshStory = () => {
     const selection = view.selection;
     if (!options.presentationData || presentation !== "calendar" || !selection) story = undefined;
@@ -460,37 +373,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     edgeControl: ({ record, placement }, text) =>
       action("edge", record.id, `${edgeName(record)} \u00b7 ${describePlacement(placement)}`, text),
   }) : [];
-  const showSelection = (focus: boolean) => {
-    if (switchable) renderRelationships();
-    setPressed(catalogue);
-    refreshStory();
-    const selection = view.selection;
-    if (!selection) {
-      closeDetails(focus);
-      return;
-    }
-    if (selection.kind === "node") {
-      const node = timeline.nodes.find(({ record }) => record.id === selection.id);
-      if (!node) return;
-      const links = incident(selection.id).map(({ record }) => record).filter(({ id }) => !story?.edges.has(id));
-      openDetails(options.nodeLabel(node.record), nodeStory(node,
-        links.length && presentation === "calendar" ? list(links.map(edgeButton)) : undefined,
-        node.bounds ? revealButton() : undefined, storyText, storyPanel()), focus);
-    } else {
-      const edge = timeline.edges.find(({ record }) => record.id === selection.id);
-      if (!edge) return;
-      const { record } = edge;
-      const title = edgeTitle(record), type = edgeType(record);
-      openDetails(`Relationship: ${title}`, edgeStory(edge, labelOf(record.source), labelOf(record.target),
-        type === title ? undefined : type, list([record.source, record.target].map((id) => action("node", id, labelOf(id)))),
-        edgeBounds(record) ? revealButton() : undefined, storyText, storyPanel()), focus);
-    }
-  };
-  const revealButton = () => {
-    const node = button("Reveal on timeline");
-    node.dataset.gtControl = "reveal";
-    return node;
-  };
   const fit = () => apply({ ...view, domain: resetTimelineView(timeline, emptyDomain, view.orientation).domain });
   const reveal = (selection: Selection, focus = false) => {
     let next: TimelineView;
@@ -521,15 +403,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const pan = (fraction: number) =>
     apply({ ...view, domain: panDomain(view.domain, span() * fraction, extent()).domain });
   function refreshCatalogue() {
-    edgeDates.clear();
-    for (const { record, placement } of timeline.edges) edgeDates.set(record.id, describePlacement(placement));
-    const key = focusedKey(catalogueBody);
-    catalogueBody.replaceChildren(
-      el("h3", "", "Entries"), list(timeline.nodes.map(({ record, placement }) =>
-        action("node", record.id, `${options.nodeLabel(record)}. ${describePlacement(placement)}`))),
-      el("h3", "", "Relationships"), list(timeline.graph.edges.map(edgeButton)),
-    );
-    if (key) focusControl(findButton(catalogueBody, key) ?? summary);
+    refreshSelectionCatalogue();
     if (switchable) {
       picker.replaceChildren(...timeline.nodes.map(({ record, placement }) => {
         const option = el("option", "", `${options.nodeLabel(record)} — ${describePlacement(placement)}`);
@@ -752,9 +626,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           return title ? [el("h3", "gt-lane-title", title)] : [];
         })];
       for (const heading of headings) {
-        heading.style.position = "static";
-        heading.style.display = "inline-block";
-        heading.style.maxInlineSize = "180px";
+        styleMeasurement(heading, 180);
         measure.append(heading);
         inset = Math.max(inset, Math.ceil(heading.getBoundingClientRect().width) + 8);
         heading.remove();
@@ -774,13 +646,14 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     return Math.round(Math.max(2 * (width - 2 * axisInset), days / 365.2425 * pixelsPerYear));
   };
   const syncTimeAxis = () => { axis.scrollLeft = scrollingTime ? viewport.scrollLeft : 0; };
-  function paint(panelHeightCap?: number, carry?: {
+  type PaintCarry = {
     previewState: ReturnType<typeof previewController.snapshot>;
     key: string | undefined;
     remembered: string | undefined;
     rebaseGesture: boolean;
     source: ReturnType<typeof motion.capture> | undefined;
-  }) {
+  };
+  function preparePaint(panelHeightCap?: number, carry?: PaintCarry) {
     if (!win) return;
     const flowing = density === "compact" && !options.rotateLabels &&
       (options.maxPlotHeight !== undefined || !win.getComputedStyle(root).getPropertyValue("--gt-height").trim());
@@ -809,8 +682,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const key = carry ? carry.key : previewState.focused ? previewState.key :
       focusedKey(surface) ?? focusedKey(routeOverflowList) ?? remembered;
     const focusedAction = parseActionKey(key);
-    const priorGroup = focusedAction?.kind === "group" && layout?.groups.find(({ mark }) =>
-      mark.entry.kind === "group" && mark.entry.id === focusedAction.id);
+    const priorGroup = focusedAction?.kind === "group" ? layout?.groups.find(({ mark }) =>
+      mark.entry.kind === "group" && mark.entry.id === focusedAction.id) : undefined;
     viewport.dataset.orientation = view.orientation;
     // Compact label and title styles, including those of measurement nodes, depend on orientation.
     root.dataset.orientation = view.orientation;
@@ -866,7 +739,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (!sized) return;
     if (size.width !== nextSize.width || size.height !== nextSize.height) measured.clear();
     size = nextSize;
-    const coarse = coarsePointer.matches;
+    return { win, flowing, shownLevel, storyPlot, vertical, columns, plotAction, anchoredDetail, visibleContext,
+      showDetailRoutes, limit, zoomed, width, height, timeScroll, axisLength, ticks, focusedAction, priorGroup,
+      carry: { previewState, key, remembered, rebaseGesture, source } };
+  }
+  type PaintFrame = NonNullable<ReturnType<typeof preparePaint>>;
+
+  function measurePaint({ flowing, vertical, width, columns, ticks, axisLength }: PaintFrame, coarse: boolean) {
     const maxWidth = flowing ? Math.min((scrollingTime ? width - axisInset * 2 : size.width) - 2, 326) :
       Math.min(size.width, 240, vertical ? Math.max(coarse ? 44 : 24, Math.floor(width * 0.52)) : size.width);
     let column = 120;
@@ -925,10 +804,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const measureHeading = (text: string, max = columns ? eventInline : headingMaxWidth) =>
       measureNode(JSON.stringify(["heading", text, max]), () => {
         const node = el("span", "gt-event-heading", text);
-        node.style.position = "static";
-        node.style.display = "inline-block";
-        node.style.width = "max-content";
-        node.style.maxInlineSize = `${max}px`;
+        styleMeasurement(node, max, true);
         return node;
       });
     const headingCross = vertical ? Math.max(65, measureHeading(annotations.eventHeading, headingMaxWidth).width + 4) : 0;
@@ -943,17 +819,27 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
             return control;
           })();
           node.className = kind === "period" ? "gt-period-label" : "gt-event-label";
-          if (kind === "period") {
-            node.style.position = "static";
-            node.style.display = "inline-block";
-            node.style.width = "max-content";
-          }
-          node.style.maxInlineSize = `${maxInline}px`;
+          if (kind === "period") styleMeasurement(node, maxInline, true);
+          else node.style.maxInlineSize = `${maxInline}px`;
           return node;
         });
       };
-    let annotationLayout = layoutTimeAnnotations(annotations, view.domain, axisLength, axisCross, level, vertical,
-      measureAnnotation, headingInset > axisInset, columns);
+    const arrangeAnnotations = (separate = false) => {
+      if (separate) eventInline = Math.max(40, Math.min(200, width - axisCross - 20));
+      return layoutTimeAnnotations(annotations, view.domain, axisLength, axisCross, level, vertical,
+        measureAnnotation, !separate && headingInset > axisInset, columns);
+    };
+    return { axisCross, maxWidth, measureNode, measureLabel, measureTitle, arrangeAnnotations,
+      setColumn(width: number) { column = width; } };
+  }
+
+  function layoutPaint(frame: PaintFrame) {
+    const { win, flowing, shownLevel, storyPlot, vertical, columns, anchoredDetail, visibleContext,
+      showDetailRoutes, limit, zoomed, width, height } = frame;
+    const coarse = coarsePointer.matches;
+    const { axisCross, maxWidth, measureNode, measureLabel, measureTitle, arrangeAnnotations, setColumn } =
+      measurePaint(frame, coarse);
+    let annotationLayout = arrangeAnnotations();
     axis.style.top = `${viewport.clientTop}px`;
     axis.style.left = `${viewport.clientLeft}px`;
     axis.style.width = `${vertical ? axisCross : width}px`;
@@ -969,7 +855,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     // At closer zoom give upright dates room to wrap without consuming the
     // entire time axis; repeat the scale instead of hiding coincident names.
     const perPanel = verticalPanelSize(Boolean(panelHeight), width, bodyAnnotations.crossStart, count, zoomed);
-    column = Math.max(44, Math.min(210, Math.floor((width - bodyAnnotations.crossStart - 6) / perPanel) - 18));
+    let column = Math.max(44, Math.min(210, Math.floor((width - bodyAnnotations.crossStart - 6) / perPanel) - 18));
+    setColumn(column);
     const fitHeight = Math.min(limit, win.innerHeight - 100);
     const rows = vertical ? 1 : Math.max(1, Math.floor((fitHeight - axisCross) / count / (coarse ? 54 : 38)));
     const detailGroups = flowing && !vertical && !storyPlot && shownLevel !== "overview" ? {
@@ -1027,10 +914,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       },
       groupTitle: (members) => {
         const curatedTitle = curatedGroupTitle(options.presentationData?.curatedGroups, members.map(({ record }) => record.id));
-        const meaningfulTitle = (text?: string) => text && !/^\d+(?:\s+(?:entries|members|items|nodes|records))?$/i.test(text);
-        if (meaningfulTitle(curatedTitle)) return curatedTitle;
+        if (curatedTitle && !meaninglessGroupTitle.test(curatedTitle)) return curatedTitle;
         const hostTitle = options.groupTitle?.(members)?.trim();
-        if (meaningfulTitle(hostTitle)) return hostTitle;
+        if (hostTitle && !meaninglessGroupTitle.test(hostTitle)) return hostTitle;
         const names = members.map(({ record }) => options.nodeLabel(record));
         if (groupedDetail) return `${names[0]} + ${names.length - 1} more`;
         const all = names.join(" · ");
@@ -1071,7 +957,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const occupied = (lane: string) => timeline.nodes.some((node) => node.lane === lane && inView(node));
       const selected = view.selection?.kind === "node" ? view.selection.id :
         view.selection ? timeline.graph.edge(view.selection.id)?.source : undefined;
-      const selectedLane = selected === undefined ? undefined : timeline.nodes.find(({ record }) => record.id === selected)?.lane;
+      const selectedLane = selected === undefined ? undefined : nodeById(selected)?.lane;
       const selectionKey = view.selection ? actionKey(view.selection.kind, view.selection.id) : undefined;
       columnLimit = columnCapacity(width, bodyAnnotations.crossStart);
       const current = chooseColumns(timeline.lanes, chosenLanes, columnLimit, occupied);
@@ -1088,7 +974,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         const curated = curatedGroupTitle(options.presentationData?.curatedGroups, ids)?.trim();
         if (curated) return curated;
         const host = options.groupTitle?.(members)?.trim();
-        if (host && !/^\d+(?:\s+(?:entries|members|items|nodes|records))?$/i.test(host)) return host;
+        if (host && !meaninglessGroupTitle.test(host)) return host;
         return `${options.nodeLabel(members[0]!.record)} + ${members.length - 1} more`;
       };
       const fixed = (node: HTMLElement, inline: number) => {
@@ -1138,9 +1024,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (!panel.fits && annotationLayout.events.length) {
         // Events and a lane column cannot share this width: the events take their own block above the
         // columns, on the same time scale, and the lanes keep the full width.
-        eventInline = Math.max(40, Math.min(200, width - axisCross - 20));
-        annotationLayout = layoutTimeAnnotations(annotations, view.domain, axisLength, axisCross, level, vertical,
-          measureAnnotation, false, true);
+        annotationLayout = arrangeAnnotations(true);
         laneAnnotations = { ...annotationLayout, events: [], eventRowCross: 0, alongExtent: size.height,
           crossStart: axisCross + annotationLayout.periodCross };
         columnLimit = columnCapacity(width, laneAnnotations.crossStart);
@@ -1169,21 +1053,23 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       // Overlapping intervals can need more rails than the nominal column gutter.
       while (panelHeight && panel.crossExtent > width && column > 44) {
         column = Math.max(44, column - Math.max(4, Math.ceil((panel.crossExtent - width) / lanes.length)));
+        setColumn(column);
         panel = build(subset, budget);
       }
       panels.push(panel);
       panelAnnotations.push(bodyAnnotations);
     }
-    if (panelHeight && panelHeight * panels.length > limit) {
-      const shorter = Math.floor(limit / panels.length);
-      if (shorter >= 160 && shorter < panelHeight) {
-        paint(shorter, { previewState, key, remembered, rebaseGesture, source });
-        return;
-      }
-    }
-    layout = panels.length === 1 ? panels[0]! : { ...panels[0]!,
+    return { panels, panelAnnotations, columnExtents, phone, axisCross, annotationLayout, anchorCards, groupedDetail, measureNode };
+  }
+
+  function renderPaint(frame: PaintFrame, plan: ReturnType<typeof layoutPaint>) {
+    const { win, flowing, shownLevel, storyPlot, vertical, columns, plotAction, anchoredDetail, visibleContext,
+      showDetailRoutes, limit, width, height, timeScroll, ticks } = frame;
+    const { panels, panelAnnotations, columnExtents, phone, axisCross, annotationLayout, anchorCards, groupedDetail, measureNode } = plan;
+    const plotLayout = panels.length === 1 ? panels[0]! : { ...panels[0]!,
       marks: panels.flatMap((panel) => panel.marks), groups: panels.flatMap((panel) => panel.groups),
       routes: panels.flatMap((panel) => panel.routes) };
+    layout = plotLayout;
     blockStarts = columns ? columnExtents.map((_, index) =>
       columnExtents.slice(0, index).reduce((sum, extent) => sum + extent + axisInset * 2, 0)) : [0];
     const contentHeight = columns ? columnExtents.reduce((sum, extent) => sum + extent + axisInset * 2, 0) :
@@ -1351,22 +1237,38 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         "Tab follows the list. Down Arrow enters a preview; Escape returns."));
     };
     paintLaneContinuations(viewport[scrollAxis()]);
-    const groupForNode = (id: string) => layout?.groups.find(({ mark }) => mark.entry.kind === "group" &&
+    return plotLayout;
+  }
+
+  function restorePaintFocus(frame: PaintFrame, { phone, axisCross }: ReturnType<typeof layoutPaint>, plotLayout: Layout<N, E>) {
+    const { columns, vertical, timeScroll, showDetailRoutes, focusedAction, priorGroup,
+      carry: { previewState, key, remembered } } = frame;
+    const groupForNode = (id: string) => plotLayout.groups.find(({ mark }) => mark.entry.kind === "group" &&
       mark.entry.members.some(({ record }) => record.id === id))?.mark.entry;
+    const groupControlForNode = (id: string, find: typeof findPlotControl) => {
+      const group = groupForNode(id);
+      return group?.kind === "group" ? find(actionKey("group", group.id)) : undefined;
+    };
     const routeControlsFor = (ids: ReadonlySet<string>) => {
-      const routes = showDetailRoutes ? [...detailBundles.values()] : layout?.routes ?? [];
+      const routes = showDetailRoutes ? [...detailBundles.values()] : plotLayout.routes;
       return routes.filter(({ edges }) => edges.some(({ record }) => ids.has(record.id)))
         .map(({ edges }) => edges.length < 2 ? undefined :
           memberActionKey("route", edges.map(({ record }) => record.id)));
+    };
+    const routeControlFor = (ids: readonly string[], firstMatchOnly = false) => {
+      const keys = routeControlsFor(new Set(ids));
+      // Preview-member restoration only tries the first match, even if it is an individual edge.
+      const key = firstMatchOnly ? keys[0] : keys.find((candidate) => candidate !== undefined);
+      return key ? findPlotControl(key) : undefined;
     };
     const successorPreview = (previewKey: string) => {
       const action = parseActionKey(previewKey);
       if (action?.kind !== "route" && action?.kind !== "group") return undefined;
       const ids = new Set(action.members);
       if (action.kind === "group") {
-        const candidates = layout?.marks.filter(({ entry }) => entry.kind === "group"
+        const candidates = plotLayout.marks.filter(({ entry }) => entry.kind === "group"
           ? entry.members.some(({ record }) => ids.has(record.id)) : ids.has(entry.node.record.id));
-        const entry = candidates?.length === 1 ? candidates[0]?.entry : undefined;
+        const entry = candidates.length === 1 ? candidates[0]?.entry : undefined;
         return entry?.kind === "group" ? findPlotControl(actionKey("group", entry.id)) : undefined;
       }
       const candidates = routeControlsFor(ids);
@@ -1378,9 +1280,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const { selection, focus } = pendingReveal;
       pendingReveal = undefined;
       const { kind, id } = selection;
-      const group = kind === "node" ? groupForNode(id) : layout.groups.find(({ internalEdges }) =>
+      const group = kind === "node" ? groupForNode(id) : plotLayout.groups.find(({ internalEdges }) =>
         internalEdges.some(({ record }) => record.id === id))?.mark.entry;
-      const aggregate = kind === "edge" ? layout.routes.find(({ edges }) =>
+      const aggregate = kind === "edge" ? plotLayout.routes.find(({ edges }) =>
         edges.length > 1 && edges.some(({ record }) => record.id === id)) : undefined;
       const bundle = kind === "edge" && [...detailBundles].find(([, b]) =>
         b.edges.length > 1 && b.edges.some((e) => e.record.id === id));
@@ -1412,15 +1314,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         replacement = findPlotControl(previewState.action);
         const action = parseActionKey(previewState.action);
         if (!replacement && action?.kind === "node") {
-          const group = groupForNode(action.id);
-          if (group?.kind === "group") replacement = findPlotControl(actionKey("group", group.id));
+          replacement = groupControlForNode(action.id, findPlotControl);
           restoreMember = Boolean(replacement);
         } else if (!replacement && action?.kind === "edge") {
-          const [routeKey] = routeControlsFor(new Set([action.id]));
-          if (routeKey) {
-            replacement = findPlotControl(routeKey);
-            restoreMember = Boolean(replacement);
-          }
+          replacement = routeControlFor([action.id], true);
+          restoreMember = Boolean(replacement);
         }
       }
       if (!replacement && previewState.key === key) {
@@ -1434,23 +1332,16 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         }
       }
       if (!replacement && focusedAction?.kind === "node") {
-        const group = groupForNode(focusedAction.id);
-        if (group?.kind === "group") replacement = findButton(surface, actionKey("group", group.id));
+        replacement = groupControlForNode(focusedAction.id, (groupKey) => findButton(surface, groupKey));
       }
-      if (!replacement && focusedAction?.kind === "edge") {
-        const route = routeControlsFor(new Set([focusedAction.id])).find((candidate) => candidate !== undefined);
-        if (route) replacement = findPlotControl(route);
-      }
+      if (!replacement && focusedAction?.kind === "edge") replacement = routeControlFor([focusedAction.id]);
       if (!replacement && focusedAction?.kind === "route") {
         const ids = focusedAction.members;
         for (const edge of ids) {
           replacement = findPlotControl(actionKey("edge", edge));
           if (replacement) break;
         }
-        if (!replacement) {
-          const route = routeControlsFor(new Set(ids)).find((candidate) => candidate !== undefined);
-          if (route) replacement = findPlotControl(route);
-        }
+        replacement ??= routeControlFor(ids);
       }
       if (previewState.focused && replacement && restoreMember) {
         previewController.restore(replacement, previewState);
@@ -1469,8 +1360,33 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (replacement) previewController.restore(replacement, previewState);
     }
     previewController.endPaint();
+  }
+
+  function paint() {
+    let cap: number | undefined;
+    let carry: PaintCarry | undefined;
+    for (;;) {
+      const frame = preparePaint(cap, carry);
+      if (!frame) return;
+      const plan = layoutPaint(frame);
+      if (panelHeight && panelHeight * plan.panels.length > frame.limit) {
+        const shorter = Math.floor(frame.limit / plan.panels.length);
+        if (shorter >= 160 && shorter < panelHeight) {
+          cap = shorter;
+          carry = frame.carry;
+          continue;
+        }
+      }
+      const plotLayout = renderPaint(frame, plan);
+      restorePaintFocus(frame, plan, plotLayout);
+      finishPaint(frame, Boolean(plan.phone));
+      return;
+    }
+  }
+
+  function finishPaint({ shownLevel, axisLength, vertical, carry: { source, rebaseGesture } }: PaintFrame, phone: boolean) {
     paintedFrame = { level: shownLevel, domain: view.domain, orientation: view.orientation, length: axisLength,
-      inset: vertical ? axisInset : headingInset, phone: Boolean(phone) };
+      inset: vertical ? axisInset : headingInset, phone };
     if (presentation === "calendar") motion.paint(source, paintedFrame, zoomInput);
     else motion.stop();
     if (!pinching && zoomInput === "pinch") motion.finish();
@@ -1620,7 +1536,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const event = annotations.events.find(({ record }) => record.id === id);
       if (!event) return;
       dismiss();
-      detailOrigin = target;
+      setOrigin(target);
       const body = [el("p", "", describePlacement(event.placement))];
       if (event.record.source) body.push(el("p", "", `Source: ${event.record.source}`));
       openDetails(event.record.label, body, true);
@@ -1641,7 +1557,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (!(kind === "node" ? timeline.graph.node(id) : timeline.graph.edge(id))) return;
       const selection = { kind, id };
       const changed = !sameSelection(selection, view.selection);
-      if (!inspector.contains(target)) detailOrigin = origin;
+      if (!inspector.contains(target)) setOrigin(origin);
       if (changed) {
         view = { ...view, selection };
         queue();
@@ -1660,7 +1576,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         JSON.stringify(edges.map(({ record }) => record.id)) === id) : undefined;
       const detail = kind === "route" ? detailBundles.get(id) : undefined;
       if (group?.mark.entry.kind !== "group" && !route && !detail) return;
-      detailOrigin = origin;
+      setOrigin(origin);
       if (group?.mark.entry.kind === "group") {
         const { title, members, bounds } = group.mark.entry;
         openDetails(title, [
@@ -1753,6 +1669,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const hadDetailFocus = inspector.contains(active());
       const hadRelationshipFocus = context.contains(active());
       timeline = replacement;
+      replaceModel(replacement);
       layout = undefined;
       paintedFrame = undefined;
       foldedFocus = undefined;
