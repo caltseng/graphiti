@@ -256,9 +256,10 @@ The ordinary [gallery capture](gallery/ww2-months.png) retains its 1136px
 section. D2's named containers and D3's relationship layer are integrated;
 event tracks remain separately measured. The host now supplies the event heading,
 and month-level relationship captions use month precision while retaining exact
-source dates in accessible names and details. The runtime still differs from m4
-in the shared lane-heading gutter, track and relationship presentation, and
-overall composition; full mock parity is not established. The horizontal event rows were compacted after D2/P integration;
+source dates in accessible names and details. A measured gutter now aligns event
+and graph lane headings on wide horizontal month views. The runtime still differs
+from m4 in track and relationship presentation and overall composition; full
+mock parity is not established. The horizontal event rows were compacted after D2/P integration;
 the same native probe still found no label, own-point or own-span collisions.
 Event controls are transparent over at most one visible period, whose default
 light and dark tokens meet 4.5:1 for both the emphasized event name and muted

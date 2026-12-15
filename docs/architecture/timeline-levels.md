@@ -55,6 +55,8 @@ graph nodes, and do not change graph membership or the fit domain. An optional
 nonblank `eventHeading` names that lane; it defaults to "Events". Activating
 one opens its original dates and source without changing selection; closing it
 returns focus. Invalid annotations cause an actionable `TypeError` at mount.
+In wide horizontal flowing month views, a measured heading gutter aligns the
+event lane with graph lane titles; the date axis starts after that gutter.
 
 The month axis uses calendar ticks, including two-month intervals when space
 permits. Plotted month labels never imply a day that the source did not give:

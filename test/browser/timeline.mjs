@@ -326,6 +326,16 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
       assert.equal(await root.locator(".gt-event-label").count(), 11);
       assert.match(await key.locator(".gt-key-period").textContent(), /Shaded period/);
       assert.equal(await root.locator(".gt-event-heading").textContent(), "Events");
+      const headings = await root.locator(".gt-viewport").evaluate((plot) => {
+        const origin = plot.querySelector(".gt-surface svg > g").getScreenCTM().e;
+        return [...plot.querySelectorAll(".gt-event-heading, .gt-lane-title")].map((node) => {
+          const box = node.getBoundingClientRect();
+          return { left: box.left, right: box.right, origin,
+            clipped: node.scrollWidth > node.clientWidth + 1 || node.scrollHeight > node.clientHeight + 1 };
+        });
+      });
+      assert.ok(headings.length > 1 && headings.every((heading) => !heading.clipped &&
+        heading.right <= heading.origin && Math.abs(heading.left - headings[0].left) < 1));
       const occupation = root.locator('.gt-edge-label[data-gt-action*="nazi>zone-us"][data-gt-action*="nazi>zone-su"], .gt-route-overflow button[data-gt-action*="nazi>zone-us"][data-gt-action*="nazi>zone-su"]');
       assert.match(await occupation.textContent(), /Jun 1945/);
       assert.match(await occupation.getAttribute("aria-label"), /1945-06-05/);
@@ -505,6 +515,39 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
     }
     if (screenshots) await page.screenshot({ path: join(screenshots, `framework-${mock}.png`),
       fullPage: mock === "m2" || mock === "m3" || mock === "m4" || mock === "m6" });
+
+    if (mock === "m4") {
+      await page.evaluate(() => {
+        const view = window.probe.getView();
+        window.probe.setView({ ...view, domain: {
+          start: Date.parse("1941-01-01") / 86_400_000, end: Date.parse("1944-12-01") / 86_400_000,
+        } });
+      });
+      await nextFrame(page);
+      const position = await root.locator(".gt-viewport").evaluate((plot) => {
+        const svg = plot.querySelector(".gt-surface svg");
+        const origin = svg.querySelector("g").getScreenCTM().e;
+        return { x: origin + (svg.getBoundingClientRect().right - 16 - origin) * .4,
+          y: plot.getBoundingClientRect().top + 50 };
+      });
+      const atPointer = () => root.locator(".gt-viewport").evaluate((plot, x) => {
+        const svg = plot.querySelector(".gt-surface svg");
+        const origin = svg.querySelector("g").getScreenCTM().e;
+        const { start, end } = window.probe.getView().domain;
+        return start + (x - origin) / (svg.getBoundingClientRect().right - 16 - origin) * (end - start);
+      }, position.x);
+      let anchor = await atPointer();
+      for (const [deltaY, expectedLevel] of [[100, "years"], [-140, "months"]]) {
+        await root.locator(".gt-surface").dispatchEvent("wheel", {
+          bubbles: true, cancelable: true, ctrlKey: true, deltaY, clientX: position.x, clientY: position.y,
+        });
+        await nextFrame(page);
+        assert.equal(await page.evaluate(() => window.probe.getLevel()), expectedLevel);
+        const nextAnchor = await atPointer();
+        assert.ok(Math.abs(nextAnchor - anchor) < 1, `${expectedLevel}: ${nextAnchor - anchor} days`);
+        anchor = nextAnchor;
+      }
+    }
 
     if (mock === "m2") {
       const badge = root.locator('.gt-edge-label[data-gt-action*="nazi>zone-us"]');
@@ -1244,7 +1287,10 @@ test("L: a simple succession preserves its dated action when its decades caption
     await nextFrame(page);
     assert.equal(await scope.locator(`.gt-labels ${edge}`).count(), Number(plotted));
     const sentence = scope.locator(`${plotted ? ".gt-labels" : ".gt-route-overflow"} ${edge}`);
-    assert.match(await sentence.textContent(), /Democratic Federal Yugoslavia became Federal People's Republic of Yugoslavia.*1945-11-29/);
+    assert.match(await sentence.textContent(), plotted
+      ? /Democratic Federal Yugoslavia became Federal People's Republic of Yugoslavia.*Nov 1945/
+      : /Democratic Federal Yugoslavia became Federal People's Republic of Yugoslavia.*1945-11-29/);
+    if (plotted) assert.match(await sentence.getAttribute("aria-label"), /1945-11-29/);
     if (!plotted) {
       const tip = scope.locator('.gt-wire-stub[data-gt-action*="nazi>zone-us"]').filter({ hasText: "To American occupation zone" });
       if (await tip.evaluate(b => Boolean(b.closest(".gt-route-overflow")))) await scope.locator(".gt-route-overflow summary").click();

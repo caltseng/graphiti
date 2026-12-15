@@ -38,12 +38,14 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     showGroupContext: boolean;
     nodeContext?: (placement: NormalizedPlacement) => string;
     annotations: AnnotationLayout;
+    headingInset?: number;
   },
 ) {
   const doc = svg.ownerDocument;
   const vertical = view.orientation === "vertical";
+  const inset = vertical ? axisInset : captions.headingInset ?? axisInset;
   const length = vertical ? size.height : size.width;
-  const width = vertical ? layout.crossExtent : size.width + axisInset * 2;
+  const width = vertical ? layout.crossExtent : size.width + inset + axisInset;
   const height = vertical ? size.height + axisInset * 2 : layout.crossExtent;
   svg.setAttribute("width", String(width));
   svg.setAttribute("height", String(height));
@@ -61,7 +63,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     ? { x: cross, y: along } : { x: along, y: cross };
   const line = (a: Point, b: Point, name: string, parent?: Node) =>
     element("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: name }, parent);
-  const translate = vertical ? `translate(0 ${axisInset})` : `translate(${axisInset} 0)`;
+  const translate = vertical ? `translate(0 ${axisInset})` : `translate(${inset} 0)`;
   const group = element("g", { transform: translate });
   const visible = (value: number) => value >= 0 && value <= length;
   const within = (value: number) => Math.max(0, Math.min(length, value));
@@ -70,7 +72,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     line(point(within(start), cross), point(within(end), cross), type, group);
   };
   const fitLabel = (button: HTMLElement, x: number, y: number, label: LabelSize, parent: Node = buttons) => {
-    button.style.left = `${x + (vertical ? 0 : axisInset)}px`;
+    button.style.left = `${x + (vertical ? 0 : inset)}px`;
     button.style.top = `${y + (vertical ? axisInset : 0)}px`;
     button.style.width = `${label.width}px`;
     button.style.height = `${label.height}px`;
@@ -79,9 +81,9 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   const key: TimelineKeyContribution[] = [];
   const frame = { vertical, length, group, element, point, line, visible, within, band,
     noteEncoding: (entry: TimelineKeyContribution) => { key.push(entry); } };
-  renderTimeAnnotations(frame, view.domain, layout.crossExtent, captions.axisCross, axisInset,
+  renderTimeAnnotations(frame, view.domain, layout.crossExtent, captions.axisCross, inset,
     captions.annotations, buttons);
-  const axisLabels = renderTimeAxis(frame, axisInset, view.domain, ticks, layout.crossExtent);
+  const axisLabels = renderTimeAxis(frame, inset, view.domain, ticks, layout.crossExtent);
   const lanes = new Map<string, HTMLElement>();
   const occupied: (Point & LabelSize)[] = [];
   const hits: (Point & LabelSize)[] = [];
@@ -95,7 +97,10 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
       heading.className = "gt-lane-title";
       heading.textContent = title;
       fitLabel(heading, lane.title.x, lane.title.y, lane.title, wrapper);
-      occupied.push(lane.title);
+      if (inset > axisInset && !vertical) {
+        heading.style.left = "0px";
+        heading.style.width = `${inset - 8}px`;
+      } else occupied.push(lane.title);
     }
     lanes.set(lane.id, wrapper);
   }

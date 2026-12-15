@@ -102,12 +102,14 @@ export interface AnnotationLayout {
   readonly eventRowCross: number;
   readonly eventHeading: string;
   readonly eventHeadingSize: LabelSize;
+  readonly sharedHeading: boolean;
 }
 
 /** Reserve independent tracks using both the measured label and the entire event span. */
 export function layoutTimeAnnotations(
   annotations: TimeAnnotations, domain: TimeDomain, length: number, axisCross: number,
   level: TimelineLevel, vertical: boolean, measure: (text: string, kind: "period" | "event" | "heading", date?: string) => LabelSize,
+  sharedHeading = false,
 ): AnnotationLayout {
   const scale = timeScale(domain, length);
   let periodCross = 0;
@@ -144,11 +146,12 @@ export function layoutTimeAnnotations(
     ? Math.max(64, ...events.map(({ size }) => size.width + 20))
     : Math.max(30, ...events.map(({ size }) => size.height + 9));
   const eventHeadingSize = events.length ? measure(annotations.eventHeading, "heading") : { width: 0, height: 0 };
-  const eventHeadingCross = events.length ? (vertical ? Math.max(65, eventHeadingSize.width + 4)
+  const eventHeadingCross = events.length && !sharedHeading ? (vertical ? Math.max(65, eventHeadingSize.width + 4)
     : Math.max(18, eventHeadingSize.height + 4)) : 0;
   return { periods, events, periodCross, eventHeadingCross, eventRowCross,
-    eventHeading: annotations.eventHeading, eventHeadingSize,
-    crossStart: axisCross + periodCross + eventHeadingCross + occupied.length * eventRowCross };
+    eventHeading: annotations.eventHeading, eventHeadingSize, sharedHeading,
+    crossStart: axisCross + periodCross + eventHeadingCross + Math.max(
+      sharedHeading ? eventHeadingSize.height : 0, occupied.length * eventRowCross) };
 }
 
 export function renderTimeAnnotations(
@@ -199,7 +202,7 @@ export function renderTimeAnnotations(
     const heading = doc.createElement("span");
     heading.className = "gt-event-heading";
     heading.textContent = layout.eventHeading;
-    heading.style.left = `${vertical ? axisCross + layout.periodCross : inset + 4}px`;
+    heading.style.left = `${vertical ? axisCross + layout.periodCross : layout.sharedHeading ? 0 : inset + 4}px`;
     heading.style.top = `${vertical ? inset : axisCross + layout.periodCross}px`;
     heading.style.width = `${layout.eventHeadingSize.width}px`;
     heading.style.height = `${layout.eventHeadingSize.height}px`;

@@ -662,6 +662,26 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     };
   };
   let panelHeight = 0;
+  let headingInset = axisInset;
+  const headingInsetFor = (nextLevel: TimelineLevel, width: number, flowing: boolean, vertical: boolean) => {
+    let inset = axisInset;
+    if (!vertical && flowing && nextLevel === "months" && width >= 900 && annotations.events.length) {
+      const headings = [el("span", "gt-event-heading", annotations.eventHeading),
+        ...timeline.lanes.flatMap((lane) => {
+          const title = laneTitle(lane);
+          return title ? [el("h3", "gt-lane-title", title)] : [];
+        })];
+      for (const heading of headings) {
+        heading.style.position = "static";
+        heading.style.display = "inline-block";
+        heading.style.maxInlineSize = "180px";
+        measure.append(heading);
+        inset = Math.max(inset, Math.ceil(heading.getBoundingClientRect().width) + 8);
+        heading.remove();
+      }
+    }
+    return inset;
+  };
   function paint(panelHeightCap?: number, carry?: {
     previewState: ReturnType<typeof previewController.snapshot>;
     key: string | undefined;
@@ -690,10 +710,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     panelHeight = Math.min(verticalPanelHeight(flowing, vertical, limit, win.innerHeight), panelHeightCap ?? Infinity);
     if (!flowing) viewport.style.removeProperty("height");
     const width = viewport.clientWidth, height = panelHeight || viewport.clientHeight;
-    const sized = width > axisInset * 2 && height > axisInset * 2;
+    headingInset = headingInsetFor(level, width, flowing, vertical);
+    const sized = width > headingInset + axisInset && height > axisInset * 2;
     const nextSize = vertical
       ? { width, height: height - axisInset * 2 }
-      : { width: width - axisInset * 2, height };
+      : { width: width - headingInset - axisInset, height };
     const axisLength = sized ? vertical ? nextSize.height : nextSize.width : length();
     const ticks: CalendarTicks | null = timeline.extent
       ? timelineAxis(view.domain, axisLength, level, options.presentationData?.contextPeriods) : null;
@@ -709,7 +730,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     let column = 120;
     // Vertical compact titles run along the time axis; a long title only pushes early marks to one more narrow track,
     // so titles may use the whole axis (up to 240px) rather than truncating on short plots.
-    const titleMax = density === "compact" && vertical ? Math.min(240, size.height) : maxWidth;
+    const titleMax = density === "compact" && vertical ? Math.min(240, size.height) :
+      headingInset > axisInset ? headingInset - 8 : maxWidth;
     const measureNode = (key: string, create: () => HTMLElement): LabelSize => {
       const cacheKey = `${column}:${key}`;
       const cached = measured.get(cacheKey);
@@ -754,7 +776,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         return node;
       }).width)) + 10
       : axisBand;
-    const headingMaxWidth = Math.max(1, Math.min(300, vertical ? Math.max(44, width - axisCross - 74) : size.width));
+    const headingMaxWidth = Math.max(1, Math.min(300, vertical ? Math.max(44, width - axisCross - 74) :
+      headingInset > axisInset ? headingInset - 8 : size.width));
     const measureHeading = (text: string) => measureNode(JSON.stringify(["heading", text, headingMaxWidth]), () => {
       const node = el("span", "gt-event-heading", text);
       node.style.position = "static";
@@ -765,22 +788,26 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     });
     const headingCross = vertical ? Math.max(65, measureHeading(annotations.eventHeading).width + 4) : 0;
     const annotationLayout = layoutTimeAnnotations(annotations, view.domain, axisLength, axisCross, level, vertical,
-      (text, kind, date) => kind === "heading" ? measureHeading(text) : measureNode(JSON.stringify([kind, text, date]), () => {
-        const node = kind !== "event" ? el("span", "", text) : (() => {
-          const control = button(text);
-          if (date !== undefined) decorateEventLabel(control, text, date);
-          return control;
-        })();
-        node.className = kind === "period" ? "gt-period-label" : "gt-event-label";
-        if (kind === "period") {
-          node.style.position = "static";
-          node.style.display = "inline-block";
-          node.style.width = "max-content";
-        }
-        node.style.maxInlineSize = `${Math.max(1, Math.min(300,
-          vertical ? Math.min(200, Math.max(44, width - axisCross - (kind === "event" ? headingCross + 26 : 101))) : size.width))}px`;
-        return node;
-      }));
+      (text, kind, date) => {
+        if (kind === "heading") return measureHeading(text);
+        const maxInline = Math.max(1, Math.min(300,
+          vertical ? Math.min(200, Math.max(44, width - axisCross - (kind === "event" ? headingCross + 26 : 101))) : size.width));
+        return measureNode(JSON.stringify([kind, text, date, maxInline, vertical]), () => {
+          const node = kind !== "event" ? el("span", "", text) : (() => {
+            const control = button(text);
+            if (date !== undefined) decorateEventLabel(control, text, date);
+            return control;
+          })();
+          node.className = kind === "period" ? "gt-period-label" : "gt-event-label";
+          if (kind === "period") {
+            node.style.position = "static";
+            node.style.display = "inline-block";
+            node.style.width = "max-content";
+          }
+          node.style.maxInlineSize = `${maxInline}px`;
+          return node;
+        });
+      }, headingInset > axisInset);
     axis.style.top = `${viewport.clientTop}px`;
     axis.style.left = `${viewport.clientLeft}px`;
     axis.style.width = `${vertical ? axisCross : width}px`;
@@ -934,6 +961,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const captions = {
       axisCross,
       annotations: annotationLayout,
+      headingInset,
       level,
       anchoredDetail,
       ...(showDetailRoutes ? { relationships } : {}),
@@ -1134,15 +1162,19 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (replacement) previewController.restore(replacement, previewState);
     }
   }
-  const moveDomain = (initial: TimeDomain, from: number, to: number, factor: number) => {
+  const moveDomain = (initial: TimeDomain, from: number, to: number, factor: number,
+    initialLength = length()) => {
     const bounds = extent();
     const span = initial.end - initial.start;
     // Only the anchor is panel-local. Drag and pinch deltas must stay
     // continuous even when a pointer crosses onto the next repeated axis.
     const offset = panelHeight ? Math.floor((from + axisInset) / panelHeight) * panelHeight : 0;
-    const anchor = Math.max(0, Math.min(1, (from - offset) / length()));
-    const destination = anchor + (to - from) / length();
+    const anchor = Math.max(0, Math.min(1, (from - offset) / initialLength));
     const width = Math.min(bounds.end - bounds.start, Math.max(1, span / factor));
+    const nextLevel = timelineLevel({ start: initial.start, end: initial.start + width }, level);
+    const nextInset = headingInsetFor(nextLevel, viewport.clientWidth, root.hasAttribute("data-flow"), view.orientation === "vertical");
+    const nextLength = view.orientation === "vertical" ? length() : viewport.clientWidth - nextInset - axisInset;
+    const destination = anchor + (to + headingInset - nextInset) / nextLength - from / initialLength;
     const start = initial.start + span * anchor - width * destination;
     apply({ ...view, domain: clampDomain({ start, end: start + width }, bounds).domain });
   };
@@ -1160,7 +1192,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       return view.orientation === "vertical"
         ? { along: event.clientY - bounds.top - viewport.clientTop + viewport.scrollTop - axisInset,
           cross: event.clientX - bounds.left }
-        : { along: event.clientX - bounds.left - viewport.clientLeft - axisInset, cross: event.clientY - bounds.top };
+        : { along: event.clientX - bounds.left - viewport.clientLeft - headingInset, cross: event.clientY - bounds.top };
     },
     move(from, to, factor, cross) {
       viewport[scrollAxis()] -= cross;
@@ -1168,11 +1200,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     },
     startPinch(at) {
       const domain = view.domain;
+      const initialLength = length();
       const axis = scrollAxis();
       const crossOrigin = viewport[axis];
       return (to, factor, cross) => {
         viewport[axis] = crossOrigin - cross;
-        moveDomain(domain, at, to, factor);
+        moveDomain(domain, at, to, factor, initialLength);
       };
     },
   }, signal);
