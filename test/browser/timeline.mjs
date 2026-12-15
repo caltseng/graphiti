@@ -77,7 +77,7 @@ const dayAt = ({ start, end }, fraction) => start + (end - start) * fraction;
 const longLabel = "Index of remote coastal stations and historical beacon locations";
 const longNodeName = `${longLabel}. 2020-01-09`;
 
-const transitionGroup = JSON.stringify(["group", JSON.stringify(["zone-uk", "zone-us"])]);
+const transitionGroup = JSON.stringify(["group", ["zone-uk", "zone-us"]]);
 const transitionMember = JSON.stringify(["node", "zone-uk"]);
 const transitionSelection = { kind: "edge", id: "league>un" };
 
