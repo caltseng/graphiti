@@ -69,9 +69,9 @@ In vertical page-flow columns, events share one label column before the lanes:
 each label starts at its date and moves down only past the label above, with a
 leader back to its true anchor. When that column and one lane column cannot
 share the width, the events take their own block above the columns on the same
-time scale. Wheel and pinch zoom keep the day under the pointer. A gesture keeps its starting
-block (events or lanes, not its position, since crossing into months adds the events block)
-and day, and each repaint scrolls the page so that day returns under the pointer while
+time scale. Wheel and pinch zoom keep the day under the pointer. A gesture records its starting block
+once, as events or lanes rather than a position, because crossing into months adds the events
+block. It also records its starting day, and each repaint scrolls the page so that day returns under the pointer while
 the column axes and blocks resize. Gesture positions are read again in the current frame.
 Month-level relationship captions use the recorded date's month when known,
 without changing source dates in accessible names, details, anchors or bundles.

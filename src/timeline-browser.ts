@@ -1448,9 +1448,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   };
   // Along-axis origin of the repeated panel or stacked column block under a gesture coordinate.
   const blockOrigin = (along: number) => {
-    if (panelHeight) return { start: Math.floor((along + axisInset) / panelHeight) * panelHeight, index: 0 };
+    if (panelHeight) return { start: Math.floor((along + axisInset) / panelHeight) * panelHeight, block: "lanes" as const };
     const index = blockStarts.reduce((found, start, at) => start <= along + axisInset ? at : found, 0);
-    return { start: blockStarts[index] ?? 0, index };
+    // Captured with the gesture: later repaints can add or drop the events block.
+    return { start: blockStarts[index] ?? 0, block: blockStarts.length > 1 && index === 0 ? "events" as const : "lanes" as const };
   };
   const moveDomain = (initial: TimeDomain, from: number, to: number, factor: number,
     time = timeProjection(), sourceScrolls = scrollingTime, origin = blockOrigin(from)) => {
@@ -1482,10 +1483,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const anchor = Math.max(0, Math.min(1, (from - origin.start) / time.length));
     const nextInset = headingInsetFor(nextLevel, viewport.clientWidth, root.hasAttribute("data-flow"), view.orientation === "vertical");
     const nextLength = view.orientation === "vertical" ? length() : viewport.clientWidth - nextInset - axisInset;
-    const destination = anchor + (to + headingInset - nextInset) / nextLength - from / time.length;
+    // Columns keep the day at its fraction of the domain; paint then scrolls it under the pointer,
+    // because a gesture's later positions are measured in repainted geometry.
+    const destination = showingColumns ? anchor :
+      anchor + (to + headingInset - nextInset) / nextLength - from / time.length;
     // Columns resize their time axis and stacked blocks with the domain; paint keeps this day under the pointer.
     zoomAnchor = showingColumns ? { day: initial.start + span * anchor,
-      block: blockStarts.length > 1 && origin.index === 0 ? "events" : "lanes", screen: viewportAlongOrigin() + to } : undefined;
+      block: origin.block, screen: viewportAlongOrigin() + to } : undefined;
     const start = initial.start + span * anchor - width * destination;
     apply({ ...view, domain: clampDomain({ start, end: start + width }, bounds).domain });
   };

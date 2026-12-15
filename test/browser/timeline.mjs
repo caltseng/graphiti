@@ -209,7 +209,7 @@ test("P0-12: narrow vertical zoom anchors the date under the pointer in the lane
     const page = await pageFor(t, touch
       ? { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } }
       : { viewport: { width: 1440, height: 900 } });
-    // Wheel starts at years, where events share the single lane block, then crosses into months.
+    // Both gestures start at years, where events share the single lane block, then cross into months.
     await page.evaluate(async (from) => {
       const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
       const { mountTimeline } = await import("/dist/timeline-browser.js");
@@ -223,16 +223,16 @@ test("P0-12: narrow vertical zoom anchors the date under the pointer in the lane
       window.probe = mountTimeline(host, result.value, {
         name: "Gesture probe", density: "compact", maxPlotHeight: 6000, nodeLabel: (node) => node.label,
         initialView: { ...resetTimelineView(result.value), orientation: "vertical",
-          domain: { start: day(from), end: day(from === "1942-01-01" ? "1947-12-31" : "1946-01-08") } },
+          domain: { start: day(from), end: day("1947-12-31") } },
         presentationData: { events: war.nodes.map((node) => ({ id: node.id, label: node.label, placement: node.at })),
           contextPeriods: [{ label: "Second World War", start: { value: "1939-09-01" }, end: { value: "1945-09-02" } }] },
       });
-    }, touch ? "1944-05-01" : "1942-01-01");
+    }, "1942-01-01");
     await nextFrame(page);
     const root = page.locator("#gesture-probe");
     assert.ok(await root.locator(".graphiti-timeline").evaluate((plot) => plot.hasAttribute("data-columns")));
     const bands = root.locator(".gt-period-band");
-    assert.equal(await bands.count(), touch ? 2 : 1);
+    assert.equal(await bands.count(), 1);
     // At months the events take their own block above the lane column; each block shades the period.
     const laneBand = bands.last();
     // The period ends on 1945-09-02, so the bottom edge of its band in the lane block is drawn at that date.
@@ -241,6 +241,7 @@ test("P0-12: narrow vertical zoom anchors the date under the pointer in the lane
       return { x: Math.round(box.x + 20), y: box.y + box.height };
     };
     const gestures = touch ? [[20, 35, 50, 65], [65, 50, 35, 20]] : [[-120, 120]];
+    const levels = [];
     for (const gesture of gestures) {
       await laneBand.evaluate((band) => {
         band.scrollIntoView({ block: "end" });
@@ -267,16 +268,21 @@ test("P0-12: narrow vertical zoom anchors the date under the pointer in the lane
         // Each sample repaints the resized column blocks before the next one arrives.
         await nextFrame(page);
         assert.notEqual(span((await viewOf(page)).domain), before);
-        if (!touch) {
-          assert.equal(await page.evaluate(() => window.probe.getLevel()), step < 0 ? "months" : "years");
-          assert.equal(await bands.count(), step < 0 ? 2 : 1);
-        }
+        const level = await page.evaluate(() => window.probe.getLevel());
+        if (!touch) assert.equal(level, step < 0 ? "months" : "years");
+        assert.equal(await bands.count(), level === "months" ? 2 : 1);
+        levels.push(level);
         const after = await edge();
         // A pixel at the years scale spans more days than a pixel at months.
-        assert.ok(Math.abs(after.y - 1 - y) < (touch ? 2 : 4), `${touch ? "pinch" : "wheel"} ${gesture} → ${step}: ${after.y - 1 - y}px`);
+        assert.ok(Math.abs(after.y - 1 - y) < 4, `${touch ? "pinch" : "wheel"} ${gesture} → ${step}: ${after.y - 1 - y}px`);
       }
-      if (touch) await send("touchEnd");
+      if (touch) {
+        await send("touchEnd");
+        assert.equal(levels.at(-1), gesture[0] < gesture.at(-1) ? "months" : "years");
+      }
     }
+    // Each gesture crossed between one shared block and the separate events block.
+    assert.deepEqual([...new Set(levels)].sort(), ["months", "years"]);
   }
 });
 test("P0-12: vertical height-cap retry preserves focused preview", async (t) => {

@@ -281,6 +281,8 @@ the lane block anchored to the domain end, 1946-01-08. A continued pinch also lo
 anchor's block when the events block resized. A Ctrl-wheel from years (one shared block) into
 months (separate events block) and back kept the lane edge within 2.6px of the pointer.
 When the block was tracked by index rather than as events or lanes, it was 2,937px off.
+Multi-move pinches from years into months and back stayed within 2.9px after every repaint.
+When the block was reclassified during the gesture instead of when the gesture started, it was 1,949px off.
 Panel height is reduced as needed to respect the host's plot-height limit.
 The previously failing 1943–1946 vertical gallery window also fit both axes
 at 1440x900 and emulated-touch 390x844 with no measured card clipping or
