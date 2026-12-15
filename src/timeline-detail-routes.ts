@@ -18,6 +18,8 @@ export interface DetailRelationships<N extends GraphNode, E extends GraphEdge> {
   summary?: (edges: readonly E[]) => string | undefined;
   register: (id: string, edges: readonly TimelineEdge<E>[], title: string) => void;
   reveal: (id: string) => void;
+  /** Selected-story emphasis by original edge IDs. Members connect across lanes; quiet captions use the overflow list. */
+  story?: (ids: readonly string[]) => "member" | "quiet";
 }
 
 export function renderDetailRelationships<N extends GraphNode, E extends GraphEdge>(
@@ -109,6 +111,8 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
     const wire = element("g", { class: "gt-calendar-route" }, wires);
     const ends = element("g", { class: "gt-calendar-route" }, terminals);
     wire.dataset.routeIds = ends.dataset.routeIds = key;
+    const emphasis = detail.story?.(ids);
+    if (emphasis) wire.dataset.story = ends.dataset.story = emphasis;
     const selected = view.selection?.kind === "edge" && ids.includes(view.selection.id);
     const emphasize = () => {
       for (const part of [wire, ends]) part.toggleAttribute("data-active", selected || badge.matches(":hover, :focus-visible"));
@@ -132,14 +136,14 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
       button.dataset.gtAction = JSON.stringify(["stub", JSON.stringify([edgeId, prefix])]);
       button.addEventListener("click", (event) => { event.stopPropagation(); detail.reveal(other); });
       let leader: SVGLineElement | undefined;
-      if (permanent) permanentTips.push(() => { leader = put(button, text, tip); });
-      else segment.style.display = "none";
+      if (permanent && emphasis !== "quiet") permanentTips.push(() => { leader = put(button, text, tip); });
+      else if (!permanent) segment.style.display = "none";
       let neededOverflow = false;
       return (state: ClipState) => {
         const show = state === "one-visible";
         segment.style.display = show ? "" : "none";
         leader?.remove();
-        if (show) {
+        if (show && emphasis !== "quiet") {
           leader = put(button, text, tip);
           neededOverflow ||= overflow.includes(button);
         } else if (state === "neither-visible" && neededOverflow) {
@@ -172,7 +176,8 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
       const tb = b && (targetOnPlot ? point(Math.max(card[along], Math.min(b[along], card[along] +
         (vertical ? card.height : card.width))), card[cross] + (vertical ? card.width : card.height)) :
         point(within(b[along]), b[cross]));
-      const remote = Math.abs(detail.timeline.lanes.indexOf(fromLane) - detail.timeline.lanes.indexOf(toLane)) > 1 ||
+      const remote = (emphasis !== "member" &&
+        Math.abs(detail.timeline.lanes.indexOf(fromLane) - detail.timeline.lanes.indexOf(toLane)) > 1) ||
         s?.entry.kind !== "node" || t?.entry.kind !== "node" ||
         s.entry.node.bounds.start >= view.domain.end || (s.entry.node.bounds.end <= view.domain.start &&
           !(detail.anchoredCards && s.glyph.ending === "ongoing")) ||
@@ -208,7 +213,8 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
     }
     if (labelAt) {
       const anchor = labelAt;
-      if (detail.decades && edges.length === 1 && record.kind === "succession" && phrase === "became") {
+      if (emphasis === "quiet" ||
+          detail.decades && edges.length === 1 && record.kind === "succession" && phrase === "became") {
         overflow.push(badge);
       } else captions.push(() => put(badge, title, anchor, labelPath));
     }

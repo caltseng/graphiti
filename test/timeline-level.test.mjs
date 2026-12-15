@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { timelineLevel } from "../dist/timeline-level.js";
 import { curatedGroupTitle, detailMembership } from "../dist/timeline-groups.js";
 import { layoutOverview } from "../dist/timeline-overview.js";
+import { selectedStory, storyEmphasis } from "../dist/timeline-story.js";
 import { createTimeline, resetTimelineView, timeScale } from "../dist/timeline.js";
 import { states, statesOptions, statesPresentation } from "../demo/ww2-fixtures.mjs";
 
@@ -66,6 +67,34 @@ test("P0-04: partial host sets never acquire their curated identity; crowded sam
   assert.deepEqual([...detailMembership(nodes, [{members:["a", "b"]}], 2).keys()].sort(), ["a", "b"]);
 });
 
+test("S: a selected story follows structural lineage, names contributors without ancestry and keeps every edge", () => {
+  const { value: model } = createTimeline(states, statesOptions);
+  const phrase = (edge) => statesPresentation.relationshipPhrase?.(edge) ?? edge.kind;
+  const story = selectedStory(model, "de-empire", phrase);
+  assert.equal(story.members.size, 16);
+  assert.equal(story.lanes.size, 3);
+  assert.equal(story.edges.size, 19);
+  assert.equal(story.members.get("de-empire"), "selected");
+  assert.equal(story.members.get("cs-first"), "contributor");
+  assert.equal(story.members.get("at-federal"), "contributor");
+  assert.equal(story.members.has("at-first"), false, "a contributor's own predecessors are not pulled in");
+  const claims = new Set(states.edges.filter((edge) => edge.kind === "claim").map((edge) => edge.id));
+  assert.ok([...story.edges].every((id) => !claims.has(id)));
+  const sentenced = story.sentences.flatMap((sentence) => sentence.edges.map(({ record }) => record.id));
+  assert.deepEqual(sentenced.toSorted(), [...story.edges].sort(), "each original edge appears exactly once");
+  const days = story.sentences.map(({ day }) => day);
+  assert.deepEqual(days, days.toSorted((a, b) => a - b));
+  for (const { edges, source } of story.sentences) {
+    assert.ok(edges.every(({ record, placement }) => record.source === source &&
+      JSON.stringify(placement) === JSON.stringify(edges[0].placement)));
+  }
+  const zones = story.sentences.find(({ source, edges }) => source === "nazi" && edges.length > 1);
+  assert.equal(zones.edges.length, 4);
+  assert.equal(storyEmphasis(story, "node", "pl-exile"), "quiet");
+  assert.equal(storyEmphasis(story, "route", JSON.stringify(zones.edges.map(({ record }) => record.id))), "member");
+  assert.equal(selectedStory(model, "missing", phrase), undefined);
+});
+
 test("P0-12: actual CSS tokens meet text and meaningful-mark contrast in both themes", () => {
   const css = readFileSync(new URL("../src/timeline-browser.css", import.meta.url), "utf8");
   const tokens = (selector) => Object.fromEntries(
@@ -100,7 +129,7 @@ test("P0-12: actual CSS tokens meet text and meaningful-mark contrast in both th
       for (const fg of ["ink", "muted", "group", "rel"]) check(fg, bg, 4.5);
     }
     for (const bg of ["body", "body-alt"]) check("on-body", bg, 4.5);
-    for (const bg of ["paper", "period"]) check("time", bg, 4.5);
+    for (const bg of ["paper", "period", "card"]) check("time", bg, 4.5);
     for (const bg of ["paper", "card"]) {
       for (const fg of ["body", "group", "rel", "leader", "ink"]) check(fg, bg, 3);
     }

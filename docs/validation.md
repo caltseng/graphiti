@@ -249,8 +249,8 @@ on June 28, 1945.
 **Visual limits.** These are calendar comparisons, not a completed semantic
 zoom ladder. Decades and years now include the D2 groups above;
 [months](gallery/ww2-months.png) does not combine the separate events exhibit.
-[Selection](gallery/ww2-focus.png) shows incident links rather than a story
-panel. The [phone](gallery/ww2-phone.png) uses page flow, not a landmark strip.
+[Selection](gallery/ww2-focus.png) shows the selected story described below.
+The [phone](gallery/ww2-phone.png) uses page flow, not a landmark strip.
 Named endpoint controls are in the transition list rather than at every wire
 end. Dense crossings and the long list remain visual limitations. Use
 `node demo/capture-gallery.mjs ww2-overview ww2-decades ww2-years ww2-months ww2-focus ww2-phone`
@@ -273,6 +273,35 @@ route opens from overflow rather than an on-plot badge. Comparison evidence is
 for the preview surface only; plot styling and curated groups are separate
 stages. Native Chromium input exercised hover, keyboard and emulated touch;
 physical touch and assistive-technology testing were not performed.
+
+### Selected story (S, m5)
+
+Native Chrome on Windows at 1440 × 900, scale 1, the gallery's states exhibit
+at 1866-01-01 to 1993-01-01 with German Empire selected. The component finds
+the mock's 16 entries across 3 lanes and 19 relationships: German Empire's
+structural line plus Federal State of Austria and the First Czechoslovak
+Republic as contributors, not ancestors (First Austrian Republic stays out).
+The panel lists 16 dated sentences in date order; the 1945 occupation sentence
+bundles four original edges whose targets are separate, pressed-state edge
+controls. Selecting one keeps the story; Escape clears it and restores the
+overview. Members are full cards (42 member plot controls in all); 90 other
+plot controls remain focusable grey lines with their full accessible names,
+and seven quiet lane headings stay readable. Member curves cross lanes,
+including the 1938 cession from Czechoslovakia.
+
+| Design reference | Rendered component |
+| --- | --- |
+| ![Selected story mock](design/mocks/timeline/m5-focus.png) | ![Actual German Empire story](gallery/ww2-focus.png) |
+
+Remaining differences: the gallery exhibit is about 1,136 px wide, so the plot
+beside the 22rem panel is 740 px rather than the mock's full-width plot; quiet
+rows keep the 24 px pointer target instead of hairline spacing, so the plot is
+taller; quiet bodies use the 3:1 leader grey and muted lane titles rather than
+the mock's lighter fades; the heading is the generic "Selected story" with
+"entries" and "lanes" instead of the mock's editorial title and
+"bodies / countries"; the decades-level transition list and overflow (44
+non-story captions) remain below the plot. Vertical orientation shows the panel
+only. Reproduce with `node demo/capture-gallery.mjs ww2-focus`.
 
 ## Ordinal lineage evidence
 

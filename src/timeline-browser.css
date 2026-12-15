@@ -719,3 +719,96 @@
   clip-path: inset(50%);
   margin: 0;
 }
+
+/* Selected story (m5): the lineage stays fully labelled; other bodies keep a quiet line. */
+@media (min-width: 1200px) {
+  .graphiti-timeline[data-story]:has(> .gt-inspector:not([hidden])) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 22rem;
+    column-gap: 16px;
+    align-items: start;
+  }
+  .graphiti-timeline[data-story]:has(> .gt-inspector:not([hidden])) > * { grid-column: 1; }
+  .graphiti-timeline[data-story]:has(> .gt-inspector:not([hidden])) > .gt-inspector {
+    grid-column: 2;
+    grid-row: 1 / span 8;
+    position: sticky;
+    top: 8px;
+    max-height: calc(100vh - 16px);
+    overflow: auto;
+    margin-top: 0;
+  }
+}
+.graphiti-timeline[data-story] :is(.gt-labels, .gt-measure) .gt-label[data-story="quiet"] {
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  min-height: 0;
+  inline-size: 4px;
+  block-size: 4px;
+  font-size: 0;
+  color: transparent;
+  background: transparent;
+  box-shadow: none;
+  overflow: hidden;
+}
+.graphiti-timeline[data-story] :is(.gt-labels, .gt-measure) .gt-label[data-story="quiet"] > * { display: none; }
+.graphiti-timeline[data-story] .gt-label[data-story="quiet"]:focus-visible {
+  outline: 2px solid var(--gt-accent);
+  outline-offset: 2px;
+}
+.graphiti-timeline[data-story] g[data-story="quiet"] :is(.gt-duration, .gt-window, .gt-leader, .gt-route, .gt-ongoing-tip) {
+  stroke: var(--gt-leader);
+}
+.graphiti-timeline[data-story] g[data-story="quiet"] .gt-duration { stroke-width: 3; }
+.graphiti-timeline[data-story] g[data-story="quiet"] :is(.gt-anchor, .gt-hollow-duration, .gt-route-source) {
+  fill: var(--gt-leader);
+}
+.graphiti-timeline[data-story] g[data-story="quiet"] .gt-route { stroke-width: 1; }
+.graphiti-timeline[data-story] g[data-story="member"] .gt-route { stroke-width: 2.2; }
+.graphiti-timeline[data-story] .gt-lane-title[data-story="quiet"] { color: var(--gt-muted); }
+.graphiti-timeline .gt-calendar-help .gt-key-story-quiet::before {
+  content: "";
+  display: inline-block;
+  inline-size: 1.4em;
+  margin-inline-end: .35em;
+  vertical-align: middle;
+  border-top: 3px solid var(--gt-leader);
+}
+.graphiti-timeline .gt-inspector .gt-story-heading {
+  margin-top: .65rem;
+  font: 600 15px/1.3 Georgia, "Times New Roman", serif;
+}
+.graphiti-timeline .gt-inspector .gt-story-summary { color: var(--gt-muted); font-size: 12px; }
+.graphiti-timeline .gt-story {
+  list-style: none;
+  margin: .2rem 0 .7rem;
+  padding: 0;
+}
+.graphiti-timeline .gt-story-sentence { padding-inline-start: 3.6em; text-indent: -3.6em; line-height: 1.4; }
+.graphiti-timeline .gt-story-year {
+  display: inline-block;
+  inline-size: 3.2em;
+  margin-inline-end: .4em;
+  text-indent: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--gt-time);
+}
+.graphiti-timeline .gt-story-phrase { color: var(--gt-rel); }
+.graphiti-timeline .gt-story-sentence button {
+  display: inline;
+  padding: 0;
+  border: 0;
+  min-height: 0;
+  font: inherit;
+  font-weight: 600;
+  text-indent: 0;
+  color: inherit;
+  background: none;
+  text-decoration: underline dotted 1px;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.graphiti-timeline .gt-story-sentence button[aria-pressed="true"] { text-decoration-style: solid; color: var(--gt-accent); }
+.graphiti-timeline .gt-story-sentence button:focus-visible { outline: 2px solid var(--gt-accent); outline-offset: 1px; }

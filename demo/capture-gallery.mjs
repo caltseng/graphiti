@@ -138,7 +138,7 @@ try {
         }, { kind, mobile });
         await page.locator("#states .gt-preview").waitFor();
       } else if (name === "ww2-focus") {
-        await page.locator('#states .gt-node-label[data-gt-action*="nazi"]').evaluate((node) => node.click());
+        await page.locator('#states [data-gt-action=\'["node","de-empire"]\']').first().evaluate((node) => node.click());
       }
     }
     if (name === "lineage") {
