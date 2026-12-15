@@ -711,7 +711,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       measureNode(JSON.stringify([text, group, qualifier]), () => {
         const node = button(text);
         node.className = `gt-label ${group ? "gt-group-label" : "gt-node-label"}`;
-        node.style.maxInlineSize = `${maxWidth}px`;
+        const inline = group && !vertical && density === "compact" ? Math.min(size.width, 326) : maxWidth;
+        node.style.maxInlineSize = `${inline}px`;
         if (group) addGroupContext(node, qualifier);
         else addQualifier(node, qualifier);
         return node;
@@ -739,7 +740,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     viewport.style.scrollPaddingTop = vertical ? "" : `${axisCross}px`;
     viewport.style.scrollPaddingLeft = vertical ? `${axisCross}px` : "";
     const count = Math.max(1, timeline.lanes.length);
-    const perPanel = panelHeight ? Math.min(count, Math.max(1, Math.floor((width - axisCross - 6) / 100))) : count;
+    // At closer zoom give upright dates room to wrap without consuming the
+    // entire time axis; repeat the scale instead of hiding coincident names.
+    const columnBudget = zoomed && width >= 600 ? 170 : 100;
+    const perPanel = panelHeight ? Math.min(count, Math.max(1, Math.floor((width - axisCross - 6) / columnBudget))) : count;
     column = Math.max(44, Math.min(210, Math.floor((width - axisCross - 6) / perPanel) - 18));
     const fitHeight = Math.min(limit, win.innerHeight - 100);
     const rows = vertical ? 1 : Math.max(1, Math.floor((fitHeight - axisCross) / count / (coarse ? 54 : 38)));
