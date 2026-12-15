@@ -272,8 +272,9 @@ Local headless Chrome captures of the WWII states fixture through
 `mountTimeline` at the mock ranges and viewports: [m7](gallery/ww2-v-m7.png)
 (1905–1962, 1440×900, Germany, Austria, Czechoslovakia, Poland and France
 chosen as columns), [m8](gallery/ww2-v-m8.png) and dark
-[m14](gallery/ww2-v-m14.png) (1930–1960, 390×844, Germany). The images are
-cropped to the controls and plot.
+[m14](gallery/ww2-v-m14.png) (1930–1960, 390×844, Germany). Each image shows
+the checked-in mock on the left and the runtime capture, cropped to the
+controls and plot, on the right.
 
 | Check | m7 | m8 / m14 |
 |---|---|---|
