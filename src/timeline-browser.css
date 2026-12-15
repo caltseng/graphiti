@@ -344,7 +344,11 @@
 }
 .graphiti-timeline[data-flow] .gt-group-label { background: var(--gt-panel); }
 .graphiti-timeline[data-flow] .gt-edge-label { border-radius: 1.5rem; }
-.graphiti-timeline[data-flow] .gt-viewport[data-orientation="vertical"] { overflow: auto; }
+.graphiti-timeline[data-flow] .gt-viewport[data-orientation="vertical"] {
+  overflow: auto;
+  /* Repainting repeated panels restores scrollTop explicitly. */
+  overflow-anchor: none;
+}
 .graphiti-timeline .gt-panel { position: relative; box-shadow: inset 0 1px var(--gt-border); }
 .graphiti-timeline[data-flow] .gt-label .gt-qualifier { display: block; color: var(--gt-muted); }
 .graphiti-timeline[data-flow] .gt-hit { z-index: 0; }
@@ -456,10 +460,17 @@
   font-weight: 600;
   border-radius: 8px;
 }
-.graphiti-timeline[data-theme] .gt-node-label { border-top: 3px solid var(--gt-body); }
+.graphiti-timeline[data-theme][data-density="compact"] .gt-label { font-size: 12px; }
+.graphiti-timeline[data-theme] .gt-node-label {
+  border-top-color: var(--gt-body);
+  box-shadow: inset 0 1px var(--gt-body);
+}
+.graphiti-timeline[data-theme][data-flow] .gt-node-label {
+  box-shadow: inset 0 1px var(--gt-body), 0 1px 3px #1231;
+}
 .graphiti-timeline[data-theme] .gt-group-label {
   background: var(--gt-tint);
-  border: 1.5px solid var(--gt-group);
+  border: 1px solid var(--gt-group);
 }
 .graphiti-timeline[data-theme] :is(.gt-qualifier, .gt-group-context, .gt-date, .gt-transition time) {
   font-size: 12px;
@@ -471,7 +482,7 @@
 .graphiti-timeline[data-theme] .gt-lane-title {
   font-size: 12px;
   font-weight: 700;
-  letter-spacing: .05em;
+  letter-spacing: .04em;
   border-color: var(--gt-body);
 }
 .graphiti-timeline[data-theme] .gt-preview { border-radius: 12px; font-size: max(12px, .85rem); }
