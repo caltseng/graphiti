@@ -125,7 +125,7 @@ test("P0-12 Scenario M: months annotations keep precision, separation and keyboa
   assert.ok(axisLabels.every((box, i) => !i || box.left >= axisLabels[i - 1].right + 8));
   assert.match(await root.locator('.gt-event-label[data-gt-action*="uncertain"]').textContent(), /About 1945/);
   assert.equal(await root.locator('.gt-event-label[data-gt-action*="paris"]').textContent(),
-    "Liberation of Paris Â· Aug 1944");
+    "Liberation of Paris · Aug 1944");
   assert.equal(await root.locator('.gt-event-point[data-event-id="uncertain"]').count(), 0);
   assert.equal(await root.locator('.gt-event-uncertain[data-event-id="uncertain"]').count(), 1);
   assert.equal(await root.locator(".gt-event-label").first().evaluate(
@@ -498,7 +498,7 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
         assert.match(accessible, /\d{4}-\d{2}-\d{2}/);
         assert.ok(accessible.endsWith(`. ${role}`), accessible);
         assert.equal(await row(id).evaluate((node) => node.hasAttribute("data-parallel")), true);
-        assert.equal((await row(id).locator(".gt-phone-context").innerText()).trim(), `Â· ${role}`);
+        assert.equal((await row(id).locator(".gt-phone-context").innerText()).trim(), `· ${role}`);
       }
       assert.match(await row("gdr").getAttribute("aria-label"), /1949-10-07 to 1990-10-03/);
       assert.equal(await row("rtrp").evaluate((node) => node.hasAttribute("data-parallel")), false);
@@ -773,7 +773,7 @@ test("K: dense relationship-first cards retain endpoints, types and dates across
 
   await exchange.click();
   const detail = root.locator(".gt-inspector");
-  await detail.getByText(`${records.other} â†’ ${records.center}`, { exact: true }).waitFor();
+  await detail.getByText(`${records.other} → ${records.center}`, { exact: true }).waitFor();
   assert.deepEqual((await viewOf(page)).selection, { kind: "edge", id: "exchange" });
   await detail.getByRole("button", { name: "Close details" }).click();
   assert.equal(await exchange.evaluate((button) => document.activeElement === button), true);
@@ -956,7 +956,7 @@ test("B/C/F/G: measured grouping, keyboard details and focus return, internal ed
     if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
     window.probe.update(result.value);
   });
-  await plot.getByText("Uncertain window; Earliest: Approximate Â· month precision; Latest: month precision",
+  await plot.getByText("Uncertain window; Earliest: Approximate · month precision; Latest: month precision",
     { exact: true }).waitFor();
   assert.deepEqual(await windowLine.evaluate(timeBounds), originalWindow);
 });
@@ -1035,7 +1035,7 @@ test("G: desktop, short landscape and 320px portrait, dark mode and untruncated 
     "Uncertain window; Earliest: month precision; Latest: month precision", { exact: true },
   ).waitFor();
   await page.locator("#long-view .gt-labels").getByText("year precision", { exact: true }).waitFor();
-  await page.locator("#long-view .gt-labels").getByText("Approximate Â· year precision", { exact: true }).waitFor();
+  await page.locator("#long-view .gt-labels").getByText("Approximate · year precision", { exact: true }).waitFor();
   for (const [width, height] of [[1280, 900], [667, 320], [320, 680]]) {
     await page.setViewportSize({ width, height });
     await nextFrame(page);
@@ -1173,7 +1173,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
             assert.doesNotMatch(await card.innerText(), /1945-04-27/, label);
             assert.match(await card.getAttribute("aria-label"), /1945-04-27/, label);
           }
-          for (const badge of result.badges) assert.doesNotMatch(badge, /^(?:Link|\d+(?: links?| Ã— .+)?)$|â†—/i);
+          for (const badge of result.badges) assert.doesNotMatch(badge, /^(?:Link|\d+(?: links?| × .+)?)$|↗/i);
           if (result.phone) {
             assert.equal(await plot.locator(".gt-phone-row").evaluateAll(rows => rows.every(row => {
               const box = row.getBoundingClientRect();
