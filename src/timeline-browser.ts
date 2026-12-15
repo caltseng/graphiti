@@ -652,7 +652,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   function paint() {
     if (!win) return;
     const vertical = view.orientation === "vertical";
-    const key = focusedKey(surface) ?? focusedKey(routeOverflowList);
+    const previewFocused = preview.contains(active());
+    const previewKey = previewFocused ? focusedKey(preview) : undefined;
+    const key = previewFocused ? trigger?.dataset.gtAction : focusedKey(surface) ?? focusedKey(routeOverflowList);
     const priorGroup = key && layout?.groups.find(({ mark }) =>
       mark.entry.kind === "group" && JSON.stringify(["group", mark.entry.id]) === key);
     const priorNode = key && layout?.marks.find(({ entry }) =>
@@ -808,6 +810,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         return node;
       }),
     };
+    const panelScroll = viewport.scrollTop;
     surface.querySelectorAll(".gt-panel").forEach((node) => node.remove());
     const plots = panels.map((panel, index) => {
       if (!index) return renderTimelinePlot(svg, labels, axis, size, view, panel, options.nodeLabel,
@@ -822,6 +825,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       return renderTimelinePlot(drawing, cards, dates, size, view, panel, options.nodeLabel,
         action, ticks, laneTitle, captions);
     });
+    // Removing the repeated axes temporarily collapses the scroll range.
+    if (panelHeight) viewport.scrollTop = panelScroll;
     const overflow = plots.flatMap((plot) => plot.overflow);
     const endpoints = paintEndpoints(flowing);
     paintLaneContinuations = (scroll) => {
@@ -852,7 +857,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       else if (target) {
         const boundary = viewport.getBoundingClientRect();
         const rect = target.getBoundingClientRect();
-        if (vertical) viewport.scrollLeft += rect.left < boundary.left + axisCross
+        if (panelHeight) target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+        else if (vertical) viewport.scrollLeft += rect.left < boundary.left + axisCross
           ? rect.left - boundary.left - axisCross
           : Math.max(0, rect.right - boundary.left - viewport.clientWidth);
         else viewport.scrollTop += rect.top < boundary.top + axisCross ? rect.top - boundary.top - axisCross :
@@ -861,6 +867,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     if (key && !revealFocused) {
       let replacement = findPlotControl(key);
+      if (!replacement && previewKey) replacement = findPlotControl(previewKey);
       if (!replacement && priorGroup && priorGroup.mark.entry.kind === "group") {
         for (const { record } of priorGroup.mark.entry.members) {
           replacement = findButton(surface, JSON.stringify(["node", record.id]));
@@ -873,12 +880,19 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         if (group?.kind === "group") replacement = findButton(surface, JSON.stringify(["group", group.id]));
       }
       focusControl(replacement ?? viewport);
+      if (previewFocused && replacement?.dataset.gtAction === key && !preview.hidden) {
+        const item = previewKey ? findButton(preview, previewKey) : preview.querySelector("button:last-child:not([data-gt-action])");
+        if (item instanceof HTMLElement) focusControl(item);
+      }
     }
   }
   const moveDomain = (initial: TimeDomain, from: number, to: number, factor: number) => {
     const bounds = extent();
     const span = initial.end - initial.start;
-    const anchor = Math.max(0, Math.min(1, from / length()));
+    // Only the anchor is panel-local. Drag and pinch deltas must stay
+    // continuous even when a pointer crosses onto the next repeated axis.
+    const offset = panelHeight ? Math.floor((from + axisInset) / panelHeight) * panelHeight : 0;
+    const anchor = Math.max(0, Math.min(1, (from - offset) / length()));
     const destination = anchor + (to - from) / length();
     const width = Math.min(bounds.end - bounds.start, Math.max(1, span / factor));
     const start = initial.start + span * anchor - width * destination;
@@ -890,7 +904,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     position(event) {
       const bounds = viewport.getBoundingClientRect();
       return view.orientation === "vertical"
-        ? { along: (event.clientY - bounds.top - viewport.clientTop) % (panelHeight || Infinity) - axisInset,
+        ? { along: event.clientY - bounds.top - viewport.clientTop + viewport.scrollTop - axisInset,
           cross: event.clientX - bounds.left }
         : { along: event.clientX - bounds.left - viewport.clientLeft - axisInset, cross: event.clientY - bounds.top };
     },

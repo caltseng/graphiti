@@ -513,6 +513,59 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
   });
 }
 
+test("L: repeated vertical panels preserve wheel anchors, drag distance and unfocused reveal", async (t) => {
+  const page = await pageFor(t);
+  await page.evaluate(async () => {
+    const { createTimeline } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const { states, statesOptions } = await import("/demo/ww2-fixtures.mjs");
+    const model = createTimeline(states, statesOptions);
+    if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+    const host = document.createElement("div");
+    host.id = "probe";
+    host.style.width = "340px";
+    document.querySelector("main").prepend(host);
+    window.probe = mountTimeline(host, model.value, {
+      density: "compact", maxPlotHeight: 640, nodeLabel: (node) => node.label,
+    });
+    window.probe.setOrientation("vertical");
+  });
+  const plot = page.locator("#probe .gt-viewport");
+  await nextFrame(page);
+  await plot.evaluate((node) => {
+    node.scrollIntoView({ block: "start" });
+    node.scrollTop = 320;
+  });
+  const before = await viewOf(page);
+  const { x, y } = await geometry(plot);
+  await plot.locator(".gt-surface").dispatchEvent("wheel", {
+    clientX: x + 35, clientY: y + 80, deltaY: -160, ctrlKey: true, cancelable: true,
+  });
+  await nextFrame(page);
+  const zoom = await viewOf(page);
+  assert.ok(span(zoom.domain) < span(before.domain));
+  const anchor = (320 + 80 - 16) / (640 - 32);
+  assert.ok(Math.abs(dayAt(before.domain, anchor) - dayAt(zoom.domain, anchor)) < span(before.domain) / 608);
+  await page.mouse.move(x + 35, y + 310);
+  await page.mouse.down();
+  await page.mouse.move(x + 35, y + 330);
+  await page.mouse.up();
+  await nextFrame(page);
+  const drag = await viewOf(page);
+  assert.ok(Math.abs((zoom.domain.start - drag.domain.start) / span(zoom.domain) - 20 / 608) < .002);
+  await page.evaluate(() => window.probe.fit());
+  await nextFrame(page);
+  const last = plot.locator(".gt-panel .gt-node-label").last();
+  await last.evaluate((button) => window.probe.reveal({ kind: "node", id: JSON.parse(button.dataset.gtAction)[1] }));
+  await nextFrame(page);
+  assert.ok(await plot.evaluate((node) => {
+    const box = node.getBoundingClientRect();
+    const selected = node.querySelector('.gt-node-label[aria-pressed="true"]');
+    const rect = selected.getBoundingClientRect();
+    return node.scrollTop > 320 && rect.top >= box.top && rect.bottom <= box.bottom && selected !== document.activeElement;
+  }));
+});
+
 test("L: calendar names groups, fits route badges and preserves exact relationships across clipped dates", async (t) => {
   const page = await pageFor(t, { viewport: { width: 375, height: 812 }, hasTouch: true });
   await page.evaluate(async () => {
@@ -571,7 +624,16 @@ test("L: calendar names groups, fits route badges and preserves exact relationsh
     assert.deepEqual(await viewOf(page), unchanged);
     assert.match(await preview.innerText(), /Heath Watch\. 2001-01-02/);
     await page.keyboard.press("Escape");
+    await plot.focus();
     await group.focus();
+    await page.keyboard.press("Tab");
+    const member = preview.getByRole("button", { name: /Fern Watch/ });
+    assert.ok(await member.evaluate((button) => button === document.activeElement));
+    await page.setViewportSize({ width: width + 12, height: 812 });
+    await nextFrame(page);
+    assert.ok(await member.evaluate((button) => button === document.activeElement));
+    await page.keyboard.press("Escape");
+    assert.ok(await group.evaluate((button) => button === document.activeElement));
     await page.keyboard.press("Enter");
     await detail.getByRole("button", { name: "Fern Watch. 2000-12-31" }).waitFor();
     await page.keyboard.press("Escape");
