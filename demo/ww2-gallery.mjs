@@ -13,7 +13,9 @@ function exhibit(id, name, data, options, lanes) {
   const timeline = mountTimeline(host, result.value, {
     name,
     density: "compact",
-    ...(id === "states" ? { presentationData: { ...statesPresentation, relationshipPhrase: (edge) => edge.phrase } } : {}),
+    ...(id === "states" ? {
+      presentationData: { ...statesPresentation, relationshipPhrase: (edge) => edge.phrase }, lanePickerLabel: "Countries",
+    } : {}),
     nodeLabel: (node) => node.label,
     laneTitle: (lane) => titles.get(lane),
     maxPlotHeight: 6000,

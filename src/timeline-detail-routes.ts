@@ -2,6 +2,7 @@ import type { GraphEdge, GraphNode } from "./index.js";
 import { describePlacement } from "./timeline-annotations.js";
 import type { PlotAction, PlotLabel, PlotMarks } from "./timeline-plot-contract.js";
 import { placeRouteLabel } from "./timeline-route-plot.js";
+import { columnCurve } from "./timeline-vertical.js";
 import { timeScale, type LabelSize, type Point, type Timeline, type TimelineEdge,
   type TimelineView, type layoutTimeline } from "./timeline.js";
 
@@ -18,6 +19,11 @@ export interface DetailRelationships<N extends GraphNode, E extends GraphEdge> {
   summary?: (edges: readonly E[]) => string | undefined;
   register: (id: string, edges: readonly TimelineEdge<E>[], title: string) => void;
   reveal: (id: string) => void;
+  /**
+   * Marks come from vertical shared card columns: curves leave the source track at the relationship date
+   * and enter the near edge of the target card, and stacked group cards are valid endpoints.
+   */
+  columns?: boolean;
   /** Selected-story emphasis by original edge IDs. Members connect across lanes; quiet captions use the overflow list. */
   story?: (ids: readonly string[]) => "member" | "quiet";
 }
@@ -158,8 +164,11 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
     for (const edge of edges) {
       const { source, target } = edge.record;
       const s = marks.get(source), t = marks.get(target);
-      const a = s?.entry.kind === "node" ? s.origin : starts.get(source);
-      const b = t?.entry.kind === "node" ? t.origin : starts.get(target);
+      const endpoint = (m: typeof s) => m && (m.entry.kind === "node" || detail.columns) ? m : undefined;
+      const sm = endpoint(s), tm = endpoint(t);
+      const span = (m: NonNullable<typeof s>) => m.entry.kind === "node" ? m.entry.node.bounds : m.entry.bounds;
+      const a = sm ? sm.origin : starts.get(source);
+      const b = tm ? tm.origin : starts.get(target);
       const fromLane = lanes.get(source)!, toLane = lanes.get(target)!;
       const start = placement.kind === "point" ? placement.date :
         placement.kind === "interval" ? placement.start : placement.kind === "uncertain" ? placement.earliest : undefined;
@@ -171,16 +180,17 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
         if (early < length && late >= 0) frame.line(point(within(early), a[cross]), point(within(late), a[cross]),
           "gt-route gt-reference", wire);
       }
-      const card = t?.entry.kind === "node" ? t.label : undefined;
+      const card = tm?.label;
       const targetOnPlot = b && frame.visible(b[along]) && card;
-      const tb = b && (targetOnPlot ? point(Math.max(card[along], Math.min(b[along], card[along] +
+      const port = targetOnPlot && detail.columns && sa ? columnCurve(sa, card) : undefined;
+      const tb = b && (port ? port.target : targetOnPlot ? point(Math.max(card[along], Math.min(b[along], card[along] +
         (vertical ? card.height : card.width))), card[cross] + (vertical ? card.width : card.height)) :
         point(within(b[along]), b[cross]));
       const remote = (emphasis !== "member" &&
         Math.abs(detail.timeline.lanes.indexOf(fromLane) - detail.timeline.lanes.indexOf(toLane)) > 1) ||
-        s?.entry.kind !== "node" || t?.entry.kind !== "node" ||
-        s.entry.node.bounds.start >= view.domain.end || (s.entry.node.bounds.end <= view.domain.start &&
-          !(detail.anchoredCards && s.glyph.ending === "ongoing")) ||
+        !sm || !tm ||
+        span(sm).start >= view.domain.end || (span(sm).end <= view.domain.start &&
+          !(detail.anchoredCards && sm.glyph.ending === "ongoing")) ||
         !a || !b || !frame.visible(b[along]) || !frame.visible(datesAt ?? a[along]) ||
         Math.abs(a[cross] - b[cross]) >= detail.viewportCross - axisCross;
       if (remote) {
@@ -191,7 +201,7 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
         const bend = Math.max(sa[cross], tb[cross]) + 22;
         const curve = element("g", {}, wire);
         const tips = element("g", {}, ends);
-        const path = stroke(`M ${coords(sa)} C ${coords(point(sa[along], bend))} ${coords(point(tb[along], bend))} ${coords(tb)}`, curve);
+        const path = stroke(port?.d ?? `M ${coords(sa)} C ${coords(point(sa[along], bend))} ${coords(point(tb[along], bend))} ${coords(tb)}`, curve);
         if (start?.anchorDay != null && placement.kind !== "uncertain") {
           element("circle", { cx: sa.x, cy: sa.y, r: 2.5, class: "gt-route-source" }, tips);
         }

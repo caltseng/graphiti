@@ -388,7 +388,17 @@ above applies to fixed `--gt-height` hosts and explicit `rotateLabels: true`
 rows, upright names and content height. `maxPlotHeight` (finite CSS pixels,
 at least 64) overrides the fixed height for upright compact plots; by default
 the cap is six viewport heights or 800px, whichever is larger. Narrow vertical
-plots repeat the same time axis for successive sets of lanes. On tall plots,
+overview plots repeat the same time axis for successive sets of lanes. At
+decades, years and months, upright vertical calendars read time downward at one
+proportional scale: each chosen lane is a column of thin lifespan tracks with
+one shared card column, and leaders join each card to its true start. A
+`lanePickerLabel` group (default `Lanes`) chooses the columns that fit;
+`initialLanes`, `getVisibleLanes` and `setVisibleLanes` expose the same choice,
+and selecting an entry in a hidden lane shows that lane. Below 600px plot width
+these detail levels default to vertical and the overview to horizontal until
+the reader or host chooses an orientation (toolbar, `setOrientation`, a
+`setView` orientation change or a vertical `initialView`).
+On tall plots,
 ordinary wheel gestures scroll the page; use Ctrl+wheel or focus a mark to zoom.
 
 In upright detail calendars, `presentationData.relationshipPhrase` reads

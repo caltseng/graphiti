@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { chromium } from "playwright";
 import { createDemoServer } from "../../demo/server.mjs";
-import { states, statesPresentation, war } from "../../demo/ww2-fixtures.mjs";
+import { states, statesOptions, statesPresentation, war, warOptions } from "../../demo/ww2-fixtures.mjs";
 
 let browser;
 let server;
@@ -156,6 +156,28 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
       assert.match(await card.textContent(), /^East Germany/);
       assert.match(await card.getAttribute("aria-label"), /^East Germany \(German Democratic Republic\)\. 1949-10-07/);
       await root.locator(".gt-transition").filter({ hasText: "occupied as" }).first().waitFor();
+      // V: one shared card column, thin tracks, upright text and leaders from true start dates at one scale.
+      assert.equal(await root.getAttribute("data-columns"), "");
+      assert.deepEqual((await labelOverlaps(root)).overlaps, []);
+      const geometry = await root.evaluate((node) => {
+        const starts = Object.fromEntries([...node.querySelectorAll(".gt-anchor[data-node]")]
+          .map((dot) => [dot.dataset.node, Number(dot.getAttribute("cy"))]));
+        const leaders = Object.fromEntries([...node.querySelectorAll(".gt-column-leader[data-node]")]
+          .map((path) => [path.dataset.node, Number(path.getAttribute("d").split(/[ MH]/).filter(Boolean)[1])]));
+        const cards = [...node.querySelectorAll(".gt-labels :is(.gt-dated-card, .gt-group-stack)")].map((card) => {
+          const box = card.getBoundingClientRect();
+          return { left: Math.round(box.left), mode: getComputedStyle(card).writingMode };
+        });
+        return { starts, leaders, cards };
+      });
+      const day = (date) => Date.parse(date) / 86_400_000;
+      const { starts, leaders, cards } = geometry;
+      const scale = (starts.gdr - starts.nazi) / (day("1949-10-07") - day("1933-01-30"));
+      assert.ok(scale > 0);
+      assert.ok(Math.abs(starts.frg - starts.nazi - scale * (day("1949-05-23") - day("1933-01-30"))) < .5);
+      for (const id of ["nazi", "frg", "gdr"]) assert.ok(Math.abs(leaders[id] - starts[id]) < .5, id);
+      assert.equal(new Set(cards.map(({ left }) => left)).size, 1);
+      assert.ok(cards.every(({ mode }) => mode === "horizontal-tb"));
     }
     if (expected === "overview" && mock !== "m6") {
       const era = root.locator('.gt-overview-label.gt-group-label').filter({ hasText: "Allied occupation of Germany" });
@@ -770,18 +792,31 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
       const plot = root.locator(".gt-viewport");
       const periods = id === "states" ? ["", "1936-01-01/1950-01-01", "1943-01-01/1946-01-01",
         "1945-04-01/1945-11-01", "1945-06-05/1945-06-06"] : ["", "1944-04-01/1945-10-01"];
+      const switcher = root.getByRole("button", { name: "Switch timeline orientation" });
       for (const orientation of ["horizontal", "vertical"]) {
-        if (orientation === "vertical") await root.getByRole("button", { name: "Switch timeline orientation" }).click();
+        // Narrow detail levels default to vertical; choosing an orientation explicitly keeps it.
+        if (await plot.getAttribute("data-orientation") !== orientation) await switcher.click();
+        else if (width < 600) {
+          await switcher.click();
+          await switcher.click();
+        }
         for (const period of periods) {
           await page.locator(`#${id}-period`).selectOption(period);
           await nextFrame(page);
           const label = `${id} ${orientation} ${period || "fit"}`;
           const [start, end] = period.split("/");
-          const expected = data.nodes.filter(({ at }) => {
+          const [columns, level] = await root.locator(".graphiti-timeline").evaluate((node) =>
+            [node.hasAttribute("data-columns"), node.dataset.level]);
+          const shown = await root.locator(".gt-lane-picker button[aria-pressed=true]")
+            .evaluateAll((buttons) => buttons.map((button) => button.dataset.lane));
+          assert.equal(columns, orientation === "vertical" && level !== "overview", label);
+          const laneOf = (id === "states" ? statesOptions : warOptions).lanes.of;
+          const expected = data.nodes.filter((node) => {
+            const { at } = node;
             const first = (at.date ?? at.start).value;
             const last = at.end?.date?.value ?? first;
-            return !period || (first < end && (last >= start ||
-              id === "states" && orientation === "horizontal" && at.end?.kind === "ongoing"));
+            return (!columns || shown.includes(laneOf(node))) && (!period || first < end && (last >= start ||
+              (columns || id === "states" && orientation === "horizontal") && at.end?.kind === "ongoing"));
           });
           const result = await plot.evaluate((node) => {
             const all = (selector) => [...node.querySelectorAll(selector)];
@@ -809,7 +844,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
           assert.equal(result.overflow, false, label);
           assert.deepEqual(result.clipped, [], label);
           assert.deepEqual((await labelOverlaps(root)).overlaps, [], label);
-          assert.equal(result.lanes, id === "states" ? 10 : 5);
+          assert.equal(result.lanes, columns ? shown.length : id === "states" ? 10 : 5);
           const names = new Map(expected.map((node) => [node.id, node.label]));
           const individual = new Set();
           const represented = [];
@@ -827,8 +862,8 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
             assert.doesNotMatch(text, /^\s*\d+ entries\b/i);
           }
           assert.deepEqual(represented.sort(), [...names.keys()].sort(), label);
-          const minimum = !period ? (id === "states" ? 25 : 20) :
-            period.startsWith("1936") ? Math.ceil(.8 * expected.length) : expected.length;
+          const minimum = !period && !columns ? (id === "states" ? 25 : 20) :
+            period.startsWith("1936") || !period ? Math.ceil(.8 * expected.length) : expected.length;
           assert.ok(individual.size >= minimum, `${label}: ${individual.size}/${expected.length}`);
           for (const badge of result.badges) assert.doesNotMatch(badge, /^(?:Link|\d+(?: links?| × .+)?)$|↗/i);
           if (result.phone) {
