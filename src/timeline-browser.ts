@@ -742,7 +742,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const previousGroups = layout?.groups.flatMap(({ mark }) =>
       mark.entry.kind === "group" ? [mark.entry.members.map(({ record }) => record.id)] : []) ?? [];
     const overview = overviewPresentation(level, width, options.presentationData?.headlineRelationships);
-    const build = (model: Timeline<N, E>, budget: number) => (overview && !overview.phone && !vertical
+    const build = (model: Timeline<N, E>, budget: number) => (overview && !overview.phone && !vertical && !coarse
       ? layoutOverview(model, view, size.width, axisCross, options.presentationData, options.nodeLabel, cardLabel,
         (title, dates, inline) => measureNode(JSON.stringify(["overview", title, dates, inline]), () => {
           const control = button("");

@@ -169,6 +169,16 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
     }
     if (screenshots) await page.screenshot({ path: join(screenshots, `framework-${mock}.png`) });
 
+    if (mock === "m1") {
+      const ordinary = root.locator('.gt-transition button[data-gt-action*="weimar>nazi"]');
+      await ordinary.focus();
+      await page.keyboard.press("Enter");
+      await root.getByRole("button", { name: "Reveal on timeline" }).focus();
+      await page.keyboard.press("Enter");
+      await nextFrame(page);
+      assert.deepEqual(await page.evaluate(() => JSON.parse(document.activeElement.dataset.gtAction)),
+        ["edge", "weimar>nazi"]);
+    }
     if (mock === "m12") {
       await page.evaluate(() => {
         const day = (year) => Date.UTC(year, 0, 1) / 86_400_000;
@@ -538,6 +548,16 @@ const labelOverlaps = (root) => root.evaluate((node) => {
   const rects = [...node.querySelectorAll(".gt-labels :is(.gt-label, .gt-lane-title, .gt-edge-label)")].map((e) => {
     const b = e.getBoundingClientRect();
     return { text: e.textContent, x: b.x, y: b.y, w: b.width, h: b.height };
+  });
+
+  test("L: coarse-pointer landscape overview retains compact touch targets", async (t) => {
+    const page = await pageFor(t, { hasTouch: true, isMobile: true, viewport: { width: 1024, height: 768 } });
+    const root = page.locator("#states");
+    await root.locator(".gt-lane-title").first().waitFor();
+    assert.equal(await root.locator(".graphiti-timeline").getAttribute("data-level"), "overview");
+    const boxes = await root.locator(".gt-labels .gt-label").evaluateAll(nodes =>
+      nodes.map(n => [n.offsetWidth, n.offsetHeight]));
+    assert.ok(boxes.length && boxes.every(([w,h]) => w >= 44 && h >= 44));
   });
   const overlaps = [];
   for (const [i, a] of rects.entries()) {

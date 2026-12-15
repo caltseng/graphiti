@@ -159,9 +159,15 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   if (layout.overviewBands) drawOverviewLandmarks(frame, layout.overviewBands, action, fitLabel);
   const routes = renderTimelineRoutes(frame,
     view, size, layout.crossExtent, layout.overviewBands ? [] : layout.routes, wires, occupied, hits, action, fitLabel, captions);
-  if (layout.overviewBands) for (const route of layout.routes) {
-    if (route.edges.length > 1) routes.overflow.push(action("route", JSON.stringify(route.edges.map(e => e.record.id)),
-      captions.routeName(route), captions.routeCaption?.(route)));
+  if (layout.overviewBands) {
+    const drawn = new Set(layout.overviewBands.landmarks.map(l => l.id));
+    for (const route of layout.routes) {
+      const ids = route.edges.map(e => e.record.id);
+      if (ids.length === 1 && drawn.has(ids[0]!)) continue;
+      const bundle = ids.length > 1;
+      routes.overflow.push(action(bundle ? "route" : "edge", bundle ? JSON.stringify(ids) : ids[0]!,
+        captions.routeName(route), bundle ? captions.routeCaption?.(route) : captions.routeName(route)));
+    }
   }
   for (const lane of lanes.values()) if (lane.hasChildNodes()) buttons.appendChild(lane);
   svg.replaceChildren(graphics);

@@ -48,7 +48,7 @@ member set with known ends. Their ticks use actual starts; selecting the era
 still opens its members. Only dated, named landmark edges are drawn. A distant
 target is named on a short stub rather than connected across intervening lanes.
 The relationship disclosure retains combined edges and their original records.
-Mixed, uncertain, month/year-precision, phone and vertical timelines retain the
+Mixed, uncertain, month/year-precision, coarse-pointer, phone and vertical timelines retain the
 foundation representation rather than implying precise lifespan boundaries.
 
 ## Ownership in later PRs
