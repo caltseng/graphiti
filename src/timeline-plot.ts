@@ -1,8 +1,9 @@
 import type { GraphEdge, GraphNode } from "./index.js";
 import type { NormalizedDate, NormalizedPlacement } from "./temporal.js";
-import { timeScale } from "./timeline.js";
-import type { CalendarTicks, LabelSize, Point, TimelineView, layoutTimeline } from "./timeline.js";
+import { formatCalendarDay, timeScale } from "./timeline.js";
+import type { CalendarTicks, LabelSize, Point, TimeDomain, TimelineRoute, TimelineView, layoutTimeline } from "./timeline.js";
 import { describePlacement } from "./timeline-annotations.js";
+import { placeRouteLabel, routePath, visibleRoute } from "./timeline-route-plot.js";
 
 export { describePlacement, formatDay } from "./timeline-annotations.js";
 
@@ -44,6 +45,23 @@ export function addQualifier(button: HTMLButtonElement, qualifier: string): void
   button.append(indicator);
 }
 
+export function groupContext(count: number, bounds: TimeDomain, title?: string): string {
+  const size = `${count} entries`;
+  const start = formatCalendarDay(bounds.start, "year");
+  const end = formatCalendarDay(bounds.end - 1, "year");
+  const range = start === end ? start : `${start} \u2013 ${end}`;
+  return title === size ? range : `${size} \u00b7 ${range}`;
+}
+
+export function addGroupContext(button: HTMLButtonElement, context: string): void {
+  if (!context) return;
+  const sub = button.ownerDocument.createElement("span");
+  sub.className = "gt-group-context";
+  sub.textContent = context;
+  sub.setAttribute("aria-hidden", "true");
+  button.append(sub);
+}
+
 export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   svg: SVGSVGElement, labels: HTMLElement, axis: HTMLElement, size: LabelSize, view: TimelineView,
   layout: ReturnType<typeof layoutTimeline<N, E>>,
@@ -51,9 +69,14 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   action: (kind: "node" | "edge" | "group" | "route", id: string, label: string, text?: string) => HTMLButtonElement,
   ticks: CalendarTicks | null,
   laneTitle: (lane: string) => string | undefined,
-  edgeName: (edge: E) => string,
-  labeledRoutes: boolean,
-): void {
+  captions: {
+    axisCross: number;
+    showGroupContext: boolean;
+    routeType: (route: TimelineRoute<E>) => string;
+    routeName: (route: TimelineRoute<E>) => string;
+    measureRoute: (text: string) => LabelSize;
+  },
+): { overflow: HTMLButtonElement[]; paintLaneContinuations: (scroll: number) => void } {
   const doc = svg.ownerDocument;
   const vertical = view.orientation === "vertical";
   const length = vertical ? size.height : size.width;
@@ -107,6 +130,8 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     axisLabels.append(tick);
   }
   const lanes = new Map<string, HTMLElement>();
+  const occupied: (Point & LabelSize)[] = [];
+  const hits: (Point & LabelSize)[] = [];
   for (const lane of layout.laneBands) {
     line(point(0, lane.cross[1]), point(length, lane.cross[1]), "gt-grid", group);
     const wrapper = doc.createElement("div");
@@ -117,43 +142,12 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
       heading.className = "gt-lane-title";
       heading.textContent = title;
       fitLabel(heading, lane.title.x, lane.title.y, lane.title, wrapper);
+      occupied.push(lane.title);
     }
     lanes.set(lane.id, wrapper);
   }
-  for (const route of layout.routes) {
-    const path = route.points.map(({ x, y }) => `${x},${y}`).join(" ");
-    if (labeledRoutes) element("polyline", { points: path, class: "gt-route-gap" }, group);
-    element("polyline", { points: path, class: route.structural ? "gt-route" : "gt-route gt-dashed" }, group);
-    const target = route.points.at(-1);
-    const prev = route.points.slice(0, -1).reverse().find((p) => p.x !== target?.x || p.y !== target?.y);
-    if (!target || !prev) continue;
-    const angle = Math.atan2(target.y - prev.y, target.x - prev.x) * 180 / Math.PI;
-    element("path", {
-      d: "M -9,-4 L 0,0 L -9,4", transform: `translate(${target.x} ${target.y}) rotate(${angle})`,
-      class: route.structural ? "gt-route" : "gt-route gt-dashed",
-    }, group);
-    const midpoint = route.points.slice(1).map((b, index) => {
-      const a = route.points[index] ?? b;
-      return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, span: Math.hypot(a.x - b.x, a.y - b.y) };
-    }).filter((p) => visible(vertical ? p.y : p.x)).sort((a, b) => b.span - a.span)[0];
-    const edge = route.edges[0];
-    if (!midpoint || !edge) continue;
-    const aggregated = route.edges.length > 1;
-    const ids = route.edges.map(({ record }) => record.id);
-    const label = aggregated
-      ? `${labeledRoutes ? "Show " : ""}${ids.length} ${route.kind} relationships`
-      : `Relationship: ${labeledRoutes ? edgeName(edge.record) : `${route.kind} (${edge.record.source} to ${edge.record.target})`}`;
-    const text = labeledRoutes ? aggregated ? `${ids.length} links` : "Link" : aggregated ? String(ids.length) : "↗";
-    const button = action(aggregated ? "route" : "edge", aggregated ? JSON.stringify(ids) : edge.record.id,
-      label, text);
-    button.classList.add("gt-edge-label");
-    if (labeledRoutes) button.classList.add("gt-edge-label-text");
-    const badgeWidth = labeledRoutes ? aggregated ? 62 : 42 : 24;
-    const crossLimit = layout.crossExtent;
-    const x = Math.max(0, Math.min((vertical ? crossLimit : length) - badgeWidth, midpoint.x - badgeWidth / 2));
-    const y = Math.max(0, Math.min((vertical ? length : crossLimit) - 24, midpoint.y - 12));
-    fitLabel(button, labeledRoutes ? x : midpoint.x - 12, labeledRoutes ? y : midpoint.y - 12, { width: badgeWidth, height: 24 });
-  }
+  const wires = element("g", {}, group);
+  const terminals = element("g", {}, group);
   for (const { entry, glyph, origin, label, hit } of layout.marks) {
     const cross = vertical ? origin.x : origin.y;
     const isGroup = entry.kind === "group";
@@ -173,19 +167,19 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
       element("circle", { cx: origin.x, cy: origin.y, r: 4, class: "gt-anchor" }, group);
     }
     const text = entry.kind === "group" ? entry.title : nodeLabel(entry.node.record);
-    const name = entry.kind === "group" ? `Group: ${text}` : `${text}. ${describePlacement(entry.node.placement)}`;
+    const context = entry.kind === "group" ? groupContext(entry.members.length, entry.bounds, text) : "";
+    const name = entry.kind === "group" ? `Group: ${text}. ${context}` : `${text}. ${describePlacement(entry.node.placement)}`;
     const id = entry.kind === "group" ? entry.id : entry.node.record.id;
     const labelAlong = vertical ? label.y : label.x;
     const labelLength = vertical ? label.height : label.width;
-    const displayAlong = Math.max(0, Math.min(length - labelLength, labelAlong));
-    const x = vertical ? label.x : displayAlong;
-    const y = vertical ? displayAlong : label.y;
-    // Compact labels start beside their anchor; a leader is only needed when clamping moved the label.
-    const adjacent = labelAlong > glyph.start && displayAlong === labelAlong;
-    if (startVisible && !adjacent) line(origin, point(displayAlong + labelLength / 2, vertical ? x : y), "gt-leader", group);
+    const adjacent = labelAlong > glyph.start;
+    if (startVisible && !adjacent) line(origin,
+      point(labelAlong + labelLength / 2, vertical ? label.x : label.y), "gt-leader", group);
     const button = action(entry.kind, id, name, text);
     button.classList.add("gt-label", isGroup ? "gt-group-label" : "gt-node-label");
+    button.title = name;
     if (entry.kind === "node") addQualifier(button, placementQualifier(entry.node.placement));
+    else if (captions.showGroupContext) addGroupContext(button, context);
     const parent = lanes.get(entry.kind === "group" ? entry.lane : entry.node.lane) ?? buttons;
     if (startVisible) {
       const target = action(entry.kind, id, name, "");
@@ -193,9 +187,86 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
       target.tabIndex = -1;
       target.setAttribute("aria-hidden", "true");
       fitLabel(target, hit.x, hit.y, hit, parent);
+      hits.push(hit);
     }
-    fitLabel(button, x, y, label, parent);
+    fitLabel(button, label.x, label.y, label, parent);
+    occupied.push(label);
   }
+  const cards = [...occupied];
+  occupied.push(...hits);
+  const dateAxis = vertical ? "y" : "x";
+  const cross = captions.axisCross;
+  const bounds = vertical ? { x: cross, y: 0, width: layout.crossExtent - cross, height: length } :
+    { x: 0, y: cross, width: length, height: layout.crossExtent - cross };
+  const overflow: HTMLButtonElement[] = [];
+  const laneAxis = vertical ? "x" : "y";
+  const laneClips = element("g", {}, group);
+  const crossing: { stroke: SVGPathElement; first: Point; last: Point; distance: number }[] = [];
+  const chevrons = "M -9,-4 L -4,0 L -9,4 M -4,-4 L 1,0 L -4,4";
+  const orderedRoutes = [...layout.routes].sort((a, b) =>
+    Number(b.edges.some(({ record }) => view.selection?.kind === "edge" && record.id === view.selection.id)) -
+    Number(a.edges.some(({ record }) => view.selection?.kind === "edge" && record.id === view.selection.id)));
+  let selectedGraphics: { wire: SVGGElement; ends: SVGGElement } | undefined;
+  for (const route of orderedRoutes) {
+    const runs = visibleRoute(route.points, dateAxis, length);
+    const first = runs[0], last = runs.at(-1);
+    const edge = route.edges[0];
+    if (!first || !last || !edge) continue;
+    const source = route.points[0]!, target = route.points.at(-1)!;
+    const sourceContinues = !visible(source[dateAxis]), targetContinues = !visible(target[dateAxis]);
+    const ids = route.edges.map(({ record }) => record.id);
+    const selected = view.selection?.kind === "edge" && ids.includes(view.selection.id);
+    const wire = element("g", { class: "gt-calendar-route" }, wires);
+    const ends = element("g", { class: "gt-calendar-route" }, terminals);
+    const d = routePath(runs, cards, vertical);
+    element("path", { d, class: "gt-route-gap" }, wire);
+    const stroke = element("path", { d, class: route.structural ? "gt-route" : "gt-route gt-dashed" }, wire);
+    const distance = stroke.getTotalLength();
+    const entry = first[0]!, exit = last.at(-1)!;
+    if (runs.length === 1 && route.from.id !== route.to.id && entry[laneAxis] !== exit[laneAxis]) {
+      crossing.push({ stroke, first: entry, last: exit, distance });
+    }
+    const at = (p: Point, angle: number, continues: boolean) => element("path", {
+      d: continues ? chevrons : "M -9,-4 L 0,0 L -9,4",
+      transform: `translate(${p.x} ${p.y}) rotate(${angle})`,
+      class: continues ? "gt-route gt-route-continuation" : "gt-route gt-route-arrow",
+    }, ends);
+    const continuationAngle = (p: Point) => vertical ? p.y < 0 ? -90 : 90 : p.x < 0 ? 180 : 0;
+    if (sourceContinues) at(entry, continuationAngle(source), true);
+    else element("circle", { cx: source.x, cy: source.y, r: 2.5, class: "gt-route-source" }, ends);
+    if (targetContinues) at(exit, continuationAngle(target), true);
+    else {
+      const prev = stroke.getPointAtLength(Math.max(0, distance - 2));
+      at(target, Math.atan2(target.y - prev.y, target.x - prev.x) * 180 / Math.PI, false);
+    }
+    const name = [captions.routeName(route), ...(sourceContinues
+      ? [`Source ${source[dateAxis] < 0 ? "before" : "after"} this date range.`] : []), ...(targetContinues
+      ? [`Target ${target[dateAxis] < 0 ? "before" : "after"} this date range.`] : [])].join(" ");
+    const type = captions.routeType(route);
+    const aggregated = ids.length > 1;
+    const text = aggregated ? `${ids.length} \u00d7 ${type}` : type;
+    const label = placeRouteLabel(stroke, captions.measureRoute(text), bounds, occupied, size);
+    const button = action(aggregated ? "route" : "edge", aggregated ? JSON.stringify(ids) : edge.record.id,
+      name, label ? text : name);
+    button.title = name;
+    const emphasize = (active: boolean) => {
+      for (const g of [wire, ends]) g.toggleAttribute("data-active", active || selected);
+    };
+    const sync = () => emphasize(button.matches(":focus-visible, :hover"));
+    for (const event of ["focus", "blur", "mouseenter", "mouseleave"]) button.addEventListener(event, sync);
+    emphasize(false);
+    if (selected) selectedGraphics = { wire, ends };
+    if (label) {
+      button.classList.add("gt-edge-label", "gt-edge-label-text");
+      fitLabel(button, label.x, label.y, label);
+      occupied.push(label);
+    } else overflow.push(button);
+  }
+  if (selectedGraphics) {
+    wires.append(selectedGraphics.wire);
+    terminals.append(selectedGraphics.ends);
+  }
+  group.append(terminals, laneClips);
   for (const lane of lanes.values()) if (lane.hasChildNodes()) buttons.appendChild(lane);
   svg.replaceChildren(graphics);
   labels.replaceChildren(buttons);
@@ -206,4 +277,32 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   if (endTick && beforeEnd && beforeEnd.getBoundingClientRect().right > endTick.getBoundingClientRect().left) {
     endTick.remove();
   }
+  const paintLaneContinuations = (scroll: number) => {
+    const near = scroll + cross;
+    const far = scroll + (vertical ? size.width : size.height);
+    const hints = doc.createDocumentFragment();
+    for (const { stroke, first, last, distance } of crossing) {
+      const a = first[laneAxis], b = last[laneAxis];
+      const low = Math.min(a, b), high = Math.max(a, b);
+      for (const [cut, direction] of [[near, -1], [far, 1]] as const) {
+        if (cut <= low || cut >= high) continue;
+        // Cross-lane routes change lanes monotonically. Find their actual curved crossing,
+        // so the marker stays attached to the wire while lanes scroll behind the axis.
+        let start = 0, end = distance;
+        for (let i = 0; i < 12; i++) {
+          const middle = (start + end) / 2;
+          if ((stroke.getPointAtLength(middle)[laneAxis] < cut) === (a < b)) start = middle;
+          else end = middle;
+        }
+        const p = stroke.getPointAtLength((start + end) / 2);
+        const angle = vertical ? direction < 0 ? 180 : 0 : direction * 90;
+        element("path", {
+          d: chevrons, class: "gt-route gt-route-continuation gt-lane-continuation",
+          transform: `translate(${p.x} ${p.y}) rotate(${angle})`,
+        }, hints);
+      }
+    }
+    laneClips.replaceChildren(hints);
+  };
+  return { overflow, paintLaneContinuations };
 }

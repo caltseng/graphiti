@@ -101,7 +101,7 @@
   border-style: dashed;
   border-color: var(--gt-accent);
 }
-.graphiti-timeline .gt-qualifier {
+.graphiti-timeline :is(.gt-qualifier, .gt-group-context) {
   display: block;
   margin-top: .2em;
   color: var(--gt-muted);
@@ -115,18 +115,20 @@
   box-shadow: none;
 }
 .graphiti-timeline .gt-labels .gt-hit:focus-visible { outline: none; }
-.graphiti-timeline .gt-labels .gt-edge-label {
+.graphiti-timeline .gt-edge-label {
   font-size: .75rem;
-  line-height: 1;
+  line-height: 1.15;
   background: var(--gt-paper);
   color: var(--gt-line);
-  padding: 0;
-  border-radius: 50%;
+  padding: .2em .45em;
 }
-.graphiti-timeline .gt-labels .gt-edge-label-text { border-radius: .45rem; }
 .graphiti-timeline .gt-grid, .graphiti-timeline .gt-leader { stroke: var(--gt-border); }
 .graphiti-timeline .gt-route { fill: none; stroke: var(--gt-line); stroke-width: 1.5; }
 .graphiti-timeline .gt-route-gap { fill: none; stroke: var(--gt-panel); stroke-width: 6; }
+.graphiti-timeline .gt-route-source { fill: var(--gt-line); }
+.graphiti-timeline .gt-route-continuation { stroke-width: 2; }
+.graphiti-timeline .gt-calendar-route[data-active] .gt-route { stroke: var(--gt-accent); stroke-width: 3; }
+.graphiti-timeline .gt-calendar-route[data-active] .gt-route-source { fill: var(--gt-accent); }
 .graphiti-timeline .gt-dashed { stroke-dasharray: 4 3; }
 .graphiti-timeline .gt-duration { stroke: var(--gt-accent); stroke-width: 5; }
 .graphiti-timeline .gt-window { stroke: var(--gt-line); stroke-width: 4; }
@@ -216,7 +218,9 @@
   }
 }
 @media (pointer: coarse) {
-  .graphiti-timeline .gt-relationships :is(button, select) { min-height: 44px; }
+  .graphiti-timeline .gt-relationships :is(button, select),
+  .graphiti-timeline :is(.gt-edge-label, .gt-route-overflow button) { min-height: 44px; }
+  .graphiti-timeline .gt-edge-label { min-width: 44px; }
 }
 .graphiti-timeline .gt-frame { position: relative; }
 .graphiti-timeline .gt-axis {
@@ -271,29 +275,20 @@
 }
 .graphiti-timeline[data-density="compact"] .gt-label {
   min-height: 20px;
-  max-width: 156px;
   padding-block: .1em;
   padding-inline: .4em;
   border-radius: .3rem;
   font-size: .7rem;
   line-height: 1.2;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 /* Compact labels keep precision in their accessible names and glyphs, not visible qualifier lines. */
 .graphiti-timeline[data-density="compact"] .gt-label .gt-qualifier { display: none; }
 .graphiti-timeline[data-density="compact"] .gt-duration { stroke-width: 3; }
 .graphiti-timeline[data-density] .gt-calendar .gt-duration { stroke-width: 6; }
-.graphiti-timeline[data-density="compact"] .gt-lane-title { padding-block: .1em; line-height: 1.35; white-space: nowrap; }
-/* Vertical compact labels and lane titles run along the time axis, so each row spends about one line of the cross
-   axis rather than a label's width. Truncated titles keep their full text for assistive technology. */
+.graphiti-timeline[data-density="compact"] .gt-lane-title { padding-block: .1em; line-height: 1.35; }
+/* Vertical compact labels and lane titles run along the time axis to save cross-axis space. */
 .graphiti-timeline[data-density="compact"][data-orientation="vertical"] :is(.gt-labels, .gt-measure) :is(.gt-label, .gt-lane-title) {
   writing-mode: vertical-rl;
-}
-.graphiti-timeline[data-density="compact"][data-orientation="vertical"] :is(.gt-labels, .gt-measure) .gt-lane-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 /* Mirrors the 20px horizontal row; kept at this specificity so coarse pointers still get 44px targets. */
 .graphiti-timeline[data-density="compact"]:where([data-orientation="vertical"]) .gt-label { min-width: 20px; }
@@ -310,6 +305,7 @@
   visibility: hidden;
   pointer-events: none;
 }
+.graphiti-timeline .gt-measure :is(.gt-label, .gt-lane-title, .gt-edge-label) { inline-size: max-content; }
 
 .graphiti-timeline .gt-inspector {
   background: var(--gt-panel);
@@ -323,8 +319,8 @@
 .graphiti-timeline .gt-inspector h4,
 .graphiti-timeline .gt-catalogue h3 { margin: 0 0 .45rem; overflow-wrap: anywhere; }
 .graphiti-timeline .gt-inspector > button { margin: 0 .4rem .2rem 0; }
-.graphiti-timeline .gt-catalogue { margin: .65rem 0 0; }
-.graphiti-timeline .gt-catalogue summary { cursor: pointer; color: var(--gt-accent); }
+.graphiti-timeline :is(.gt-catalogue, .gt-route-overflow) { margin: .65rem 0 0; }
+.graphiti-timeline :is(.gt-catalogue, .gt-route-overflow) summary { cursor: pointer; color: var(--gt-accent); }
 .graphiti-timeline .gt-catalogue-body { padding-top: .6rem; }
 .graphiti-timeline ul { margin: .2rem 0 .7rem; padding-inline-start: 1.4rem; }
 .graphiti-timeline li + li { margin-top: .25rem; }

@@ -4,10 +4,12 @@ import {
   revealDomain, revealTimelineSelection, updateTimelineView, zoomDomain,
 } from "./timeline.js";
 import type {
-  CalendarTicks, LabelSize, TimeDomain, Timeline, TimelineDensity, TimelineOrientation, TimelineView,
+  CalendarTicks, LabelSize, TimeDomain, Timeline, TimelineDensity, TimelineNode, TimelineOrientation, TimelineRoute, TimelineView,
 } from "./timeline.js";
 import { bindTimelineGestures } from "./timeline-gestures.js";
-import { addQualifier, axisInset, describePlacement, placementQualifier, renderTimelinePlot } from "./timeline-plot.js";
+import {
+  addGroupContext, addQualifier, axisInset, describePlacement, groupContext, placementQualifier, renderTimelinePlot,
+} from "./timeline-plot.js";
 
 type Selection = NonNullable<TimelineView["selection"]>;
 type Action = Selection["kind"] | "group" | "route";
@@ -19,7 +21,12 @@ const axisBand = 20;
 export interface TimelineBrowserOptions<N, E extends GraphEdge = GraphEdge> {
   readonly name?: string;
   readonly nodeLabel: (node: N) => string;
+  /** Full recorded relationship title, used in details and contextual names. */
   readonly edgeLabel?: (edge: E) => string;
+  /** Short relationship type for route badges. Defaults to the edge's kind. */
+  readonly edgeTypeLabel?: (edge: E) => string | undefined;
+  /** Name the measured group without changing membership. Count and date extent are added by the calendar. */
+  readonly groupTitle?: (members: readonly TimelineNode<N>[]) => string | undefined;
   /** Opt into a switchable view. Omit to keep the existing calendar-only mount. */
   readonly initialPresentation?: "relationships" | "calendar";
   readonly initialView?: TimelineView;
@@ -31,7 +38,7 @@ export interface TimelineBrowserOptions<N, E extends GraphEdge = GraphEdge> {
    */
   readonly laneTitle?: (lane: string) => string | undefined;
   /**
-   * `compact` packs single-row labels beside anchors to fit many lanes in one viewport. In vertical
+   * `compact` packs labels beside anchors to fit many lanes in one viewport. In vertical
    * orientation, compact labels and lane titles run along the time axis to save cross-axis width.
    * On coarse pointers, compact rows and targets keep at least 44px. Default `comfortable`.
    */
@@ -55,6 +62,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const doc = host.ownerDocument;
   const win = doc.defaultView;
   if (!win) throw new TypeError("Mount the timeline in a document with a window.");
+  const coarsePointer = win.matchMedia("(pointer: coarse)");
   const el = <K extends keyof HTMLElementTagNameMap>(
     tag: K, className = "", text = "",
   ): HTMLElementTagNameMap[K] => {
@@ -119,12 +127,18 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   axis.setAttribute("aria-hidden", "true");
   const plotFrame = el("div", "gt-frame");
   plotFrame.append(viewport, axis);
+  const routeOverflow = el("details", "gt-route-overflow");
+  const routeSummary = el("summary");
+  const routeOverflowList = el("div");
+  routeOverflow.append(routeSummary, routeOverflowList);
+  routeOverflow.hidden = true;
   const calendarHelp = el("p", "gt-calendar-help",
     "Solid arrows: structural relationships. Dashed arrows: non-structural relationships. " +
-    "Crossing lines do not connect. Thick bars show recorded durations; dashed bands show date uncertainty or precision. " +
+    "Dots mark sources; double chevrons continue outside the visible dates or lanes. Gaps at crossings do not connect. " +
+    "Thick bars show recorded durations; dashed bands show date uncertainty or precision. " +
     "Group spans cover overlapping entries, not a single duration; select a group to see its members.");
   const calendar = el("div", "gt-calendar");
-  if (switchable) calendar.append(toolbar, range, plotFrame, calendarHelp);
+  if (switchable) calendar.append(toolbar, range, plotFrame, routeOverflow, calendarHelp);
   const measure = el("div", "gt-measure");
   measure.setAttribute("aria-hidden", "true");
   const inspector = el("div", "gt-inspector");
@@ -135,13 +149,14 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const switchButton = el("button");
   switchButton.type = "button";
   if (switchable) root.append(switchButton, relationships, calendar);
-  else root.append(toolbar, range, plotFrame);
+  else root.append(toolbar, range, plotFrame, routeOverflow, calendarHelp);
   root.append(inspector, catalogue, measure);
 
   let layout: Layout<N, E> | undefined;
   let detailOrigin: HTMLButtonElement | undefined;
   let pendingReveal: { selection: Selection; focus: boolean } | undefined;
   let size: LabelSize = { width: 1, height: 1 };
+  let paintLaneContinuations: ((scroll: number) => void) | undefined;
   let frame: number | null = null;
   let destroyed = false;
   const measured = new Map<string, LabelSize>();
@@ -156,6 +171,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const findButton = (scope: HTMLElement, key: string) =>
     [...scope.querySelectorAll<HTMLButtonElement>("button[data-gt-action]")]
       .find((button) => button.dataset.gtAction === key && button.tabIndex !== -1);
+  const findPlotControl = (key: string) => {
+    const control = findButton(labels, key);
+    if (control) return control;
+    const overflow = findButton(routeOverflowList, key);
+    if (overflow) routeOverflow.open = true;
+    return overflow;
+  };
   const focusControl = (control: HTMLElement) => {
     control.focus({ preventScroll: true });
     control.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
@@ -219,7 +241,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (returnFocus) {
       const key = detailOrigin?.dataset.gtAction;
       const target = detailOrigin?.isConnected && detailOrigin.getClientRects().length ? detailOrigin :
-        key ? (presentation === "relationships" ? findButton(context, key) : findButton(labels, key)) ??
+        key ? (presentation === "relationships" ? findButton(context, key) : findPlotControl(key)) ??
           (catalogue.open ? findButton(catalogue, key) : undefined) : undefined;
       focusControl(target ?? (presentation === "relationships" ? picker : viewport));
     }
@@ -234,8 +256,30 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     inspector.hidden = false;
     if (focus) focusControl(heading);
   };
-  const edgeTitle = (edge: E) => options.edgeLabel?.(edge).trim() || edge.kind;
-  const edgeName = (edge: E) => `${labelOf(edge.source)} \u2192 ${labelOf(edge.target)} (${edgeTitle(edge)})`;
+  const kindLabel = (kind: string) => kind.replace(/[-_](?=\w)/g, " ");
+  const edgeType = (edge: E) => options.edgeTypeLabel?.(edge)?.trim() || kindLabel(edge.kind);
+  const edgeTitle = (edge: E) => options.edgeLabel?.(edge).trim() || edgeType(edge);
+  const edgeName = (edge: E) => {
+    const title = edgeTitle(edge);
+    const type = edgeType(edge);
+    return `${labelOf(edge.source)} \u2192 ${labelOf(edge.target)} (${options.edgeTypeLabel && type !== title
+      ? `${type}: ${title}` : title})`;
+  };
+  const routeType = ({ edges, kind }: TimelineRoute<E>) => {
+    const types = new Set(edges.map(({ record }) => edgeType(record)));
+    return types.size === 1 ? edgeType(edges[0]!.record) : kindLabel(kind);
+  };
+  const routeName = (route: TimelineRoute<E>) => {
+    const endpoint = (ref: TimelineRoute<E>["from"]) => {
+      if (ref.kind === "node") return labelOf(ref.id);
+      const entry = layout?.groups.find(({ mark }) => mark.entry.kind === "group" && mark.entry.id === ref.id)?.mark.entry;
+      return entry?.kind === "group" ? entry.title : "Group";
+    };
+    const edge = route.edges[0]!;
+    if (route.edges.length === 1) return `Relationship: ${edgeName(edge.record)}${
+      edge.placement.kind === "unplaced" ? "" : `. ${describePlacement(edge.placement)}`}`;
+    return `${route.edges.length} ${routeType(route)} relationships: ${endpoint(route.from)} \u2192 ${endpoint(route.to)}`;
+  };
   const edgeButton = (edge: E) => {
     const label = edgeName(edge);
     return action("edge", edge.id, label);
@@ -277,6 +321,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const { record } = edge;
       openDetails(`Relationship: ${edgeTitle(record)}`, [
         el("p", "", `${labelOf(record.source)} \u2192 ${labelOf(record.target)}`),
+        ...(edgeType(record) !== edgeTitle(record) ? [el("p", "", edgeType(record))] : []),
         el("p", "", record.id),
         ...(edge.placement.kind === "unplaced" ? [] : [el("p", "", describePlacement(edge.placement))]),
         list([record.source, record.target].map((id) => action("node", id, labelOf(id)))),
@@ -372,10 +417,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         const node = action("node", other.record.id, `Explore ${otherName}. ${date}`, otherName);
         addQualifier(node, date);
         const type = structural ? "Structural link" : "Non-structural link";
-        const link = action("edge", record.id, `${edgeName(record)}. ${type}`, edgeTitle(record));
+        const label = options.edgeTypeLabel ? edgeType(record) : edgeTitle(record);
+        const link = action("edge", record.id, `${edgeName(record)}. ${type}`, label);
         const row = el("li");
         const caption = el("div", "gt-relationship-caption");
-        caption.append(link, el("small", "", placement.kind === "unplaced" ? type :
+        caption.append(link, ...(options.edgeTypeLabel && label !== edgeTitle(record)
+          ? [el("small", "", edgeTitle(record))] : []), el("small", "", placement.kind === "unplaced" ? type :
           `${type} · ${describePlacement(placement)}`));
         row.append(node, caption);
         wireEnds.push({ card: node, label: link, incoming: here === "target", structural });
@@ -456,7 +503,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const orientationButton = toolButtons[5];
   function paint() {
     const vertical = view.orientation === "vertical";
-    const key = focusedKey(labels);
+    const key = focusedKey(labels) ?? focusedKey(routeOverflowList);
     const priorGroup = key && layout?.groups.find(({ mark }) =>
       mark.entry.kind === "group" && JSON.stringify(["group", mark.entry.id]) === key);
     const priorNode = key && layout?.marks.find(({ entry }) =>
@@ -479,7 +526,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (!sized) return;
     if (size.width !== nextSize.width || size.height !== nextSize.height) measured.clear();
     size = nextSize;
-    const maxWidth = Math.min(vertical ? Math.floor(width * 0.52) : size.width, 156);
+    const coarse = coarsePointer.matches;
+    const maxWidth = Math.min(size.width, 156, vertical ? Math.max(coarse ? 44 : 24, Math.floor(width * 0.52)) : size.width);
     // Vertical compact titles run along the time axis; a long title only pushes early marks to one more narrow track,
     // so titles may use the whole axis (up to 240px) rather than truncating on short plots.
     const titleMax = density === "compact" && vertical ? Math.min(240, size.height) : maxWidth;
@@ -488,6 +536,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (cached) return cached;
       const node = create();
       measure.append(node);
+      if (density === "compact" && vertical && node.matches(".gt-label, .gt-lane-title") &&
+          doc.defaultView?.getComputedStyle(node).writingMode === "horizontal-tb") {
+        // Hosts can keep vertical calendars upright; bound these labels by lane width, not time-axis height.
+        node.style.maxInlineSize = `${Math.min(titleMax, 120, Math.max(44, width / 3))}px`;
+      }
       const box = node.getBoundingClientRect();
       node.remove();
       const dimensions = { width: Math.ceil(box.width), height: Math.ceil(box.height) };
@@ -499,7 +552,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         const node = button(text);
         node.className = `gt-label ${group ? "gt-group-label" : "gt-node-label"}`;
         node.style.maxInlineSize = `${maxWidth}px`;
-        addQualifier(node, qualifier);
+        if (group) addGroupContext(node, qualifier);
+        else addQualifier(node, qualifier);
         return node;
       });
     const measureTitle = (lane: string): LabelSize | undefined => {
@@ -524,11 +578,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     axis.style.height = `${vertical ? height : axisCross}px`;
     viewport.style.scrollPaddingTop = vertical ? "" : `${axisCross}px`;
     viewport.style.scrollPaddingLeft = vertical ? `${axisCross}px` : "";
-    const coarse = doc.defaultView?.matchMedia?.("(pointer: coarse)").matches ?? false;
     layout = layoutTimeline(timeline, view, {
       size,
       measureNode: ({ record, placement }) => measureLabel(options.nodeLabel(record), false, placementQualifier(placement)),
-      measureGroup: (title) => measureLabel(title, true, ""),
+      measureGroup: (title, members, bounds) =>
+        measureLabel(title, true, options.groupTitle ? groupContext(members.length, bounds, title) : ""),
+      ...(options.groupTitle ? { groupTitle: options.groupTitle } : {}),
       measureLaneTitle: measureTitle,
       density,
       ...(density === "compact" && coarse ? { minTarget: 44 } : {}),
@@ -536,8 +591,24 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       previousGroups: layout?.groups.flatMap(({ mark }) =>
         mark.entry.kind === "group" ? [mark.entry.members.map(({ record }) => record.id)] : []) ?? [],
     });
-    renderTimelinePlot(svg, labels, axis, size, view, layout, options.nodeLabel, action, ticks, laneTitle,
-      edgeName, switchable);
+    const plot = renderTimelinePlot(svg, labels, axis, size, view, layout, options.nodeLabel, action, ticks, laneTitle, {
+      axisCross,
+      showGroupContext: Boolean(options.groupTitle),
+      routeType,
+      routeName,
+      measureRoute: (text) => measureNode(JSON.stringify(["route", text]), () => {
+        const node = button(text);
+        node.className = "gt-edge-label";
+        node.style.maxInlineSize = `${Math.max(1, Math.min(144, vertical ? width - axisCross : size.width))}px`;
+        return node;
+      }),
+    });
+    const { overflow } = plot;
+    paintLaneContinuations = plot.paintLaneContinuations;
+    paintLaneContinuations(viewport[scrollAxis()]);
+    routeOverflow.hidden = overflow.length === 0;
+    routeSummary.textContent = `More plotted relationships (${overflow.length})`;
+    routeOverflowList.replaceChildren(...(overflow.length ? [list(overflow)] : []));
     const groupForNode = (id: string) => layout?.groups.find(({ mark }) => mark.entry.kind === "group" &&
       mark.entry.members.some(({ record }) => record.id === id))?.mark.entry;
     if (pendingReveal && !sameSelection(view.selection, pendingReveal.selection)) pendingReveal = undefined;
@@ -552,7 +623,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         edges.length > 1 && edges.some(({ record }) => record.id === id)) : undefined;
       const key = group?.kind === "group" ? ["group", group.id] : aggregate
         ? ["route", JSON.stringify(aggregate.edges.map(({ record }) => record.id))] : [kind, id];
-      const target = findButton(labels, JSON.stringify(key));
+      const target = focus ? findPlotControl(JSON.stringify(key)) : findButton(labels, JSON.stringify(key));
       if (focus) focusControl(target ?? viewport);
       else if (target) {
         const boundary = viewport.getBoundingClientRect();
@@ -565,7 +636,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }
     }
     if (key && !revealFocused) {
-      let replacement = findButton(labels, key);
+      let replacement = findPlotControl(key);
       if (!replacement && priorGroup && priorGroup.mark.entry.kind === "group") {
         for (const { record } of priorGroup.mark.entry.members) {
           replacement = findButton(labels, JSON.stringify(["node", record.id]));
@@ -590,6 +661,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     apply({ ...view, domain: clampDomain({ start, end: start + width }, bounds).domain });
   };
   const scrollAxis = () => view.orientation === "vertical" ? "scrollLeft" : "scrollTop";
+  viewport.addEventListener("scroll", () => paintLaneContinuations?.(viewport[scrollAxis()]), { signal });
   const cancelPointers = bindTimelineGestures(surface, {
     position(event) {
       const bounds = viewport.getBoundingClientRect();
@@ -658,8 +730,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (destroyed) return;
       detailOrigin = origin;
       if (group?.mark.entry.kind === "group") {
-        const { title, members } = group.mark.entry;
+        const { title, members, bounds } = group.mark.entry;
         openDetails(title, [
+          el("p", "", groupContext(members.length, bounds)),
           el("p", "", "Entries with overlapping display bounds. Zoom in to separate nearby dates; same-date entries remain available here."),
           list(members.map(({ record, placement }) =>
             action("node", record.id, `${options.nodeLabel(record)}. ${describePlacement(placement)}`))),
@@ -667,7 +740,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
             list(group.internalEdges.map(({ record }) => edgeButton(record)))] : []),
         ], true);
       } else if (route) {
-        openDetails(`${route.edges.length} ${route.kind} relationships`, [
+        openDetails(routeName(route), [
           list(route.edges.map(({ record }) => edgeButton(record))),
         ], true);
       }

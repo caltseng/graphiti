@@ -229,7 +229,8 @@ have list access through `members`, or individual geometry via `expandGroups`.
 Routes travel along rails outside the label bands and cross at a time coordinate
 clear of measured label rectangles. A structural split from an exact interval
 can attach along its true span toward the child's placement port. Ports and bends are
-presentation geometry, not independent edge dates. Group routes aggregate only
+presentation geometry, not independent edge dates. Nearby cross-lane rails
+can separate without moving either port. Group routes aggregate only
 matching direction, kind and structural status, retaining each original edge
 and its dates; group details retain internal edges. Routes can share segments
 and detours can extend offscreen. Filtered or unplaced endpoints produce
@@ -321,8 +322,11 @@ sets the plot height. There are no animated transitions.
 Set `initialPresentation: "relationships"` to start with named, dated entry
 cards joined by labeled, directed curves, or `"calendar"` to
 start on the proportional plot with the same switch available. Omitting the
-option keeps the existing calendar-only UI. An optional `edgeLabel(edge)`
-supplies host wording (the kind is the fallback). The entry picker includes
+option keeps the calendar-only UI. Optional `edgeTypeLabel(edge)` supplies a
+short type for the calendar badge, falling back to the edge kind. Optional
+`edgeLabel(edge)` supplies the fuller recorded subject for tooltips and details.
+With both options the relationship cards show the type and subject separately.
+The entry picker includes
 undated entries. Narrow plots show the same incoming/outgoing cards and link
 controls without the curves. Inspecting an edge keeps both named endpoints and its
 direction; exploring an adjacent entry changes the local neighborhood. One row
@@ -332,8 +336,15 @@ records, not distances or inferred relationships.
 Both views share the same selection and calendar domain; switching displays
 does not change either or emit a view-change notification. Presentation and
 the current fallback neighborhood are not serialized. `Reveal on timeline`
-explicitly opens the calendar for a dated selection. The opt-in calendar also
-uses text link buttons and a key for arrows, crossings, groups and date marks.
+explicitly opens the calendar for a dated selection. Calendar routes keep their
+dated ports, use rounded bends and gaps at crossings, and mark sources and
+targets with dots and arrows. Double chevrons mark routes continuing beyond the
+visible date range. A badge shows the short type and, for an aggregate, its
+count. Its name describes both endpoints. Aggregate details list the original
+relationships, including their titles and individual endpoints. Badges that
+cannot fit clear of labels remain accessible under **More plotted relationships**;
+focus or selection emphasizes the corresponding wire. Cross-axis lanes remain
+scrollable, and a route can lead to a lane outside the current scroll position.
 
 The date axis is a non-scrolling overlay pinned to the top (horizontal) or left
 (vertical) of the plot. It stays visible while lanes scroll, and pointer input
@@ -345,12 +356,18 @@ years, not ISO days. Display years at or before astronomical year 0 read as
 `1 BCE`, `2 BCE` and so on; input dates remain 0001-9999. The optional
 `laneTitle(lane)` option returns a title per lane. Each non-blank title renders
 as an `h3` lane heading in the accessible order. `density: "compact"` (default
-`"comfortable"`) packs labels into single-line rows beside their anchors and
-truncates them with an ellipsis, keeping full accessible names. On coarse
+`"comfortable"`) packs wrapped labels beside their anchors. The packed tracks
+account for labels fitted back inside the time axis without moving dated marks.
+On coarse
 pointers, compact targets stay at least 44px. Compact density also groups
 interval and uncertain entries, not just points: entries in the same lane and
 partition whose drawn extent (label, visible span and precision windows)
-overlaps collapse into one named group whose bounds span every member. Spans
+overlaps collapse into one group whose bounds span every member. An optional
+`groupTitle(members)` names a group from the original timeline nodes (use
+`members.map(({ record }) => record)` for host records). With this option the
+calendar displays the count and inclusive year extent separately; return
+`undefined` to keep the default count title. Group details show the extent and
+each original record. Spans
 anchored off screen group by their label only, so visible entries are never
 hidden in an off-screen group. Members
 keep their own placement and ending in the inspector and catalogue, and
@@ -359,10 +376,9 @@ zooming alone, so once a group's extent exceeds half the time axis it falls back
 to label-collision grouping, and further zooming separates every label.
 Comfortable density still groups only points. In vertical orientation, compact
 labels and lane titles run along the time axis (`writing-mode: vertical-rl`),
-so each row spends about one text line of cross-axis width instead of a label's
-width; titles may use the whole time axis (at most 240px), so they truncate only
-when longer than the axis, and keep their full text as heading names. Horizontal
-compact layout is unchanged.
+so short labels and titles spend about one text line of cross-axis width
+instead of the label's width. Longer text wraps within the measured inline
+size, and vertical titles can use up to 240px along the time axis.
 
 Drag along the plot's time axis to pan, and roll the wheel/trackpad to zoom
 at the pointer. One finger pans; a second finger pinches and leaving one down
@@ -379,9 +395,9 @@ exercises B–H in Chromium: grouping and relationship inspection, measured
 duration, domain/zoom, pointer drag and CDP touch transitions/cancel, keyboard
 and focus, three viewport sizes, themes, and independent mounts. This is not
 physical touch-device, assistive-technology, cross-browser or WCAG evidence.
-The renderer still recomputes whole-snapshot layout, and dense routes and
-viewport-edge labels can overlap; use the catalogue for exact reading. Supported
-workload sizes and latency have not been measured.
+The renderer still recomputes whole-snapshot layout. Dense wires can share
+segments; use badges, the overflow list, or the full catalogue for exact reading.
+Supported workload sizes and latency have not been measured.
 # Private package boundary
 
 The installed package exposes the model/browser entry points and matching CSS

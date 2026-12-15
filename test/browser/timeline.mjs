@@ -136,7 +136,7 @@ test("K: dense relationship-first cards retain endpoints, types and dates across
   const before = await viewOf(page);
   await root.getByRole("button", { name: "Show calendar timeline" }).click();
   await root.locator(".gt-edge-label-text").first().waitFor();
-  assert.match(await root.locator(".gt-edge-label-text").first().textContent(), /^(Link|\d+ links)$/);
+  assert.match(await root.locator(".gt-edge-label").first().textContent(), /^(?:\d+ × )?(split|merge|influence)$/);
   await root.getByRole("button", { name: "Zoom in" }).click();
   await nextFrame(page);
   const zoomed = await viewOf(page);
@@ -409,7 +409,7 @@ test("G: desktop, short landscape and 320px portrait, dark mode and untruncated 
 });
 
 const labelOverlaps = (root) => root.evaluate((node) => {
-  const rects = [...node.querySelectorAll(".gt-labels .gt-label, .gt-labels .gt-lane-title")].map((e) => {
+  const rects = [...node.querySelectorAll(".gt-labels :is(.gt-label, .gt-lane-title, .gt-edge-label)")].map((e) => {
     const b = e.getBoundingClientRect();
     return { text: e.textContent, x: b.x, y: b.y, w: b.width, h: b.height };
   });
@@ -422,6 +422,100 @@ const labelOverlaps = (root) => root.evaluate((node) => {
     }
   }
   return { count: rects.length, overlaps };
+});
+
+test("L: calendar names groups, fits route badges and preserves exact relationships across clipped dates", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 375, height: 812 }, hasTouch: true });
+  await page.evaluate(async () => {
+    const { createTimeline } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const nodes = [
+      { id: "origin", label: "Original Maritime Signal and Communications Station", lane: "coast", date: "1850-01-01" },
+      { id: "fern", label: "Fern Watch", lane: "inland", date: "2000-12-31" },
+      { id: "heath", label: "Heath Watch", lane: "inland", date: "2001-01-02" },
+    ].map((node) => ({ kind: "station", ...node }));
+    const edges = [
+      { id: "fern-split", source: "origin", target: "fern", kind: "split", title: "Reorganization of the Fern district" },
+      { id: "heath-split", source: "origin", target: "heath", kind: "split", title: "Transfer of the Heath service" },
+      ...Array.from({ length: 28 }, (_, i) => ({
+        id: `relay-${i}`, source: "fern", target: "origin", kind: `relay-${i}`, title: `Relay record ${i}`,
+      })),
+    ];
+    const model = createTimeline({ nodes, edges }, {
+      placementOf: ({ date }) => ({ kind: "point", date: { value: date } }),
+      edgePlacementOf: () => ({ kind: "point", date: { value: "1952" } }),
+      isStructural: (edge) => edge.kind === "split",
+      lanes: { order: ["coast", "inland"], of: ({ lane }) => lane },
+    });
+    if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+    const host = document.createElement("div");
+    document.querySelector("main").prepend(host);
+    window.probe = mountTimeline(host, model.value, {
+      name: "Named history", density: "compact",
+      nodeLabel: ({ label }) => label,
+      laneTitle: (lane) => lane,
+      groupTitle: () => "Inland signal service and watch station foundations",
+      edgeLabel: ({ title }) => title,
+      edgeTypeLabel: ({ kind }) => kind === "split" ? "Split" : "Signal relay",
+    });
+  });
+  const root = page.getByRole("region", { name: "Named history" });
+  const plot = root.locator(".gt-viewport");
+  const detail = root.locator(".gt-inspector");
+  for (const [width, orientation] of [[375, "vertical"], [1100, "horizontal"]]) {
+    await page.setViewportSize({ width, height: 812 });
+    const before = await viewOf(page);
+    await page.evaluate((orientation) => window.probe.setOrientation(orientation), orientation);
+    await nextFrame(page);
+    assert.deepEqual((await viewOf(page)).domain, before.domain);
+    assert.deepEqual((await labelOverlaps(root)).overlaps, []);
+    assert.ok(await root.locator(".gt-labels :is(.gt-label, .gt-lane-title, .gt-edge-label)").evaluateAll((labels) =>
+      labels.every((e) => e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1)));
+    assert.ok(await plot.locator(".gt-calendar-route path[d*=' Q ']").count(), "sweeping bends remain on the plot");
+    const group = plot.getByRole("button", { name: /Inland signal service.*2 entries.*2000.*2001/ });
+    await group.focus();
+    await page.keyboard.press("Enter");
+    await detail.getByRole("button", { name: "Fern Watch. 2000-12-31" }).waitFor();
+    await page.keyboard.press("Escape");
+    await nextFrame(page);
+    assert.match(await focusedMark(page, '[aria-label="Named history"]') ?? "", /^\["group",/);
+
+    const more = root.locator(".gt-route-overflow");
+    const name = /2 Split relationships: Original Maritime.*\u2192 Inland signal service/;
+    if (await more.getByRole("button", { name, includeHidden: true }).count() && !await more.evaluate((e) => e.open)) {
+      await more.locator("summary").click();
+    }
+    const badge = root.getByRole("button", { name });
+    await badge.focus();
+    await page.keyboard.press("Enter");
+    await detail.getByRole("heading", { name }).waitFor();
+    const split = detail.getByRole("button", { name: /Original Maritime.*\u2192 Fern Watch.*Split: Reorganization/ });
+    await split.click();
+    assert.deepEqual((await viewOf(page)).selection, { kind: "edge", id: "fern-split" });
+    await detail.getByText("1952", { exact: true }).waitFor();
+    await page.keyboard.press("Escape");
+  }
+  await page.evaluate(() => {
+    const day = (year) => Date.UTC(year, 0, 1) / 86_400_000;
+    window.probe.setView({ ...window.probe.getView(), domain: { start: day(1900), end: day(1980) } });
+  });
+  await nextFrame(page);
+  assert.ok(await plot.locator(".gt-route-continuation:not(.gt-lane-continuation)").count() >= 2);
+  const more = root.locator(".gt-route-overflow");
+  if (await more.isVisible() && !await more.evaluate((e) => e.open)) await more.locator("summary").click();
+  await root.getByRole("button", { name: /Split relationships.*Source before this date range.*Target after/ }).waitFor();
+  assert.deepEqual((await labelOverlaps(root)).overlaps, []);
+  await root.evaluate((e) => e.style.setProperty("--gt-height", "100px"));
+  await page.evaluate(() => window.probe.fit());
+  await nextFrame(page);
+  await plot.evaluate((e) => { e.scrollTop = (e.scrollHeight - e.clientHeight) / 2; });
+  await plot.locator(".gt-lane-continuation").first().waitFor({ state: "attached" });
+  const markerPositions = () => plot.locator(".gt-lane-continuation").evaluateAll((markers) =>
+    markers.map((e) => e.getAttribute("transform")));
+  const before = await markerPositions();
+  await plot.evaluate((e) => { e.scrollTop = e.scrollHeight; });
+  await nextFrame(page);
+  assert.notDeepEqual(await markerPositions(), before);
 });
 
 test("J: calendar axis stays visible over scrolled lanes; titled compact lanes fit 1440px", async (t) => {

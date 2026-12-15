@@ -49,6 +49,35 @@ desktop and narrow relationship views and a zoomed calendar under
 `gallery-3d-evidence`; these are browser fixtures, not a reading study or
 assistive-technology evaluation.
 
+## Proportional calendar readability (L)
+
+The local scenario L model fixture checks that a fitted boundary card reserves
+its final track without moving either dated anchor. Native Chromium 158 on
+Windows exercised the scenario L browser fixture at 375px vertical and 1100px
+horizontal: no intersecting or internally clipped labels, Enter/Escape on the
+named cluster, exact member date and focus return, aggregate-to-edge selection,
+and continuations when dates or lanes were outside the viewport. The synthetic
+guild-house plot fit its 16 lanes without cross-axis scrolling in both
+orientations; 8 horizontal and 9 vertical route badges used the overflow list.
+
+A separate loopback preview served ChurchTree's current adapter, public records
+and styles with the new Graphiti modules. It used the curated cluster names
+and calendar-first lane order, not a relationship-card default. At 1744x991 and
+375x812, neither orientation had overlapping label boxes or internally clipped
+label text. Cross-lane continuations appeared when the vertical plot scrolled
+at both widths. The documented 1845 split retained its full title, date and
+source/target names at both widths. Screenshots of the pre-adoption D3 view
+(`150c3016e124869e57c7af69d639e6fb90a32b64`) informed the curved routes and named
+groups with year spans; the old Graphiti pin had 7 desktop / 10 narrow overlaps
+in the consumer's rebuilt preview. This comparison includes host wiring and is
+not an isolated renderer benchmark. Only synthetic screenshots are committed.
+
+The prepared local TypeScript build and direct Chromium probes do not replace
+the hosted Playwright, integrated gallery and installed-tarball checks. Local
+registry TLS prevented provisioning the full check environment. This is not
+deployed ChurchTree validation or physical-touch, screen-reader, cross-engine
+or performance evidence.
+
 ## Ordinal lineage evidence
 
 Revision `b45ea5c27630655c95f0bbb65fc7a601a5ce1474` passed the
