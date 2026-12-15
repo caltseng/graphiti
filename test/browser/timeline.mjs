@@ -22,12 +22,17 @@ after(async () => {
   if (server) await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
 });
 
-async function pageFor(t, options = {}) {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce", ...options });
+async function pageFor(t, options = {}, { showScrollbars = false } = {}) {
+  const instance = showScrollbars ? await chromium.launch({
+    args: ["--disable-features=SyntheticPointerActions"],
+    ignoreDefaultArgs: ["--hide-scrollbars"],
+  }) : browser;
+  if (showScrollbars) t.after(() => instance.close());
+  const page = await instance.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce", ...options });
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   t.after(async () => {
-    await page.context().close();
+    if (!showScrollbars) await page.context().close();
     assert.deepEqual(errors, []);
   });
   await page.goto(url);
@@ -915,7 +920,8 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
 }
 
 test("V: explicit phone detail scrolls a proportional calendar at 390 and 320px", async (t) => {
-  const page = await pageFor(t, { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+  const page = await pageFor(t, { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } },
+    { showScrollbars: true });
   await page.addStyleTag({ content: ".gt-viewport[data-time-scroll]::-webkit-scrollbar { width: 14px; height: 14px; }" });
   const root = page.locator("#states");
   const plot = root.locator(".gt-viewport");
@@ -1125,6 +1131,15 @@ test("V: phone horizontal zoom and drag use the scrolled plot; resize and orient
   await pinchTouch("touchEnd");
   assert.ok(span((await viewOf(page)).domain) > span(firstOverview));
   await assertAnchored(pinchAnchor);
+
+  pointer.x = await plot.evaluate((node) => node.getBoundingClientRect().left + node.clientLeft + node.clientWidth / 2);
+  const overviewCenter = await under();
+  await plot.focus();
+  await plot.press("+");
+  await nextFrame(page);
+  assert.equal(await page.evaluate(() => window.probe.getLevel()), "decades");
+  assert.ok((await plot.evaluate(node => node.scrollLeft)) > 0);
+  await assertAnchored(overviewCenter);
 });
 
 test("L: detail wires retain dated fan-outs and name both tips of a distant connection", async (t) => {

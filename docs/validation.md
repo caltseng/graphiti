@@ -348,7 +348,8 @@ only the scrolled slice. Mouse drag and one-finger horizontal swipe moved
 that slice without changing its domain. Wheel zoom kept the date under the
 pointer within one pixel before and across a level change. A two-finger pinch
 kept its start date under the midpoint after repainting from decades to phone
-overview and continuing to zoom. The selected June
+overview and continuing to zoom. Keyboard zoom returned to decades with the
+same date centered in the visible plot. The selected June
 1945 member and its keyboard focus survived both host-size and orientation
 changes.
 

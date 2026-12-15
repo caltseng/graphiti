@@ -497,7 +497,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     return revealed;
   };
   const zoom = (factor: number) => {
-    if (scrollingTime) {
+    if (scrollingTime || allowsTimeScroll(root.hasAttribute("data-flow"))) {
       const center = viewport.clientWidth / 2 - axisInset;
       moveDomain(view.domain, center, center, factor);
     } else apply({ ...view, domain: zoomDomain(view.domain, factor, 0.5, extent()).domain });
@@ -722,9 +722,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   };
   let panelHeight = 0;
   let laneRevealKey: string | undefined;
-  const usesTimeScroll = (candidate: TimelineLevel, flowing: boolean) =>
-    flowing && explicitOrientation && view.orientation === "horizontal" && candidate !== "overview" &&
+  const allowsTimeScroll = (flowing: boolean) =>
+    flowing && explicitOrientation && view.orientation === "horizontal" &&
     viewport.offsetWidth > 0 && viewport.offsetWidth - 2 * viewport.clientLeft < narrowPlotWidth;
+  const usesTimeScroll = (candidate: TimelineLevel, flowing: boolean) =>
+    candidate !== "overview" && allowsTimeScroll(flowing);
   const phoneTimeLength = (candidate: TimelineLevel, days: number, width: number) => {
     // Room for month/year ticks and cards, with a scrollable canvas even for very short domains.
     const pixelsPerYear = candidate === "months" ? 1440 : candidate === "years" ? 144 : 44;
