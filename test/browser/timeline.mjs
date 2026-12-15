@@ -1452,7 +1452,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
               return box.width >= 44 && box.height >= 44 && Number.parseFloat(getComputedStyle(row).fontSize) >= 12;
             })), true);
             const era = statesPresentation.curatedGroups[0];
-            assert.deepEqual(result.entries.filter(([kind]) => kind === "group").map(([, key]) => key).sort(),
+            assert.deepEqual(result.entries.filter(([kind]) => kind === "group").map(([, members]) => JSON.stringify(members)).sort(),
               statesPresentation.curatedGroups.map(({ members }) => JSON.stringify([...members].sort())).sort());
             assert.equal(result.badges.length, statesPresentation.headlineRelationships.length);
             assert.ok(result.badges.some(text => /1938-03-13.*Anschluss.*Nazi Germany/s.test(text)));
