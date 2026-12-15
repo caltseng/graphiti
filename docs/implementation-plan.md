@@ -166,6 +166,8 @@ accessible reading for clustered, culled and undated records.
 The independent [geographic globe](architecture/globe.md) is a follow-on slice:
 orthographic projection and limb clipping, typed caller geometry and selection,
 a canvas mount and focused interaction checks, and a standalone synthetic exhibit.
+The browser parity slice adds filled areas, labeled markers, typed picks and
+motion controls without changing the pure point/line feature type.
 It neither extends the graph model nor imports a consumer renderer.
 
 No hosted service, CMS, consumer migration, additional graph types,
