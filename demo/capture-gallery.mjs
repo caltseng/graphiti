@@ -103,6 +103,10 @@ try {
       await page.locator(ready).first().waitFor({ state: "attached" });
     }
     if (windows.has(name)) {
+      if (mobile) {
+        // Tall screenshots can resize preceding exhibits and shift the clip after measurement.
+        await page.addStyleTag({ content: ".mast, main > :not(#ww2-states), body > footer { display: none !important; }" });
+      }
       await page.locator("#states-period").evaluate((select, range) => {
         const option = new Option("Comparison", range);
         select.add(option);
