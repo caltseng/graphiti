@@ -4,6 +4,7 @@ import type { TimeDomain, Timeline, TimelineNode, TimelineView } from "./timelin
 import type { Bounds, Pose, Vec3 } from "./spatial-camera.js";
 import { fitCamera, project } from "./spatial-camera.js";
 import type { Mesh } from "./spatial-renderer.js";
+import { actionKey, parseActionKey } from "./timeline-action.js";
 
 export type { Bounds, Mesh, Pose, Vec3 };
 
@@ -101,16 +102,12 @@ const plateMargin = 2;
 type Box = { min: [number, number, number]; max: [number, number, number] };
 
 export function timelineMarkId(kind: "node" | "edge", id: string): string {
-  return JSON.stringify([kind, id]);
+  return actionKey(kind, id);
 }
 
 export function parseTimelineMarkId(code: string): NonNullable<TimelineView["selection"]> | undefined {
-  try {
-    const value: unknown = JSON.parse(code);
-    if (Array.isArray(value) && value.length === 2 && (value[0] === "node" || value[0] === "edge")
-      && typeof value[1] === "string") return { kind: value[0], id: value[1] };
-  } catch { /* Decorative or foreign IDs are not selections. */ }
-  return undefined;
+  const action = parseActionKey(code);
+  return action?.kind === "node" || action?.kind === "edge" ? { kind: action.kind, id: action.id } : undefined;
 }
 
 const shade = (c: Vec3, f: number): Vec3 => [c[0] * f, c[1] * f, c[2] * f];

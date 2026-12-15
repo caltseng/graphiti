@@ -45,6 +45,7 @@ jobs:
             'src/timeline.ts', 'src/timeline-viewport.ts', 'src/timeline-calendar.ts', 'test/timeline.test.mjs',
             '.github/workflows/timeline-browser.yml', 'test/browser/timeline.mjs',
             'src/timeline-browser.ts', 'src/timeline-browser.css', 'src/timeline-plot.ts', 'src/timeline-gestures.ts',
+            'src/timeline-action.ts',
             'src/timeline-motion.ts',
             'src/timeline-route-plot.ts', 'src/timeline-detail-routes.ts',
             'src/timeline-detail-cards.ts', 'src/timeline-groups.ts', 'src/timeline-key.ts', 'src/timeline-level.ts',

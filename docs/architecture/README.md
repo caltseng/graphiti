@@ -321,7 +321,9 @@ host when the view actually changes. Invalid replacement data remains a
 `createTimeline` diagnostic; do not call `update` with a failed result.
 `destroy` removes only that mount. Hosts can compose editorial details from
 the original snapshot and selection callback; groups and aggregated routes
-have built-in transient inspection, not serialized IDs.
+have built-in transient inspection, not serialized IDs. Internal controls use
+a shared action-key codec: a record key carries one ID, while group and route
+keys carry member IDs directly as an array.
 
 The component measures the same wrapped buttons used for labels, using the DOM
 font and width for the current orientation. Native SVG draws proportional

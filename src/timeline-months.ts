@@ -1,4 +1,5 @@
 import { calendarTicks } from "./timeline-calendar.js";
+import { actionKey } from "./timeline-action.js";
 import type { CalendarTicks } from "./timeline-calendar.js";
 import type { TimeDomain } from "./timeline-viewport.js";
 import type { TimelineLevel } from "./timeline-level.js";
@@ -264,7 +265,7 @@ export function renderTimeAnnotations(
     decorateEventLabel(control, event.record.label, eventDate(placement));
     control.setAttribute("aria-label", `${event.record.label}. ${describePlacement(placement)}`);
     control.title = [event.record.label, describePlacement(placement), event.record.source].filter(Boolean).join(" · ");
-    control.dataset.gtAction = JSON.stringify(["event", event.record.id]);
+    control.dataset.gtAction = actionKey("event", event.record.id);
     control.style.left = `${vertical ? cross + 14 : labelAlong + inset}px`;
     control.style.top = `${vertical ? labelAlong + inset : cross}px`;
     control.style.width = `${size.width}px`;

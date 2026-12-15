@@ -1,4 +1,5 @@
 import { timelineTransitionProgress, type TimelineLevel } from "./timeline-level.js";
+import { parseActionKey } from "./timeline-action.js";
 import type { TimeDomain, TimelineOrientation } from "./timeline.js";
 
 export type ZoomInput = "step" | "wheel" | "pinch";
@@ -206,22 +207,25 @@ export function bindTimelineMotion(surface: HTMLElement, win: Window, signal: Ab
     const newShapes = new Map(current.filter(groupShape).map((part) => [part.key, part]));
     const foldSources = new Map<string, Snapshot>();
     const foldTargets = new Map<string, Part>();
-    const members = (key: string): readonly string[] => JSON.parse(JSON.parse(key)[1]);
+    const members = (key: string): readonly string[] => {
+      const action = parseActionKey(key);
+      return action?.kind === "group" ? action.members : [];
+    };
     for (const [key, item] of oldShapes) {
       if (!item.part.node.classList.contains("gt-group-region")) for (const id of members(key)) foldSources.set(id, item);
     }
     for (const [key, part] of newShapes) {
       if (!part.node.classList.contains("gt-group-region")) for (const id of members(key)) foldTargets.set(id, part);
     }
+    const counterpart = (part: Part) => `${part.kind}:${part.key}`;
     const oldByKey = new Map(previous.filter(({ part }) => part.kind !== "wire").map((item) =>
-      [JSON.stringify([item.part.kind, item.part.key]), item]));
+      [counterpart(item.part), item]));
     const newByKey = new Map(current.filter(({ kind }) => kind !== "wire").map((part) =>
-      [JSON.stringify([part.kind, part.key]), part]));
-    const counterpart = (part: Part) => JSON.stringify([part.kind, part.key]);
+      [counterpart(part), part]));
     const overviewSwap = (old.from.level === "overview") !== (target.level === "overview");
     const landmarkIds = new Set((old.from.level === "overview" ? previous.map(({ part }) => part) : current)
       .filter(({ node }) => node.matches(".gt-overview-event, .gt-phone-row[data-kind='edge']"))
-      .map(({ key }) => (JSON.parse(key) as [string, string])[1]));
+      .map(({ key }) => parseActionKey(key)?.id));
     const wireFades = (part: Part) => overviewSwap && part.ids?.some((id) => landmarkIds.has(id));
     const shift = (from: Box, to: Box) => `translate(${from.x - to.x}px, ${from.y - to.y}px)`;
     const svg = doc.createElementNS(svgNS, "svg");
@@ -250,8 +254,8 @@ export function bindTimelineMotion(surface: HTMLElement, win: Window, signal: Ab
         const from = project.box(box, false, item.panel);
         place(ghost, from);
         overlay.append(ghost);
-        const [kind, id] = JSON.parse(part.key) as [string, string];
-        const fold = kind === "node" ? foldTargets.get(id) : undefined;
+        const action = parseActionKey(part.key);
+        const fold = action?.kind === "node" ? foldTargets.get(action.id) : undefined;
         const to = morph && (fold || next && !part.node.classList.contains("gt-edge-label")) ?
           boxOf((fold ?? next)!.node, origin) : undefined;
         animate(ghost, to ? [{ opacity: 1 }, { opacity: 0, transform: shift(to, from) }] : fadeOut);
@@ -268,8 +272,8 @@ export function bindTimelineMotion(surface: HTMLElement, win: Window, signal: Ab
       const prior = oldByKey.get(counterpart(part));
       const same = prior?.part.variant === part.variant && axisCompatible;
       if (same || (part.kind === "wire" && !wireFades(part))) continue;
-      const [kind, id] = part.kind === "label" ? JSON.parse(part.key) as [string, string] : [];
-      const fold = kind === "node" && id !== undefined ? foldSources.get(id) : undefined;
+      const action = part.kind === "label" ? parseActionKey(part.key) : undefined;
+      const fold = action?.kind === "node" ? foldSources.get(action.id) : undefined;
       const item = fold ?? oldShapes.get(part.key) ?? prior;
       const from = item && project.box(item.box, false, item.panel);
       const to = part.kind === "label" && from && morph && !part.node.classList.contains("gt-edge-label")

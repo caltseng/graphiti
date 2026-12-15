@@ -1,4 +1,5 @@
 import type { GraphEdge, GraphNode } from "./index.js";
+import { actionKey } from "./timeline-action.js";
 import { parseTimelineView, type Timeline, type TimelineView } from "./timeline.js";
 import { describePlacement, placementQualifier } from "./timeline-plot.js";
 import { edgeStory, nodeStory } from "./timeline-story.js";
@@ -21,7 +22,6 @@ export const sameSelection = (a: TimelineView["selection"], b: TimelineView["sel
 
 export const kindLabel = (kind: string) => kind.replace(/[-_](?=\w)/g, " ");
 const meaningful = (text: string) => /^(?:links?|\d+(?: links?)?|[→↗])$/i.test(text) ? "" : text;
-const actionKey = (kind: string, id: string) => JSON.stringify([kind, id]);
 
 export function timelineElements(doc: Document) {
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] => {
