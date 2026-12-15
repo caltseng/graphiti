@@ -111,11 +111,11 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     if (startVisible && !glyph.startPrecision && glyph.kind !== "uncertain" && !isGroup) {
       element("circle", { cx: origin.x, cy: origin.y, r: 4, class: "gt-anchor" }, group);
     }
-    const text = entry.kind === "group" ? entry.title :
-      captions.cardLabel?.(entry.node.record) ?? nodeLabel(entry.node.record);
+    const fullName = entry.kind === "group" ? entry.title : nodeLabel(entry.node.record);
+    const text = entry.kind === "group" ? fullName : captions.cardLabel?.(entry.node.record) ?? fullName;
     const context = entry.kind === "group" ? groupContext(entry.members.length, entry.bounds) : "";
     const name = entry.kind === "group" ? `Group: ${text}. ${context}` :
-      `${nodeLabel(entry.node.record)}. ${describePlacement(entry.node.placement)}`;
+      `${text === fullName ? text : `${text} (${fullName})`}. ${describePlacement(entry.node.placement)}`;
     const id = entry.kind === "group" ? entry.id : entry.node.record.id;
     const labelAlong = vertical ? label.y : label.x;
     const labelLength = vertical ? label.height : label.width;

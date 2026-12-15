@@ -15,12 +15,15 @@ the same boundaries; zooming out switches only once the corresponding boundary
 is exceeded by 15%. A jump can cross several thresholds, with one notification
 for the final level. The decision does not snap dates, change the graph or
 restart a gesture.
+If `onLevelChange` changes the view synchronously, `onViewChange` reports
+the resulting view rather than the superseded snapshot.
 
 ## Host data
 
 Import `TimelinePresentationData<N, E>` from `graphiti/timeline-browser`.
-The required `nodeLabel` remains the full accessible name. A supplied
-`shortLabel(node)` is only the plotted card's display name. A
+The required `nodeLabel` supplies the full name. A supplied `shortLabel(node)`
+is the plotted card's display name and leads its accessible name, followed by
+the full name and placement. A
 `relationshipPhrase(edge)` reads between the real source and target names and
 does not replace the edge type, identity, or normalized date. Missing dates
 stay unplaced; the framework does not infer dates from targets.

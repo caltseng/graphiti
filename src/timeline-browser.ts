@@ -227,13 +227,15 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const span = () => view.domain.end - view.domain.start;
   const length = () => view.orientation === "vertical" ? size.height : size.width;
   const clone = () => parseTimelineView(view);
+  let notificationRevision = 0;
   const notify = () => {
+    const revision = ++notificationRevision;
     const previousLevel = level;
     const snapshot = clone();
     level = timelineLevel(snapshot.domain, previousLevel);
     root.dataset.level = level;
     if (level !== previousLevel) options.onLevelChange?.({ previousLevel, level, domain: { ...snapshot.domain } });
-    options.onViewChange?.(snapshot);
+    if (revision === notificationRevision) options.onViewChange?.(snapshot);
   };
   const labelOf = (id: string) => {
     const node = timeline.graph.node(id);

@@ -103,6 +103,8 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
       host.id = "framework-probe";
       document.body.prepend(host);
       window.levelChanges = [];
+      const viewChanges = [];
+      let redirect;
       window.probe = mountTimeline(host, timeline, {
         name: "WWII calendar framework", theme, density: "compact",
         nodeLabel: (node) => node.label,
@@ -112,8 +114,21 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
           shortLabel: (node) => node.id === "gdr" ? "East Germany" : undefined,
           relationshipPhrase: (edge) => edge.phrase,
         },
-        onLevelChange: (change) => window.levelChanges.push(change),
+        onLevelChange: (change) => {
+          window.levelChanges.push(change);
+          if (redirect) {
+            const domain = redirect;
+            redirect = undefined;
+            window.probe.setView({ ...window.probe.getView(), domain });
+          }
+        },
+        onViewChange: (view) => viewChanges.push(view),
       });
+      window.redirectOnNextLevelChange = (domain) => {
+        viewChanges.length = 0;
+        redirect = domain;
+        return viewChanges;
+      };
       return window.probe.getView().domain;
     }, { theme, width, start, end, orientation });
     assert.deepEqual(domain, { start: Date.UTC(start, 0, 1) / 86_400_000, end: Date.UTC(end, 0, 1) / 86_400_000 });
@@ -134,7 +149,7 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
     if (mock === "m14") {
       const card = root.locator('.gt-node-label[data-gt-action*="gdr"]');
       assert.match(await card.textContent(), /^East Germany/);
-      assert.match(await card.getAttribute("aria-label"), /^German Democratic Republic\. 1949-10-07/);
+      assert.match(await card.getAttribute("aria-label"), /^East Germany \(German Democratic Republic\)\. 1949-10-07/);
       await root.locator(".gt-transition").filter({ hasText: "occupied as" }).first().waitFor();
     }
     if (screenshots) await page.screenshot({ path: join(screenshots, `framework-${mock}.png`) });
@@ -152,6 +167,13 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
       assert.equal(await key.getAttribute("data-level"), "overview");
       assert.deepEqual(await page.evaluate(() => window.levelChanges.map(({ previousLevel, level }) =>
         [previousLevel, level])), [["overview", "decades"], ["decades", "overview"]]);
+      const redirected = await page.evaluate(() => {
+        const day = (year) => Date.UTC(year, 0, 1) / 86_400_000;
+        const viewChanges = window.redirectOnNextLevelChange({ start: day(1910), end: day(1965) });
+        window.probe.setView({ ...window.probe.getView(), domain: { start: day(1905), end: day(1962) } });
+        return { reported: viewChanges.map(({ domain }) => domain), actual: window.probe.getView().domain };
+      });
+      assert.deepEqual(redirected.reported, [redirected.actual]);
     }
   }
 });
