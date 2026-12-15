@@ -279,9 +279,10 @@ and when zoomed in, in both orientations. This adds obligations; it does not rel
    range (for example `Vichy France 1940-1944`), with ongoing/unknown endings and uncertainty
    distinguishable as text, not color alone.
 5. **Relationship meaning is visible, including for combined routes.**
-   - A single relationship marker shows the host phrase (`edgeLabel`) when it fits, else a
-     short type name (`edgeTypeLabel`, e.g. `split` or `merged into`). Never `Link`, `N links`,
-     `↗` or a bare number.
+   - In an upright detail calendar a marker names the source, relationship, target and recorded
+     date. The short type (`edgeTypeLabel`, e.g. `split`) does not replace a host-supplied
+     relationship phrase. Move a sentence to overflow rather than clipping or reducing it to
+     `Link`, `N links`, `↗` or a bare number.
    - A combined route uses a host summary when supplied (an edge-group summary option
      receiving the member relationships). Otherwise derive a summary naming the shared
      endpoint, relationship types and other endpoints while they fit (`Nazi Germany split into

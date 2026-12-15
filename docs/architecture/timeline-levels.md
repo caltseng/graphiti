@@ -63,10 +63,9 @@ and use the same selection, reveal and preview actions as the desktop plot.
 Authored role labels apply to individual members as well as standalone bodies.
 Standalone bodies on secondary bands without an authored role are labelled
 “Parallel body”; membership in a named era does not assign a role.
-The preview controller leaves Tab in list order; Down Arrow enters the
-preview, and Escape returns to the same row.
 Tab follows the list; Down Arrow enters a focused row's preview, and Escape
-returns to the row.
+returns to the row. Hovering over phone rows while the inspector is open does
+not open a bottom sheet over its controls.
 Other relationships remain available in the disclosure, node context and
 catalogue. The phone treatment does not set or change orientation at detail
 levels. Mixed, uncertain, month/year-precision, vertical and wide coarse-pointer
@@ -116,7 +115,8 @@ total members. Member cards and relationship endpoints retain individual IDs.
 `layoutTimeline` accepts `detailGroups` with `anchorCards`: its membership map
 keys each node to the JSON-encoded sorted IDs of its exact set. `open` returns
 separate measured `containers` rather than collapsing node marks and routes.
-Relationship and axis styling remain D3 and D4.
+The [detail relationship layer](README.md#browser-timeline) owns captions,
+bundles, curves and named wire tips; month axes remain D4.
 
 `timeline-browser.css` contains the light and dark tokens. Body teal,
 relationship blue and time ochre are distinct from ink focus and leader lines.

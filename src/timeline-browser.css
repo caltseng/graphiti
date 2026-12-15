@@ -604,6 +604,8 @@
 .graphiti-timeline[data-theme] .gt-anchor { fill: var(--gt-body); }
 .graphiti-timeline[data-theme] .gt-route.gt-reference { stroke-dasharray: 1 3; stroke-linecap: round; }
 .graphiti-timeline[data-theme] .gt-edge-label { border-color: transparent; border-radius: 5px; }
+.graphiti-timeline[data-theme] .gt-edge-label-text { overflow-wrap: anywhere; color: var(--gt-rel); }
+.graphiti-timeline[data-theme] .gt-wire-stub { border: 1px dashed currentColor; }
 .graphiti-timeline[data-theme] .gt-transition [data-stub] { border-style: solid; }
 .graphiti-timeline[data-theme] .gt-transition [data-gt-action] { color: var(--gt-rel); }
 .graphiti-timeline[data-theme] .gt-transition time { color: var(--gt-time); }

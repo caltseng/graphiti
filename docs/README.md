@@ -119,6 +119,8 @@ Use **Focus period** and the orientation switch to reproduce the
 [calendar readability results](validation.md#calendar-readability-results).
 The horizontal [decades](gallery/ww2-decades.png) and [years](gallery/ww2-years.png)
 captures show stacked member lists opening into titled regions around source-dated cards.
+The [light](gallery/ww2-preview-route.png) and [dark](gallery/ww2-dark-preview-route.png)
+detail views show the four June 1945 occupation relationships behind one plotted sentence.
 
 ![States and governments at fit with dated bands, parallel bodies and named era summaries.](gallery/ww2-states.png)
 

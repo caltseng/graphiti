@@ -391,7 +391,17 @@ the cap is six viewport heights or 800px, whichever is larger. Narrow vertical
 plots repeat the same time axis for successive sets of lanes. On tall plots,
 ordinary wheel gestures scroll the page; use Ctrl+wheel or focus a mark to zoom.
 
-Single calendar badges prefer `edgeLabel`, then `edgeTypeLabel` or the kind.
+In upright detail calendars, `presentationData.relationshipPhrase` reads
+between the original endpoint names. Without a phrase the caption names the
+type and preserves the recorded title; dates retain their original precision.
+Exact point dates position the source on the time scale, even when a recorded
+transition falls after the source lifespan. This does not lengthen that lifespan.
+Same-source, same-phrase, same-type, same-date fan-outs to one lane share a
+caption and preview, not a fictional target. Distant lanes and independent
+vertical panels have named reveal buttons at the wire ends. Crowded captions
+use a leader or the relationship overflow list, never a shortened type/count.
+
+Other calendar badges prefer `edgeLabel`, then `edgeTypeLabel` or the kind.
 `edgeGroupTitle(edges)` receives the original edge records in a combined route;
 return `undefined` for a representative pair, remainder and types. Dates are
 appended. Hover, focus or tap a group or combined route to preview dated

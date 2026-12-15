@@ -96,7 +96,7 @@ export const states = {
     link("de-empire", "weimar", "succession", "became", "1918-11-09"),
     link("weimar", "nazi", "succession", "became", "1933-01-30"),
     link("at-federal", "nazi", "annexation", "annexed into", "1938-03-13"),
-    link("cs-first", "nazi", "annexation", "Sudetenland ceded to", "1938-10-01"),
+    link("cs-first", "nazi", "annexation", "ceded the Sudetenland to", "1938-10-01"),
     link("cs-first", "cs-second", "succession", "became", "1938-09-30"),
     link("cs-second", "slovak", "split", "Slovakia seceded as", "1939-03-14"),
     link("cs-second", "protectorate", "succession", "occupied as", "1939-03-16"),
@@ -115,7 +115,7 @@ export const states = {
     link("gdr", "frg", "merge", "acceded to", "1990-10-03"),
 
     link("at-first", "at-federal", "succession", "became", "1934-05-01"),
-    link("nazi", "at-second", "split", "Austria seceded as", "1945-04-27"),
+    link("nazi", "at-second", "split", "was the state from which Austria declared independence as the", "1945-04-27"),
     link("at-second", "at-occupied", "succession", "placed under four-power occupation as", "1945-07-09"),
 
     link("fr-third", "vichy", "succession", "full powers voted to", "1940-07-10"),
@@ -127,13 +127,13 @@ export const states = {
     link("fr-fourth", "fr-fifth", "succession", "new constitution as", "1958-10-04"),
     link("fr-third", "free-france", "claim", "legitimacy claimed by", "1940-06-18"),
 
-    link("it-kingdom", "rsi", "split", "German-backed rival state", "1943-09-23"),
+    link("it-kingdom", "rsi", "split", "was challenged by the German-backed", "1943-09-23"),
     link("it-kingdom", "it-republic", "succession", "became by referendum", "1946-06-18"),
 
     link("pl-second", "pl-exile", "succession", "continued in exile as", "1939-09-30"),
     link("pkwn", "rtrp", "succession", "became", "1944-12-31"),
     link("rtrp", "trjn", "succession", "expanded into", "1945-06-28"),
-    link("pl-exile", "trjn", "claim", "exile politicians joined", "1945-06-28", "Some politicians joined; the exile government continued"),
+    link("pl-exile", "trjn", "claim", "continued while some exile politicians joined the", "1945-06-28", "Some politicians joined; the exile government continued"),
     link("trjn", "pl-peoples", "succession", "became", "1947-02-19"),
     link("pl-peoples", "pl-third", "succession", "became", "1989-12-31"),
     link("pl-exile", "pl-third", "claim", "presidential insignia handed to", "1990-12-22"),
@@ -147,7 +147,7 @@ export const states = {
     link("yu-exile", "dfy", "merge", "merged government with", "1945-03-07"),
     link("dfy", "fpry", "succession", "became", "1945-11-29"),
 
-    link("jp-empire", "manchukuo", "split", "puppet state created", "1932-03-01"),
+    link("jp-empire", "manchukuo", "split", "established the puppet state of", "1932-03-01"),
     link("jp-empire", "jp-occupation", "succession", "occupied as", "1945-09-02"),
     link("jp-empire", "jp-state", "succession", "new constitution as", "1947-05-03"),
     link("jp-empire", "kr-japan", "annexation", "annexed Korea as", "1910-08-29"),
@@ -193,6 +193,7 @@ const shortNames = { frg: "West Germany", gdr: "East Germany", "at-first": "Firs
   "at-federal": "Federal State", "at-second": "Second Republic", "fr-third": "Third Republic",
   "fr-fourth": "Fourth Republic", "fr-fifth": "Fifth Republic", "pl-exile": "Exile government" };
 export const statesPresentation = {
+  relationshipPhrase: (edge) => edge.phrase,
   shortLabel: ({ id }) => shortNames[id], role: ({ id }) => stateRoles[id],
   curatedGroups: eras.map(([title, members]) => ({ title, members })),
   headlineRelationships: [

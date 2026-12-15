@@ -26,6 +26,7 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
     readonly edgeButton: (edge: E) => HTMLButtonElement;
     readonly nodeLabel: (id: string) => string;
     readonly useNaturalTabOrder: (trigger: HTMLButtonElement) => boolean;
+    readonly previewOnHover: (trigger: HTMLButtonElement) => boolean;
     readonly endpointButton: (id: string) => HTMLButtonElement;
     readonly edgePhrase: (edge: E) => string;
     readonly openGroup: (trigger: HTMLButtonElement) => void;
@@ -207,7 +208,7 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
     for (const event of ["pointerover", "focusin"]) scope.addEventListener(event, (e) => {
       const target = e.target instanceof Element && e.target.closest<HTMLButtonElement>("button[data-gt-action]");
       if (!target || target.tabIndex === -1 || target === suppressed || element.contains(options.active())) return;
-      if (e instanceof PointerEvent && e.pointerType === "touch") return;
+      if (e instanceof PointerEvent && (e.pointerType === "touch" || !options.previewOnHover(target))) return;
       show(target);
     }, { signal });
     scope.addEventListener("focusout", (event) => {

@@ -17,6 +17,11 @@ function exhibit(id, name, data, options, lanes) {
     nodeLabel: (node) => node.label,
     laneTitle: (lane) => titles.get(lane),
     maxPlotHeight: 6000,
+    ...(id === "states" ? {
+      edgeGroupTitle: (edges) => edges.length === 4 && edges.every((edge) => edge.source === "nazi" &&
+        ["zone-us", "zone-uk", "zone-fr", "zone-su"].includes(edge.target))
+        ? "Nazi Germany was divided into four Allied occupation zones" : undefined,
+    } : {}),
     edgeTypeLabel: (edge) => edge.kind,
     edgeLabel: (edge) => edge.phrase,
   });

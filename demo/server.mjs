@@ -34,7 +34,7 @@ const files = new Map([
   ...["network", "network-browser", "network-mount", "network-gestures", "network-geometry", "network-3d", "network-scene"].map((name) =>
     [`/dist/${name}.js`, [`dist/${name}.js`, "text/javascript"]]),
   ...["index", "validation", "temporal", "timeline", "timeline-viewport", "timeline-annotations", "timeline-calendar",
-    "timeline-browser", "timeline-gestures", "timeline-plot", "timeline-route-plot",
+    "timeline-browser", "timeline-gestures", "timeline-plot", "timeline-route-plot", "timeline-detail-routes",
     "timeline-detail-cards", "timeline-groups", "timeline-key", "timeline-level", "timeline-months",
     "timeline-overview", "timeline-phone-overview", "timeline-preview", "timeline-story", "timeline-vertical",
     "pie", "pie-browser", "pie-mount", "pie-3d", "pie-scene",
