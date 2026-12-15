@@ -889,7 +889,7 @@ test("L: calendar names groups, fits route badges and preserves exact relationsh
   assert.notDeepEqual(await markerPositions(), before);
 });
 
-test("L: preview controls work in shadow roots and survive route membership updates", async (t) => {
+test("L: preview controls work in shadow roots and survive group and route membership updates", async (t) => {
   const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
   await page.bringToFront();
   for (const mode of ["open", "closed"]) {
@@ -901,14 +901,15 @@ test("L: preview controls work in shadow roots and survive route membership upda
         { id: "origin", label: "Origin", lane: "coast", date: "1850-01-01" },
         { id: "fern", label: "Fern Watch", lane: "inland", date: "2000-12-31" },
         { id: "heath", label: "Heath Watch", lane: "inland", date: "2001-01-02" },
+        { id: "ivy", label: "Ivy Watch", lane: "inland", date: "2001-01-03" },
       ].map((node) => ({ kind: "station", ...node }));
       const edges = [
         { id: "one", source: "origin", target: "fern", kind: "split" },
         { id: "two", source: "origin", target: "heath", kind: "split" },
-        { id: "three", source: "origin", target: "fern", kind: "split" },
+        { id: "three", source: "origin", target: "ivy", kind: "split" },
       ];
-      const model = (edges) => {
-        const result = createTimeline({ nodes, edges }, {
+      const model = (edges, members = nodes) => {
+        const result = createTimeline({ nodes: members, edges }, {
           placementOf: ({ date }) => ({ kind: "point", date: { value: date } }),
           edgePlacementOf: () => ({ kind: "point", date: { value: "1952" } }),
           isStructural: () => true,
@@ -938,6 +939,7 @@ test("L: preview controls work in shadow roots and survive route membership upda
         groupTitle: () => "Watch stations", edgeGroupTitle: () => "Transfer",
       });
       window.reducePreviewRoute = () => window.probe.update(model(edges.slice(0, 2)));
+      window.reducePreviewGroup = () => window.probe.update(model(edges.slice(0, 2), nodes.filter(({ id }) => id !== "ivy")));
     }, mode);
     await nextFrame(page);
     const info = await page.evaluate(() => {
@@ -972,6 +974,21 @@ test("L: preview controls work in shadow roots and survive route membership upda
         root.activeElement?.dataset.gtPreviewKey,
         root.querySelector('[data-gt-preview-key="endpoints"]')?.getAttribute("aria-expanded")];
     }), [false, 2, "copy", "true"]);
+    assert.equal(await page.evaluate(() => {
+      const root = window.shadowPreview;
+      root.querySelector(".gt-viewport").focus();
+      root.querySelector(".gt-group-label").focus();
+      const count = root.querySelectorAll(".gt-preview li").length;
+      root.querySelector('[data-gt-preview-key="zoom"]').focus();
+      window.reducePreviewGroup();
+      return count;
+    }), 3);
+    await nextFrame(page);
+    assert.deepEqual(await page.evaluate(() => {
+      const root = window.shadowPreview;
+      return [root.querySelector(".gt-preview").hidden, root.querySelectorAll(".gt-preview li").length,
+        root.activeElement?.dataset.gtPreviewKey];
+    }), [false, 2, "zoom"]);
     await page.mouse.click(2, 2);
     assert.equal(await page.evaluate(() => window.shadowPreview.querySelector(".gt-preview").hidden), true);
     await page.evaluate(() => window.probe.destroy());

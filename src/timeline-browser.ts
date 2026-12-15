@@ -882,10 +882,16 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     routeOverflowList.replaceChildren(...(overflow.length ? [list(overflow)] : []));
     const groupForNode = (id: string) => layout?.groups.find(({ mark }) => mark.entry.kind === "group" &&
       mark.entry.members.some(({ record }) => record.id === id))?.mark.entry;
-    const successorRoute = (routeKey: string) => {
-      const [kind, value]: [Action, string] = JSON.parse(routeKey);
-      if (kind !== "route") return undefined;
+    const successorPreview = (previewKey: string) => {
+      const [kind, value]: [Action, string] = JSON.parse(previewKey);
+      if (kind !== "route" && kind !== "group") return undefined;
       const ids = new Set<string>(JSON.parse(value));
+      if (kind === "group") {
+        const candidates = layout?.marks.filter(({ entry }) => entry.kind === "group"
+          ? entry.members.some(({ record }) => ids.has(record.id)) : ids.has(entry.node.record.id));
+        const entry = candidates?.length === 1 ? candidates[0]?.entry : undefined;
+        return entry?.kind === "group" ? findPlotControl(JSON.stringify(["group", entry.id])) : undefined;
+      }
       const candidates = layout?.routes.filter(({ edges }) => edges.some(({ record }) => ids.has(record.id)));
       const route = candidates?.length === 1 ? candidates[0] : undefined;
       if (!route || route.edges.length < 2) return undefined;
@@ -937,7 +943,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         }
       }
       if (!replacement && previewState.key === key) {
-        replacement = successorRoute(key);
+        replacement = successorPreview(key);
         restoreMember = Boolean(replacement);
       }
       if (!replacement && priorGroup && priorGroup.mark.entry.kind === "group") {
@@ -959,7 +965,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }
     }
     if (!previewState.focused && previewState.key && !revealFocused) {
-      const replacement = findPlotControl(previewState.key) ?? successorRoute(previewState.key);
+      const replacement = findPlotControl(previewState.key) ?? successorPreview(previewState.key);
       if (replacement) previewController.restore(replacement, previewState);
     }
   }
