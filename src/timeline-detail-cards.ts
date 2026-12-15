@@ -100,7 +100,7 @@ export function renderDetailMark<N extends GraphNode>(renderer: MarkRenderer<N>)
         frame.noteEncoding({ id: "parallel", label: "Hollow lifespan: role named on card" });
       } else {
         const track = band(start, end, y, `gt-duration gt-detail-duration${content.context ? " gt-context-duration" : ""}`);
-        if (track && content.context) track.dataset.gtContext = node.record.id;
+        if (track && start < 0) track.dataset.gtContext = node.record.id;
       }
       if (glyph.ending === "ongoing") {
         const x = frame.length;

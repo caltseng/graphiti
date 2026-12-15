@@ -201,17 +201,17 @@ export function bindTimelineMotion(surface: HTMLElement, win: Window, signal: Ab
       return [{ strokeDasharray: String(length), strokeDashoffset: String(length) },
         { strokeDasharray: String(length), strokeDashoffset: "0" }];
     };
-    const groupShape = (part: Part) => part.kind === "shape" || part.variant.includes("gt-group-stack");
+    const groupShape = (part: Part) => part.kind === "shape" || part.node.classList.contains("gt-group-stack");
     const oldShapes = new Map(previous.filter(({ part }) => groupShape(part)).map((item) => [item.part.key, item]));
     const newShapes = new Map(current.filter(groupShape).map((part) => [part.key, part]));
     const foldSources = new Map<string, Snapshot>();
     const foldTargets = new Map<string, Part>();
     const members = (key: string): readonly string[] => JSON.parse(JSON.parse(key)[1]);
     for (const [key, item] of oldShapes) {
-      if (!item.part.variant.includes("gt-group-region")) for (const id of members(key)) foldSources.set(id, item);
+      if (!item.part.node.classList.contains("gt-group-region")) for (const id of members(key)) foldSources.set(id, item);
     }
     for (const [key, part] of newShapes) {
-      if (!part.variant.includes("gt-group-region")) for (const id of members(key)) foldTargets.set(id, part);
+      if (!part.node.classList.contains("gt-group-region")) for (const id of members(key)) foldTargets.set(id, part);
     }
     const oldByKey = new Map(previous.filter(({ part }) => part.kind !== "wire").map((item) =>
       [JSON.stringify([item.part.kind, item.part.key]), item]));
@@ -220,7 +220,7 @@ export function bindTimelineMotion(surface: HTMLElement, win: Window, signal: Ab
     const counterpart = (part: Part) => JSON.stringify([part.kind, part.key]);
     const overviewSwap = (old.from.level === "overview") !== (target.level === "overview");
     const landmarkIds = new Set((old.from.level === "overview" ? previous.map(({ part }) => part) : current)
-      .filter(({ variant }) => variant.includes("gt-overview-event") || variant.startsWith("gt-phone-row edge "))
+      .filter(({ node }) => node.matches(".gt-overview-event, .gt-phone-row[data-kind='edge']"))
       .map(({ key }) => (JSON.parse(key) as [string, string])[1]));
     const wireFades = (part: Part) => overviewSwap && part.ids?.some((id) => landmarkIds.has(id));
     const shift = (from: Box, to: Box) => `translate(${from.x - to.x}px, ${from.y - to.y}px)`;
@@ -252,7 +252,7 @@ export function bindTimelineMotion(surface: HTMLElement, win: Window, signal: Ab
         overlay.append(ghost);
         const [kind, id] = JSON.parse(part.key) as [string, string];
         const fold = kind === "node" ? foldTargets.get(id) : undefined;
-        const to = morph && (fold || next && !part.variant.includes("gt-edge-label")) ?
+        const to = morph && (fold || next && !part.node.classList.contains("gt-edge-label")) ?
           boxOf((fold ?? next)!.node, origin) : undefined;
         animate(ghost, to ? [{ opacity: 1 }, { opacity: 0, transform: shift(to, from) }] : fadeOut);
       } else if (ghost) {
@@ -272,7 +272,7 @@ export function bindTimelineMotion(surface: HTMLElement, win: Window, signal: Ab
       const fold = kind === "node" && id !== undefined ? foldSources.get(id) : undefined;
       const item = fold ?? oldShapes.get(part.key) ?? prior;
       const from = item && project.box(item.box, false, item.panel);
-      const to = part.kind === "label" && from && morph && !part.variant.includes("gt-edge-label")
+      const to = part.kind === "label" && from && morph && !part.node.classList.contains("gt-edge-label")
         ? boxOf(part.node, origin) : undefined;
       animate(part.node, morph && part.kind === "context" && part.node instanceof SVGLineElement ? reveal(part.node) :
         from && to ? [{ opacity: 0, transform: shift(from, to) }, { transform: "none" }] : fadeIn);
@@ -283,8 +283,8 @@ export function bindTimelineMotion(surface: HTMLElement, win: Window, signal: Ab
     }
     surface.append(overlay);
     surface.setAttribute("data-motion", "");
-    if (transition.input !== "step" && !reduced.matches && transition.clock === undefined) {
-      const progress = old.level ? timelineTransitionProgress(old.from.level, target.level, target.domain) : 0;
+    if (old.level && transition.input !== "step" && !reduced.matches && transition.clock === undefined) {
+      const progress = timelineTransitionProgress(old.from.level, target.level, target.domain);
       // A discrete wheel notch (or a coalesced pinch event) can skip the entire
       // scrub range. Settle that jump like a step instead of flashing the new level.
       if (committed && progress >= 1) {
@@ -292,7 +292,7 @@ export function bindTimelineMotion(surface: HTMLElement, win: Window, signal: Ab
         seek();
         return;
       }
-      transition.progress = Math.max(transition.progress, progress);
+      transition.progress = transition.startProgress + (1 - transition.startProgress) * progress;
       if (transition.progress >= 1) {
         stop();
         return;
@@ -301,7 +301,10 @@ export function bindTimelineMotion(surface: HTMLElement, win: Window, signal: Ab
         if (wheelEnd) win.clearTimeout(wheelEnd);
         wheelEnd = win.setTimeout(finish, 100);
       }
-    } else finish();
+    } else {
+      // Context-only changes can occur at a fixed span, so they have no zoom scrub range.
+      finish();
+    }
     seek();
   };
   reduced.addEventListener("change", stop, { signal });

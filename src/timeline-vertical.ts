@@ -280,7 +280,7 @@ export function renderVerticalMark<N extends GraphNode>(renderer: MarkRenderer<N
           frame.noteEncoding({ id: "parallel", label: "Hollow lifespan: role named on card" });
         } else {
           const track = band(start, end, x, `gt-duration gt-detail-duration gt-column-track${content.context ? " gt-context-duration" : ""}`);
-          if (track && content.context) track.dataset.gtContext = node.record.id;
+          if (track && start < 0) track.dataset.gtContext = node.record.id;
         }
         if (glyph.ending === "ongoing") {
           element("path", { d: `M${x - 4} ${length - 6}L${x} ${length}L${x + 4} ${length - 6}`, class: "gt-ongoing-tip" }, group);

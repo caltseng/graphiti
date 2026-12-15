@@ -435,9 +435,10 @@ physical touch and assistive-technology testing were not performed.
 The `T:` cases in `test/browser/timeline.mjs` cross all three thresholds in
 both directions, including reversals inside the 15% return margin. They
 check selection and keyboard focus, including return to the exact member
-after a fold, and distinguish gesture scrubbing from a wheel notch that
-skips the scrub range. The step, preview, and reduced-motion durations are
-220 ms, 160 ms, and 100 ms respectively. The focused native Chrome run
+after a fold, and distinguish bidirectional gesture scrubbing from a wheel
+notch that skips the scrub range. They also verify that a context line
+starts revealing during a same-level pinch. The step, preview, and
+reduced-motion durations are 220 ms, 160 ms, and 100 ms respectively. The focused native Chrome run
 (158.0.8127.108) covered the threshold sequence, touch emulation, dates,
 and timing; it was not physical touch or assistive-technology testing.
 

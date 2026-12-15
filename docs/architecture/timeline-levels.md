@@ -32,9 +32,11 @@ When the phone layout changes axis, its list and column crossfade rather
 than translating controls between incompatible axes.
 
 Zoom steps ease out over 220 ms; a preview opens over 160 ms. Wheel and
-pinch drive progress directly from span at the committed boundary; a pause
-in wheel input or the end of a pinch settles the remaining motion. A single
-input that skips the entire scrub range settles like a zoom step. Reduced
+pinch drive progress in either direction from span at the committed
+boundary; a pause in wheel input or the end of a pinch settles the
+remaining motion. A single input that skips the entire scrub range
+settles like a zoom step. In the same level, a context line starts its
+timed reveal as soon as the body's start goes offscreen. Reduced
 motion uses a 100 ms opacity-only crossfade instead of scrubbing or moving
 the presentation. Neither change delays the level callback. Focus transfers
 by action identity: a folded member uses its group and member preview, a

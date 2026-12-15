@@ -99,7 +99,8 @@ async function mountMotionProbe(page, years) {
       return { start: center - span * 365.2425 / 2, end: center + span * 365.2425 / 2 };
     };
     window.probe = mountTimeline(host, result.value, {
-      density: "compact", maxPlotHeight: 1400, nodeLabel: (node) => node.label,
+      density: "compact", maxPlotHeight: 1400,
+      nodeLabel: (node) => node.id === "nazi" ? `${node.label} (gt-group-stack)` : node.label,
       presentationData: {
         ...statesPresentation, contextPeriods: [], events: [],
         curatedGroups: [{ title: "Occupation zones in this sample", members: ["zone-uk", "zone-us"] }],
@@ -140,9 +141,11 @@ test("T: wheel scrubs each level both ways without flicker and returns focus to 
       tickAligned: !tick || Math.abs(Number(tick.getAttribute("x1")) - expected) < 0.1,
     };
   }, years);
+  const scrub = [];
   for (const [years, level, focus] of [
     [20.4, "years", transitionMember], [23.2, "decades", transitionGroup],
-    [23.9, "decades", transitionGroup], [60.2, "decades", transitionGroup], [69.4, "overview", transitionGroup],
+    [23.9, "decades", transitionGroup], [23.4, "decades", transitionGroup],
+    [60.2, "decades", transitionGroup], [69.4, "overview", transitionGroup],
     [60.3, "overview", transitionGroup], [59.4, "decades", transitionGroup], [36, "decades", transitionGroup],
     [20.2, "decades", transitionGroup], [19.9, "years", transitionMember],
     [8, "years", transitionMember], [4.1, "years", transitionMember], [3.95, "months", transitionMember],
@@ -153,12 +156,12 @@ test("T: wheel scrubs each level both ways without flicker and returns focus to 
     assert.equal(result.focus, focus, `${years} years`);
     assert.deepEqual(result.selection, transitionSelection);
     assert.ok(result.copiesAreInert && result.tickAligned);
-    if (years === 23.2 || years === 23.9) {
+    if (years >= 23.2 && years <= 23.9) {
       assert.equal(result.duration, 220);
       assert.ok(result.time > 0 && result.time < 220);
-      if (years === 23.2) await page.evaluate((time) => { window.firstZoomTime = time; }, result.time);
-      else assert.ok(result.time > await page.evaluate(() => window.firstZoomTime));
+      scrub.push(result.time);
     }
+    assert.ok(scrub[0] < scrub[2] && scrub[2] < scrub[1], "reversing wheel input rolls the morph back without changing levels");
     if (years === 23.2) {
       const preview = page.getByRole("region", { name: /Timeline preview: Occupation zones in this sample/ });
       assert.match(await preview.textContent(), /British occupation zone/);
@@ -198,9 +201,13 @@ test("T: a live pinch reverses at all three thresholds without dropping focus or
     await touch("touchMove", 110);
     await nextFrame(page);
     assert.equal(await page.evaluate(() => window.probe.getLevel()), closer);
+    const progress = () => plot.evaluate((node) => node.getAnimations({ subtree: true })[0]?.currentTime);
+    const forward = await progress();
+    assert.ok(forward > 0 && forward < 220);
     await touch("touchMove", 100);
     await nextFrame(page);
     assert.equal(await page.evaluate(() => window.probe.getLevel()), closer);
+    assert.ok(await progress() < forward, "pinch reversal scrubs back inside the hysteresis band");
     await touch("touchMove", 85);
     await nextFrame(page);
     assert.equal(await page.evaluate(() => window.probe.getLevel()), wider);
@@ -210,6 +217,30 @@ test("T: a live pinch reverses at all three thresholds without dropping focus or
     await touch("touchEnd");
     await plot.locator(".gt-motion").waitFor({ state: "detached" });
   }
+});
+
+test("T: a context line starts revealing before a same-level pinch ends", async (t) => {
+  const page = await pageFor(t, { hasTouch: true, viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" });
+  const plot = await mountMotionProbe(page, 14);
+  await page.evaluate(() => {
+    const center = Date.parse("1939-01-01") / 86_400_000;
+    window.probe.setView({ ...window.probe.getView(), domain: { start: center - 7 * 365.2425, end: center + 7 * 365.2425 } });
+  });
+  await nextFrame(page);
+  await plot.locator(".gt-motion").waitFor({ state: "detached" });
+  const line = plot.locator("line[data-gt-context='nazi']");
+  assert.equal(await line.count(), 0);
+  const cdp = await page.context().newCDPSession(page);
+  const box = await page.locator("#motion-probe .gt-viewport").boundingBox();
+  assert.ok(box);
+  const touch = (type, radius) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] :
+    [-1, 1].map((side, id) => ({ id, x: box.x + box.width / 2 + side * radius, y: box.y + 35 })) });
+  await touch("touchStart", 100);
+  await touch("touchMove", 145);
+  await nextFrame(page);
+  assert.equal(await page.evaluate(() => window.probe.getLevel()), "years");
+  assert.ok(await line.evaluate((node) => Number.parseFloat(getComputedStyle(node).strokeDashoffset) < node.getTotalLength()));
+  await touch("touchEnd");
 });
 
 test("T: zoom steps and previews use their specified timings, with opacity only in reduced motion", async (t) => {
