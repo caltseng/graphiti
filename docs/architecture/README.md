@@ -405,8 +405,16 @@ Other calendar badges prefer `edgeLabel`, then `edgeTypeLabel` or the kind.
 `edgeGroupTitle(edges)` receives the original edge records in a combined route;
 return `undefined` for a representative pair, remainder and types. Dates are
 appended. Hover, focus or tap a group or combined route to preview dated
-originals; Tab enters the preview and Escape dismisses it. Activating a row
-selects its original record. The transition list provides named reveal controls
+originals without changing the camera or selection. At widths below 600 CSS px
+the same preview becomes a fixed bottom sheet. Tab enters the preview,
+Up/Down move between dated rows, Enter activates the focused control, and
+Escape or Close dismisses the preview and returns focus to its trigger.
+**Show** and **Select** select the original record. **Open group in place**
+opens the existing inspector without changing the date window; **Zoom to**
+changes only the date window. **Show all endpoints** lists distinct original
+endpoints without adding links, and **Copy as text** copies the displayed
+relationship sentences and dates using the browser clipboard when permitted.
+The transition list provides named reveal controls
 for hidden endpoints and includes cross-panel transitions without drawing
 a false connection between independent axes.
 

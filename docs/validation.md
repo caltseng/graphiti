@@ -259,11 +259,20 @@ to reproduce the comparisons (requested ranges clamp to the fixture extent).
 The [vertical desktop](gallery/ww2-vertical.png) and
 [vertical phone](gallery/ww2-phone-vertical.png) keep all lanes instead of
 filtering countries. The [group](gallery/ww2-preview-group.png) and
-[combined split](gallery/ww2-preview-route.png) previews use fit because
-the measured decades view already separates those members. At 1938–1952 the
-[phone preview](gallery/ww2-phone-preview.png) therefore shows the American
-zone's incident links, not a curated group's bottom sheet. Reproduce with
+[combined split](gallery/ww2-preview-route.png) gallery previews use fit. At
+1938–1952 the [phone sheet](gallery/ww2-phone-preview.png) shows the American
+zone's incident links because it renders as an individual card. Reproduce with
 `node demo/capture-gallery.mjs ww2-vertical ww2-phone-vertical ww2-preview-group ww2-preview-route ww2-phone-preview`.
+
+The P-stage comparisons used the 1905–1962 window at 1440 × 900 (light group,
+light route, dark route) and 390 × 844 (group sheet), with the foundation's
+measured membership. The occupation preview lists four desktop and three phone
+members, not the mock's six-member curated group. The route preview lists all
+four original directed relationships and their exact dates, but the measured
+route opens from overflow rather than an on-plot badge. Comparison evidence is
+for the preview surface only; plot styling and curated groups are separate
+stages. Native Chromium input exercised hover, keyboard and emulated touch;
+physical touch and assistive-technology testing were not performed.
 
 ## Ordinal lineage evidence
 
