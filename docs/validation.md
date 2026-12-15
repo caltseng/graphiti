@@ -157,6 +157,58 @@ The gallery adds the French Fifth Republic and its constitutional transition,
 uses different available space and supplies titles. This is not a matched
 before/after comparison.
 
+## Calendar readability results
+
+After the baseline above, native Chromium 159 on Windows at scale 1 measured
+the checked-in gallery, not a copy of the draft. Counts are individual cards
+/ intersecting records, with groups in parentheses. L has 58 records and 57
+relationships; M has 23 records. The phone run emulates touch, not physical
+hardware; it is not a matched pointer comparison with a desktop-pointer baseline.
+
+| Exhibit and period | 1440x900 horizontal | 1440x900 vertical | 390x844 horizontal | 390x844 vertical |
+| --- | --- | --- | --- | --- |
+| L fit | 31/58 (7) | 55/58 (1) | 58/58 (0) | 55/58 (1) |
+| L 1936–1950 | 53/53 | 53/53 | 53/53 | 53/53 |
+| L 1943–1946 | 36/36 | 36/36 | 36/36 | 36/36 |
+| L April–October 1945 | 28/28 | 28/28 | 28/28 | 28/28 |
+| L June 5, 1945 | 15/15 | 15/15 | 15/15 | 15/15 |
+| M fit | 23/23 | 23/23 | 23/23 | 23/23 |
+| M April 1944–September 1945 | 11/11 | 11/11 | 11/11 | 11/11 |
+
+No nested plot overflow, intersecting label rectangles or internally clipped
+cards in these 28 views. The four occupation zones have separate names at both
+1945 zooms. Run `npm run test:browser` for the automated L/M matrix. For
+manual counts across repeated axes use `#states .gt-viewport` or
+`#war .gt-viewport` instead of the baseline's first `.gt-labels`.
+
+Read the [overview](gallery/ww2-overview.png) without opening details:
+the June 5, 1945 rows name American, British, French and Soviet occupation
+zones; June 3, 1943 shows Free France and French Civil and Military Command
+merging into the French Committee of National Liberation. The German Democratic
+Republic acceded to the Federal Republic of Germany on October 3, 1990.
+Polish exile politicians joined the Provisional Government of National Unity
+on June 28, 1945.
+
+**Visual limits.** These are calendar comparisons, not a completed semantic
+zoom ladder. [Decades](gallery/ww2-decades.png) still uses measured groups,
+not curated eras; [years](gallery/ww2-years.png) lacks titled containers;
+[months](gallery/ww2-months.png) does not combine the separate events exhibit.
+[Selection](gallery/ww2-focus.png) shows incident links rather than a story
+panel. The [phone](gallery/ww2-phone.png) uses page flow, not a landmark strip.
+Named endpoint controls are in the transition list rather than at every wire
+end. Dense crossings and the long list remain visual limitations. Use
+`node demo/capture-gallery.mjs ww2-overview ww2-decades ww2-years ww2-months ww2-focus ww2-phone`
+to reproduce the comparisons (requested ranges clamp to the fixture extent).
+
+The [vertical desktop](gallery/ww2-vertical.png) and
+[vertical phone](gallery/ww2-phone-vertical.png) keep all lanes instead of
+filtering countries. The [group](gallery/ww2-preview-group.png) and
+[combined split](gallery/ww2-preview-route.png) previews use fit because
+the measured decades view already separates those members. At 1938–1952 the
+[phone preview](gallery/ww2-phone-preview.png) therefore shows the American
+zone's incident links, not a curated group's bottom sheet. Reproduce with
+`node demo/capture-gallery.mjs ww2-vertical ww2-phone-vertical ww2-preview-group ww2-preview-route ww2-phone-preview`.
+
 ## Ordinal lineage evidence
 
 Revision `b45ea5c27630655c95f0bbb65fc7a601a5ce1474` passed the
