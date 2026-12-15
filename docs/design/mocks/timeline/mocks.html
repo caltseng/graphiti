@@ -4,46 +4,51 @@
 <meta charset="utf-8">
 <title>Graphiti timeline mocks</title>
 <style>
-  :root { --ink:#1d2a2e; --muted:#66777c; --faint:#9aa8ab; --grid:#e8ecec; --paper:#fbfaf6; --card:#fff;
-    --edge:#3a6688; --period:rgba(176,132,62,.08); --period-ink:#8a6a32; }
+  /* Tokens: color means one thing each. Teal = bodies, blue = relationships, ochre = time context, ink = selection. */
+  :root { --ink:#1d2a2e; --muted:#55656a; --leader:#7f8d90; --grid:#e8ecec; --hair:#c8d2d2; --paper:#fbfaf6; --card:#fff;
+    --body:#24584d; --tint:#e2eeea; --group:#3d6b61; --rel:#2c5a84; --time:#76561f; --period:rgba(176,132,62,.10); }
   * { box-sizing:border-box; }
   body { margin:0; padding:22px 24px 30px; background:var(--paper); color:var(--ink);
-    font:14px/1.35 "Segoe UI", system-ui, sans-serif; }
+    font:14px/1.35 "Segoe UI", system-ui, sans-serif; font-variant-numeric:tabular-nums; }
   header { display:flex; align-items:baseline; gap:14px; margin-bottom:2px; }
   h1 { font:600 21px/1.2 Georgia, serif; margin:0; }
-  .level { font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--period-ink); font-weight:700; }
+  .level { font-size:12px; letter-spacing:.06em; text-transform:uppercase; color:var(--time); font-weight:700; }
   .sub { color:var(--muted); margin:2px 0 10px; font-size:13px; max-width:1100px; }
   .key { display:flex; flex-wrap:wrap; gap:6px 18px; color:var(--muted); font-size:12px; margin:0 0 6px; }
   .key svg { vertical-align:middle; margin-right:6px; }
   .zoombar { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 8px; font-size:12px; color:var(--muted); align-items:center; }
   .zoombar b { color:var(--ink); }
-  .zoombar span { padding:2px 9px; border:1px solid #cfd8d8; border-radius:999px; background:#fff; }
+  .zoombar span { padding:2px 10px; border:1px solid var(--hair); border-radius:999px; background:#fff; }
   .zoombar span.on { background:var(--ink); color:#fff; border-color:var(--ink); }
   .plot { position:relative; }
   .plot > svg { position:absolute; left:0; top:0; overflow:visible; }
   .a { position:absolute; white-space:nowrap; }
-  .tick { font-size:11px; color:var(--muted); transform:translateX(-50%); }
-  .period { font-size:10.5px; letter-spacing:.08em; text-transform:uppercase; color:var(--period-ink); font-weight:700; }
-  .lane { font-size:11.5px; font-weight:700; letter-spacing:.07em; text-transform:uppercase; color:#33464b; white-space:normal; line-height:1.25; }
-  .band-text { color:#fff; font-size:12.5px; font-weight:600; overflow:hidden; text-overflow:ellipsis; text-shadow:0 1px 1px rgba(0,0,0,.18); }
-  .band-text span { font-weight:400; opacity:.88; }
-  .under { font-size:12px; font-weight:600; color:var(--ink); overflow:hidden; text-overflow:ellipsis; }
-  .under span { font-weight:400; color:var(--muted); }
-  .card { background:var(--card); border:1px solid #c3cfcc; border-radius:8px; padding:5px 10px 6px;
-    box-shadow:0 1px 2px rgba(20,40,40,.07); overflow:hidden; }
+  .tick { font-size:12px; color:var(--muted); transform:translateX(-50%); }
+  .period { font-size:12px; font-weight:600; color:var(--time); }
+  .lane { font-size:12px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:#33464b; white-space:normal; line-height:1.25; }
+  .band-text { color:#fff; font-size:13px; font-weight:600; overflow:hidden; text-overflow:ellipsis; }
+  .band-text span { font-weight:400; font-size:12px; }
+  .band-text.era { color:var(--ink); }
+  .band-text.era span { color:var(--muted); }
+  .under { font-size:12.5px; font-weight:600; color:var(--ink); overflow:hidden; text-overflow:ellipsis; }
+  .under span { font-weight:400; color:var(--muted); font-size:12px; }
+  .under i { font-style:normal; color:var(--body); font-weight:600; font-size:12px; }
+  .card { background:var(--card); border:1px solid var(--hair); border-top:3px solid var(--body); border-radius:8px; padding:5px 10px 6px;
+    box-shadow:0 1px 2px rgba(20,40,40,.06); overflow:hidden; }
   .card b { display:block; font-size:13px; font-weight:600; overflow:hidden; text-overflow:ellipsis; }
-  .card small { display:block; font-size:11.5px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; }
-  .card.group { background:#f3f6f4; border:1px solid #9fb3ad; }
+  .card small { display:block; font-size:12px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; }
+  .card small i { font-style:normal; color:var(--body); font-weight:600; }
+  /* A group is a stack of cards: the familiar "several things" shape, no glyph to decode. */
+  .card.group { overflow:visible; border-top-color:var(--group);
+    box-shadow:4px 4px 0 -1px #fff, 4px 4px 0 0 var(--hair), 8px 8px 0 -1px #fff, 8px 8px 0 0 var(--hair); }
   .card small.sum { white-space:normal; line-height:1.3; color:#3f5a54; }
-  .card.group b::before { content:""; display:inline-block; width:8px; height:8px; margin-right:6px; border-radius:2px;
-    background:repeating-linear-gradient(90deg,#5f7f77 0 2px,transparent 2px 4px); }
-  .card.secondary { border-style:dashed; }
-  .card.since { border-left:3px solid #9fb3ad; }
-  .pill { font-size:11.5px; color:#244d6a; background:#fff; border:1px solid #c9d8e3; border-radius:999px; padding:1px 8px; box-shadow:0 1px 1px rgba(0,0,0,.04); }
+  .card.secondary { border-top-color:#8fb0a8; }
+  .pill { font-size:12px; color:var(--rel); background:rgba(251,250,246,.94); padding:1px 6px; border-radius:6px; }
+  .pill b { font-weight:600; }
   .pill i { color:var(--muted); font-style:normal; }
-  .container-title { font-size:10.5px; letter-spacing:.07em; text-transform:uppercase; font-weight:700; color:#4f6d66; }
-  .event { font-size:12px; font-weight:600; }
-  .event span { color:var(--muted); font-weight:400; }
+  .container-title { font-size:12px; font-weight:700; color:var(--group); }
+  .event { font-size:12.5px; font-weight:600; }
+  .event span { color:var(--muted); font-weight:400; font-size:12px; }
   .pop { position:absolute; width:370px; background:#fff; border:1px solid #b9c6c6; border-radius:12px; box-shadow:0 8px 28px rgba(20,40,40,.18); padding:12px 14px 10px; font-size:13px; z-index:5; }
   .pop.sheet { position:fixed; left:0; right:0; bottom:0; width:auto; max-height:58vh; overflow:auto; border-radius:16px 16px 0 0; padding:10px 16px 16px; }
   .pop.sheet::before { content:""; display:block; width:40px; height:4px; border-radius:2px; background:#c9d2d2; margin:0 auto 10px; }
@@ -53,7 +58,7 @@
   .pop li { display:grid; grid-template-columns:1fr auto; gap:0 10px; padding:7px 0; border-bottom:1px solid #eef1f1; }
   .pop li b { font-weight:600; font-size:13px; }
   .pop li span { grid-column:1; color:var(--muted); font-size:12px; }
-  .pop li a { grid-row:1 / span 2; grid-column:2; align-self:center; color:#244d6a; font-size:12px; border:1px solid #c9d8e3; border-radius:999px; padding:2px 10px; }
+  .pop li a { grid-row:1 / span 2; grid-column:2; align-self:center; color:var(--rel); font-size:12px; border:1px solid var(--hair); border-radius:999px; padding:2px 10px; }
   .pop li:first-child { background:#f2f6f8; margin:0 -14px; padding:7px 14px; }
   .pop-f { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
   .pop-f button { font:inherit; font-size:12px; border:1px solid #b9c6c6; background:#fff; border-radius:8px; padding:4px 10px; }
@@ -63,8 +68,8 @@
   .story p { margin:0 0 10px; color:var(--muted); font-size:12.5px; }
   .story ol { margin:0; padding-left:0; list-style:none; }
   .story li { margin:0 0 7px; padding-left:44px; text-indent:-44px; }
-  .story .y { display:inline-block; width:40px; text-indent:0; color:var(--period-ink); font-weight:700; font-variant-numeric:tabular-nums; }
-  .story em { color:#244d6a; font-style:normal; }
+  .story .y { display:inline-block; width:40px; text-indent:0; color:var(--time); font-weight:700; }
+  .story em { color:var(--rel); font-style:normal; }
 </style>
 </head>
 <body>
@@ -75,7 +80,7 @@
 <div class="plot" id="plot"></div>
 <script type="module">
 import { states, statesLanes, war } from "/demo/ww2-fixtures.mjs";
-import { shortLabels, secondary, groups, headlines, periods } from "./ww2-presentation.mjs";
+import { shortLabels, secondary, roles, groups, headlines, periods } from "./ww2-presentation.mjs";
 
 const q = new URLSearchParams(location.search);
 const level = q.get("level") ?? "overview";
@@ -129,6 +134,7 @@ const nodes = states.nodes.map((n) => {
 const byId = new Map(nodes.map((n) => [n.id, n]));
 const edges = states.edges.map((e) => ({ ...e, year: yearOf(e.date), s: byId.get(e.source), t: byId.get(e.target) }));
 const span = (u) => `${fmt(u.start)}–${u.open ? "today" : fmt(u.end)}`;
+const roleTag = (u) => roles[u.id] ? ` \u00b7 <i>${roles[u.id]}</i>` : "";
 const spanShort = (u) => {
   if (u.open) return `${fmt(u.start)}–`;
   const a = fmt(u.start), b = fmt(u.end);
@@ -167,9 +173,10 @@ function summarize(names, room = 260, font = "11.5px Segoe UI") {
 const plot = document.getElementById("plot");
 const svgNS = "http://www.w3.org/2000/svg";
 const svg = document.createElementNS(svgNS, "svg");
+const back = document.createElementNS(svgNS, "g");
 const under = document.createElementNS(svgNS, "g");
 const over = document.createElementNS(svgNS, "g");
-svg.append(under, over);
+svg.append(back, under, over);
 plot.append(svg);
 const draw = (tag, attrs, parent = under) => {
   const el = document.createElementNS(svgNS, tag);
@@ -186,7 +193,7 @@ const put = (cls, html, left, top, style = {}) => {
   return el;
 };
 draw("defs", {}).innerHTML = `
-  <marker id="ar" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#3a6688"/></marker>
+  <marker id="ar" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#2c5a84"/></marker>
   <marker id="arf" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#c4ced0"/></marker>
   <pattern id="stripes" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="transparent"/><line x1="0" y1="0" x2="0" y2="6" stroke="rgba(255,255,255,.35)" stroke-width="3"/></pattern>`;
 
@@ -196,9 +203,10 @@ class Occupancy {
   add(r) { this.boxes.push(r); }
 }
 const occ = new Occupancy();
+// The axis band is reserved: no label may sit on the dates.
+occ.add({ x: 0, y: 0, w: 99999, h: 46 });
 
-const palette = { germany: "#2f6f62", austria: "#3f6f8f", france: "#6f5b8f", italy: "#8a6a35", poland: "#2f7d86",
-  czechoslovakia: "#5f7036", yugoslavia: "#8a4f4f", japan: "#4b5b8f", korea: "#356f45", international: "#5e6668" };
+const palette = new Proxy({}, { get: () => "#24584d" });
 
 const AXIS_TOP = 34;
 let contentTop = AXIS_TOP + 16;
@@ -211,7 +219,7 @@ function axisAndPeriods(bottom) {
     const s = yearOf(p.start), e = yearOf(p.end);
     if (e < from || s > to) continue;
     const x1 = clampX(s), x2 = clampX(e);
-    draw("rect", { x: x1, y: AXIS_TOP - 30, width: x2 - x1, height: bottom - AXIS_TOP + 30, fill: "var(--period)" });
+    draw("rect", { x: x1, y: AXIS_TOP - 30, width: x2 - x1, height: bottom - AXIS_TOP + 30, fill: "var(--period)" }, back);
     const label = tw(p.label, "700 10.5px Segoe UI") + 8 < x2 - x1 ? p.label : "";
     if (label) put("period", esc(label), x1 + 6, AXIS_TOP - 28);
   }
@@ -219,7 +227,7 @@ function axisAndPeriods(bottom) {
   for (let y = Math.ceil(from / step - 1e-9) * step; y <= to + 1e-9; y += step, i++) {
     const v = Math.round(y * 12) / 12;
     const major = fine ? Math.round(v * 12) % labelEvery === 0 : Math.round(v) % labelEvery === 0;
-    draw("line", { x1: X(v), x2: X(v), y1: AXIS_TOP, y2: bottom, stroke: major ? "#e1e7e7" : "#f0f3f3" });
+    draw("line", { x1: X(v), x2: X(v), y1: AXIS_TOP, y2: bottom, stroke: major ? "#e1e7e7" : "#f0f3f3" }, back);
     if (major) put("tick", fine ? fmt(v + 1e-6) : String(Math.round(v)), X(v), AXIS_TOP - 14);
   }
   draw("line", { x1: gutter, x2: plotR, y1: AXIS_TOP + 4, y2: AXIS_TOP + 4, stroke: "#cdd6d6" });
@@ -256,28 +264,38 @@ function overview() {
     const labels = [];
     for (const [i, u] of primary.entries()) {
       const x1 = clampX(u.start) + 1, x2 = clampX(u.end) - 1, w = Math.max(3, x2 - x1);
-      draw("rect", { x: x1, y: top, width: w, height: BAND, rx: 6, fill: color, opacity: i % 2 ? 0.86 : 1 });
-      if (u.group) draw("rect", { x: x1, y: top, width: w, height: BAND, rx: 6, fill: "url(#stripes)" });
-      if (u.open) draw("path", { d: `M${x2 - 2},${top + 12} l6,6 l-6,6z`, fill: "#fff", opacity: 0.8 });
+      if (u.group) draw("rect", { x: x1 + 0.75, y: top + 0.75, width: w - 1.5, height: BAND - 1.5, rx: 5, fill: "#e2eeea", stroke: color, "stroke-width": 1.5 });
+      else draw("rect", { x: x1, y: top, width: w, height: BAND, rx: 5, fill: i % 2 ? "#2f6b5f" : color });
+      if (u.group) for (const m of u.members) {
+        const mx = clampX(m.start);
+        if (mx > x1 + 3 && mx < x2 - 3) draw("line", { x1: mx, x2: mx, y1: top + BAND - 9, y2: top + BAND - 3, stroke: color, "stroke-width": 1.5 });
+      }
+      if (u.open) draw("path", { d: `M${x2 - 2},${top + 12} l6,6 l-6,6z`, fill: u.group ? color : "#fff" });
       placed.set(u.id, { x: x1, y: top, w, h: BAND, mid: top + BAND / 2 });
       const dates = spanShort(u);
       const fits = (t) => tw(t, "600 12.5px Segoe UI") + 16 <= w && tw(dates, "11.5px Segoe UI") + 16 <= w;
       const text = fits(u.label) ? u.label : fits(u.short) ? u.short : null;
-      if (text) put("band-text", `${esc(text)}<br><span>${dates}</span>`, x1 + 8, top + 3, { maxWidth: `${w - 12}px`, lineHeight: "1.25" });
+      if (text) put(u.group ? "band-text era" : "band-text", `${esc(text)}<br><span>${dates}</span>`, x1 + 8, top + 3, { maxWidth: `${w - 12}px`, lineHeight: "1.25" });
       else labels.push({ u, x: x1, dates });
       occ.add({ x: x1, y: top, w, h: BAND });
     }
-    const minorY = top + BAND + 5;
+    const minorY0 = top + BAND + 5;
+    const minorRows = [];
+    let minorY = minorY0;
     for (const u of minor) {
       const x1 = clampX(u.start), x2 = clampX(u.end);
-      draw("rect", { x: x1, y: minorY, width: Math.max(3, x2 - x1), height: 5, rx: 2.5, fill: color, opacity: 0.55 });
+      let r = minorRows.findIndex((end) => end + 4 < x1);
+      if (r === -1) { r = minorRows.length; minorRows.push(0); }
+      minorRows[r] = x2;
+      minorY = minorY0 + r * 9;
+      draw("rect", { x: x1 + 0.75, y: minorY + 0.75, width: Math.max(3, x2 - x1 - 1.5), height: 6, rx: 3, fill: "#fbfaf6", stroke: color, "stroke-width": 1.5 });
       placed.set(u.id, { x: x1, y: minorY, w: x2 - x1, h: 5, mid: minorY + 2 });
       labels.push({ u, x: x1, dates: spanShort(u), minor: true });
     }
     labels.sort((a, b) => a.x - b.x);
     if (narrow) {
       // Phones list each country's eras in order under a compact strip instead of positioning labels.
-      let y = (minor.length ? minorY + 12 : top + BAND + 8);
+      let y = (minor.length ? minorY0 + minorRows.length * 9 + 10 : top + BAND + 8);
       const all = [...primary.map((u) => ({ u, minor: false })), ...minor.map((u) => ({ u, minor: true }))].sort((a, b) => a.u.start - b.u.start);
       for (const { u, minor: m } of all) {
         put("under", `<span style="display:inline-block;width:76px;color:var(--period-ink);font-weight:700">${spanShort(u)}</span>${m ? `<span style="font-weight:400;color:#4d5f63">${esc(u.label)}</span>` : esc(u.label)}`, 0, y, { width: `${W}px`, whiteSpace: "normal" });
@@ -293,11 +311,11 @@ function overview() {
       continue;
     }
     const rowsEnd = [];
-    const rowY = (r) => (minor.length ? minorY + 10 : top + BAND + 6) + r * 17;
+    const rowY = (r) => (minor.length ? minorY0 + minorRows.length * 9 + 8 : top + BAND + 6) + r * 17;
     const leader = (l, r, x) => {
       if (l.minor) return;
-      draw("line", { x1: l.x + 5, x2: l.x + 5, y1: top + BAND, y2: rowY(r) + 3, stroke: "#9aa8ab", "stroke-width": 1 });
-      if (x > l.x + 5) draw("line", { x1: l.x + 5, x2: x - 2, y1: rowY(r) + 3, y2: rowY(r) + 3, stroke: "#9aa8ab", "stroke-width": 1 });
+      draw("line", { x1: l.x + 5, x2: l.x + 5, y1: top + BAND, y2: rowY(r) + 3, stroke: "#7f8d90", "stroke-width": 1 });
+      if (x > l.x + 5) draw("line", { x1: l.x + 5, x2: x - 2, y1: rowY(r) + 3, y2: rowY(r) + 3, stroke: "#7f8d90", "stroke-width": 1 });
     };
     for (const l of labels) {
       const opts = [l.u.label, l.u.short].map((t) => ({ t, w: tw(t, "600 12px Segoe UI") + tw(` ${l.dates}`, "12px Segoe UI") + 8 }));
@@ -357,17 +375,29 @@ const isContext = (u) => level !== "overview" && u.start < from - (to - from) * 
 function cardText(u) {
   const maxW = 260;
   const dates = u.start < from ? `since ${fmt(u.start)}${u.open ? "" : ` · until ${fmt(u.end)}`}` : span(u);
-  const glyph = u.group ? 16 : 0;
+  const glyph = u.group ? 12 : 0;
+  const roleText = roles[u.id] ? ` · ${roles[u.id]}` : "";
   let name = u.label;
   if (tw(name) + 30 + glyph > maxW) name = u.short;
   let detail = dates;
   let summary = "";
   if (u.group) summary = summarize(u.members.map((m) => m.short), (maxW - 30) * 2);
   const sumW = summary ? tw(summary, "11.5px Segoe UI") + 30 : 0;
-  const w = Math.min(maxW, Math.max(tw(name) + 30 + glyph, tw(dates, "11.5px Segoe UI") + 30, sumW, 84));
+  const w = Math.min(maxW, Math.max(tw(name) + 30 + glyph, tw(dates + roleText, "600 12px Segoe UI") + 30, sumW, 84));
   const lines = summary ? (sumW > w ? 2 : 1) : 0;
   return { name, detail, summary, w, h: 42 + lines * 15 };
 }
+
+const lifespan = (x1, x2, y, secondary, width = 4) => {
+  if (!secondary) return draw("line", { x1, x2, y1: y, y2: y, stroke: "#24584d", "stroke-width": width, "stroke-linecap": "round", opacity: width < 4 ? 0.7 : 1 });
+  draw("line", { x1, x2, y1: y, y2: y, stroke: "#24584d", "stroke-width": width + 1.5, "stroke-linecap": "round" });
+  draw("line", { x1, x2, y1: y, y2: y, stroke: "#fbfaf6", "stroke-width": width - 1.5, "stroke-linecap": "round" });
+};
+const lifespanV = (x, y1, y2, secondary, width = 4) => {
+  if (!secondary) return draw("line", { x1: x, x2: x, y1, y2, stroke: "#24584d", "stroke-width": width, "stroke-linecap": "round", opacity: width < 4 ? 0.7 : 1 });
+  draw("line", { x1: x, x2: x, y1, y2, stroke: "#24584d", "stroke-width": width + 1.5, "stroke-linecap": "round" });
+  draw("line", { x1: x, x2: x, y1, y2, stroke: "#fbfaf6", "stroke-width": width - 1.5, "stroke-linecap": "round" });
+};
 
 function cards({ containers }) {
   let top = contentTop;
@@ -411,18 +441,18 @@ function cards({ containers }) {
       const x2 = clampX(p.u.end);
       if (p.c.context) {
         p.y = y; p.x = p.left; p.w = p.c.w; p.h = p.c.h; p.line = y + 16; p.mid = y + 16;
-        draw("line", { x1: p.left + 1, x2: Math.max(p.left + 4, x2), y1: p.line, y2: p.line, stroke: color, "stroke-width": 3, "stroke-linecap": "round", opacity: p.u.secondary ? 0.35 : 0.6, "stroke-dasharray": p.u.secondary ? "6 4" : "" });
+        lifespan(p.left + 1, Math.max(p.left + 4, x2), p.line, p.u.secondary, 3);
         if (p.u.open && x2 >= plotR - 1) draw("path", { d: `M${plotR},${p.line - 4} l6,4 l-6,4z`, fill: color, opacity: 0.6 });
-        put("under", `${esc(p.c.name)} <span>${esc(p.c.detail)}</span>`, p.left + 2, y - 2);
+        put("under", `${esc(p.c.name)} <span>${esc(p.c.detail)}</span>${roleTag(p.u)}`, p.left + 2, y - 2);
         occ.add({ x: p.left, y: y - 2, w: p.c.w, h: 20 });
         continue;
       }
       p.y = y; p.x = Math.min(p.left, plotR - p.c.w); p.w = p.c.w; p.h = p.c.h; p.mid = y + p.c.h / 2; p.line = y + p.c.h + 5;
-      draw("line", { x1: p.left + 1, x2: Math.max(p.left + 4, x2), y1: p.line, y2: p.line, stroke: color, "stroke-width": 4, "stroke-linecap": "round", opacity: p.u.secondary ? 0.45 : 0.9, "stroke-dasharray": p.u.secondary ? "6 4" : "" });
+      lifespan(p.left + 1, Math.max(p.left + 4, x2), p.line, p.u.secondary);
       if (p.u.open && x2 >= plotR - 1) draw("path", { d: `M${plotR},${p.line - 5} l7,5 l-7,5z`, fill: color });
       const cls = ["card", p.u.group ? "group" : "", p.u.secondary ? "secondary" : "", p.u.start < from ? "since" : ""].join(" ");
-      put(cls, `<b>${esc(p.c.name)}</b>${p.c.summary ? `<small class="sum">${esc(p.c.summary)}</small>` : ""}<small>${esc(p.c.detail)}</small>`, p.x, y,
-        { width: `${p.c.w}px`, height: `${p.c.h}px`, borderTopColor: color, borderTopWidth: "3px" });
+      put(cls, `<b>${esc(p.c.name)}</b>${p.c.summary ? `<small class="sum">${esc(p.c.summary)}</small>` : ""}<small>${esc(p.c.detail)}${roleTag(p.u)}</small>`, p.x, y,
+        { width: `${p.c.w}px`, height: `${p.c.h}px` });
       if (p.x < p.left) draw("path", { d: `M${p.left},${p.line} L${p.left},${y + p.c.h}`, stroke: color, "stroke-width": 2 });
       occ.add({ x: p.x, y, w: p.c.w, h: p.c.h + 8 });
     }
@@ -433,7 +463,7 @@ function cards({ containers }) {
         const x1 = Math.min(...ps.map((p) => p.x)) - 8, y1 = Math.min(...ps.map((p) => p.y)) - 22;
         const x2 = Math.min(plotR + 4, Math.max(...ps.map((p) => Math.max(p.x + p.w, clampX(p.u.end)))) + 8);
         const y2 = Math.max(...ps.map((p) => p.line)) + 8;
-        draw("rect", { x: x1, y: y1, width: x2 - x1, height: y2 - y1, rx: 10, fill: "rgba(95,127,119,.06)", stroke: "#a9bbb6", "stroke-dasharray": "4 3" });
+        draw("rect", { x: x1, y: y1, width: x2 - x1, height: y2 - y1, rx: 10, fill: "rgba(36,88,77,.05)", stroke: "#c8d2d2" });
         put("container-title", esc(g.title), x1 + 10, y1 + 5);
         occ.add({ x: x1 + 10, y: y1 + 3, w: tw(g.title, "700 10.5px Segoe UI") + 20, h: 14 });
       }
@@ -493,16 +523,16 @@ function connections({ labelBecame, focus, geo = horizontalGeo } = {}) {
     const names = list.map(({ e: x }) => x.t.short);
     const what = list.length > 1 ? `${e.phrase} ${summarize(names, 260, "11.5px Segoe UI")}` : e.phrase;
     const far = hidden || (!focus && Math.abs((laneIndex.get(e.s.lane) ?? 0) - (laneIndex.get(e.t.lane) ?? 0)) > 1);
-    draw("circle", { cx: sx, cy: sy, r: 2.6, fill: "#3a6688" }, over);
+    draw("circle", { cx: sx, cy: sy, r: 2.6, fill: "#2c5a84" }, over);
     if (far) {
       // Distant or hidden countries: name both ends with stubs instead of a line through other lanes.
-      draw("path", { d: `M${sx},${sy} l14,-10`, stroke: "#3a6688", "stroke-width": 1.4, fill: "none", "marker-end": "url(#ar)", "stroke-dasharray": claim ? "3 2" : "" }, over);
+      draw("path", { d: `M${sx},${sy} l14,-10`, stroke: "#2c5a84", "stroke-width": 1.4, fill: "none", "marker-end": "url(#ar)", "stroke-dasharray": claim ? "3 2" : "" }, over);
       const target = list.length > 1 ? "" : e.t.label;
       placePill(`${esc(what)} ${esc(target)} <i>\u00b7 ${when} \u2192</i>`.replace("  ", " "), `${what} ${target} \u00b7 ${when} \u2192`, sx + 16, sy - 18, {});
       if (hidden) continue;
       for (const { e: x, b } of list) {
         const t = geo.tgt(b);
-        draw("path", { d: `M${t.x - 15},${t.y - 10} L${t.x},${t.y}`, stroke: "#3a6688", "stroke-width": 1.4, fill: "none", "marker-end": "url(#ar)" }, over);
+        draw("path", { d: `M${t.x - 15},${t.y - 10} L${t.x},${t.y}`, stroke: "#2c5a84", "stroke-width": 1.4, fill: "none", "marker-end": "url(#ar)" }, over);
         const did = x.phrase.replace(/ (to|into|as|by|with)$/, "");
         placePill(`<i>\u2190</i> from ${esc(x.s.label)}: ${esc(did)} <i>\u00b7 ${when}</i>`, `\u2190 from ${x.s.label}: ${did} \u00b7 ${when}`, t.x - 18, t.y - 18, { anchorRight: true });
       }
@@ -510,7 +540,7 @@ function connections({ labelBecame, focus, geo = horizontalGeo } = {}) {
     }
     for (const { b } of list) {
       const t = geo.tgt(b);
-      draw("path", { d: geo.curve(sx, sy, t.x, t.y), fill: "none", stroke: "#3a6688", "stroke-width": 1.4, opacity: 0.8, "stroke-dasharray": claim ? "4 3" : "", "marker-end": "url(#ar)" }, over);
+      draw("path", { d: geo.curve(sx, sy, t.x, t.y), fill: "none", stroke: "#2c5a84", "stroke-width": 1.4, opacity: 0.8, "stroke-dasharray": claim ? "4 3" : "", "marker-end": "url(#ar)" }, over);
     }
     const plain = e.phrase === "became" && list.length === 1 && !labelBecame;
     if (plain) continue;
@@ -545,7 +575,7 @@ function events(top) {
     rows[r] = Math.max(x + w, ev.end ? X(ev.end) : 0) + 8;
     const y = top + 4 + r * 28;
     if (ev.end) draw("rect", { x, y: y + 20, width: Math.max(3, X(ev.end) - x), height: 4, rx: 2, fill: "#b0843e", opacity: 0.6 });
-    draw("path", { d: `M${x},${y + 3} l5,6 l-5,6 l-5,-6z`, fill: "#8a6a32" });
+    draw("path", { d: `M${x},${y + 3} l5,6 l-5,6 l-5,-6z`, fill: "#76561f" });
     put("event", `${esc(label)} <span>${date}</span>`, x + 9, y + 1);
     occ.add({ x, y, w, h: 26 });
   }
@@ -581,7 +611,7 @@ function focusView() {
       placed.set(n.id, { x: left, y, w, h: 42, mid: y + 21, line: y + 47 });
       memberOf.set(n.id, { id: n.id, end: n.end });
       draw("line", { x1: left + 1, x2: Math.max(left + 4, clampX(n.end)), y1: y + 47, y2: y + 47, stroke: color, "stroke-width": 4, "stroke-linecap": "round" });
-      put("card", `<b>${esc(name)}</b><small>${esc(span(n))}</small>`, left, y, { width: `${w}px`, height: "42px", borderTopColor: color, borderTopWidth: "3px" });
+      put("card", `<b>${esc(name)}</b><small>${esc(span(n))}</small>`, left, y, { width: `${w}px`, height: "42px" });
       occ.add({ x: left, y, w, h: 50 });
     }
     const offTop = top + 6 + rows.length * 58;
@@ -644,8 +674,7 @@ function verticalView() {
     let lastBottom = -Infinity;
     for (const it of items) {
       const lx = x + 4 + it.t * TRACK;
-      draw("line", { x1: lx, x2: lx, y1: it.y0, y2: it.yEnd, stroke: color, "stroke-width": it.context ? 3 : 4, "stroke-linecap": "round",
-        opacity: it.u.secondary ? 0.45 : it.context ? 0.6 : 0.9, "stroke-dasharray": it.u.secondary ? "6 4" : "" });
+      lifespanV(lx, it.y0, it.yEnd, it.u.secondary, it.context ? 3 : 4);
       if (it.u.open && it.yEnd >= top0 + H - 1) draw("path", { d: `M${lx - 5},${top0 + H} l5,7 l5,-7z`, fill: color });
       const dates = it.u.start < from ? `since ${fmt(it.u.start)}${it.u.open ? "" : ` · until ${fmt(it.u.end)}`}` : span(it.u);
       const nameLines = Math.min(3, Math.ceil((tw(it.u.label) + 4) / (cardW - 22)));
@@ -654,15 +683,15 @@ function verticalView() {
       const h = it.context ? 32 : 12 + nameLines * 17 + sumLines * 15 + 17;
       const cy = Math.max(it.y0 - 8, lastBottom + 8);
       // A leader joins the start date to its card whenever the card had to move down.
-      draw("path", { d: `M${lx},${it.y0} L${cardX - 4},${it.y0} L${cardX - 4},${cy + 12} L${cardX},${cy + 12}`, fill: "none", stroke: "#a7b4b6", "stroke-width": 1 });
+      draw("path", { d: `M${lx},${it.y0} L${cardX - 4},${it.y0} L${cardX - 4},${cy + 12} L${cardX},${cy + 12}`, fill: "none", stroke: "#7f8d90", "stroke-width": 1 });
       draw("circle", { cx: lx, cy: it.y0, r: 3, fill: color });
       let el;
       if (it.context) {
         el = put("under", `${esc(it.u.label)}<br><span>${esc(dates)}</span>`, cardX + 2, cy, { whiteSpace: "normal", width: `${cardW}px`, lineHeight: "1.25" });
       } else {
         const cls = ["card", it.u.group ? "group" : "", it.u.secondary ? "secondary" : ""].join(" ");
-        el = put(cls, `<b style="white-space:normal">${esc(it.u.label)}</b>${summary ? `<small class="sum">${esc(summary)}</small>` : ""}<small>${esc(dates)}</small>`,
-          cardX, cy, { width: `${cardW}px`, borderTopColor: color, borderTopWidth: "3px" });
+        el = put(cls, `<b style="white-space:normal">${esc(it.u.label)}</b>${summary ? `<small class="sum">${esc(summary)}</small>` : ""}<small>${esc(dates)}${roleTag(it.u)}</small>`,
+          cardX, cy, { width: `${cardW}px` });
       }
       const real = Math.max(h * 0, el.offsetHeight);
       lastBottom = cy + real;
@@ -678,12 +707,12 @@ function verticalView() {
   for (const p of periods) {
     const s = yearOf(p.start), e = yearOf(p.end);
     if (e < from || s > to) continue;
-    draw("rect", { x: AX, y: Yv(s), width: right - AX, height: Yv(e) - Yv(s), fill: "var(--period)" });
-    put("period", esc(p.label), right - tw(p.label, "700 10.5px Segoe UI") - 24, Yv(s) + 4);
+    draw("rect", { x: AX, y: Yv(s), width: right - AX, height: Yv(e) - Yv(s), fill: "var(--period)" }, back);
+    put("period", esc(p.label), AX + 18, Yv(s) + 3, { background: "rgba(251,250,246,.9)", padding: "0 4px", borderRadius: "4px" });
   }
   const step = (to - from) > 40 ? 5 : 1;
   for (let y = Math.ceil(from / step) * step; y <= to; y += step) {
-    draw("line", { x1: AX, x2: right, y1: Yv(y), y2: Yv(y), stroke: y % (step * 2) === 0 ? "#e1e7e7" : "#f0f3f3" }, under);
+    draw("line", { x1: AX, x2: right, y1: Yv(y), y2: Yv(y), stroke: y % (step * 2) === 0 ? "#e1e7e7" : "#f0f3f3" }, back);
     put("tick", String(y), AX - 8, Yv(y) - 7, { transform: "translateX(-100%)" });
   }
   const verticalGeo = {
@@ -738,26 +767,26 @@ function preview() {
 }
 
 const keys = {
-  band: `<span><svg width="26" height="12"><rect width="26" height="12" rx="3" fill="#2f6f62"/></svg>Governing line</span>`,
-  minor: `<span><svg width="26" height="8"><rect y="2" width="26" height="5" rx="2.5" fill="#2f6f62" opacity=".55"/></svg>Exiled, rival or occupying body</span>`,
-  era: `<span><svg width="26" height="12"><rect width="26" height="12" rx="3" fill="#2f6f62"/><rect width="26" height="12" rx="3" fill="url(#k)"/><defs><pattern id="k" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="rgba(255,255,255,.4)" stroke-width="3"/></pattern></defs></svg>Named era (several bodies)</span>`,
-  landmark: `<span><svg width="20" height="14"><path d="M10,1 L10,12" stroke="#1d2a2e" stroke-width="1.4"/><path d="M6,8 L10,13 L14,8" fill="none" stroke="#1d2a2e"/></svg>Landmark event between countries</span>`,
-  card: `<span><svg width="30" height="16"><rect x=".5" y=".5" width="22" height="11" rx="3" fill="#fff" stroke="#c3cfcc"/><line x1="2" y1="14.5" x2="30" y2="14.5" stroke="#2f6f62" stroke-width="3" stroke-linecap="round"/></svg>Card at start date; line shows true lifespan</span>`,
-  group: `<span><svg width="24" height="14"><rect x=".5" y=".5" width="23" height="13" rx="3" fill="#f3f6f4" stroke="#9fb3ad"/></svg>Named group, members listed</span>`,
-  container: `<span><svg width="24" height="14"><rect x=".5" y=".5" width="23" height="13" rx="4" fill="rgba(95,127,119,.06)" stroke="#a9bbb6" stroke-dasharray="3 2"/></svg>Group opened into its members</span>`,
-  dashed: `<span><svg width="26" height="10"><line x1="0" y1="5" x2="26" y2="5" stroke="#2f6f62" stroke-width="3" stroke-dasharray="5 3" opacity=".5"/></svg>Exiled, rival or occupying body</span>`,
-  edge: `<span><svg width="30" height="10"><circle cx="3" cy="5" r="2.5" fill="#3a6688"/><path d="M3,5 L26,5" stroke="#3a6688" stroke-width="1.4"/><path d="M23,2 L28,5 L23,8z" fill="#3a6688"/></svg>Succession, split, merger, annexation</span>`,
-  claim: `<span><svg width="30" height="10"><path d="M3,5 L26,5" stroke="#3a6688" stroke-width="1.4" stroke-dasharray="4 3"/><path d="M23,2 L28,5 L23,8z" fill="#3a6688"/></svg>Claimed continuity</span>`,
-  period: `<span><svg width="26" height="12"><rect width="26" height="12" fill="rgba(176,132,62,.16)"/></svg>World war</span>`,
-  event: `<span><svg width="14" height="14"><path d="M7,1 l5,6 l-5,6 l-5,-6z" fill="#8a6a32"/></svg>Wartime event</span>`,
+  band: `<span><svg width="26" height="12"><rect width="26" height="12" rx="3" fill="#24584d"/></svg>Governing body</span>`,
+  era: `<span><svg width="26" height="12"><rect x=".75" y=".75" width="24.5" height="10.5" rx="3" fill="#e2eeea" stroke="#24584d" stroke-width="1.5"/></svg>Named era of several bodies</span>`,
+  minor: `<span><svg width="26" height="8"><rect x=".75" y=".75" width="24.5" height="6" rx="3" fill="#fbfaf6" stroke="#24584d" stroke-width="1.5"/></svg>Body in exile, rival or occupying</span>`,
+  landmark: `<span><svg width="14" height="14"><path d="M7,1 L7,11" stroke="#2c5a84" stroke-width="1.5"/><path d="M3,8 L7,13 L11,8" fill="none" stroke="#2c5a84" stroke-width="1.5"/></svg>Landmark event between countries</span>`,
+  card: `<span><svg width="32" height="18"><rect x=".5" y=".5" width="22" height="11" rx="3" fill="#fff" stroke="#c8d2d2"/><line x1="1" y1="1.5" x2="22" y2="1.5" stroke="#24584d" stroke-width="2"/><line x1="2" y1="15.5" x2="30" y2="15.5" stroke="#24584d" stroke-width="3" stroke-linecap="round"/></svg>Body: card at start date, line is its lifespan</span>`,
+  secondary: `<span><svg width="30" height="10"><line x1="3" y1="5" x2="27" y2="5" stroke="#24584d" stroke-width="5.5" stroke-linecap="round"/><line x1="3" y1="5" x2="27" y2="5" stroke="#fbfaf6" stroke-width="2.5" stroke-linecap="round"/></svg>Hollow line: in exile, rival or occupying (named on the card)</span>`,
+  group: `<span><svg width="30" height="18"><rect x="8.5" y="6.5" width="20" height="10" rx="3" fill="#fff" stroke="#c8d2d2"/><rect x="4.5" y="3.5" width="20" height="10" rx="3" fill="#fff" stroke="#c8d2d2"/><rect x=".5" y=".5" width="20" height="10" rx="3" fill="#fff" stroke="#c8d2d2"/></svg>Group: stacked card listing its members</span>`,
+  container: `<span><svg width="26" height="14"><rect x=".5" y=".5" width="25" height="13" rx="4" fill="rgba(36,88,77,.06)" stroke="#c8d2d2"/></svg>Group opened into its members</span>`,
+  edge: `<span><svg width="30" height="10"><circle cx="3" cy="5" r="2.5" fill="#2c5a84"/><path d="M3,5 L25,5" stroke="#2c5a84" stroke-width="1.5"/><path d="M23,2 L28,5 L23,8z" fill="#2c5a84"/></svg>Succession, split, merger, annexation</span>`,
+  claim: `<span><svg width="30" height="10"><path d="M3,5 L25,5" stroke="#2c5a84" stroke-width="1.5" stroke-dasharray="4 3"/><path d="M23,2 L28,5 L23,8z" fill="#2c5a84"/></svg>Dashed: claimed or uncertain</span>`,
+  period: `<span><svg width="26" height="12"><rect width="26" height="12" fill="rgba(176,132,62,.18)"/></svg>World war</span>`,
+  event: `<span><svg width="14" height="14"><path d="M7,1 l5,6 l-5,6 l-5,-6z" fill="#76561f"/></svg>Wartime event</span>`,
 };
 const keySets = {
   overview: ["band", "era", "minor", "landmark", "period"],
-  decades: ["card", "group", "dashed", "edge", "claim", "period"],
-  years: ["card", "container", "dashed", "edge", "claim", "period"],
-  months: ["event", "card", "container", "dashed", "edge", "claim", "period"],
+  decades: ["card", "group", "secondary", "edge", "claim", "period"],
+  years: ["card", "container", "secondary", "edge", "claim", "period"],
+  months: ["event", "card", "container", "secondary", "edge", "claim", "period"],
   focus: ["card", "edge", "period"],
-  vertical: ["card", "group", "dashed", "edge", "claim", "period"],
+  vertical: ["card", "group", "secondary", "edge", "claim", "period"],
 };
 document.getElementById("key").innerHTML = keySets[level].map((k) => keys[k]).join("");
 

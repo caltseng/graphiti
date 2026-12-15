@@ -23,12 +23,15 @@ export const shortLabels = {
   dprk: "North Korea", league: "League of Nations", un: "United Nations",
 };
 
-// Exiled, rival, puppet or overlapping bodies sit on a secondary track so the governing line
-// of each country reads first. Editorial judgement, recorded so it can be reviewed.
-export const secondary = new Set([
-  "pl-exile", "cs-exile", "yu-exile", "kr-provisional", "free-france", "giraud", "rsi",
-  "manchukuo", "saar", "at-occupied", "jp-occupation", "nedic", "ndh",
-]);
+// Parallel bodies run beside the governing line. The role is shown as text on the card, so the
+// distinction never depends on color or stroke alone. Editorial judgement, recorded for review.
+export const roles = {
+  "pl-exile": "in exile", "cs-exile": "in exile", "yu-exile": "in exile", "kr-provisional": "in exile",
+  "free-france": "in exile", giraud: "rival command", rsi: "German-backed rival state",
+  manchukuo: "Japanese puppet state", ndh: "Axis puppet state", nedic: "occupation regime",
+  saar: "French protectorate", "at-occupied": "four-power occupation", "jp-occupation": "Allied occupation",
+};
+export const secondary = new Set(Object.keys(roles));
 
 // Curated groups summarize crowded periods when zoomed out. Membership is presentation only.
 export const groups = [

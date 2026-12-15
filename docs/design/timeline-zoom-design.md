@@ -46,6 +46,8 @@ unexplained icons and `3 entries` groups that are "meaningless" zoomed out. Owne
   drawn through every lane between them.
 - **Look inside without leaving.** Every group and combined relationship opens an in-place
   preview on hover, focus or tap that lists its members or relationships with dates.
+- **One color, one meaning.** Hue encodes kind (governments, relationships, time context,
+  selection), never country; country identity comes from position and the lane title.
 - **One visible key per level**, listing only the encodings drawn at that level.
 
 ## The zoom ladder
@@ -54,14 +56,14 @@ Levels switch on visible span (thresholds are starting points, to be tuned with 
 
 | Level | Visible span (1440 px) | Bodies | Groups | Relationships | Mock |
 | --- | --- | --- | --- | --- | --- |
-| 1 · Overview | > ~60 years | One band per lane for the governing line; two-line label inside (name, years) or below with a leader; exiled/rival/occupying bodies on a thin secondary track. | Curated groups become striped **named eras** ("Allied occupation of Germany 1945–49"). | Only **landmark** events by name ("Anschluss · 1938"); adjacent lanes get a short arrow, distant lanes a stub ("Munich Agreement · 1938 → Nazi Germany"). | [m1](mocks/timeline/m1-overview.png) |
-| 2 · Decades | ~20–60 years | **Card** at start date (name + dates) with the true lifespan line beneath; secondary bodies dashed; long-running earlier bodies as context lines. | **Summary cards**: title + member list ("US, British, French and Soviet zones, Bizone and Trizone"), dates. | Curves from the source lifespan at the relationship date to the target card, labeled phrase · year; bundled by source, phrase and date; plain "became" successions are arrows without labels; distant lanes as named stubs. | [m2](mocks/timeline/m2-decades.png) |
+| 1 · Overview | > ~60 years | One band per lane for the governing line; two-line label inside (name, years) or below with a leader; exiled, rival and occupying bodies as hollow bars on a thin track beneath, stacked when they overlap. Successive governing bands alternate two AA teal shades. | Curated groups become tinted, outlined **named eras** with tick marks at member start dates ("Allied occupation of Germany 1945–49"). | Only **landmark** events by name ("Anschluss · 1938"); adjacent lanes get a short arrow, distant lanes a stub ("Munich Agreement · 1938 → Nazi Germany"). | [m1](mocks/timeline/m1-overview.png) |
+| 2 · Decades | ~20–60 years | **Card** at start date (name + dates) with the true lifespan line beneath; exiled, rival and occupying bodies have a hollow lifespan and their role as text on the card ("in exile", "Axis puppet state"); long-running earlier bodies as context lines. | **Stacked cards**: title + member list ("US, British, French and Soviet zones, Bizone and Trizone"), dates. | Curves from the source lifespan at the relationship date to the target card, labeled phrase · year; bundled by source, phrase and date; plain "became" successions are arrows without labels; distant lanes as named stubs. | [m2](mocks/timeline/m2-decades.png) |
 | 3 · Years | ~4–20 years | Every body is a card. | Groups **open into titled containers** holding their member cards. | Every non-trivial relationship labeled; bundles keep one sentence for a fan-out. | [m3](mocks/timeline/m3-years.png) |
 | 4 · Months | < ~4 years | Month-precision cards; context lines for earlier bodies. | Containers. | All relationships labeled, including "became"; month dates. A wartime-events lane (points and spans) sits on top. | [m4](mocks/timeline/m4-months.png) |
 | Selected story | any | The selected lineage is fully labeled across lanes; everything else fades to grey lines. | Members shown individually. | A story panel lists each relationship in order as a sentence, bundled ("1945 Nazi Germany occupied as American, British, French and Soviet occupation zones"). | [m5](mocks/timeline/m5-focus.png) |
 | Phone overview | 390 px | Compact strip per lane, then a dated list of every era and body (secondary bodies muted). | Named eras in the list. | Landmark events listed as dated sentences. | [m6](mocks/timeline/m6-phone-overview.png) |
-| Vertical · decades | ~20–60 years, time runs down | Each lane is a column with upright labels. Overlapping bodies get thin 12 px lifespan tracks; cards share one upright column and, when a period is crowded, move down joined by a leader to their start date. A country picker chooses the columns. | Summary cards, as at decades. | Labeled curves and named stubs, as at decades. | [m7](mocks/timeline/m7-vertical.png) |
-| Phone vertical | 390 px, one lane | A single selected country's column with the same cards, tracks and leaders. | Summary cards. | Labeled curves. | [m8](mocks/timeline/m8-phone-vertical.png) |
+| Vertical · decades | ~20–60 years, time runs down | Each lane is a column with upright labels. Overlapping bodies get thin 12 px lifespan tracks; cards share one upright column and, when a period is crowded, move down joined by a leader to their start date. A country picker chooses the columns. | Stacked cards, as at decades. | Labeled curves and named stubs, as at decades. | [m7](mocks/timeline/m7-vertical.png) |
+| Phone vertical | 390 px, one lane | A single selected country's column with the same cards, tracks and leaders. | Stacked cards. | Labeled curves. | [m8](mocks/timeline/m8-phone-vertical.png) |
 | Group preview | any level with a group | Unchanged. | Hover, focus or tap opens an in-place popover listing every member with dates, with **Show** per member, **Open group in place** and **Zoom to** the group's dates. | Unchanged. | [m9](mocks/timeline/m9-preview-group.png) |
 | Route preview | any level with a combined route | Unchanged. | Unchanged. | The combined route opens a popover listing each relationship as source → target with its phrase and exact date, a **Select** action per relationship, **Show all endpoints** and **Copy as text**. | [m10](mocks/timeline/m10-preview-route.png) |
 | Phone preview | 390 px | Unchanged. | The same group or route preview opens as a bottom sheet on tap. | As route preview. | [m11](mocks/timeline/m11-phone-preview.png) |
@@ -70,27 +72,74 @@ Not yet mocked (next design round): dark theme, the animated transition between 
 phone decades, years and months in horizontal orientation. Do not implement these by
 improvisation; mock them first.
 
-The mocks show design intent, not pixel specifications. Where a mock itself shows a collision
-(for example the period label and the exile pill in `m7`), the principles above win.
+The mocks show design intent, not pixel specifications. Where a mock itself shows a collision,
+the principles and design system below win.
+
+## Visual design system
+
+Audited on 2026-12-15 at the owner's request ("make sure that you're using color, typography,
+shapes, and other UX design principles well"). The first mocks failed that audit: ten per-country
+hues with 19 confusable pairs (three nearly identical under deuteranopia), white text on lightened
+bands at 3.7:1, muted text at 4.47:1, leaders at 2.35:1, parallel-body bars at about 2.2:1, six
+type sizes down to 10.5 px, dashes carrying four meanings, and a group glyph that read as a pause
+icon. The system below replaces them; every pair was measured.
+
+**Color means one thing each.** Country identity comes from position and the lane title, not hue.
+
+| Token | Value | Meaning | Measured contrast |
+| --- | --- | --- | --- |
+| `--body` | #24584d (alternate #2f6b5f) | States and governments | white text 8.15:1 (6.20:1 on the alternate) |
+| `--tint` | #e2eeea + 1.5 px `--body` outline | Named era or group region | ink text 12.4:1 |
+| `--rel` | #2c5a84 | Relationships: lines, arrows and their sentences | 6.93:1 on paper |
+| `--time` | #76561f; band rgba(176,132,62,.10) | Time context: wars, events, period labels | 5.83:1 on the band |
+| `--ink` | #1d2a2e | Text and selection/focus ring | 15:1+ |
+| `--muted` | #55656a | Dates and secondary text | 5.82:1 on paper, 5.11:1 on tint |
+| `--leader` | #7f8d90 | Leaders joining labels to anchors | 3.29:1 (non-text) |
+| `--hair` | #c8d2d2 | Card borders and containers (decorative) | n/a |
+
+**Typography.** Serif (Georgia) only for titles and the story heading; the UI sans for everything
+else. Sizes: 21 title, 15 popover/story heading, 13 names (600), 12–12.5 dates, labels and axis
+(minimum 12 px). Uppercase only for lane titles (12 px, 700, +0.05em). Tabular numerals for all
+dates so years align. Names wrap or switch to the everyday short name before truncating.
+
+**Shapes carry meaning, never decoration.**
+
+| Shape | Meaning |
+| --- | --- |
+| Solid band (overview) / white card with a 3 px teal top edge and a solid lifespan line (detail) | A governing body; the card marks the start date, the line is the real lifespan, an arrowhead means it continues today |
+| Hollow bar or hollow lifespan line, with the role written on the card | A body in exile, rival or occupying |
+| Tinted outlined band with start ticks (overview) / stacked card listing members (detail) | A named era or group of several bodies |
+| Tinted region with a solid hairline and a title | A group opened into its members |
+| Solid blue curve with a dot at the relationship date and an arrowhead at the target | Succession, split, merger, annexation |
+| Dashed blue curve | Claimed or uncertain (the only meaning of dashes, matching Graphiti's uncertainty bands) |
+| Blue text on a paper halo | The relationship sentence; never a bordered chip competing with cards |
+| Ochre diamond / span | Wartime event point / duration |
+
+Radii: 5 px bands, 8 px cards, 12 px popovers. Spacing on a 4 px grid: 8 px card gaps, 16 px row
+pitch, 24 px between lanes. Grid lines and period shading render behind every body and
+relationship. The axis band is reserved: no label may sit on the dates.
 
 ## Visual key
 
+Each level shows only the entries it draws. The full set:
+
 | Encoding | Meaning | Levels |
 | --- | --- | --- |
-| Solid colored band | Governing line of a lane | 1 |
-| Striped band | Named era containing several bodies | 1 |
-| Thin pale bar | Exiled, rival or occupying body | 1 |
-| White card, colored top edge, line beneath | Body: card at start date, line is true lifespan; arrowhead = continues today | 2–4, vertical |
-| Tinted card with member list | Named group (collapsed) | 2, vertical |
-| Dashed titled container | Group opened into members | 3–4 |
-| Dashed card / dashed lifespan | Exiled, rival or occupying body | 2–4, vertical |
-| Thin lifespan track with leader to a card | Overlapping body whose card moved down (vertical) | vertical |
-| Solid curve with arrow, dot at source date | Succession, split, merger, annexation | 2–4, vertical |
-| Dashed curve | Claimed continuity (non-structural) | 2–4, vertical |
-| Pill | Relationship sentence or landmark name with date | all |
-| Shaded column or band | Context period (world wars) | all |
-| Diamond / ochre span | Event point / event duration | 4 |
+| Solid teal band (two alternating shades) | Governing body | 1 |
+| Tinted outlined band with start ticks | Named era containing several bodies | 1 |
+| Hollow bar beneath the band | Exiled, rival or occupying body | 1 |
+| White card, teal top edge, solid line beneath | Body: card at start date, line is its lifespan; arrowhead continues today | 2–4, vertical |
+| Hollow lifespan line + role text on the card | Exiled, rival or occupying body | 2–4, vertical |
+| Stacked card with member list | Named group (collapsed) | 2, vertical |
+| Tinted region, hairline border, title | Group opened into its members | 3–4 |
+| Solid blue curve, dot at date, arrowhead | Succession, split, merger, annexation | 2–4, vertical |
+| Dashed blue curve | Claimed or uncertain | 2–4, vertical |
+| Blue sentence on paper halo | What happened and when | all |
+| Shaded ochre band, ochre label | World war | all |
+| Ochre diamond / ochre span | Event point / event duration | 4 |
+| Thin lifespan track with leader to a card | Overlapping body whose card moved down | vertical |
 | Popover or bottom sheet | In-place preview of a group's members or a combined route's relationships | previews |
+| Dark ring | Selected or focused item | previews, story |
 
 ## Presentation data (the data gaps)
 
@@ -105,7 +154,7 @@ relationship phrases are in the fixture itself.
 | `shortLabel` | Everyday short name when the full name does not fit ("West Germany", "Vichy France"). Never an unexplained acronym. | Truncate the full name with the full name accessible |
 | Relationship `phrase` | Reads as "source *phrase* target" ("Sudetenland ceded to", "occupied as") | Relationship type name ("split", "merger") |
 | Relationship date | Positions the connection and its label | Target start date, marked approximate |
-| `role: secondary` | Exiled, rival, puppet or occupying bodies that run beside the governing line | Treat as governing; overlaps go to extra rows |
+| `role` text ("in exile", "Axis puppet state", "four-power occupation") | Bodies that run beside the governing line; shown as words on the card and as a hollow line | Treat as governing; overlaps go to extra rows |
 | Curated groups `{ title, members }` | Names crowded periods at coarse zoom ("Allied occupation of Germany") | Derived summary from member names (shared stems collapse: "US, British, French and Soviet zones") |
 | Headline relationships `{ name }` | The few landmark events shown at overview ("Anschluss") | None drawn at overview; all appear from decades down |
 | Context periods `{ label, start, end }` | Shaded background periods ("Second World War") | None |
