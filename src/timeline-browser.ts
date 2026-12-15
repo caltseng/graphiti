@@ -192,6 +192,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const detailBundles = new Map<string, { edges: Timeline<N, E>["edges"]; title: string }>();
   let detailOrigin: HTMLButtonElement | undefined;
   let pendingReveal: { selection: Selection; focus: boolean } | undefined;
+  let wireEndpoint: string | undefined;
   let size: LabelSize = { width: 1, height: 1 };
   let paintLaneContinuations: ((scroll: number) => void) | undefined;
   let frame: number | null = null;
@@ -257,6 +258,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         next.domain.end === view.domain.end && sameSelection(next.selection, view.selection)) return;
     const changedOrientation = next.orientation !== view.orientation;
     const changedSelection = !sameSelection(next.selection, view.selection);
+    if (next.selection?.kind !== "node" || next.selection.id !== wireEndpoint) wireEndpoint = undefined;
     view = next;
     if (changedOrientation) {
       cancelPointers();
@@ -786,6 +788,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       anchorCards: anchoredDetail,
       ...(showDetailRoutes && flowing && !vertical ? { relationshipGutter: 64 } : {}),
       expandGroups: anchoredDetail,
+      ...(wireEndpoint !== undefined ? { partition: (node: TimelineNode<N>) => node.record.id === wireEndpoint ? "endpoint" : "" } : {}),
       ...(flowing ? { compactRows: budget } : {}),
       ...(density === "compact" && coarse ? { minTarget: 44 } : {}),
       crossStart: axisCross,
@@ -820,9 +823,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const relationships: DetailRelationships<N, E> = {
       timeline, phrase, title: edgeTitle, type: edgeType, label: labelOf,
       viewportCross: vertical ? width : flowing ? Math.min(limit, contentHeight) : height,
+      decades: level === "decades",
       ...(options.edgeGroupTitle ? { summary: options.edgeGroupTitle } : {}),
       register: (id, edges, title) => detailBundles.set(id, { edges, title }),
-      reveal: (id) => reveal({ kind: "node", id }, true),
+      reveal: (id) => {
+        wireEndpoint = id;
+        reveal({ kind: "node", id }, true);
+      },
     };
     const captions = {
       axisCross,
@@ -861,7 +868,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     });
     // Removing the repeated axes temporarily collapses the scroll range.
     if (panelHeight) viewport.scrollTop = panelScroll;
-    const overflow = plots.flatMap((plot) => plot.overflow);
+    let lastOverflow: readonly HTMLButtonElement[] | undefined;
     const drawn = new Set<TimelineKeyEntry>();
     for (const [entry, selector] of [
       ["duration", ".gt-duration, .gt-anchor, .gt-hollow-duration"], ["group", ".gt-group-label:not(.gt-overview-label)"],
@@ -874,8 +881,38 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const contributions = plots.flatMap((plot) => plot.key);
     const endpoints = paintEndpoints(flowing);
     let keyFlags: number | undefined;
+    const clips: HTMLElement[] = [];
+    if (showDetailRoutes) {
+      for (let node: HTMLElement | null = viewport; node;) {
+        const tree = node.getRootNode();
+        node = node.parentElement ?? (tree instanceof ShadowRoot && tree.host instanceof HTMLElement ? tree.host : null);
+        if (node && node !== doc.documentElement && win.getComputedStyle(node)[vertical ? "overflowX" : "overflowY"] !== "visible") clips.push(node);
+      }
+    }
     paintLaneContinuations = (scroll) => {
-      plots.forEach((plot) => plot.paintLaneContinuations(scroll));
+      const focus = active();
+      const rect = viewport.getBoundingClientRect();
+      const start = vertical ? rect.left + viewport.clientLeft : rect.top + viewport.clientTop;
+      let near = scroll + Math.max(axisCross, -start);
+      let far = scroll + Math.min(vertical ? viewport.clientWidth : viewport.clientHeight, (vertical ? win.innerWidth : win.innerHeight) - start);
+      for (const clip of clips) {
+        const box = clip.getBoundingClientRect();
+        const edge = scroll - start + (vertical ? box.left + clip.clientLeft : box.top + clip.clientTop);
+        near = Math.max(near, edge);
+        far = Math.min(far, edge + (vertical ? clip.clientWidth : clip.clientHeight));
+      }
+      plots.forEach((plot) => plot.paintLaneContinuations(scroll, near, far));
+      const overflow = plots.flatMap((plot) => plot.overflow);
+      if (!lastOverflow || overflow.length !== lastOverflow.length || overflow.some((b, i) => b !== lastOverflow![i])) {
+        routeOverflow.hidden = overflow.length === 0;
+        routeSummary.textContent = `More plotted relationships (${overflow.length})`;
+        routeOverflowList.replaceChildren(...(overflow.length ? [list(overflow)] : []));
+        lastOverflow = overflow;
+      }
+      if (focus instanceof HTMLButtonElement && focus.isConnected && active() !== focus &&
+          (surface.contains(focus) || routeOverflowList.contains(focus))) {
+        (routeOverflowList.contains(focus) && !routeOverflow.open ? routeSummary : focus).focus({ preventScroll: true });
+      }
       endpoints();
       const continued = Boolean(surface.querySelector(".gt-route-continuation"));
       const hiddenEndpoints = Boolean(stubs.querySelector(".gt-transition:not([hidden]) [data-stub]"));
@@ -889,9 +926,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       renderTimelineKey(calendarHelp, level, drawn, contributions);
     };
     paintLaneContinuations(viewport[scrollAxis()]);
-    routeOverflow.hidden = overflow.length === 0;
-    routeSummary.textContent = `More plotted relationships (${overflow.length})`;
-    routeOverflowList.replaceChildren(...(overflow.length ? [list(overflow)] : []));
     const groupForNode = (id: string) => layout?.groups.find(({ mark }) => mark.entry.kind === "group" &&
       mark.entry.members.some(({ record }) => record.id === id))?.mark.entry;
     if (pendingReveal && !sameSelection(view.selection, pendingReveal.selection)) pendingReveal = undefined;
@@ -955,6 +989,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   };
   const scrollAxis = () => view.orientation === "vertical" ? "scrollLeft" : "scrollTop";
   viewport.addEventListener("scroll", () => paintLaneContinuations?.(viewport[scrollAxis()]), { signal });
+  const outerScroll = (event: Event) => {
+    if (event.target !== viewport && level !== "overview" && !options.rotateLabels) paintLaneContinuations?.(viewport[scrollAxis()]);
+  };
+  win.addEventListener("scroll", outerScroll, { signal, passive: true, capture: true });
+  const tree = host.getRootNode();
+  if (tree instanceof ShadowRoot) tree.addEventListener("scroll", outerScroll, { signal, passive: true, capture: true });
   const cancelPointers = bindTimelineGestures(surface, {
     position(event) {
       const bounds = viewport.getBoundingClientRect();

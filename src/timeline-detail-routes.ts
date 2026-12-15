@@ -13,6 +13,7 @@ export interface DetailRelationships<N extends GraphNode, E extends GraphEdge> {
   type: (edge: E) => string;
   label: (id: string) => string;
   viewportCross: number;
+  decades: boolean;
   summary?: (edges: readonly E[]) => string | undefined;
   register: (id: string, edges: readonly TimelineEdge<E>[], title: string) => void;
   reveal: (id: string) => void;
@@ -20,7 +21,7 @@ export interface DetailRelationships<N extends GraphNode, E extends GraphEdge> {
 
 export function renderDetailRelationships<N extends GraphNode, E extends GraphEdge>(
   frame: PlotMarks, view: TimelineView, size: LabelSize, layout: ReturnType<typeof layoutTimeline<N, E>>,
-  wires: SVGGElement, occupied: Rect[], action: PlotAction, fit: PlotLabel, measure: (text: string) => LabelSize,
+  wires: SVGGElement, labels: HTMLElement, occupied: Rect[], action: PlotAction, fit: PlotLabel, measure: (text: string) => LabelSize,
   detail: DetailRelationships<N, E>, axisCross: number,
 ) {
   const { element, vertical, point, length, within } = frame;
@@ -53,6 +54,7 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
     if (bundle) bundle.push(edge); else bundles.set(key, [edge]);
   }
   const overflow: HTMLButtonElement[] = [];
+  const terminals = element("g", { class: "gt-detail-terminals" }, frame.group);
   const coords = (p: Point) => `${p.x} ${p.y}`;
   const put = (button: HTMLButtonElement, text: string, p: Point, path?: SVGPathElement) => {
     const box = measure(text);
@@ -69,15 +71,20 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
         break;
       }
     }
-    if (!rect) { overflow.push(button); return; }
+    if (!rect) {
+      button.classList.remove("gt-edge-label", "gt-edge-label-text");
+      button.removeAttribute("style");
+      overflow.push(button);
+      return;
+    }
     const leader = !onPath ? frame.line(p, { x: Math.max(rect.x, Math.min(p.x, rect.x + rect.width)),
       y: Math.max(rect.y, Math.min(p.y, rect.y + rect.height)) }, "gt-leader", wires) : undefined;
     button.classList.add("gt-edge-label", "gt-edge-label-text");
-    fit(button, rect.x, rect.y, rect);
+    fit(button, rect.x, rect.y, rect, labels);
     occupied.push(rect);
     return leader;
   };
-  const scrolling: ((scroll: number) => void)[] = [];
+  const scrolling: { a: number; b: number; paint: (clipped: boolean) => void }[] = [];
   const captions: (() => void)[] = [];
   const isSelected = (edges: readonly TimelineEdge<E>[]) => edges.some(({ record }) =>
     view.selection?.kind === "edge" && record.id === view.selection.id);
@@ -97,16 +104,19 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
     const badge = action(ids.length > 1 ? "route" : "edge", ids.length > 1 ? key : record.id, title, title);
     badge.title = `${detail.type(record)}: ${title}`;
     const wire = element("g", { class: "gt-calendar-route" }, wires);
-    wire.dataset.routeIds = key;
+    const ends = element("g", { class: "gt-calendar-route" }, terminals);
+    wire.dataset.routeIds = ends.dataset.routeIds = key;
     const selected = view.selection?.kind === "edge" && ids.includes(view.selection.id);
-    const emphasize = () => wire.toggleAttribute("data-active", selected || badge.matches(":hover, :focus-visible"));
+    const emphasize = () => {
+      for (const part of [wire, ends]) part.toggleAttribute("data-active", selected || badge.matches(":hover, :focus-visible"));
+    };
     for (const e of ["focus", "blur", "mouseenter", "mouseleave"]) badge.addEventListener(e, emphasize);
     emphasize();
     const stroke = (d: string, parent = wire) => {
       element("path", { d, class: "gt-route-gap" }, parent);
       return element("path", { d, class: `gt-route ${first.structural ? "gt-structural" : "gt-reference"}` }, parent);
     };
-    const stub = (at: Point, other: string, prefix: string, direction: number, edgeId: string) => {
+    const stub = (at: Point, other: string, prefix: string, direction: number, edgeId: string, permanent = true) => {
       const tip = point(within(at[along] + (at[along] < length / 2 ? 18 : -18)), at[cross] + direction * 10);
       const segment = element("g", {}, wire);
       stroke(`M ${coords(at)} L ${coords(tip)}`, segment);
@@ -118,18 +128,22 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
       button.className = "gt-wire-stub";
       button.dataset.gtAction = JSON.stringify(["stub", JSON.stringify([edgeId, prefix])]);
       button.addEventListener("click", (event) => { event.stopPropagation(); detail.reveal(other); });
-      const leader = put(button, text, tip);
+      let leader: SVGLineElement | undefined;
+      if (permanent) leader = put(button, text, tip);
+      else segment.style.display = "none";
       return (show: boolean) => {
-        button.hidden = !show;
         segment.style.display = show ? "" : "none";
-        if (leader) leader.style.display = show ? "" : "none";
+        leader?.remove();
+        if (show) leader = put(button, text, tip);
+        else button.remove();
       };
     };
     let labelAt: Point | undefined, labelPath: SVGPathElement | undefined;
     for (const edge of edges) {
       const { source, target } = edge.record;
       const s = marks.get(source), t = marks.get(target);
-      const a = s?.origin ?? starts.get(source), b = t?.origin ?? starts.get(target);
+      const a = s?.entry.kind === "node" ? s.origin : starts.get(source);
+      const b = t?.entry.kind === "node" ? t.origin : starts.get(target);
       const fromLane = lanes.get(source)!, toLane = lanes.get(target)!;
       const start = placement.kind === "point" ? placement.date :
         placement.kind === "interval" ? placement.start : placement.kind === "uncertain" ? placement.earliest : undefined;
@@ -141,12 +155,13 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
         if (early < length && late >= 0) frame.line(point(within(early), a[cross]), point(within(late), a[cross]),
           "gt-route gt-reference", wire);
       }
-      const card = t?.label;
+      const card = t?.entry.kind === "node" ? t.label : undefined;
       const targetOnPlot = b && frame.visible(b[along]) && card;
       const tb = b && (targetOnPlot ? point(Math.max(card[along], Math.min(b[along], card[along] +
         (vertical ? card.height : card.width))), card[cross] + (vertical ? card.width : card.height)) :
         point(within(b[along]), b[cross]));
       const remote = Math.abs(detail.timeline.lanes.indexOf(fromLane) - detail.timeline.lanes.indexOf(toLane)) > 1 ||
+        s?.entry.kind !== "node" || t?.entry.kind !== "node" ||
         !a || !b || !frame.visible(b[along]) || !frame.visible(datesAt ?? a[along]) ||
         Math.abs(a[cross] - b[cross]) >= detail.viewportCross - axisCross;
       if (remote) {
@@ -156,33 +171,44 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
       } else if (sa && tb) {
         const bend = Math.max(sa[cross], tb[cross]) + 22;
         const curve = element("g", {}, wire);
+        const tips = element("g", {}, ends);
         const path = stroke(`M ${coords(sa)} C ${coords(point(sa[along], bend))} ${coords(point(tb[along], bend))} ${coords(tb)}`, curve);
         if (start?.anchorDay != null && placement.kind !== "uncertain") {
-          element("circle", { cx: sa.x, cy: sa.y, r: 2.5, class: "gt-route-source" }, curve);
+          element("circle", { cx: sa.x, cy: sa.y, r: 2.5, class: "gt-route-source" }, tips);
         }
         const tip = path.getPointAtLength(Math.max(0, path.getTotalLength() - 3));
         element("path", { d: "M -5,-3 L 0,0 L -5,3", class: "gt-route gt-route-arrow",
-          transform: `translate(${tb.x} ${tb.y}) rotate(${Math.atan2(tb.y - tip.y, tb.x - tip.x) * 180 / Math.PI})` }, curve);
+          transform: `translate(${tb.x} ${tb.y}) rotate(${Math.atan2(tb.y - tip.y, tb.x - tip.x) * 180 / Math.PI})` }, tips);
         if (!labelPath) {
           labelPath = path;
           labelAt = path.getPointAtLength(path.getTotalLength() / 2);
         }
-        if (layout.crossExtent > detail.viewportCross && sa[cross] !== tb[cross]) {
-          const to = stub(sa, target, "To", 1, edge.record.id), from = stub(tb, source, "From", -1, edge.record.id);
-          scrolling.push((scroll) => {
-            const outside = (p: Point) => p[cross] < scroll + axisCross || p[cross] > scroll + detail.viewportCross;
-            const clipped = outside(sa) !== outside(tb);
-            curve.style.display = clipped ? "none" : "";
+        if (sa[cross] !== tb[cross]) {
+          const to = stub(sa, target, "To", 1, edge.record.id, false), from = stub(tb, source, "From", -1, edge.record.id, false);
+          scrolling.push({ a: sa[cross], b: tb[cross], paint(clipped) {
+            curve.style.display = tips.style.display = clipped ? "none" : "";
             to(clipped); from(clipped);
-          });
+          } });
         }
       }
     }
     if (labelAt) {
       const anchor = labelAt;
-      captions.push(() => put(badge, title, anchor, labelPath));
+      if (detail.decades && edges.length === 1 && record.kind === "succession" && phrase === "became") {
+        overflow.push(badge);
+      } else captions.push(() => put(badge, title, anchor, labelPath));
     }
   }
   for (const caption of captions) caption();
-  return { overflow, paintLaneContinuations: (scroll: number) => scrolling.forEach((paint) => paint(scroll)) };
+  const fixedRects = occupied.length, fixedOverflow = overflow.length;
+  let prior = "";
+  return { overflow, paintLaneContinuations: (scroll: number, near = scroll + axisCross, far = scroll + detail.viewportCross) => {
+    const outside = (x: number) => x < near || x > far;
+    const mask = scrolling.map(({ a, b }) => outside(a) !== outside(b) ? "1" : "0").join("");
+    if (mask === prior) return;
+    prior = mask;
+    occupied.length = fixedRects;
+    overflow.length = fixedOverflow;
+    scrolling.forEach(({ paint }, i) => paint(mask[i] === "1"));
+  } };
 }

@@ -736,6 +736,110 @@ test("L: detail wires retain dated fan-outs and name both tips of a distant conn
   assert.equal(await page.evaluate(() => document.activeElement?.dataset.gtAction), '["node","nazi"]');
 });
 
+async function mountHiddenWireProbe() {
+  const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
+  const { mountTimeline } = await import("/dist/timeline-browser.js");
+  const { statesOptions } = await import("/demo/ww2-fixtures.mjs");
+  const nodes = [["earlier", "a", "1998-06-01"], ["inside", "a", "2000-02-01"],
+    ["member", "b", "2000-05-01"], ["neighbor", "b", "2000-05-02"], ["later", "b", "2002-01-01"]]
+    .map(([id, lane, value]) => ({ id, kind: "event", lane, at: { kind: "point", date: { value } } }));
+  const edges = ["earlier", "inside"].map(source => ({
+    id: `${source}-member`, source, target: "member", kind: "reference", date: "2000-05-01",
+  }));
+  const model = createTimeline({ nodes, edges }, { ...statesOptions, lanes: { order: ["a", "b"], of: n => n.lane } });
+  if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+  const host = document.createElement("div");
+  document.body.prepend(host);
+  host.id = "hidden-wire-probe";
+  window.probe = mountTimeline(host, model.value, { name: "Hidden wire probe", nodeLabel: n => n.id,
+    initialView: { ...resetTimelineView(model.value), domain: {
+      start: Date.parse("2000-01-01") / 86400000, end: Date.parse("2001-01-01") / 86400000,
+    } } });
+}
+
+test("L: wire tips reveal an individual grouped target and an absent source at their real dates", async (t) => {
+  const page = await pageFor(t);
+  await page.evaluate(mountHiddenWireProbe);
+  await nextFrame(page);
+  const root = page.locator("#hidden-wire-probe");
+  const initial = await viewOf(page);
+  assert.equal(await root.locator('.gt-labels [data-gt-action=\'["node","member"]\']').count(), 0);
+  const tip = (edge, name) => root.locator(`.gt-wire-stub[data-gt-action*="${edge}"]`).filter({ hasText: name });
+  await tip("inside-member", "To member").focus();
+  await page.keyboard.press("Enter");
+  await nextFrame(page);
+  assert.equal(await focusedMark(page, "#hidden-wire-probe"), '["node","member"]');
+  await page.evaluate((view) => window.probe.setView(view), initial);
+  await nextFrame(page);
+  await tip("earlier-member", "From earlier").focus();
+  await page.keyboard.press("Enter");
+  await nextFrame(page);
+  assert.equal(await focusedMark(page, "#hidden-wire-probe"), '["node","earlier"]');
+});
+
+function inspectWirePaint(path) {
+  const matrix = path.getScreenCTM(), total = path.getTotalLength();
+  const hit = (length) => {
+    const p = path.getPointAtLength(length).matrixTransform(matrix);
+    return document.elementsFromPoint(p.x, p.y);
+  };
+  const origin = hit(0).filter(el => el instanceof SVGGraphicsElement);
+  const gap = path.previousElementSibling;
+  for (let i = 12; i < total - 12; i++) {
+    const stack = hit(i);
+    const life = stack.findIndex(el => el.matches(".gt-duration,.gt-hollow-duration"));
+    if (life === -1) continue;
+    return { sourceOnTop: origin[0]?.matches(".gt-route-source"), crossingOnTop: stack.indexOf(gap) >= 0 && stack.indexOf(gap) < life };
+  }
+  return { sourceOnTop: origin[0]?.matches(".gt-route-source"), crossingOnTop: false };
+}
+
+test("L: page scrolling swaps an adjacent-lane curve for named tips and restores it", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  await page.locator("#states-period").selectOption("1936-01-01/1950-01-01");
+  await nextFrame(page);
+  const root = page.locator("#states");
+  const curve = root.locator('.gt-calendar-route[data-route-ids*="nazi>at-second"] path.gt-route[d*=" C "]');
+  const tips = root.locator('.gt-wire-stub[data-gt-action*="nazi>at-second"]');
+  await page.addStyleTag({ content: "#states svg :is(path,line,circle) { pointer-events: visiblePainted; }" });
+  const positions = await curve.evaluate((p) => {
+    const top = p.ownerSVGElement.getBoundingClientRect().top + scrollY;
+    const source = top + p.getPointAtLength(0).y, target = top + p.getPointAtLength(p.getTotalLength()).y;
+    return { both: (source + target - innerHeight) / 2, onlySource: target - innerHeight - 24, onlyTarget: source + 24 };
+  });
+  for (const [position, clipped] of [["both", false], ["onlySource", true], ["onlyTarget", true], ["both", false]]) {
+    await page.evaluate((y) => window.scrollTo(0, y), positions[position]);
+    await nextFrame(page);
+    assert.equal(await curve.isVisible(), !clipped, position);
+    if (!clipped) assert.deepEqual(await curve.evaluate(inspectWirePaint), { sourceOnTop: true, crossingOnTop: true });
+    assert.deepEqual((await tips.allTextContents()).sort(), clipped ? ["From Nazi Germany", "To Second Austrian Republic"] : [], position);
+    const count = await root.locator(".gt-route-overflow button").count();
+    assert.match(await root.locator(".gt-route-overflow summary").textContent(), new RegExp(`\\(${count}\\)$`));
+  }
+  await page.evaluate((y) => window.scrollTo(0, y), positions.onlyTarget);
+  await nextFrame(page);
+  const from = tips.filter({ hasText: "From Nazi Germany" });
+  await from.evaluate((b) => b.focus({ preventScroll: true }));
+  await page.keyboard.press("Enter");
+  await nextFrame(page);
+  assert.equal(await focusedMark(page, "#states"), '["node","nazi"]');
+});
+
+test("L: a simple succession preserves its dated action when its decades caption is omitted", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  const scope = page.locator("#states");
+  const edge = '[data-gt-action=\'["edge","cfln>gprf"]\']';
+  for (const [range, plotted] of [["1905-01-01/1962-01-01", false], ["1944-05-01/1946-01-08", true]]) {
+    await page.locator("#states-period").evaluate((select, range) => {
+      select.add(new Option(range, range)); select.value = range; select.dispatchEvent(new Event("change"));
+    }, range);
+    await nextFrame(page);
+    assert.equal(await scope.locator(`.gt-labels ${edge}`).count(), Number(plotted));
+    const sentence = scope.locator(`${plotted ? ".gt-labels" : ".gt-route-overflow"} ${edge}`);
+    assert.match(await sentence.textContent(), /French Committee of National Liberation became Provisional Government of the French Republic.*1944-06-03/);
+  }
+});
+
 test("L: repeated vertical panels preserve wheel anchors, drag distance and unfocused reveal", async (t) => {
   const page = await pageFor(t);
   await page.evaluate(async () => {

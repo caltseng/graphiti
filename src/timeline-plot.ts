@@ -72,7 +72,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     button.style.top = `${y + (vertical ? axisInset : 0)}px`;
     button.style.width = `${label.width}px`;
     button.style.height = `${label.height}px`;
-    parent.appendChild(button);
+    if (button.parentNode !== parent) parent.appendChild(button);
   };
   const key: TimelineKeyContribution[] = [];
   const frame = { vertical, length, group, element, point, line, visible, within, band,
@@ -165,8 +165,13 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     else renderDetailMark(renderer);
   }
   if (layout.overviewBands) drawOverviewLandmarks(frame, layout.overviewBands, action, fitLabel);
+  const routeLabels = doc.createElement("div");
+  if (captions.relationships) {
+    buttons.append(routeLabels);
+    group.append(wires);
+  }
   const routes = captions.relationships
-    ? renderDetailRelationships(frame, view, size, layout, wires, [...occupied, ...hits],
+    ? renderDetailRelationships(frame, view, size, layout, wires, routeLabels, [...occupied, ...hits],
       action, fitLabel, captions.measureRoute, captions.relationships, captions.axisCross)
     : renderTimelineRoutes(frame, view, size, layout.crossExtent, layout.overviewBands ? [] : layout.routes,
       wires, occupied, hits, action, fitLabel, captions);
