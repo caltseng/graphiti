@@ -83,7 +83,7 @@ jobs:
             if ($file -ceq 'LICENSE') { continue }
             if ($file -cmatch '^docs/brand/graphiti-((wordmark|mark)(-dark)?|favicon)\.svg$') { continue }
             if ($file -cmatch '^docs/gallery/ww2-(states|events|overview|decades|years|months|focus|phone|vertical|phone-vertical|preview-group|preview-route|dark-preview-route|reunification|phone-preview)\.png$') { continue }
-            if ($file -cin @('docs/gallery/overview-m1.png', 'docs/gallery/overview-m12.png')) { continue }
+            if ($file -cin @('docs/gallery/overview-m1.png', 'docs/gallery/overview-m6.png', 'docs/gallery/overview-m12.png')) { continue }
             if ($file -cmatch '^docs/design/mocks/timeline/(m(1[0-4]|[1-9])-[a-z-]+\.png|mocks\.html|mock-shoot\.mjs|ww2-presentation\.mjs|cases\.json)$') { continue }
             if ($file -cmatch '^docs/gallery/(timeline|timeline-3d|timeline-3d-mobile|explore-3d|timeline-dense|timeline-lifespan|timeline-lifespan-vertical|pie|pie-3d|pie-3d-rotated|network|network-frequency-3d|network-recency-3d|bars|lineage|globe)\.png$') { continue }
             if ($file -cnotmatch '^(AGENTS\.md|README\.md|THIRD_PARTY_NOTICES\.md|docs/.+\.md)$') {
