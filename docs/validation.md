@@ -205,6 +205,29 @@ The world-war background periods belong to the separate calendar-context stage.
 | ![Light overview mock](design/mocks/timeline/m1-overview.png) | ![Actual light history bands and named landmarks](gallery/overview-m1.png) |
 | ![Dark overview mock](design/mocks/timeline/m12-dark-overview.png) | ![Actual dark history bands and named landmarks](gallery/overview-m12.png) |
 
+### Phone overview
+
+Chromium at 390×844, 1910-01-01 to 1992-01-01 (exclusive), at device scale 1.
+The comparison mount pads only the camera extent. The runtime renders ten
+lane strips, 58 named bodies, six exact-member eras and three dated landmarks.
+The Germany era boundaries and each member tick match the projected source dates.
+The component has no nested plot or horizontal page overflow. Emulated touch
+targets measure at least 44×44 CSS pixels, and tapping an era reveals its exact
+dated members. Keyboard selection, reveal and focus return retain the date window.
+Grouped occupation administrations show authored role text; successive
+provisional governments are not muted merely because they share an era.
+
+| Design reference | Rendered component |
+| --- | --- |
+| ![m6 phone overview mock](design/mocks/timeline/m6-phone-overview.png) | ![Actual phone overview with proportional strips, era member rows and dated landmarks](gallery/overview-m6.png) |
+
+The comparison is taller because every member has its own row, body names wrap
+instead of being cut off, and controls use the regular toolbar and tap sizing.
+It shows the runtime fixture's authored roles and full landmark dates; war
+background shading is part of the separate calendar-context stage. The touch
+and keyboard evidence is browser-based, not a physical device or screen reader
+conformance result. See the [same view in the gallery](gallery/ww2-phone.png).
+
 ### Detail cards and earlier calendar measurements
 
 The D1 horizontal card-layer probe (Edge 159 on Windows, 1440x900) found
@@ -250,7 +273,7 @@ on June 28, 1945.
 zoom ladder. Decades and years now include the D2 groups above;
 [months](gallery/ww2-months.png) does not combine the separate events exhibit.
 [Selection](gallery/ww2-focus.png) shows the selected story described below.
-The [phone](gallery/ww2-phone.png) uses page flow, not a landmark strip.
+The [phone overview](#phone-overview) replaces the earlier phone fit layout.
 Named endpoint controls are in the transition list rather than at every wire
 end. Dense crossings and the long list remain visual limitations. Use
 `node demo/capture-gallery.mjs ww2-overview ww2-decades ww2-years ww2-months ww2-focus ww2-phone`
@@ -284,7 +307,7 @@ Republic as contributors, not ancestors (First Austrian Republic stays out).
 The panel lists 16 dated sentences in date order; the 1945 occupation sentence
 bundles four original edges whose targets are separate, pressed-state edge
 controls. Selecting one keeps the story; Escape clears it and restores the
-overview. Members are full cards (42 member plot controls in all); 90 other
+overview. Members are full cards (41 member plot controls in all); 90 other
 plot controls remain focusable grey lines with their full accessible names,
 and seven quiet lane headings stay readable. Member curves cross lanes,
 including the 1938 cession from Czechoslovakia.
@@ -299,7 +322,7 @@ rows keep the 24 px pointer target instead of hairline spacing, so the plot is
 taller; quiet bodies use the 3:1 leader grey and muted lane titles rather than
 the mock's lighter fades; the heading is the generic "Selected story" with
 "entries" and "lanes" instead of the mock's editorial title and
-"bodies / countries"; the decades-level transition list and overflow (44
+"bodies / countries"; the decades-level transition list and overflow (45
 non-story captions) remain below the plot. Vertical orientation and viewports
 under 1200 px show the panel with the unchanged plot. Reproduce with
 `node demo/capture-gallery.mjs ww2-focus`.

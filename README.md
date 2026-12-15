@@ -147,6 +147,8 @@ to inspect its four original relationships. A named wire tip reveals the other e
 ![Ten governing tracks, parallel bodies, named occupation eras and dated landmark connections.](docs/gallery/ww2-states.png)
 
 [Light and dark desktop overview comparisons](docs/validation.md#desktop-overview).
+On phones, the overview uses proportional lane strips above dated entries and
+landmarks. [Phone overview and matched capture](docs/validation.md#phone-overview).
 
 ![Five theater lanes with individually dated campaigns and conferences at fit.](docs/gallery/ww2-events.png)
 

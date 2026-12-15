@@ -31,7 +31,7 @@ const captures = [
   ["timeline-lifespan-vertical", "#lifespan-exhibit", "#lifespan-registry .gt-surface svg > g"],
   ["ww2-states", "#ww2-states", "#states .gt-labels .gt-label"],
   ["ww2-events", "#ww2-events", "#war .gt-labels .gt-label"],
-  ...[...windows.keys()].map((name) => [name, "#ww2-states", "#states .gt-labels .gt-label"]),
+  ...[...windows.keys()].map((name) => [name, "#ww2-states", "#states .gt-labels :is(.gt-label, .gt-phone-row)"]),
   ["pie", pie, "#sample-inventory .gp-chart svg > g > path"],
   ["network", "#frequency-exhibit", "#frequency-map .gn-map svg > g"],
   ["network-frequency-3d", "#frequency-exhibit", "#frequency-map .gn-spatial-stage canvas"],

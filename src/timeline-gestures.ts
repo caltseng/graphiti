@@ -93,7 +93,8 @@ export function bindTimelineGestures(surface: HTMLElement, camera: GestureCamera
   }, { capture: true, signal });
   surface.addEventListener("wheel", (event) => {
     if (!event.cancelable || event.shiftKey || event.deltaY === 0) return;
-    if (surface.hasAttribute("data-page-scroll") && !event.ctrlKey && !surface.contains(surface.ownerDocument.activeElement)) return;
+    if (surface.hasAttribute("data-page-scroll") && !event.ctrlKey &&
+        (surface.hasAttribute("data-phone-overview") || !surface.contains(surface.ownerDocument.activeElement))) return;
     event.preventDefault();
     const at = camera.position(event).along;
     const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 240 : 1);

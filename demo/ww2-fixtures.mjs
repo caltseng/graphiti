@@ -166,6 +166,11 @@ export const stateRoles = {
   "free-france": "in exile", giraud: "rival command", rsi: "German-backed rival state",
   manchukuo: "Japanese puppet state", ndh: "Axis puppet state", nedic: "occupation regime",
   saar: "French protectorate", "at-occupied": "four-power occupation", "jp-occupation": "Allied occupation",
+  "zone-us": "occupation administration", "zone-uk": "occupation administration",
+  "zone-fr": "occupation administration", "zone-su": "occupation administration",
+  bizone: "joint economic administration", trizone: "joint economic administration",
+  slovak: "German-aligned state", protectorate: "German protectorate", dfy: "Partisan-led federal state",
+  usamgik: "southern occupation government", sca: "northern occupation administration",
 };
 
 export const statesOptions = {

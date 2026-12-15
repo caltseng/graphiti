@@ -1,32 +1,17 @@
-import type { TimelineLevel } from "./timeline-level.js";
-import type { TimelineHeadlineRelationship } from "./timeline-presentation.js";
-import type { MarkRenderer } from "./timeline-plot-contract.js";
-import { isPhoneOverview } from "./timeline-phone-overview.js";
+import type { MarkRenderer, PlotElement } from "./timeline-plot-contract.js";
 import type { GraphEdge, GraphNode } from "./index.js";
-import type { Timeline, TimelineEntry, TimelineMark, TimelineView, LabelSize, layoutTimeline } from "./timeline.js";
+import type { Timeline, TimelineEntry, TimelineMark, TimelineRoute, TimelineView, LabelSize, layoutTimeline } from "./timeline.js";
 import { timeScale } from "./timeline-viewport.js";
 import { describePlacement } from "./timeline-annotations.js";
 import { groupContext } from "./timeline-groups.js";
 import type { TimelinePresentationData } from "./timeline-presentation.js";
 import type { PlotMarks, PlotLabel, PlotAction } from "./timeline-plot-contract.js";
 
-export interface OverviewPresentation {
-  readonly phone: boolean;
-  readonly headlines: readonly TimelineHeadlineRelationship[];
-}
-
-export function overviewPresentation(
-  level: TimelineLevel, width: number, headlines?: readonly TimelineHeadlineRelationship[],
-): OverviewPresentation | undefined {
-  if (level !== "overview") return undefined;
-  return { phone: isPhoneOverview(level, width), headlines: headlines ?? [] };
-}
-
 type Rect = { x: number; y: number } & LabelSize;
 type Style = "body" | "alternate" | "secondary" | "era";
 interface Band {
   id: string; kind: "node" | "group"; style: Style; bar: Rect; label: Rect;
-  title: string; dates: string; name: string; inside: boolean; ongoing: boolean; ticks: number[];
+  title: string; dates: string; name: string; inside: boolean; ongoing: boolean; lower: boolean; ticks: number[];
 }
 interface Landmark {
   id: string; text: string; name: string; x: number; from: number; to: number; label: Rect; stub: boolean;
@@ -122,7 +107,7 @@ export function layoutOverview<N extends GraphNode, E extends GraphEdge>(
       const inside = !lower && size.width + 8 <= bar.width && size.height <= bar.height;
       const actual = inside ? size : measure(title, dates, true);
       const label = { ...actual, x: inside ? bar.x + 4 : Math.min(bar.x, width - actual.width), y: bar.y };
-      const band: Band = { id, kind: e.kind, title, dates, name, bar, label, inside, ongoing,
+      const band: Band = { id, kind: e.kind, title, dates, name, bar, label, inside, ongoing, lower,
         style: e.kind === "group" ? "era" : role ? "secondary" : primary % 2 ? "body" : "alternate",
         ticks: e.kind === "group" ? e.members.map(n => project(n.bounds.start)).filter(x => x >= 0 && x <= width) : [] };
       laneItems.push(band);
@@ -218,15 +203,25 @@ export function overviewLabel(button: HTMLButtonElement, title: string, dates: s
   }
 }
 
+export function drawOverviewBand(element: PlotElement, parent: Node, b: Band) {
+  const { bar } = b;
+  element("rect", { ...bar, rx: 3, class: `gt-overview-${b.style}` }, parent);
+  const tick = (x: number, height: number) => element("line", { x1: x, x2: x, y1: bar.y + bar.height - height,
+    y2: bar.y + bar.height, class: "gt-overview-tick" }, parent);
+  if (!bar.width) tick(bar.x, bar.height);
+  for (const x of b.ticks) tick(x, 6);
+  if (b.ongoing && bar.width >= 8) element("path", { d: `M${bar.x + bar.width - 6} ${bar.y + bar.height / 2 - 3}l3 3-3 3`,
+    class: `gt-overview-open ${b.style}` }, parent);
+  return b.kind === "group" ? { id: "era", label: "Named era / member starts" } :
+    b.style === "secondary" ? { id: "secondary", label: "Parallel body" } :
+      { id: "governing", label: "Governing body" };
+}
+
 export function renderOverviewMark<N>(renderer: MarkRenderer<N>, b?: Band) {
   if (!b) return renderer.renderFoundation();
   const { frame: f, action, placeCard } = renderer;
   const { bar, label } = b;
-  f.element("rect", { ...bar, rx: 3, class: `gt-overview-${b.style}` }, f.group);
-  if (!bar.width) f.line(bar, { x: bar.x, y: bar.y + bar.height }, "gt-overview-tick", f.group);
-  for (const x of b.ticks) f.line({ x, y: bar.y + bar.height - 6 }, { x, y: bar.y + bar.height }, "gt-overview-tick", f.group);
-  if (b.ongoing && bar.width >= 8) f.element("path", { d: `M${bar.x + bar.width - 6} ${bar.y + bar.height / 2 - 3}l3 3-3 3`,
-    class: `gt-overview-open ${b.style}` }, f.group);
+  f.noteEncoding(drawOverviewBand(f.element, f.group, b));
   if (!b.inside) f.line({ x: bar.x, y: bar.y + bar.height },
     { x: Math.max(label.x + 2, Math.min(bar.x, label.x + label.width - 2)), y: label.y }, "gt-leader", f.group);
   const hit = action(b.kind, b.id, b.name, "");
@@ -240,11 +235,19 @@ export function renderOverviewMark<N>(renderer: MarkRenderer<N>, b?: Band) {
   if (b.inside) control.dataset.inside = b.style;
   control.title = b.name;
   placeCard(control, label);
-  const secondary = b.style === "secondary";
-  f.noteEncoding({ id: b.kind === "group" ? "era" : secondary ? "secondary" : "governing",
-    label: b.kind === "group" ? "Named era / member starts" : secondary ? "Parallel body" : "Governing body" });
 }
 
+export function overviewRouteOverflow<E extends GraphEdge>(
+  routes: readonly TimelineRoute<E>[], drawn: ReadonlySet<string>, action: PlotAction,
+  name: (route: TimelineRoute<E>) => string, caption?: (route: TimelineRoute<E>) => string,
+) {
+  return routes.flatMap((route) => {
+    const ids = route.edges.map(({ record }) => record.id);
+    if (ids.length === 1 && drawn.has(ids[0]!)) return [];
+    return ids.length > 1 ? action("route", JSON.stringify(ids), name(route), caption?.(route)) :
+      action("edge", ids[0]!, name(route));
+  });
+}
 export function drawOverviewLandmarks(f: PlotMarks, plan: OverviewBands, action: PlotAction, fit: PlotLabel) {
   for (const l of plan.landmarks) {
     const d = l.to >= l.from ? 1 : -1;

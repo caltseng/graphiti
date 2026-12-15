@@ -8,8 +8,8 @@ import type { RouteCaptions } from "./timeline-route-plot.js";
 import type { PlotAction } from "./timeline-plot-contract.js";
 import { decorateDetailGroup, decorateGroupCard, groupCaption, groupContext, renderGroupMark } from "./timeline-groups.js";
 import { decorateDetailCard, placementQualifier, renderDetailMark } from "./timeline-detail-cards.js";
-import { drawOverviewLandmarks, renderOverviewMark } from "./timeline-overview.js";
-import type { OverviewBands, OverviewPresentation } from "./timeline-overview.js";
+import { drawOverviewLandmarks, overviewRouteOverflow, renderOverviewMark } from "./timeline-overview.js";
+import type { OverviewBands } from "./timeline-overview.js";
 import type { TimelineLevel } from "./timeline-level.js";
 import { mountAxisLabels, renderTimeAxis } from "./timeline-months.js";
 import type { TimelineKeyContribution } from "./timeline-key.js";
@@ -29,7 +29,6 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   laneTitle: (lane: string) => string | undefined,
   captions: RouteCaptions<E> & {
     level?: TimelineLevel;
-    overview?: OverviewPresentation;
     cardLabel?: (node: N) => string;
     anchoredDetail?: boolean;
     relationships?: DetailRelationships<N, E>;
@@ -189,7 +188,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
         occupied.push(rect);
       },
       renderFoundation: () => renderFoundation(mark, target) } as const;
-    if (captions.overview) renderOverviewMark(renderer, layout.overviewBands?.bands[index]);
+    if (layout.overviewBands) renderOverviewMark(renderer, layout.overviewBands.bands[index]);
     else if (entry.kind === "group") renderGroupMark(renderer, captions.groupedDetail
       ? groupCaption(entry.members, entry.bounds, captions.cardLabel ?? nodeLabel, true, view.domain) : undefined);
     else renderDetailMark(renderer);
@@ -210,13 +209,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
       wires, occupied, hits, action, fitLabel, captions);
   if (layout.overviewBands) {
     const drawn = new Set(layout.overviewBands.landmarks.map(l => l.id));
-    for (const route of layout.routes) {
-      const ids = route.edges.map(e => e.record.id);
-      if (ids.length === 1 && drawn.has(ids[0]!)) continue;
-      const bundle = ids.length > 1;
-      routes.overflow.push(action(bundle ? "route" : "edge", bundle ? JSON.stringify(ids) : ids[0]!,
-        captions.routeName(route), bundle ? captions.routeCaption?.(route) : captions.routeName(route)));
-    }
+    routes.overflow.push(...overviewRouteOverflow(layout.routes, drawn, action, captions.routeName, captions.routeCaption));
   }
   for (const lane of lanes.values()) if (lane.hasChildNodes()) buttons.appendChild(lane);
   svg.replaceChildren(graphics);
