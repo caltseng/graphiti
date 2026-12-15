@@ -152,16 +152,20 @@ test("3D-T/02/04/05: density collapse and expansion, keyboard, isolated lifecycl
   const page = await pageFor(t);
   await page.evaluate(async () => {
     const { createTimeline } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
     const { mountTimeline3D } = await import("/dist/timeline-3d.js");
     const at = (value) => ({ kind: "point", date: { value } });
     const node = (id, label, value) => ({ id, label, kind: "event", ...(value && { at: at(value) }) });
-    const options = { placementOf: (record) => record.at, isStructural: () => false, lanes: { order: ["x"], of: () => "x" } };
+    const options = {
+      placementOf: (record) => record.at, edgePlacementOf: (record) => record.at,
+      isStructural: () => false, lanes: { order: ["x"], of: () => "x" },
+    };
     const result = createTimeline({
       nodes: [
         node("a", "Alpha survey", "2000-01-01"), node("b", "Beta survey", "2000-01-01"),
         node("c", "Gamma survey", "2000-01-01"), node("far", "Far marker", "2100-01-01"), node("lost", "Undated note"),
       ],
-      edges: [{ id: "ab", source: "a", target: "b", kind: "cites" }],
+      edges: [{ id: "ab", source: "a", target: "b", kind: "source-citation", at: at("2000-01-02") }],
     }, options);
     if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
     const huge = createTimeline({
@@ -170,13 +174,18 @@ test("3D-T/02/04/05: density collapse and expansion, keyboard, isolated lifecycl
     if (!huge.ok) throw new Error(JSON.stringify(huge.diagnostics));
     window.huge = huge.value;
     window.fallbacks = [];
+    const labels = { nodeLabel: (record) => record.label, edgeLabel: () => "Field citation", edgeTypeLabel: () => "Citation" };
+    const flat = document.createElement("div");
+    flat.id = "probe-flat";
+    document.querySelector("main").prepend(flat);
+    mountTimeline(flat, result.value, labels);
     window.makeProbe = (id, extra = {}) => {
       const host = document.createElement("div");
       host.id = id;
       host.style.width = "900px";
       document.querySelector("main").prepend(host);
       return mountTimeline3D(host, result.value, {
-        name: `Probe ${id}`, nodeLabel: (record) => record.label,
+        name: `Probe ${id}`, ...labels,
         onFallback: (error) => window.fallbacks.push([id, error.message]), ...extra,
       });
     };
@@ -197,7 +206,8 @@ test("3D-T/02/04/05: density collapse and expansion, keyboard, isolated lifecycl
   for (const name of ["Alpha survey", "Beta survey", "Gamma survey"]) {
     await details.getByRole("button", { name: `${name}. 2000-01-01`, exact: true }).waitFor();
   }
-  await details.getByRole("button", { name: "Alpha survey \u2192 Beta survey (cites)", exact: true }).waitFor();
+  const edgeName = "Alpha survey \u2192 Beta survey (Citation: Field citation) \u00b7 2000-01-02";
+  await details.getByRole("button", { name: edgeName, exact: true }).waitFor();
   await page.evaluate(() => window.probes[0].reveal({ kind: "node", id: "a" }));
   await page.waitForFunction(() => !document.querySelector("#probe-0 .gt-group-label:not([hidden])"));
   assert.equal(await probe.locator(".gt3d-overlay .gt-node-label", { hasText: "Alpha survey" }).isVisible(), true,
@@ -266,4 +276,14 @@ test("3D-T/02/04/05: density collapse and expansion, keyboard, isolated lifecycl
   await plain.locator(".gt-inspector").getByText("Not plotted: no date supplied.", { exact: true }).waitFor();
   await plain.locator(".gt-catalogue").getByRole("button", { name: "Alpha survey. 2000-01-01", exact: true }).click();
   assert.equal(await plain.getByRole("button", { name: "Reveal in 3D" }).isDisabled(), true);
+  const flat = page.locator("#probe-flat");
+  await flat.locator(".gt-catalogue summary").click();
+  for (const mount of [flat, plain]) {
+    const edge = mount.locator(".gt-catalogue").getByRole("button", { name: edgeName, exact: true });
+    await edge.click();
+    await mount.getByRole("heading", { name: "Relationship: Field citation", exact: true }).waitFor();
+    assert.equal(await edge.getAttribute("aria-pressed"), "true");
+    await mount.getByRole("button", { name: "Close details" }).click();
+    assert.equal(await edge.evaluate((node) => node === document.activeElement), true);
+  }
 });

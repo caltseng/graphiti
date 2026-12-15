@@ -1,12 +1,14 @@
 import type { GraphEdge, GraphNode } from "./index.js";
 import { parseTimelineView, resetTimelineView, updateTimelineView } from "./timeline.js";
 import type { TimeDomain, Timeline, TimelineView } from "./timeline.js";
-import { addQualifier, describePlacement, placementQualifier } from "./timeline-plot.js";
+import { addQualifier, placementQualifier } from "./timeline-plot.js";
 import {
   buildTimelineScene, defaultTimelinePalette, fitTimelineFocus, parseTimelineMarkId, timelineMarkId, timelineSceneDepth,
 } from "./timeline-scene.js";
 import type { Bounds, TimelineScene, TimelineScenePalette, Vec3 } from "./timeline-scene.js";
 import { mountSpatialView } from "./spatial-view.js";
+import { bindTimelineSelection, sameSelection, timelineElements } from "./timeline-selection.js";
+import type { TimelineSelectionOptions } from "./timeline-selection.js";
 
 export {
   buildTimelineScene, defaultTimelinePalette, fitTimelineFocus, parseTimelineMarkId, timelineMarkId, timelineSceneDepth,
@@ -18,15 +20,13 @@ export type {
 
 type Selection = NonNullable<TimelineView["selection"]>;
 
-export interface Timeline3DOptions<N> {
+export interface Timeline3DOptions<N, E extends GraphEdge = GraphEdge> extends TimelineSelectionOptions<N, E> {
   readonly name?: string;
-  readonly nodeLabel: (node: N) => string;
   /** Optional visible lane names; lanes are unlabeled when omitted. */
   readonly laneLabel?: (lane: string) => string;
   /** Carries selection, orientation and the 2D time domain; the domain is framed, never rewritten. */
   readonly initialView?: TimelineView;
   readonly emptyDomain?: TimeDomain;
-  readonly onViewChange?: (view: TimelineView) => void;
   /** Called once per failure when WebGL2 is unavailable, lost or the scene is unsupported. */
   readonly onFallback?: (error: Error) => void;
 }
@@ -61,23 +61,12 @@ function parseColor(text: string): Vec3 | undefined {
 const mix = (a: Vec3, b: Vec3, t: number): Vec3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
 export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
-  host: HTMLElement, model: Timeline<N, E>, options: Timeline3DOptions<N>,
+  host: HTMLElement, model: Timeline<N, E>, options: Timeline3DOptions<N, E>,
 ): Timeline3D<N, E> {
   const doc = host.ownerDocument;
   const win = doc.defaultView;
   if (!win) throw new TypeError("Mount the 3D timeline in a document with a window.");
-  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] => {
-    const node = doc.createElement(tag);
-    node.className = className;
-    node.textContent = text;
-    return node;
-  };
-  const button = (text: string, label = text) => {
-    const node = el("button", "", text);
-    node.type = "button";
-    node.setAttribute("aria-label", label);
-    return node;
-  };
+  const { el, button } = timelineElements(doc);
   const abort = new AbortController();
   const { signal } = abort;
   const emptyDomain = options.emptyDomain ?? { start: 0, end: 1 };
@@ -110,12 +99,18 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
   retry.hidden = true;
   const announce = el("p", "gt3d-announce");
   announce.setAttribute("aria-live", "polite");
-  const inspector = el("div", "gt-inspector");
-  inspector.hidden = true;
-  const catalogue = el("details", "gt-catalogue");
-  const summary = el("summary", "", "All entries and relationships");
-  const catalogueBody = el("div", "gt-catalogue-body");
-  catalogue.append(summary, catalogueBody);
+  const {
+    inspector, catalogue, summary, active, focusControl, focusCatalogue, getView, notify,
+    action, labelOf, nodeName, node: nodeById, edgeName, edgeButton, list, openDetails,
+    showSelection, setOrigin, refreshCatalogue, replaceModel,
+  } = bindTimelineSelection(root, model, options, () => view, {
+    fallbackFocus: () => available ? stage : undefined,
+    pressInRoot: true,
+    revealLabel: "Reveal in 3D",
+    revealDisabled: () => !available,
+    describeUnplaced: true,
+    canRevealEdge: ({ id }) => scene.routes.some((route) => route.id === id),
+  });
   const measure = el("div", "gt-measure");
   measure.setAttribute("aria-hidden", "true");
   root.append(toolbar, help, depth, stage, status, retry, announce, inspector, catalogue, measure);
@@ -147,7 +142,6 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
   let spatial: ReturnType<typeof mountSpatialView> | undefined;
   let available = false;
   let destroyed = false;
-  let detailOrigin: HTMLElement | undefined;
   let overlayFrame: number | null = null;
   const labels = new Map<string, HTMLButtonElement>();
   const chips = new Map<string, HTMLButtonElement>();
@@ -155,40 +149,6 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
   let clusterOf = new Map<string, string>();
   const tickNodes: HTMLElement[] = [];
   const laneNodes: HTMLElement[] = [];
-
-  const active = () => {
-    const tree = root.getRootNode();
-    return tree instanceof ShadowRoot ? tree.activeElement : doc.activeElement;
-  };
-  const focusControl = (control: HTMLElement) => control.focus({ preventScroll: true });
-  const clone = () => parseTimelineView(view);
-  const notify = () => options.onViewChange?.(clone());
-  const labelOf = (id: string) => {
-    const node = timeline.graph.node(id);
-    return node ? options.nodeLabel(node) : id;
-  };
-  const same = (a: TimelineView["selection"], b: TimelineView["selection"]) => a?.id === b?.id && a?.kind === b?.kind;
-  const action = (kind: "node" | "edge" | "group", id: string, name: string, text = name) => {
-    const node = button(text, name);
-    node.dataset.gtAction = JSON.stringify([kind, id]);
-    if (kind !== "group") node.setAttribute("aria-pressed", String(same({ kind, id }, view.selection)));
-    return node;
-  };
-  const nodeName = (id: string) => {
-    const node = timeline.nodes.find(({ record }) => record.id === id);
-    return node ? `${options.nodeLabel(node.record)}. ${describePlacement(node.placement)}` : id;
-  };
-  const edgeButton = (edge: E) =>
-    action("edge", edge.id, `${labelOf(edge.source)} \u2192 ${labelOf(edge.target)} (${edge.kind})`);
-  const list = (controls: readonly HTMLElement[]) => {
-    const items = el("ul");
-    for (const control of controls) {
-      const item = el("li");
-      item.append(control);
-      items.append(item);
-    }
-    return items;
-  };
 
   const build = () => buildTimelineScene(timeline, { palette, selection: view.selection });
   const aspect = () => {
@@ -206,89 +166,25 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
     status.textContent = `3D view unavailable: ${error.message.replace(/[^.!?]$/, "$&.")} Every entry stays in the list below; `
       + "switch to 2D for the plotted view.";
     catalogue.open = true;
-    if (hadFocus) {
-      const key = view.selection ? JSON.stringify([view.selection.kind, view.selection.id]) : undefined;
-      const target = key ? [...catalogueBody.querySelectorAll<HTMLButtonElement>("button[data-gt-action]")]
-        .find((node) => node.dataset.gtAction === key) : undefined;
-      focusControl(target ?? summary);
-    }
+    if (hadFocus) focusCatalogue();
     options.onFallback?.(error);
   }
 
-  const select = (selection: Selection | null, origin?: HTMLElement, focusDetails = false) => {
-    const changed = !same(selection, view.selection);
+  const applySelection = (selection: Selection | null, focusDetails = false) => {
+    const changed = !sameSelection(selection, view.selection);
     view = { ...view, selection };
-    if (origin && !inspector.contains(origin)) detailOrigin = origin;
-    for (const node of root.querySelectorAll<HTMLButtonElement>("button[aria-pressed][data-gt-action]")) {
-      node.setAttribute("aria-pressed", String(selection !== null
-        && node.dataset.gtAction === JSON.stringify([selection.kind, selection.id])));
-    }
     if (changed) {
       scene = build();
       if (spatial) {
         try { spatial.update(scene); } catch (error) { fallback(error instanceof Error ? error : new Error(String(error))); }
       }
-      announce.textContent = selection ? `Selected ${selection.kind === "node" ? labelOf(selection.id) : `relationship ${selection.id}`}` : "";
+      const edge = selection?.kind === "edge" ? timeline.graph.edge(selection.id) : undefined;
+      announce.textContent = selection ? `Selected ${edge ? edgeName(edge) : labelOf(selection.id)}` : "";
     }
     showSelection(focusDetails);
     if (changed) notify();
   };
 
-  const closeDetails = (returnFocus: boolean) => {
-    inspector.replaceChildren();
-    inspector.hidden = true;
-    if (returnFocus) {
-      const target = detailOrigin?.isConnected && !detailOrigin.hidden ? detailOrigin : undefined;
-      focusControl(target ?? (available ? stage : summary));
-    }
-    detailOrigin = undefined;
-  };
-  const openDetails = (title: string, body: Node[], focus: boolean) => {
-    const heading = el("h3", "", title);
-    heading.tabIndex = -1;
-    const close = button("Close details");
-    close.dataset.gtControl = "close";
-    inspector.replaceChildren(heading, ...body, close);
-    inspector.hidden = false;
-    if (focus) focusControl(heading);
-  };
-  const revealButton = () => {
-    const node = button("Reveal in 3D");
-    node.dataset.gtControl = "reveal";
-    node.disabled = !available;
-    return node;
-  };
-  function showSelection(focus: boolean) {
-    const selection = view.selection;
-    if (!selection) {
-      closeDetails(focus);
-      return;
-    }
-    if (selection.kind === "node") {
-      const node = timeline.nodes.find(({ record }) => record.id === selection.id);
-      if (!node) return;
-      const links = timeline.graph.edges.filter(({ source, target }) => source === selection.id || target === selection.id);
-      const qualifier = placementQualifier(node.placement);
-      openDetails(options.nodeLabel(node.record), [
-        el("p", "", describePlacement(node.placement)),
-        ...(qualifier ? [el("p", "gt-qualifier", qualifier)] : []),
-        ...(links.length ? [el("h4", "", "Related entries"), list(links.map(edgeButton))] : []),
-        node.bounds ? revealButton() : el("p", "", "Not plotted: no date supplied."),
-      ], focus);
-    } else {
-      const edge = timeline.edges.find(({ record }) => record.id === selection.id);
-      if (!edge) return;
-      const { record } = edge;
-      const plotted = scene.routes.some(({ id }) => id === record.id);
-      openDetails(`Relationship: ${record.kind}`, [
-        el("p", "", `${labelOf(record.source)} \u2192 ${labelOf(record.target)}`),
-        el("p", "", record.id),
-        ...(edge.placement.kind === "unplaced" ? [] : [el("p", "", describePlacement(edge.placement))]),
-        list([record.source, record.target].map((id) => action("node", id, labelOf(id)))),
-        plotted ? revealButton() : el("p", "", "No plotted route: an endpoint is undated."),
-      ], focus);
-    }
-  }
 
   const focusFor = (selection: Selection): Bounds | undefined => {
     if (selection.kind === "node") return scene.entries.find(({ id }) => id === selection.id)?.focus;
@@ -305,19 +201,12 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
     if (selection.kind === "node" ? !timeline.graph.node(selection.id) : !timeline.graph.edge(selection.id)) {
       throw new RangeError(`Unknown timeline ${selection.kind} ${JSON.stringify(selection.id)}.`);
     }
-    if (!same(selection, view.selection)) select(selection);
+    if (!sameSelection(selection, view.selection)) applySelection(selection);
     const focus = focusFor(selection);
     if (!focus || !available) return false;
     spatial?.frame(focus, true);
     return true;
   };
-
-  function refreshCatalogue() {
-    catalogueBody.replaceChildren(
-      el("h3", "", "Entries"), list(timeline.nodes.map(({ record }) => action("node", record.id, nodeName(record.id)))),
-      el("h3", "", "Relationships"), list(timeline.graph.edges.map(edgeButton)),
-    );
-  }
 
   function refreshLabels() {
     for (const node of [...labels.values(), ...chips.values(), ...tickNodes, ...laneNodes]) node.remove();
@@ -339,7 +228,7 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
       }
     }
     for (const entry of scene.entries) {
-      const node = timeline.nodes.find(({ record }) => record.id === entry.id)!;
+      const node = nodeById(entry.id)!;
       const text = options.nodeLabel(node.record);
       const control = action("node", entry.id, nodeName(entry.id), text);
       control.classList.add("gt-label", "gt-node-label");
@@ -560,10 +449,7 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
       return;
     }
     if (target.dataset.gtControl === "close") {
-      const origin = detailOrigin;
-      if (view.selection) select(null);
-      detailOrigin = origin;
-      closeDetails(true);
+      applySelection(null, true);
       return;
     }
     if (target.dataset.gtControl === "reveal" && view.selection) {
@@ -577,8 +463,8 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
       const members = JSON.parse(id) as string[];
       const inside = new Set(members);
       const internal = timeline.graph.edges.filter(({ source, target: to }) => inside.has(source) && inside.has(to));
-      if (view.selection) select(null);
-      detailOrigin = target;
+      if (view.selection) applySelection(null);
+      setOrigin(target);
       openDetails(`${members.length} overlapping entries`, [
         el("p", "", "Labels overlap at this viewpoint. Zoom in or orbit to separate them; every entry stays available here."),
         list(members.map((member) => action("node", member, nodeName(member)))),
@@ -587,7 +473,8 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
       return;
     }
     if (kind === "node" ? !timeline.graph.node(id) : !timeline.graph.edge(id)) return;
-    select({ kind, id }, target, true);
+    if (!inspector.contains(target)) setOrigin(target);
+    applySelection({ kind, id }, true);
   }, { signal });
   stage.addEventListener("keydown", (event) => {
     if (event.target !== stage || event.altKey || event.ctrlKey || event.metaKey || !spatial) return;
@@ -629,7 +516,7 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
     spatial = mountSpatialView(canvas, scene, {
       onSelect(code) {
         const selection = parseTimelineMarkId(code);
-        if (selection) select(selection);
+        if (selection) applySelection(selection);
       },
       onFallback: fallback,
       onRetryAvailable() { retry.hidden = false; },
@@ -649,12 +536,12 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
   function api(): Timeline3D<N, E> {
     return {
       get available() { return available; },
-      getView: clone,
+      getView,
       setView(next) {
         const parsed = updateTimelineView(parseTimelineView(next), timeline).view;
         const domainChanged = parsed.domain.start !== view.domain.start || parsed.domain.end !== view.domain.end;
         view = { ...parsed, selection: view.selection };
-        select(parsed.selection);
+        applySelection(parsed.selection);
         if (domainChanged) {
           frameDomain(view.domain);
           notify();
@@ -674,8 +561,7 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
       reset() {
         const resumeFocus = inspector.contains(active());
         view = { ...resetTimelineView(timeline, emptyDomain, view.orientation), selection: view.selection };
-        select(null);
-        closeDetails(resumeFocus);
+        applySelection(null, resumeFocus);
         frameDomain(null);
         notify();
       },
@@ -689,18 +575,12 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
         try { spatial?.update(scene); } catch (error) { fallback(error instanceof Error ? error : new Error(String(error))); }
       },
       update(replacement) {
-        const previous = timeline;
-        timeline = replacement;
         const result = updateTimelineView(view, replacement);
-        let next: TimelineScene;
-        try {
-          next = buildTimelineScene(replacement, { palette, selection: result.view.selection });
-        } catch (error) {
-          timeline = previous;
-          throw error;
-        }
+        const next = buildTimelineScene(replacement, { palette, selection: result.view.selection });
         const hadDetailFocus = inspector.contains(active());
         const prior = view;
+        timeline = replacement;
+        replaceModel(replacement);
         view = result.view;
         scene = next;
         if (spatial) {

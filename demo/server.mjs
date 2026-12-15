@@ -36,7 +36,7 @@ const files = new Map([
   ...["index", "validation", "temporal", "timeline", "timeline-viewport", "timeline-annotations", "timeline-calendar",
     "timeline-browser", "timeline-gestures", "timeline-motion", "timeline-plot", "timeline-route-plot", "timeline-detail-routes",
     "timeline-detail-cards", "timeline-groups", "timeline-key", "timeline-level", "timeline-months",
-    "timeline-overview", "timeline-phone-overview", "timeline-preview", "timeline-story", "timeline-vertical",
+    "timeline-overview", "timeline-phone-overview", "timeline-preview", "timeline-selection", "timeline-story", "timeline-vertical",
     "pie", "pie-browser", "pie-mount", "pie-3d", "pie-scene",
     "bars", "bars-browser",
     "timeline-3d", "timeline-scene", "spatial-view", "spatial-camera", "spatial-renderer",
