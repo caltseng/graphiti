@@ -15,8 +15,8 @@ const files = new Map([
   ["/demo/pie-gallery.mjs", ["demo/pie-gallery.mjs", "text/javascript"]],
   ["/demo/pie-gallery.css", ["demo/pie-gallery.css", "text/css"]],
   ["/src/pie-browser.css", ["src/pie-browser.css", "text/css"]],
-  ["/docs/brand/graphiti-mark.svg", ["docs/brand/graphiti-mark.svg", "image/svg+xml"]],
-  ["/docs/brand/graphiti-wordmark.svg", ["docs/brand/graphiti-wordmark.svg", "image/svg+xml"]],
+  ...["favicon", "mark", "mark-dark", "wordmark", "wordmark-dark"].map((name) =>
+    [`/docs/brand/graphiti-${name}.svg`, [`docs/brand/graphiti-${name}.svg`, "image/svg+xml"]]),
   ["/demo/network-gallery.mjs", ["demo/network-gallery.mjs", "text/javascript"]],
   ["/demo/network-fixtures.mjs", ["demo/network-fixtures.mjs", "text/javascript"]],
   ["/src/network-browser.css", ["src/network-browser.css", "text/css"]],

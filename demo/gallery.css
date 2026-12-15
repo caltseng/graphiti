@@ -35,9 +35,11 @@ body { margin: 0; }
 .mast, main { box-sizing: border-box; max-width: 78rem; padding-inline: clamp(.75rem, 4vw, 3.5rem); margin: auto; }
 .mast { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: space-between; padding-block: .85rem; border-bottom: 1px solid var(--rule); }
 .brand { display: flex; gap: .5rem; align-items: center; }
-.brand img { display: block; width: 160px; height: auto; }
+.brand-dark, [data-theme="dark"] .brand-light { display: none; }
+[data-theme="dark"] .brand-dark { display: block; }
+.brand img { display: block; width: 153px; height: auto; }
 @media (max-width: 420px) {
-  .brand img { width: 32px; }
+  .brand img { width: 27px; }
 }
 .brand span { color: var(--muted); font-size: .75rem; font-weight: 500; border-left: 1px solid var(--rule); padding-left: .5rem; }
 #theme { border: 1px solid var(--rule); border-radius: 2rem; background: var(--wash); color: var(--ink); font: inherit; padding: .35rem .8rem; cursor: pointer; }
