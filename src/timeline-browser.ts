@@ -363,6 +363,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const incident = (id: string) => timeline.edges.filter(({ record }) => record.source === id || record.target === id);
   const previewController = bindTimelinePreview(root, [surface, routeOverflowList], signal, {
     active, memberButton, edgeButton, nodeLabel: labelOf,
+    endpointButton: (id) => action("node", id, labelOf(id)),
+    edgePhrase: edgeTitle,
+    openGroup: (trigger) => trigger.click(),
     zoomTo: (bounds) => apply({ ...view, domain: clampDomain(bounds, extent()).domain }),
     resolve(key) {
       const [kind, id]: [Action, string] = JSON.parse(key);
@@ -371,8 +374,16 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         if (group?.kind === "group") return { kind, group };
       } else if (kind === "route") {
         const route = layout?.routes.find(({ edges }) => JSON.stringify(edges.map(({ record }) => record.id)) === id);
-        if (route) return { kind, edges: route.edges };
-      } else if (kind === "node") return { kind, edges: incident(id) };
+        if (route) {
+          const first = route.edges[0]!.record;
+          const relation = phrase(first);
+          const sameSourceAndPhrase = relation && route.edges.every(({ record }) =>
+            record.source === first.source && phrase(record) === relation);
+          return { kind, edges: route.edges, type: routeType(route), title: sameSourceAndPhrase ?
+            `${labelOf(first.source)} ${relation} \u2026` : `${labelOf(first.source)} \u2192 ${labelOf(first.target)}${
+              route.edges.length > 1 ? " \u2026" : ""}` };
+        }
+      } else if (kind === "node") return { kind, title: labelOf(id), edges: incident(id) };
       return undefined;
     },
   });
@@ -640,9 +651,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   function paint() {
     if (!win) return;
     const vertical = view.orientation === "vertical";
-    const previewFocused = preview.contains(active());
-    const previewKey = previewFocused ? focusedKey(preview) : undefined;
-    const key = previewFocused ? previewController.trigger?.dataset.gtAction :
+    const previewState = previewController.snapshot();
+    const key = previewState.focused ? previewState.key :
       focusedKey(surface) ?? focusedKey(routeOverflowList);
     const priorGroup = key && layout?.groups.find(({ mark }) =>
       mark.entry.kind === "group" && JSON.stringify(["group", mark.entry.id]) === key);
@@ -898,6 +908,21 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     routeOverflowList.replaceChildren(...(overflow.length ? [list(overflow)] : []));
     const groupForNode = (id: string) => layout?.groups.find(({ mark }) => mark.entry.kind === "group" &&
       mark.entry.members.some(({ record }) => record.id === id))?.mark.entry;
+    const successorPreview = (previewKey: string) => {
+      const [kind, value]: [Action, string] = JSON.parse(previewKey);
+      if (kind !== "route" && kind !== "group") return undefined;
+      const ids = new Set<string>(JSON.parse(value));
+      if (kind === "group") {
+        const candidates = layout?.marks.filter(({ entry }) => entry.kind === "group"
+          ? entry.members.some(({ record }) => ids.has(record.id)) : ids.has(entry.node.record.id));
+        const entry = candidates?.length === 1 ? candidates[0]?.entry : undefined;
+        return entry?.kind === "group" ? findPlotControl(JSON.stringify(["group", entry.id])) : undefined;
+      }
+      const candidates = layout?.routes.filter(({ edges }) => edges.some(({ record }) => ids.has(record.id)));
+      const route = candidates?.length === 1 ? candidates[0] : undefined;
+      if (!route || route.edges.length < 2) return undefined;
+      return findPlotControl(JSON.stringify(["route", JSON.stringify(route.edges.map(({ record }) => record.id))]));
+    };
     if (pendingReveal && !sameSelection(view.selection, pendingReveal.selection)) pendingReveal = undefined;
     const revealFocused = pendingReveal?.focus;
     if (pendingReveal) {
@@ -911,8 +936,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const key = group?.kind === "group" ? ["group", group.id] : aggregate
         ? ["route", JSON.stringify(aggregate.edges.map(({ record }) => record.id))] : [kind, id];
       const target = focus ? findPlotControl(JSON.stringify(key)) : findButton(surface, JSON.stringify(key));
-      if (focus) focusControl(target ?? viewport);
-      else if (target) {
+      if (focus) {
+        if (target && !inspector.hidden) previewController.suppress(target);
+        focusControl(target ?? viewport);
+      } else if (target) {
         const boundary = viewport.getBoundingClientRect();
         const rect = target.getBoundingClientRect();
         if (panelHeight) target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
@@ -925,7 +952,26 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     if (key && !revealFocused) {
       let replacement = findPlotControl(key);
-      if (!replacement && previewKey) replacement = findPlotControl(previewKey);
+      let restoreMember = replacement && replacement.dataset.gtAction === previewState.key;
+      if (!replacement && previewState.action) {
+        replacement = findPlotControl(previewState.action);
+        const [kind, id]: [Action, string] = JSON.parse(previewState.action);
+        if (!replacement && kind === "node") {
+          const group = groupForNode(id);
+          if (group?.kind === "group") replacement = findPlotControl(JSON.stringify(["group", group.id]));
+          restoreMember = Boolean(replacement);
+        } else if (!replacement && kind === "edge") {
+          const route = layout.routes.find(({ edges }) => edges.some(({ record }) => record.id === id));
+          if (route && route.edges.length > 1) {
+            replacement = findPlotControl(JSON.stringify(["route", JSON.stringify(route.edges.map(({ record }) => record.id))]));
+            restoreMember = Boolean(replacement);
+          }
+        }
+      }
+      if (!replacement && previewState.key === key) {
+        replacement = successorPreview(key);
+        restoreMember = Boolean(replacement);
+      }
       if (!replacement && priorGroup && priorGroup.mark.entry.kind === "group") {
         for (const { record } of priorGroup.mark.entry.members) {
           replacement = findButton(surface, JSON.stringify(["node", record.id]));
@@ -937,11 +983,16 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         const group = groupForNode(id);
         if (group?.kind === "group") replacement = findButton(surface, JSON.stringify(["group", group.id]));
       }
-      focusControl(replacement ?? viewport);
-      if (previewFocused && replacement?.dataset.gtAction === key && !preview.hidden) {
-        const item = previewKey ? findButton(preview, previewKey) : preview.querySelector("button:last-child:not([data-gt-action])");
-        if (item instanceof HTMLElement) focusControl(item);
+      if (previewState.focused && replacement && restoreMember) {
+        previewController.restore(replacement, previewState);
+      } else {
+        if (replacement && replacement.dataset.gtAction === previewState.dismissedKey) previewController.suppress(replacement);
+        focusControl(replacement ?? viewport);
       }
+    }
+    if (!previewState.focused && previewState.key && !revealFocused) {
+      const replacement = findPlotControl(previewState.key) ?? successorPreview(previewState.key);
+      if (replacement) previewController.restore(replacement, previewState);
     }
   }
   const moveDomain = (initial: TimeDomain, from: number, to: number, factor: number) => {
@@ -1004,7 +1055,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       target.classList.contains("gt-hit") ? findButton(surface, key) : target;
     if ((kind === "group" || kind === "route") && event.detail && origin) {
       showPreview(origin);
-      if (event.pointerType === "touch") return;
+      if (event.pointerType === "touch") {
+        focusControl(origin);
+        return;
+      }
     }
     dismiss();
     if (kind === "node" || kind === "edge") {
@@ -1047,14 +1101,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
   }, { signal });
   root.addEventListener("keydown", (event) => {
-    if (!preview.hidden && event.key === "Escape" && (preview.contains(active()) || inspector.hidden)) {
-      previewController.trigger?.focus({ preventScroll: true });
-      dismiss();
-      event.preventDefault();
-      return;
-    }
-    if (previewController.trigger && active() === previewController.trigger && event.key === "Tab" && !event.shiftKey) {
-      preview.querySelector("button")?.focus();
+    if (previewController.onKey(event)) return;
+    if (!preview.hidden && inspector.hidden && event.key === "Escape") {
+      dismiss(true);
       event.preventDefault();
       return;
     }
@@ -1126,6 +1175,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      if (root.contains(active())) {
+        const temporaryTabStop = !host.hasAttribute("tabindex") && host.tabIndex < 0;
+        if (temporaryTabStop) host.tabIndex = -1;
+        focusControl(host);
+        if (temporaryTabStop) host.removeAttribute("tabindex");
+      }
       cancelPointers();
       abort.abort();
       resizeObserver.disconnect();
