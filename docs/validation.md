@@ -300,8 +300,9 @@ taller; quiet bodies use the 3:1 leader grey and muted lane titles rather than
 the mock's lighter fades; the heading is the generic "Selected story" with
 "entries" and "lanes" instead of the mock's editorial title and
 "bodies / countries"; the decades-level transition list and overflow (44
-non-story captions) remain below the plot. Vertical orientation shows the panel
-only. Reproduce with `node demo/capture-gallery.mjs ww2-focus`.
+non-story captions) remain below the plot. Vertical orientation and viewports
+under 1200 px show the panel with the unchanged plot. Reproduce with
+`node demo/capture-gallery.mjs ww2-focus`.
 
 ## Ordinal lineage evidence
 

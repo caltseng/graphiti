@@ -98,7 +98,8 @@ derived from the selection, not serialized in the view. In horizontal page
 flow the plot reads an overview span at decades scale with every member as its
 own card; other bodies keep a grey lifespan line and a focusable minimal hit,
 and their relationship captions move to the overflow list. Vertical plots and
-hosts without presentation data show only the panel or the previous inspector.
+viewports narrower than 1200px show the panel with the unchanged plot; hosts
+without presentation data keep the previous inspector.
 
 Horizontal compact page-flow calendars use anchored cards at decades and years.
 The layout projects true dates, clamps only card boxes at plot edges, and adds

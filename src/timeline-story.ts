@@ -97,7 +97,8 @@ export function storyEmphasis<E>(
   if (kind === "node") return story.members.has(id) ? "member" : "quiet";
   if (kind === "edge") return story.edges.has(id) ? "member" : "quiet";
   if (kind === "route") {
-    const ids: unknown = JSON.parse(id);
+    let ids: unknown;
+    try { ids = JSON.parse(id); } catch { return "quiet"; }
     return Array.isArray(ids) && ids.length > 0 && ids.every((edge) => story.edges.has(String(edge))) ? "member" : "quiet";
   }
   return "quiet";

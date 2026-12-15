@@ -405,7 +405,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     else if (selection.kind === "node") story = selectedStory(timeline, selection.id, edgeTitle);
     else if (story?.edges.has(selection.id)) story = selectedStory(timeline, story.anchor, edgeTitle);
     else story = undefined;
-    if (story && selection?.kind === "edge" && !story.edges.has(selection.id)) story = undefined;
   };
   const storyPanel = () => story ? storySentences(story, {
     label: labelOf, element: el,
@@ -691,7 +690,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       (options.maxPlotHeight !== undefined || !win.getComputedStyle(root).getPropertyValue("--gt-height").trim());
     root.toggleAttribute("data-flow", flowing);
     // The selected story re-reads the range at detail scale so each lineage member carries its own label.
-    const storyPlot = story && flowing && !vertical ? story : undefined;
+    // Like the side panel, plot emphasis needs a wide viewport; narrower layouts keep their plot and list the story.
+    const storyPlot = story && flowing && !vertical && win.matchMedia("(min-width: 1200px)").matches ? story : undefined;
     root.toggleAttribute("data-story", Boolean(story));
     const shownLevel = storyPlot && level === "overview" ? "decades" : level;
     const plotAction: typeof action = (kind, id, name, text) => {
