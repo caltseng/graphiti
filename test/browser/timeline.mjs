@@ -157,7 +157,7 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
       assert.match(await card.getAttribute("aria-label"), /^East Germany \(German Democratic Republic\)\. 1949-10-07/);
       await root.locator(".gt-transition").filter({ hasText: "occupied as" }).first().waitFor();
       // V: one shared card column, thin tracks, upright text and leaders from true start dates at one scale.
-      assert.equal(await root.locator(".graphiti-timeline").getAttribute("data-columns"), "");
+      assert.equal(await root.getAttribute("data-columns"), "");
       assert.deepEqual((await labelOverlaps(root)).overlaps, []);
       const geometry = await root.evaluate((node) => {
         const starts = Object.fromEntries([...node.querySelectorAll(".gt-anchor[data-node]")]
