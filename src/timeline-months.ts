@@ -15,12 +15,14 @@ type PeriodRecord = TimelineContextPeriod & { readonly id: string };
 export interface TimeAnnotations {
   readonly periods: readonly TemporalRecord<PeriodRecord>[];
   readonly events: readonly TemporalRecord<TimelineEvent>[];
+  readonly eventHeading: string;
 }
 
 /** Validate host metadata once; it is not part of graph membership or extent. */
 export function timeAnnotations(
-  periods: readonly TimelineContextPeriod[] = [], events: readonly TimelineEvent[] = [],
+  periods: readonly TimelineContextPeriod[] = [], events: readonly TimelineEvent[] = [], eventHeading = "Events",
 ): TimeAnnotations {
+  if (!eventHeading.trim()) throw new TypeError("Timeline event heading must not be blank.");
   const named = periods.map((period, index) => ({ ...period, id: `period-${index}` }));
   const ids = new Set<string>();
   for (const event of events) {
@@ -46,7 +48,7 @@ export function timeAnnotations(
     throw new TypeError(`Invalid timeline annotation: ${diagnostics.map((issue) =>
       `${issue.id} ${issue.field}: ${issue.message}`).join(" ")}`);
   }
-  return { periods: normalizedPeriods.value, events: normalizedEvents.value };
+  return { periods: normalizedPeriods.value, events: normalizedEvents.value, eventHeading: eventHeading.trim() };
 }
 
 export function annotationBounds(placement: NormalizedPlacement): [number, number] | undefined {
@@ -98,12 +100,14 @@ export interface AnnotationLayout {
   readonly periodCross: number;
   readonly eventHeadingCross: number;
   readonly eventRowCross: number;
+  readonly eventHeading: string;
+  readonly eventHeadingSize: LabelSize;
 }
 
 /** Reserve independent tracks using both the measured label and the entire event span. */
 export function layoutTimeAnnotations(
   annotations: TimeAnnotations, domain: TimeDomain, length: number, axisCross: number,
-  level: TimelineLevel, vertical: boolean, measure: (text: string, kind: "period" | "event", date?: string) => LabelSize,
+  level: TimelineLevel, vertical: boolean, measure: (text: string, kind: "period" | "event" | "heading", date?: string) => LabelSize,
 ): AnnotationLayout {
   const scale = timeScale(domain, length);
   let periodCross = 0;
@@ -139,8 +143,11 @@ export function layoutTimeAnnotations(
   const eventRowCross = vertical
     ? Math.max(64, ...events.map(({ size }) => size.width + 20))
     : Math.max(30, ...events.map(({ size }) => size.height + 9));
-  const eventHeadingCross = events.length ? (vertical ? 65 : 18) : 0;
+  const eventHeadingSize = events.length ? measure(annotations.eventHeading, "heading") : { width: 0, height: 0 };
+  const eventHeadingCross = events.length ? (vertical ? Math.max(65, eventHeadingSize.width + 4)
+    : Math.max(18, eventHeadingSize.height + 4)) : 0;
   return { periods, events, periodCross, eventHeadingCross, eventRowCross,
+    eventHeading: annotations.eventHeading, eventHeadingSize,
     crossStart: axisCross + periodCross + eventHeadingCross + occupied.length * eventRowCross };
 }
 
@@ -189,9 +196,14 @@ export function renderTimeAnnotations(
     labels.append(label);
   }
   if (layout.events.length) {
-    const heading = point(4, axisCross + layout.periodCross + 13);
-    const label = element("text", { x: heading.x, y: heading.y, class: "gt-event-heading" }, group);
-    label.textContent = "Events";
+    const heading = doc.createElement("span");
+    heading.className = "gt-event-heading";
+    heading.textContent = layout.eventHeading;
+    heading.style.left = `${vertical ? axisCross + layout.periodCross : inset + 4}px`;
+    heading.style.top = `${vertical ? inset : axisCross + layout.periodCross}px`;
+    heading.style.width = `${layout.eventHeadingSize.width}px`;
+    heading.style.height = `${layout.eventHeadingSize.height}px`;
+    labels.append(heading);
   }
   for (const { event, start, end, row, labelAlong, size } of layout.events) {
     const cross = axisCross + layout.periodCross + layout.eventHeadingCross + row * layout.eventRowCross;

@@ -100,7 +100,7 @@ test("P0-12 Scenario M: months annotations keep precision, separation and keyboa
       name: "Months probe", density: "compact", maxPlotHeight: 6000, nodeLabel: (node) => node.label,
       initialView: { ...resetTimelineView(result.value), domain: {
         start: day("1944-05-01"), end: day("1946-01-08") }, selection: { kind: "node", id: "nazi" } },
-      presentationData: { events, contextPeriods: [{
+      presentationData: { events, eventHeading: "Documented wartime events and historical records", contextPeriods: [{
         label: "Second World War", start: { value: "1939-09-01" }, end: { value: "1945-09-02" },
       }] },
     });
@@ -118,6 +118,7 @@ test("P0-12 Scenario M: months annotations keep precision, separation and keyboa
   await nextFrame(page);
   const root = page.locator("#months-probe");
   assert.equal(await root.locator(".gt-period-label").first().textContent(), "Second World War");
+  assert.equal(await root.locator(".gt-event-heading").first().textContent(), "Documented wartime events and historical records");
   assert.match(await root.locator(".gt-period-label").first().getAttribute("aria-label"), /1939-09-01/);
   const axisLabels = await root.locator(".gt-axis .gt-date").evaluateAll((nodes) =>
     nodes.map((node) => ({ left: node.getBoundingClientRect().left, right: node.getBoundingClientRect().right })));
@@ -171,6 +172,8 @@ test("P0-12 Scenario M: months annotations keep precision, separation and keyboa
     buttons.map((button) => JSON.parse(button.dataset.gtAction)[1]).sort()), eventIds);
   assert.ok(await root.locator(".gt-event-label").evaluateAll((buttons) =>
     buttons.every((button) => button.scrollWidth <= button.clientWidth + 1 && button.scrollHeight <= button.clientHeight + 1)));
+  assert.ok(await root.locator(".gt-event-heading").evaluateAll((headings) => headings.every((heading) =>
+    heading.scrollWidth <= heading.clientWidth + 1 && heading.scrollHeight <= heading.clientHeight + 1)));
   assert.deepEqual(await viewOf(page), beforeNarrow);
   const narrowEvent = root.locator('.gt-event-label[data-gt-action*="dday"]');
   await narrowEvent.focus();
@@ -322,6 +325,10 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
     if (mock === "m4") {
       assert.equal(await root.locator(".gt-event-label").count(), 11);
       assert.match(await key.locator(".gt-key-period").textContent(), /Shaded period/);
+      assert.equal(await root.locator(".gt-event-heading").textContent(), "Events");
+      const occupation = root.locator('.gt-edge-label[data-gt-action*="nazi>zone-us"][data-gt-action*="nazi>zone-su"], .gt-route-overflow button[data-gt-action*="nazi>zone-us"][data-gt-action*="nazi>zone-su"]');
+      assert.match(await occupation.textContent(), /Jun 1945/);
+      assert.match(await occupation.getAttribute("aria-label"), /1945-06-05/);
     }
     if (mock === "m6") {
       assert.ok(await root.locator(".gt-phone-strip .gt-period-band").count() > 0);

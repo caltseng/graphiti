@@ -92,6 +92,7 @@ test("P0-12 Scenario M: event tracks retain source precision and reserve labels 
   assert.equal(layoutTimeAnnotations(annotations, domain, 1000, 20, "years", false,
     () => ({ width: 130, height: 24 })).events.length, 0);
   assert.throws(() => timeAnnotations([], [events[0], events[0]]), /unique nonempty/);
+  assert.throws(() => timeAnnotations([], [], "  "), /heading must not be blank/);
   assert.throws(() => timeAnnotations([{ label: "Bad", start: date("1945-02-31"), end: date("1945") }]),
     /Invalid timeline annotation/);
 });

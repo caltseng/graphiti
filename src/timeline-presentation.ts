@@ -12,6 +12,8 @@ export interface TimelinePresentationData<N, E> {
   readonly contextPeriods?: readonly TimelineContextPeriod[];
   /** Named host-authored events, independent of graph membership. */
   readonly events?: readonly TimelineEvent[];
+  /** Optional heading for the event lane; defaults to "Events". */
+  readonly eventHeading?: string;
 }
 
 export interface TimelineCuratedGroup {

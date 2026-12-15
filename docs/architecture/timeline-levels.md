@@ -51,7 +51,8 @@ vertical views name the periods and their original dates in the key, avoiding
 an extra wide column that would crowd lanes. `events` takes unique nonempty
 `id` and `label`, a point or bounded interval `placement`, and optional
 `source`. Events appear in the months level as an independent lane, not as
-graph nodes, and do not change graph membership or the fit domain. Activating
+graph nodes, and do not change graph membership or the fit domain. An optional
+nonblank `eventHeading` names that lane; it defaults to "Events". Activating
 one opens its original dates and source without changing selection; closing it
 returns focus. Invalid annotations cause an actionable `TypeError` at mount.
 
@@ -62,6 +63,8 @@ retain their original dates in accessible names and details. A true day
 anchor has a diamond, a bounded event has a proportional line, and an
 imprecise date uses a dashed window without an invented point. Measured event
 tracks reserve both text and span space in either orientation.
+Month-level relationship captions use the recorded date's month when known,
+without changing source dates in accessible names, details, anchors or bundles.
 
 On horizontal desktop overview, supplying role, era or landmark metadata enables
 the band layout for exact-day interval histories. It packs labels separately

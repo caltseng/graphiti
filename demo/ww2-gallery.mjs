@@ -16,6 +16,7 @@ function exhibit(id, name, data, options, lanes) {
     ...(id === "states" ? { presentationData: {
       ...statesPresentation,
       relationshipPhrase: (edge) => edge.phrase,
+      eventHeading: "WARTIME EVENTS",
       contextPeriods: [
         { label: "First World War", start: { value: "1914-07-28" }, end: { value: "1918-11-11" } },
         { label: "Second World War", start: { value: "1939-09-01" }, end: { value: "1945-09-02" } },

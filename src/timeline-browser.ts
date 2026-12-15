@@ -24,6 +24,7 @@ import { layoutOverview, overviewLabel, overviewRouteOverflow } from "./timeline
 import { allowsCalendarPageFlow, isPhoneOverview, renderPhoneOverview } from "./timeline-phone-overview.js";
 import { verticalPanelHeight, verticalPanelSize } from "./timeline-vertical.js";
 import { edgeStory, nodeStory } from "./timeline-story.js";
+import { describeMonthDate } from "./timeline-annotations.js";
 
 export type { TimelineLevel, TimelineLevelChange, TimelineTheme } from "./timeline-level.js";
 export type {
@@ -115,7 +116,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   root.dataset.theme = theme;
   root.dataset.level = level;
   const density = options.density ?? "comfortable";
-  const annotations = timeAnnotations(options.presentationData?.contextPeriods, options.presentationData?.events);
+  const annotations = timeAnnotations(options.presentationData?.contextPeriods, options.presentationData?.events,
+    options.presentationData?.eventHeading);
   const cardLabel = (node: N) => detailCardLabel(options.nodeLabel(node), options.presentationData?.shortLabel?.(node));
   if (density !== "comfortable" && density !== "compact") {
     throw new TypeError(`Unknown timeline density ${JSON.stringify(density)}.`);
@@ -752,9 +754,19 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         return node;
       }).width)) + 10
       : axisBand;
+    const headingMaxWidth = Math.max(1, Math.min(300, vertical ? Math.max(44, width - axisCross - 74) : size.width));
+    const measureHeading = (text: string) => measureNode(JSON.stringify(["heading", text, headingMaxWidth]), () => {
+      const node = el("span", "gt-event-heading", text);
+      node.style.position = "static";
+      node.style.display = "inline-block";
+      node.style.width = "max-content";
+      node.style.maxInlineSize = `${headingMaxWidth}px`;
+      return node;
+    });
+    const headingCross = vertical ? Math.max(65, measureHeading(annotations.eventHeading).width + 4) : 0;
     const annotationLayout = layoutTimeAnnotations(annotations, view.domain, axisLength, axisCross, level, vertical,
-      (text, kind, date) => measureNode(JSON.stringify([kind, text, date]), () => {
-        const node = kind === "period" ? el("span", "", text) : (() => {
+      (text, kind, date) => kind === "heading" ? measureHeading(text) : measureNode(JSON.stringify([kind, text, date]), () => {
+        const node = kind !== "event" ? el("span", "", text) : (() => {
           const control = button(text);
           if (date !== undefined) decorateEventLabel(control, text, date);
           return control;
@@ -766,7 +778,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           node.style.width = "max-content";
         }
         node.style.maxInlineSize = `${Math.max(1, Math.min(300,
-          vertical ? Math.min(200, Math.max(44, width - axisCross - 101)) : size.width))}px`;
+          vertical ? Math.min(200, Math.max(44, width - axisCross - (kind === "event" ? headingCross + 26 : 101))) : size.width))}px`;
         return node;
       }));
     axis.style.top = `${viewport.clientTop}px`;
@@ -910,6 +922,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       timeline, phrase, title: edgeTitle, type: edgeType, label: labelOf,
       viewportCross: vertical ? width : flowing ? Math.min(limit, contentHeight) : height,
       decades: level === "decades",
+      ...(level === "months" ? { displayDate: (placement) => describePlacement(placement, describeMonthDate) } : {}),
       anchoredCards: anchorCards,
       ...(options.edgeGroupTitle ? { summary: options.edgeGroupTitle } : {}),
       register: (id, edges, title) => detailBundles.set(id, { edges, title, type: edgeType(edges[0]!.record) }),
