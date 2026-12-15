@@ -261,7 +261,8 @@ and when zoomed in, in both orientations. This adds obligations; it does not rel
      as a stacked list or chips.
    - Every group provides an in-place preview of member names and dates on hover, keyboard
      focus and tap, without navigating away or changing the view. Activating a member in the
-     preview selects or reveals it. Hover is not required.
+     preview selects or reveals it. Offer separate actions to open the group in place or zoom
+     to its dates. Hover is not required.
    - The summary describes membership only; it must not imply that members are related to
      each other or that category membership is ancestry.
 2. **Expand before grouping.** Within a lane, place entries in additional rows, up to a row
@@ -288,7 +289,9 @@ and when zoomed in, in both orientations. This adds obligations; it does not rel
    - Every combined route provides an in-place preview listing each relationship's source,
      phrase, target and date on hover, keyboard focus and tap, without navigating away or
      changing the view. Activating a relationship in the preview selects it. Hover is not
-     required.
+     required. Provide actions to list all distinct endpoints and copy the original
+     relationships as text. Both group and route previews use a bottom sheet on narrow
+     phones, support keyboard row navigation, and return focus to the trigger on Escape.
    - Selecting or focusing an entry shows each incident relationship with both endpoint names,
      the phrase and the date.
 6. **Endpoints stay identifiable.** When an endpoint is outside the visible domain, in another

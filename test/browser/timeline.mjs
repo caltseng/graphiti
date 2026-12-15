@@ -675,7 +675,8 @@ test("L: repeated vertical panels preserve wheel anchors, drag distance and unfo
 });
 
 test("L: calendar names groups, fits route badges and preserves exact relationships across clipped dates", async (t) => {
-  const page = await pageFor(t, { viewport: { width: 375, height: 812 }, hasTouch: true });
+  const page = await pageFor(t, { viewport: { width: 390, height: 844 }, hasTouch: true,
+    permissions: ["clipboard-read", "clipboard-write"] });
   await page.evaluate(async () => {
     const { createTimeline } = await import("/dist/timeline.js");
     const { mountTimeline } = await import("/dist/timeline-browser.js");
@@ -709,12 +710,13 @@ test("L: calendar names groups, fits route badges and preserves exact relationsh
       edgeLabel: ({ title }) => title,
       edgeTypeLabel: ({ kind }) => kind === "split" ? "Split" : "Signal relay",
     });
+    window.refreshNamedHistory = () => window.probe.update(model.value);
   });
   const root = page.getByRole("region", { name: "Named history" });
   const plot = root.locator(".gt-viewport");
   const detail = root.locator(".gt-inspector");
-  for (const [width, orientation] of [[375, "vertical"], [1100, "horizontal"]]) {
-    await page.setViewportSize({ width, height: 812 });
+  for (const [width, height, orientation] of [[390, 844, "vertical"], [1440, 900, "horizontal"]]) {
+    await page.setViewportSize({ width, height });
     const before = await viewOf(page);
     await page.evaluate((orientation) => window.probe.setOrientation(orientation), orientation);
     await nextFrame(page);
@@ -728,25 +730,55 @@ test("L: calendar names groups, fits route badges and preserves exact relationsh
     const unchanged = await viewOf(page);
     await group.hover();
     assert.equal(await preview.locator("li").count(), 2);
+    await page.keyboard.press("Escape");
+    await preview.waitFor({ state: "hidden" });
     await group.tap();
+    await preview.waitFor();
     assert.deepEqual(await viewOf(page), unchanged);
-    assert.match(await preview.innerText(), /Heath Watch\. 2001-01-02/);
+    assert.ok(await preview.getByRole("button", { name: "Show: Heath Watch. 2001-01-02" }).isVisible());
+    if (width < 600) {
+      assert.deepEqual(await preview.evaluate((element) => {
+        const bounds = element.getBoundingClientRect();
+        return [getComputedStyle(element).position, bounds.left,
+          bounds.right === document.documentElement.clientWidth, bounds.bottom];
+      }), ["fixed", 0, true, height]);
+    }
     await page.keyboard.press("Escape");
     await plot.focus();
     await group.focus();
     await page.keyboard.press("Tab");
     const member = preview.getByRole("button", { name: /Fern Watch/ });
     assert.ok(await member.evaluate((button) => button === document.activeElement));
-    await page.setViewportSize({ width: width + 12, height: 812 });
+    await page.keyboard.press("ArrowDown");
+    assert.ok(await preview.getByRole("button", { name: /Heath Watch/ }).evaluate((button) =>
+      button === document.activeElement));
+    await page.keyboard.press("ArrowUp");
+    await page.setViewportSize({ width: width + 12, height });
+    await nextFrame(page);
+    assert.ok(await member.evaluate((button) => button === document.activeElement));
+    await page.evaluate(() => window.refreshNamedHistory());
     await nextFrame(page);
     assert.ok(await member.evaluate((button) => button === document.activeElement));
     await page.keyboard.press("Escape");
     assert.ok(await group.evaluate((button) => button === document.activeElement));
+    await preview.waitFor({ state: "hidden" });
+    await plot.focus();
+    await group.focus();
+    await preview.getByRole("button", { name: "Open group in place" }).focus();
     await page.keyboard.press("Enter");
     await detail.getByRole("button", { name: "Fern Watch. 2000-12-31" }).waitFor();
     await page.keyboard.press("Escape");
     await nextFrame(page);
     assert.match(await focusedMark(page, '[aria-label="Named history"]') ?? "", /^\["group",/);
+    await plot.focus();
+    await group.focus();
+    await preview.getByRole("button", { name: /^Zoom to / }).click();
+    const zoomed = await viewOf(page);
+    assert.ok(span(zoomed.domain) < span(unchanged.domain));
+    assert.deepEqual({ ...zoomed, domain: unchanged.domain }, unchanged);
+    await page.evaluate((view) => window.probe.setView(view), unchanged);
+    await nextFrame(page);
+    await plot.focus();
 
     const more = root.locator(".gt-route-overflow");
     const name = /2 Split relationships: Original Maritime.*\u2192 Inland signal service/;
@@ -755,18 +787,28 @@ test("L: calendar names groups, fits route badges and preserves exact relationsh
     }
     const badge = root.getByRole("button", { name });
     assert.match(await badge.textContent(), /Original Maritime.*Fern Watch.*Split.*1952/);
+    await badge.hover();
+    await preview.getByRole("button", { name: /Select: Original Maritime.*Heath Watch.*Transfer of the Heath service.*1952/ }).waitFor();
+    await page.keyboard.press("Escape");
     await badge.tap();
     assert.equal(await preview.locator("li").count(), 2);
     assert.match(await preview.innerText(), /Transfer of the Heath service.*1952/);
     assert.deepEqual(await viewOf(page), unchanged);
+    await preview.getByRole("button", { name: "Show all endpoints" }).click();
+    assert.deepEqual((await preview.locator(".gt-preview-endpoints button").allTextContents()).sort(),
+      ["Fern Watch", "Heath Watch", "Original Maritime Signal and Communications Station"]);
+    await preview.getByRole("button", { name: "Copy as text" }).click();
+    await preview.getByRole("status").getByText("Relationships copied.").waitFor();
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    assert.match(copied, /Original Maritime.*Fern Watch.*Reorganization.*1952/);
+    assert.match(copied, /Original Maritime.*Heath Watch.*Transfer.*1952/);
+    assert.deepEqual((await viewOf(page)).selection, unchanged.selection);
     await page.keyboard.press("Escape");
     await plot.focus();
     await badge.focus();
     assert.equal(await preview.locator("li").count(), 2);
+    await page.keyboard.press("Tab");
     await page.keyboard.press("Enter");
-    await detail.getByRole("heading", { name }).waitFor();
-    const split = detail.getByRole("button", { name: /Original Maritime.*\u2192 Fern Watch.*Split: Reorganization/ });
-    await split.click();
     assert.deepEqual((await viewOf(page)).selection, { kind: "edge", id: "fern-split" });
     await detail.getByText("1952", { exact: true }).waitFor();
     await page.keyboard.press("Escape");
