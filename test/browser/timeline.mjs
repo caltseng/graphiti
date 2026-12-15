@@ -550,15 +550,6 @@ const labelOverlaps = (root) => root.evaluate((node) => {
     return { text: e.textContent, x: b.x, y: b.y, w: b.width, h: b.height };
   });
 
-  test("L: coarse-pointer landscape overview retains compact touch targets", async (t) => {
-    const page = await pageFor(t, { hasTouch: true, isMobile: true, viewport: { width: 1024, height: 768 } });
-    const root = page.locator("#states");
-    await root.locator(".gt-lane-title").first().waitFor();
-    assert.equal(await root.locator(".graphiti-timeline").getAttribute("data-level"), "overview");
-    const boxes = await root.locator(".gt-labels .gt-label").evaluateAll(nodes =>
-      nodes.map(n => [n.offsetWidth, n.offsetHeight]));
-    assert.ok(boxes.length && boxes.every(([w,h]) => w >= 44 && h >= 44));
-  });
   const overlaps = [];
   for (const [i, a] of rects.entries()) {
     for (const b of rects.slice(i + 1)) {
@@ -568,6 +559,16 @@ const labelOverlaps = (root) => root.evaluate((node) => {
     }
   }
   return { count: rects.length, overlaps };
+});
+
+test("L: coarse-pointer landscape overview retains compact touch targets", async (t) => {
+  const page = await pageFor(t, { hasTouch: true, isMobile: true, viewport: { width: 1024, height: 768 } });
+  const root = page.locator("#states");
+  await root.locator(".gt-lane-title").first().waitFor();
+  assert.equal(await root.locator(".graphiti-timeline").getAttribute("data-level"), "overview");
+  const boxes = await root.locator(".gt-labels .gt-label").evaluateAll(nodes =>
+    nodes.map(n => [n.offsetWidth, n.offsetHeight]));
+  assert.ok(boxes.length && boxes.every(([w, h]) => w >= 44 && h >= 44));
 });
 
 for (const [width, height] of [[1440, 900], [390, 844]]) {
