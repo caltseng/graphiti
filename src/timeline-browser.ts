@@ -19,6 +19,7 @@ import type { TimelinePresentationData } from "./timeline-presentation.js";
 import { bindTimelinePreview } from "./timeline-preview.js";
 import { decorateDatedCard, decorateDetailCard, detailCardContent, detailCardLabel, usesDetailCards } from "./timeline-detail-cards.js";
 import { timelineAxis } from "./timeline-months.js";
+import type { DetailRelationships } from "./timeline-detail-routes.js";
 import { overviewPresentation } from "./timeline-overview.js";
 import { allowsCalendarPageFlow } from "./timeline-phone-overview.js";
 import { verticalPanelHeight, verticalPanelSize } from "./timeline-vertical.js";
@@ -188,6 +189,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   root.append(inspector, catalogue, measure);
 
   let layout: Layout<N, E> | undefined;
+  const detailBundles = new Map<string, { edges: Timeline<N, E>["edges"]; title: string }>();
   let detailOrigin: HTMLButtonElement | undefined;
   let pendingReveal: { selection: Selection; focus: boolean } | undefined;
   let size: LabelSize = { width: 1, height: 1 };
@@ -301,7 +303,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (focus) focusControl(heading);
   };
   const kindLabel = (kind: string) => kind.replace(/[-_](?=\w)/g, " ");
-  const meaningful = (text: string) => /^(?:link|\d+(?: links?)?|↗)$/i.test(text) ? "" : text;
+  const meaningful = (text: string) => /^(?:links?|\d+(?: links?)?|[→↗])$/i.test(text) ? "" : text;
   const edgeType = (edge: E) => meaningful(options.edgeTypeLabel?.(edge)?.trim() || kindLabel(edge.kind)) || "Relationship";
   const phrase = (edge: E) => meaningful(options.presentationData?.relationshipPhrase?.(edge)?.trim() ?? "");
   const edgeTitle = (edge: E) => phrase(edge) || meaningful(options.edgeLabel?.(edge).trim() ?? "") || edgeType(edge);
@@ -370,6 +372,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         const group = layout?.groups.find(({ mark }) => mark.entry.kind === "group" && mark.entry.id === id)?.mark.entry;
         if (group?.kind === "group") return { kind, group };
       } else if (kind === "route") {
+        const detail = detailBundles.get(id);
+        if (detail) return { kind, edges: detail.edges };
         const route = layout?.routes.find(({ edges }) => JSON.stringify(edges.map(({ record }) => record.id)) === id);
         if (route) return { kind, edges: route.edges };
       } else if (kind === "node") return { kind, edges: incident(id) };
@@ -658,6 +662,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       (options.maxPlotHeight !== undefined || !win.getComputedStyle(root).getPropertyValue("--gt-height").trim());
     root.toggleAttribute("data-flow", flowing);
     const anchoredDetail = usesDetailCards(level, flowing && !vertical);
+    const showDetailRoutes = flowing && level !== "overview" && timeline.edges.length > 0;
+    detailBundles.clear();
     const limit = options.maxPlotHeight ?? Math.max(800, win.innerHeight * 6);
     const zoomed = span() < (extent().end - extent().start) * .75;
     panelHeight = verticalPanelHeight(flowing, vertical, limit, win.innerHeight);
@@ -770,6 +776,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       measureLaneTitle: measureTitle,
       density,
       anchorCards: anchoredDetail,
+      ...(showDetailRoutes && !vertical ? { relationshipGutter: 64 } : {}),
       expandGroups: anchoredDetail,
       ...(flowing ? { compactRows: budget } : {}),
       ...(density === "compact" && coarse ? { minTarget: 44 } : {}),
@@ -803,10 +810,18 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     surface.toggleAttribute("data-page-scroll", flowing && contentHeight > win.innerHeight * .8);
     const overview = overviewPresentation(level, width, options.presentationData?.headlineRelationships);
     surface.toggleAttribute("data-phone-overview", Boolean(overview?.phone));
+    const relationships: DetailRelationships<N, E> = {
+      timeline, phrase, title: edgeTitle, type: edgeType, label: labelOf,
+      viewportCross: vertical ? width : Math.min(limit, contentHeight),
+      ...(options.edgeGroupTitle ? { summary: options.edgeGroupTitle } : {}),
+      register: (id, edges, title) => detailBundles.set(id, { edges, title }),
+      reveal: (id) => reveal({ kind: "node", id }, true),
+    };
     const captions = {
       axisCross,
       level,
       anchoredDetail,
+      ...(showDetailRoutes ? { relationships } : {}),
       ...(overview ? { overview } : {}),
       cardLabel,
       ...(options.presentationData?.role ? { role: options.presentationData.role } : {}),
@@ -817,7 +832,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       routeName,
       measureRoute: (text: string) => measureNode(JSON.stringify(["route", text]), () => {
         const node = button(text);
-        node.className = "gt-edge-label";
+        node.className = "gt-edge-label gt-edge-label-text";
         node.style.maxInlineSize = `${Math.max(1, Math.min(240, vertical ? width - axisCross : size.width))}px`;
         return node;
       }),
@@ -882,7 +897,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         internalEdges.some(({ record }) => record.id === id))?.mark.entry;
       const aggregate = kind === "edge" ? layout.routes.find(({ edges }) =>
         edges.length > 1 && edges.some(({ record }) => record.id === id)) : undefined;
-      const key = group?.kind === "group" ? ["group", group.id] : aggregate
+      const bundle = kind === "edge" && [...detailBundles].find(([, b]) => b.edges.some((e) => e.record.id === id));
+      const key = group?.kind === "group" ? ["group", group.id] : bundle ? ["route", bundle[0]] : aggregate && !showDetailRoutes
         ? ["route", JSON.stringify(aggregate.edges.map(({ record }) => record.id))] : [kind, id];
       const target = focus ? findPlotControl(JSON.stringify(key)) : findButton(surface, JSON.stringify(key));
       if (focus) focusControl(target ?? viewport);
@@ -1002,7 +1018,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         mark.entry.kind === "group" && mark.entry.id === id) : undefined;
       const route = kind === "route" ? layout?.routes.find(({ edges }) =>
         JSON.stringify(edges.map(({ record }) => record.id)) === id) : undefined;
-      if (group?.mark.entry.kind !== "group" && !route) return;
+      const detail = kind === "route" ? detailBundles.get(id) : undefined;
+      if (group?.mark.entry.kind !== "group" && !route && !detail) return;
       detailOrigin = origin;
       if (group?.mark.entry.kind === "group") {
         const { title, members, bounds } = group.mark.entry;
@@ -1013,9 +1030,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           ...(group.internalEdges.length ? [el("h4", "", "Within this group"),
             list(group.internalEdges.map(({ record }) => edgeButton(record)))] : []),
         ], true);
-      } else if (route) {
-        openDetails(routeName(route), [
-          list(route.edges.map(({ record }) => edgeButton(record))),
+      } else if (detail || route) {
+        openDetails(detail?.title ?? routeName(route!), [
+          list((detail?.edges ?? route!.edges).map(({ record }) => edgeButton(record))),
         ], true);
       }
     }

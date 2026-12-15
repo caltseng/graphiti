@@ -3,6 +3,7 @@ import type { NormalizedPlacement } from "./temporal.js";
 import type { CalendarTicks, LabelSize, Point, TimelineMark, TimelineView, layoutTimeline } from "./timeline.js";
 import { describePlacement } from "./timeline-annotations.js";
 import { renderTimelineRoutes } from "./timeline-route-plot.js";
+import { renderDetailRelationships, type DetailRelationships } from "./timeline-detail-routes.js";
 import type { RouteCaptions } from "./timeline-route-plot.js";
 import type { PlotAction } from "./timeline-plot-contract.js";
 import { decorateGroupCard, groupContext, renderGroupMark } from "./timeline-groups.js";
@@ -31,6 +32,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     overview?: OverviewPresentation;
     cardLabel?: (node: N) => string;
     anchoredDetail?: boolean;
+    relationships?: DetailRelationships<N, E>;
     role?: (node: N) => string | undefined;
     showGroupContext: boolean;
     nodeContext?: (placement: NormalizedPlacement) => string;
@@ -162,7 +164,8 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     else if (mark.entry.kind === "group") renderGroupMark(renderer);
     else renderDetailMark(renderer);
   }
-  const routes = renderTimelineRoutes(frame,
+  const routes = captions.relationships ? renderDetailRelationships(frame, view, size, layout, wires,
+    [...occupied, ...hits], action, fitLabel, captions.measureRoute, captions.relationships, captions.axisCross) : renderTimelineRoutes(frame,
     view, size, layout.crossExtent, layout.routes, wires, occupied, hits, action, fitLabel, captions);
   for (const lane of lanes.values()) if (lane.hasChildNodes()) buttons.appendChild(lane);
   svg.replaceChildren(graphics);

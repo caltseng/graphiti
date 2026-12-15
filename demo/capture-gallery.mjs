@@ -19,7 +19,8 @@ const windows = new Map([
   ["ww2-vertical", "1905-01-01/1962-01-01"],
   ["ww2-phone-vertical", "1930-01-01/1960-01-01"],
   ["ww2-preview-group", "1860-01-01/1993-01-01"],
-  ["ww2-preview-route", "1860-01-01/1993-01-01"],
+  ["ww2-preview-route", "1905-01-01/1962-01-01"],
+  ["ww2-dark-preview-route", "1905-01-01/1962-01-01"],
   ["ww2-phone-preview", "1938-01-01/1952-01-01"],
 ]);
 const captures = [
@@ -119,9 +120,13 @@ try {
         await page.locator("#states .gt-viewport[data-orientation='vertical']").waitFor();
       } else if (name.includes("preview")) {
         await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        if (name === "ww2-dark-preview-route") {
+          await page.locator("#states .graphiti-timeline").evaluate((root) => root.dataset.theme = "dark");
+        }
         const kind = mobile ? "node" : name.endsWith("-group") ? "group" : "route";
         await page.locator("#states").evaluate((root, kind) => {
-          const controls = [...root.querySelectorAll(".gt-label, .gt-edge-label, .gt-route-overflow button")];
+          const controls = [...root.querySelectorAll(kind === "route" ? ".gt-edge-label" :
+            ".gt-label, .gt-edge-label, .gt-route-overflow button")];
           const control = controls.find((button) => button.dataset.gtAction.includes("zone-us") &&
             JSON.parse(button.dataset.gtAction)[0] === kind);
           if (!control) throw new Error(`No American occupation zone ${kind} control`);

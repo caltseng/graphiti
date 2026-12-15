@@ -226,6 +226,8 @@ export interface TimelineLayoutOptions<N> {
   readonly compactRows?: number;
   /** Compact horizontal detail: keep visible named cards at their dates (clamped at plot edges), using more rows. */
   readonly anchorCards?: boolean;
+  /** Cross-axis space for measured relationship callouts beneath each compact lane. */
+  readonly relationshipGutter?: number;
   readonly density?: TimelineDensity;
   /** Compact only: minimum hit-target size in pixels (default 24; use 44 for coarse pointers). */
   readonly minTarget?: number;
@@ -645,7 +647,7 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
       cross = layoutCoordinate(compact ? cross + row + compactGap : cross + labelOffset + track.width + gutter + hitHalf);
     }
     if (compact) {
-      const laneEnd = Math.max(laneStart, cross - compactGap);
+      const laneEnd = Math.max(laneStart, cross - compactGap) + (options.relationshipGutter ?? 0);
       cross = layoutCoordinate(laneEnd + compactLaneGap);
       laneBands.push({ id: lane, cross: [laneStart, laneEnd + compactLaneGap / 2], title });
     } else {

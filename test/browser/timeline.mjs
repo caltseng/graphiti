@@ -668,6 +668,35 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
   });
 }
 
+test("L: detail wires retain dated fan-outs and name both tips of a distant connection", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  const root = page.locator("#states");
+  await page.locator("#states-period").selectOption("1936-01-01/1950-01-01");
+  await nextFrame(page);
+  const badge = root.locator('.gt-edge-label[data-gt-action*="nazi>zone-us"][data-gt-action*="nazi>zone-su"]');
+  assert.match(await badge.innerText(), /Nazi Germany.*four Allied occupation zones.*1945-06-05/);
+  const [, members] = JSON.parse(await badge.getAttribute("data-gt-action"));
+  assert.deepEqual(JSON.parse(members), ["nazi>zone-fr", "nazi>zone-su", "nazi>zone-uk", "nazi>zone-us"]);
+  const actual = await root.locator('.gt-calendar-route[data-route-ids*="nazi>zone-us"] circle').first()
+    .evaluate((dot) => Number(dot.getAttribute("cx")) /
+      (Number(dot.ownerSVGElement.getAttribute("width")) - 32));
+  const day = Date.parse;
+  assert.ok(Math.abs(actual - (day("1945-06-05") - day("1936-01-01")) /
+    (day("1950-01-01") - day("1936-01-01"))) < .00001);
+  await badge.focus();
+  await root.locator(".gt-preview:not([hidden])").waitFor();
+  for (const zone of ["American", "British", "French", "Soviet"]) {
+    assert.match(await root.locator(".gt-preview").innerText(), new RegExp(`${zone} occupation zone`));
+  }
+  await page.keyboard.press("Escape");
+  const tips = root.locator('.gt-labels .gt-wire-stub[data-gt-action*="cs-first>nazi"]');
+  assert.deepEqual((await tips.allTextContents()).sort(), ["From First Czechoslovak Republic", "To Nazi Germany"]);
+  await tips.filter({ hasText: "To Nazi Germany" }).focus();
+  await page.keyboard.press("Enter");
+  await nextFrame(page);
+  assert.equal(await page.evaluate(() => document.activeElement?.dataset.gtAction), '["node","nazi"]');
+});
+
 test("L: repeated vertical panels preserve wheel anchors, drag distance and unfocused reveal", async (t) => {
   const page = await pageFor(t);
   await page.evaluate(async () => {

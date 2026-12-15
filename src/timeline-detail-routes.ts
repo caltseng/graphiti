@@ -1,0 +1,171 @@
+import type { GraphEdge, GraphNode } from "./index.js";
+import { describePlacement } from "./timeline-annotations.js";
+import type { PlotAction, PlotLabel, PlotMarks } from "./timeline-plot-contract.js";
+import { placeRouteLabel } from "./timeline-route-plot.js";
+import { timeScale, type LabelSize, type Point, type Timeline, type TimelineEdge,
+  type TimelineView, type layoutTimeline } from "./timeline.js";
+
+type Rect = Point & LabelSize;
+export interface DetailRelationships<N extends GraphNode, E extends GraphEdge> {
+  timeline: Timeline<N, E>;
+  phrase: (edge: E) => string;
+  title: (edge: E) => string;
+  type: (edge: E) => string;
+  label: (id: string) => string;
+  viewportCross: number;
+  summary?: (edges: readonly E[]) => string | undefined;
+  register: (id: string, edges: readonly TimelineEdge<E>[], title: string) => void;
+  reveal: (id: string) => void;
+}
+
+export function renderDetailRelationships<N extends GraphNode, E extends GraphEdge>(
+  frame: PlotMarks, view: TimelineView, size: LabelSize, layout: ReturnType<typeof layoutTimeline<N, E>>,
+  wires: SVGGElement, occupied: Rect[], action: PlotAction, fit: PlotLabel, measure: (text: string) => LabelSize,
+  detail: DetailRelationships<N, E>, axisCross: number,
+) {
+  const { element, vertical, point, length, within } = frame;
+  const along = vertical ? "y" : "x", cross = vertical ? "x" : "y";
+  const scale = timeScale(view.domain, length);
+  const marks = new Map(layout.marks.flatMap((mark) => (mark.entry.kind === "node" ? [mark.entry.node] :
+    mark.entry.members).map(({ record }) => [record.id, mark] as const)));
+  const lanes = new Map(detail.timeline.nodes.filter((n) => n.bounds).map((n) => [n.record.id, n.lane]));
+  const bands = new Map(layout.laneBands.map((b) => [b.id, b]));
+  const starts = new Map(detail.timeline.nodes.flatMap((n) => {
+    const band = bands.get(n.lane);
+    return n.bounds && band ? [[n.record.id, point(scale.project(n.bounds.start), band.cross[0])] as const] : [];
+  }));
+  const bounds = vertical ? { x: axisCross, y: 0, width: layout.crossExtent - axisCross, height: length } :
+    { x: 0, y: axisCross, width: length, height: layout.crossExtent - axisCross };
+  const ordered = [...detail.timeline.edges].sort((a, b) => a.record.id < b.record.id ? -1 : 1);
+  const bundles = new Map<string, TimelineEdge<E>[]>();
+  for (const edge of ordered) {
+    const { record, placement } = edge;
+    const s = marks.get(record.source), t = marks.get(record.target);
+    if ((!s && !t) || !lanes.has(record.source) || !lanes.has(record.target) ||
+        (s && s === t && s.entry.kind === "group")) continue;
+    if (placement.kind === "point" && (placement.date.afterLastDay <= view.domain.start ||
+        placement.date.firstDay >= view.domain.end)) continue;
+    const phrase = detail.phrase(record);
+    const key = phrase && placement.kind === "point" ? JSON.stringify([record.source, record.kind, edge.structural,
+      phrase, describePlacement(placement), lanes.get(record.target)]) : JSON.stringify([record.id]);
+    const bundle = bundles.get(key);
+    if (bundle) bundle.push(edge); else bundles.set(key, [edge]);
+  }
+  const overflow: HTMLButtonElement[] = [];
+  const coords = (p: Point) => `${p.x} ${p.y}`;
+  const put = (button: HTMLButtonElement, text: string, p: Point, path?: SVGPathElement) => {
+    const box = measure(text);
+    const onPath = path && placeRouteLabel(path, box, bounds, occupied, size);
+    let rect = onPath;
+    // A leader can move the sentence, never the date. Try nearest clear space first.
+    for (let r = 0; !rect && r <= 240; r += 16) {
+      for (let dx = -r; dx <= r && !rect; dx += 16) for (const dy of [r - Math.abs(dx), Math.abs(dx) - r]) {
+        const x = Math.max(bounds.x, Math.min(bounds.x + bounds.width - box.width, p.x + dx - box.width / 2));
+        const y = Math.max(bounds.y, Math.min(bounds.y + bounds.height - box.height, p.y + dy - box.height / 2));
+        if (box.width > bounds.width || box.height > bounds.height || occupied.some((b) =>
+          x < b.x + b.width + 3 && x + box.width + 3 > b.x && y < b.y + b.height + 3 && y + box.height + 3 > b.y)) continue;
+        rect = { ...box, x, y };
+        break;
+      }
+    }
+    if (!rect) { overflow.push(button); return; }
+    const leader = !onPath ? frame.line(p, { x: Math.max(rect.x, Math.min(p.x, rect.x + rect.width)),
+      y: Math.max(rect.y, Math.min(p.y, rect.y + rect.height)) }, "gt-leader", wires) : undefined;
+    button.classList.add("gt-edge-label", "gt-edge-label-text");
+    fit(button, rect.x, rect.y, rect);
+    occupied.push(rect);
+    return leader;
+  };
+  const scrolling: ((scroll: number) => void)[] = [];
+  const branches = [...bundles.values()].sort((a, b) => b.length - a.length);
+  for (const edges of branches) {
+    const first = edges[0]!, { record, placement } = first;
+    const date = describePlacement(placement), phrase = detail.phrase(record);
+    const names = [...new Set(edges.map((e) => detail.label(e.record.target)))];
+    const targets = new Intl.ListFormat("en").format(names);
+    const type = detail.type(record), description = detail.title(record);
+    const relation = phrase || `has a ${type} relationship with`;
+    const qualifier = !phrase && description !== type ? ` (${description})` : "";
+    const title = `${(edges.length > 1 && detail.summary?.(edges.map((e) => e.record))?.trim()) ||
+      `${detail.label(record.source)} ${relation} ${targets}${qualifier}`} \u00b7 ${date}`;
+    const ids = edges.map((e) => e.record.id), key = JSON.stringify(ids);
+    if (ids.length > 1) detail.register(key, edges, title);
+    const badge = action(ids.length > 1 ? "route" : "edge", ids.length > 1 ? key : record.id, title, title);
+    badge.title = `${detail.type(record)}: ${title}`;
+    const wire = element("g", { class: "gt-calendar-route" }, wires);
+    wire.dataset.routeIds = key;
+    const selected = view.selection?.kind === "edge" && ids.includes(view.selection.id);
+    const emphasize = () => wire.toggleAttribute("data-active", selected || badge.matches(":hover, :focus-visible"));
+    for (const e of ["focus", "blur", "mouseenter", "mouseleave"]) badge.addEventListener(e, emphasize);
+    emphasize();
+    const stroke = (d: string, parent = wire) => {
+      element("path", { d, class: "gt-route-gap" }, parent);
+      return element("path", { d, class: `gt-route ${first.structural ? "gt-structural" : "gt-reference"}` }, parent);
+    };
+    const stub = (at: Point, other: string, prefix: string, direction: number, edgeId: string) => {
+      const tip = point(within(at[along] + (at[along] < length / 2 ? 18 : -18)), at[cross] + direction * 10);
+      const segment = element("g", {}, wire);
+      stroke(`M ${coords(at)} L ${coords(tip)}`, segment);
+      const text = `${prefix} ${detail.label(other)}`;
+      const button = wire.ownerDocument.createElement("button");
+      button.type = "button";
+      button.textContent = text;
+      button.setAttribute("aria-label", `Reveal ${detail.label(other)}. ${title}`);
+      button.className = "gt-wire-stub";
+      button.dataset.gtAction = JSON.stringify(["stub", JSON.stringify([edgeId, prefix])]);
+      button.addEventListener("click", (event) => { event.stopPropagation(); detail.reveal(other); });
+      const leader = put(button, text, tip);
+      return (show: boolean) => {
+        button.hidden = !show;
+        segment.style.display = show ? "" : "none";
+        if (leader) leader.style.display = show ? "" : "none";
+      };
+    };
+    let labelAt: Point | undefined, labelPath: SVGPathElement | undefined;
+    for (const edge of edges) {
+      const { source, target } = edge.record;
+      const s = marks.get(source), t = marks.get(target);
+      const a = s?.origin ?? starts.get(source), b = t?.origin ?? starts.get(target);
+      const fromLane = lanes.get(source)!, toLane = lanes.get(target)!;
+      const datesAt = placement.kind === "point" && placement.date.anchorDay !== null
+        ? scale.project(placement.date.anchorDay) : undefined;
+      const sa = a && point(within(datesAt ?? a[along]), a[cross]);
+      const card = t?.label;
+      const targetOnPlot = b && frame.visible(b[along]) && card;
+      const tb = b && (targetOnPlot ? point(Math.max(card[along], Math.min(b[along], card[along] +
+        (vertical ? card.height : card.width))), card[cross] + (vertical ? card.width : card.height)) :
+        point(within(b[along]), b[cross]));
+      const remote = Math.abs(detail.timeline.lanes.indexOf(fromLane) - detail.timeline.lanes.indexOf(toLane)) > 1 ||
+        !a || !b || !frame.visible(b[along]) || !frame.visible(datesAt ?? a[along]) ||
+        Math.abs(a[cross] - b[cross]) >= detail.viewportCross - axisCross;
+      if (remote) {
+        if (sa && bands.has(fromLane)) labelAt ??= sa;
+        if (sa && bands.has(fromLane)) stub(sa, target, "To", 1, edge.record.id);
+        if (tb && bands.has(toLane)) { stub(tb, source, "From", -1, edge.record.id); labelAt ??= tb; }
+      } else if (sa && tb) {
+        const bend = Math.max(sa[cross], tb[cross]) + 22;
+        const curve = element("g", {}, wire);
+        const path = stroke(`M ${coords(sa)} C ${coords(point(sa[along], bend))} ${coords(point(tb[along], bend))} ${coords(tb)}`, curve);
+        element("circle", { cx: sa.x, cy: sa.y, r: 2.5, class: "gt-route-source" }, curve);
+        const tip = path.getPointAtLength(Math.max(0, path.getTotalLength() - 3));
+        element("path", { d: "M -5,-3 L 0,0 L -5,3", class: "gt-route gt-route-arrow",
+          transform: `translate(${tb.x} ${tb.y}) rotate(${Math.atan2(tb.y - tip.y, tb.x - tip.x) * 180 / Math.PI})` }, curve);
+        if (!labelPath) {
+          labelPath = path;
+          labelAt = path.getPointAtLength(path.getTotalLength() / 2);
+        }
+        if (layout.crossExtent > detail.viewportCross && fromLane !== toLane) {
+          const to = stub(sa, target, "To", 1, edge.record.id), from = stub(tb, source, "From", -1, edge.record.id);
+          scrolling.push((scroll) => {
+            const outside = (p: Point) => p[cross] < scroll + axisCross || p[cross] > scroll + detail.viewportCross;
+            const clipped = outside(sa) !== outside(tb);
+            curve.style.display = clipped ? "none" : "";
+            to(clipped); from(clipped);
+          });
+        }
+      }
+    }
+    if (labelAt) put(badge, title, labelAt, labelPath);
+  }
+  return { overflow, paintLaneContinuations: (scroll: number) => scrolling.forEach((paint) => paint(scroll)) };
+}
