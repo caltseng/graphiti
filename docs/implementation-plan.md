@@ -57,6 +57,10 @@ relationships and month/event rendering then build on the detail-card seam;
 phone overview builds on overview independently. D2 adds horizontal detail stacks
 and opened group regions, not new relationships or month/event marks.
 
+Desktop band layout and landmark rendering are implemented for authored
+interval histories; [overview evidence](validation.md#desktop-overview) is
+separate from phone, preview and detail-level work.
+
 | Stage | Deliverable | P0 coverage advanced | Acceptance evidence |
 | --- | --- | --- | --- |
 | 1: Contributor foundation | AGENTS.md, purpose/status README, three standalone attributed specs, architecture and this plan. Only a docs validation workflow, no library, package or license selection. | Traceability, not implementation coverage. | Check source/document links, docs footprint and A-I, PIE-A through PIE-J, NET-A through NET-G; retain explicit mouse drag, semantic zoom and variable-duration obligations. |
