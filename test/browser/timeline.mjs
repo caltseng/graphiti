@@ -238,16 +238,29 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
 
     if (mock === "m2") {
       const badge = root.locator('.gt-edge-label[data-gt-action*="nazi>zone-us"]');
-      await badge.focus();
       const copy = root.locator('.gt-preview [data-gt-preview-key="copy"]');
-      await copy.focus();
-      await page.evaluate(async () => {
+      const changeFanout = async (mode) => {
         const { createTimeline } = await import("/dist/timeline.js");
         const { states, statesOptions } = await import("/demo/ww2-fixtures.mjs");
-        const reduced = createTimeline({ ...states, edges: states.edges.filter(edge => edge.id !== "nazi>zone-fr") }, statesOptions);
-        if (!reduced.ok) throw new Error(JSON.stringify(reduced.diagnostics));
-        window.probe.update(reduced.value);
-      });
+        const edges = mode === "split" ? states.edges.map(edge => edge.id === "nazi>zone-fr"
+          ? { ...edge, phrase: "came under French occupation as" } : edge) : mode === "remove"
+          ? states.edges.filter(edge => edge.id !== "nazi>zone-fr") : states.edges;
+        const model = createTimeline({ ...states, edges }, statesOptions);
+        if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+        window.probe.update(model.value);
+      };
+      await badge.focus();
+      await copy.focus();
+      await page.evaluate(changeFanout, "split");
+      await nextFrame(page);
+      assert.equal(await root.locator(`button[data-gt-action='["edge","nazi>zone-fr"]']`)
+        .and(root.locator(".gt-labels button, .gt-route-overflow button")).count(), 1);
+      assert.ok(await root.locator(".gt-preview").isHidden());
+      await page.evaluate(changeFanout, "restore");
+      await nextFrame(page);
+      await badge.focus();
+      await copy.focus();
+      await page.evaluate(changeFanout, "remove");
       await nextFrame(page);
       assert.equal(await root.locator(".gt-preview li").count(), 3);
       assert.ok(await copy.evaluate(button => button === document.activeElement));

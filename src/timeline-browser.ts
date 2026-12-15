@@ -989,7 +989,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         internalEdges.some(({ record }) => record.id === id))?.mark.entry;
       const aggregate = kind === "edge" ? layout.routes.find(({ edges }) =>
         edges.length > 1 && edges.some(({ record }) => record.id === id)) : undefined;
-      const bundle = kind === "edge" && [...detailBundles].find(([, b]) => b.edges.some((e) => e.record.id === id));
+      const bundle = kind === "edge" && [...detailBundles].find(([, b]) =>
+        b.edges.length > 1 && b.edges.some((e) => e.record.id === id));
       const key = group?.kind === "group" ? ["group", group.id] : bundle ? ["route", bundle[0]] : aggregate && !showDetailRoutes
         ? ["route", JSON.stringify(aggregate.edges.map(({ record }) => record.id))] : [kind, id];
       const target = focus ? findPlotControl(JSON.stringify(key)) : findButton(surface, JSON.stringify(key));

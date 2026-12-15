@@ -103,7 +103,7 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
     const title = `${(edges.length > 1 && detail.summary?.(edges.map((e) => e.record))?.trim()) ||
       `${detail.label(record.source)} ${relation} ${targets}${qualifier}`} \u00b7 ${date}`;
     const ids = edges.map((e) => e.record.id), key = JSON.stringify(ids);
-    if (ids.length > 1) detail.register(key, edges, title);
+    detail.register(key, edges, title);
     const badge = action(ids.length > 1 ? "route" : "edge", ids.length > 1 ? key : record.id, title, title);
     badge.title = `${detail.type(record)}: ${title}`;
     const wire = element("g", { class: "gt-calendar-route" }, wires);
