@@ -133,6 +133,18 @@
 .graphiti-timeline .gt-surface svg { display: block; pointer-events: none; }
 .graphiti-timeline .gt-labels { position: absolute; inset: 0; pointer-events: none; }
 .graphiti-timeline .gt-labels button { position: absolute; pointer-events: auto; }
+.graphiti-timeline .gt-motion {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+}
+.graphiti-timeline .gt-motion-outline {
+  border: 1px solid var(--gt-group);
+  border-radius: 6px;
+  background: var(--gt-tint);
+}
+.graphiti-timeline .gt-surface[data-motion] button:focus-visible { opacity: 1 !important; }
 .graphiti-timeline .gt-label {
   background: var(--gt-paper);
   font-size: .78rem;

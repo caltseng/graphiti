@@ -1,0 +1,313 @@
+import { timelineTransitionProgress, type TimelineLevel } from "./timeline-level.js";
+import type { TimeDomain, TimelineOrientation } from "./timeline.js";
+
+export type ZoomInput = "step" | "wheel" | "pinch";
+
+export interface MotionFrame {
+  readonly level: TimelineLevel;
+  readonly domain: TimeDomain;
+  readonly orientation: TimelineOrientation;
+  readonly length: number;
+  readonly inset: number;
+  readonly phone: boolean;
+}
+
+interface Box {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+type Part = {
+  readonly key: string;
+  readonly kind: "label" | "shape" | "wire" | "context";
+  readonly variant: string;
+  readonly node: HTMLElement | SVGElement;
+  readonly ids?: readonly string[];
+};
+type Snapshot = { readonly part: Part; readonly box: Box; readonly panel: number; readonly ghost: Element | undefined };
+
+function parts(surface: HTMLElement, level: boolean): Part[] {
+  const result: Part[] = [];
+  if (level) {
+    for (const node of surface.querySelectorAll<HTMLElement>(
+      ".gt-label:not(.gt-hit), .gt-edge-label, .gt-group-heading, .gt-event-label, button[data-gt-action].gt-phone-row",
+    )) {
+      const key = node.dataset.gtAction ?? node.dataset.gtGroupShape;
+      if (!key) continue;
+      result.push({ key, kind: "label", variant: `${node.className} ${node.dataset.kind ?? ""} ${node.textContent}`, node });
+    }
+    for (const node of surface.querySelectorAll<SVGElement>("rect[data-gt-group-shape], [data-route-ids]")) {
+      const key = node.dataset.gtGroupShape;
+      if (key) result.push({ key, kind: "shape", variant: node.getAttribute("class") ?? "", node });
+      else if (node.dataset.routeIds) result.push({
+        key: node.dataset.routeIds, kind: "wire", variant: "", node, ids: JSON.parse(node.dataset.routeIds),
+      });
+    }
+  }
+  for (const node of surface.querySelectorAll<SVGLineElement>("line[data-gt-context]")) {
+    result.push({ key: node.dataset.gtContext!, kind: "context", variant: "", node });
+  }
+  return result;
+}
+
+function boxOf(node: Element, origin: DOMRect): Box {
+  const rect = node.getBoundingClientRect();
+  return { x: rect.left - origin.left, y: rect.top - origin.top, width: rect.width, height: rect.height };
+}
+
+const svgNS = "http://www.w3.org/2000/svg";
+const textStyle = "color background-color border border-radius box-shadow padding font letter-spacing line-height text-align white-space overflow overflow-wrap display margin".split(" ");
+const inkStyle = "fill fill-rule stroke stroke-width stroke-linecap stroke-linejoin stroke-dasharray opacity".split(" ");
+
+// Ghosts contain paint only: no IDs, interactive roles, selectors or focusable copies.
+function visualCopy(node: Element, win: Window): Element {
+  const svg = node instanceof SVGElement;
+  const copy = svg ? node.ownerDocument.createElementNS(svgNS, node.localName) : node.ownerDocument.createElement("span");
+  if (svg) {
+    for (const { name, value } of node.attributes) {
+      if (!/^(?:class|id|style|data-|aria-|tabindex|role)/.test(name)) copy.setAttribute(name, value);
+    }
+  }
+  const style = win.getComputedStyle(node);
+  for (const key of svg ? inkStyle : textStyle) copy.style.setProperty(key, style.getPropertyValue(key));
+  for (const child of node.childNodes) {
+    copy.append(child instanceof Element ? visualCopy(child, win) : child.cloneNode(false));
+  }
+  return copy;
+}
+
+const place = (node: HTMLElement, box: Box) => {
+  Object.assign(node.style, { position: "absolute", boxSizing: "border-box", margin: "0",
+    left: `${box.x}px`, top: `${box.y}px`, width: `${box.width}px`, height: `${box.height}px` });
+};
+
+function reproject(old: MotionFrame, next: MotionFrame) {
+  const sameAxis = old.orientation === next.orientation && !old.phone && !next.phone;
+  const pixelsPerDay = next.length / (next.domain.end - next.domain.start);
+  const scale = sameAxis ? pixelsPerDay * (old.domain.end - old.domain.start) / old.length : 1;
+  const offset = sameAxis ? next.inset + (old.domain.start - next.domain.start) * pixelsPerDay - old.inset * scale : 0;
+  const along = (at: number) => at * scale + offset;
+  const vertical = old.orientation === "vertical";
+  return {
+    box(box: Box, resize: boolean, panel: number): Box {
+      return vertical ? { ...box, y: panel + along(box.y - panel), height: box.height * (resize ? scale : 1) } :
+        { ...box, x: along(box.x), width: box.width * (resize ? scale : 1) };
+    },
+    svg(panel: number) {
+      return vertical ? `matrix(1 0 0 ${scale} 0 ${panel + along(old.inset)})` :
+        `matrix(${scale} 0 0 1 ${along(old.inset)} ${panel})`;
+    },
+  };
+}
+
+export function bindTimelineMotion(surface: HTMLElement, win: Window, signal: AbortSignal) {
+  const doc = surface.ownerDocument;
+  const reduced = win.matchMedia("(prefers-reduced-motion: reduce)");
+  const overlay = doc.createElement("div");
+  overlay.className = "gt-motion";
+  overlay.inert = true;
+  overlay.setAttribute("aria-hidden", "true");
+  type Capture = { readonly from: MotionFrame; readonly parts: readonly Snapshot[]; readonly level: boolean };
+  let transition: {
+    source: Capture; input: ZoomInput; duration: number;
+    progress: number; clock: number | undefined; startProgress: number;
+  } | undefined;
+  let animations: Animation[] = [];
+  let raf = 0;
+  let wheelEnd = 0;
+  const clearPaint = () => {
+    animations.forEach((animation) => animation.cancel());
+    animations = [];
+    overlay.replaceChildren();
+    overlay.remove();
+    surface.removeAttribute("data-motion");
+  };
+  const stop = () => {
+    if (raf) win.cancelAnimationFrame(raf);
+    if (wheelEnd) win.clearTimeout(wheelEnd);
+    raf = wheelEnd = 0;
+    transition = undefined;
+    clearPaint();
+  };
+  const seek = () => {
+    if (!transition) return;
+    const time = transition.progress * transition.duration;
+    for (const animation of animations) animation.currentTime = time;
+  };
+  const tick = (now: number) => {
+    raf = 0;
+    if (!transition || transition.clock === undefined) return;
+    transition.progress = Math.min(1, transition.startProgress + (now - transition.clock) / transition.duration);
+    if (transition.progress >= 1) stop();
+    else {
+      seek();
+      raf = win.requestAnimationFrame(tick);
+    }
+  };
+  const finish = () => {
+    if (!transition || transition.clock !== undefined) return;
+    transition.clock = win.performance.now();
+    transition.startProgress = transition.progress;
+    raf = win.requestAnimationFrame(tick);
+  };
+  const capture = (from: MotionFrame, level: boolean): Capture => {
+    const origin = surface.getBoundingClientRect();
+    return { from, level, parts: parts(surface, level).map((part) => {
+      const box = part.kind === "label" || part.kind === "shape" ? boxOf(part.node, origin) :
+        boxOf(part.node.closest("svg")!, origin);
+      return { part, box, panel: boxOf(part.node.closest(".gt-panel") ?? surface, origin).y,
+        ghost: part.kind !== "shape" ? visualCopy(part.node, win) : undefined };
+    }) };
+  };
+  const paint = (source: Capture | undefined, target: MotionFrame, input: ZoomInput) => {
+    if (!source && !transition) return;
+    clearPaint();
+    const current = parts(surface, source?.level === true || transition?.source.level === true);
+    const changedContext = source && !transition?.source.level && (
+      source.parts.some(({ part }) => part.kind === "context" &&
+        !current.some((next) => next.kind === part.kind && next.key === part.key)) ||
+      current.some((part) => part.kind === "context" &&
+        !source.parts.some(({ part: old }) => old.kind === part.kind && old.key === part.key)));
+    const committed = source && (source.level || changedContext);
+    if (source && committed) {
+      const reversed = transition?.source.from.level === target.level && source.level ? 1 - transition.progress : 0;
+      if (raf) win.cancelAnimationFrame(raf);
+      if (wheelEnd) win.clearTimeout(wheelEnd);
+      raf = 0;
+      wheelEnd = 0;
+      transition = { source, input, duration: reduced.matches ? 100 : 220,
+        progress: reversed, startProgress: reversed, clock: undefined };
+    }
+    if (!transition) return;
+    const { source: old, duration } = transition;
+    const animate = (node: Element, frames: Keyframe[]) => {
+      const animation = node.animate(frames, {
+        duration, easing: reduced.matches ? "linear" : "ease-out", fill: "both",
+      });
+      animation.pause();
+      animations.push(animation);
+    };
+    const previous = old.parts;
+    const origin = surface.getBoundingClientRect();
+    const project = reproject(old.from, target);
+    const axisCompatible = old.from.orientation === target.orientation && !old.from.phone && !target.phone;
+    const morph = axisCompatible && !reduced.matches;
+    const fadeIn: Keyframe[] = [{ opacity: 0 }, { offset: 1 }];
+    const fadeOut: Keyframe[] = [{ offset: 0 }, { opacity: 0 }];
+    const reveal = (line: SVGLineElement): Keyframe[] => {
+      const length = Math.hypot(line.x2.baseVal.value - line.x1.baseVal.value, line.y2.baseVal.value - line.y1.baseVal.value);
+      return [{ strokeDasharray: String(length), strokeDashoffset: String(length) },
+        { strokeDasharray: String(length), strokeDashoffset: "0" }];
+    };
+    const groupShape = (part: Part) => part.kind === "shape" || part.node.classList.contains("gt-group-stack");
+    const oldShapes = new Map(previous.filter(({ part }) => groupShape(part)).map((item) => [item.part.key, item]));
+    const newShapes = new Map(current.filter(groupShape).map((part) => [part.key, part]));
+    const foldSources = new Map<string, Snapshot>();
+    const foldTargets = new Map<string, Part>();
+    const members = (key: string): readonly string[] => JSON.parse(JSON.parse(key)[1]);
+    for (const [key, item] of oldShapes) {
+      if (!item.part.node.classList.contains("gt-group-region")) for (const id of members(key)) foldSources.set(id, item);
+    }
+    for (const [key, part] of newShapes) {
+      if (!part.node.classList.contains("gt-group-region")) for (const id of members(key)) foldTargets.set(id, part);
+    }
+    const oldByKey = new Map(previous.filter(({ part }) => part.kind !== "wire").map((item) =>
+      [JSON.stringify([item.part.kind, item.part.key]), item]));
+    const newByKey = new Map(current.filter(({ kind }) => kind !== "wire").map((part) =>
+      [JSON.stringify([part.kind, part.key]), part]));
+    const counterpart = (part: Part) => JSON.stringify([part.kind, part.key]);
+    const overviewSwap = (old.from.level === "overview") !== (target.level === "overview");
+    const landmarkIds = new Set((old.from.level === "overview" ? previous.map(({ part }) => part) : current)
+      .filter(({ node }) => node.matches(".gt-overview-event, .gt-phone-row[data-kind='edge']"))
+      .map(({ key }) => (JSON.parse(key) as [string, string])[1]));
+    const wireFades = (part: Part) => overviewSwap && part.ids?.some((id) => landmarkIds.has(id));
+    const shift = (from: Box, to: Box) => `translate(${from.x - to.x}px, ${from.y - to.y}px)`;
+    const svg = doc.createElementNS(svgNS, "svg");
+    svg.setAttribute("width", "100%");
+    svg.setAttribute("height", "100%");
+    overlay.append(svg);
+    for (const item of previous) {
+      const { part, box, ghost } = item;
+      const next = newByKey.get(counterpart(part));
+      const same = next?.variant === part.variant && axisCompatible;
+      if (same || (part.kind === "wire" && !wireFades(part))) continue;
+      const nextShape = newShapes.get(part.key);
+      if (part.kind === "shape" || (morph && groupShape(part) && nextShape)) {
+        const from = project.box(box, part.kind === "shape", item.panel);
+        const shape = doc.createElement("span");
+        shape.className = "gt-motion-outline";
+        place(shape, from);
+        overlay.append(shape);
+        if (morph && nextShape) {
+          const to = boxOf(nextShape.node, origin);
+          animate(shape, [{ opacity: 1 }, { left: `${to.x}px`, top: `${to.y}px`,
+            width: `${to.width}px`, height: `${to.height}px`, opacity: 0 }]);
+        } else animate(shape, fadeOut);
+      }
+      if (ghost instanceof HTMLElement && part.kind === "label") {
+        const from = project.box(box, false, item.panel);
+        place(ghost, from);
+        overlay.append(ghost);
+        const [kind, id] = JSON.parse(part.key) as [string, string];
+        const fold = kind === "node" ? foldTargets.get(id) : undefined;
+        const to = morph && (fold || next && !part.node.classList.contains("gt-edge-label")) ?
+          boxOf((fold ?? next)!.node, origin) : undefined;
+        animate(ghost, to ? [{ opacity: 1 }, { opacity: 0, transform: shift(to, from) }] : fadeOut);
+      } else if (ghost) {
+        const layer = doc.createElementNS(svgNS, "g");
+        layer.setAttribute("transform", project.svg(box.y));
+        layer.append(ghost);
+        svg.append(layer);
+        animate(ghost, morph && ghost instanceof SVGLineElement && part.kind === "context" ?
+          reveal(ghost).reverse() : fadeOut);
+      }
+    }
+    for (const part of current) {
+      const prior = oldByKey.get(counterpart(part));
+      const same = prior?.part.variant === part.variant && axisCompatible;
+      if (same || (part.kind === "wire" && !wireFades(part))) continue;
+      const [kind, id] = part.kind === "label" ? JSON.parse(part.key) as [string, string] : [];
+      const fold = kind === "node" && id !== undefined ? foldSources.get(id) : undefined;
+      const item = fold ?? oldShapes.get(part.key) ?? prior;
+      const from = item && project.box(item.box, false, item.panel);
+      const to = part.kind === "label" && from && morph && !part.node.classList.contains("gt-edge-label")
+        ? boxOf(part.node, origin) : undefined;
+      animate(part.node, morph && part.kind === "context" && part.node instanceof SVGLineElement ? reveal(part.node) :
+        from && to ? [{ opacity: 0, transform: shift(from, to) }, { transform: "none" }] : fadeIn);
+    }
+    if (animations.length === 0) {
+      stop();
+      return;
+    }
+    surface.append(overlay);
+    surface.setAttribute("data-motion", "");
+    if (old.level && transition.input !== "step" && !reduced.matches && transition.clock === undefined) {
+      const progress = timelineTransitionProgress(old.from.level, target.level, target.domain);
+      // A discrete wheel notch (or a coalesced pinch event) can skip the entire
+      // scrub range. Settle that jump like a step instead of flashing the new level.
+      if (committed && progress >= 1) {
+        finish();
+        seek();
+        return;
+      }
+      transition.progress = transition.startProgress + (1 - transition.startProgress) * progress;
+      if (transition.progress >= 1) {
+        stop();
+        return;
+      }
+      if (input === "wheel") {
+        if (wheelEnd) win.clearTimeout(wheelEnd);
+        wheelEnd = win.setTimeout(finish, 100);
+      }
+    } else {
+      // Context-only changes can occur at a fixed span, so they have no zoom scrub range.
+      finish();
+    }
+    seek();
+  };
+  reduced.addEventListener("change", stop, { signal });
+  signal.addEventListener("abort", stop, { once: true });
+  return { capture, paint, finish, stop };
+}

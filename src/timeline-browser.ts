@@ -7,6 +7,7 @@ import type {
   CalendarTicks, LabelSize, TimeDomain, Timeline, TimelineDensity, TimelineNode, TimelineOrientation, TimelineRoute, TimelineView,
 } from "./timeline.js";
 import { bindTimelineGestures } from "./timeline-gestures.js";
+import { bindTimelineMotion, type MotionFrame, type ZoomInput } from "./timeline-motion.js";
 import {
   addQualifier, axisInset, describePlacement, placementQualifier, renderTimelinePlot,
 } from "./timeline-plot.js";
@@ -189,6 +190,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const labels = el("div", "gt-labels");
   surface.append(svg, labels);
   viewport.append(surface);
+  const motion = bindTimelineMotion(surface, win, signal);
   // The axis overlays the scrolling plot without scrolling with it, so dates stay visible across lanes.
   const axis = el("div", "gt-axis");
   axis.setAttribute("aria-hidden", "true");
@@ -232,6 +234,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let pendingTimeScroll: { length: number; scroll: number } | undefined;
   let paintLaneContinuations: ((scroll: number) => void) | undefined;
   let frame: number | null = null;
+  let paintedFrame: MotionFrame | undefined;
+  let zoomInput: ZoomInput = "step";
+  let pinching = false;
+  let foldedFocus: { key: string; control: HTMLElement } | undefined;
   let destroyed = false;
   const measured = new Map<string, LabelSize>();
   const active = () => {
@@ -289,15 +295,16 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       paint();
     });
   };
-  const apply = (next: TimelineView, restoreFocus = false) => {
+  const apply = (next: TimelineView, restoreFocus = false, input: ZoomInput = "step") => {
     if (next.orientation === view.orientation && next.domain.start === view.domain.start &&
         next.domain.end === view.domain.end && sameSelection(next.selection, view.selection)) return;
     const changedOrientation = next.orientation !== view.orientation;
     const changedSelection = !sameSelection(next.selection, view.selection);
+    if (next.domain.start !== view.domain.start || next.domain.end !== view.domain.end) zoomInput = input;
     if (next.selection?.kind !== "node" || next.selection.id !== wireEndpoint) wireEndpoint = undefined;
     view = next;
     if (changedOrientation) {
-      cancelPointers();
+      gestures.clear();
       pendingTimeScroll = undefined;
       viewport.scrollTo(0, 0);
       measured.clear();
@@ -642,7 +649,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   };
   changePresentation(presentation);
   switchButton.addEventListener("click", () => {
-    cancelPointers();
+    gestures.clear();
     changePresentation(presentation === "calendar" ? "relationships" : "calendar");
     showSelection(false);
     queue();
@@ -766,19 +773,27 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   function paint(panelHeightCap?: number, carry?: {
     previewState: ReturnType<typeof previewController.snapshot>;
     key: string | undefined;
+    remembered: string | undefined;
+    rebaseGesture: boolean;
+    source: ReturnType<typeof motion.capture> | undefined;
   }) {
     if (!win) return;
     const flowing = density === "compact" && !options.rotateLabels &&
       (options.maxPlotHeight !== undefined || !win.getComputedStyle(root).getPropertyValue("--gt-height").trim());
     // Measure the whole timeline before sizing the plot; the sidebar itself changes the plot width.
     const wideStory = Boolean(story) && root.clientWidth >= 1100;
-    root.toggleAttribute("data-story-wide", wideStory);
     const preferred = flowing ? narrowDetailOrientation(level, viewport.clientWidth, view.orientation, explicitOrientation)
       : view.orientation;
+    const storyPlot = wideStory && flowing && preferred !== "vertical" ? story : undefined;
+    const shownLevel = storyPlot && level === "overview" ? "decades" : level;
+    const source = carry ? carry.source : presentation === "calendar" && paintedFrame &&
+      (paintedFrame.domain.start !== view.domain.start || paintedFrame.domain.end !== view.domain.end)
+      ? motion.capture(paintedFrame, paintedFrame.level !== shownLevel) : undefined;
+    const rebaseGesture = carry?.rebaseGesture || preferred !== view.orientation;
+    root.toggleAttribute("data-story-wide", wideStory);
     if (preferred !== view.orientation) {
       // Same domain, selection and window; only the reading direction changes.
       view = { ...view, orientation: preferred };
-      cancelPointers();
       viewport.scrollTo(0, 0);
       measured.clear();
       laneRevealKey = undefined;
@@ -786,8 +801,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     const vertical = view.orientation === "vertical";
     const previewState = carry?.previewState ?? previewController.snapshot();
+    const remembered = carry ? carry.remembered : foldedFocus?.control === active() ? foldedFocus.key : undefined;
     const key = carry ? carry.key : previewState.focused ? previewState.key :
-      focusedKey(surface) ?? focusedKey(routeOverflowList);
+      focusedKey(surface) ?? focusedKey(routeOverflowList) ?? remembered;
     const priorGroup = key && layout?.groups.find(({ mark }) =>
       mark.entry.kind === "group" && JSON.stringify(["group", mark.entry.id]) === key);
     viewport.dataset.orientation = view.orientation;
@@ -795,14 +811,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     root.dataset.orientation = view.orientation;
     axis.dataset.orientation = view.orientation;
     if (orientationButton) orientationButton.textContent = vertical ? "Horizontal" : "Vertical";
-    dismiss();
     root.toggleAttribute("data-flow", flowing);
     const columns = usesVerticalColumns(level, vertical, flowing, Boolean(options.rotateLabels));
     showingColumns = columns;
     root.toggleAttribute("data-columns", columns);
-    const storyPlot = wideStory && flowing && !vertical ? story : undefined;
     root.toggleAttribute("data-story", Boolean(story));
-    const shownLevel = storyPlot && level === "overview" ? "decades" : level;
     const plotAction: typeof action = (kind, id, name, text) => {
       const control = action(kind, id, name, text);
       if (storyPlot) control.dataset.story = storyEmphasis(storyPlot, kind, id);
@@ -1159,7 +1172,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (panelHeight && panelHeight * panels.length > limit) {
       const shorter = Math.floor(limit / panels.length);
       if (shorter >= 160 && shorter < panelHeight) {
-        paint(shorter, { previewState, key });
+        paint(shorter, { previewState, key, remembered, rebaseGesture, source });
         return;
       }
     }
@@ -1239,6 +1252,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }),
     };
     const panelScroll = viewport.scrollTop;
+    previewController.beginPaint();
     surface.querySelectorAll(".gt-panel").forEach((node) => node.remove());
     const plots = panels.map((panel, index) => {
       if (phone) {
@@ -1386,7 +1400,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }
     }
     if (key && !revealFocused) {
-      let replacement = findPlotControl(key);
+      let replacement = (remembered ? findPlotControl(remembered) : undefined) ?? findPlotControl(key);
       let restoreMember = replacement && replacement.dataset.gtAction === previewState.key;
       if (!replacement && previewState.action) {
         replacement = findPlotControl(previewState.action);
@@ -1413,23 +1427,50 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           if (replacement) break;
         }
       }
-      const [kind, id]: [Action, string] = JSON.parse(key);
+      const [kind, id]: [Action | "event", string] = JSON.parse(key);
       if (!replacement && kind === "node") {
         const group = groupForNode(id);
         if (group?.kind === "group") replacement = findButton(surface, JSON.stringify(["group", group.id]));
       }
+      if (!replacement && kind === "edge") {
+        const route = routeControlsFor(new Set([id])).find((candidate) => candidate !== undefined);
+        if (route) replacement = findPlotControl(route);
+      }
+      if (!replacement && kind === "route") {
+        const ids: string[] = JSON.parse(id);
+        for (const edge of ids) {
+          replacement = findPlotControl(JSON.stringify(["edge", edge]));
+          if (replacement) break;
+        }
+        if (!replacement) {
+          const route = routeControlsFor(new Set(ids)).find((candidate) => candidate !== undefined);
+          if (route) replacement = findPlotControl(route);
+        }
+      }
       if (previewState.focused && replacement && restoreMember) {
         previewController.restore(replacement, previewState);
+        foldedFocus = undefined;
       } else {
         if (replacement && replacement.dataset.gtAction === previewState.dismissedKey) previewController.suppress(replacement);
-        if (timeScroll !== undefined) (replacement ?? viewport).focus({ preventScroll: true });
-        else focusControl(replacement ?? viewport);
+        const control = replacement ?? viewport;
+        const identity = remembered ?? key;
+        foldedFocus = replacement?.dataset.gtAction !== identity ? { key: identity, control } : undefined;
+        if (timeScroll !== undefined || zoomInput !== "step") control.focus({ preventScroll: true });
+        else focusControl(control);
       }
-    }
+    } else foldedFocus = undefined;
     if (!previewState.focused && previewState.key && !revealFocused) {
       const replacement = findPlotControl(previewState.key) ?? successorPreview(previewState.key);
       if (replacement) previewController.restore(replacement, previewState);
     }
+    previewController.endPaint();
+    paintedFrame = { level: shownLevel, domain: view.domain, orientation: view.orientation, length: axisLength,
+      inset: vertical ? axisInset : headingInset, phone: Boolean(phone) };
+    if (presentation === "calendar") motion.paint(source, paintedFrame, zoomInput);
+    else motion.stop();
+    if (!pinching && zoomInput === "pinch") motion.finish();
+    if (rebaseGesture) gestures.rebase();
+    zoomInput = "step";
   }
   const timeProjection = () => pendingTimeScroll ??
     { length: length(), scroll: scrollingTime ? viewport.scrollLeft : 0 };
@@ -1454,7 +1495,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     return { start: blockStarts[index] ?? 0, block: blockStarts.length > 1 && index === 0 ? "events" as const : "lanes" as const };
   };
   const moveDomain = (initial: TimeDomain, from: number, to: number, factor: number,
-    time = timeProjection(), sourceScrolls = scrollingTime, origin = blockOrigin(from), operation: "pan" | "zoom" = "pan") => {
+    time = timeProjection(), sourceScrolls = scrollingTime, origin = blockOrigin(from), operation: "pan" | "zoom" = "pan",
+    input: ZoomInput = "step") => {
     const bounds = extent();
     const span = initial.end - initial.start;
     const width = Math.min(bounds.end - bounds.start, Math.max(1, span / factor));
@@ -1475,7 +1517,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           (anchorDay - domain.start) / width * nextLength - to))) };
         queue();
       } else pendingTimeScroll = undefined;
-      apply({ ...view, domain });
+      apply({ ...view, domain }, false, input);
       return;
     }
     // Only the anchor is panel-local. Drag and pinch deltas must stay
@@ -1493,7 +1535,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     zoomAnchor = showingColumns ? { day: initial.start + span * anchor,
       block: origin.block, screen: viewportAlongOrigin() + to } : undefined;
     const start = initial.start + span * anchor - width * destination;
-    apply({ ...view, domain: clampDomain({ start, end: start + width }, bounds).domain });
+    apply({ ...view, domain: clampDomain({ start, end: start + width }, bounds).domain }, false, input);
   };
   const scrollAxis = () => view.orientation === "vertical" ? "scrollLeft" : "scrollTop";
   viewport.addEventListener("scroll", () => {
@@ -1506,7 +1548,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   win.addEventListener("scroll", outerScroll, { signal, passive: true, capture: true });
   const tree = host.getRootNode();
   if (tree instanceof ShadowRoot) tree.addEventListener("scroll", outerScroll, { signal, passive: true, capture: true });
-  const cancelPointers = bindTimelineGestures(surface, {
+  const gestures = bindTimelineGestures(surface, {
     position(event) {
       const bounds = viewport.getBoundingClientRect();
       return view.orientation === "vertical"
@@ -1526,9 +1568,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       moveDomain(view.domain, from, to, 1);
     },
     zoom(at, factor) {
-      moveDomain(view.domain, at, at, factor, timeProjection(), scrollingTime, blockOrigin(at), "zoom");
+      moveDomain(view.domain, at, at, factor, timeProjection(), scrollingTime, blockOrigin(at), "zoom", "wheel");
     },
     startPinch(at) {
+      pinching = true;
       const domain = view.domain;
       const axis = scrollAxis();
       const crossOrigin = viewport[axis];
@@ -1537,8 +1580,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const origin = blockOrigin(at);
       return (to, factor, cross) => {
         viewport[axis] = crossOrigin - cross;
-        moveDomain(domain, at, to, factor, time, sourceScrolls, origin, "zoom");
+        moveDomain(domain, at, to, factor, time, sourceScrolls, origin, "zoom", "pinch");
       };
+    },
+    endPinch() {
+      pinching = false;
+      motion.finish();
     },
   }, signal);
   root.addEventListener("click", (event) => {
@@ -1701,6 +1748,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const hadRelationshipFocus = context.contains(active());
       timeline = replacement;
       layout = undefined;
+      paintedFrame = undefined;
+      foldedFocus = undefined;
+      motion.stop();
       pendingReveal = undefined;
       measured.clear();
       const previous = view;
@@ -1723,7 +1773,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         focusControl(host);
         if (temporaryTabStop) host.removeAttribute("tabindex");
       }
-      cancelPointers();
+      gestures.clear();
       abort.abort();
       resizeObserver.disconnect();
       if (frame !== null) win.cancelAnimationFrame(frame);
