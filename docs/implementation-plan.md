@@ -51,6 +51,11 @@ The [architecture](architecture/README.md) defines the shared boundaries.
 
 ## PR boundaries and evidence
 
+Use the [calendar level framework](architecture/timeline-levels.md#ownership-in-later-prs)
+to land overview, previews and detail cards in parallel. Detail groups,
+relationships and month/event rendering then build on the detail-card seam;
+phone overview builds on overview independently.
+
 | Stage | Deliverable | P0 coverage advanced | Acceptance evidence |
 | --- | --- | --- | --- |
 | 1: Contributor foundation | AGENTS.md, purpose/status README, three standalone attributed specs, architecture and this plan. Only a docs validation workflow, no library, package or license selection. | Traceability, not implementation coverage. | Check source/document links, docs footprint and A-I, PIE-A through PIE-J, NET-A through NET-G; retain explicit mouse drag, semantic zoom and variable-duration obligations. |

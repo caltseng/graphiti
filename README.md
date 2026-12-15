@@ -133,6 +133,10 @@ measurements, including threshold and withheld values, on a fixed zero-to-100% s
 
 ### World War II readability cases
 
+The 2D calendar offers light and dark themes and visible-span level
+notifications. See the [calendar level framework](docs/architecture/timeline-levels.md)
+for the optional host presentation data and what the current calendar draws.
+
 Use **Focus period** and switch orientation to compare [measured readability](docs/validation.md#calendar-readability-results) at fit and close up. Hover, focus or tap a group to preview dated members.
 
 ![Ten lanes of states and governments with dated cards and a chronological list of named transitions.](docs/gallery/ww2-states.png)

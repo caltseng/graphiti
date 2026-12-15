@@ -1,86 +1,40 @@
 import type { GraphEdge, GraphNode } from "./index.js";
-import type { NormalizedDate, NormalizedPlacement } from "./temporal.js";
-import { formatCalendarDay, timeScale } from "./timeline.js";
-import type { CalendarTicks, LabelSize, Point, TimeDomain, TimelineRoute, TimelineView, layoutTimeline } from "./timeline.js";
+import type { NormalizedPlacement } from "./temporal.js";
+import type { CalendarTicks, LabelSize, Point, TimelineMark, TimelineView, layoutTimeline } from "./timeline.js";
 import { describePlacement } from "./timeline-annotations.js";
-import { placeRouteLabel, routePath, visibleRoute } from "./timeline-route-plot.js";
+import { renderTimelineRoutes } from "./timeline-route-plot.js";
+import type { RouteCaptions } from "./timeline-route-plot.js";
+import type { PlotAction } from "./timeline-plot-contract.js";
+import { decorateGroupCard, groupContext, renderGroupMark } from "./timeline-groups.js";
+import { decorateDetailCard, placementQualifier, renderDetailMark } from "./timeline-detail-cards.js";
+import { renderOverviewMark } from "./timeline-overview.js";
+import type { OverviewPresentation } from "./timeline-overview.js";
+import type { TimelineLevel } from "./timeline-level.js";
+import { mountAxisLabels, renderTimeAxis } from "./timeline-months.js";
+import type { TimelineKeyContribution } from "./timeline-key.js";
 
 export { describePlacement, formatDay } from "./timeline-annotations.js";
+export { addQualifier, placementQualifier } from "./timeline-detail-cards.js";
 
 export const axisInset = 16;
 const svgNS = "http://www.w3.org/2000/svg";
-
-export function placementQualifier(placement: NormalizedPlacement): string {
-  const precision = (date: NormalizedDate) => [
-    date.original.approximate ? "Approximate" : "",
-    date.precision === "day" ? "" : `${date.precision} precision`,
-  ].filter(Boolean).join(" · ");
-  switch (placement.kind) {
-    case "point": return precision(placement.date);
-    case "uncertain": {
-      const earliest = precision(placement.earliest);
-      const latest = precision(placement.latest);
-      return ["Uncertain window", earliest && `Earliest: ${earliest}`, latest && `Latest: ${latest}`]
-        .filter(Boolean).join("; ");
-    }
-    case "unplaced": return "";
-    case "interval": {
-      const start = precision(placement.start);
-      const end = placement.end.kind === "known" ? precision(placement.end.date) : "";
-      return [
-        start ? `Start: ${start}` : "",
-        end ? `End: ${end}` : "",
-        placement.end.kind === "ongoing" ? "Ongoing" : placement.end.kind === "unknown" ? "Unknown end" : "",
-      ].filter(Boolean).join("; ");
-    }
-  }
-}
-
-export function addQualifier(button: HTMLButtonElement, qualifier: string): void {
-  if (!qualifier) return;
-  const indicator = button.ownerDocument.createElement("span");
-  indicator.className = "gt-qualifier";
-  indicator.textContent = qualifier;
-  indicator.setAttribute("aria-hidden", "true");
-  button.append(indicator);
-}
-
-export function groupRange(bounds: TimeDomain): string {
-  const start = formatCalendarDay(bounds.start, "year");
-  const end = formatCalendarDay(bounds.end - 1, "year");
-  return start === end ? start : `${start} \u2013 ${end}`;
-}
-
-export function groupContext(count: number, bounds: TimeDomain): string {
-  return `${count} entries \u00b7 ${groupRange(bounds)}`;
-}
-
-export function addGroupContext(button: HTMLButtonElement, context: string): void {
-  if (!context) return;
-  const sub = button.ownerDocument.createElement("span");
-  sub.className = "gt-group-context";
-  sub.textContent = context;
-  sub.setAttribute("aria-hidden", "true");
-  button.append(sub);
-}
 
 export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   svg: SVGSVGElement, labels: HTMLElement, axis: HTMLElement, size: LabelSize, view: TimelineView,
   layout: ReturnType<typeof layoutTimeline<N, E>>,
   nodeLabel: (node: N) => string,
-  action: (kind: "node" | "edge" | "group" | "route", id: string, label: string, text?: string) => HTMLButtonElement,
+  action: PlotAction,
   ticks: CalendarTicks | null,
   laneTitle: (lane: string) => string | undefined,
-  captions: {
-    axisCross: number;
+  captions: RouteCaptions<E> & {
+    level?: TimelineLevel;
+    overview?: OverviewPresentation;
+    cardLabel?: (node: N) => string;
+    role?: (node: N) => string | undefined;
     showGroupContext: boolean;
-    routeType: (route: TimelineRoute<E>) => string;
-    routeCaption?: (route: TimelineRoute<E>) => string;
     nodeContext?: (placement: NormalizedPlacement) => string;
-    routeName: (route: TimelineRoute<E>) => string;
-    measureRoute: (text: string) => LabelSize;
   },
-): { overflow: HTMLButtonElement[]; paintLaneContinuations: (scroll: number) => void } {
+) {
   const doc = svg.ownerDocument;
   const vertical = view.orientation === "vertical";
   const length = vertical ? size.height : size.width;
@@ -117,22 +71,10 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     button.style.height = `${label.height}px`;
     parent.appendChild(button);
   };
-  const scale = timeScale(view.domain, length);
-  const axisLabels = doc.createDocumentFragment();
-  for (const { day, label } of ticks?.ticks ?? []) {
-    const along = scale.project(day);
-    if (along >= length) continue;
-    line(point(along, 0), point(along, layout.crossExtent), "gt-grid", group);
-    const tick = doc.createElement("span");
-    tick.className = "gt-date";
-    tick.textContent = label;
-    if (vertical) tick.style.top = `${axisInset + along}px`;
-    else {
-      tick.style.left = `${axisInset + along}px`;
-      if (along > length - 88) tick.dataset.end = "";
-    }
-    axisLabels.append(tick);
-  }
+  const key: TimelineKeyContribution[] = [];
+  const frame = { vertical, length, group, element, point, line, visible, within, band,
+    noteEncoding: (entry: TimelineKeyContribution) => { key.push(entry); } };
+  const axisLabels = renderTimeAxis(frame, axisInset, view.domain, ticks, layout.crossExtent);
   const lanes = new Map<string, HTMLElement>();
   const occupied: (Point & LabelSize)[] = [];
   const hits: (Point & LabelSize)[] = [];
@@ -151,13 +93,12 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     lanes.set(lane.id, wrapper);
   }
   const wires = element("g", {}, group);
-  const terminals = element("g", {}, group);
-  for (const { entry, glyph, origin, label, hit } of layout.marks) {
+  const renderFoundation = ({ entry, glyph, origin, label, hit }: TimelineMark<N>) => {
     const cross = vertical ? origin.x : origin.y;
     const isGroup = entry.kind === "group";
     if (glyph.end !== null && (glyph.kind !== "point")) {
       band(glyph.start, glyph.end, cross, glyph.kind === "interval" ? "gt-duration" :
-        glyph.kind === "uncertain" ? "gt-window gt-dashed" : "gt-window");
+        glyph.kind === "uncertain" ? "gt-window gt-dashed" : "gt-window gt-group-window");
     }
     for (const range of [glyph.startPrecision, glyph.endPrecision]) {
       if (range) band(range[0], range[1], cross, "gt-window gt-dashed");
@@ -166,13 +107,15 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     const rangeVisible = glyph.start <= length &&
       Math.max(glyph.end ?? -Infinity, glyph.startPrecision?.[1] ?? -Infinity,
         glyph.endPrecision?.[1] ?? -Infinity) >= 0;
-    if (!startVisible && !rangeVisible && !captions.nodeContext) continue;
+    if (!startVisible && !rangeVisible && !captions.nodeContext) return;
     if (startVisible && !glyph.startPrecision && glyph.kind !== "uncertain" && !isGroup) {
       element("circle", { cx: origin.x, cy: origin.y, r: 4, class: "gt-anchor" }, group);
     }
-    const text = entry.kind === "group" ? entry.title : nodeLabel(entry.node.record);
+    const fullName = entry.kind === "group" ? entry.title : nodeLabel(entry.node.record);
+    const text = entry.kind === "group" ? fullName : captions.cardLabel?.(entry.node.record) ?? fullName;
     const context = entry.kind === "group" ? groupContext(entry.members.length, entry.bounds) : "";
-    const name = entry.kind === "group" ? `Group: ${text}. ${context}` : `${text}. ${describePlacement(entry.node.placement)}`;
+    const name = entry.kind === "group" ? `Group: ${text}. ${context}` :
+      `${text === fullName ? text : `${text} (${fullName})`}. ${describePlacement(entry.node.placement)}`;
     const id = entry.kind === "group" ? entry.id : entry.node.record.id;
     const labelAlong = vertical ? label.y : label.x;
     const labelLength = vertical ? label.height : label.width;
@@ -183,11 +126,10 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     } else if (startVisible && !adjacent) line(origin,
       point(labelAlong + labelLength / 2, vertical ? label.x : label.y), "gt-leader", group);
     const button = action(entry.kind, id, name, text);
-    button.classList.add("gt-label", isGroup ? "gt-group-label" : "gt-node-label");
     button.title = name;
-    if (entry.kind === "node") addQualifier(button, captions.nodeContext?.(entry.node.placement) ??
+    if (entry.kind === "node") decorateDetailCard(button, captions.nodeContext?.(entry.node.placement) ??
       placementQualifier(entry.node.placement));
-    else if (captions.showGroupContext) addGroupContext(button, groupRange(entry.bounds));
+    else decorateGroupCard(button, entry.bounds, captions.showGroupContext);
     const parent = lanes.get(entry.kind === "group" ? entry.lane : entry.node.lane) ?? buttons;
     if (startVisible) {
       const target = action(entry.kind, id, name, "");
@@ -199,130 +141,26 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     }
     fitLabel(button, label.x, label.y, label, parent);
     occupied.push(label);
+  };
+  for (const mark of layout.marks) {
+    const { entry } = mark;
+    const parent = lanes.get(entry.kind === "node" ? entry.node.lane : entry.lane) ?? buttons;
+    const renderer = { level: captions.level ?? "decades", frame, mark, action,
+      role: entry.kind === "node" ? captions.role?.(entry.node.record) : undefined,
+      placeCard(control: HTMLButtonElement, rect: Point & LabelSize) {
+        fitLabel(control, rect.x, rect.y, rect, parent);
+        occupied.push(rect);
+      },
+      renderFoundation: () => renderFoundation(mark) } as const;
+    if (captions.overview) renderOverviewMark(renderer, captions.overview);
+    else if (mark.entry.kind === "group") renderGroupMark(renderer);
+    else renderDetailMark(renderer);
   }
-  const cards = [...occupied];
-  occupied.push(...hits);
-  const dateAxis = vertical ? "y" : "x";
-  const cross = captions.axisCross;
-  const bounds = vertical ? { x: cross, y: 0, width: layout.crossExtent - cross, height: length } :
-    { x: 0, y: cross, width: length, height: layout.crossExtent - cross };
-  const overflow: HTMLButtonElement[] = [];
-  const laneAxis = vertical ? "x" : "y";
-  const laneClips = element("g", {}, group);
-  const crossing: { stroke: SVGPathElement; first: Point; last: Point; distance: number }[] = [];
-  const chevrons = "M -9,-4 L -4,0 L -9,4 M -4,-4 L 1,0 L -4,4";
-  const orderedRoutes = [...layout.routes].sort((a, b) =>
-    Number(b.edges.some(({ record }) => view.selection?.kind === "edge" && record.id === view.selection.id)) -
-    Number(a.edges.some(({ record }) => view.selection?.kind === "edge" && record.id === view.selection.id)));
-  let selectedGraphics: { wire: SVGGElement; ends: SVGGElement } | undefined;
-  for (const route of orderedRoutes) {
-    const runs = visibleRoute(route.points, dateAxis, length);
-    const edge = route.edges[0];
-    if (!runs.length || !edge) continue;
-    const source = route.points[0]!, target = route.points.at(-1)!;
-    const sourceContinues = !visible(source[dateAxis]), targetContinues = !visible(target[dateAxis]);
-    const ids = route.edges.map(({ record }) => record.id);
-    const selected = view.selection?.kind === "edge" && ids.includes(view.selection.id);
-    const wire = element("g", { class: "gt-calendar-route" }, wires);
-    const ends = element("g", { class: "gt-calendar-route" }, terminals);
-    for (const part of [wire, ends]) part.dataset.routeIds = JSON.stringify(ids);
-    const paths = runs.map((points) => routePath(points, cards, vertical));
-    const d = paths.join(" ");
-    element("path", { d, class: "gt-route-gap" }, wire);
-    const stroke = element("path", { d, class: route.structural ? "gt-route" : "gt-route gt-dashed" }, wire);
-    const at = (p: Point, angle: number, continues: boolean) => element("path", {
-      d: continues ? chevrons : "M -9,-4 L 0,0 L -9,4",
-      transform: `translate(${p.x} ${p.y}) rotate(${angle})`,
-      class: continues ? "gt-route gt-route-continuation" : "gt-route gt-route-arrow",
-    }, ends);
-    const continuation = (p: Point) => at(p, vertical ? p.y === 0 ? -90 : 90 : p.x === 0 ? 180 : 0, true);
-    for (const [i, run] of runs.entries()) {
-      const entry = run[0]!, exit = run.at(-1)!;
-      const piece = runs.length === 1 ? stroke : doc.createElementNS(svgNS, "path");
-      if (piece !== stroke) piece.setAttribute("d", paths[i]!);
-      const distance = piece.getTotalLength();
-      if (entry[laneAxis] !== exit[laneAxis]) {
-        crossing.push({ stroke: piece, first: entry, last: exit, distance });
-      }
-      if (i > 0 || sourceContinues) continuation(entry);
-      else element("circle", { cx: source.x, cy: source.y, r: 2.5, class: "gt-route-source" }, ends);
-      if (i < runs.length - 1 || targetContinues) continuation(exit);
-      else {
-        const prev = piece.getPointAtLength(Math.max(0, distance - 2));
-        at(target, Math.atan2(target.y - prev.y, target.x - prev.x) * 180 / Math.PI, false);
-      }
-    }
-    const name = [
-      captions.routeName(route),
-      ...(sourceContinues ? [`Source ${source[dateAxis] < 0 ? "before" : "after"} this date range.`] : []),
-      ...(targetContinues ? [`Target ${target[dateAxis] < 0 ? "before" : "after"} this date range.`] : []),
-      ...(runs.length > 1 ? ["Part of this route continues outside the visible date range."] : []),
-    ].join(" ");
-    const type = captions.routeType(route);
-    const aggregated = ids.length > 1;
-    let text = captions.routeCaption?.(route) ?? type;
-    let label = placeRouteLabel(stroke, captions.measureRoute(text), bounds, occupied, size);
-    if (!label && !aggregated && text !== type) {
-      text = type;
-      label = placeRouteLabel(stroke, captions.measureRoute(text), bounds, occupied, size);
-    }
-    const button = action(aggregated ? "route" : "edge", aggregated ? JSON.stringify(ids) : edge.record.id,
-      name, label || aggregated ? text : name);
-    button.title = name;
-    const emphasize = (active: boolean) => {
-      for (const g of [wire, ends]) g.toggleAttribute("data-active", active || selected);
-    };
-    const sync = () => emphasize(button.matches(":focus-visible, :hover"));
-    for (const event of ["focus", "blur", "mouseenter", "mouseleave"]) button.addEventListener(event, sync);
-    emphasize(false);
-    if (selected) selectedGraphics = { wire, ends };
-    if (label) {
-      button.classList.add("gt-edge-label", "gt-edge-label-text");
-      fitLabel(button, label.x, label.y, label);
-      occupied.push(label);
-    } else overflow.push(button);
-  }
-  if (selectedGraphics) {
-    wires.append(selectedGraphics.wire);
-    terminals.append(selectedGraphics.ends);
-  }
-  group.append(terminals, laneClips);
+  const routes = renderTimelineRoutes(frame,
+    view, size, layout.crossExtent, layout.routes, wires, occupied, hits, action, fitLabel, captions);
   for (const lane of lanes.values()) if (lane.hasChildNodes()) buttons.appendChild(lane);
   svg.replaceChildren(graphics);
   labels.replaceChildren(buttons);
-  axis.replaceChildren(axisLabels);
-  // An end-aligned final tick reads leftward and can collide with its neighbor; keep the neighbor.
-  const endTick = axis.querySelector(".gt-date[data-end]");
-  const beforeEnd = endTick?.previousElementSibling;
-  if (endTick && beforeEnd && beforeEnd.getBoundingClientRect().right > endTick.getBoundingClientRect().left) {
-    endTick.remove();
-  }
-  const paintLaneContinuations = (scroll: number) => {
-    const near = scroll + cross;
-    const far = scroll + (vertical ? size.width : size.height);
-    const hints = doc.createDocumentFragment();
-    for (const { stroke, first, last, distance } of crossing) {
-      const a = first[laneAxis], b = last[laneAxis];
-      const low = Math.min(a, b), high = Math.max(a, b);
-      for (const [cut, direction] of [[near, -1], [far, 1]] as const) {
-        if (cut <= low || cut >= high) continue;
-        // Cross-lane routes change lanes monotonically. Find their actual curved crossing,
-        // so the marker stays attached to the wire while lanes scroll behind the axis.
-        let start = 0, end = distance;
-        for (let i = 0; i < 12; i++) {
-          const middle = (start + end) / 2;
-          if ((stroke.getPointAtLength(middle)[laneAxis] < cut) === (a < b)) start = middle;
-          else end = middle;
-        }
-        const p = stroke.getPointAtLength((start + end) / 2);
-        const angle = vertical ? direction < 0 ? 180 : 0 : direction * 90;
-        element("path", {
-          d: chevrons, class: "gt-route gt-route-continuation gt-lane-continuation",
-          transform: `translate(${p.x} ${p.y}) rotate(${angle})`,
-        }, hints);
-      }
-    }
-    laneClips.replaceChildren(hints);
-  };
-  return { overflow, paintLaneContinuations };
+  mountAxisLabels(axis, axisLabels);
+  return { ...routes, key };
 }

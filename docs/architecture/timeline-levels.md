@@ -1,0 +1,87 @@
+# Calendar level framework
+
+The 2D `graphiti/timeline-browser` mount takes `theme: "light" | "dark"` (light
+by default) and optional `presentationData`. It publishes the current
+`TimelineLevel` through `getLevel()`, `data-level`, and `onLevelChange`
+(`{ previousLevel, level, domain }`). Mount does not emit a change;
+programmatic view changes, gestures, Fit/Reset, and model updates share the
+same span decision. Panning without a span change, rotating, resizing, and
+changing selection do not by themselves change level. The level is derived, not
+stored in the serialized `TimelineView`.
+
+Initial spans at or below 4, 20 and 60 mean Gregorian years select months,
+years and decades respectively; wider spans select overview. Zooming in uses
+the same boundaries; zooming out switches only once the corresponding boundary
+is exceeded by 15%. A jump can cross several thresholds, with one notification
+for the final level. The decision does not snap dates, change the graph or
+restart a gesture.
+If `onLevelChange` changes the view synchronously, `onViewChange` reports
+the resulting view rather than the superseded snapshot.
+
+## Host data
+
+Import `TimelinePresentationData<N, E>` from `graphiti/timeline-browser`.
+The required `nodeLabel` supplies the full name. A supplied `shortLabel(node)`
+is the plotted card's display name and leads its accessible name, followed by
+the full name and placement. A
+`relationshipPhrase(edge)` reads between the real source and target names and
+does not replace the edge type, identity, or normalized date. Missing dates
+stay unplaced; the framework does not infer dates from targets.
+
+`curatedGroups` name exactly matching measured member sets; metadata never
+adds or removes a member, implies ancestry, or replaces edge identities.
+When no curated label matches, the existing `groupTitle` callback and
+member-name summary still apply. `role(node)`, `headlineRelationships`
+(`edgeId`, `name`) and `contextPeriods` (`label`, `start`, `end`, optional
+`source`) are available to their owning layers. They do not yet add new marks.
+`start`/`end` use the same `CalendarDate` shape as the graph, preserving
+precision and approximation. Supply actual record IDs, explicit editorial
+roles, named periods and source evidence; omit metadata rather than
+inventing dates, relationships or names.
+
+## Ownership in later PRs
+
+The browser mount owns viewport state, activation, focus restoration, and
+panel composition. The plot supplies projected marks, separate occupied card
+rectangles and hit rectangles, original identities, and `PlotMarks` drawing
+primitives. `MarkRenderer` supplies the projected mark, level, known role,
+stable action builder and card placement; `renderFoundation` is the current
+presentation fallback. Keep time coordinates and membership in the model;
+these renderers may move card rectangles but not anchors. A renderer that adds
+an encoding calls `noteEncoding({ id, label })` **when drawn**; the per-level
+key deduplicates across repeated panels and filters foundation marks by presence.
+Style each additional swatch in the owning layer. The current four levels
+advertise the same foundation vocabulary because they still draw the same
+calendar.
+
+| Stage | Owner module and seam |
+| --- | --- |
+| O | `timeline-overview.ts`: `overviewPresentation` and `renderOverviewMark`; timed marks enter with their original positions, and headline metadata references original edge IDs. |
+| P | `timeline-preview.ts`: controller resolves a measured group with exact members/bounds or a list of original dated routed edges. Member/edge buttons go through existing activation; its scope owns preview focus, open state, clipboard text and reveal controls. `zoomTo` applies group bounds without synthesizing dates. Open in place must keep a local exact member set; endpoint actions use the route edges' source/target IDs. |
+| D1 | `timeline-detail-cards.ts`: measured short/full card labels, annotations and `renderDetailMark`; role is presentation only. |
+| D2 | `timeline-groups.ts`: exact-set names and `renderGroupMark`, independent of body cards; consumed groups are the layout's actual groups. |
+| D3 | `timeline-route-plot.ts`: `renderTimelineRoutes` receives the original route/edge identities, label obstacles and drawing layers; keeps continuations and overflow as typed results. |
+| D4 | `timeline-months.ts`: `timelineAxis` receives level and context periods; `renderTimeAxis` owns the background/axis pass before marks and routes. |
+| V | `timeline-vertical.ts`: vertical panel sizing and grouping of lanes. Dates use the same geometry with the time axis transposed. |
+| S | `timeline-story.ts`: inspector content takes actual nodes and edges, names and existing selection/reveal controls. |
+| PO | `timeline-phone-overview.ts`: phone policy separated from overview marks; uses the overview data and existing actions without changing plot gestures. |
+| T | `timeline-level.ts` and `timeline-gestures.ts`: level thresholds and continuous gesture inputs; keep identity and selection while presentation changes. |
+
+## Tokens and evidence
+
+`timeline-browser.css` contains the light and dark tokens. Body teal,
+relationship blue and time ochre are distinct from ink focus and leader lines.
+Group outlines are solid; dotted relationship lines distinguish non-structural
+edges without using the uncertainty dash. Grid and hairlines are decorative.
+Preserve the minimum 12px rendered type. For a future overview band using the
+specified dark alternate #2a6e5f, use `--gt-body-outline` against paper: the
+fill alone measures 2.96:1 against dark paper, even though its white text
+passes. The CSS contrast check verifies text at 4.5:1 and meaningful boundaries
+at 3:1, including the composited time band.
+
+The timeline Chromium suite captures the existing calendar at the mock ranges
+for m2 (1905–1962, 1440×900), m12 (1860–1993, 1440×900), and m14 (Germany,
+1930–1960, vertical, 390×844). Test-only camera padding gives m12 its empty
+start and end years without adding historical records. These are palette,
+type, and continuity comparisons, not implementations of the mock-specific
+overview bands, chapter cards, or phone-vertical picker.
