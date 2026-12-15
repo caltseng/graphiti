@@ -11,6 +11,8 @@
   [browser pie/donut](architecture/README.md#browser-pie),
   [browser network](architecture/network.md#browser-component), and
   [geographic globe](architecture/globe.md).
+- **Design:** [timeline zoom design and mocks](design/timeline-zoom-design.md) (the
+  target for P0-12 at every zoom level, orientation, preview and phone width).
 - **Validation:** [integrated evidence, benchmark and release limits](validation.md).
 - **Static reports:** [pinning the tarball, CSP-safe selection and classic-script redraws](../README.md#static-reports).
 - **Plan:** [incremental PR sequence and acceptance evidence](implementation-plan.md).

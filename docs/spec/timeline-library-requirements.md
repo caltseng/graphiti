@@ -302,7 +302,9 @@ and when zoomed in, in both orientations. This adds obligations; it does not rel
    eighteen-lane fit obligation stands.)
 
 **Accept when:** Scenarios L and M pass in Chromium at 1440x900 and 390x844 in both
-orientations, and a reviewer can answer the Scenario L questions from screenshots alone.
+orientations, and a reviewer can answer the Scenario L questions from screenshots alone, and
+the implementation matches the checked-in zoom-level mocks in the
+[timeline zoom design](../design/timeline-zoom-design.md), with deviations stated.
 
 ## Follow-on scope and open decisions
 

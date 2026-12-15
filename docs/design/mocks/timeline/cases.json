@@ -1,0 +1,16 @@
+[
+  ["m1-overview", "level=overview"],
+  ["m2-decades", "level=decades"],
+  ["m3-years", "level=years"],
+  ["m4-months", "level=months"],
+  ["m5-focus", "level=focus"],
+  ["m6-phone-overview", "level=overview&range=1910,1992", 390],
+  ["m7-vertical", "level=vertical&lanes=germany,austria,czechoslovakia,poland,france", 1440],
+  ["m8-phone-vertical", "level=vertical&range=1930,1960&lanes=germany", 390],
+  ["m9-preview-group", "level=decades&preview=group:g-de-occupation", 1440, false, 900],
+  ["m10-preview-route", "level=decades&preview=route:nazi|occupied as", 1440, false, 900],
+  ["m11-phone-preview", "level=decades&range=1938,1952&lanes=germany&preview=group:g-de-occupation&sheet=1", 390, false, 844],
+  ["m12-dark-overview", "level=overview&theme=dark", 1440],
+  ["m13-dark-decades-preview", "level=decades&theme=dark&preview=route:nazi|occupied as", 1440, false, 900],
+  ["m14-dark-phone-vertical", "level=vertical&range=1930,1960&lanes=germany&theme=dark", 390]
+]
