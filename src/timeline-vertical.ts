@@ -23,6 +23,8 @@ const laneGap = 16;
 const cardGap = 8;
 const minCard = 120;
 const laneBudget = 232;
+/** Cross-axis width of one lane column with two lifespan tracks and the narrowest card, including its gap. */
+export const columnLaneMinimum = 4 + 2 * columnTrack + trackInset + leaderGap + minCard + laneGap;
 const pixelsPerYear: Readonly<Record<Exclude<TimelineLevel, "overview">, number>> = { decades: 34, years: 110, months: 420 };
 
 export function verticalPanelHeight(flowing: boolean, vertical: boolean, limit: number, windowHeight: number): number {
@@ -259,7 +261,8 @@ export function renderVerticalMark<N extends GraphNode>(renderer: MarkRenderer<N
     const { node } = entry;
     const text = renderer.detail?.text ?? node.record.id;
     const fullName = renderer.detail?.fullName ?? text;
-    const content = detailCardContent(node.placement, renderer.detail?.domain ?? { start: 0, end: 1 }, renderer.role);
+    const content = detailCardContent(node.placement, renderer.detail?.domain ?? { start: 0, end: 1 }, renderer.role,
+      renderer.level);
     name = [text === fullName ? text : `${text} (${fullName})`, describePlacement(node.placement), content.role]
       .filter(Boolean).join(". ");
     control = action("node", node.record.id, name, text);

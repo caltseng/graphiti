@@ -3,7 +3,8 @@ import { describePlacement, formatDay } from "./timeline-annotations.js";
 import { calendarTicks } from "./timeline-calendar.js";
 import type { TimelineKeyContribution } from "./timeline-key.js";
 import type { TimelineLevel } from "./timeline-level.js";
-import { mountAxisLabels } from "./timeline-months.js";
+import { annotationBounds, mountAxisLabels } from "./timeline-months.js";
+import type { AnnotationLayout } from "./timeline-months.js";
 import { drawOverviewBand } from "./timeline-overview.js";
 import type { layoutOverview, OverviewBands } from "./timeline-overview.js";
 import type { PlotAction, PlotElement } from "./timeline-plot-contract.js";
@@ -37,12 +38,14 @@ export function renderPhoneOverview<N extends GraphNode, E extends GraphEdge>(
   layout: NonNullable<ReturnType<typeof layoutOverview<N, E>>>,
   data: TimelinePresentationData<N, E> | undefined,
   action: PlotAction, nodeLabel: (node: N) => string, laneTitle: (lane: string) => string | undefined,
-  edgeName: (edge: E) => string,
+  edgeName: (edge: E) => string, annotations: AnnotationLayout,
 ) {
   const doc = labels.ownerDocument;
   const { project } = timeScale(domain, width);
   const lanes = new Map(model.lanes.map((id) => [id, { bands: [] as Band[], rows: [] as Row[], landmarks: [] as Row[] }]));
   const key: TimelineKeyContribution[] = [];
+  if (annotations.periods.length) key.push({ id: "period", label: `Shaded: ${annotations.periods.map(({ period }) =>
+    [period.record.label, describePlacement(period.placement), period.record.source].filter(Boolean).join(" · ")).join("; ")}` });
   const drawn = new Set<string>();
   const lowerBodies = new Set<string>();
   const year = (value: string) => value.slice(0, 4);
@@ -111,6 +114,12 @@ export function renderPhoneOverview<N extends GraphNode, E extends GraphEdge>(
       strip.className = "gt-phone-strip";
       strip.setAttribute("aria-hidden", "true");
       const svg = element("svg", { width, height }, strip);
+      for (const { period } of annotations.periods) {
+        const range = annotationBounds(period.placement);
+        if (!range) continue;
+        const start = Math.max(0, project(range[0])), end = Math.min(width, project(range[1]));
+        element("rect", { x: start, y: 0, width: Math.max(0, end - start), height, class: "gt-period-band" }, svg);
+      }
       for (const { day } of times) {
         const x = project(day);
         element("line", { x1: x, x2: x, y1: 0, y2: height, class: "gt-grid" }, svg);

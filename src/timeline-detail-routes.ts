@@ -5,6 +5,7 @@ import { placeRouteLabel } from "./timeline-route-plot.js";
 import { columnCurve } from "./timeline-vertical.js";
 import { timeScale, type LabelSize, type Point, type Timeline, type TimelineEdge,
   type TimelineView, type layoutTimeline } from "./timeline.js";
+import type { NormalizedPlacement } from "./temporal.js";
 
 type Rect = Point & LabelSize;
 export interface DetailRelationships<N extends GraphNode, E extends GraphEdge> {
@@ -15,6 +16,7 @@ export interface DetailRelationships<N extends GraphNode, E extends GraphEdge> {
   label: (id: string) => string;
   viewportCross: number;
   decades: boolean;
+  displayDate?: (placement: NormalizedPlacement) => string;
   anchoredCards: boolean;
   summary?: (edges: readonly E[]) => string | undefined;
   register: (id: string, edges: readonly TimelineEdge<E>[], title: string) => void;
@@ -108,11 +110,13 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
     const type = detail.type(record), description = detail.title(record);
     const relation = phrase || `has a ${type} relationship with`;
     const qualifier = !phrase && description !== type ? ` (${description})` : "";
-    const title = `${(edges.length > 1 && detail.summary?.(edges.map((e) => e.record))?.trim()) ||
-      `${detail.label(record.source)} ${relation} ${targets}${qualifier}`} \u00b7 ${date}`;
+    const sentence = (edges.length > 1 && detail.summary?.(edges.map((e) => e.record))?.trim()) ||
+      `${detail.label(record.source)} ${relation} ${targets}${qualifier}`;
+    const title = `${sentence} \u00b7 ${date}`;
+    const caption = `${sentence} \u00b7 ${detail.displayDate?.(placement) ?? date}`;
     const ids = edges.map((e) => e.record.id), key = JSON.stringify(ids);
     detail.register(key, edges, title);
-    const badge = action(ids.length > 1 ? "route" : "edge", ids.length > 1 ? key : record.id, title, title);
+    const badge = action(ids.length > 1 ? "route" : "edge", ids.length > 1 ? key : record.id, title, caption);
     badge.title = `${detail.type(record)}: ${title}`;
     const wire = element("g", { class: "gt-calendar-route" }, wires);
     const ends = element("g", { class: "gt-calendar-route" }, terminals);
@@ -226,7 +230,7 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
       if (emphasis === "quiet" ||
           detail.decades && edges.length === 1 && record.kind === "succession" && phrase === "became") {
         overflow.push(badge);
-      } else captions.push(() => put(badge, title, anchor, labelPath));
+      } else captions.push(() => put(badge, caption, anchor, labelPath));
     }
   }
   for (const caption of captions) caption();

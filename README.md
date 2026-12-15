@@ -135,7 +135,8 @@ measurements, including threshold and withheld values, on a fixed zero-to-100% s
 ### World War II readability cases
 
 The 2D calendar offers light and dark themes, visible-span level notifications,
-and dated body cards with proportional lifespans in horizontal decades and years views.
+and dated body cards with proportional lifespans in horizontal decades, years and months views.
+The months view adds sourced event points and spans alongside shaded historical periods.
 Compare [decade stacks](docs/gallery/ww2-decades.png) with [expanded year groups](docs/gallery/ww2-years.png).
 See the [calendar level framework](docs/architecture/timeline-levels.md)
 for the optional host presentation data and what the current calendar draws.
@@ -144,7 +145,7 @@ Use **Focus period** and switch orientation to compare [measured readability](do
 In a detail view, focus the [June 1945 occupation caption](docs/gallery/ww2-preview-route.png)
 to inspect its four original relationships. A named wire tip reveals the other endpoint.
 
-![Ten governing tracks, parallel bodies, named occupation eras and dated landmark connections.](docs/gallery/ww2-states.png)
+![Ten governing tracks, parallel bodies, shaded world-war periods, named occupation eras and dated landmark connections.](docs/gallery/ww2-states.png)
 
 [Light and dark desktop overview comparisons](docs/validation.md#desktop-overview).
 On phones, the overview uses proportional lane strips above dated entries and

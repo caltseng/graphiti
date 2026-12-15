@@ -58,6 +58,8 @@ phone overview builds on overview independently. D2 adds horizontal detail stack
 and opened group regions, not new relationships or month/event marks.
 D3 supplies the detail relationship layer: dated curves, exact fan-out
 membership and named wire tips. It does not choose which body cards collapse.
+The months/event slice and its remaining boundaries are described in
+[calendar levels](architecture/timeline-levels.md).
 
 Desktop bands and the phone strip-and-list overview are implemented for authored
 interval histories. See the [desktop](validation.md#desktop-overview) and

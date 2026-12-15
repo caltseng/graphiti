@@ -5,8 +5,13 @@ import { timeScale, type TimeDomain } from "./timeline-viewport.js";
 export const describeDate = ({ original }: NormalizedDate): string =>
   `${original.approximate ? "About " : ""}${original.value}`;
 
-export function describePlacement(placement: NormalizedPlacement): string {
-  const date = describeDate;
+export const describeMonthDate = (date: NormalizedDate): string =>
+  `${date.original.approximate ? "About " : ""}${date.precision === "year"
+    ? date.original.value : formatCalendarDay(date.firstDay, "month")}`;
+
+export function describePlacement(
+  placement: NormalizedPlacement, date: (value: NormalizedDate) => string = describeDate,
+): string {
   switch (placement.kind) {
     case "point": return date(placement.date);
     case "uncertain": return `Uncertain: ${date(placement.earliest)} to ${date(placement.latest)}`;

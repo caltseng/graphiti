@@ -136,7 +136,13 @@ try {
         }, name.endsWith("-months"));
         await page.locator(target).evaluate((node) => node.scrollIntoView({ block: "start" }));
       } else if (name.endsWith("-vertical")) {
-        await page.locator("#states").getByRole("button", { name: "Switch timeline orientation" }).click();
+        // Narrow detail views turn vertical on their own once the new window paints; clicking
+        // before or after that paint would toggle different starting orientations.
+        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        const plot = page.locator("#states .gt-viewport");
+        if (await plot.getAttribute("data-orientation") !== "vertical") {
+          await page.locator("#states").getByRole("button", { name: "Switch timeline orientation" }).click();
+        }
         await page.locator("#states .gt-viewport[data-orientation='vertical']").waitFor();
       } else if (name.includes("preview")) {
         await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));

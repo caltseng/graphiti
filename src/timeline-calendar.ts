@@ -19,7 +19,7 @@ export interface CalendarTicks {
 const millisecondsPerDay = 86_400_000;
 const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 const daySteps = [1, 2, 7, 14] as const;
-const monthSteps = [1, 3, 6] as const;
+const monthSteps = [1, 2, 3, 6] as const;
 const yearSteps = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000] as const;
 const maximumTicks = 400;
 

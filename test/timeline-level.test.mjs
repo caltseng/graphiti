@@ -3,6 +3,9 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { timelineLevel } from "../dist/timeline-level.js";
 import { curatedGroupTitle, detailMembership } from "../dist/timeline-groups.js";
+import { layoutTimeAnnotations, timeAnnotations } from "../dist/timeline-months.js";
+import { describeMonthDate } from "../dist/timeline-annotations.js";
+import { calendarTicks } from "../dist/timeline-calendar.js";
 import { layoutOverview } from "../dist/timeline-overview.js";
 import { chooseColumns, layoutVerticalColumns, narrowDetailOrientation, toggleColumn } from "../dist/timeline-vertical.js";
 import { selectedStory, storyEmphasis } from "../dist/timeline-story.js";
@@ -55,6 +58,56 @@ test("P0-04: curated names match only the complete, unique measured membership",
   assert.equal(curatedGroupTitle(groups, ["us", "fr", "uk"]), "Occupation zones");
   assert.equal(curatedGroupTitle(groups, ["us", "uk"]), undefined);
   assert.equal(curatedGroupTitle(groups, ["us", "uk", "fr", "su"]), undefined);
+});
+
+test("P0-12 Scenario M: event tracks retain source precision and reserve labels and spans", () => {
+  const date = (value, approximate = false) => ({ value, approximate });
+  const events = [
+    { id: "span", label: "Campaign", placement: { kind: "interval", start: date("1945-04-01"),
+      end: { kind: "known", date: date("1945-06-22") } } },
+    { id: "point", label: "Surrender", placement: { kind: "point", date: date("1945-05-08") } },
+    { id: "approx", label: "Approximate", placement: { kind: "point", date: date("1945", true) } },
+  ];
+  const annotations = timeAnnotations([], events);
+  assert.equal(annotations.events[2].placement.date.anchorDay, null);
+  assert.equal(annotations.events[2].placement.date.precision, "year");
+  assert.equal(describeMonthDate(annotations.events[2].placement.date), "About 1945");
+  assert.equal(describeMonthDate(annotations.events[1].placement.date), "May 1945");
+  const day = (value) => Date.parse(value) / 86_400_000;
+  const domain = { start: day("1945-01-01"), end: day("1946-01-01") };
+  const m4Ticks = calendarTicks({ start: day("1944-05-01"), end: day("1946-01-08") }, 1300);
+  assert.equal(m4Ticks.step, 2);
+  assert.equal(m4Ticks.ticks[0].label, "May 1944");
+  for (const vertical of [false, true]) {
+    const layout = layoutTimeAnnotations(annotations, domain, 1000, 20, "months", vertical,
+      () => ({ width: 130, height: 24 }));
+    assert.equal(layout.events.length, 3);
+    assert.equal(new Set(layout.events.map((event) => event.row)).size, 3);
+    assert.equal(layout.events.find(({ event }) => event.record.id === "span").end,
+      (day("1945-06-22") - domain.start) / (domain.end - domain.start) * 1000);
+    assert.ok(layout.crossStart > 20);
+    if (!vertical) {
+      assert.ok(layout.eventRowCross <= 36);
+      // The 10px point diamond (centred 6px above the row end) must clear a label clamped over it.
+      assert.ok(layout.eventRowCross - 6 - 5 >= 24);
+    }
+  }
+  // Vertical columns: one label column; labels start at their dates and only move down past the label above.
+  const stacked = layoutTimeAnnotations(annotations, domain, 100, 20, "months", true,
+    () => ({ width: 130, height: 24 }), false, true);
+  assert.deepEqual(stacked.events.map(({ row }) => row), [0, 0, 0]);
+  assert.equal(stacked.crossStart, 20 + stacked.eventRowCross);
+  for (const [i, { start, labelAlong }] of stacked.events.entries()) {
+    assert.ok(labelAlong >= start - 8);
+    if (i) assert.ok(labelAlong >= stacked.events[i - 1].labelAlong + 24 + 6);
+  }
+  assert.ok(stacked.alongExtent >= stacked.events.at(-1).labelAlong + 24 && stacked.alongExtent > 100);
+  assert.equal(layoutTimeAnnotations(annotations, domain, 1000, 20, "years", false,
+    () => ({ width: 130, height: 24 })).events.length, 0);
+  assert.throws(() => timeAnnotations([], [events[0], events[0]]), /unique nonempty/);
+  assert.throws(() => timeAnnotations([], [], "  "), /heading must not be blank/);
+  assert.throws(() => timeAnnotations([{ label: "Bad", start: date("1945-02-31"), end: date("1945") }]),
+    /Invalid timeline annotation/);
 });
 
 test("P0-04: partial host sets never acquire their curated identity; crowded same-date starts stay lane-local", () => {
@@ -131,6 +184,7 @@ test("P0-12: actual CSS tokens meet text and meaningful-mark contrast in both th
     }
     for (const bg of ["body", "body-alt"]) check("on-body", bg, 4.5);
     for (const bg of ["paper", "period", "card"]) check("time", bg, 4.5);
+    for (const fg of ["ink", "muted"]) check(fg, "period", 4.5);
     for (const bg of ["paper", "card"]) {
       for (const fg of ["body", "group", "rel", "leader", "ink"]) check(fg, bg, 3);
     }

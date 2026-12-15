@@ -36,14 +36,46 @@ budget group together. This does not imply ancestry or replace edge identities.
 Other presentations use curated titles only for exact measured sets.
 When no curated label matches, the existing `groupTitle` callback and
 member-name summary still apply. `role(node)`, `headlineRelationships`
-(`edgeId`, `name`) and `contextPeriods` (`label`, `start`, `end`, optional
-`source`) are available to their owning layers. In the detail cards, a nonblank
+(`edgeId`, `name`) are available to their owning layers. In the detail cards, a nonblank
 role names a parallel body (such as a government in exile) and gives an interval
 a hollow lifespan instead of a filled one.
 `start`/`end` use the same `CalendarDate` shape as the graph, preserving
 precision and approximation. Supply actual record IDs, explicit editorial
 roles, named periods and source evidence; omit metadata rather than
 inventing dates, relationships or names.
+
+`contextPeriods` takes named, bounded `start`/`end` dates and an optional
+`source`. Periods shade the plot behind its marks; labels are backed by paper
+for contrast even when bands overlap. Horizontal labels sit at the band;
+vertical views name the periods and their original dates in the key, avoiding
+an extra wide column that would crowd lanes. `events` takes unique nonempty
+`id` and `label`, a point or bounded interval `placement`, and optional
+`source`. Events appear in the months level as an independent lane, not as
+graph nodes, and do not change graph membership or the fit domain. An optional
+nonblank `eventHeading` names that lane; it defaults to "Events". Activating
+one opens its original dates and source without changing selection; closing it
+returns focus. Invalid annotations cause an actionable `TypeError` at mount.
+In wide horizontal flowing month views, a measured heading gutter aligns the
+event lane with graph lane titles; the date axis starts after that gutter.
+
+The month axis uses calendar ticks, including two-month intervals when space
+permits. Plotted month labels never imply a day that the source did not give:
+year-only and approximate values remain qualified, while exact-day events
+retain their original dates in accessible names and details. A true day
+anchor has a diamond, a bounded event has a proportional line, and an
+imprecise date uses a dashed window without an invented point. Measured event
+tracks reserve both text and span space in either orientation.
+In vertical page-flow columns, events share one label column before the lanes:
+each label starts at its date and moves down only past the label above, with a
+leader back to its true anchor. When that column and one lane column cannot
+share the width, the events take their own block above the columns on the same
+time scale. Wheel and pinch zoom keep the day under the pointer. A gesture records its starting block
+once, as events or lanes rather than a position, because crossing into months adds the events
+block. Gestures declare whether they pan or zoom, so a pinch that returns to its starting
+separation still zooms about its recorded day. It also records its starting day, and each repaint scrolls the page so that day returns under the pointer while
+the column axes and blocks resize. Gesture positions are read again in the current frame.
+Month-level relationship captions use the recorded date's month when known,
+without changing source dates in accessible names, details, anchors or bundles.
 
 On horizontal desktop overview, supplying role, era or landmark metadata enables
 the band layout for exact-day interval histories. It packs labels separately
@@ -100,7 +132,7 @@ vocabulary remains available to each level.
 | D1 | `timeline-detail-cards.ts`: `usesDetailCards`, shared `detailCardContent`/`decorateDatedCard` for measurement and rendering, and `renderDetailMark` using `MarkRenderer.detail`, `placeCard` and `placeHit`. Role is presentation only. |
 | D2 | `timeline-groups.ts`: exact-set names and `renderGroupMark`, independent of body cards; consumed groups are the layout's actual groups. |
 | D3 | `timeline-route-plot.ts`: `renderTimelineRoutes` receives the original route/edge identities, label obstacles and drawing layers; keeps continuations and overflow as typed results. |
-| D4 | `timeline-months.ts`: `timelineAxis` receives level and context periods; `renderTimeAxis` owns the background/axis pass before marks and routes. |
+| D4 | `timeline-months.ts`: `timelineAxis`, `layoutTimeAnnotations`, `renderTimeAnnotations` and `renderTimeAxis` own period/event layout and the background/axis pass before marks and routes. Vertical columns begin after the reserved event and period cross-space. |
 | V | `timeline-vertical.ts`: `usesVerticalColumns`, `narrowDetailOrientation`, `columnTimeLength`, lane choice (`chooseColumns`/`toggleColumn`), `layoutVerticalColumns` and `renderVerticalMark`/`columnCurve`. Vertical page-flow detail levels place time downward at one proportional pixels-per-day scale; each lane is a column of 12px lifespan tracks plus one shared card column. Marks keep the true projected start (`origin.y`) and only card boxes move down; leaders join anchor to card. Exact sets from `detailMembership` stack at decades only when complete in view. Overview and fixed-height vertical plots keep the panel foundation (`verticalPanelHeight`/`verticalPanelSize`). |
 | S | `timeline-story.ts`: `selectedStory` derives membership from the timeline's structural edges; `storyEmphasis` marks plot actions, mark groups and detail routes `member` or `quiet`, and detail routes bundle story and non-story edges separately so a story edge is never quieted by its siblings; `storySentences` builds the inspector panel from original edges through the existing edge action. Active only with host `presentationData`. |
 | PO | `timeline-phone-overview.ts`: uses overview geometry, complete normalized record dates and the existing action contract. The list owns the controls; ordinary wheel/touch vertical movement scrolls the page. |
@@ -123,14 +155,14 @@ and their relationship captions move to the overflow list. Vertical plots and
 viewports narrower than 1200px show the panel with the unchanged plot; hosts
 without presentation data keep the previous inspector.
 
-Horizontal compact page-flow calendars use anchored cards at decades and years.
+Horizontal compact page-flow calendars use anchored cards at decades, years and months.
 The layout projects true dates, clamps only card boxes at plot edges, and adds
 rows when a measured box or lifespan would overlap. Card bounds and hit bounds
 are separate routing inputs. Earlier bodies that started more than half a
 visible span before the left edge get a named context line with source dates.
 Exact dates get dots, imprecise dates retain their uncertainty windows,
 ongoing intervals point beyond the visible domain, and unknown ends get no
-invented duration. The days/months, overview and fixed-height
+invented duration. The days, overview and fixed-height
 fallbacks keep their existing body presentation. Vertical page-flow detail
 levels use the V columns described above, with the same precision rules: a
 year-precision start draws its dashed window and no dot, and the solid track

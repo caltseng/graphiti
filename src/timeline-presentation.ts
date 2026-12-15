@@ -1,4 +1,4 @@
-import type { CalendarDate } from "./temporal.js";
+import type { CalendarDate, TemporalPlacement } from "./temporal.js";
 
 /** Presentation metadata refers to existing record IDs; it does not edit the graph. */
 export interface TimelinePresentationData<N, E> {
@@ -10,6 +10,10 @@ export interface TimelinePresentationData<N, E> {
   readonly curatedGroups?: readonly TimelineCuratedGroup[];
   readonly headlineRelationships?: readonly TimelineHeadlineRelationship[];
   readonly contextPeriods?: readonly TimelineContextPeriod[];
+  /** Named host-authored events, independent of graph membership. */
+  readonly events?: readonly TimelineEvent[];
+  /** Optional heading for the event lane; defaults to "Events". */
+  readonly eventHeading?: string;
 }
 
 export interface TimelineCuratedGroup {
@@ -26,5 +30,13 @@ export interface TimelineContextPeriod {
   readonly label: string;
   readonly start: CalendarDate;
   readonly end: CalendarDate;
+  readonly source?: string;
+}
+
+export interface TimelineEvent {
+  readonly id: string;
+  readonly label: string;
+  readonly placement: Extract<TemporalPlacement, { kind: "point" }> |
+    (Extract<TemporalPlacement, { kind: "interval" }> & { readonly end: { readonly kind: "known"; readonly date: CalendarDate } });
   readonly source?: string;
 }

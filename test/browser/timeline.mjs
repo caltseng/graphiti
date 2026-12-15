@@ -75,12 +75,306 @@ const dayAt = ({ start, end }, fraction) => start + (end - start) * fraction;
 const longLabel = "Index of remote coastal stations and historical beacon locations";
 const longNodeName = `${longLabel}. 2020-01-09`;
 
+test("P0-12 Scenario M: months annotations keep precision, separation and keyboard details", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  await page.locator("#states .gt-period-label").first().waitFor({ state: "attached" });
+  await nextFrame(page);
+  assert.equal(await page.locator("#states .gt-period-label").count(), 2);
+  const overviewOverlaps = await page.locator("#states").evaluate((root) => {
+    const overlaps = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    return [...root.querySelectorAll(".gt-period-label")].flatMap((period) =>
+      [...root.querySelectorAll(".gt-overview-label, .gt-lane-title")]
+        .filter((mark) => overlaps(period.getBoundingClientRect(), mark.getBoundingClientRect()))
+        .map((mark) => [period.textContent, mark.textContent]));
+  });
+  assert.deepEqual(overviewOverlaps, []);
+  await page.evaluate(async () => {
+    const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const { states, statesOptions, war } = await import("/demo/ww2-fixtures.mjs");
+    const result = createTimeline(states, statesOptions);
+    if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+    const day = (value) => Date.parse(value) / 86_400_000;
+    const host = document.createElement("div");
+    host.id = "months-probe";
+    document.querySelector("main").prepend(host);
+    const events = war.nodes.map((node) => ({ id: node.id, label: node.label, placement: node.at }));
+    events.push({ id: "uncertain", label: "Approximate year",
+      placement: { kind: "point", date: { value: "1945", approximate: true } } });
+    window.probe = mountTimeline(host, result.value, {
+      name: "Months probe", density: "compact", maxPlotHeight: 6000, nodeLabel: (node) => node.label,
+      initialView: { ...resetTimelineView(result.value), domain: {
+        start: day("1944-05-01"), end: day("1946-01-08") }, selection: { kind: "node", id: "nazi" } },
+      presentationData: { events, eventHeading: "Documented wartime events and historical records", contextPeriods: [{
+        label: "Second World War", start: { value: "1939-09-01" }, end: { value: "1945-09-02" },
+      }] },
+    });
+    const overlapping = document.createElement("div");
+    overlapping.id = "overlapping-periods-probe";
+    document.querySelector("main").prepend(overlapping);
+    const period = { label: "Period", start: { value: "1944" }, end: { value: "1945" } };
+    mountTimeline(overlapping, result.value, {
+      name: "Overlapping periods probe", nodeLabel: (node) => node.label,
+      initialView: { ...resetTimelineView(result.value), domain: {
+        start: day("1944-05-01"), end: day("1946-01-08") } },
+      presentationData: { events: events.filter((event) => event.id === "dday"), contextPeriods: [period, period] },
+    });
+  });
+  await nextFrame(page);
+  const root = page.locator("#months-probe");
+  assert.equal(await root.locator(".gt-period-label").first().textContent(), "Second World War");
+  assert.equal(await root.locator(".gt-event-heading").first().textContent(), "Documented wartime events and historical records");
+  assert.match(await root.locator(".gt-period-label").first().getAttribute("aria-label"), /1939-09-01/);
+  const axisLabels = await root.locator(".gt-axis .gt-date").evaluateAll((nodes) =>
+    nodes.map((node) => ({ left: node.getBoundingClientRect().left, right: node.getBoundingClientRect().right })));
+  assert.ok(axisLabels.every((box, i) => !i || box.left >= axisLabels[i - 1].right + 8));
+  assert.match(await root.locator('.gt-event-label[data-gt-action*="uncertain"]').textContent(), /About 1945/);
+  assert.equal(await root.locator('.gt-event-label[data-gt-action*="paris"]').textContent(),
+    "Liberation of Paris · Aug 1944");
+  assert.equal(await root.locator('.gt-event-point[data-event-id="uncertain"]').count(), 0);
+  assert.equal(await root.locator('.gt-event-uncertain[data-event-id="uncertain"]').count(), 1);
+  assert.equal(await root.locator(".gt-event-label").first().evaluate(
+    (label) => getComputedStyle(label).backgroundColor), "rgba(0, 0, 0, 0)");
+  assert.notEqual(await page.locator("#overlapping-periods-probe .gt-event-label").first().evaluate(
+    (label) => getComputedStyle(label).backgroundColor), "rgba(0, 0, 0, 0)");
+  for (const orientation of ["horizontal", "vertical"]) {
+    if (orientation === "vertical") {
+      await page.evaluate(() => window.probe.setOrientation("vertical"));
+      await nextFrame(page);
+      assert.match(await root.locator(".gt-key-period").textContent(), /Second World War/);
+      assert.ok(await root.locator(".gt-viewport").evaluate((plot) => plot.scrollWidth <= plot.clientWidth + 1),
+        "vertical event columns and body lanes fit the viewport");
+    }
+    const collisions = await root.evaluate((element) => {
+      const buttons = [...element.querySelectorAll(".gt-event-label")];
+      const overlap = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      return buttons.flatMap((button, index) => {
+        const labelCollisions = buttons.slice(index + 1)
+          .filter((other) => overlap(button.getBoundingClientRect(), other.getBoundingClientRect()))
+          .map((other) => [button.textContent, other.textContent]);
+        const id = JSON.parse(button.dataset.gtAction)[1];
+        const point = element.querySelector(`.gt-event-point[data-event-id="${id}"]`);
+        if (point && overlap(button.getBoundingClientRect(), point.getBoundingClientRect())) {
+          labelCollisions.push([id, "own point"]);
+        }
+        const shape = element.querySelector(`.gt-event-span[data-event-id="${id}"]`);
+        if (!shape) return labelCollisions;
+        const line = shape.getBoundingClientRect();
+        const box = { left: line.left - 2, right: line.right + 2, top: line.top - 2, bottom: line.bottom + 2 };
+        return overlap(button.getBoundingClientRect(), box) ? [...labelCollisions, id] : labelCollisions;
+      });
+    });
+    assert.deepEqual(collisions, [], orientation);
+  }
+  const beforeNarrow = await viewOf(page);
+  const eventIds = await root.locator(".gt-event-label").evaluateAll((buttons) =>
+    [...new Set(buttons.map((button) => JSON.parse(button.dataset.gtAction)[1]))].sort());
+  // A 390px host inside the wide window, then a real phone window.
+  for (const phoneWindow of [false, true]) {
+    if (phoneWindow) await page.setViewportSize({ width: 390, height: 844 });
+    await root.evaluate((host) => { host.style.width = "390px"; });
+    await nextFrame(page);
+    assert.ok(await root.locator(".gt-viewport").evaluate((plot) =>
+      plot.scrollWidth <= plot.clientWidth + 1 && plot.scrollHeight <= plot.clientHeight + 1));
+    assert.deepEqual(await root.locator(".gt-event-label").evaluateAll((buttons) =>
+      buttons.map((button) => JSON.parse(button.dataset.gtAction)[1]).sort()), eventIds);
+    assert.ok(await root.locator(".gt-event-label").evaluateAll((buttons) =>
+      buttons.every((button) => button.scrollWidth <= button.clientWidth + 1 && button.scrollHeight <= button.clientHeight + 1)));
+    assert.ok(await root.locator(".gt-event-heading").evaluateAll((headings) => headings.every((heading) =>
+      heading.scrollWidth <= heading.clientWidth + 1 && heading.scrollHeight <= heading.clientHeight + 1)));
+    assert.deepEqual(await viewOf(page), beforeNarrow);
+    const narrowEvent = root.locator('.gt-event-label[data-gt-action*="dday"]');
+    await narrowEvent.focus();
+    await page.keyboard.press("Enter");
+    assert.match(await root.locator(".gt-inspector").textContent(), /1944-06-06/);
+    await page.keyboard.press("Escape");
+    assert.equal(await focusedMark(page, "#months-probe"), '["event","dday"]');
+    assert.deepEqual((await viewOf(page)).selection, { kind: "node", id: "nazi" });
+  }
+  await root.evaluate((host) => { host.style.removeProperty("width"); });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate(() => window.probe.setOrientation("horizontal"));
+  await nextFrame(page);
+  const event = root.locator('.gt-event-label[data-gt-action*="dday"]');
+  await event.focus();
+  await page.keyboard.press("Enter");
+  assert.match(await root.locator(".gt-inspector").textContent(), /1944-06-06/);
+  await page.keyboard.press("Escape");
+  assert.deepEqual((await viewOf(page)).selection, { kind: "node", id: "nazi" });
+  assert.equal(await focusedMark(page, "#months-probe"), '["event","dday"]');
+});
+
+test("P0-12: narrow vertical zoom anchors the date under the pointer in the lane block below events", async (t) => {
+  for (const touch of [false, true]) {
+    const page = await pageFor(t, touch
+      ? { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } }
+      : { viewport: { width: 1440, height: 900 } });
+    // Both gestures start at years, where events share the single lane block, then cross into months.
+    await page.evaluate(async (from) => {
+      const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
+      const { mountTimeline } = await import("/dist/timeline-browser.js");
+      const { states, statesOptions, war } = await import("/demo/ww2-fixtures.mjs");
+      const result = createTimeline(states, statesOptions);
+      const day = (value) => Date.parse(value) / 86_400_000;
+      const host = document.createElement("div");
+      host.id = "gesture-probe";
+      host.style.width = "390px";
+      document.querySelector("main").prepend(host);
+      window.probe = mountTimeline(host, result.value, {
+        name: "Gesture probe", density: "compact", maxPlotHeight: 6000, nodeLabel: (node) => node.label,
+        initialView: { ...resetTimelineView(result.value), orientation: "vertical",
+          domain: { start: day(from), end: day("1947-12-31") } },
+        presentationData: { events: war.nodes.map((node) => ({ id: node.id, label: node.label, placement: node.at })),
+          contextPeriods: [{ label: "Second World War", start: { value: "1939-09-01" }, end: { value: "1945-09-02" } }] },
+      });
+    }, "1942-01-01");
+    await nextFrame(page);
+    const root = page.locator("#gesture-probe");
+    assert.ok(await root.locator(".graphiti-timeline").evaluate((plot) => plot.hasAttribute("data-columns")));
+    const bands = root.locator(".gt-period-band");
+    assert.equal(await bands.count(), 1);
+    // At months the events take their own block above the lane column; each block shades the period.
+    const laneBand = bands.last();
+    // The period ends on 1945-09-02, so the bottom edge of its band in the lane block is drawn at that date.
+    const edge = async () => {
+      const box = await laneBand.boundingBox();
+      return { x: Math.round(box.x + 20), y: box.y + box.height };
+    };
+    // The last pinch returns to its starting separation without lifting: its final sample has
+    // factor 1 after repainting into months and must still zoom about the captured date.
+    const gestures = touch ? [[20, 35, 50, 65], [65, 50, 35, 20], [20, 35, 50, 65, 20]] : [[-120, 120]];
+    const levels = [];
+    for (const gesture of gestures) {
+      await laneBand.evaluate((band) => {
+        band.scrollIntoView({ block: "end" });
+        window.scrollBy(0, 200);
+      });
+      await nextFrame(page);
+      const { x, y: bottom } = await edge();
+      const y = Math.round(bottom - 1);
+      const cdp = touch ? await page.context().newCDPSession(page) : undefined;
+      const send = (type, ...touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+      const fingers = (gap) => [{ id: 1, x, y: y - gap }, { id: 2, x, y: y + gap }];
+      if (touch) {
+        await send("touchStart", ...fingers(gesture[0]).slice(0, 1));
+        await send("touchStart", ...fingers(gesture[0]));
+      }
+      for (const step of touch ? gesture.slice(1) : gesture) {
+        const before = span((await viewOf(page)).domain);
+        if (touch) await send("touchMove", ...fingers(step));
+        else {
+          await root.locator(".gt-surface").dispatchEvent("wheel", {
+            bubbles: true, cancelable: true, ctrlKey: true, deltaY: step, clientX: x, clientY: y,
+          });
+        }
+        // Each sample repaints the resized column blocks before the next one arrives.
+        await nextFrame(page);
+        assert.notEqual(span((await viewOf(page)).domain), before);
+        const level = await page.evaluate(() => window.probe.getLevel());
+        if (!touch) assert.equal(level, step < 0 ? "months" : "years");
+        assert.equal(await bands.count(), level === "months" ? 2 : 1);
+        levels.push(level);
+        const after = await edge();
+        // A pixel at the years scale spans more days than a pixel at months.
+        assert.ok(Math.abs(after.y - 1 - y) < 4, `${touch ? "pinch" : "wheel"} ${gesture} → ${step}: ${after.y - 1 - y}px`);
+      }
+      if (touch) {
+        await send("touchEnd");
+        assert.equal(levels.at(-1), gesture[0] < gesture.at(-1) ? "months" : "years");
+        if (gesture[0] === gesture.at(-1)) assert.equal(levels.at(-2), "months");
+      }
+    }
+    // Each gesture crossed between one shared block and the separate events block.
+    assert.deepEqual([...new Set(levels)].sort(), ["months", "years"]);
+    if (touch) continue;
+    // A plain mouse drag still pans along the columns, carrying its date with the pointer.
+    for (const level of ["years", "months"]) {
+      for (const direction of [-1, 1]) {
+        await laneBand.evaluate((band) => {
+          band.scrollIntoView({ block: "end" });
+          window.scrollBy(0, 200);
+        });
+        await nextFrame(page);
+        let { x, y } = await edge();
+        y = Math.round(y - 1);
+        if (level === "months" && direction < 0) {
+          await root.locator(".gt-surface").dispatchEvent("wheel", {
+            bubbles: true, cancelable: true, ctrlKey: true, deltaY: -120, clientX: x, clientY: y,
+          });
+          await nextFrame(page);
+          ({ x, y } = await edge());
+          y = Math.round(y - 1);
+        }
+        assert.equal(await page.evaluate(() => window.probe.getLevel()), level);
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        for (let step = 0; step < 3; step++) {
+          const before = (await viewOf(page)).domain;
+          y += direction * 40;
+          await page.mouse.move(x, y, { steps: 2 });
+          await nextFrame(page);
+          assert.notDeepEqual((await viewOf(page)).domain, before);
+          const after = await edge();
+          assert.ok(Math.abs(after.y - 1 - y) < 4, `drag ${level} ${direction} ${step}: ${after.y - 1 - y}px`);
+        }
+        await page.mouse.up();
+      }
+    }
+  }
+});
+test("P0-12: vertical height-cap retry preserves focused preview", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  await page.evaluate(async () => {
+    const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const nodes = Array.from({ length: 10 }, (_, i) =>
+      ({ kind: "station", id: `n${i}`, label: `Station ${i}`, lane: `lane${i}`, date: "2000-12-31" }));
+    nodes.push({ kind: "station", id: "early", label: "Earlier station", lane: "lane9", date: "1850-01-01" });
+    const model = createTimeline({ nodes, edges: [
+      { id: "connection", kind: "signal", source: "n1", target: "n2" },
+    ] }, {
+      placementOf: (node) => ({ kind: "point", date: { value: node.date } }),
+      edgePlacementOf: () => ({ kind: "point", date: { value: "1952" } }),
+      isStructural: () => false, lanes: { order: nodes.slice(0, 10).map((node) => node.lane), of: (node) => node.lane },
+    });
+    if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+    const host = document.createElement("div");
+    host.id = "retry-probe";
+    host.style.width = "350px";
+    document.querySelector("main").prepend(host);
+    window.retryModel = model.value;
+    window.retryProbe = mountTimeline(host, model.value, {
+      name: "Retry probe", density: "compact", maxPlotHeight: 3000, nodeLabel: (node) => node.label,
+      initialView: { ...resetTimelineView(model.value), orientation: "vertical" },
+    });
+  });
+  await nextFrame(page);
+  const root = page.locator("#retry-probe");
+  assert.ok(await root.locator(".gt-panel").count() > 0);
+  assert.ok(Number(await root.locator(".gt-surface > svg").getAttribute("height")) < 770,
+    "the panel height was reduced from its initial 770px");
+  const node = root.locator('.gt-node-label[data-gt-action=\'["node","n1"]\']');
+  await node.scrollIntoViewIfNeeded();
+  await node.hover();
+  await node.focus();
+  const preview = root.locator(".gt-preview");
+  const member = preview.getByRole("button", { name: /Select: Station 1.*Station 2/ });
+  await member.focus();
+  const before = await page.evaluate(() => window.retryProbe.getView());
+  await page.evaluate(() => window.retryProbe.update(window.retryModel));
+  await nextFrame(page);
+  assert.ok(await preview.isVisible());
+  assert.ok(await member.evaluate((button) => button === document.activeElement));
+  assert.deepEqual(await page.evaluate(() => window.retryProbe.getView()), before);
+});
+
 test("P0-12 framework: levels, real labels, visible key, and mock-matched light and dark captures", async (t) => {
   const screenshots = process.env.GRAPHITI_TIMELINE_SCREENSHOTS;
   for (const [mock, theme, width, height, start, end, orientation, expected] of [
     ["m1", "light", 1440, 900, "1860-01-01", "1993-01-01", "horizontal", "overview"],
     ["m2", "light", 1440, 900, "1905-01-01", "1962-01-01", "horizontal", "decades"],
     ["m3", "light", 1440, 900, "1936-07-01", "1950-08-08", "horizontal", "years"],
+    ["m4", "light", 1440, 900, "1944-05-01", "1946-01-08", "horizontal", "months"],
     ["m6", "light", 390, 844, "1910-01-01", "1992-01-01", "horizontal", "overview"],
     ["m12", "dark", 1440, 900, "1860-01-01", "1993-01-01", "horizontal", "overview"],
     ["m14", "dark", 390, 844, "1930-01-01", "1960-01-01", "vertical", "decades"],
@@ -90,10 +384,10 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
       body { margin: 0; padding: 8px; }
       body > :not(#framework-probe) { display: none; }
     ` });
-    const domain = await page.evaluate(async ({ theme, start, end, orientation, singleLane }) => {
+    const domain = await page.evaluate(async ({ mock, theme, start, end, orientation, singleLane }) => {
       const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
       const { mountTimeline } = await import("/dist/timeline-browser.js");
-      const { states, statesOptions, statesLanes, statesPresentation } = await import("/demo/ww2-fixtures.mjs");
+      const { states, statesOptions, statesLanes, statesPresentation, war } = await import("/demo/ww2-fixtures.mjs");
       const day = (date) => Date.parse(date) / 86_400_000;
       const nodes = singleLane ? states.nodes.filter((node) => node.lane === "germany") : states.nodes;
       const ids = new Set(nodes.map(({ id }) => id));
@@ -121,6 +415,12 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
         presentationData: {
           ...statesPresentation,
           relationshipPhrase: (edge) => edge.phrase,
+          ...(mock === "m4" || mock === "m6" ? {
+            ...(mock === "m4" ? { events: war.nodes.map((node) =>
+              ({ id: node.id, label: node.label, placement: node.at })) } : {}),
+            contextPeriods: [{ label: "Second World War",
+              start: { value: "1939-09-01" }, end: { value: "1945-09-02" } }],
+          } : {}),
         },
         onLevelChange: (change) => {
           window.levelChanges.push(change);
@@ -138,7 +438,7 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
         return viewChanges;
       };
       return window.probe.getView().domain;
-    }, { theme, start, end, orientation, singleLane: mock === "m14" });
+    }, { mock, theme, start, end, orientation, singleLane: mock === "m14" });
     const day = (date) => Date.parse(date) / 86_400_000;
     assert.deepEqual(domain, { start: day(start), end: day(end) });
     const root = page.getByRole("region", { name: "WWII calendar framework" });
@@ -147,9 +447,31 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
     assert.equal(await key.getAttribute("data-level"), expected);
     assert.deepEqual(await page.evaluate(() => window.levelChanges), []);
     const fontSizes = await root.evaluate((element) => Array.from(
-      element.querySelectorAll(".gt-date, .gt-label, .gt-edge-label, .gt-calendar-help span"),
+      element.querySelectorAll(".gt-date, .gt-label, .gt-edge-label, .gt-event-label, .gt-period-label, .gt-calendar-help span"),
       (label) => Number.parseFloat(getComputedStyle(label).fontSize)));
     assert.ok(fontSizes.length && Math.min(...fontSizes) >= 12, `${mock}: ${Math.min(...fontSizes)}px`);
+    if (mock === "m4") {
+      assert.equal(await root.locator(".gt-event-label").count(), 11);
+      assert.match(await key.locator(".gt-key-period").textContent(), /Shaded period/);
+      assert.equal(await root.locator(".gt-event-heading").textContent(), "Events");
+      const headings = await root.locator(".gt-viewport").evaluate((plot) => {
+        const origin = plot.querySelector(".gt-surface svg > g").getScreenCTM().e;
+        return [...plot.querySelectorAll(".gt-event-heading, .gt-lane-title")].map((node) => {
+          const box = node.getBoundingClientRect();
+          return { left: box.left, right: box.right, origin,
+            clipped: node.scrollWidth > node.clientWidth + 1 || node.scrollHeight > node.clientHeight + 1 };
+        });
+      });
+      assert.ok(headings.length > 1 && headings.every((heading) => !heading.clipped &&
+        heading.right <= heading.origin && Math.abs(heading.left - headings[0].left) < 1));
+      const occupation = root.locator('.gt-edge-label[data-gt-action*="nazi>zone-us"][data-gt-action*="nazi>zone-su"], .gt-route-overflow button[data-gt-action*="nazi>zone-us"][data-gt-action*="nazi>zone-su"]');
+      assert.match(await occupation.textContent(), /Jun 1945/);
+      assert.match(await occupation.getAttribute("aria-label"), /1945-06-05/);
+    }
+    if (mock === "m6") {
+      assert.ok(await root.locator(".gt-phone-strip .gt-period-band").count() > 0);
+      assert.match(await key.locator(".gt-key-period").textContent(), /Second World War/);
+    }
     for (const [entry, selector] of [
       ["group", ".gt-labels .gt-group-label:not(.gt-overview-label)"], ["uncertain", ".gt-surface .gt-window.gt-dashed"],
       ["structural", ".gt-surface .gt-structural"], ["reference", ".gt-surface .gt-reference"],
@@ -342,7 +664,40 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
       }
     }
     if (screenshots) await page.screenshot({ path: join(screenshots, `framework-${mock}.png`),
-      fullPage: mock === "m2" || mock === "m3" || mock === "m6" });
+      fullPage: mock === "m2" || mock === "m3" || mock === "m4" || mock === "m6" });
+
+    if (mock === "m4") {
+      await page.evaluate(() => {
+        const view = window.probe.getView();
+        window.probe.setView({ ...view, domain: {
+          start: Date.parse("1941-01-01") / 86_400_000, end: Date.parse("1944-12-01") / 86_400_000,
+        } });
+      });
+      await nextFrame(page);
+      const position = await root.locator(".gt-viewport").evaluate((plot) => {
+        const svg = plot.querySelector(".gt-surface svg");
+        const origin = svg.querySelector("g").getScreenCTM().e;
+        return { x: origin + (svg.getBoundingClientRect().right - 16 - origin) * .4,
+          y: plot.getBoundingClientRect().top + 50 };
+      });
+      const atPointer = () => root.locator(".gt-viewport").evaluate((plot, x) => {
+        const svg = plot.querySelector(".gt-surface svg");
+        const origin = svg.querySelector("g").getScreenCTM().e;
+        const { start, end } = window.probe.getView().domain;
+        return start + (x - origin) / (svg.getBoundingClientRect().right - 16 - origin) * (end - start);
+      }, position.x);
+      let anchor = await atPointer();
+      for (const [deltaY, expectedLevel] of [[100, "years"], [-140, "months"]]) {
+        await root.locator(".gt-surface").dispatchEvent("wheel", {
+          bubbles: true, cancelable: true, ctrlKey: true, deltaY, clientX: position.x, clientY: position.y,
+        });
+        await nextFrame(page);
+        assert.equal(await page.evaluate(() => window.probe.getLevel()), expectedLevel);
+        const nextAnchor = await atPointer();
+        assert.ok(Math.abs(nextAnchor - anchor) < 1, `${expectedLevel}: ${nextAnchor - anchor} days`);
+        anchor = nextAnchor;
+      }
+    }
 
     if (mock === "m2") {
       const badge = root.locator('.gt-edge-label[data-gt-action*="nazi>zone-us"]');
@@ -874,6 +1229,13 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
           const minimum = !period && !columns ? (id === "states" ? 25 : 20) :
             period.startsWith("1936") || !period ? Math.ceil(.8 * expected.length) : expected.length;
           assert.ok(individual.size >= minimum, `${label}: ${individual.size}/${expected.length}`);
+          if (id === "states" && orientation === "vertical" && period === "1943-01-01/1946-01-01" && !result.phone &&
+              names.has("at-second")) {
+            const card = plot.locator(`.gt-node-label[data-gt-action='["node","at-second"]']`);
+            assert.match(await card.innerText(), /Apr 1945 to ongoing/, label);
+            assert.doesNotMatch(await card.innerText(), /1945-04-27/, label);
+            assert.match(await card.getAttribute("aria-label"), /1945-04-27/, label);
+          }
           for (const badge of result.badges) assert.doesNotMatch(badge, /^(?:Link|\d+(?: links?| × .+)?)$|↗/i);
           if (result.phone) {
             assert.equal(await plot.locator(".gt-phone-row").evaluateAll(rows => rows.every(row => {
@@ -1324,7 +1686,10 @@ test("L: a simple succession preserves its dated action when its decades caption
     await nextFrame(page);
     assert.equal(await scope.locator(`.gt-labels ${edge}`).count(), Number(plotted));
     const sentence = scope.locator(`${plotted ? ".gt-labels" : ".gt-route-overflow"} ${edge}`);
-    assert.match(await sentence.textContent(), /Democratic Federal Yugoslavia became Federal People's Republic of Yugoslavia.*1945-11-29/);
+    assert.match(await sentence.textContent(), plotted
+      ? /Democratic Federal Yugoslavia became Federal People's Republic of Yugoslavia.*Nov 1945/
+      : /Democratic Federal Yugoslavia became Federal People's Republic of Yugoslavia.*1945-11-29/);
+    if (plotted) assert.match(await sentence.getAttribute("aria-label"), /1945-11-29/);
     if (!plotted) {
       const tip = scope.locator('.gt-wire-stub[data-gt-action*="nazi>zone-us"]').filter({ hasText: "To American occupation zone" });
       if (await tip.evaluate(b => Boolean(b.closest(".gt-route-overflow")))) await scope.locator(".gt-route-overflow summary").click();
@@ -1798,6 +2163,7 @@ test("L: an out-of-range detour marks both clipped ends without changing visible
   const page = await pageFor(t);
   const results = await page.evaluate(async () => {
     const { renderTimelinePlot } = await import("/dist/timeline-plot.js");
+    const { layoutTimeAnnotations, timeAnnotations } = await import("/dist/timeline-months.js");
     return ["horizontal", "vertical"].map((orientation) => {
       const vertical = orientation === "vertical";
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -1817,6 +2183,8 @@ test("L: an out-of-range detour marks both clipped ends without changing visible
         }, null, () => undefined, {
           axisCross: 0, showGroupContext: false, routeName: () => "Port A to Port B",
           routeType: () => "Transfer", measureRoute: () => ({ width: 45, height: 20 }),
+          annotations: layoutTimeAnnotations(timeAnnotations(), { start: 0, end: 100 }, 100, 0,
+            "months", vertical, () => ({ width: 0, height: 0 })),
         });
       return {
         continuations: [...svg.querySelectorAll(".gt-route-continuation")].map((e) => e.getAttribute("transform")),

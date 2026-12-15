@@ -13,9 +13,17 @@ function exhibit(id, name, data, options, lanes) {
   const timeline = mountTimeline(host, result.value, {
     name,
     density: "compact",
-    ...(id === "states" ? {
-      presentationData: { ...statesPresentation, relationshipPhrase: (edge) => edge.phrase }, lanePickerLabel: "Countries",
-    } : {}),
+    ...(id === "states" ? { presentationData: {
+      ...statesPresentation,
+      relationshipPhrase: (edge) => edge.phrase,
+      eventHeading: "WARTIME EVENTS",
+      contextPeriods: [
+        { label: "First World War", start: { value: "1914-07-28" }, end: { value: "1918-11-11" } },
+        { label: "Second World War", start: { value: "1939-09-01" }, end: { value: "1945-09-02" } },
+      ],
+      events: war.nodes.map((node) => ({ id: node.id, label: node.label, placement: node.at,
+        source: ["Timeline of World War II", node.note].filter(Boolean).join(" · ") })),
+    }, lanePickerLabel: "Countries" } : {}),
     nodeLabel: (node) => node.label,
     laneTitle: (lane) => titles.get(lane),
     maxPlotHeight: 6000,

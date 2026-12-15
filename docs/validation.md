@@ -188,8 +188,8 @@ was at least 12px and no group heading, stack or individual card clipped text.
 
 The runtime captures show the gallery exhibit, including its controls and
 transition list; they do not have the prototype's full-width canvas. Groups
-use extra measured rows rather than moving dates. Relationship paths, month
-axis/events and the phone vertical layout are separate stages.
+use extra measured rows rather than moving dates. Relationship paths and the
+phone vertical layout are separate stages.
 
 ### Desktop overview
 
@@ -198,7 +198,7 @@ Actual Chromium captures of the WWII fixture, 1440 × 900, 1860-01-01 to
 All ten lane headings fit; 37 individual labels, six exact-member eras and three
 landmark controls are shown. The mock uses a separate title gutter and more
 space between lanes; the integrated plot keeps its normal toolbar and axis.
-The world-war background periods belong to the separate calendar-context stage.
+These overview comparison mounts predate the calendar-context stage.
 
 | Design reference | Rendered component |
 | --- | --- |
@@ -223,8 +223,10 @@ provisional governments are not muted merely because they share an era.
 
 The comparison is taller because every member has its own row, body names wrap
 instead of being cut off, and controls use the regular toolbar and tap sizing.
-It shows the runtime fixture's authored roles and full landmark dates; war
-background shading is part of the separate calendar-context stage. The touch
+It shows the runtime fixture's authored roles and full landmark dates; this
+comparison predates D4's calendar-context stage. The integrated gallery now
+shades the authored periods behind each phone overview strip and identifies
+their names and full dates in the key. The touch
 and keyboard evidence is browser-based, not a physical device or screen reader
 conformance result. See the [same view in the gallery](gallery/ww2-phone.png).
 
@@ -234,10 +236,71 @@ The D1 horizontal card-layer probe (Edge 159 on Windows, 1440x900) found
 57/57 names in m2, 53/53 in m3, and 53/53 in Scenario L's 1936–1950
 window. The 1943–1946 month view still named 36/36 with no groups.
 No measured card rectangles overlapped or clipped their text in those windows.
-Counts include cards below the fold. The m2 comparison is taller than the
-mock because D1 shows individual names rather than the pending D2 group
-stacks. D2–D4 group containers, route treatments and axis context are not
-validated by these measurements.
+Counts include cards below the fold. These D1 measurements predate the D2
+group containers and D4 axis context, and do not validate them or D3 routes.
+
+The D4 focused native Chrome 158.0.8127.108 probe on Windows 11 Pro
+(Ryzen 9 5900HS, 1440x900 viewport, scale 1) found 23 individually named
+Scenario M entries at fit and all 11 in April 1944–September 1945.
+At the m4 range it found 11 host-supplied event labels, with no measured
+event-label intersections or own-span collisions in either orientation.
+An approximate year retained its qualifier and dashed window with no exact
+point. Enter opened original event details; Escape restored focus and retained
+the graph selection. These are focused native desktop checks, not the
+unavailable local Playwright suite, physical-touch or assistive-technology
+evidence. Compare the [m4 mock](design/mocks/timeline/m4-months.png) with
+the [runtime capture](gallery/ww2-months-m4.png): both use a 1440x900
+viewport and the May 1944–January 1946 range; the runtime capture expands
+the gallery section to 1424px and hides the surrounding exhibits for comparison.
+The ordinary [gallery capture](gallery/ww2-months.png) retains its 1136px
+section. D2's named containers and D3's relationship layer are integrated;
+event tracks remain separately measured. The host now supplies the event heading,
+and month-level relationship captions use month precision while retaining exact
+source dates in accessible names and details. A measured gutter now aligns event
+and graph lane headings on wide horizontal month views. The runtime still differs
+from m4 in track and relationship presentation and overall composition; full
+mock parity is not established. The horizontal event rows were compacted after D2/P integration;
+the same native probe still found no label, own-point or own-span collisions.
+Event controls are transparent over at most one visible period, whose default
+light and dark tokens meet 4.5:1 for both the emphasized event name and muted
+date; multiple periods retain the paper backing. The event control measurement
+uses the same name/date typography as the rendered control.
+With the same event-heavy fixture in flowing vertical mode, which now uses the
+V lane columns, a native Chrome probe measured 1044/1044, 362/362 and 292/292
+scroll/client widths for the plot at 1440px, 390px and 320px windows. At 1440px the event label column sits before the lane columns; at 390px and 320px the
+events take their own block above the single picked lane column. No event ID
+was dropped, the view did not change, and no event label overlapped another
+label, its own point or span, a card or a relationship caption. Lanes outside
+the picked columns are V's documented lane-picker behaviour.
+In that two-block layout, a native Chrome probe placed the pointer on the lane block's
+rendered period end (1945-09-02). It zoomed with Ctrl-wheel in a 390px host inside a 1440px
+window and in a 390px window. It also used emulated two-finger pinches in a 390px window,
+with three moves per gesture and a repaint between moves. After every repaint, in both
+directions, the rendered edge stayed within 1.1px of the pointer. Before the fix, zooming over
+the lane block anchored to the domain end, 1946-01-08. A continued pinch also lost the
+anchor's block when the events block resized. A Ctrl-wheel from years (one shared block) into
+months (separate events block) and back kept the lane edge within 2.6px of the pointer.
+When the block was tracked by index rather than as events or lanes, it was 2,937px off.
+Multi-move pinches from years into months and back stayed within 2.9px after every repaint.
+When the block was reclassified during the gesture instead of when the gesture started, it was 1,949px off.
+Mouse drags of 3x40px in both directions, at years and at months, moved the domain and kept
+the edge within 0.4px of the pointer. One uninterrupted pinch from years into months and back to its
+starting separation (scale factor 1 on its last sample) stayed within 3.9px after every repaint,
+ending 0.4px from the pointer.
+Panel height is reduced as needed to respect the host's plot-height limit.
+The previously failing 1943–1946 vertical gallery window also fit both axes
+at 1440x900 and emulated-touch 390x844 with no measured card clipping or
+overlaps; its Second Republic column card reads `Apr 1945 to ongoing` and keeps
+`1945-04-27` in its accessible name.
+Fixed-height vertical hosts have not been verified for dense annotations.
+After the phone-overview integration, the native Chrome probe found 20 shaded
+strip bands and both sourced period names in the phone key. In a separate
+flowing vertical fixture, five panels were reduced from 770px to 600px each;
+a focused relationship-preview row and view state survived the height-cap retry.
+
+| m4 design | Runtime at the same range and viewport |
+| --- | --- |
+| ![Month design with wartime events and group regions](design/mocks/timeline/m4-months.png) | ![Month calendar with sourced events, shaded period and group regions](gallery/ww2-months-m4.png) |
 
 After the baseline above, native Chromium 159 on Windows at scale 1 measured
 the checked-in gallery, not a copy of the draft. Counts are individual cards
@@ -271,7 +334,7 @@ on June 28, 1945.
 
 **Visual limits.** These are calendar comparisons, not a completed semantic
 zoom ladder. Decades and years now include the D2 groups above;
-[months](gallery/ww2-months.png) does not combine the separate events exhibit.
+[months](gallery/ww2-months.png) overlays host-supplied events on the states exhibit.
 [Selection](gallery/ww2-focus.png) shows the selected story described below.
 The [phone overview](#phone-overview) replaces the earlier phone fit layout.
 Named endpoint controls are in the transition list rather than at every wire
@@ -288,6 +351,10 @@ The [group](gallery/ww2-preview-group.png) and
 1938–1952 the [phone sheet](gallery/ww2-phone-preview.png) shows the American
 zone's incident links because it renders as an individual card. Reproduce with
 `node demo/capture-gallery.mjs ww2-vertical ww2-phone-vertical ww2-preview-group ww2-preview-route ww2-phone-preview`.
+The D4-integrated preview images were captured with native Chrome and a
+synthetic pointerover after focus; programmatic focus alone did not open them
+in that capture probe. The local hosted Playwright capture was unavailable, so
+this does not establish keyboard preview behavior or a passing capture command.
 
 #### Stage V vertical columns (m7, m8, m14)
 
