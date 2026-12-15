@@ -275,6 +275,11 @@ The [calendar level framework](timeline-levels.md) describes theme and host
 presentation options, level-change notifications, and ownership of later
 rendering slices.
 
+The timeline mount prepares the viewport and snapshots focus before measuring
+and laying out panels. If repeated vertical panels need a shorter time axis,
+it recalculates the layout with the same focus and motion snapshots. It renders
+only the final layout, then restores focus and updates motion.
+
 Load `graphiti/timeline.css` in the document (or the host's shadow root) and
 mount into a sized element. With a bundler, a host can use:
 
