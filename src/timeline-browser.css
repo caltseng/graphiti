@@ -605,7 +605,7 @@
 /* V: vertical shared card columns. Tracks are thin lifespans; cards share one upright column per lane. */
 .graphiti-timeline[data-columns] .gt-column-track { stroke-width: 4; stroke-linecap: butt; }
 .graphiti-timeline[data-columns] .gt-column-leader { fill: none; stroke-width: 1; }
-.graphiti-timeline[data-columns] .gt-labels .gt-lane-title {
+.graphiti-timeline[data-columns] :is(.gt-labels, .gt-measure) .gt-lane-title {
   writing-mode: horizontal-tb;
   margin: 0;
   font-size: 13px;
@@ -613,8 +613,7 @@
   line-height: 18px;
   white-space: normal;
 }
-.graphiti-timeline[data-columns] .gt-labels .gt-node-label,
-.graphiti-timeline[data-columns] .gt-labels .gt-group-label { writing-mode: horizontal-tb; text-align: start; }
+.graphiti-timeline[data-columns] :is(.gt-labels, .gt-measure) :is(.gt-node-label, .gt-group-label) { writing-mode: horizontal-tb; text-align: start; }
 .graphiti-timeline .gt-lane-picker {
   display: flex;
   flex-wrap: wrap;

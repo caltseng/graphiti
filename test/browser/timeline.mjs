@@ -713,24 +713,28 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
         "1945-04-01/1945-11-01", "1945-06-05/1945-06-06"] : ["", "1944-04-01/1945-10-01"];
       const switcher = root.getByRole("button", { name: "Switch timeline orientation" });
       for (const orientation of ["horizontal", "vertical"]) {
-        // Narrow detail levels default to vertical; choosing horizontal explicitly keeps it.
-        if (orientation === "horizontal" && width < 600) await switcher.click();
-        if (orientation === "vertical" || width < 600) await switcher.click();
+        // Narrow detail levels default to vertical; choosing an orientation explicitly keeps it.
+        if (await plot.getAttribute("data-orientation") !== orientation) await switcher.click();
+        else if (width < 600) {
+          await switcher.click();
+          await switcher.click();
+        }
         for (const period of periods) {
           await page.locator(`#${id}-period`).selectOption(period);
           await nextFrame(page);
           const label = `${id} ${orientation} ${period || "fit"}`;
           const [start, end] = period.split("/");
-          const columns = await root.locator(".graphiti-timeline").evaluate((node) => node.hasAttribute("data-columns"));
+          const [columns, level] = await root.locator(".graphiti-timeline").evaluate((node) =>
+            [node.hasAttribute("data-columns"), node.dataset.level]);
           const shown = await root.locator(".gt-lane-picker button[aria-pressed=true]")
             .evaluateAll((buttons) => buttons.map((button) => button.dataset.lane));
-          assert.equal(columns, orientation === "vertical" && Boolean(period), label);
+          assert.equal(columns, orientation === "vertical" && level !== "overview", label);
           const laneOf = (id === "states" ? statesOptions : warOptions).lanes.of;
           const expected = data.nodes.filter((node) => {
             const { at } = node;
             const first = (at.date ?? at.start).value;
             const last = at.end?.date?.value ?? first;
-            return !period || ((!columns || shown.includes(laneOf(node))) && first < end && (last >= start ||
+            return (!columns || shown.includes(laneOf(node))) && (!period || first < end && (last >= start ||
               (columns || id === "states" && orientation === "horizontal") && at.end?.kind === "ongoing"));
           });
           const result = await plot.evaluate((node) => {
@@ -774,8 +778,8 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
             assert.doesNotMatch(text, /^\s*\d+ entries\b/i);
           }
           assert.deepEqual(represented.sort(), [...names.keys()].sort(), label);
-          const minimum = !period ? (id === "states" ? 25 : 20) :
-            period.startsWith("1936") ? Math.ceil(.8 * expected.length) : expected.length;
+          const minimum = !period && !columns ? (id === "states" ? 25 : 20) :
+            period.startsWith("1936") || !period ? Math.ceil(.8 * expected.length) : expected.length;
           assert.ok(individual.size >= minimum, `${label}: ${individual.size}/${expected.length}`);
           for (const badge of result.badges) assert.doesNotMatch(badge, /^(?:Link|\d+(?: links?| × .+)?)$|↗/i);
           if (id === "states" && !period) {
