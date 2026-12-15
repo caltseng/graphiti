@@ -1,5 +1,9 @@
+import type { GraphNode } from "./index.js";
 import type { NormalizedDate, NormalizedPlacement } from "./temporal.js";
+import { describeDate, describePlacement } from "./timeline-annotations.js";
+import type { TimelineLevel } from "./timeline-level.js";
 import type { MarkRenderer } from "./timeline-plot-contract.js";
+import type { TimeDomain } from "./timeline.js";
 
 export function placementQualifier(placement: NormalizedPlacement): string {
   const precision = (date: NormalizedDate) => [
@@ -45,6 +49,79 @@ export function detailCardLabel(fullName: string, shortName?: string): string {
   return shortName?.trim() || fullName;
 }
 
-export function renderDetailMark<N>(renderer: MarkRenderer<N>): void {
-  renderer.renderFoundation();
+export function usesDetailCards(level: TimelineLevel, horizontalFlow: boolean): boolean {
+  return horizontalFlow && (level === "decades" || level === "years");
+}
+
+export function detailCardContent(placement: NormalizedPlacement, domain: TimeDomain, role?: string) {
+  const context = placement.kind === "interval" &&
+    (placement.start.anchorDay ?? placement.start.firstDay) < domain.start - (domain.end - domain.start) / 2;
+  const dates = context ? `Since ${describeDate(placement.start)} \u00b7 ${
+    placement.end.kind === "known" ? `until ${describeDate(placement.end.date)}` :
+      placement.end.kind === "ongoing" ? "ongoing" : "end unknown"}` : describePlacement(placement);
+  return { context, dates, role: role?.trim() || undefined };
+}
+
+export function decorateDatedCard(button: HTMLButtonElement, content: ReturnType<typeof detailCardContent>): void {
+  decorateDetailCard(button, [content.dates, content.role].filter(Boolean).join(" \u00b7 "));
+  button.classList.add("gt-dated-card");
+  button.classList.toggle("gt-context-card", content.context);
+  button.classList.toggle("gt-parallel-card", content.role !== undefined);
+}
+
+export function renderDetailMark<N extends GraphNode>(renderer: MarkRenderer<N>): void {
+  const { mark, frame, detail, action, placeCard, placeHit } = renderer;
+  if (!detail || mark.entry.kind !== "node") {
+    renderer.renderFoundation();
+    return;
+  }
+  const { entry: { node }, glyph, label, origin } = mark;
+  const content = detailCardContent(node.placement, detail.domain, renderer.role);
+  const name = detail.text === detail.fullName ? detail.text : `${detail.text} (${detail.fullName})`;
+  const accessibleName = [name, describePlacement(node.placement), content.role].filter(Boolean).join(". ");
+  const control = action("node", node.record.id, accessibleName, detail.text);
+  control.title = accessibleName;
+  decorateDatedCard(control, content);
+  placeCard(control, label);
+
+  const { band, visible, point, group, element, within } = frame;
+  const y = origin.y;
+  if (glyph.kind === "interval") {
+    const start = glyph.startPrecision?.[1] ?? glyph.start;
+    const end = glyph.end ?? glyph.endPrecision?.[0] ?? (glyph.ending === "ongoing" ? frame.length : null);
+    if (end !== null && end >= start && end >= 0 && start <= frame.length) {
+      const left = within(start), width = within(end) - left;
+      if (content.role && width > 0) {
+        const cap = Math.min(1, width / 4);
+        const outline = `M${left} ${y - 2}h${width}v4h${-width}Z`;
+        const hole = `M${left + cap} ${y - 1}h${width - 2 * cap}v2h${2 * cap - width}Z`;
+        element("path", { d: outline + hole, "fill-rule": "evenodd", class: "gt-hollow-duration" }, group);
+        frame.noteEncoding({ id: "parallel", label: "Hollow lifespan: role named on card" });
+      } else {
+        band(start, end, y, `gt-duration gt-detail-duration${content.context ? " gt-context-duration" : ""}`);
+      }
+      if (glyph.ending === "ongoing") {
+        const x = frame.length;
+        element("path", { d: `M${x - 5} ${y - 4}L${x} ${y}L${x - 5} ${y + 4}`, class: "gt-ongoing-tip" }, group);
+        frame.noteEncoding({ id: "ongoing", label: "Arrow: ongoing lifespan" });
+      }
+    }
+  } else if (glyph.kind === "uncertain" && glyph.end !== null) {
+    band(glyph.start, glyph.end, y, "gt-window gt-dashed");
+  }
+  for (const range of [glyph.startPrecision, glyph.endPrecision]) {
+    if (range && range[0] !== range[1]) band(range[0], range[1], y, "gt-window gt-dashed");
+  }
+  const dot = (x: number) => {
+    if (visible(x)) element("circle", { cx: x, cy: y, r: 2.5, class: "gt-anchor" }, group);
+  };
+  if (glyph.kind !== "uncertain" && !glyph.startPrecision) dot(glyph.start);
+  const end = glyph.kind === "interval" ? glyph.end ??
+    (glyph.endPrecision?.[0] === glyph.endPrecision?.[1] ? glyph.endPrecision?.[0] : undefined) : undefined;
+  if (end != null && end !== glyph.start) dot(end);
+  if (visible(glyph.start)) {
+    frame.line(point(glyph.start, y), point(Math.max(label.x, Math.min(label.x + label.width, glyph.start)),
+      label.y + label.height), "gt-leader", group);
+    placeHit(action("node", node.record.id, accessibleName, ""));
+  }
 }
