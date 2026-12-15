@@ -140,7 +140,9 @@ for the optional host presentation data and what the current calendar draws.
 
 Use **Focus period** and switch orientation to compare [measured readability](docs/validation.md#calendar-readability-results) at fit and close up. Hover, focus or tap a group to preview dated members.
 
-![Ten lanes of states and governments with dated cards and a chronological list of named transitions.](docs/gallery/ww2-states.png)
+![Ten governing tracks, parallel bodies, named occupation eras and dated landmark connections.](docs/gallery/ww2-states.png)
+
+[Light and dark desktop overview comparisons](docs/validation.md#desktop-overview).
 
 ![Five theater lanes with individually dated campaigns and conferences at fit.](docs/gallery/ww2-events.png)
 

@@ -120,7 +120,9 @@ Use **Focus period** and the orientation switch to reproduce the
 The horizontal [decades](gallery/ww2-decades.png) and [years](gallery/ww2-years.png)
 captures show source-dated cards and named continuation lines.
 
-![States and governments at fit with member summaries and dated transitions beneath the key.](gallery/ww2-states.png)
+![States and governments at fit with dated bands, parallel bodies and named era summaries.](gallery/ww2-states.png)
+
+[Matched light and dark overview comparisons](validation.md#desktop-overview).
 
 ![Campaigns and conferences with separate dates for the surrender events.](gallery/ww2-events.png)
 
