@@ -27,10 +27,10 @@ The [typed core contract](architecture/README.md#typed-core) describes implement
 behavior. Other requirements are targets. Update each affected page with its
 slice and evidence; do not record future commands as runnable.
 
-## Synthetic gallery
+## Local gallery
 
 The local **Coastal Signal Atlas** gallery demonstrates the browser mounts with
-fictional records. Painted accents mark the exhibit headings without changing
+fictional records except for the two historical timelines. Painted accents mark the exhibit headings without changing
 the charts or their controls. Follow the [local development instructions](../README.md#local-development)
 to explore the interactive versions.
 
@@ -112,6 +112,14 @@ scale in horizontal and vertical orientations.
 
 ![Independent fictional station measurements on fixed zero-to-100-percent tracks, grouped by northern and southern stations, with published values and source notes.](gallery/bars.png)
 
+**WWII timelines:** Exhibits I and J use [public dates and transitions](../demo/ww2-fixtures.mjs).
+Use **Focus period** and the orientation switch to reproduce the
+[unfulfilled readability cases](validation.md#wwii-readability-baseline-l-and-m).
+
+![States and governments at fit, with grouped successions and a scrollable plot.](gallery/ww2-states.png)
+
+![Campaigns and conferences at fit, with several surrender dates represented by one group.](gallery/ww2-events.png)
+
 ### Refresh the screenshots
 
 From the repository root, use Node.js 24 and the existing Playwright Chromium
@@ -126,7 +134,8 @@ node demo/capture-gallery.mjs
 To refresh only the bar exhibit, set `GRAPHITI_CAPTURE=bars` before the capture
 command (`$env:GRAPHITI_CAPTURE = 'bars'` in PowerShell).
 
-The script serves the synthetic gallery on loopback and captures its timeline
+For just the historical exhibits run `node demo/capture-gallery.mjs ww2-states ww2-events`.
+The script serves the gallery on loopback and captures its timeline
 (2D and 3D with SwiftShader WebGL2), donut, frequency network, fixed bars,
 lineage and globe, including their exhibit headings, in a 1280 by 900 light-mode
 Chromium viewport. It also captures the canonical 3D donut and rotated solid pie,

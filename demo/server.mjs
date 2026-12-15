@@ -28,6 +28,8 @@ const files = new Map([
   ["/demo/bars-gallery.mjs", ["demo/bars-gallery.mjs", "text/javascript"]],
   ["/demo/dense-gallery.mjs", ["demo/dense-gallery.mjs", "text/javascript"]],
   ["/demo/dense-fixtures.mjs", ["demo/dense-fixtures.mjs", "text/javascript"]],
+  ["/demo/ww2-gallery.mjs", ["demo/ww2-gallery.mjs", "text/javascript"]],
+  ["/demo/ww2-fixtures.mjs", ["demo/ww2-fixtures.mjs", "text/javascript"]],
   ["/src/bars-browser.css", ["src/bars-browser.css", "text/css"]],
   ...["network", "network-browser", "network-mount", "network-gestures", "network-geometry", "network-3d", "network-scene"].map((name) =>
     [`/dist/${name}.js`, [`dist/${name}.js`, "text/javascript"]]),

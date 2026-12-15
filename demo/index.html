@@ -17,6 +17,7 @@
     <script type="module" src="/demo/lineage-gallery.mjs"></script>
     <script type="module" src="/demo/bars-gallery.mjs"></script>
     <script type="module" src="/demo/dense-gallery.mjs"></script>
+    <script type="module" src="/demo/ww2-gallery.mjs"></script>
   </head>
   <body>
     <header class="mast">
@@ -131,7 +132,38 @@
         </div>
         <div id="lifespan-registry"></div>
       </section>
-      <p class="footnote">All records, dates and relationships shown here are synthetic. The gallery makes no network requests beyond its local assets.</p>
+      <section aria-labelledby="states-title" class="feature" id="ww2-states">
+        <div class="section-header">
+          <div><p class="eyebrow">Exhibit I / World War II and its aftermath</p><h2 id="states-title">States and governments</h2></div>
+          <p>Trace the two administrations that joined forces in France in 1943. Then zoom to June 1945 and try to distinguish the four occupation zones in Germany. Links describe transitions, not causes.</p>
+        </div>
+        <label class="mode-bar">Focus period
+          <select id="states-period">
+            <option value="choose" disabled>Jump to dates</option>
+            <option value="">Full history</option>
+            <option value="1936-01-01/1950-01-01">1936 to 1950</option>
+            <option value="1943-01-01/1946-01-01">1943 to 1946</option>
+            <option value="1945-04-01/1945-11-01">April to October 1945</option>
+            <option value="1945-06-05/1945-06-06">5 June 1945</option>
+          </select>
+        </label>
+        <div id="states"></div>
+      </section>
+      <section aria-labelledby="war-title" class="feature" id="ww2-events">
+        <div class="section-header">
+          <div><p class="eyebrow">Exhibit J / World War II, 1939–1945</p><h2 id="war-title">Campaigns and conferences</h2></div>
+          <p>Compare events across five lanes. Find VE Day, the Potsdam Conference and the signing of Japan’s surrender. Switch orientation to read time from top to bottom.</p>
+        </div>
+        <label class="mode-bar">Focus period
+          <select id="war-period">
+            <option value="choose" disabled>Jump to dates</option>
+            <option value="">Full war</option>
+            <option value="1944-04-01/1945-10-01">April 1944 to September 1945</option>
+          </select>
+        </label>
+        <div id="war"></div>
+      </section>
+      <p class="footnote">Only the World War II exhibits use public historical facts. See the <a href="/demo/ww2-fixtures.mjs">source notes and alternative dates</a>. Other records are fictional. The gallery loads only local assets.</p>
       <p><a href="/globe">Explore the standalone signal routes globe</a></p>
     </main>
   </body>

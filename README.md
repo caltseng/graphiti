@@ -14,7 +14,8 @@ Independent fixed-scale quantitative bars are available in horizontal and vertic
 orientations with explicit unplotted values and a source-aware accessible table.
 The local gallery combines a historical timeline, a drillable sample inventory,
 two network views for frequency and recency, fixed quantitative bars, and
-drillable program lineage using only synthetic records.
+drillable program lineage. Two WWII timelines use public historical facts;
+the other exhibits are fictional.
 See [validation and release limits](docs/validation.md) for measured evidence
 and what remains unverified.
 
@@ -61,7 +62,7 @@ as individual PRs merged into main. No public deployment is in scope.
 ## Gallery screenshots
 
 These are Chromium captures of the local **Coastal Signal Atlas** gallery.
-All records are fictional. See the [gallery documentation](docs/README.md#synthetic-gallery)
+See the [gallery documentation](docs/README.md#local-gallery)
 for component guides and capture instructions.
 
 ### Relationship timeline
@@ -126,6 +127,14 @@ measurements, including threshold and withheld values, on a fixed zero-to-100% s
 ### Ordinal lineage
 
 ![Fictional program families appear as ordered cards in branch lanes, joined by solid split routes and a dashed origin-context connection.](docs/gallery/lineage.png)
+
+### World War II readability cases
+
+Use **Focus period** and switch orientation to compare [current failures](docs/validation.md#wwii-readability-baseline-l-and-m) at fit and close up.
+
+![States and governments with named groups, occupation and succession links, and lanes below the fold.](docs/gallery/ww2-states.png)
+
+![Five campaign and conference lanes with nearby events still grouped at full scale.](docs/gallery/ww2-events.png)
 
 ## Local development
 

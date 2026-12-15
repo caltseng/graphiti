@@ -1,0 +1,36 @@
+import { createTimeline } from "/dist/timeline.js";
+import { mountTimeline } from "/dist/timeline-browser.js";
+import { states, statesLanes, statesOptions, war, warLanes, warOptions } from "./ww2-fixtures.mjs";
+
+function exhibit(id, name, data, options, lanes) {
+  const host = document.getElementById(id);
+  const result = createTimeline(data, options);
+  if (!result.ok) {
+    host.textContent = result.diagnostics.map(({ message }) => message).join(" ");
+    throw new Error(`Invalid fixture: ${id}`);
+  }
+  const titles = new Map(lanes.map(({ id, title }) => [id, title]));
+  const timeline = mountTimeline(host, result.value, {
+    name,
+    density: "compact",
+    nodeLabel: (node) => node.label,
+    laneTitle: (lane) => titles.get(lane),
+    groupTitle: ([first]) => first.record.label,
+    edgeTypeLabel: (edge) => edge.kind,
+    edgeLabel: (edge) => edge.phrase,
+  });
+  const period = document.getElementById(`${id}-period`);
+  period.value = "choose";
+  period.addEventListener("change", () => {
+    if (!period.value) {
+      timeline.fit();
+    } else {
+      const [start, end] = period.value.split("/").map((date) => Date.parse(date) / 86400000);
+      timeline.setView({ ...timeline.getView(), domain: { start, end } });
+    }
+    period.value = "choose";
+  });
+}
+
+exhibit("states", "States and governments", states, statesOptions, statesLanes);
+exhibit("war", "Campaigns and conferences", war, warOptions, warLanes);

@@ -74,7 +74,7 @@ Screenshots of the pre-adoption D3 view
 (`150c3016e124869e57c7af69d639e6fb90a32b64`) informed the curved routes and named
 groups with year spans; the old Graphiti pin had 7 desktop / 10 narrow overlaps
 in the consumer's rebuilt preview. This comparison includes host wiring and is
-not an isolated renderer benchmark. Only synthetic screenshots are committed.
+not an isolated renderer benchmark. No ChurchTree screenshots are committed.
 
 ChurchTree's separate integration exercised the same runtime against its
 local Go content API: the clipped split opened sourced evidence by Enter
@@ -86,6 +86,65 @@ the hosted Playwright, integrated gallery and installed-tarball checks. Local
 registry TLS prevented provisioning the full check environment. This is not
 deployed ChurchTree validation or physical-touch, screen-reader, cross-engine
 or performance evidence.
+
+## WWII readability baseline (L and M)
+
+**P0-12 remains unfulfilled.** On `main` at `3813720`, Chromium 159.0.8154.6
+on Windows rendered the [historical fixtures](../demo/ww2-fixtures.mjs) in
+the compact gallery with host group names, short edge types and full phrases.
+Each cell is **individual names / remaining groups**, including rendered labels
+below the internal scroll boundary, not group members, list or inspector rows.
+These counts are upper bounds on what a reader sees at once.
+
+| Focus period | 1440x900 horizontal | 1440x900 vertical | 390x844 horizontal | 390x844 vertical |
+| --- | --- | --- | --- | --- |
+| L: fit (58 states, 10 lanes, 57 links) | 7 / 10 | 4 / 10 | 2 / 10 | 4 / 10 |
+| 1936 to 1950 (53 intersecting) | 18 / 10 | 13 / 9 | 11 / 10 | 13 / 9 |
+| 1943 to 1946 | 16 / 8 | 12 / 9 | 12 / 9 | 12 / 9 |
+| April to October 1945 | 19 / 4 | 17 / 5 | 17 / 5 | 17 / 5 |
+| 5 June 1945 (one day) | 11 / 1 | 11 / 1 | 11 / 1 | 11 / 1 |
+| M: fit (23 events, 5 lanes) | 5 / 6 | 0 / 6 | 0 / 5 | 0 / 6 |
+| April 1944 to September 1945 (11 events) | 3 / 3 | 1 / 3 | 1 / 3 | 1 / 3 |
+
+L misses 25 individual names at desktop fit and 80% in 1936–1950.
+Horizontal fit requires 220px of internal scrolling on desktop and 271px on
+the phone. Even at one day the four zones share `French occupation zone`
+with `4 entries · 1945 – 1949`; the other three names cannot be read from
+that card. The screenshot-only questions therefore cannot all be answered.
+Plot badges include `annexation`, `succession`, `claim`, `merge`, `split`
+and `4 × split`, not necessarily the full phrase `occupied as`. Without a
+host title the count-only fallback remains. Vertical compact still rotates text.
+M has no edges. It misses 20 names at desktop fit and still groups VE Day,
+Potsdam and the Japanese surrender in the final window. Across all 28 views,
+**zero** rendered node or group boxes overflowed internally by more than
+1px on either axis. That does not establish readable text or sufficient expansion.
+
+To reproduce, run `npm run demo` and open the [local gallery](README.md#local-gallery)
+at each CSS viewport above (light mode, scale 1, reduced motion). In exhibits I
+and J choose each **Focus period** in order, switch orientation and repeat.
+After layout settles, run in the browser console:
+
+```js
+for (const id of ["states", "war"]) {
+  const plot = document.querySelector(`#${id} .gt-labels`);
+  const labels = kind => [...plot.querySelectorAll(`.gt-${kind}-label`)];
+  const nodes = labels("node"), groups = labels("group");
+  console.log(id, nodes.length, groups.length, labels("edge").map(b => b.textContent),
+    [...nodes, ...groups].filter(b => b.scrollWidth > b.clientWidth + 1 ||
+      b.scrollHeight > b.clientHeight + 1).map(b => b.textContent));
+}
+```
+
+The [states](gallery/ww2-states.png) and [events](gallery/ww2-events.png)
+captures are separate 1280x900 fit examples from native Chromium, not the
+measurement viewports. The earlier `2a3dacb` standalone review reported
+9 desktop and 2 phone state names at fit, six desktop groups in 1943–1946,
+`4 entries` at one day, `↗` or counts (`Link` / `N links` when switchable),
+and clipped French Committee and Operation Barbarossa names. Its supplied
+module actually contained 57 states and 56 links, not the reported 58/57.
+The gallery adds the French Fifth Republic and its constitutional transition,
+uses different available space and supplies titles. This is not a matched
+before/after comparison.
 
 ## Ordinal lineage evidence
 
