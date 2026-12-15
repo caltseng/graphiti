@@ -318,11 +318,12 @@ CSS variables on `.graphiti-timeline` define theme colors and `--gt-height`
 sets the plot height. There are no animated transitions.
 
 Set `initialPresentation: "relationships"` to start with named, dated entry
-cards and their recorded incoming/outgoing relationships, or `"calendar"` to
+cards joined by labeled, directed curves, or `"calendar"` to
 start on the proportional plot with the same switch available. Omitting the
 option keeps the existing calendar-only UI. An optional `edgeLabel(edge)`
 supplies host wording (the kind is the fallback). The entry picker includes
-undated entries. Inspecting an edge keeps both named endpoints and its
+undated entries. Narrow plots show the same incoming/outgoing cards and link
+controls without the curves. Inspecting an edge keeps both named endpoints and its
 direction; exploring an adjacent entry changes the local neighborhood. One row
 represents one recorded edge, including parallel edges. Date labels describe
 records, not distances or inferred relationships.

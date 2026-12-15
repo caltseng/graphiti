@@ -89,7 +89,16 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const relationships = el("div", "gt-relationships");
   const picker = el("select");
   picker.setAttribute("aria-label", "Find an entry");
-  const context = el("div");
+  const context = el("div", "gt-relationship-graph");
+  const wires = doc.createElementNS("http://www.w3.org/2000/svg", "svg");
+  wires.setAttribute("class", "gt-relationship-wires");
+  wires.setAttribute("aria-hidden", "true");
+  let wireEnds: {
+    readonly card: HTMLElement;
+    readonly label: HTMLElement;
+    readonly incoming: boolean;
+    readonly structural: boolean;
+  }[] = [];
   const pickerLabel = el("label", "", "Find an entry ");
   pickerLabel.append(picker);
   relationships.append(pickerLabel, context);
@@ -336,6 +345,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const nodes = new Map(timeline.nodes.map((node) => [node.record.id, node]));
     const entry = anchorId === undefined ? undefined : nodes.get(anchorId);
     if (!entry) {
+      wireEnds = [];
       context.replaceChildren(el("p", "", "No entries to explore."));
       return;
     }
@@ -346,10 +356,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const card = el("div", "gt-relationship-focus");
     card.append(title, el("p", "", describePlacement(entry.placement)));
     const columns = el("div", "gt-relationship-columns");
+    wireEnds = [];
     for (const [heading, here, there] of [
       ["Incoming relationships", "target", "source"], ["Outgoing relationships", "source", "target"],
     ] as const) {
       const column = el("section");
+      column.className = here === "target" ? "gt-incoming" : "gt-outgoing";
       column.append(el("h4", "", heading));
       const items = el("ul");
       for (const { record, placement, structural } of timeline.edges) {
@@ -362,14 +374,53 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         const type = structural ? "Structural link" : "Non-structural link";
         const link = action("edge", record.id, `${edgeName(record)}. ${type}`, edgeTitle(record));
         const row = el("li");
-        row.append(node, link, el("small", "", placement.kind === "unplaced" ? type :
+        const caption = el("div", "gt-relationship-caption");
+        caption.append(link, el("small", "", placement.kind === "unplaced" ? type :
           `${type} · ${describePlacement(placement)}`));
+        row.append(node, caption);
+        wireEnds.push({ card: node, label: link, incoming: here === "target", structural });
         items.append(row);
       }
       column.append(items.childElementCount ? items : el("p", "", "None recorded."));
       columns.append(column);
     }
-    context.replaceChildren(card, columns);
+    context.replaceChildren(wires, card, columns);
+    drawRelationshipWires();
+  }
+  function drawRelationshipWires() {
+    if (!wires.isConnected || !wires.getClientRects().length) return;
+    const focus = context.querySelector(".gt-relationship-focus");
+    if (!focus) return;
+    const bounds = wires.getBoundingClientRect();
+    const center = focus.getBoundingClientRect();
+    const paths = doc.createDocumentFragment();
+    for (const incoming of [true, false]) {
+      const side = wireEnds.filter((edge) => edge.incoming === incoming);
+      for (const [index, { card, label, structural }] of side.entries()) {
+        const other = card.getBoundingClientRect();
+        const caption = label.getBoundingClientRect();
+        const direction = center.left > other.left ? 1 : -1;
+        const a = (direction > 0 ? other.right : other.left) - bounds.left;
+        const b = (direction > 0 ? center.left : center.right) - bounds.left;
+        const x = caption.left + caption.width / 2 - bounds.left;
+        const y = Math.max(other.top + 6, Math.min(other.bottom - 6, caption.top + caption.height / 2)) - bounds.top;
+        const port = center.top + center.height * (index + 1) / (side.length + 1) - bounds.top;
+        const bend = (x + b) / 2;
+        const line = incoming ? `M ${a} ${y} H ${x} C ${bend} ${y} ${bend} ${port} ${b} ${port}` :
+          `M ${b} ${port} C ${bend} ${port} ${bend} ${y} ${x} ${y} H ${a}`;
+        const tip = incoming ? b : a;
+        const tipY = incoming ? port : y;
+        const tail = tip - (incoming ? direction : -direction) * 7;
+        const path = doc.createElementNS(wires.namespaceURI, "path");
+        path.setAttribute("class", structural ? "gt-route" : "gt-route gt-dashed");
+        path.setAttribute("d", line);
+        const arrow = doc.createElementNS(wires.namespaceURI, "path");
+        arrow.setAttribute("class", "gt-route");
+        arrow.setAttribute("d", `M ${tail} ${tipY - 4} L ${tip} ${tipY} L ${tail} ${tipY + 4}`);
+        paths.append(path, arrow);
+      }
+    }
+    wires.replaceChildren(paths);
   }
   const changePresentation = (next: "relationships" | "calendar") => {
     presentation = next;
@@ -643,9 +694,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     measured.clear();
     queue();
   };
-  const resizeObserver = new ResizeObserver(queue);
+  const resizeObserver = new ResizeObserver(() => {
+    drawRelationshipWires();
+    queue();
+  });
   host.append(root);
   resizeObserver.observe(viewport);
+  if (switchable) resizeObserver.observe(context);
   doc.fonts.addEventListener("loadingdone", resize, { signal });
   refreshCatalogue();
   showSelection(false);

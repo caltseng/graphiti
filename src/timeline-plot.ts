@@ -140,7 +140,9 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     if (!midpoint || !edge) continue;
     const aggregated = route.edges.length > 1;
     const ids = route.edges.map(({ record }) => record.id);
-    const label = aggregated ? `Show ${ids.length} ${route.kind} relationships` : `Relationship: ${edgeName(edge.record)}`;
+    const label = aggregated
+      ? `${labeledRoutes ? "Show " : ""}${ids.length} ${route.kind} relationships`
+      : `Relationship: ${labeledRoutes ? edgeName(edge.record) : `${route.kind} (${edge.record.source} to ${edge.record.target})`}`;
     const text = labeledRoutes ? aggregated ? `${ids.length} links` : "Link" : aggregated ? String(ids.length) : "↗";
     const button = action(aggregated ? "route" : "edge", aggregated ? JSON.stringify(ids) : edge.record.id,
       label, text);

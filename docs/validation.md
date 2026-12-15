@@ -42,7 +42,8 @@ not establish screen-reader or cross-engine behavior.
 
 Timeline scenario K uses the synthetic dense lifespan fixture with extra
 parallel links and an undated entry. The hosted Chromium case exercises named
-endpoints, link identity and direction, date labels, focus return, and stable
+endpoints, curves meeting card borders, the narrow fallback, link identity and
+direction, date labels, focus return, and stable
 calendar zoom/selection across the presentation switch. The job includes
 desktop and narrow relationship views and a zoomed calendar under
 `gallery-3d-evidence`; these are browser fixtures, not a reading study or

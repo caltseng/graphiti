@@ -107,6 +107,20 @@ test("K: dense relationship-first cards retain endpoints, types and dates across
   const exchange = incoming.getByRole("button", { name: /Shared training.*Non-structural link/ });
   assert.equal(await exchange.textContent(), "Shared training");
   await relationships.getByText("Date not supplied", { exact: true }).waitFor();
+  const wires = relationships.locator(".gt-relationship-wires");
+  await wires.locator("path").first().waitFor();
+  assert.equal(await wires.locator("path").count(), 10);
+  assert.ok(await wires.evaluate((svg) => {
+    const path = svg.querySelector("path");
+    const graph = svg.parentElement;
+    const startCard = graph.querySelector(".gt-incoming li > button").getBoundingClientRect();
+    const focusCard = graph.querySelector(".gt-relationship-focus").getBoundingClientRect();
+    const start = path.getPointAtLength(0);
+    const end = path.getPointAtLength(path.getTotalLength());
+    const { left } = svg.getBoundingClientRect();
+    return path.getAttribute("d").includes(" C ") &&
+      Math.abs(left + start.x - startCard.right) < 1 && Math.abs(left + end.x - focusCard.left) < 1;
+  }));
   if (screenshots) await root.screenshot({ path: join(screenshots, "relationship-dense.png") });
 
   await exchange.click();
@@ -134,6 +148,8 @@ test("K: dense relationship-first cards retain endpoints, types and dates across
   assert.deepEqual(await viewOf(page), zoomed);
   await page.setViewportSize({ width: 360, height: 760 });
   await nextFrame(page);
+  assert.equal(await wires.isVisible(), false);
+  await relationships.getByRole("button", { name: /Shared training/ }).waitFor();
   assert.equal(await relationships.evaluate((element) => element.scrollWidth > element.clientWidth), false);
   if (screenshots) await root.screenshot({ path: join(screenshots, "relationship-narrow.png") });
 });
