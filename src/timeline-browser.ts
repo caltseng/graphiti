@@ -10,7 +10,7 @@ import { bindTimelineGestures } from "./timeline-gestures.js";
 import {
   addQualifier, axisInset, describePlacement, placementQualifier, renderTimelinePlot,
 } from "./timeline-plot.js";
-import { addGroupContext, curatedGroupTitle, groupContext, groupRange } from "./timeline-groups.js";
+import { addGroupContext, curatedGroupTitle, decorateDetailGroup, detailMembership, groupCaption, groupContext, groupRange } from "./timeline-groups.js";
 import { renderTimelineKey } from "./timeline-key.js";
 import type { TimelineKeyEntry } from "./timeline-key.js";
 import { timelineLevel } from "./timeline-level.js";
@@ -738,6 +738,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     column = Math.max(44, Math.min(210, Math.floor((width - axisCross - 6) / perPanel) - 18));
     const fitHeight = Math.min(limit, win.innerHeight - 100);
     const rows = vertical ? 1 : Math.max(1, Math.floor((fitHeight - axisCross) / count / (coarse ? 54 : 38)));
+    const detailGroups = flowing && !vertical && level !== "overview" ? {
+      membership: detailMembership(timeline.nodes, options.presentationData?.curatedGroups, rows), open: level !== "decades",
+    } : undefined;
+    const groupedDetail = Boolean(detailGroups?.membership.size);
     const previousGroups = layout?.groups.flatMap(({ mark }) =>
       mark.entry.kind === "group" ? [mark.entry.members.map(({ record }) => record.id)] : []) ?? [];
     const phoneCandidate = !vertical && isPhoneOverview(level, viewport.offsetWidth - 2 * viewport.clientLeft);
@@ -765,20 +769,34 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           return node;
         });
       },
-      measureGroup: (title, _members, bounds) => measureLabel(title, true, groupRange(bounds)),
+      measureGroup: (title, members, bounds) => {
+        if (!groupedDetail) return measureLabel(title, true, groupRange(bounds));
+        const stacked = level === "decades";
+        const caption = groupCaption(members, bounds, cardLabel, stacked, view.domain);
+        return measureNode(JSON.stringify(["detail-group", stacked, title, caption]), () => {
+          const node = stacked ? button(title) : el("h4", "", title);
+          decorateDetailGroup(node, caption, stacked);
+          node.style.maxInlineSize = `${maxWidth}px`;
+          return node;
+        });
+      },
       groupTitle: (members) => {
         const curatedTitle = curatedGroupTitle(options.presentationData?.curatedGroups, members.map(({ record }) => record.id));
-        const hostTitle = curatedTitle || options.groupTitle?.(members)?.trim();
-        if (hostTitle && !/^\d+ entries$/i.test(hostTitle)) return hostTitle;
+        const meaningfulTitle = (text?: string) => text && !/^\d+(?:\s+(?:entries|members|items|nodes|records))?$/i.test(text);
+        if (meaningfulTitle(curatedTitle)) return curatedTitle;
+        const hostTitle = options.groupTitle?.(members)?.trim();
+        if (meaningfulTitle(hostTitle)) return hostTitle;
         const names = members.map(({ record }) => options.nodeLabel(record));
+        if (groupedDetail) return `${names[0]} + ${names.length - 1} more`;
         const all = names.join(" · ");
         return flowing && measureLabel(all, true, "").height <= (vertical ? 110 : 36)
           ? all : `${names[0]} + ${names.length - 1} more`;
       },
       measureLaneTitle: measureTitle,
       density,
-      anchorCards: anchoredDetail,
-      expandGroups: anchoredDetail,
+      anchorCards: anchoredDetail || groupedDetail,
+      expandGroups: anchoredDetail || groupedDetail,
+      ...(detailGroups ? { detailGroups } : {}),
       ...(flowing ? { compactRows: budget } : {}),
       ...(density === "compact" && coarse ? { minTarget: 44 } : {}),
       crossStart: axisCross,
@@ -818,6 +836,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       axisCross,
       level,
       anchoredDetail,
+      groupedDetail,
       cardLabel,
       ...(options.presentationData?.role ? { role: options.presentationData.role } : {}),
       showGroupContext: true,
@@ -1029,7 +1048,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         const { title, members, bounds } = group.mark.entry;
         openDetails(title, [
           el("p", "", groupContext(members.length, bounds)),
-          el("p", "", "Entries with overlapping display bounds. Zoom in to separate nearby dates; same-date entries remain available here."),
+          el("p", "", "Members keep their own dates and relationships."),
           list(members.map(memberButton)),
           ...(group.internalEdges.length ? [el("h4", "", "Within this group"),
             list(group.internalEdges.map(({ record }) => edgeButton(record)))] : []),

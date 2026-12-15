@@ -28,8 +28,12 @@ the full name and placement. A
 does not replace the edge type, identity, or normalized date. Missing dates
 stay unplaced; the framework does not infer dates from targets.
 
-`curatedGroups` name exactly matching measured member sets; metadata never
-adds or removes a member, implies ancestry, or replaces edge identities.
+In horizontal page-flow detail views `curatedGroups` supply exact editorial sets.
+The first complete, disjoint set of at least two placed IDs in the same lane wins;
+missing, duplicate, overlapping or cross-lane sets cannot supply a partial title.
+Without a host set, only starts sharing a day and lane beyond the available row
+budget group together. This does not imply ancestry or replace edge identities.
+Other presentations use curated titles only for exact measured sets.
 When no curated label matches, the existing `groupTitle` callback and
 member-name summary still apply. `role(node)`, `headlineRelationships`
 (`edgeId`, `name`) and `contextPeriods` (`label`, `start`, `end`, optional
@@ -56,6 +60,9 @@ followed by chronological era and body rows (including individual era members)
 and dated, named landmark sentences. The strip is decorative to assistive
 technology; native list controls carry the original identities and full dates,
 and use the same selection, reveal and preview actions as the desktop plot.
+Authored role labels apply to individual members as well as standalone bodies.
+Standalone bodies on secondary bands without an authored role are labelled
+“Parallel body”; membership in a named era does not assign a role.
 Tab follows the list; Down Arrow enters a focused row's preview, and Escape
 returns to the row.
 Other relationships remain available in the disclosure, node context and
@@ -100,8 +107,14 @@ visible span before the left edge get a named context line with source dates.
 Exact dates get dots, imprecise dates retain their uncertainty windows,
 ongoing intervals point beyond the visible domain, and unknown ends get no
 invented duration. The days/months, overview, vertical and fixed-height
-fallbacks keep their existing presentation. Decade group stacks and year
-containers are D2; relationship and axis styling remain D3 and D4.
+fallbacks keep their existing body presentation. At decades a stack lists the
+members, count and inclusive years. At years and months an outlined, named
+region reserves adjacent rows; its heading distinguishes intersecting from
+total members. Member cards and relationship endpoints retain individual IDs.
+`layoutTimeline` accepts `detailGroups` with `anchorCards`: its membership map
+keys each node to the JSON-encoded sorted IDs of its exact set. `open` returns
+separate measured `containers` rather than collapsing node marks and routes.
+Relationship and axis styling remain D3 and D4.
 
 `timeline-browser.css` contains the light and dark tokens. Body teal,
 relationship blue and time ochre are distinct from ink focus and leader lines.
