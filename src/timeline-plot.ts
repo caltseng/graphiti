@@ -45,12 +45,14 @@ export function addQualifier(button: HTMLButtonElement, qualifier: string): void
   button.append(indicator);
 }
 
-export function groupContext(count: number, bounds: TimeDomain, title?: string): string {
-  const size = `${count} entries`;
+export function groupRange(bounds: TimeDomain): string {
   const start = formatCalendarDay(bounds.start, "year");
   const end = formatCalendarDay(bounds.end - 1, "year");
-  const range = start === end ? start : `${start} \u2013 ${end}`;
-  return title === size ? range : `${size} \u00b7 ${range}`;
+  return start === end ? start : `${start} \u2013 ${end}`;
+}
+
+export function groupContext(count: number, bounds: TimeDomain): string {
+  return `${count} entries \u00b7 ${groupRange(bounds)}`;
 }
 
 export function addGroupContext(button: HTMLButtonElement, context: string): void {
@@ -73,6 +75,8 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     axisCross: number;
     showGroupContext: boolean;
     routeType: (route: TimelineRoute<E>) => string;
+    routeCaption?: (route: TimelineRoute<E>) => string;
+    nodeContext?: (placement: NormalizedPlacement) => string;
     routeName: (route: TimelineRoute<E>) => string;
     measureRoute: (text: string) => LabelSize;
   },
@@ -162,24 +166,28 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     const rangeVisible = glyph.start <= length &&
       Math.max(glyph.end ?? -Infinity, glyph.startPrecision?.[1] ?? -Infinity,
         glyph.endPrecision?.[1] ?? -Infinity) >= 0;
-    if (!startVisible && !rangeVisible) continue;
+    if (!startVisible && !rangeVisible && !captions.nodeContext) continue;
     if (startVisible && !glyph.startPrecision && glyph.kind !== "uncertain" && !isGroup) {
       element("circle", { cx: origin.x, cy: origin.y, r: 4, class: "gt-anchor" }, group);
     }
     const text = entry.kind === "group" ? entry.title : nodeLabel(entry.node.record);
-    const context = entry.kind === "group" ? groupContext(entry.members.length, entry.bounds, text) : "";
+    const context = entry.kind === "group" ? groupContext(entry.members.length, entry.bounds) : "";
     const name = entry.kind === "group" ? `Group: ${text}. ${context}` : `${text}. ${describePlacement(entry.node.placement)}`;
     const id = entry.kind === "group" ? entry.id : entry.node.record.id;
     const labelAlong = vertical ? label.y : label.x;
     const labelLength = vertical ? label.height : label.width;
     const adjacent = labelAlong > glyph.start;
-    if (startVisible && !adjacent) line(origin,
+    if (captions.nodeContext) {
+      const edge = vertical ? label.x + label.width : label.y + label.height;
+      line(point(within(glyph.start), cross), point(labelAlong + labelLength / 2, edge), "gt-leader", group);
+    } else if (startVisible && !adjacent) line(origin,
       point(labelAlong + labelLength / 2, vertical ? label.x : label.y), "gt-leader", group);
     const button = action(entry.kind, id, name, text);
     button.classList.add("gt-label", isGroup ? "gt-group-label" : "gt-node-label");
     button.title = name;
-    if (entry.kind === "node") addQualifier(button, placementQualifier(entry.node.placement));
-    else if (captions.showGroupContext) addGroupContext(button, context);
+    if (entry.kind === "node") addQualifier(button, captions.nodeContext?.(entry.node.placement) ??
+      placementQualifier(entry.node.placement));
+    else if (captions.showGroupContext) addGroupContext(button, groupRange(entry.bounds));
     const parent = lanes.get(entry.kind === "group" ? entry.lane : entry.node.lane) ?? buttons;
     if (startVisible) {
       const target = action(entry.kind, id, name, "");
@@ -217,6 +225,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     const selected = view.selection?.kind === "edge" && ids.includes(view.selection.id);
     const wire = element("g", { class: "gt-calendar-route" }, wires);
     const ends = element("g", { class: "gt-calendar-route" }, terminals);
+    for (const part of [wire, ends]) part.dataset.routeIds = JSON.stringify(ids);
     const paths = runs.map((points) => routePath(points, cards, vertical));
     const d = paths.join(" ");
     element("path", { d, class: "gt-route-gap" }, wire);
@@ -251,10 +260,14 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     ].join(" ");
     const type = captions.routeType(route);
     const aggregated = ids.length > 1;
-    const text = aggregated ? `${ids.length} \u00d7 ${type}` : type;
-    const label = placeRouteLabel(stroke, captions.measureRoute(text), bounds, occupied, size);
+    let text = captions.routeCaption?.(route) ?? type;
+    let label = placeRouteLabel(stroke, captions.measureRoute(text), bounds, occupied, size);
+    if (!label && !aggregated && text !== type) {
+      text = type;
+      label = placeRouteLabel(stroke, captions.measureRoute(text), bounds, occupied, size);
+    }
     const button = action(aggregated ? "route" : "edge", aggregated ? JSON.stringify(ids) : edge.record.id,
-      name, label ? text : name);
+      name, label || aggregated ? text : name);
     button.title = name;
     const emphasize = (active: boolean) => {
       for (const g of [wire, ends]) g.toggleAttribute("data-active", active || selected);

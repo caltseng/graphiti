@@ -9,6 +9,14 @@ const timeline = 'section[aria-labelledby="log-title"]';
 const pie = 'section[aria-labelledby="inventory-title"]';
 const requested = process.argv.slice(2);
 if (requested.length === 0 && process.env.GRAPHITI_CAPTURE) requested.push(process.env.GRAPHITI_CAPTURE);
+const windows = new Map([
+  ["ww2-overview", "1860-01-01/1993-01-01"],
+  ["ww2-decades", "1905-01-01/1962-01-01"],
+  ["ww2-years", "1936-07-01/1950-08-08"],
+  ["ww2-months", "1944-05-01/1946-01-08"],
+  ["ww2-focus", "1866-01-01/1993-01-01"],
+  ["ww2-phone", "1860-01-01/1993-01-01"],
+]);
 const captures = [
   ["timeline", timeline, "#station-log .gt-surface svg > g"],
   ["timeline-dense", "#dense-exhibit", "#dense-registry .gt-surface svg > g"],
@@ -16,6 +24,7 @@ const captures = [
   ["timeline-lifespan-vertical", "#lifespan-exhibit", "#lifespan-registry .gt-surface svg > g"],
   ["ww2-states", "#ww2-states", "#states .gt-labels .gt-label"],
   ["ww2-events", "#ww2-events", "#war .gt-labels .gt-label"],
+  ...[...windows.keys()].map((name) => [name, "#ww2-states", "#states .gt-labels .gt-label"]),
   ["pie", pie, "#sample-inventory .gp-chart svg > g > path"],
   ["network", "#frequency-exhibit", "#frequency-map .gn-map svg > g"],
   ["network-frequency-3d", "#frequency-exhibit", "#frequency-map .gn-spatial-stage canvas"],
@@ -61,8 +70,8 @@ try {
   let currentRoute;
   let count = 0;
   for (const [name, target, ready, path = "/"] of captures) {
-    const mobile = name.endsWith("-mobile");
-    const viewport = mobile ? { width: 390, height: 844 } : { width: 1280, height: 900 };
+    const mobile = name.endsWith("-mobile") || name === "ww2-phone";
+    const viewport = mobile ? { width: 390, height: 844 } : { width: windows.has(name) ? 1440 : 1280, height: 900 };
     if (path !== currentRoute || mobile || page.viewportSize().width !== viewport.width) {
       await page.setViewportSize(viewport);
       await page.goto(`${origin}${path}`);
@@ -87,6 +96,18 @@ try {
         .selectOption(JSON.stringify(["node", recency ? "relay-60" : "oro"]));
     } else {
       await page.locator(ready).first().waitFor({ state: "attached" });
+    }
+    if (windows.has(name)) {
+      await page.locator("#states-period").evaluate((select, range) => {
+        const option = new Option("Comparison", range);
+        select.add(option);
+        select.value = range;
+        select.dispatchEvent(new Event("change"));
+        option.remove();
+      }, windows.get(name));
+      if (name === "ww2-focus") {
+        await page.locator('#states .gt-node-label[data-gt-action*="nazi"]').evaluate((node) => node.click());
+      }
     }
     if (name === "lineage") {
       await page.locator("#program-lineage").getByRole("button", { name: "Fit lineage", exact: true }).click();

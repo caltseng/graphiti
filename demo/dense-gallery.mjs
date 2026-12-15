@@ -34,6 +34,7 @@ if (!lifespans.ok) {
 const guildTitles = new Map(lifespanLanes.map(({ id, title }) => [id, title]));
 window.graphitiLifespan = mountTimeline(document.getElementById("lifespan-registry"), lifespans.value, {
   name: "Guild lifespans timeline",
+  rotateLabels: true,
   nodeLabel: (node) => node.label,
   laneTitle: (lane) => guildTitles.get(lane),
   density: "compact",

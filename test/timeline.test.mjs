@@ -39,6 +39,7 @@ const layout = (timeline, orientation, additional = {}, domain) => layoutTimelin
 const along = (orientation, p) => orientation === "horizontal" ? p.x : p.y;
 const across = (orientation, p) => orientation === "horizontal" ? p.y : p.x;
 const byId = (laid, id) => laid.marks.find((m) => m.entry.kind === "node" && m.entry.node.record.id === id);
+const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
 function crossesLabel(a, b, { x, y, width, height }) {
   if (a.x === b.x) return x <= a.x && a.x <= x + width &&
@@ -364,7 +365,6 @@ test("J / P0-07, P0-08: lane titles and compact density keep labels, titles and 
   }
   const lanes = { order: Array.from({ length: 6 }, (_, i) => `lane${i}`), of: (node) => node.lane };
   const timeline = model(nodes, [], lanes);
-  const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
   const extents = {};
   for (const orientation of orientations) {
     for (const density of ["comfortable", "compact"]) {
@@ -410,6 +410,25 @@ test("J / P0-07, P0-08: lane titles and compact density keep labels, titles and 
   }, { start: Date.parse("1900-01-01") / 86_400_000, end: Date.parse("1992-01-01") / 86_400_000 });
   const visible = zoomed.marks.find(({ glyph }) => glyph.start >= 0 && glyph.start <= 600);
   assert.equal(visible?.entry.kind, "node", "offscreen points never group with a visible compact label");
+});
+
+test("L/M / P0-12: measured rows expand coincident calls without moving anchors or losing edges", () => {
+  const nodes = ["a", "b", "c", "d"].map((id) => point(id, "1945-06-05"));
+  const timeline = model(nodes, [edge("ab", "a", "b")], categories);
+  for (const orientation of orientations) {
+    const options = { density: "compact", size: { width: 90, height: 90 } };
+    const small = layout(timeline, orientation, { ...options, compactRows: 1 });
+    assert.ok(small.groups.length);
+    const large = layout(timeline, orientation, { ...options, compactRows: 2,
+      previousGroups: small.groups.map(({ mark }) => mark.entry.members.map(({ record }) => record.id)) });
+    assert.equal(large.groups.length, 0);
+    assert.deepEqual(large.routes.flatMap(({ edges }) => edges.map(({ record }) => record.id)), ["ab"]);
+    assert.equal(new Set(large.marks.map(({ origin }) => across(orientation, origin))).size, 4);
+    assert.equal(new Set(large.marks.map(({ origin }) => along(orientation, origin))).size, 1);
+    for (const [index, mark] of large.marks.entries()) {
+      for (const other of large.marks.slice(index + 1)) assert.ok(!overlaps(mark.label, other.label));
+    }
+  }
 });
 
 test("J / P0-07, P0-08, P0-10: compact density groups overlapping spans; zooming in expands them", () => {

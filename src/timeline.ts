@@ -222,6 +222,8 @@ export interface TimelineLayoutOptions<N> {
   readonly visible?: (node: TimelineNode<N>) => boolean;
   readonly previousGroups?: readonly (readonly string[])[];
   readonly expandGroups?: boolean;
+  /** Pack measured compact callouts into this many rows per lane before grouping. */
+  readonly compactRows?: number;
   readonly density?: TimelineDensity;
   /** Compact only: minimum hit-target size in pixels (default 24; use 44 for coarse pointers). */
   readonly minTarget?: number;
@@ -379,6 +381,10 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
     ref: TimelineRoute<E>["from"]; along: number; cross: number; glyph: TimelineGlyph; internal?: TimelineEdge<E>[];
   }>();
   const compact = options.density === "compact";
+  const budget = compact ? options.compactRows : undefined;
+  if (budget !== undefined && (!Number.isSafeInteger(budget) || budget < 1)) {
+    throw new RangeError("Expected a positive integer compact row budget.");
+  }
   const target = compact ? options.minTarget ?? compactTarget : 2 * hitHalf;
   const crossStart = options.crossStart ?? 0;
   if (!Number.isFinite(target) || target <= 0 || !Number.isFinite(crossStart) || crossStart < 0) {
@@ -457,12 +463,11 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
       if (members.length) clusters.push(members);
       return clusters;
     };
-    const flush = (members: readonly Candidate[]) => {
+    const combine = (members: readonly Candidate[]) => {
       const first = members[0];
-      if (!first) return;
+      if (!first) throw new RangeError("Cannot place an empty group.");
       if (members.length === 1) {
-        add({ kind: "node", node: first.node }, first.size);
-        return;
+        return { entry: { kind: "node" as const, node: first.node }, size: first.size };
       }
       const nodes = members.map(({ node }) => node)
         .sort((a, b) => a.bounds.start - b.bounds.start || compare(a.record.id, b.record.id));
@@ -473,23 +478,67 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
         bounds.start = Math.min(bounds.start, node.bounds.start);
         bounds.end = Math.max(bounds.end, node.bounds.end);
       }
-      add({ kind: "group", id, title, members: nodes, bounds, lane }, options.measureGroup(title, nodes, bounds));
+      return { entry: { kind: "group" as const, id, title, members: nodes, bounds, lane },
+        size: options.measureGroup(title, nodes, bounds) };
     };
+    const titleSize = options.measureLaneTitle?.(lane);
+    const titleLength = titleSize ? labelAxes(titleSize, vertical, lane).along + compactInset : 0;
     for (const partition of partitions.values()) {
+      if (budget) {
+        // Keep clipped ports for routing, but never let off-domain labels consume a row.
+        const cells = partition.sort((a, b) => a.node.bounds.start - b.node.bounds.start ||
+          compare(a.node.record.id, b.node.record.id)).flatMap((candidate) => {
+          const { node, size } = candidate;
+          if (node.bounds.end > view.domain.start && node.bounds.start < view.domain.end) {
+            return [{ members: [candidate], ...combine([candidate]) }];
+          }
+          add({ kind: "node", node }, size);
+          return [];
+        });
+        // Try every row first. Merge only adjacent names, preferring the closest dates
+        // and retaining previous neighbours across a small screen-space dead band.
+        while (cells.length > 1) {
+          const used = [titleLength];
+          const fits = cells.every(({ size }) => {
+            const need = (vertical ? size.height : size.width) + compactGap;
+            let index = used.findIndex((end) => end + need <= length);
+            if (index < 0) index = used.length;
+            used[index] = (used[index] ?? 0) + need;
+            return index < budget;
+          });
+          if (fits) break;
+          let closest = Infinity, index = 0;
+          for (let i = 1; i < cells.length; i++) {
+            const left = cells[i - 1]!.members.at(-1)!.node;
+            const right = cells[i]!.members[0]!.node;
+            const prior = previous.get(left.record.id);
+            const distance = project(right.bounds.start) - project(left.bounds.start) -
+              (prior !== undefined && prior === previous.get(right.record.id) ? exitGap : 0);
+            if (distance < closest) { closest = distance; index = i - 1; }
+          }
+          const members = cells[index]!.members.concat(cells[index + 1]!.members);
+          cells.splice(index, 2, { members, ...combine(members) });
+        }
+        for (const { entry, size } of cells) add(entry, size);
+        continue;
+      }
       for (const spanning of cluster(partition, ({ extent }) => extent)) {
         // Overlapping spans never separate by zooming alone, so a cluster wider than the expansion limit falls back
         // to label collisions; further zooming then separates every label. Point-only clusters are unaffected.
         const left = Math.min(...spanning.map(({ extent }) => extent[0]));
         const right = Math.max(...spanning.map(({ extent }) => extent[1]));
         const wide = spanning.length > 1 && right - left > length * spanExpansion;
-        for (const members of wide ? cluster(spanning, ({ range }) => range) : [spanning]) flush(members);
+        for (const members of wide ? cluster(spanning, ({ range }) => range) : [spanning]) {
+          const { entry, size } = combine(members);
+          add(entry, size);
+        }
       }
     }
     type Occupant = {
       entry: TimelineEntry<N> | null; size: LabelSize; glyph: TimelineGlyph | null; along: number; width: number;
       left: number; right: number; id: string;
     };
-    const tracks: { end: number; width: number; items: Occupant[] }[] = [];
+    const tracks: { end: number; portEnd: number; width: number; items: Occupant[] }[] = [];
     const occupied: Occupant[] = entries.map(({ entry, size, glyph }) => {
       const id = entry.kind === "node" ? entry.node.record.id : entry.id;
       const { along, cross: width } = labelAxes(size, vertical, id);
@@ -497,8 +546,8 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
       const right = layoutCoordinate(Math.max(claimed, glyph.end ?? -Infinity,
         glyph.startPrecision?.[1] ?? -Infinity, glyph.endPrecision?.[1] ?? -Infinity));
       return { entry, size, glyph, along, width, left: layoutCoordinate(left), right, id };
-    }).sort((a, b) => a.left - b.left || compare(a.entry?.kind ?? "", b.entry?.kind ?? "") || compare(a.id, b.id));
-    const titleSize = options.measureLaneTitle?.(lane);
+    }).sort((a, b) => budget ? a.glyph!.start - b.glyph!.start :
+      a.left - b.left || compare(a.entry?.kind ?? "", b.entry?.kind ?? "") || compare(a.id, b.id));
     if (titleSize) {
       // The title claims the start of the lane's first row, so marks near the axis start move to later rows.
       const { along, cross: width } = labelAxes(titleSize, vertical, lane);
@@ -507,26 +556,64 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     let title: (Point & LabelSize) | null = null;
     for (const item of occupied) {
-      const track = tracks.find(({ end }) => end < item.left);
+      if (budget && item.entry && item.glyph) {
+        const bounds = item.entry.kind === "node" ? item.entry.node.bounds : item.entry.bounds;
+        if (bounds.end <= view.domain.start || bounds.start >= view.domain.end) {
+          endpoints.set(item.id, { ref: { kind: "node", id: item.id }, along: item.glyph.start,
+            cross: laneStart, glyph: item.glyph });
+          continue;
+        }
+      }
+      const portEnd = item.right;
+      // Prefer the row where the card can stay at its date. Only displace a
+      // label along the axis when all available rows are already occupied.
+      const track = budget ? tracks.find(({ end, portEnd }) =>
+        portEnd < item.left && end + item.along + compactGap <= length) ??
+        (tracks.length < budget ? undefined : tracks.find(({ end }) => end + item.along + compactGap <= length))
+        : tracks.find(({ end }) => end < item.left);
+      if (budget && item.entry) item.right = (track?.end ?? 0) + item.along + compactGap;
       if (track) {
         track.end = item.right;
+        track.portEnd = Math.max(track.portEnd, portEnd);
         track.width = Math.max(track.width, item.width);
         track.items.push(item);
-      } else tracks.push({ end: item.right, width: item.width, items: [item] });
+      } else tracks.push({ end: item.right, portEnd, width: item.width, items: [item] });
     }
     for (const track of tracks) {
       // Comfortable: `cross` is the anchor line and labels sit beyond it. Compact: `cross` is the row top;
       // labels sit before the anchor line, which runs along the row's far edge.
-      const row = compact ? Math.max(target, track.width + compactBar) : 0;
-      const labelCross = compact ? cross + (row - track.width - compactBar) / 2 : cross + labelOffset;
-      const anchor = compact ? labelCross + track.width + compactBar / 2 + 1 : cross;
-      for (const { entry, size, glyph, along } of track.items) {
+      // Reserve the suffix before pushing a callout forward. Each overlapping
+      // duration gets its own rail, independent of the displaced label.
+      const rails: number[] = [];
+      const offsets = new Map<Occupant, number>();
+      if (budget) for (const item of track.items) {
+        if (!item.glyph) continue;
+        const { start, end } = item.glyph;
+        let rail = rails.findIndex((last) => last + 8 < start);
+        if (rail < 0) rail = rails.length;
+        rails[rail] = Math.max(start, end ?? start, item.glyph.startPrecision?.[1] ?? start,
+          item.glyph.endPrecision?.[1] ?? start);
+        offsets.set(item, rail * 7);
+      }
+      const bar = compactBar + Math.max(0, rails.length - 1) * 7;
+      const row = compact ? Math.max(target, track.width + bar) : 0;
+      const labelCross = compact ? cross + (row - track.width - bar) / 2 : cross + labelOffset;
+      let cursor = 0;
+      let remaining = track.end;
+      for (const item of track.items) {
+        const { entry, size, glyph, along } = item;
+        const anchor = compact ? labelCross + track.width + compactBar / 2 + 1 + (offsets.get(item) ?? 0) : cross;
         if (!entry || !glyph) {
+          cursor = titleLength;
+          remaining -= titleLength;
           title = rect(0, labelCross, size);
           obstacles.push({ along: [0, along], cross: [labelCross, labelCross + (vertical ? size.width : size.height)] });
           continue;
         }
-        const labelAlong = labelStart(glyph.start, along, visibleGlyph(glyph));
+        const labelAlong = budget ? Math.max(cursor, Math.min(length - remaining, glyph.start + compactInset))
+          : labelStart(glyph.start, along, visibleGlyph(glyph));
+        cursor = labelAlong + along + compactGap;
+        remaining -= along + compactGap;
         const hitSize = vertical ? { width: row, height: target } : { width: target, height: row };
         const mark = {
           entry, glyph, origin: point(glyph.start, anchor),

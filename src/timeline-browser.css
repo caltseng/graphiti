@@ -86,6 +86,7 @@
 
 .graphiti-timeline .gt-surface.is-panning,
 .graphiti-timeline .gt-surface.is-panning button { cursor: grabbing; }
+.graphiti-timeline .gt-surface[data-page-scroll] { touch-action: pan-y; }
 .graphiti-timeline .gt-surface svg { display: block; pointer-events: none; }
 .graphiti-timeline .gt-labels { position: absolute; inset: 0; pointer-events: none; }
 .graphiti-timeline .gt-labels button { position: absolute; pointer-events: auto; }
@@ -127,7 +128,7 @@
 .graphiti-timeline .gt-route-gap { fill: none; stroke: var(--gt-panel); stroke-width: 6; }
 .graphiti-timeline .gt-route-source { fill: var(--gt-line); }
 .graphiti-timeline .gt-route-continuation { stroke-width: 2; }
-.graphiti-timeline .gt-calendar-route[data-active] .gt-route { stroke: var(--gt-accent); stroke-width: 3; }
+.graphiti-timeline .gt-calendar-route:is([data-active], [data-preview]) .gt-route { stroke: var(--gt-accent); stroke-width: 3; }
 .graphiti-timeline .gt-calendar-route[data-active] .gt-route-source { fill: var(--gt-accent); }
 .graphiti-timeline .gt-dashed { stroke-dasharray: 4 3; }
 .graphiti-timeline .gt-duration { stroke: var(--gt-accent); stroke-width: 5; }
@@ -287,8 +288,84 @@
 .graphiti-timeline[data-density] .gt-calendar .gt-duration { stroke-width: 6; }
 .graphiti-timeline[data-density="compact"] .gt-lane-title { padding-block: .1em; line-height: 1.35; }
 /* Vertical compact labels and lane titles run along the time axis to save cross-axis space. */
-.graphiti-timeline[data-density="compact"][data-orientation="vertical"] :is(.gt-labels, .gt-measure) :is(.gt-label, .gt-lane-title) {
+.graphiti-timeline[data-rotate][data-density="compact"][data-orientation="vertical"] :is(.gt-labels, .gt-measure) :is(.gt-label, .gt-lane-title) {
   writing-mode: vertical-rl;
+}
+.graphiti-timeline[data-flow] .gt-viewport { scrollbar-gutter: auto; }
+.graphiti-timeline[data-flow] .gt-viewport,
+.graphiti-timeline[data-flow] .gt-lane-title { background: var(--gt-paper); }
+.graphiti-timeline[data-flow] .gt-grid { opacity: .42; }
+.graphiti-timeline[data-flow] .gt-node-label {
+  border-top: 2px solid var(--gt-accent);
+  box-shadow: 0 1px 3px #1231;
+}
+.graphiti-timeline[data-flow] .gt-group-label { background: var(--gt-panel); }
+.graphiti-timeline[data-flow] .gt-edge-label { border-radius: 1.5rem; }
+.graphiti-timeline[data-flow] .gt-viewport[data-orientation="vertical"] { overflow: auto; }
+.graphiti-timeline .gt-panel { position: relative; box-shadow: inset 0 1px var(--gt-border); }
+.graphiti-timeline[data-flow] .gt-label .gt-qualifier { display: block; color: var(--gt-muted); }
+.graphiti-timeline[data-flow] .gt-hit { z-index: 0; }
+.graphiti-timeline[data-flow] .gt-labels .gt-label { z-index: 1; }
+.graphiti-timeline:not([data-flow])[data-density="compact"] .gt-group-context { display: inline; margin-inline-start: .4em; }
+.graphiti-timeline .gt-calendar-help {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .3rem 1rem;
+  margin-block: .5rem;
+  font-size: .75rem;
+}
+.graphiti-timeline .gt-calendar-help span::before {
+  content: "";
+  display: inline-block;
+  width: 1.6rem;
+  margin-inline-end: .35rem;
+  vertical-align: middle;
+  border-top: 4px solid var(--gt-line);
+}
+.graphiti-timeline .gt-calendar-help .gt-key-duration::before { border-color: var(--gt-accent); }
+.graphiti-timeline .gt-calendar-help .gt-key-uncertain::before { border-top-style: dashed; }
+.graphiti-timeline .gt-calendar-help .gt-key-leader::before { border-top: 1px solid var(--gt-border); }
+.graphiti-timeline .gt-calendar-help .gt-key-structural::before { content: "●⟶"; border: none; }
+.graphiti-timeline .gt-calendar-help .gt-key-reference::before { content: "●⇢"; border: none; }
+.graphiti-timeline .gt-calendar-help .gt-key-continued::before { content: "≫"; border: none; }
+.graphiti-timeline .gt-preview:not([hidden]) {
+  position: absolute;
+  z-index: 4;
+  box-sizing: border-box;
+  width: min(23rem, 100%);
+  max-height: 42vh;
+  overflow: auto;
+  padding: .6rem;
+  border: 1px solid var(--gt-line);
+  border-radius: .6rem;
+  background: var(--gt-paper);
+  box-shadow: 0 .25rem 1rem #1233;
+  font-size: .85rem;
+}
+.graphiti-timeline .gt-preview ul { padding: 0; margin: .3rem 0; list-style: none; }
+.graphiti-timeline .gt-preview li button { width: 100%; text-align: start; }
+.graphiti-timeline .gt-stubs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: .25rem 1.2rem;
+  font-size: .8rem;
+}
+.graphiti-timeline .gt-transition { border-block-start: 1px solid var(--gt-border); padding: .3em 0; }
+.graphiti-timeline .gt-transition time { display: block; font-size: .9em; color: var(--gt-muted); }
+.graphiti-timeline .gt-transition button {
+  max-width: 100%;
+  padding: .1em .2em;
+  background: transparent;
+  border-color: transparent;
+  text-align: start;
+  font-weight: 600;
+}
+.graphiti-timeline .gt-transition [data-stub] { border: 1px dashed var(--gt-line); }
+.graphiti-timeline .gt-transition [data-gt-action] { font-weight: 400; color: var(--gt-accent); }
+.graphiti-timeline .gt-transition button:hover { text-decoration: underline; }
+@media (pointer: coarse) {
+  .graphiti-timeline :is(.gt-stubs, .gt-preview) button { min-height: 44px; }
 }
 /* Mirrors the 20px horizontal row; kept at this specificity so coarse pointers still get 44px targets. */
 .graphiti-timeline[data-density="compact"]:where([data-orientation="vertical"]) .gt-label { min-width: 20px; }

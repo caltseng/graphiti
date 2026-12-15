@@ -225,6 +225,10 @@ stay visible rather than being collapsed. Group IDs derive from sorted
 member IDs and are distinct from node IDs; group records include host titles
 and enclosing nominal day bounds. Even at maximum zoom, coincident entries
 have list access through `members`, or individual geometry via `expandGroups`.
+With `density: "compact"` and a positive integer `compactRows`, layout packs
+measured names across that many rows per lane before combining adjacent dates.
+Off-domain ports stay available to routes. Leaders connect displaced labels
+to unchanged time coordinates; overlapping durations use separate rails.
 
 Routes travel along rails outside the label bands and cross at a time coordinate
 clear of measured label rectangles. A structural split from an exact interval
@@ -364,9 +368,9 @@ interval and uncertain entries, not just points: entries in the same lane and
 partition whose drawn extent (label, visible span and precision windows)
 overlaps collapse into one group whose bounds span every member. An optional
 `groupTitle(members)` names a group from the original timeline nodes (use
-`members.map(({ record }) => record)` for host records). With this option the
-calendar displays the count and inclusive year extent separately; return
-`undefined` to keep the default count title. Group details show the extent and
+`members.map(({ record }) => record)` for host records). Return `undefined`
+for measured member names or the first chronological name plus the remainder.
+The calendar adds inclusive years and announces the count. Group details show the extent and
 each original record. Spans
 anchored off screen group by their label only, so visible entries are never
 hidden in an off-screen group. Members
@@ -374,11 +378,23 @@ keep their own placement and ending in the inspector and catalogue, and
 relationships to them route to the group. Overlapping spans never separate by
 zooming alone, so once a group's extent exceeds half the time axis it falls back
 to label-collision grouping, and further zooming separates every label.
-Comfortable density still groups only points. In vertical orientation, compact
-labels and lane titles run along the time axis (`writing-mode: vertical-rl`),
-so short labels and titles spend about one text line of cross-axis width
-instead of the label's width. Longer text wraps within the measured inline
-size, and vertical titles can use up to 240px along the time axis.
+Comfortable density still groups only points. The compact span-collapse policy
+above applies to fixed `--gt-height` hosts and explicit `rotateLabels: true`
+(vertical writing for narrow tracks). Otherwise compact calendars use measured
+rows, upright names and content height. `maxPlotHeight` (finite CSS pixels,
+at least 64) overrides the fixed height for upright compact plots; by default
+the cap is six viewport heights or 800px, whichever is larger. Narrow vertical
+plots repeat the same time axis for successive sets of lanes. On tall plots,
+ordinary wheel gestures scroll the page; use Ctrl+wheel or focus a mark to zoom.
+
+Single calendar badges prefer `edgeLabel`, then `edgeTypeLabel` or the kind.
+`edgeGroupTitle(edges)` receives the original edge records in a combined route;
+return `undefined` for a representative pair, remainder and types. Dates are
+appended. Hover, focus or tap a group or combined route to preview dated
+originals; Tab enters the preview and Escape dismisses it. Activating a row
+selects its original record. The transition list provides named reveal controls
+for hidden endpoints and includes cross-panel transitions without drawing
+a false connection between independent axes.
 
 Drag along the plot's time axis to pan, and roll the wheel/trackpad to zoom
 at the pointer. One finger pans; a second finger pinches and leaving one down

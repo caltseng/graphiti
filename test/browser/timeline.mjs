@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { chromium } from "playwright";
 import { createDemoServer } from "../../demo/server.mjs";
+import { states, war } from "../../demo/ww2-fixtures.mjs";
 
 let browser;
 let server;
@@ -136,7 +137,7 @@ test("K: dense relationship-first cards retain endpoints, types and dates across
   const before = await viewOf(page);
   await root.getByRole("button", { name: "Show calendar timeline" }).click();
   await root.locator(".gt-edge-label-text").first().waitFor();
-  assert.match(await root.locator(".gt-edge-label").first().textContent(), /^(?:\d+ × )?(split|merge|influence)$/);
+  assert.match(await root.locator(".gt-edge-label").first().textContent(), /split|merge|influence|Shared training/i);
   await root.getByRole("button", { name: "Zoom in" }).click();
   await nextFrame(page);
   const zoomed = await viewOf(page);
@@ -223,7 +224,7 @@ test("B/C/F/G: measured grouping, keyboard details and focus return, internal ed
   const group = root.locator(".gt-group-label").last();
   const details = root.locator(".gt-inspector");
   const groupName = await group.getAttribute("aria-label");
-  assert.match(groupName, /Group: \d+ entries/);
+  assert.match(groupName, /Group: (?!\d+ entries).+ \+ \d+ more/);
   const groupMark = await group.getAttribute("data-gt-action");
   await group.focus();
   await page.keyboard.press("Enter");
@@ -426,6 +427,92 @@ const labelOverlaps = (root) => root.evaluate((node) => {
   return { count: rects.length, overlaps };
 });
 
+for (const [width, height] of [[1440, 900], [390, 844]]) {
+  test(`L/M: WWII calendar names, dates and plotted relationships at ${width}x${height}`, async (t) => {
+    const page = await pageFor(t, { viewport: { width, height }, hasTouch: width === 390 });
+    for (const [id, data] of [["states", states], ["war", war]]) {
+      const root = page.locator(`#${id}`);
+      const plot = root.locator(".gt-viewport");
+      const periods = id === "states" ? ["", "1936-01-01/1950-01-01", "1943-01-01/1946-01-01",
+        "1945-04-01/1945-11-01", "1945-06-05/1945-06-06"] : ["", "1944-04-01/1945-10-01"];
+      for (const orientation of ["horizontal", "vertical"]) {
+        if (orientation === "vertical") await root.getByRole("button", { name: "Switch timeline orientation" }).click();
+        for (const period of periods) {
+          await page.locator(`#${id}-period`).selectOption(period);
+          await nextFrame(page);
+          const label = `${id} ${orientation} ${period || "fit"}`;
+          const [start, end] = period.split("/");
+          const expected = data.nodes.filter(({ at }) => {
+            const first = (at.date ?? at.start).value;
+            const last = at.end?.date?.value ?? first;
+            return !period || (first < end && last >= start);
+          });
+          const result = await plot.evaluate((node) => {
+            const all = (selector) => [...node.querySelectorAll(selector)];
+            const cards = all(".gt-label, .gt-edge-label, .gt-lane-title");
+            const frame = node.getBoundingClientRect();
+            return {
+              orientation: node.dataset.orientation,
+              lanes: all(".gt-lane-title").length,
+              overflow: document.documentElement.scrollWidth > innerWidth ||
+                node.scrollWidth > node.clientWidth + 1 || node.scrollHeight > node.clientHeight + 1,
+              clipped: cards.filter((e) => {
+                const rect = e.getBoundingClientRect();
+                return !rect.width || !rect.height || rect.left < frame.left || rect.right > frame.right ||
+                  rect.top < frame.top || rect.bottom > frame.bottom || e.scrollWidth > e.clientWidth + 1 ||
+                  e.scrollHeight > e.clientHeight + 1 || getComputedStyle(e).writingMode !== "horizontal-tb";
+              }).map((e) => e.innerText),
+              entries: all(".gt-label").map((e) => [...JSON.parse(e.dataset.gtAction), e.innerText]),
+              badges: all(".gt-edge-label").map((e) => e.innerText),
+            };
+          });
+          assert.equal(result.orientation, orientation);
+          assert.equal(result.overflow, false, label);
+          assert.deepEqual(result.clipped, [], label);
+          assert.deepEqual((await labelOverlaps(root)).overlaps, [], label);
+          assert.equal(result.lanes, id === "states" ? 10 : 5);
+          const names = new Map(expected.map((node) => [node.id, node.label]));
+          const individual = new Set();
+          const represented = [];
+          for (const [kind, key, text] of result.entries) {
+            const members = kind === "node" ? [key] : JSON.parse(key);
+            represented.push(...members);
+            if (kind === "node") individual.add(key);
+            assert.ok(members.some((member) => names.has(member) && text.includes(names.get(member))), `${label}: ${text}`);
+            if (period) for (const member of members) assert.ok(text.includes(names.get(member)), `${label}: ${member}`);
+            assert.match(text, /\d{4}/);
+            assert.doesNotMatch(text, /\b\d+ entries\b/i);
+          }
+          assert.deepEqual(represented.sort(), [...names.keys()].sort(), label);
+          const minimum = !period ? (id === "states" ? 25 : 20) :
+            period.startsWith("1936") ? Math.ceil(.8 * expected.length) : expected.length;
+          assert.ok(individual.size >= minimum, `${label}: ${individual.size}/${expected.length}`);
+          for (const badge of result.badges) assert.doesNotMatch(badge, /^(?:Link|\d+(?: links?| × .+)?)$|↗/i);
+          if (id === "states" && !period) {
+            const strip = await root.locator(".gt-stubs").innerText();
+            for (const edge of states.edges.filter(({ source, target }) => target === "cfln" ||
+              source === "gdr" || (source === "pl-exile" && target === "trjn") || target.startsWith("zone-"))) {
+              for (const text of [names.get(edge.source), edge.phrase, names.get(edge.target), edge.date]) {
+                assert.ok(strip.includes(text), `${label}: ${text}`);
+              }
+            }
+          }
+          if (period.startsWith("1945")) {
+            for (const zone of ["us", "uk", "fr", "su"]) assert.ok(individual.has(`zone-${zone}`));
+            const card = plot.locator('.gt-node-label[data-gt-action*="zone-us"]');
+            await card.focus();
+            const preview = await root.locator(".gt-preview").innerText();
+            for (const text of ["Nazi Germany", "American occupation zone", "occupied as", "1945-06-05"]) {
+              assert.ok(preview.includes(text), `${label}: ${text}`);
+            }
+            await page.keyboard.press("Escape");
+          }
+        }
+      }
+    }
+  });
+}
+
 test("L: calendar names groups, fits route badges and preserves exact relationships across clipped dates", async (t) => {
   const page = await pageFor(t, { viewport: { width: 375, height: 812 }, hasTouch: true });
   await page.evaluate(async () => {
@@ -451,6 +538,7 @@ test("L: calendar names groups, fits route badges and preserves exact relationsh
     });
     if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
     const host = document.createElement("div");
+    host.style.setProperty("--gt-height", "360px");
     document.querySelector("main").prepend(host);
     window.probe = mountTimeline(host, model.value, {
       name: "Named history", density: "compact",
@@ -475,6 +563,14 @@ test("L: calendar names groups, fits route badges and preserves exact relationsh
       labels.every((e) => e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1)));
     assert.ok(await plot.locator(".gt-calendar-route path[d*=' Q ']").count(), "sweeping bends remain on the plot");
     const group = plot.getByRole("button", { name: /Inland signal service.*2 entries.*2000.*2001/ });
+    const preview = root.locator(".gt-preview");
+    const unchanged = await viewOf(page);
+    await group.hover();
+    assert.equal(await preview.locator("li").count(), 2);
+    await group.tap();
+    assert.deepEqual(await viewOf(page), unchanged);
+    assert.match(await preview.innerText(), /Heath Watch\. 2001-01-02/);
+    await page.keyboard.press("Escape");
     await group.focus();
     await page.keyboard.press("Enter");
     await detail.getByRole("button", { name: "Fern Watch. 2000-12-31" }).waitFor();
@@ -488,7 +584,15 @@ test("L: calendar names groups, fits route badges and preserves exact relationsh
       await more.locator("summary").click();
     }
     const badge = root.getByRole("button", { name });
+    assert.match(await badge.textContent(), /Original Maritime.*Fern Watch.*Split.*1952/);
+    await badge.tap();
+    assert.equal(await preview.locator("li").count(), 2);
+    assert.match(await preview.innerText(), /Transfer of the Heath service.*1952/);
+    assert.deepEqual(await viewOf(page), unchanged);
+    await page.keyboard.press("Escape");
+    await plot.focus();
     await badge.focus();
+    assert.equal(await preview.locator("li").count(), 2);
     await page.keyboard.press("Enter");
     await detail.getByRole("heading", { name }).waitFor();
     const split = detail.getByRole("button", { name: /Original Maritime.*\u2192 Fern Watch.*Split: Reorganization/ });

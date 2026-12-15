@@ -130,11 +130,11 @@ measurements, including threshold and withheld values, on a fixed zero-to-100% s
 
 ### World War II readability cases
 
-Use **Focus period** and switch orientation to compare [current failures](docs/validation.md#wwii-readability-baseline-l-and-m) at fit and close up.
+Use **Focus period** and switch orientation to compare [measured readability](docs/validation.md#calendar-readability-results) at fit and close up. Hover, focus or tap a group to preview dated members.
 
-![States and governments with named groups, occupation and succession links, and lanes below the fold.](docs/gallery/ww2-states.png)
+![Ten lanes of states and governments with dated cards and a chronological list of named transitions.](docs/gallery/ww2-states.png)
 
-![Five campaign and conference lanes with nearby events still grouped at full scale.](docs/gallery/ww2-events.png)
+![Five theater lanes with individually dated campaigns and conferences at fit.](docs/gallery/ww2-events.png)
 
 ## Local development
 

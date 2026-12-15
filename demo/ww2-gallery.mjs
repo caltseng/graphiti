@@ -15,7 +15,7 @@ function exhibit(id, name, data, options, lanes) {
     density: "compact",
     nodeLabel: (node) => node.label,
     laneTitle: (lane) => titles.get(lane),
-    groupTitle: ([first]) => first.record.label,
+    maxPlotHeight: 6000,
     edgeTypeLabel: (edge) => edge.kind,
     edgeLabel: (edge) => edge.phrase,
   });
