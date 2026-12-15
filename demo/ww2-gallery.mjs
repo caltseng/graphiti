@@ -1,6 +1,6 @@
 import { createTimeline } from "/dist/timeline.js";
 import { mountTimeline } from "/dist/timeline-browser.js";
-import { states, statesLanes, statesOptions, war, warLanes, warOptions } from "./ww2-fixtures.mjs";
+import { states, statesLanes, statesOptions, statesPresentation, war, warLanes, warOptions } from "./ww2-fixtures.mjs";
 
 function exhibit(id, name, data, options, lanes) {
   const host = document.getElementById(id);
@@ -13,6 +13,7 @@ function exhibit(id, name, data, options, lanes) {
   const timeline = mountTimeline(host, result.value, {
     name,
     density: "compact",
+    ...(id === "states" ? { presentationData: statesPresentation } : {}),
     nodeLabel: (node) => node.label,
     laneTitle: (lane) => titles.get(lane),
     maxPlotHeight: 6000,

@@ -7,8 +7,8 @@ import type { RouteCaptions } from "./timeline-route-plot.js";
 import type { PlotAction } from "./timeline-plot-contract.js";
 import { decorateGroupCard, groupContext, renderGroupMark } from "./timeline-groups.js";
 import { decorateDetailCard, placementQualifier, renderDetailMark } from "./timeline-detail-cards.js";
-import { renderOverviewMark } from "./timeline-overview.js";
-import type { OverviewPresentation } from "./timeline-overview.js";
+import { drawOverviewLandmarks, renderOverviewMark } from "./timeline-overview.js";
+import type { OverviewBands, OverviewPresentation } from "./timeline-overview.js";
 import type { TimelineLevel } from "./timeline-level.js";
 import { mountAxisLabels, renderTimeAxis } from "./timeline-months.js";
 import type { TimelineKeyContribution } from "./timeline-key.js";
@@ -21,7 +21,7 @@ const svgNS = "http://www.w3.org/2000/svg";
 
 export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   svg: SVGSVGElement, labels: HTMLElement, axis: HTMLElement, size: LabelSize, view: TimelineView,
-  layout: ReturnType<typeof layoutTimeline<N, E>>,
+  layout: ReturnType<typeof layoutTimeline<N, E>> & { readonly overviewBands?: OverviewBands },
   nodeLabel: (node: N) => string,
   action: PlotAction,
   ticks: CalendarTicks | null,
@@ -142,7 +142,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     fitLabel(button, label.x, label.y, label, parent);
     occupied.push(label);
   };
-  for (const mark of layout.marks) {
+  for (const [index, mark] of layout.marks.entries()) {
     const { entry } = mark;
     const parent = lanes.get(entry.kind === "node" ? entry.node.lane : entry.lane) ?? buttons;
     const renderer = { level: captions.level ?? "decades", frame, mark, action,
@@ -152,12 +152,17 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
         occupied.push(rect);
       },
       renderFoundation: () => renderFoundation(mark) } as const;
-    if (captions.overview) renderOverviewMark(renderer, captions.overview);
+    if (captions.overview) renderOverviewMark(renderer, layout.overviewBands?.bands[index]);
     else if (mark.entry.kind === "group") renderGroupMark(renderer);
     else renderDetailMark(renderer);
   }
+  if (layout.overviewBands) drawOverviewLandmarks(frame, layout.overviewBands, action, fitLabel);
   const routes = renderTimelineRoutes(frame,
-    view, size, layout.crossExtent, layout.routes, wires, occupied, hits, action, fitLabel, captions);
+    view, size, layout.crossExtent, layout.overviewBands ? [] : layout.routes, wires, occupied, hits, action, fitLabel, captions);
+  if (layout.overviewBands) for (const route of layout.routes) {
+    if (route.edges.length > 1) routes.overflow.push(action("route", JSON.stringify(route.edges.map(e => e.record.id)),
+      captions.routeName(route), captions.routeCaption?.(route)));
+  }
   for (const lane of lanes.values()) if (lane.hasChildNodes()) buttons.appendChild(lane);
   svg.replaceChildren(graphics);
   labels.replaceChildren(buttons);

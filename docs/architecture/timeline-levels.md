@@ -33,11 +33,23 @@ adds or removes a member, implies ancestry, or replaces edge identities.
 When no curated label matches, the existing `groupTitle` callback and
 member-name summary still apply. `role(node)`, `headlineRelationships`
 (`edgeId`, `name`) and `contextPeriods` (`label`, `start`, `end`, optional
-`source`) are available to their owning layers. They do not yet add new marks.
+`source`) are available to their owning layers.
 `start`/`end` use the same `CalendarDate` shape as the graph, preserving
 precision and approximation. Supply actual record IDs, explicit editorial
 roles, named periods and source evidence; omit metadata rather than
 inventing dates, relationships or names.
+
+On horizontal desktop overview, supplying role, era or landmark metadata enables
+the band layout for exact-day interval histories. It packs labels separately
+from their projected dates. Overlapping bodies get additional tracks; only an
+explicit role draws a hollow bar. Ongoing intervals reach the camera boundary,
+not a fabricated end date. Named eras require a complete, distinct, same-lane
+member set with known ends. Their ticks use actual starts; selecting the era
+still opens its members. Only dated, named landmark edges are drawn. A distant
+target is named on a short stub rather than connected across intervening lanes.
+The relationship disclosure retains combined edges and their original records.
+Mixed, uncertain, month/year-precision, phone and vertical timelines retain the
+foundation representation rather than implying precise lifespan boundaries.
 
 ## Ownership in later PRs
 
@@ -50,9 +62,7 @@ presentation fallback. Keep time coordinates and membership in the model;
 these renderers may move card rectangles but not anchors. A renderer that adds
 an encoding calls `noteEncoding({ id, label })` **when drawn**; the per-level
 key deduplicates across repeated panels and filters foundation marks by presence.
-Style each additional swatch in the owning layer. The current four levels
-advertise the same foundation vocabulary because they still draw the same
-calendar.
+Style each additional swatch in the owning layer.
 
 | Stage | Owner module and seam |
 | --- | --- |
@@ -84,4 +94,5 @@ for m2 (1905–1962, 1440×900), m12 (1860–1993, 1440×900), and m14 (Germany,
 1930–1960, vertical, 390×844). Test-only camera padding gives m12 its empty
 start and end years without adding historical records. These are palette,
 type, and continuity comparisons, not implementations of the mock-specific
-overview bands, chapter cards, or phone-vertical picker.
+chapter cards or phone-vertical picker. For the implemented overview, see the
+[matched m1/m12 comparisons](../validation.md#desktop-overview).

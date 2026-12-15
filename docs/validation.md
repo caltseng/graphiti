@@ -159,6 +159,22 @@ before/after comparison.
 
 ## Calendar readability results
 
+### Desktop overview
+
+Actual Chromium captures of the WWII fixture, 1440 × 900, 1860-01-01 to
+1993-01-01. The comparison mount pads the camera extent, not the record dates.
+All ten lane headings fit; 37 individual labels, six exact-member eras and three
+landmark controls are shown. The mock uses a separate title gutter and more
+space between lanes; the integrated plot keeps its normal toolbar and axis.
+The world-war background periods belong to the separate calendar-context stage.
+
+| Design reference | Rendered component |
+| --- | --- |
+| ![Light overview mock](design/mocks/timeline/m1-overview.png) | ![Actual light history bands and named landmarks](gallery/overview-m1.png) |
+| ![Dark overview mock](design/mocks/timeline/m12-dark-overview.png) | ![Actual dark history bands and named landmarks](gallery/overview-m12.png) |
+
+### Earlier calendar measurements
+
 After the baseline above, native Chromium 159 on Windows at scale 1 measured
 the checked-in gallery, not a copy of the draft. Counts are individual cards
 / intersecting records, with groups in parentheses. L has 58 records and 57
