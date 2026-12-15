@@ -247,10 +247,19 @@ The calendar timeline must be understandable without opening details, at the def
 and when zoomed in, in both orientations. This adds obligations; it does not relax P0-02
 (proportional time, unmoved anchors) or P0-04 (exact membership).
 
-1. **Names before counts.** A visible group label names its members: the host `groupTitle`
-   (exposed through `mountTimeline`), else a derived title such as
-   `American occupation zone + 3 more`, plus its actual date range. A bare `N entries` is not
-   an acceptable visible label.
+1. **A group summarizes its members.** The visible label uses the host `groupTitle`
+   (exposed through `mountTimeline`, receiving the members) when supplied. Otherwise it lists
+   member names while they fit (`Battle of France · Paris occupied · Battle of Britain`),
+   collapses a shared name stem (`American, British, French and Soviet occupation zones`), or
+   names the most significant member plus the remainder (`Battle of France + 2 more`).
+   Show the actual date range. A count may accompany the summary; `N entries` alone fails.
+   - Where there is room, show member names directly inside or beside the group, for example
+     as a stacked list or chips.
+   - Every group provides an in-place preview of member names and dates on hover, keyboard
+     focus and tap, without navigating away or changing the view. Activating a member in the
+     preview selects or reveals it. Hover is not required.
+   - The summary describes membership only; it must not imply that members are related to
+     each other or that category membership is ancestry.
 2. **Expand before grouping.** Within a lane, place entries in additional rows, up to a row
    budget derived from available space, before collapsing anything. Collapse only entries that
    cannot be placed without label overlap. Same-date entries stack into rows; a group that
@@ -261,11 +270,23 @@ and when zoomed in, in both orientations. This adds obligations; it does not rel
 4. **Entries read as name plus dates.** Where room allows, an entry shows its name and date
    range (for example `Vichy France 1940-1944`), with ongoing/unknown endings and uncertainty
    distinguishable as text, not color alone.
-5. **Relationship meaning is visible.** A relationship marker shows the host relationship
-   phrase (`edgeLabel`) when it fits, else a short type name (`edgeTypeLabel`, e.g. `split`); an
-   aggregate shows type and count (`4 splits`). Never `Link`, `N links`, `↗` or a bare
-   number. Selecting or focusing an entry shows each incident relationship with both endpoint
-   names, the phrase and the date.
+5. **Relationship meaning is visible, including for combined routes.**
+   - A single relationship marker shows the host phrase (`edgeLabel`) when it fits, else a
+     short type name (`edgeTypeLabel`, e.g. `split` or `merged into`). Never `Link`, `N links`,
+     `↗` or a bare number.
+   - A combined route uses a host summary when supplied (an edge-group summary option
+     receiving the member relationships). Otherwise derive a summary naming the shared
+     endpoint, relationship types and other endpoints while they fit (`Nazi Germany split into
+     American, British, French and Soviet occupation zones, 1945`), or name the most significant
+     relationship plus the remainder (`Nazi Germany → American occupation zone + 3 more splits`).
+     For mixed types, list each type (e.g. `2 mergers, 1 succession`) as part of the summary.
+     Show the date or date range. A type and count alone, such as `4 × split`, fails.
+   - Every combined route provides an in-place preview listing each relationship's source,
+     phrase, target and date on hover, keyboard focus and tap, without navigating away or
+     changing the view. Activating a relationship in the preview selects it. Hover is not
+     required.
+   - Selecting or focusing an entry shows each incident relationship with both endpoint names,
+     the phrase and the date.
 6. **Endpoints stay identifiable.** When an endpoint is outside the visible domain, in another
    scrolled lane, or inside a group, the route ends in a labeled stub naming it
    (`from French Third Republic`) and activating the stub reveals it. Crossings and true
@@ -320,7 +341,7 @@ Run graph scenarios in both orientations unless inherently nonvisual.
 | I: Filter out intermediates | No invented direct ancestry; collapsed context remains explicit. | P0-03, 04 |
 | J: Dense multi-lane history | Eighteen titled lanes across about a millennium fit one 1440px viewport in compact density. Calendar ticks snap to centuries/decades, the axis stays visible while lanes scroll, labels do not overlap and coarse-pointer targets stay at least 44px. Sixteen titled lanes of about ninety linked lifespans, mostly in the last two centuries of a millennium, fit a 960x700 plot at 1440x900 in both orientations with compact grouping of overlapping intervals and upright labels by default (rotation is opt-in per P0-12.9); members keep their own dates and endings, titles keep full accessible names, and zooming in expands the groups. | P0-07, 08, 10, 12 |
 | K: Relationship-first exploration | In the opt-in presentation, find a named dated or undated entry and explore explicitly directed incident edges without interpreting geometric distance or crossings. Retain all original edge identities, endpoint names, date qualifiers, selection, and the calendar domain when switching presentations. | P0-04, 07, 08, 10 |
-| L: Readable proportional calendar | Show host-named clusters with counts and dates and distinguish short relationship types from full titles and endpoints. At desktop and narrow widths, fit labels in either orientation, mark crossings and continuations beyond visible dates or lanes, and provide keyboard-accessible fallback for badges that cannot fit. Keep dated anchors, group membership and original directed edges. Meet the WWII succession criteria below. | P0-02, 03, 04, 07, 08, 10, 12 |
+| L: Readable proportional calendar | Summarize group members and combined relationship routes, with in-place previews reachable without hover. At desktop and narrow widths, fit labels in either orientation, mark crossings and continuations beyond visible dates or lanes, and provide keyboard-accessible fallback for badges that cannot fit. Keep dated anchors, group membership and original directed edges. Meet the WWII succession criteria below. | P0-02, 03, 04, 07, 08, 10, 12 |
 | M: Dense dated events | Distinguish concurrent campaigns and nearby point events at fit and in the final months of WWII. | P0-02, 04, 12 |
 
 For L and M use the [gallery fixtures](../../demo/ww2-fixtures.mjs) in compact
@@ -334,8 +355,8 @@ dates recorded, no copied dataset or prose).
 
 | View | Required outcome |
 | --- | --- |
-| Fit 1861-1990, 1440x900 | All 10 lanes visible without nested scroll. No count-only `N entries`, `Link`, `↗` or bare-number marker. Every visible group title names at least one member. At least 25 of 58 entries named individually. |
-| Fit, 390x844 | All lanes reachable by page scroll only; group titles name members; no horizontal page overflow. |
+| Fit 1861-1990, 1440x900 | All 10 lanes visible without nested scroll. No count-only `N entries`, `Link`, `↗` or bare-number marker. Combined relationship markers summarize their endpoints and types (no type-and-count-only label such as `4 × split`) and preview every relationship. Every visible group label is a member summary, and its in-place preview lists every member with dates. At least 25 of 58 entries named individually. |
+| Fit, 390x844 | All lanes reachable by page scroll only; group labels summarize members and previews open by tap; no horizontal page overflow. |
 | 1936-1950 | Every entry intersecting the domain is either named individually or in a group whose title names it; at least 80% named individually at 1440. Relationship markers show phrases or types. |
 | 1943-1946 | No groups at 1440x900; no truncated label with sufficient free run. |
 | Apr-Oct 1945 and maximum zoom (5 June 1945) | The four occupation zones are named individually; `Nazi Germany occupied as American occupation zone` (or equivalent) is visible or one action away. |
@@ -353,7 +374,7 @@ Fixture: 23 day-precision events and campaigns in 5 theater lanes, 1939-1945.
 
 | View | Required outcome |
 | --- | --- |
-| Fit, 1440x900 | At least 20 of 23 events named individually; no truncated label with sufficient free run; plot height fits its five lanes. |
+| Fit, 1440x900 | At least 20 of 23 events named individually; any remaining group summarizes its members (e.g. `Battle of France · Paris occupied · Battle of Britain`); no truncated label with sufficient free run; plot height fits its five lanes. |
 | Apr 1944-Sep 1945 | Every event named individually, including VE Day, Potsdam Conference and Japanese surrender. |
 
 ## MVP release bar
