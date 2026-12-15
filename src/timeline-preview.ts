@@ -43,12 +43,14 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
   let swipe: { id: number; x: number; y: number } | undefined;
   const dismiss = (restore = false) => {
     const origin = trigger;
-    origin?.setAttribute("aria-expanded", "false");
+    if (!origin) return;
+    // Removing a focused control can synchronously re-enter dismiss via focusout.
+    trigger = undefined;
+    origin.setAttribute("aria-expanded", "false");
     element.hidden = true;
     element.replaceChildren();
-    trigger = undefined;
     endpointsOpen = false;
-    if (restore && origin?.isConnected) {
+    if (restore && origin.isConnected) {
       suppressed = origin;
       origin.focus({ preventScroll: true });
     }
