@@ -20,7 +20,7 @@ import { bindTimelinePreview } from "./timeline-preview.js";
 import { decorateDatedCard, decorateDetailCard, detailCardContent, detailCardLabel, usesDetailCards } from "./timeline-detail-cards.js";
 import { timelineAxis } from "./timeline-months.js";
 import type { DetailRelationships } from "./timeline-detail-routes.js";
-import { overviewPresentation } from "./timeline-overview.js";
+import { layoutOverview, overviewLabel, overviewPresentation } from "./timeline-overview.js";
 import { allowsCalendarPageFlow } from "./timeline-phone-overview.js";
 import { verticalPanelHeight, verticalPanelSize } from "./timeline-vertical.js";
 import { edgeStory, nodeStory } from "./timeline-story.js";
@@ -662,7 +662,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       (options.maxPlotHeight !== undefined || !win.getComputedStyle(root).getPropertyValue("--gt-height").trim());
     root.toggleAttribute("data-flow", flowing);
     const anchoredDetail = usesDetailCards(level, flowing && !vertical);
-    const showDetailRoutes = flowing && level !== "overview" && timeline.edges.length > 0;
+    const showDetailRoutes = !options.rotateLabels && level !== "overview" && timeline.edges.length > 0;
     detailBundles.clear();
     const limit = options.maxPlotHeight ?? Math.max(800, win.innerHeight * 6);
     const zoomed = span() < (extent().end - extent().start) * .75;
@@ -748,7 +748,15 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const rows = vertical ? 1 : Math.max(1, Math.floor((fitHeight - axisCross) / count / (coarse ? 54 : 38)));
     const previousGroups = layout?.groups.flatMap(({ mark }) =>
       mark.entry.kind === "group" ? [mark.entry.members.map(({ record }) => record.id)] : []) ?? [];
-    const build = (model: Timeline<N, E>, budget: number) => layoutTimeline(model, view, {
+    const overview = overviewPresentation(level, width, options.presentationData?.headlineRelationships);
+    const build = (model: Timeline<N, E>, budget: number) => (overview && !overview.phone && !vertical && !coarse
+      ? layoutOverview(model, view, size.width, axisCross, options.presentationData, options.nodeLabel, cardLabel,
+        (title, dates, inline) => measureNode(JSON.stringify(["overview", title, dates, inline]), () => {
+          const control = button("");
+          overviewLabel(control, title, dates, inline);
+          control.style.maxWidth = `${size.width}px`;
+          return control;
+        }), measureTitle) : undefined) ?? layoutTimeline(model, view, {
       size: flowing && !vertical ? { width: size.width, height: 1 } : size,
       measureNode: ({ record, placement }) => {
         const text = cardLabel(record);
@@ -776,7 +784,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       measureLaneTitle: measureTitle,
       density,
       anchorCards: anchoredDetail,
-      ...(showDetailRoutes && !vertical ? { relationshipGutter: 64 } : {}),
+      ...(showDetailRoutes && flowing && !vertical ? { relationshipGutter: 64 } : {}),
       expandGroups: anchoredDetail,
       ...(flowing ? { compactRows: budget } : {}),
       ...(density === "compact" && coarse ? { minTarget: 44 } : {}),
@@ -791,7 +799,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const pageFlow = allowsCalendarPageFlow(vertical, zoomed, width);
       let budget = pageFlow ? Math.max(rows, Math.floor(limit / count / (coarse ? 54 : 40))) : rows;
       let panel = build(subset, budget);
-      if (flowing && !anchoredDetail && !pageFlow && budget > 1 && panel.crossExtent > fitHeight) {
+      if (!("overviewBands" in panel) && flowing && !anchoredDetail && !pageFlow && budget > 1 && panel.crossExtent > fitHeight) {
         budget = Math.max(1, Math.floor(budget * fitHeight / panel.crossExtent));
         panel = build(subset, budget);
       }
@@ -808,11 +816,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const contentHeight = panelHeight ? panelHeight * panels.length : Math.max(64, layout.crossExtent);
     if (flowing) viewport.style.height = `${Math.min(limit, contentHeight)}px`;
     surface.toggleAttribute("data-page-scroll", flowing && contentHeight > win.innerHeight * .8);
-    const overview = overviewPresentation(level, width, options.presentationData?.headlineRelationships);
     surface.toggleAttribute("data-phone-overview", Boolean(overview?.phone));
     const relationships: DetailRelationships<N, E> = {
       timeline, phrase, title: edgeTitle, type: edgeType, label: labelOf,
-      viewportCross: vertical ? width : Math.min(limit, contentHeight),
+      viewportCross: vertical ? width : flowing ? Math.min(limit, contentHeight) : height,
       ...(options.edgeGroupTitle ? { summary: options.edgeGroupTitle } : {}),
       register: (id, edges, title) => detailBundles.set(id, { edges, title }),
       reveal: (id) => reveal({ kind: "node", id }, true),
@@ -857,7 +864,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const overflow = plots.flatMap((plot) => plot.overflow);
     const drawn = new Set<TimelineKeyEntry>();
     for (const [entry, selector] of [
-      ["duration", ".gt-duration, .gt-anchor, .gt-hollow-duration"], ["group", ".gt-group-label"],
+      ["duration", ".gt-duration, .gt-anchor, .gt-hollow-duration"], ["group", ".gt-group-label:not(.gt-overview-label)"],
       ["uncertain", ".gt-window.gt-dashed"], ["leader", ".gt-leader"],
       ["structural", ".gt-route.gt-structural"], ["reference", ".gt-route.gt-reference"],
       ["crossings", ".gt-calendar-route"],

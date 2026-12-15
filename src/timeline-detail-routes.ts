@@ -36,17 +36,18 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
   }));
   const bounds = vertical ? { x: axisCross, y: 0, width: layout.crossExtent - axisCross, height: length } :
     { x: 0, y: axisCross, width: length, height: layout.crossExtent - axisCross };
-  const ordered = [...detail.timeline.edges].sort((a, b) => a.record.id < b.record.id ? -1 : 1);
+  const ordered = [...detail.timeline.edges].sort((a, b) => a.record.id < b.record.id ? -1 : a.record.id > b.record.id ? 1 : 0);
   const bundles = new Map<string, TimelineEdge<E>[]>();
   for (const edge of ordered) {
     const { record, placement } = edge;
     const s = marks.get(record.source), t = marks.get(record.target);
-    if ((!s && !t) || !lanes.has(record.source) || !lanes.has(record.target) ||
+    if ((!s && !t && (placement.kind !== "point" || !starts.has(record.source) && !starts.has(record.target))) ||
+        !lanes.has(record.source) || !lanes.has(record.target) ||
         (s && s === t && s.entry.kind === "group")) continue;
     if (placement.kind === "point" && (placement.date.afterLastDay <= view.domain.start ||
         placement.date.firstDay >= view.domain.end)) continue;
     const phrase = detail.phrase(record);
-    const key = phrase && placement.kind === "point" ? JSON.stringify([record.source, record.kind, edge.structural,
+    const key = phrase && placement.kind === "point" ? JSON.stringify([record.source, record.kind, detail.type(record), edge.structural,
       phrase, describePlacement(placement), lanes.get(record.target)]) : JSON.stringify([record.id]);
     const bundle = bundles.get(key);
     if (bundle) bundle.push(edge); else bundles.set(key, [edge]);
@@ -77,11 +78,14 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
     return leader;
   };
   const scrolling: ((scroll: number) => void)[] = [];
-  const branches = [...bundles.values()].sort((a, b) => b.length - a.length);
+  const captions: (() => void)[] = [];
+  const isSelected = (edges: readonly TimelineEdge<E>[]) => edges.some(({ record }) =>
+    view.selection?.kind === "edge" && record.id === view.selection.id);
+  const branches = [...bundles.values()].sort((a, b) => Number(isSelected(b)) - Number(isSelected(a)) || b.length - a.length);
   for (const edges of branches) {
     const first = edges[0]!, { record, placement } = first;
     const date = describePlacement(placement), phrase = detail.phrase(record);
-    const names = [...new Set(edges.map((e) => detail.label(e.record.target)))];
+    const names = [...new Set(edges.map((e) => e.record.target))].map(detail.label);
     const targets = new Intl.ListFormat("en").format(names);
     const type = detail.type(record), description = detail.title(record);
     const relation = phrase || `has a ${type} relationship with`;
@@ -127,9 +131,16 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
       const s = marks.get(source), t = marks.get(target);
       const a = s?.origin ?? starts.get(source), b = t?.origin ?? starts.get(target);
       const fromLane = lanes.get(source)!, toLane = lanes.get(target)!;
-      const datesAt = placement.kind === "point" && placement.date.anchorDay !== null
-        ? scale.project(placement.date.anchorDay) : undefined;
+      const start = placement.kind === "point" ? placement.date :
+        placement.kind === "interval" ? placement.start : placement.kind === "uncertain" ? placement.earliest : undefined;
+      const datesAt = start && scale.project(start.anchorDay ?? start.firstDay);
       const sa = a && point(within(datesAt ?? a[along]), a[cross]);
+      if (a && start && (start.anchorDay === null || placement.kind === "uncertain")) {
+        const end = placement.kind === "uncertain" ? placement.window.afterLastDay : start.afterLastDay;
+        const early = scale.project(start.firstDay), late = scale.project(end);
+        if (early < length && late >= 0) frame.line(point(within(early), a[cross]), point(within(late), a[cross]),
+          "gt-route gt-reference", wire);
+      }
       const card = t?.label;
       const targetOnPlot = b && frame.visible(b[along]) && card;
       const tb = b && (targetOnPlot ? point(Math.max(card[along], Math.min(b[along], card[along] +
@@ -146,7 +157,9 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
         const bend = Math.max(sa[cross], tb[cross]) + 22;
         const curve = element("g", {}, wire);
         const path = stroke(`M ${coords(sa)} C ${coords(point(sa[along], bend))} ${coords(point(tb[along], bend))} ${coords(tb)}`, curve);
-        element("circle", { cx: sa.x, cy: sa.y, r: 2.5, class: "gt-route-source" }, curve);
+        if (start?.anchorDay != null && placement.kind !== "uncertain") {
+          element("circle", { cx: sa.x, cy: sa.y, r: 2.5, class: "gt-route-source" }, curve);
+        }
         const tip = path.getPointAtLength(Math.max(0, path.getTotalLength() - 3));
         element("path", { d: "M -5,-3 L 0,0 L -5,3", class: "gt-route gt-route-arrow",
           transform: `translate(${tb.x} ${tb.y}) rotate(${Math.atan2(tb.y - tip.y, tb.x - tip.x) * 180 / Math.PI})` }, curve);
@@ -154,7 +167,7 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
           labelPath = path;
           labelAt = path.getPointAtLength(path.getTotalLength() / 2);
         }
-        if (layout.crossExtent > detail.viewportCross && fromLane !== toLane) {
+        if (layout.crossExtent > detail.viewportCross && sa[cross] !== tb[cross]) {
           const to = stub(sa, target, "To", 1, edge.record.id), from = stub(tb, source, "From", -1, edge.record.id);
           scrolling.push((scroll) => {
             const outside = (p: Point) => p[cross] < scroll + axisCross || p[cross] > scroll + detail.viewportCross;
@@ -165,7 +178,11 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
         }
       }
     }
-    if (labelAt) put(badge, title, labelAt, labelPath);
+    if (labelAt) {
+      const anchor = labelAt;
+      captions.push(() => put(badge, title, anchor, labelPath));
+    }
   }
+  for (const caption of captions) caption();
   return { overflow, paintLaneContinuations: (scroll: number) => scrolling.forEach((paint) => paint(scroll)) };
 }

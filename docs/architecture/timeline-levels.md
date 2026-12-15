@@ -35,11 +35,23 @@ member-name summary still apply. `role(node)`, `headlineRelationships`
 (`edgeId`, `name`) and `contextPeriods` (`label`, `start`, `end`, optional
 `source`) are available to their owning layers. In the detail cards, a nonblank
 role names a parallel body (such as a government in exile) and gives an interval
-a hollow lifespan instead of a filled one. The other fields do not yet add new marks.
+a hollow lifespan instead of a filled one.
 `start`/`end` use the same `CalendarDate` shape as the graph, preserving
 precision and approximation. Supply actual record IDs, explicit editorial
 roles, named periods and source evidence; omit metadata rather than
 inventing dates, relationships or names.
+
+On horizontal desktop overview, supplying role, era or landmark metadata enables
+the band layout for exact-day interval histories. It packs labels separately
+from their projected dates. Overlapping bodies get additional tracks; only an
+explicit role draws a hollow bar. Ongoing intervals reach the camera boundary,
+not a fabricated end date. Named eras require a complete, distinct, same-lane
+member set with known ends. Their ticks use actual starts; selecting the era
+still opens its members. Only dated, named landmark edges are drawn. A distant
+target is named on a short stub rather than connected across intervening lanes.
+The relationship disclosure retains combined edges and their original records.
+Mixed, uncertain, month/year-precision, coarse-pointer, phone and vertical timelines retain the
+foundation representation rather than implying precise lifespan boundaries.
 
 ## Ownership in later PRs
 
@@ -79,7 +91,8 @@ Exact dates get dots, imprecise dates retain their uncertainty windows,
 ongoing intervals point beyond the visible domain, and unknown ends get no
 invented duration. The days/months, overview, vertical and fixed-height
 fallbacks keep their existing presentation. Decade group stacks and year
-containers are D2; relationship and axis styling remain D3 and D4.
+containers are D2; the [detail relationship layer](README.md#browser-timeline)
+owns captions, bundles, curves and stub controls; month axes remain D4.
 
 `timeline-browser.css` contains the light and dark tokens. Body teal,
 relationship blue and time ochre are distinct from ink focus and leader lines.
@@ -96,5 +109,5 @@ for m2 (1905–1962, 1440×900), m3 (July 1936–August 1950, 1440×900),
 m12 (1860–1993, 1440×900), and m14 (Germany,
 1930–1960, vertical, 390×844). Test-only camera padding gives m12 its empty
 start and end years without adding historical records. The m2 and m3 cases
-also verify the detail-card layer. These do not implement mock-specific
-overview bands, chapter cards, or phone-vertical picker.
+also verify the detail-card layer. For the implemented desktop overview see
+the [matched m1/m12 comparisons](../validation.md#desktop-overview).

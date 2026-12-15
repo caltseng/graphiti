@@ -159,6 +159,36 @@ before/after comparison.
 
 ## Calendar readability results
 
+**Detail relationships (D3).** At a 1440-by-900 CSS-pixel viewport, native
+Chromium rendered the [decades](gallery/ww2-decades.png), [years](gallery/ww2-years.png)
+and [months](gallery/ww2-months.png) mock ranges with no overlapping or clipped
+card/route labels in the measured plot. Ten, seven and zero relationship
+controls, respectively, were in overflow. The June 5, 1945 occupation sentence
+stayed on the plot and its preview contained all four original edges. The
+years capture names both Free France and the French Civil and Military Command
+as predecessors of the French Committee of National Liberation on June 3, 1943.
+The [later decades window](gallery/ww2-reunification.png) includes the October 3,
+1990 accession, which is outside m2's date range. At 390-by-844, plotted labels
+were at least 12px and did not clip in either orientation. Distant endpoints
+use named buttons; the chronology remains a separate reading order. These
+are native browser observations, not screen-reader or physical touch results.
+
+### Desktop overview
+
+Actual Chromium captures of the WWII fixture, 1440 × 900, 1860-01-01 to
+1993-01-01. The comparison mount pads the camera extent, not the record dates.
+All ten lane headings fit; 37 individual labels, six exact-member eras and three
+landmark controls are shown. The mock uses a separate title gutter and more
+space between lanes; the integrated plot keeps its normal toolbar and axis.
+The world-war background periods belong to the separate calendar-context stage.
+
+| Design reference | Rendered component |
+| --- | --- |
+| ![Light overview mock](design/mocks/timeline/m1-overview.png) | ![Actual light history bands and named landmarks](gallery/overview-m1.png) |
+| ![Dark overview mock](design/mocks/timeline/m12-dark-overview.png) | ![Actual dark history bands and named landmarks](gallery/overview-m12.png) |
+
+### Detail cards and earlier calendar measurements
+
 The D1 horizontal card-layer probe (Edge 159 on Windows, 1440x900) found
 57/57 names in m2, 53/53 in m3, and 53/53 in Scenario L's 1936–1950
 window. The 1943–1946 month view still named 36/36 with no groups.

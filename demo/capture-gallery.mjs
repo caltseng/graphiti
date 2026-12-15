@@ -21,6 +21,7 @@ const windows = new Map([
   ["ww2-preview-group", "1860-01-01/1993-01-01"],
   ["ww2-preview-route", "1905-01-01/1962-01-01"],
   ["ww2-dark-preview-route", "1905-01-01/1962-01-01"],
+  ["ww2-reunification", "1960-01-01/2000-01-01"],
   ["ww2-phone-preview", "1938-01-01/1952-01-01"],
 ]);
 const captures = [

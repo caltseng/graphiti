@@ -55,6 +55,12 @@ Use the [calendar level framework](architecture/timeline-levels.md#ownership-in-
 to land overview, previews and detail cards in parallel. Detail groups,
 relationships and month/event rendering then build on the detail-card seam;
 phone overview builds on overview independently.
+D3 supplies the detail relationship layer: dated curves, exact fan-out
+membership and named wire tips. It does not choose which body cards collapse.
+
+Desktop band layout and landmark rendering are implemented for authored
+interval histories; [overview evidence](validation.md#desktop-overview) is
+separate from phone, preview and detail-level work.
 
 | Stage | Deliverable | P0 coverage advanced | Acceptance evidence |
 | --- | --- | --- | --- |
