@@ -202,7 +202,7 @@ export function layoutOverview<N extends GraphNode, E extends GraphEdge>(
     if (bundle) bundle.edges.push(edge);
     else bundles.set(key, { from, to, kind: edge.record.kind, structural: edge.structural, points: [], edges: [edge] });
   }
-  return { marks, groups, routes: [...bundles.values()], omitted, unplaced: model.nodes.filter(n => !n.bounds),
+  return { marks, groups, containers: [], routes: [...bundles.values()], omitted, unplaced: model.nodes.filter(n => !n.bounds),
     laneBands, crossExtent: y, overviewBands: { bands, landmarks: visibleLandmarks } };
 }
 
