@@ -134,6 +134,22 @@ test("C / P0-02,04,11: dense period expands with zoom; measured bounds and histo
   }
 });
 
+test("L / P0-02,07: boundary label fitting reserves its shifted track without shifting dates", () => {
+  const timeline = model([point("first", "2000-01-01"), point("near", "2000-04-30")], [], categories);
+  const start = timeline.extent.start;
+  for (const orientation of orientations) {
+    const laid = layout(timeline, orientation, {
+      expandGroups: true,
+      measureNode: () => ({ width: 100, height: 100 }),
+    }, { start, end: start + 1000 });
+    const first = byId(laid, "first"), near = byId(laid, "near");
+    assert.equal(along(orientation, first.origin), 0);
+    assert.equal(along(orientation, near.origin), 120);
+    assert.equal(along(orientation, first.label), 0);
+    assert.notEqual(across(orientation, first.label), across(orientation, near.label));
+  }
+});
+
 test("D / P0-05: anchored transforms, rotate/resize, persistence, reveal and update limits", () => {
   const timeline = model([point("first", "2000-01-01"), point("last", "2001-01-01")], [edge("e", "first", "last")]);
   const original = resetTimelineView(timeline, emptyDomain);

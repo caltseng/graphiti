@@ -207,8 +207,8 @@ export interface Point {
 }
 
 /**
- * `comfortable` (default) places each label across the axis from its anchor. `compact` packs one
- * single-row label beside each anchor, starting at the anchor and extending later in time, to fit
+ * `comfortable` (default) places each label across the axis from its anchor. `compact` packs
+ * labels beside their anchors, extending later in time where space allows, to fit
  * many lanes in one viewport. Compact density also groups overlapping intervals and uncertain windows.
  */
 export type TimelineDensity = "comfortable" | "compact";
@@ -216,8 +216,8 @@ export type TimelineDensity = "comfortable" | "compact";
 export interface TimelineLayoutOptions<N> {
   readonly size: LabelSize;
   readonly measureNode: (node: TimelineNode<N>) => LabelSize;
-  readonly measureGroup: (title: string, members: readonly TimelineNode<N>[]) => LabelSize;
-  readonly groupTitle?: (members: readonly TimelineNode<N>[]) => string;
+  readonly measureGroup: (title: string, members: readonly TimelineNode<N>[], bounds: TimeDomain) => LabelSize;
+  readonly groupTitle?: (members: readonly TimelineNode<N>[]) => string | undefined;
   readonly partition?: (node: TimelineNode<N>) => string;
   readonly visible?: (node: TimelineNode<N>) => boolean;
   readonly previousGroups?: readonly (readonly string[])[];
@@ -374,6 +374,7 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
   const groups: { mark: TimelineMark<N>; internalEdges: TimelineEdge<E>[] }[] = [];
   const laneBands: TimelineLaneBand[] = [];
   const obstacles: { along: PixelRange; cross: PixelRange }[] = [];
+  const transits: { along: PixelRange; cross: PixelRange }[] = [];
   const endpoints = new Map<string, {
     ref: TimelineRoute<E>["from"]; along: number; cross: number; glyph: TimelineGlyph; internal?: TimelineEdge<E>[];
   }>();
@@ -383,15 +384,19 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
   if (!Number.isFinite(target) || target <= 0 || !Number.isFinite(crossStart) || crossStart < 0) {
     throw new RangeError("Expected a positive minimum target and a finite, nonnegative cross start.");
   }
-  // Compact labels start just after their anchor. Visible anchors keep the label inside the viewport, as the
-  // renderer does; offscreen anchors keep their own position so they never crowd or group with visible marks.
-  const compactStart = (start: number, along: number) => start < 0 || start > length
-    ? start + compactInset : Math.max(0, Math.min(length - along, start + compactInset));
+  const fitted = (start: number, along: number) => Math.max(0, Math.min(length - along, start));
+  const labelStart = (start: number, along: number, visible: boolean) => {
+    const preferred = compact ? start + compactInset : start - along / 2;
+    return visible ? fitted(preferred, along) : preferred;
+  };
+  const visibleAnchor = (start: number) => start >= 0 && start <= length;
+  const visibleGlyph = (glyph: TimelineGlyph) => visibleAnchor(glyph.start) || (glyph.start < 0 &&
+    Math.max(glyph.end ?? -Infinity, glyph.startPrecision?.[1] ?? -Infinity, glyph.endPrecision?.[1] ?? -Infinity) >= 0);
   // Along-axis extent a label claims around its anchor at glyph start.
-  const claim = (start: number, along: number): PixelRange => compact
-    ? [Math.min(start - target / 2, compactStart(start, along)),
-      Math.max(start + target / 2, compactStart(start, along) + along)]
-    : [start - Math.max(hitHalf, along / 2), start + Math.max(hitHalf, along / 2)];
+  const claim = (start: number, along: number, visible = compact && visibleAnchor(start)): PixelRange => {
+    const label = labelStart(start, along, visible);
+    return [Math.min(start - target / 2, label), Math.max(start + target / 2, label + along)];
+  };
   let cross = layoutCoordinate(crossStart + (compact ? compactLaneGap : gutter + hitHalf));
   for (const lane of timeline.lanes) {
     const laneStart = compact ? cross : cross - hitHalf;
@@ -462,13 +467,13 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
       const nodes = members.map(({ node }) => node)
         .sort((a, b) => a.bounds.start - b.bounds.start || compare(a.record.id, b.record.id));
       const id = JSON.stringify(nodes.map(({ record }) => record.id).sort(compare));
-      const title = options.groupTitle?.(nodes) ?? `${nodes.length} entries`;
+      const title = options.groupTitle?.(nodes)?.trim() || `${nodes.length} entries`;
       const bounds = { start: first.node.bounds.start, end: first.node.bounds.end };
       for (const node of nodes) {
         bounds.start = Math.min(bounds.start, node.bounds.start);
         bounds.end = Math.max(bounds.end, node.bounds.end);
       }
-      add({ kind: "group", id, title, members: nodes, bounds, lane }, options.measureGroup(title, nodes));
+      add({ kind: "group", id, title, members: nodes, bounds, lane }, options.measureGroup(title, nodes, bounds));
     };
     for (const partition of partitions.values()) {
       for (const spanning of cluster(partition, ({ extent }) => extent)) {
@@ -488,7 +493,7 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
     const occupied: Occupant[] = entries.map(({ entry, size, glyph }) => {
       const id = entry.kind === "node" ? entry.node.record.id : entry.id;
       const { along, cross: width } = labelAxes(size, vertical, id);
-      const [left, claimed] = claim(glyph.start, along);
+      const [left, claimed] = claim(glyph.start, along, visibleGlyph(glyph));
       const right = layoutCoordinate(Math.max(claimed, glyph.end ?? -Infinity,
         glyph.startPrecision?.[1] ?? -Infinity, glyph.endPrecision?.[1] ?? -Infinity));
       return { entry, size, glyph, along, width, left: layoutCoordinate(left), right, id };
@@ -518,19 +523,20 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
       for (const { entry, size, glyph, along } of track.items) {
         if (!entry || !glyph) {
           title = rect(0, labelCross, size);
+          obstacles.push({ along: [0, along], cross: [labelCross, labelCross + (vertical ? size.width : size.height)] });
           continue;
         }
-        const labelStart = compact ? compactStart(glyph.start, along) : glyph.start - along / 2;
+        const labelAlong = labelStart(glyph.start, along, visibleGlyph(glyph));
         const hitSize = vertical ? { width: row, height: target } : { width: target, height: row };
         const mark = {
           entry, glyph, origin: point(glyph.start, anchor),
-          label: rect(labelStart, labelCross, size),
+          label: rect(labelAlong, labelCross, size),
           hit: compact
             ? rect(glyph.start - target / 2, cross, hitSize)
             : rect(glyph.start - hitHalf, cross - hitHalf, { width: 2 * hitHalf, height: 2 * hitHalf }),
         };
         marks.push(mark);
-        obstacles.push({ along: [labelStart, labelStart + along],
+        obstacles.push({ along: [labelAlong, labelAlong + along],
           cross: [labelCross, labelCross + (vertical ? size.width : size.height)] });
         const internal: TimelineEdge<E>[] = [];
         if (entry.kind === "group") groups.push({ mark, internalEdges: internal });
@@ -584,9 +590,13 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
     } else {
       const low = Math.min(from.cross, to.cross);
       const high = Math.max(from.cross, to.cross);
-      const transit = clearTransit(a / 2 + b / 2, obstacles
-        .filter(({ cross: [start, end] }) => start <= high && end >= low)
-        .map(({ along }) => along));
+      const intersects = ({ cross: [start, end] }: { cross: PixelRange }) => start <= high && end >= low;
+      const clear = obstacles.filter(intersects).map(({ along }) => along);
+      const middle = clearTransit(a / 2 + b / 2, clear);
+      const spread = clearTransit(middle, clear.concat(transits.filter(intersects).map(({ along }) => along)));
+      // Separate coincident cross-lane rails where there is room, without a long detour for a small visual gap.
+      const transit = Math.abs(spread - middle) <= 24 ? spread : middle;
+      transits.push({ along: [transit - 4, transit + 4], cross: [low, high] });
       points = [point(a, from.cross), point(transit, from.cross), point(transit, to.cross), point(b, to.cross)];
     }
     routes.set(key, { from: from.ref, to: to.ref, kind, structural: edge.structural, edges: [edge], points });
