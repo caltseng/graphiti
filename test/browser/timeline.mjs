@@ -73,9 +73,10 @@ const longNodeName = `${longLabel}. 2020-01-09`;
 test("P0-12 framework: levels, real labels, visible key, and mock-matched light and dark captures", async (t) => {
   const screenshots = process.env.GRAPHITI_TIMELINE_SCREENSHOTS;
   for (const [mock, theme, width, height, start, end, orientation, expected] of [
-    ["m2", "light", 1440, 900, 1905, 1962, "horizontal", "decades"],
-    ["m12", "dark", 1440, 900, 1860, 1993, "horizontal", "overview"],
-    ["m14", "dark", 390, 844, 1930, 1960, "vertical", "decades"],
+    ["m2", "light", 1440, 900, "1905-01-01", "1962-01-01", "horizontal", "decades"],
+    ["m3", "light", 1440, 900, "1936-07-01", "1950-08-08", "horizontal", "years"],
+    ["m12", "dark", 1440, 900, "1860-01-01", "1993-01-01", "horizontal", "overview"],
+    ["m14", "dark", 390, 844, "1930-01-01", "1960-01-01", "vertical", "decades"],
   ]) {
     const page = await pageFor(t, { viewport: { width, height }, hasTouch: width < 600 });
     await page.addStyleTag({ content: `
@@ -85,8 +86,8 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
     const domain = await page.evaluate(async ({ theme, start, end, orientation, width }) => {
       const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
       const { mountTimeline } = await import("/dist/timeline-browser.js");
-      const { states, statesOptions, statesLanes } = await import("/demo/ww2-fixtures.mjs");
-      const day = (year) => Date.UTC(year, 0, 1) / 86_400_000;
+      const { stateRoles, states, statesOptions, statesLanes } = await import("/demo/ww2-fixtures.mjs");
+      const day = (date) => Date.parse(date) / 86_400_000;
       const nodes = width < 600 ? states.nodes.filter((node) => node.lane === "germany") : states.nodes;
       const ids = new Set(nodes.map(({ id }) => id));
       const model = createTimeline({ nodes, edges: states.edges.filter(({ source, target }) =>
@@ -112,6 +113,7 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
         initialView: { ...resetTimelineView(timeline), domain, orientation },
         presentationData: {
           shortLabel: (node) => node.id === "gdr" ? "East Germany" : undefined,
+          role: (node) => stateRoles[node.id],
           relationshipPhrase: (edge) => edge.phrase,
         },
         onLevelChange: (change) => {
@@ -131,7 +133,8 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
       };
       return window.probe.getView().domain;
     }, { theme, width, start, end, orientation });
-    assert.deepEqual(domain, { start: Date.UTC(start, 0, 1) / 86_400_000, end: Date.UTC(end, 0, 1) / 86_400_000 });
+    const day = (date) => Date.parse(date) / 86_400_000;
+    assert.deepEqual(domain, { start: day(start), end: day(end) });
     const root = page.getByRole("region", { name: "WWII calendar framework" });
     const key = root.locator(".gt-calendar-help");
     assert.equal(await root.getAttribute("data-theme"), theme);
@@ -152,7 +155,51 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
       assert.match(await card.getAttribute("aria-label"), /^East Germany \(German Democratic Republic\)\. 1949-10-07/);
       await root.locator(".gt-transition").filter({ hasText: "occupied as" }).first().waitFor();
     }
-    if (screenshots) await page.screenshot({ path: join(screenshots, `framework-${mock}.png`) });
+    if (mock === "m2" || mock === "m3") {
+      const expectedIds = states.nodes.filter(({ at }) =>
+        Date.parse(at.start.value) / 86_400_000 < domain.end &&
+        (at.end.kind === "ongoing" || Date.parse((at.end.date ?? at.start).value) / 86_400_000 + 1 > domain.start))
+        .map(({ id }) => id).sort();
+      const cards = root.locator(".gt-labels .gt-dated-card");
+      const actual = await cards.evaluateAll((elements) => elements.map((card) => ({
+        id: JSON.parse(card.dataset.gtAction)[1], label: card.innerText,
+        clipped: card.scrollWidth > card.clientWidth + 1 || card.scrollHeight > card.clientHeight + 1,
+      })));
+      assert.deepEqual(actual.map(({ id }) => id).sort(), expectedIds);
+      assert.ok(actual.every(({ label, clipped }) => !clipped && /\d{4}-\d{2}-\d{2}/.test(label)));
+      assert.deepEqual((await labelOverlaps(root)).overlaps, []);
+      assert.match(await root.locator(".gt-context-card").first().innerText(), /Since \d{4}/);
+      const exile = root.locator('.gt-parallel-card[data-gt-action*="pl-exile"]');
+      assert.match(await exile.innerText(), /in exile/);
+      assert.ok(await root.locator(".gt-hollow-duration").count() > 0);
+      assert.ok(await key.locator(".gt-key-parallel").count());
+      const start = Date.UTC(1945, 5, 5) / 86_400_000;
+      const span = domain.end - domain.start;
+      const starts = await root.locator(".gt-surface .gt-anchor").evaluateAll((dots) =>
+        dots.map((dot) => Number(dot.getAttribute("cx")) / (Number(dot.ownerSVGElement.getAttribute("width")) - 32)));
+      assert.ok(starts.filter((x) => Math.abs(x - (start - domain.start) / span) < 1e-8).length >= 4);
+      if (mock === "m3") {
+        await exile.focus();
+        await page.keyboard.press("Enter");
+        assert.deepEqual((await viewOf(page)).selection, { kind: "node", id: "pl-exile" });
+        await exile.focus();
+        await page.evaluate(() => {
+          const view = window.probe.getView();
+          window.probe.setView({ ...view, domain: { start: view.domain.start + 1, end: view.domain.end + 1 } });
+        });
+        await nextFrame(page);
+        assert.equal(await exile.getAttribute("aria-pressed"), "true");
+        assert.equal(await focusedMark(page, "#framework-probe"), '["node","pl-exile"]');
+        await page.evaluate(({ start, end }) => {
+          const view = window.probe.getView();
+          window.probe.setView({ ...view, domain: { start, end }, selection: null });
+          document.activeElement?.blur();
+          window.scrollTo(0, 0);
+        }, domain);
+      }
+    }
+    if (screenshots) await page.screenshot({ path: join(screenshots, `framework-${mock}.png`),
+      fullPage: mock === "m2" || mock === "m3" });
 
     if (mock === "m12") {
       await page.evaluate(() => {

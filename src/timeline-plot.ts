@@ -30,6 +30,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     level?: TimelineLevel;
     overview?: OverviewPresentation;
     cardLabel?: (node: N) => string;
+    anchoredDetail?: boolean;
     role?: (node: N) => string | undefined;
     showGroupContext: boolean;
     nodeContext?: (placement: NormalizedPlacement) => string;
@@ -93,6 +94,13 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     lanes.set(lane.id, wrapper);
   }
   const wires = element("g", {}, group);
+  const placeHit = (target: HTMLButtonElement, hit: Point & LabelSize, parent: Node) => {
+    target.classList.add("gt-hit");
+    target.tabIndex = -1;
+    target.setAttribute("aria-hidden", "true");
+    fitLabel(target, hit.x, hit.y, hit, parent);
+    hits.push(hit);
+  };
   const renderFoundation = ({ entry, glyph, origin, label, hit }: TimelineMark<N>) => {
     const cross = vertical ? origin.x : origin.y;
     const isGroup = entry.kind === "group";
@@ -131,22 +139,20 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
       placementQualifier(entry.node.placement));
     else decorateGroupCard(button, entry.bounds, captions.showGroupContext);
     const parent = lanes.get(entry.kind === "group" ? entry.lane : entry.node.lane) ?? buttons;
-    if (startVisible) {
-      const target = action(entry.kind, id, name, "");
-      target.classList.add("gt-hit");
-      target.tabIndex = -1;
-      target.setAttribute("aria-hidden", "true");
-      fitLabel(target, hit.x, hit.y, hit, parent);
-      hits.push(hit);
-    }
+    if (startVisible) placeHit(action(entry.kind, id, name, ""), hit, parent);
     fitLabel(button, label.x, label.y, label, parent);
     occupied.push(label);
   };
   for (const mark of layout.marks) {
     const { entry } = mark;
     const parent = lanes.get(entry.kind === "node" ? entry.node.lane : entry.lane) ?? buttons;
+    const record = entry.kind === "node" ? entry.node.record : undefined;
+    const fullName = captions.anchoredDetail && record ? nodeLabel(record) : undefined;
     const renderer = { level: captions.level ?? "decades", frame, mark, action,
-      role: entry.kind === "node" ? captions.role?.(entry.node.record) : undefined,
+      role: record ? captions.role?.(record) : undefined,
+      ...(record && fullName !== undefined ? { detail: { domain: view.domain, fullName,
+        text: captions.cardLabel?.(record) ?? fullName } } : {}),
+      placeHit: (control: HTMLButtonElement) => placeHit(control, mark.hit, parent),
       placeCard(control: HTMLButtonElement, rect: Point & LabelSize) {
         fitLabel(control, rect.x, rect.y, rect, parent);
         occupied.push(rect);

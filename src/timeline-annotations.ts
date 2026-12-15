@@ -2,8 +2,11 @@ import type { NormalizedDate, NormalizedPlacement } from "./temporal.js";
 import { calendarTicks, formatCalendarDay } from "./timeline-calendar.js";
 import { timeScale, type TimeDomain } from "./timeline-viewport.js";
 
+export const describeDate = ({ original }: NormalizedDate): string =>
+  `${original.approximate ? "About " : ""}${original.value}`;
+
 export function describePlacement(placement: NormalizedPlacement): string {
-  const date = ({ original }: NormalizedDate) => `${original.approximate ? "About " : ""}${original.value}`;
+  const date = describeDate;
   switch (placement.kind) {
     case "point": return date(placement.date);
     case "uncertain": return `Uncertain: ${date(placement.earliest)} to ${date(placement.latest)}`;
