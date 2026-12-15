@@ -56,8 +56,10 @@ its final track without moving either dated anchor. Native Chromium 158 on
 Windows exercised the scenario L browser fixture at 375px vertical and 1100px
 horizontal: no intersecting or internally clipped labels, Enter/Escape on the
 named cluster, exact member date and focus return, aggregate-to-edge selection,
-and continuations when dates or lanes were outside the viewport. The synthetic
-guild-house plot fit its 16 lanes without cross-axis scrolling in both
+and continuations when dates or lanes were outside the viewport. The detour
+fixture keeps both dated endpoints visible and verifies continuation
+markers at both cuts where the wire leaves and re-enters the date window.
+The synthetic guild-house plot fit its 16 lanes without cross-axis scrolling in both
 orientations; 8 horizontal and 9 vertical route badges used the overflow list.
 
 A separate loopback preview served ChurchTree's current adapter, public records
@@ -73,6 +75,11 @@ Screenshots of the pre-adoption D3 view
 groups with year spans; the old Graphiti pin had 7 desktop / 10 narrow overlaps
 in the consumer's rebuilt preview. This comparison includes host wiring and is
 not an isolated renderer benchmark. Only synthetic screenshots are committed.
+
+ChurchTree's separate integration exercised the same runtime against its
+local Go content API: the clipped split opened sourced evidence by Enter
+and touch emulation with the date filter unchanged. That check was not a
+deployment or an upstream approval.
 
 The prepared local TypeScript build and direct Chromium probes do not replace
 the hosted Playwright, integrated gallery and installed-tarball checks. Local

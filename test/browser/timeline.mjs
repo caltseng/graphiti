@@ -275,14 +275,15 @@ test("B/C/F/G: measured grouping, keyboard details and focus return, internal ed
 
   const plot = await mountProbe(page);
   const base = (await viewOf(page)).domain;
-  assert.equal(await plot.getByRole("button", { name: /First coastwide signal map/ }).count(), 0);
+  const mapNode = plot.getByRole("button", { name: "First coastwide signal map. 2010-08-11", exact: true });
+  assert.equal(await mapNode.count(), 0);
   await page.evaluate(() => {
     const state = window.probe.getView();
     window.probe.setView({ ...state, domain: { start: 10000, end: state.domain.end } });
   });
   await nextFrame(page);
-  await plot.getByRole("button", { name: /Relay commissioned/ }).waitFor();
-  await plot.getByRole("button", { name: /First coastwide signal map/ }).waitFor();
+  await plot.getByRole("button", { name: /^Relay commissioned\./ }).waitFor();
+  await mapNode.waitFor();
   await plot.getByRole("button", { name: /^Group:/ }).waitFor();
   const dates = await plot.locator(".gt-duration").evaluateAll((lines) => lines.map((line) =>
     Math.abs(Number(line.getAttribute("x2")) - Number(line.getAttribute("x1")))));
@@ -290,7 +291,7 @@ test("B/C/F/G: measured grouping, keyboard details and focus return, internal ed
   assert.equal(dates.length, 0, "no known duration extends into the late window");
   await page.evaluate(() => window.probe.fit());
   await nextFrame(page);
-  assert.equal(await plot.getByRole("button", { name: /First coastwide signal map/ }).count(), 0);
+  assert.equal(await mapNode.count(), 0);
   const lengths = await plot.locator(".gt-duration").evaluateAll((lines) => lines.map((line) =>
     Math.abs(Number(line.getAttribute("x2")) - Number(line.getAttribute("x1")))));
   assert.ok(lengths.some((n) => n > 200) && lengths.some((n) => n > 0 && n < 1));
@@ -400,8 +401,9 @@ test("G: desktop, short landscape and 320px portrait, dark mode and untruncated 
   await page.getByRole("button", { name: "Dark theme" }).click();
   assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
   const station = page.locator("#station-log");
-  await station.locator("summary").click();
-  await station.locator(".gt-catalogue").getByRole("button", {
+  const catalogue = station.locator(".gt-catalogue");
+  await catalogue.locator("summary").click();
+  await catalogue.getByRole("button", {
     name: longNodeName, exact: true,
   }).click();
   assert.equal(await station.locator(".gt-inspector h3").textContent(), longLabel);
@@ -516,6 +518,48 @@ test("L: calendar names groups, fits route badges and preserves exact relationsh
   await plot.evaluate((e) => { e.scrollTop = e.scrollHeight; });
   await nextFrame(page);
   assert.notDeepEqual(await markerPositions(), before);
+});
+
+test("L: an out-of-range detour marks both clipped ends without changing visible dated ports", async (t) => {
+  const page = await pageFor(t);
+  const results = await page.evaluate(async () => {
+    const { renderTimelinePlot } = await import("/dist/timeline-plot.js");
+    return ["horizontal", "vertical"].map((orientation) => {
+      const vertical = orientation === "vertical";
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      const labels = document.createElement("div"), axis = document.createElement("div");
+      const points = [[50, 50], [150, 50], [150, 150], [75, 150]].map(([along, cross]) =>
+        vertical ? { x: cross, y: along } : { x: along, y: cross });
+      renderTimelinePlot(svg, labels, axis, vertical ? { width: 200, height: 100 } : { width: 100, height: 200 },
+        { orientation, domain: { start: 0, end: 100 } }, {
+          crossExtent: 200, laneBands: [], marks: [],
+          routes: [{ points, from: { kind: "node", id: "a" }, to: { kind: "node", id: "b" },
+            structural: true, edges: [{ record: { id: "route" } }] }],
+        }, () => "", (_kind, _id, name, text) => {
+          const button = document.createElement("button");
+          button.setAttribute("aria-label", name);
+          button.textContent = text;
+          return button;
+        }, null, () => undefined, {
+          axisCross: 0, showGroupContext: false, routeName: () => "Port A to Port B",
+          routeType: () => "Transfer", measureRoute: () => ({ width: 45, height: 20 }),
+        });
+      return {
+        continuations: [...svg.querySelectorAll(".gt-route-continuation")].map((e) => e.getAttribute("transform")),
+        source: [svg.querySelector(".gt-route-source").getAttribute("cx"), svg.querySelector(".gt-route-source").getAttribute("cy")],
+        target: svg.querySelector(".gt-route-arrow").getAttribute("transform"),
+        name: labels.querySelector(".gt-edge-label").getAttribute("aria-label"),
+      };
+    });
+  });
+  assert.deepEqual(results.map(({ continuations }) => continuations), [
+    ["translate(100 50) rotate(0)", "translate(100 150) rotate(0)"],
+    ["translate(50 100) rotate(90)", "translate(150 100) rotate(90)"],
+  ]);
+  assert.deepEqual(results.map(({ source }) => source), [["50", "50"], ["50", "50"]]);
+  assert.match(results[0].target, /^translate\(75 150\)/);
+  assert.match(results[1].target, /^translate\(150 75\)/);
+  for (const { name } of results) assert.match(name, /Port A to Port B.*continues outside the visible date range/);
 });
 
 test("J: calendar axis stays visible over scrolled lanes; titled compact lanes fit 1440px", async (t) => {

@@ -32,36 +32,34 @@ export function visibleRoute(points: readonly Point[], axis: "x" | "y", length: 
   return runs;
 }
 
-export function routePath(runs: readonly Point[][], occupied: readonly Rect[], vertical: boolean): string {
-  return runs.map((points) => {
-    const first = points[0]!, last = points.at(-1)!;
-    if (points.length === 2) {
-      // Separate a same-track wire from the duration bar without moving either endpoint.
-      const offset = Math.min(20, distance(first, last) / 4);
-      const middle = between(first, last, .5);
-      const bend = vertical ? { ...middle, x: middle.x + offset } : { ...middle, y: middle.y + offset };
-      const bow = { x: Math.min(first.x, last.x, bend.x), y: Math.min(first.y, last.y, bend.y),
-        width: Math.max(first.x, last.x, bend.x) - Math.min(first.x, last.x, bend.x),
-        height: Math.max(first.y, last.y, bend.y) - Math.min(first.y, last.y, bend.y) };
-      if (first[vertical ? "x" : "y"] === last[vertical ? "x" : "y"] &&
-          offset >= 4 && !occupied.some((rect) => overlaps(bow, rect))) {
-        return `M ${coordinates(first)} Q ${coordinates(bend)} ${coordinates(last)}`;
-      }
+export function routePath(points: readonly Point[], occupied: readonly Rect[], vertical: boolean): string {
+  const first = points[0]!, last = points.at(-1)!;
+  if (points.length === 2) {
+    // Separate a same-track wire from the duration bar without moving either endpoint.
+    const offset = Math.min(20, distance(first, last) / 4);
+    const middle = between(first, last, .5);
+    const bend = vertical ? { ...middle, x: middle.x + offset } : { ...middle, y: middle.y + offset };
+    const bow = { x: Math.min(first.x, last.x, bend.x), y: Math.min(first.y, last.y, bend.y),
+      width: Math.max(first.x, last.x, bend.x) - Math.min(first.x, last.x, bend.x),
+      height: Math.max(first.y, last.y, bend.y) - Math.min(first.y, last.y, bend.y) };
+    if (first[vertical ? "x" : "y"] === last[vertical ? "x" : "y"] &&
+        offset >= 4 && !occupied.some((rect) => overlaps(bow, rect))) {
+      return `M ${coordinates(first)} Q ${coordinates(bend)} ${coordinates(last)}`;
     }
-    let path = `M ${coordinates(first)}`;
-    for (let i = 1; i < points.length - 1; i++) {
-      const a = points[i - 1]!, b = points[i]!, c = points[i + 1]!;
-      const incoming = distance(a, b), outgoing = distance(b, c);
-      const radius = Math.min(24, incoming / 3, outgoing / 3);
-      const start = between(b, a, radius / incoming), end = between(b, c, radius / outgoing);
-      const corner = { x: Math.min(start.x, b.x, end.x), y: Math.min(start.y, b.y, end.y),
-        width: Math.max(start.x, b.x, end.x) - Math.min(start.x, b.x, end.x),
-        height: Math.max(start.y, b.y, end.y) - Math.min(start.y, b.y, end.y) };
-      path += occupied.some((rect) => overlaps(corner, rect))
-        ? ` L ${coordinates(b)}` : ` L ${coordinates(start)} Q ${coordinates(b)} ${coordinates(end)}`;
-    }
-    return `${path} L ${coordinates(last)}`;
-  }).join(" ");
+  }
+  let path = `M ${coordinates(first)}`;
+  for (let i = 1; i < points.length - 1; i++) {
+    const a = points[i - 1]!, b = points[i]!, c = points[i + 1]!;
+    const incoming = distance(a, b), outgoing = distance(b, c);
+    const radius = Math.min(24, incoming / 3, outgoing / 3);
+    const start = between(b, a, radius / incoming), end = between(b, c, radius / outgoing);
+    const corner = { x: Math.min(start.x, b.x, end.x), y: Math.min(start.y, b.y, end.y),
+      width: Math.max(start.x, b.x, end.x) - Math.min(start.x, b.x, end.x),
+      height: Math.max(start.y, b.y, end.y) - Math.min(start.y, b.y, end.y) };
+    path += occupied.some((rect) => overlaps(corner, rect))
+      ? ` L ${coordinates(b)}` : ` L ${coordinates(start)} Q ${coordinates(b)} ${coordinates(end)}`;
+  }
+  return `${path} L ${coordinates(last)}`;
 }
 
 export function placeRouteLabel(

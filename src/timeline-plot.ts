@@ -209,39 +209,46 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   let selectedGraphics: { wire: SVGGElement; ends: SVGGElement } | undefined;
   for (const route of orderedRoutes) {
     const runs = visibleRoute(route.points, dateAxis, length);
-    const first = runs[0], last = runs.at(-1);
     const edge = route.edges[0];
-    if (!first || !last || !edge) continue;
+    if (!runs.length || !edge) continue;
     const source = route.points[0]!, target = route.points.at(-1)!;
     const sourceContinues = !visible(source[dateAxis]), targetContinues = !visible(target[dateAxis]);
     const ids = route.edges.map(({ record }) => record.id);
     const selected = view.selection?.kind === "edge" && ids.includes(view.selection.id);
     const wire = element("g", { class: "gt-calendar-route" }, wires);
     const ends = element("g", { class: "gt-calendar-route" }, terminals);
-    const d = routePath(runs, cards, vertical);
+    const paths = runs.map((points) => routePath(points, cards, vertical));
+    const d = paths.join(" ");
     element("path", { d, class: "gt-route-gap" }, wire);
     const stroke = element("path", { d, class: route.structural ? "gt-route" : "gt-route gt-dashed" }, wire);
-    const distance = stroke.getTotalLength();
-    const entry = first[0]!, exit = last.at(-1)!;
-    if (runs.length === 1 && route.from.id !== route.to.id && entry[laneAxis] !== exit[laneAxis]) {
-      crossing.push({ stroke, first: entry, last: exit, distance });
-    }
     const at = (p: Point, angle: number, continues: boolean) => element("path", {
       d: continues ? chevrons : "M -9,-4 L 0,0 L -9,4",
       transform: `translate(${p.x} ${p.y}) rotate(${angle})`,
       class: continues ? "gt-route gt-route-continuation" : "gt-route gt-route-arrow",
     }, ends);
-    const continuationAngle = (p: Point) => vertical ? p.y < 0 ? -90 : 90 : p.x < 0 ? 180 : 0;
-    if (sourceContinues) at(entry, continuationAngle(source), true);
-    else element("circle", { cx: source.x, cy: source.y, r: 2.5, class: "gt-route-source" }, ends);
-    if (targetContinues) at(exit, continuationAngle(target), true);
-    else {
-      const prev = stroke.getPointAtLength(Math.max(0, distance - 2));
-      at(target, Math.atan2(target.y - prev.y, target.x - prev.x) * 180 / Math.PI, false);
+    const continuation = (p: Point) => at(p, vertical ? p.y === 0 ? -90 : 90 : p.x === 0 ? 180 : 0, true);
+    for (const [i, run] of runs.entries()) {
+      const entry = run[0]!, exit = run.at(-1)!;
+      const piece = runs.length === 1 ? stroke : doc.createElementNS(svgNS, "path");
+      if (piece !== stroke) piece.setAttribute("d", paths[i]!);
+      const distance = piece.getTotalLength();
+      if (entry[laneAxis] !== exit[laneAxis]) {
+        crossing.push({ stroke: piece, first: entry, last: exit, distance });
+      }
+      if (i > 0 || sourceContinues) continuation(entry);
+      else element("circle", { cx: source.x, cy: source.y, r: 2.5, class: "gt-route-source" }, ends);
+      if (i < runs.length - 1 || targetContinues) continuation(exit);
+      else {
+        const prev = piece.getPointAtLength(Math.max(0, distance - 2));
+        at(target, Math.atan2(target.y - prev.y, target.x - prev.x) * 180 / Math.PI, false);
+      }
     }
-    const name = [captions.routeName(route), ...(sourceContinues
-      ? [`Source ${source[dateAxis] < 0 ? "before" : "after"} this date range.`] : []), ...(targetContinues
-      ? [`Target ${target[dateAxis] < 0 ? "before" : "after"} this date range.`] : [])].join(" ");
+    const name = [
+      captions.routeName(route),
+      ...(sourceContinues ? [`Source ${source[dateAxis] < 0 ? "before" : "after"} this date range.`] : []),
+      ...(targetContinues ? [`Target ${target[dateAxis] < 0 ? "before" : "after"} this date range.`] : []),
+      ...(runs.length > 1 ? ["Part of this route continues outside the visible date range."] : []),
+    ].join(" ");
     const type = captions.routeType(route);
     const aggregated = ids.length > 1;
     const text = aggregated ? `${ids.length} \u00d7 ${type}` : type;
