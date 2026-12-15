@@ -1,0 +1,74 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { timelineLevel } from "../dist/timeline-level.js";
+import { curatedGroupTitle } from "../dist/timeline-groups.js";
+
+const domain = (years) => ({ start: 0, end: years * 365.2425 });
+
+test("P0-12: calendar levels use visible span and a 15% return margin", () => {
+  for (const [years, closer, wider] of [
+    [4, "months", "years"], [20, "years", "decades"], [60, "decades", "overview"],
+  ]) {
+    assert.equal(timelineLevel(domain(years)), closer);
+    assert.equal(timelineLevel(domain(years + .05)), wider);
+    assert.equal(timelineLevel(domain(years), wider), closer);
+    assert.equal(timelineLevel(domain(years * 1.14), closer), closer);
+    assert.equal(timelineLevel(domain(years * 1.16), closer), wider);
+  }
+  assert.equal(timelineLevel(domain(2), "overview"), "months");
+  assert.equal(timelineLevel(domain(130), "months"), "overview");
+  assert.equal(timelineLevel({ start: 1_000_000, end: 1_002_000 }), "years");
+});
+
+test("P0-04: curated names match only the complete, unique measured membership", () => {
+  const groups = [{ title: "Duplicate", members: ["us", "uk", "uk"] },
+    { title: "Occupation zones", members: ["uk", "fr", "us"] }];
+  assert.equal(curatedGroupTitle(groups, ["us", "fr", "uk"]), "Occupation zones");
+  assert.equal(curatedGroupTitle(groups, ["us", "uk"]), undefined);
+  assert.equal(curatedGroupTitle(groups, ["us", "uk", "fr", "su"]), undefined);
+});
+
+test("P0-12: actual CSS tokens meet text and meaningful-mark contrast in both themes", () => {
+  const css = readFileSync(new URL("../src/timeline-browser.css", import.meta.url), "utf8");
+  const tokens = (selector) => Object.fromEntries(
+    [...css.split(`${selector} {`)[1].split("}")[0].matchAll(/--gt-([\w-]+):\s*([^;]+);/g)]
+      .map(([, name, value]) => [name, value]),
+  );
+  const rgb = (hex) => {
+    assert.match(hex, /^#[\da-f]{6}$/i);
+    return hex.slice(1).match(/../g).map((n) => Number.parseInt(n, 16));
+  };
+  const luminance = (components) => components
+    .map((v) => v / 255)
+    .map((v) => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)
+    .reduce((sum, component, i) => sum + component * [.2126, .7152, .0722][i], 0);
+  const light = tokens(".graphiti-timeline[data-theme]");
+  const dark = { ...light, ...tokens('.graphiti-timeline[data-theme="dark"]') };
+  for (const [theme, palette] of Object.entries({ light, dark })) {
+    const paper = rgb(palette.paper);
+    const rgba = palette.period.match(/[\d.]+/g).map(Number);
+    const color = (token) => {
+      if (token === "period") return paper.map((p, i) => p * (1 - rgba[3]) + rgba[i] * rgba[3]);
+      const value = palette[token];
+      const alias = /^var\(--gt-([\w-]+)\)$/.exec(value);
+      return rgb(alias ? palette[alias[1]] : value);
+    };
+    const check = (fg, bg, minimum) => {
+      const a = luminance(color(fg)), b = luminance(color(bg));
+      const ratio = (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
+      assert.ok(ratio >= minimum, `${theme} ${fg}/${bg}: ${ratio.toFixed(3)} < ${minimum}`);
+    };
+    for (const bg of ["paper", "card", "tint"]) {
+      for (const fg of ["ink", "muted", "group", "rel"]) check(fg, bg, 4.5);
+    }
+    for (const bg of ["body", "body-alt"]) check("on-body", bg, 4.5);
+    for (const bg of ["paper", "period"]) check("time", bg, 4.5);
+    for (const bg of ["paper", "card"]) {
+      for (const fg of ["body", "group", "rel", "leader", "ink"]) check(fg, bg, 3);
+    }
+    check("body-outline", "paper", 3);
+    check("group", "tint", 3);
+    check("ink", "tint", 3);
+  }
+});

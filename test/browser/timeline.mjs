@@ -70,6 +70,92 @@ const dayAt = ({ start, end }, fraction) => start + (end - start) * fraction;
 const longLabel = "Index of remote coastal stations and historical beacon locations";
 const longNodeName = `${longLabel}. 2020-01-09`;
 
+test("P0-12 framework: levels, real labels, visible key, and mock-matched light and dark captures", async (t) => {
+  const screenshots = process.env.GRAPHITI_TIMELINE_SCREENSHOTS;
+  for (const [mock, theme, width, height, start, end, orientation, expected] of [
+    ["m2", "light", 1440, 900, 1905, 1962, "horizontal", "decades"],
+    ["m12", "dark", 1440, 900, 1860, 1993, "horizontal", "overview"],
+    ["m14", "dark", 390, 844, 1930, 1960, "vertical", "decades"],
+  ]) {
+    const page = await pageFor(t, { viewport: { width, height }, hasTouch: width < 600 });
+    await page.addStyleTag({ content: `
+      body { margin: 0; padding: 8px; }
+      body > :not(#framework-probe) { display: none; }
+    ` });
+    const domain = await page.evaluate(async ({ theme, start, end, orientation, width }) => {
+      const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
+      const { mountTimeline } = await import("/dist/timeline-browser.js");
+      const { states, statesOptions, statesLanes } = await import("/demo/ww2-fixtures.mjs");
+      const day = (year) => Date.UTC(year, 0, 1) / 86_400_000;
+      const nodes = width < 600 ? states.nodes.filter((node) => node.lane === "germany") : states.nodes;
+      const ids = new Set(nodes.map(({ id }) => id));
+      const model = createTimeline({ nodes, edges: states.edges.filter(({ source, target }) =>
+        ids.has(source) && ids.has(target)) }, width < 600 ? { ...statesOptions,
+        lanes: { order: ["germany"], of: statesOptions.lanes.of } } : statesOptions);
+      if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+      const domain = { start: day(start), end: day(end) };
+      // The overview mock includes empty years outside the record extent. Add
+      // camera padding for capture, not synthetic nodes or dates.
+      const extent = model.value.extent;
+      const timeline = { ...model.value, extent: { start: Math.min(extent.start, domain.start),
+        end: Math.max(extent.end, domain.end) } };
+      const host = document.createElement("div");
+      host.id = "framework-probe";
+      document.body.prepend(host);
+      window.levelChanges = [];
+      window.probe = mountTimeline(host, timeline, {
+        name: "WWII calendar framework", theme, density: "compact",
+        nodeLabel: (node) => node.label,
+        laneTitle: (id) => statesLanes.find((lane) => lane.id === id)?.title,
+        initialView: { ...resetTimelineView(timeline), domain, orientation },
+        presentationData: {
+          shortLabel: (node) => node.id === "gdr" ? "East Germany" : undefined,
+          relationshipPhrase: (edge) => edge.phrase,
+        },
+        onLevelChange: (change) => window.levelChanges.push(change),
+      });
+      return window.probe.getView().domain;
+    }, { theme, width, start, end, orientation });
+    assert.deepEqual(domain, { start: Date.UTC(start, 0, 1) / 86_400_000, end: Date.UTC(end, 0, 1) / 86_400_000 });
+    const root = page.getByRole("region", { name: "WWII calendar framework" });
+    const key = root.locator(".gt-calendar-help");
+    assert.equal(await root.getAttribute("data-theme"), theme);
+    assert.equal(await key.getAttribute("data-level"), expected);
+    assert.deepEqual(await page.evaluate(() => window.levelChanges), []);
+    const fontSizes = await root.locator(".gt-date, .gt-label, .gt-edge-label, .gt-calendar-help span").evaluateAll(
+      (labels) => labels.map((label) => Number.parseFloat(getComputedStyle(label).fontSize)));
+    assert.ok(fontSizes.length && Math.min(...fontSizes) >= 12, `${mock}: ${Math.min(...fontSizes)}px`);
+    for (const [entry, selector] of [
+      ["group", ".gt-labels .gt-group-label"], ["uncertain", ".gt-surface .gt-window.gt-dashed"],
+      ["structural", ".gt-surface .gt-structural"], ["reference", ".gt-surface .gt-reference"],
+    ]) {
+      assert.equal(Boolean(await key.locator(`.gt-key-${entry}`).count()), Boolean(await root.locator(selector).count()));
+    }
+    if (mock === "m14") {
+      const card = root.locator('.gt-node-label[data-gt-action*="gdr"]');
+      assert.match(await card.textContent(), /^East Germany/);
+      assert.match(await card.getAttribute("aria-label"), /^German Democratic Republic\. 1949-10-07/);
+      await root.locator(".gt-transition").filter({ hasText: "occupied as" }).first().waitFor();
+    }
+    if (screenshots) await page.screenshot({ path: join(screenshots, `framework-${mock}.png`) });
+
+    if (mock === "m12") {
+      await page.evaluate(() => {
+        const day = (year) => Date.UTC(year, 0, 1) / 86_400_000;
+        const set = (start, end) => window.probe.setView({ ...window.probe.getView(),
+          domain: { start: day(start), end: day(end) } });
+        set(1905, 1962); // 57-year span crosses into decades.
+        set(1901, 1964); // 63 years is still decades.
+        set(1890, 1964); // 74 years crosses back out.
+      });
+      await nextFrame(page);
+      assert.equal(await key.getAttribute("data-level"), "overview");
+      assert.deepEqual(await page.evaluate(() => window.levelChanges.map(({ previousLevel, level }) =>
+        [previousLevel, level])), [["overview", "decades"], ["decades", "overview"]]);
+    }
+  }
+});
+
 test("K: dense relationship-first cards retain endpoints, types and dates across calendar zoom", async (t) => {
   const page = await pageFor(t);
   const records = await page.evaluate(async () => {

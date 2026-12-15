@@ -271,6 +271,10 @@ obstacle scans are not a claim of large-data performance.
 
 ## Browser timeline
 
+The [calendar level framework](timeline-levels.md) describes theme and host
+presentation options, level-change notifications, and ownership of later
+rendering slices.
+
 Load `graphiti/timeline.css` in the document (or the host's shadow root) and
 mount into a sized element. With a bundler, a host can use:
 
