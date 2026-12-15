@@ -43,6 +43,14 @@ type Layout<N extends GraphNode, E extends GraphEdge> = ReturnType<typeof layout
 
 /** Height of the overlaid horizontal time axis, in CSS pixels. */
 const axisBand = 20;
+const meaninglessGroupTitle = /^\d+(?:\s+(?:entries|members|items|nodes|records))?$/i;
+const measureStyle = { position: "static", display: "inline-block" };
+
+function styleMeasurement(node: HTMLElement, maxInline: number, maxContent = false) {
+  Object.assign(node.style, measureStyle);
+  if (maxContent) node.style.width = "max-content";
+  node.style.maxInlineSize = `${maxInline}px`;
+}
 
 export interface TimelineBrowserOptions<N, E extends GraphEdge = GraphEdge> {
   readonly name?: string;
@@ -748,9 +756,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           return title ? [el("h3", "gt-lane-title", title)] : [];
         })];
       for (const heading of headings) {
-        heading.style.position = "static";
-        heading.style.display = "inline-block";
-        heading.style.maxInlineSize = "180px";
+        styleMeasurement(heading, 180);
         measure.append(heading);
         inset = Math.max(inset, Math.ceil(heading.getBoundingClientRect().width) + 8);
         heading.remove();
@@ -770,13 +776,14 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     return Math.round(Math.max(2 * (width - 2 * axisInset), days / 365.2425 * pixelsPerYear));
   };
   const syncTimeAxis = () => { axis.scrollLeft = scrollingTime ? viewport.scrollLeft : 0; };
-  function paint(panelHeightCap?: number, carry?: {
+  type PaintCarry = {
     previewState: ReturnType<typeof previewController.snapshot>;
     key: string | undefined;
     remembered: string | undefined;
     rebaseGesture: boolean;
     source: ReturnType<typeof motion.capture> | undefined;
-  }) {
+  };
+  function preparePaint(panelHeightCap?: number, carry?: PaintCarry) {
     if (!win) return;
     const flowing = density === "compact" && !options.rotateLabels &&
       (options.maxPlotHeight !== undefined || !win.getComputedStyle(root).getPropertyValue("--gt-height").trim());
@@ -804,8 +811,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const remembered = carry ? carry.remembered : foldedFocus?.control === active() ? foldedFocus.key : undefined;
     const key = carry ? carry.key : previewState.focused ? previewState.key :
       focusedKey(surface) ?? focusedKey(routeOverflowList) ?? remembered;
-    const priorGroup = key && layout?.groups.find(({ mark }) =>
-      mark.entry.kind === "group" && JSON.stringify(["group", mark.entry.id]) === key);
+    const priorGroup = key ? layout?.groups.find(({ mark }) =>
+      mark.entry.kind === "group" && JSON.stringify(["group", mark.entry.id]) === key) : undefined;
     viewport.dataset.orientation = view.orientation;
     // Compact label and title styles, including those of measurement nodes, depend on orientation.
     root.dataset.orientation = view.orientation;
@@ -861,7 +868,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (!sized) return;
     if (size.width !== nextSize.width || size.height !== nextSize.height) measured.clear();
     size = nextSize;
-    const coarse = coarsePointer.matches;
+    return { win, flowing, shownLevel, storyPlot, vertical, columns, plotAction, anchoredDetail, visibleContext,
+      showDetailRoutes, limit, zoomed, width, height, timeScroll, axisLength, ticks, priorGroup,
+      carry: { previewState, key, remembered, rebaseGesture, source } };
+  }
+  type PaintFrame = NonNullable<ReturnType<typeof preparePaint>>;
+
+  function measurePaint({ flowing, vertical, width, columns, ticks, axisLength }: PaintFrame, coarse: boolean) {
     const maxWidth = flowing ? Math.min((scrollingTime ? width - axisInset * 2 : size.width) - 2, 326) :
       Math.min(size.width, 240, vertical ? Math.max(coarse ? 44 : 24, Math.floor(width * 0.52)) : size.width);
     let column = 120;
@@ -920,10 +933,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const measureHeading = (text: string, max = columns ? eventInline : headingMaxWidth) =>
       measureNode(JSON.stringify(["heading", text, max]), () => {
         const node = el("span", "gt-event-heading", text);
-        node.style.position = "static";
-        node.style.display = "inline-block";
-        node.style.width = "max-content";
-        node.style.maxInlineSize = `${max}px`;
+        styleMeasurement(node, max, true);
         return node;
       });
     const headingCross = vertical ? Math.max(65, measureHeading(annotations.eventHeading, headingMaxWidth).width + 4) : 0;
@@ -938,17 +948,27 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
             return control;
           })();
           node.className = kind === "period" ? "gt-period-label" : "gt-event-label";
-          if (kind === "period") {
-            node.style.position = "static";
-            node.style.display = "inline-block";
-            node.style.width = "max-content";
-          }
-          node.style.maxInlineSize = `${maxInline}px`;
+          if (kind === "period") styleMeasurement(node, maxInline, true);
+          else node.style.maxInlineSize = `${maxInline}px`;
           return node;
         });
       };
-    let annotationLayout = layoutTimeAnnotations(annotations, view.domain, axisLength, axisCross, level, vertical,
-      measureAnnotation, headingInset > axisInset, columns);
+    const arrangeAnnotations = (separate = false) => {
+      if (separate) eventInline = Math.max(40, Math.min(200, width - axisCross - 20));
+      return layoutTimeAnnotations(annotations, view.domain, axisLength, axisCross, level, vertical,
+        measureAnnotation, !separate && headingInset > axisInset, columns);
+    };
+    return { axisCross, maxWidth, measureNode, measureLabel, measureTitle, arrangeAnnotations,
+      setColumn(width: number) { column = width; } };
+  }
+
+  function layoutPaint(frame: PaintFrame) {
+    const { win, flowing, shownLevel, storyPlot, vertical, columns, anchoredDetail, visibleContext,
+      showDetailRoutes, limit, zoomed, width, height } = frame;
+    const coarse = coarsePointer.matches;
+    const { axisCross, maxWidth, measureNode, measureLabel, measureTitle, arrangeAnnotations, setColumn } =
+      measurePaint(frame, coarse);
+    let annotationLayout = arrangeAnnotations();
     axis.style.top = `${viewport.clientTop}px`;
     axis.style.left = `${viewport.clientLeft}px`;
     axis.style.width = `${vertical ? axisCross : width}px`;
@@ -964,7 +984,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     // At closer zoom give upright dates room to wrap without consuming the
     // entire time axis; repeat the scale instead of hiding coincident names.
     const perPanel = verticalPanelSize(Boolean(panelHeight), width, bodyAnnotations.crossStart, count, zoomed);
-    column = Math.max(44, Math.min(210, Math.floor((width - bodyAnnotations.crossStart - 6) / perPanel) - 18));
+    let column = Math.max(44, Math.min(210, Math.floor((width - bodyAnnotations.crossStart - 6) / perPanel) - 18));
+    setColumn(column);
     const fitHeight = Math.min(limit, win.innerHeight - 100);
     const rows = vertical ? 1 : Math.max(1, Math.floor((fitHeight - axisCross) / count / (coarse ? 54 : 38)));
     const detailGroups = flowing && !vertical && !storyPlot && shownLevel !== "overview" ? {
@@ -1022,10 +1043,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       },
       groupTitle: (members) => {
         const curatedTitle = curatedGroupTitle(options.presentationData?.curatedGroups, members.map(({ record }) => record.id));
-        const meaningfulTitle = (text?: string) => text && !/^\d+(?:\s+(?:entries|members|items|nodes|records))?$/i.test(text);
-        if (meaningfulTitle(curatedTitle)) return curatedTitle;
+        if (curatedTitle && !meaninglessGroupTitle.test(curatedTitle)) return curatedTitle;
         const hostTitle = options.groupTitle?.(members)?.trim();
-        if (meaningfulTitle(hostTitle)) return hostTitle;
+        if (hostTitle && !meaninglessGroupTitle.test(hostTitle)) return hostTitle;
         const names = members.map(({ record }) => options.nodeLabel(record));
         if (groupedDetail) return `${names[0]} + ${names.length - 1} more`;
         const all = names.join(" · ");
@@ -1083,7 +1103,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         const curated = curatedGroupTitle(options.presentationData?.curatedGroups, ids)?.trim();
         if (curated) return curated;
         const host = options.groupTitle?.(members)?.trim();
-        if (host && !/^\d+(?:\s+(?:entries|members|items|nodes|records))?$/i.test(host)) return host;
+        if (host && !meaninglessGroupTitle.test(host)) return host;
         return `${options.nodeLabel(members[0]!.record)} + ${members.length - 1} more`;
       };
       const fixed = (node: HTMLElement, inline: number) => {
@@ -1133,9 +1153,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (!panel.fits && annotationLayout.events.length) {
         // Events and a lane column cannot share this width: the events take their own block above the
         // columns, on the same time scale, and the lanes keep the full width.
-        eventInline = Math.max(40, Math.min(200, width - axisCross - 20));
-        annotationLayout = layoutTimeAnnotations(annotations, view.domain, axisLength, axisCross, level, vertical,
-          measureAnnotation, false, true);
+        annotationLayout = arrangeAnnotations(true);
         laneAnnotations = { ...annotationLayout, events: [], eventRowCross: 0, alongExtent: size.height,
           crossStart: axisCross + annotationLayout.periodCross };
         columnLimit = columnCapacity(width, laneAnnotations.crossStart);
@@ -1164,21 +1182,23 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       // Overlapping intervals can need more rails than the nominal column gutter.
       while (panelHeight && panel.crossExtent > width && column > 44) {
         column = Math.max(44, column - Math.max(4, Math.ceil((panel.crossExtent - width) / lanes.length)));
+        setColumn(column);
         panel = build(subset, budget);
       }
       panels.push(panel);
       panelAnnotations.push(bodyAnnotations);
     }
-    if (panelHeight && panelHeight * panels.length > limit) {
-      const shorter = Math.floor(limit / panels.length);
-      if (shorter >= 160 && shorter < panelHeight) {
-        paint(shorter, { previewState, key, remembered, rebaseGesture, source });
-        return;
-      }
-    }
-    layout = panels.length === 1 ? panels[0]! : { ...panels[0]!,
+    return { panels, panelAnnotations, columnExtents, phone, axisCross, annotationLayout, anchorCards, groupedDetail, measureNode };
+  }
+
+  function renderPaint(frame: PaintFrame, plan: ReturnType<typeof layoutPaint>) {
+    const { win, flowing, shownLevel, storyPlot, vertical, columns, plotAction, anchoredDetail, visibleContext,
+      showDetailRoutes, limit, width, height, timeScroll, ticks } = frame;
+    const { panels, panelAnnotations, columnExtents, phone, axisCross, annotationLayout, anchorCards, groupedDetail, measureNode } = plan;
+    const plotLayout = panels.length === 1 ? panels[0]! : { ...panels[0]!,
       marks: panels.flatMap((panel) => panel.marks), groups: panels.flatMap((panel) => panel.groups),
       routes: panels.flatMap((panel) => panel.routes) };
+    layout = plotLayout;
     blockStarts = columns ? columnExtents.map((_, index) =>
       columnExtents.slice(0, index).reduce((sum, extent) => sum + extent + axisInset * 2, 0)) : [0];
     const contentHeight = columns ? columnExtents.reduce((sum, extent) => sum + extent + axisInset * 2, 0) :
@@ -1346,22 +1366,38 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         "Tab follows the list. Down Arrow enters a preview; Escape returns."));
     };
     paintLaneContinuations(viewport[scrollAxis()]);
-    const groupForNode = (id: string) => layout?.groups.find(({ mark }) => mark.entry.kind === "group" &&
+    return plotLayout;
+  }
+
+  function restorePaintFocus(frame: PaintFrame, { phone, axisCross }: ReturnType<typeof layoutPaint>, plotLayout: Layout<N, E>) {
+    const { columns, vertical, timeScroll, showDetailRoutes, priorGroup,
+      carry: { previewState, key, remembered } } = frame;
+    const groupForNode = (id: string) => plotLayout.groups.find(({ mark }) => mark.entry.kind === "group" &&
       mark.entry.members.some(({ record }) => record.id === id))?.mark.entry;
+    const groupControlForNode = (id: string, find: typeof findPlotControl) => {
+      const group = groupForNode(id);
+      return group?.kind === "group" ? find(JSON.stringify(["group", group.id])) : undefined;
+    };
     const routeControlsFor = (ids: ReadonlySet<string>) => {
-      const routes = showDetailRoutes ? [...detailBundles.values()] : layout?.routes ?? [];
+      const routes = showDetailRoutes ? [...detailBundles.values()] : plotLayout.routes;
       return routes.filter(({ edges }) => edges.some(({ record }) => ids.has(record.id)))
         .map(({ edges }) => edges.length < 2 ? undefined :
           JSON.stringify(["route", JSON.stringify(edges.map(({ record }) => record.id))]));
+    };
+    const routeControlFor = (ids: readonly string[], firstMatchOnly = false) => {
+      const keys = routeControlsFor(new Set(ids));
+      // Preview-member restoration only tries the first match, even if it is an individual edge.
+      const key = firstMatchOnly ? keys[0] : keys.find((candidate) => candidate !== undefined);
+      return key ? findPlotControl(key) : undefined;
     };
     const successorPreview = (previewKey: string) => {
       const [kind, value]: [Action, string] = JSON.parse(previewKey);
       if (kind !== "route" && kind !== "group") return undefined;
       const ids = new Set<string>(JSON.parse(value));
       if (kind === "group") {
-        const candidates = layout?.marks.filter(({ entry }) => entry.kind === "group"
+        const candidates = plotLayout.marks.filter(({ entry }) => entry.kind === "group"
           ? entry.members.some(({ record }) => ids.has(record.id)) : ids.has(entry.node.record.id));
-        const entry = candidates?.length === 1 ? candidates[0]?.entry : undefined;
+        const entry = candidates.length === 1 ? candidates[0]?.entry : undefined;
         return entry?.kind === "group" ? findPlotControl(JSON.stringify(["group", entry.id])) : undefined;
       }
       const candidates = routeControlsFor(ids);
@@ -1373,9 +1409,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const { selection, focus } = pendingReveal;
       pendingReveal = undefined;
       const { kind, id } = selection;
-      const group = kind === "node" ? groupForNode(id) : layout.groups.find(({ internalEdges }) =>
+      const group = kind === "node" ? groupForNode(id) : plotLayout.groups.find(({ internalEdges }) =>
         internalEdges.some(({ record }) => record.id === id))?.mark.entry;
-      const aggregate = kind === "edge" ? layout.routes.find(({ edges }) =>
+      const aggregate = kind === "edge" ? plotLayout.routes.find(({ edges }) =>
         edges.length > 1 && edges.some(({ record }) => record.id === id)) : undefined;
       const bundle = kind === "edge" && [...detailBundles].find(([, b]) =>
         b.edges.length > 1 && b.edges.some((e) => e.record.id === id));
@@ -1406,15 +1442,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         replacement = findPlotControl(previewState.action);
         const [kind, id]: [Action, string] = JSON.parse(previewState.action);
         if (!replacement && kind === "node") {
-          const group = groupForNode(id);
-          if (group?.kind === "group") replacement = findPlotControl(JSON.stringify(["group", group.id]));
+          replacement = groupControlForNode(id, findPlotControl);
           restoreMember = Boolean(replacement);
         } else if (!replacement && kind === "edge") {
-          const [routeKey] = routeControlsFor(new Set([id]));
-          if (routeKey) {
-            replacement = findPlotControl(routeKey);
-            restoreMember = Boolean(replacement);
-          }
+          replacement = routeControlFor([id], true);
+          restoreMember = Boolean(replacement);
         }
       }
       if (!replacement && previewState.key === key) {
@@ -1429,23 +1461,16 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }
       const [kind, id]: [Action | "event", string] = JSON.parse(key);
       if (!replacement && kind === "node") {
-        const group = groupForNode(id);
-        if (group?.kind === "group") replacement = findButton(surface, JSON.stringify(["group", group.id]));
+        replacement = groupControlForNode(id, (groupKey) => findButton(surface, groupKey));
       }
-      if (!replacement && kind === "edge") {
-        const route = routeControlsFor(new Set([id])).find((candidate) => candidate !== undefined);
-        if (route) replacement = findPlotControl(route);
-      }
+      if (!replacement && kind === "edge") replacement = routeControlFor([id]);
       if (!replacement && kind === "route") {
         const ids: string[] = JSON.parse(id);
         for (const edge of ids) {
           replacement = findPlotControl(JSON.stringify(["edge", edge]));
           if (replacement) break;
         }
-        if (!replacement) {
-          const route = routeControlsFor(new Set(ids)).find((candidate) => candidate !== undefined);
-          if (route) replacement = findPlotControl(route);
-        }
+        replacement ??= routeControlFor(ids);
       }
       if (previewState.focused && replacement && restoreMember) {
         previewController.restore(replacement, previewState);
@@ -1464,8 +1489,33 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (replacement) previewController.restore(replacement, previewState);
     }
     previewController.endPaint();
+  }
+
+  function paint() {
+    let cap: number | undefined;
+    let carry: PaintCarry | undefined;
+    for (;;) {
+      const frame = preparePaint(cap, carry);
+      if (!frame) return;
+      const plan = layoutPaint(frame);
+      if (panelHeight && panelHeight * plan.panels.length > frame.limit) {
+        const shorter = Math.floor(frame.limit / plan.panels.length);
+        if (shorter >= 160 && shorter < panelHeight) {
+          cap = shorter;
+          carry = frame.carry;
+          continue;
+        }
+      }
+      const plotLayout = renderPaint(frame, plan);
+      restorePaintFocus(frame, plan, plotLayout);
+      finishPaint(frame, Boolean(plan.phone));
+      return;
+    }
+  }
+
+  function finishPaint({ shownLevel, axisLength, vertical, carry: { source, rebaseGesture } }: PaintFrame, phone: boolean) {
     paintedFrame = { level: shownLevel, domain: view.domain, orientation: view.orientation, length: axisLength,
-      inset: vertical ? axisInset : headingInset, phone: Boolean(phone) };
+      inset: vertical ? axisInset : headingInset, phone };
     if (presentation === "calendar") motion.paint(source, paintedFrame, zoomInput);
     else motion.stop();
     if (!pinching && zoomInput === "pinch") motion.finish();
