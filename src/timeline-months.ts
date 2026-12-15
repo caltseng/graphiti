@@ -49,7 +49,7 @@ export function timeAnnotations(
   return { periods: normalizedPeriods.value, events: normalizedEvents.value };
 }
 
-function bounds(placement: NormalizedPlacement): [number, number] | undefined {
+export function annotationBounds(placement: NormalizedPlacement): [number, number] | undefined {
   if (placement.kind === "point") return [placement.date.firstDay,
     placement.date.anchorDay ?? placement.date.afterLastDay];
   if (placement.kind === "interval" && placement.end.kind === "known") {
@@ -108,7 +108,7 @@ export function layoutTimeAnnotations(
   const scale = timeScale(domain, length);
   let periodCross = 0;
   const periods = annotations.periods.filter(({ placement }) => {
-    const range = bounds(placement);
+    const range = annotationBounds(placement);
     return range !== undefined && range[0] <= domain.end && range[1] >= domain.start;
   }).map((period) => {
     const size = measure(period.record.label, "period");
@@ -117,7 +117,7 @@ export function layoutTimeAnnotations(
     return { period, size, cross };
   });
   const candidates = level === "months" ? annotations.events.flatMap((event) => {
-    const range = bounds(event.placement);
+    const range = annotationBounds(event.placement);
     if (!range || range[0] > domain.end || range[1] < domain.start) return [];
     const start = Math.max(0, scale.project(range[0]));
     const end = Math.min(length, scale.project(range[1]));
@@ -152,7 +152,7 @@ export function renderTimeAnnotations(
   const doc = group.ownerDocument;
   const scale = timeScale(domain, length);
   for (const { period } of layout.periods) {
-    const range = bounds(period.placement);
+    const range = annotationBounds(period.placement);
     if (!range) continue;
     const start = Math.max(0, scale.project(range[0]));
     const end = Math.min(length, scale.project(range[1]));
@@ -172,7 +172,7 @@ export function renderTimeAnnotations(
     frame.noteEncoding({ id: "period", label });
   }
   for (const { period, size, cross } of vertical ? [] : layout.periods) {
-    const range = bounds(period.placement);
+    const range = annotationBounds(period.placement);
     if (!range) continue;
     const labelLength = vertical ? size.height : size.width;
     const along = Math.max(0, Math.min(scale.project(range[0]), length - labelLength));

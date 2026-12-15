@@ -205,6 +205,31 @@ These overview comparison mounts predate the calendar-context stage.
 | ![Light overview mock](design/mocks/timeline/m1-overview.png) | ![Actual light history bands and named landmarks](gallery/overview-m1.png) |
 | ![Dark overview mock](design/mocks/timeline/m12-dark-overview.png) | ![Actual dark history bands and named landmarks](gallery/overview-m12.png) |
 
+### Phone overview
+
+Chromium at 390×844, 1910-01-01 to 1992-01-01 (exclusive), at device scale 1.
+The comparison mount pads only the camera extent. The runtime renders ten
+lane strips, 58 named bodies, six exact-member eras and three dated landmarks.
+The Germany era boundaries and each member tick match the projected source dates.
+The component has no nested plot or horizontal page overflow. Emulated touch
+targets measure at least 44×44 CSS pixels, and tapping an era reveals its exact
+dated members. Keyboard selection, reveal and focus return retain the date window.
+Grouped occupation administrations show authored role text; successive
+provisional governments are not muted merely because they share an era.
+
+| Design reference | Rendered component |
+| --- | --- |
+| ![m6 phone overview mock](design/mocks/timeline/m6-phone-overview.png) | ![Actual phone overview with proportional strips, era member rows and dated landmarks](gallery/overview-m6.png) |
+
+The comparison is taller because every member has its own row, body names wrap
+instead of being cut off, and controls use the regular toolbar and tap sizing.
+It shows the runtime fixture's authored roles and full landmark dates; this
+comparison predates D4's calendar-context stage. The integrated gallery now
+shades the authored periods behind each phone overview strip and identifies
+their names and full dates in the key. The touch
+and keyboard evidence is browser-based, not a physical device or screen reader
+conformance result. See the [same view in the gallery](gallery/ww2-phone.png).
+
 ### Detail cards and earlier calendar measurements
 
 The D1 horizontal card-layer probe (Edge 159 on Windows, 1440x900) found
@@ -246,6 +271,10 @@ The previously failing 1943–1946 vertical gallery window also fit both axes
 at 1440x900 and emulated-touch 390x844, with all ten lane titles and no
 measured card clipping or overlaps.
 Fixed-height vertical hosts have not been verified for dense annotations.
+After the phone-overview integration, the native Chrome probe found 20 shaded
+strip bands and both sourced period names in the phone key. In a separate
+flowing vertical fixture, five panels were reduced from 770px to 600px each;
+a focused relationship-preview row and view state survived the height-cap retry.
 
 | m4 design | Runtime at the same range and viewport |
 | --- | --- |
@@ -285,7 +314,7 @@ on June 28, 1945.
 zoom ladder. Decades and years now include the D2 groups above;
 [months](gallery/ww2-months.png) overlays host-supplied events on the states exhibit.
 [Selection](gallery/ww2-focus.png) shows incident links rather than a story
-panel. The [phone](gallery/ww2-phone.png) uses page flow, not a landmark strip.
+panel. The [phone overview](#phone-overview) replaces the earlier phone fit layout.
 Named endpoint controls are in the transition list rather than at every wire
 end. Dense crossings and the long list remain visual limitations. Use
 `node demo/capture-gallery.mjs ww2-overview ww2-decades ww2-years ww2-months ww2-focus ww2-phone`

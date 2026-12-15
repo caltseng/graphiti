@@ -25,6 +25,8 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
     readonly memberButton: (member: TimelineNode<N>) => HTMLButtonElement;
     readonly edgeButton: (edge: E) => HTMLButtonElement;
     readonly nodeLabel: (id: string) => string;
+    readonly useNaturalTabOrder: (trigger: HTMLButtonElement) => boolean;
+    readonly previewOnHover: (trigger: HTMLButtonElement) => boolean;
     readonly endpointButton: (id: string) => HTMLButtonElement;
     readonly edgePhrase: (edge: E) => string;
     readonly openGroup: (trigger: HTMLButtonElement) => void;
@@ -98,6 +100,7 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
     trigger = target;
     suppressed = undefined;
     target.setAttribute("aria-expanded", "true");
+    if (options.useNaturalTabOrder(target)) target.setAttribute("aria-keyshortcuts", "ArrowDown");
     const title = data.kind === "group" ? data.group.title : data.title;
     element.setAttribute("aria-label", `Timeline preview: ${title}`);
     const header = doc.createElement("header");
@@ -168,11 +171,12 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
   const onKey = (event: KeyboardEvent) => {
     const current = options.active();
     if (!trigger || (current !== trigger && !element.contains(current))) return false;
+    const naturalTab = options.useNaturalTabOrder(trigger);
     if (event.key === "Escape") dismiss(true);
-    else if (current === trigger && event.key === "Tab" && !event.shiftKey) rowButtons()[0]?.focus();
+    else if (!naturalTab && current === trigger && event.key === "Tab" && !event.shiftKey) rowButtons()[0]?.focus();
     else if (element.contains(current) && event.key === "Tab" && event.shiftKey && current === rowButtons()[0]) {
       trigger.focus({ preventScroll: true });
-    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    } else if (event.key === "ArrowDown" || (event.key === "ArrowUp" && (!naturalTab || current !== trigger))) {
       const rows = rowButtons();
       const index = rows.findIndex((row) => row === current);
       rows[index < 0 ? (event.key === "ArrowDown" ? 0 : rows.length - 1) :
@@ -204,7 +208,7 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
     for (const event of ["pointerover", "focusin"]) scope.addEventListener(event, (e) => {
       const target = e.target instanceof Element && e.target.closest<HTMLButtonElement>("button[data-gt-action]");
       if (!target || target.tabIndex === -1 || target === suppressed || element.contains(options.active())) return;
-      if (e instanceof PointerEvent && e.pointerType === "touch") return;
+      if (e instanceof PointerEvent && (e.pointerType === "touch" || !options.previewOnHover(target))) return;
       show(target);
     }, { signal });
     scope.addEventListener("focusout", (event) => {

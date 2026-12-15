@@ -61,9 +61,10 @@ membership and named wire tips. It does not choose which body cards collapse.
 The months/event slice and its remaining boundaries are described in
 [calendar levels](architecture/timeline-levels.md).
 
-Desktop band layout and landmark rendering are implemented for authored
-interval histories; [overview evidence](validation.md#desktop-overview) is
-separate from phone, preview and detail-level work.
+Desktop bands and the phone strip-and-list overview are implemented for authored
+interval histories. See the [desktop](validation.md#desktop-overview) and
+[phone](validation.md#phone-overview) evidence separately from preview and
+detail-level work.
 
 | Stage | Deliverable | P0 coverage advanced | Acceptance evidence |
 | --- | --- | --- | --- |

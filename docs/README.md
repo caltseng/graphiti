@@ -127,6 +127,9 @@ detail views show the four June 1945 occupation relationships behind one plotted
 
 [Matched light and dark overview comparisons](validation.md#desktop-overview).
 
+[Phone overview](validation.md#phone-overview): proportional lane strips above
+dated entries and landmarks, with no horizontal or nested plot scrolling.
+
 ![Campaigns and conferences with separate dates for the surrender events.](gallery/ww2-events.png)
 
 ### Refresh the screenshots

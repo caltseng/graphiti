@@ -370,7 +370,7 @@ dates recorded, no copied dataset or prose).
 | View | Required outcome |
 | --- | --- |
 | Fit 1861-1990, 1440x900 | All 10 lanes visible without nested scroll. No count-only `N entries`, `Link`, `↗` or bare-number marker. Combined relationship markers summarize their endpoints and types (no type-and-count-only label such as `4 × split`) and preview every relationship. Every visible group label is a member summary, and its in-place preview lists every member with dates. At least 25 of 58 entries named individually. |
-| Fit, 390x844 | All lanes reachable by page scroll only; group labels summarize members and previews open by tap; no horizontal page overflow. |
+| Fit, 390x844 | All lanes reachable by page scroll only, with proportional strips, every dated era and body, and dated landmark sentences. Named eras retain their exact dated members on tap; parallel bodies are visually muted and identified by role. List controls follow reading order, coarse-pointer targets are at least 44×44 CSS pixels, and the page does not overflow horizontally. |
 | 1936-1950 | Every entry intersecting the domain is either named individually or in a group whose title names it; at least 80% named individually at 1440. Relationship markers show phrases or types. |
 | 1943-1946 | No groups at 1440x900; no truncated label with sufficient free run. |
 | Apr-Oct 1945 and maximum zoom (5 June 1945) | The four occupation zones are named individually; `Nazi Germany occupied as American occupation zone` (or equivalent) is visible or one action away. |
