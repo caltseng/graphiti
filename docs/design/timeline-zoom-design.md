@@ -20,7 +20,7 @@ unexplained icons and `3 entries` groups that are "meaningless" zoomed out. Owne
    L and M) before drawing anything.
 2. **Mocks for every zoom level.** Render realistic mocks from a real fixture (the WWII states
    in [`demo/ww2-fixtures.mjs`](../../demo/ww2-fixtures.mjs)) at overview, decades, years,
-   months, a selected story, vertical orientation, previews and phone. Mocks are reviewed by
+   months, a selected story, vertical orientation, previews, phone and dark theme. Mocks are reviewed by
    the owner and checked in here before implementation.
 3. **Fill data gaps in data, not in the renderer.** When a mock needs information the records lack
    (short names, group titles, relationship phrases), add it to the host/fixture data and to the
@@ -67,10 +67,37 @@ Levels switch on visible span (thresholds are starting points, to be tuned with 
 | Group preview | any level with a group | Unchanged. | Hover, focus or tap opens an in-place popover listing every member with dates, with **Show** per member, **Open group in place** and **Zoom to** the group's dates. | Unchanged. | [m9](mocks/timeline/m9-preview-group.png) |
 | Route preview | any level with a combined route | Unchanged. | Unchanged. | The combined route opens a popover listing each relationship as source → target with its phrase and exact date, a **Select** action per relationship, **Show all endpoints** and **Copy as text**. | [m10](mocks/timeline/m10-preview-route.png) |
 | Phone preview | 390 px | Unchanged. | The same group or route preview opens as a bottom sheet on tap. | As route preview. | [m11](mocks/timeline/m11-phone-preview.png) |
+| Dark theme | any | Same meanings and shapes with re-measured tokens (see *Dark theme* under the visual design system). | As the matching light level. | As the matching light level. | [m12](mocks/timeline/m12-dark-overview.png), [m13](mocks/timeline/m13-dark-decades-preview.png), [m14](mocks/timeline/m14-dark-phone-vertical.png) |
 
-Not yet mocked (next design round): dark theme, the animated transition between levels, and
-phone decades, years and months in horizontal orientation. Do not implement these by
-improvisation; mock them first.
+**Phones use vertical for detail levels.** Horizontal decades, years and months were mocked at
+390 px and rejected: about 11 px per year cannot hold 150 px cards, so cards and sentences
+overlapped. On viewports narrower than about 600 px, the overview keeps its strip-and-list layout
+(`m6`) and every detail level renders in vertical orientation with one country column and the
+country picker (`m8`, `m14`). Users may still choose horizontal; it then scrolls horizontally at
+the detail level's minimum pixels-per-year rather than overlapping.
+
+### Transitions between levels
+
+Levels change by morphing, never by redrawing from scratch, so readers keep their place:
+
+- **Anchors never move.** Every start date, end date and relationship date stays at its time
+  position throughout; only presentation (band, card, container) changes around it.
+- **Era band ↔ stacked card ↔ container.** Zooming in, a named era band becomes its stacked card,
+  then opens into a titled container whose member cards slide out from the stack to their own
+  start dates. Zooming out reverses this. Member identity and focus persist.
+- **Landmark pill ↔ relationship sentences.** At the decades threshold the landmark name fades
+  out as the full sentence and its curve fade in at the same date.
+- **Context lines** grow from or collapse into the left edge as a body's start leaves or enters
+  the visible range.
+- **Timing:** 220 ms ease-out for zoom steps, 160 ms for previews; pinch and wheel zoom morph
+  continuously with the gesture. Level thresholds use hysteresis (switch at the threshold, switch
+  back only 15% beyond it) so small zooms never flicker.
+- **Reduced motion:** a 100 ms crossfade with no movement.
+- **Focus and selection** survive every transition; if the focused item is folded into a group,
+  focus moves to the group and its preview names the item.
+
+Every level, orientation, preview and theme above is mocked. Anything new is mocked before it
+is implemented, never improvised.
 
 The mocks show design intent, not pixel specifications. Where a mock itself shows a collision,
 the principles and design system below win.
@@ -96,6 +123,12 @@ icon. The system below replaces them; every pair was measured.
 | `--muted` | #55656a | Dates and secondary text | 5.82:1 on paper, 5.11:1 on tint |
 | `--leader` | #7f8d90 | Leaders joining labels to anchors | 3.29:1 (non-text) |
 | `--hair` | #c8d2d2 | Card borders and containers (decorative) | n/a |
+
+**Dark theme** keeps every meaning and re-measures every pair: paper #12191b, card #1a2427, ink
+#e7eeee (15.1:1), muted #9db0b4 (7.9:1 paper, 7.0:1 card), body #2f7d6b (white text 4.9:1; line
+3.6:1), alternate band #2a6e5f (white 6.0:1), tint #1d3530 (ink 11.1:1), group and role text
+#7cc2b0 (7.7:1 on card), relationships #8ab8e3 (8.5:1), time #d6ae68 (7.2:1 on its band), leader
+#6f8589 (4.6:1). Role text uses the group token in both themes (6.0:1 light, 7.7:1 dark).
 
 **Typography.** Serif (Georgia) only for titles and the story heading; the UI sans for everything
 else. Sizes: 21 title, 15 popover/story heading, 13 names (600), 12–12.5 dates, labels and axis
@@ -196,7 +229,7 @@ Segoe UI, so compare layout rather than pixels.
 `ww2-presentation.mjs`. Query parameters: `level=overview|decades|years|months|focus|vertical`,
 `range=start,end` overrides the span, `lanes=id,…` picks countries, `preview=group:<id>` or
 `preview=route:<source>|<phrase>` opens a preview, `sheet=1` shows it as a phone bottom sheet and
-`collapse=0|1` overrides grouping.
+`collapse=0|1` overrides grouping and `theme=dark` renders the dark theme.
 
 Everything under `docs/design/` is a design reference: it is not part of the package, the
 gallery or its captures, and library code in `src/` is implemented under the normal architecture
