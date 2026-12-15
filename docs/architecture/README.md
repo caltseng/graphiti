@@ -302,6 +302,9 @@ const browser = mountTimeline(host, model.value, {
 Each mount owns its DOM, observers, gestures, and state. `getView` / `setView`
 use the version 1 shape above; `initialView` restores it before first render.
 `setOrientation` and observed resize preserve the time domain and selection.
+The selected-story inspector sits beside the plot only when the mounted
+timeline has enough width; in narrower embeds it follows the plot without
+rebuilding the inspector or moving focus out of it.
 `resize` remeasures after host font/style changes. `fit` resets the domain only;
 `reset` also restores horizontal orientation and clears the selection.
 `reveal` selects a node/edge and brings its plotted time bounds into view; an
