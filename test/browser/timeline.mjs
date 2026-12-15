@@ -22,7 +22,7 @@ after(async () => {
   if (server) await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
 });
 
-async function pageFor(t, options = {}, { showScrollbars = false } = {}) {
+async function pageFor(t, options = {}, { showScrollbars = false, manualClock = false } = {}) {
   const instance = showScrollbars ? await chromium.launch({
     args: ["--disable-features=SyntheticPointerActions"],
     ignoreDefaultArgs: ["--hide-scrollbars"],
@@ -35,8 +35,10 @@ async function pageFor(t, options = {}, { showScrollbars = false } = {}) {
     if (!showScrollbars) await page.context().close();
     assert.deepEqual(errors, []);
   });
+  if (manualClock) await page.clock.install({ time: new Date(0) });
   await page.goto(url);
   await page.locator("#station-log .gt-surface svg > g").waitFor({ state: "attached" });
+  if (manualClock) await page.clock.pauseAt(new Date(3_600_000));
   return page;
 }
 
@@ -113,18 +115,20 @@ async function mountMotionProbe(page, years) {
 }
 
 test("T: wheel scrubs each level both ways without flicker and returns focus to the exact member", async (t) => {
-  const page = await pageFor(t, { viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" });
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" },
+    { manualClock: true });
   const plot = await mountMotionProbe(page, 18);
-  await nextFrame(page);
+  await page.clock.runFor(32);
   await plot.locator(`button.gt-dated-card[data-gt-action='${transitionMember}']`).focus();
-  const wheel = (years) => plot.evaluate(async (surface, spanYears) => {
+  const dispatchWheel = (years) => plot.evaluate((surface, spanYears) => {
     const viewport = surface.parentElement;
     const rect = viewport.getBoundingClientRect();
     const { start, end } = window.probe.getView().domain;
     surface.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, ctrlKey: true,
       clientX: rect.left + viewport.clientLeft + viewport.clientWidth / 2, clientY: rect.top + 40,
       deltaY: 240 * Math.log(spanYears * 365.2425 / (end - start)) }));
-    await new Promise(requestAnimationFrame);
+  }, years);
+  const sampleMotion = () => plot.evaluate((surface) => {
     const ghost = surface.querySelector(".gt-motion");
     const [sample] = surface.getAnimations({ subtree: true });
     const axis = surface.querySelector(":scope > svg > g");
@@ -140,7 +144,13 @@ test("T: wheel scrubs each level both ways without flicker and returns focus to 
       copiesAreInert: !ghost || ghost.inert && !ghost.querySelector("button, [data-gt-action], [tabindex]"),
       tickAligned: !tick || Math.abs(Number(tick.getAttribute("x1")) - expected) < 0.1,
     };
-  }, years);
+  });
+  const wheel = async (years) => {
+    await dispatchWheel(years);
+    // Keep samples inside the same wheel burst regardless of CI or driver latency.
+    await page.clock.runFor(16);
+    return sampleMotion();
+  };
   const scrub = [];
   for (const [years, level, focus] of [
     [20.4, "years", transitionMember], [23.2, "decades", transitionGroup],
@@ -161,7 +171,8 @@ test("T: wheel scrubs each level both ways without flicker and returns focus to 
       assert.ok(result.time > 0 && result.time < 220);
       scrub.push(result.time);
     }
-    assert.ok(scrub[0] < scrub[2] && scrub[2] < scrub[1], "reversing wheel input rolls the morph back without changing levels");
+    assert.ok(scrub[0] < scrub[2] && scrub[2] < scrub[1],
+      `reversing wheel input should roll the morph back without changing levels: ${scrub.join(" -> ")} ms`);
     if (years === 23.2) {
       const preview = page.getByRole("region", { name: /Timeline preview: Occupation zones in this sample/ });
       assert.match(await preview.textContent(), /British occupation zone/);
@@ -169,11 +180,12 @@ test("T: wheel scrubs each level both ways without flicker and returns focus to 
   }
   assert.deepEqual(await page.evaluate(() => window.zoomChanges),
     ["decades", "overview", "decades", "years", "months", "years"]);
-  await plot.locator(".gt-motion").waitFor({ state: "detached" });
+  await page.clock.runFor(350);
+  assert.equal(await plot.locator(".gt-motion").count(), 0);
 
   await page.evaluate(() => window.probe.setView({ ...window.probe.getView(), domain: window.zoomWindow(72) }));
-  await plot.locator("svg .gt-overview-tick").first().waitFor({ state: "attached" });
-  await plot.locator(".gt-motion").waitFor({ state: "detached" });
+  await page.clock.runFor(240);
+  assert.equal(await plot.locator(".gt-motion").count(), 0);
   const notch = await wheel(48);
   assert.equal(notch.level, "decades");
   assert.equal(notch.duration, 220, "a wheel notch spanning the scrub range must still animate");
