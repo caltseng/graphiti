@@ -22,7 +22,10 @@ import { timelineAxis } from "./timeline-months.js";
 import type { DetailRelationships } from "./timeline-detail-routes.js";
 import { layoutOverview, overviewLabel, overviewPresentation } from "./timeline-overview.js";
 import { allowsCalendarPageFlow } from "./timeline-phone-overview.js";
-import { verticalPanelHeight, verticalPanelSize } from "./timeline-vertical.js";
+import {
+  chooseColumns, columnCapacity, columnTimeLength, layoutVerticalColumns, narrowDetailOrientation, narrowPlotWidth,
+  toggleColumn, usesVerticalColumns, verticalPanelHeight, verticalPanelSize,
+} from "./timeline-vertical.js";
 import { edgeStory, nodeStory } from "./timeline-story.js";
 
 export type { TimelineLevel, TimelineLevelChange, TimelineTheme } from "./timeline-level.js";
@@ -70,6 +73,13 @@ export interface TimelineBrowserOptions<N, E extends GraphEdge = GraphEdge> {
    * On coarse pointers, compact rows and targets keep at least 44px. Default `comfortable`.
    */
   readonly density?: TimelineDensity;
+  /**
+   * Lanes first shown as columns in vertical page-flow detail levels, in any order. Unknown IDs are ignored.
+   * By default the first lanes with entries in view fill the columns that fit; narrow plots show one.
+   */
+  readonly initialLanes?: readonly string[];
+  /** Visible label and accessible name of the vertical column picker. Default `Lanes`. */
+  readonly lanePickerLabel?: string;
 }
 
 export interface TimelineBrowser {
@@ -77,6 +87,10 @@ export interface TimelineBrowser {
   getLevel(): TimelineLevel;
   setView(view: TimelineView): void;
   setOrientation(orientation: TimelineOrientation): void;
+  /** Lanes currently shown as vertical columns (all lanes in other presentations), in model order. */
+  getVisibleLanes(): readonly string[];
+  /** Choose the vertical columns. The plot keeps as many as fit; unknown IDs are ignored. */
+  setVisibleLanes(lanes: readonly string[]): void;
   reveal(selection: Selection): boolean;
   fit(): void;
   reset(): void;
@@ -107,6 +121,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     ? updateTimelineView(parseTimelineView(options.initialView), timeline).view
     : resetTimelineView(timeline, emptyDomain);
   let level = timelineLevel(view.domain);
+  // A host or reader orientation choice; otherwise narrow detail levels read top to bottom.
+  let explicitOrientation = options.initialView?.orientation === "vertical";
+  let chosenLanes: string[] = [...new Set(options.initialLanes ?? [])].filter((lane) => model.lanes.includes(lane));
+  let shownLanes: readonly string[] = model.lanes;
+  let showingColumns = false;
+  let columnLimit = 1;
   const root = el("div", "graphiti-timeline");
   root.setAttribute("role", "region");
   root.setAttribute("aria-label", options.name ?? "Timeline");
@@ -150,6 +170,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   relationships.append(pickerLabel, context);
   const range = el("output", "gt-range");
   range.setAttribute("aria-live", "off");
+  const lanePicker = el("div", "gt-lane-picker");
+  lanePicker.setAttribute("role", "group");
+  lanePicker.setAttribute("aria-label", options.lanePickerLabel ?? "Lanes");
+  lanePicker.hidden = true;
   const viewport = el("div", "gt-viewport");
   viewport.tabIndex = 0;
   viewport.setAttribute("role", "group");
@@ -173,7 +197,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const calendarHelp = el("div", "gt-calendar-help");
   const stubs = el("div", "gt-stubs");
   const calendar = el("div", "gt-calendar");
-  if (switchable) calendar.append(toolbar, range, plotFrame, routeOverflow, calendarHelp);
+  if (switchable) calendar.append(toolbar, lanePicker, range, plotFrame, routeOverflow, calendarHelp);
   const measure = el("div", "gt-measure");
   measure.setAttribute("aria-hidden", "true");
   const inspector = el("div", "gt-inspector");
@@ -184,7 +208,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const switchButton = el("button");
   switchButton.type = "button";
   if (switchable) root.append(switchButton, relationships, calendar);
-  else root.append(toolbar, range, plotFrame, routeOverflow, calendarHelp);
+  else root.append(toolbar, lanePicker, range, plotFrame, routeOverflow, calendarHelp);
   plotFrame.after(calendarHelp, stubs);
   root.append(inspector, catalogue, measure);
 
@@ -469,6 +493,18 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }));
       picker.disabled = !timeline.nodes.length;
     }
+    chosenLanes = chosenLanes.filter((lane) => timeline.lanes.includes(lane));
+    lanePicker.replaceChildren(el("span", "gt-lane-picker-title", options.lanePickerLabel ?? "Lanes"),
+      ...timeline.lanes.map((lane) => {
+        const control = button(laneTitle(lane) ?? lane);
+        control.dataset.lane = lane;
+        control.setAttribute("aria-pressed", "false");
+        control.addEventListener("click", () => {
+          chosenLanes = toggleColumn(shownLanes, lane, columnLimit);
+          queue();
+        });
+        return control;
+      }));
   }
   function renderRelationships() {
     if (presentation !== "relationships") return;
@@ -585,8 +621,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     ["+", "Zoom in", () => zoom(2)],
     ["\u2212", "Zoom out", () => zoom(0.5)],
     ["Fit", "Fit timeline", fit],
-    ["Vertical", "Switch timeline orientation", () =>
-      apply({ ...view, orientation: view.orientation === "vertical" ? "horizontal" : "vertical" })],
+    ["Vertical", "Switch timeline orientation", () => {
+      explicitOrientation = true;
+      apply({ ...view, orientation: view.orientation === "vertical" ? "horizontal" : "vertical" });
+    }],
   ] as const;
   const toolButtons = controls.map(([text, name, click]) => {
     const node = button(switchable && (text === "+" || text === "\u2212") ? name : text, name);
@@ -654,8 +692,22 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     };
   };
   let panelHeight = 0;
+  let laneRevealKey: string | undefined;
   function paint() {
     if (!win) return;
+    const flowing = density === "compact" && !options.rotateLabels &&
+      (options.maxPlotHeight !== undefined || !win.getComputedStyle(root).getPropertyValue("--gt-height").trim());
+    const preferred = flowing ? narrowDetailOrientation(level, viewport.clientWidth, view.orientation, explicitOrientation)
+      : view.orientation;
+    if (preferred !== view.orientation) {
+      // Same domain, selection and window; only the reading direction changes.
+      view = { ...view, orientation: preferred };
+      cancelPointers();
+      viewport.scrollTo(0, 0);
+      measured.clear();
+      laneRevealKey = undefined;
+      notify();
+    }
     const vertical = view.orientation === "vertical";
     const previewState = previewController.snapshot();
     const key = previewState.focused ? previewState.key :
@@ -670,17 +722,22 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     axis.dataset.orientation = view.orientation;
     if (orientationButton) orientationButton.textContent = vertical ? "Horizontal" : "Vertical";
     dismiss();
-    const flowing = density === "compact" && !options.rotateLabels &&
-      (options.maxPlotHeight !== undefined || !win.getComputedStyle(root).getPropertyValue("--gt-height").trim());
     root.toggleAttribute("data-flow", flowing);
+    const columns = usesVerticalColumns(level, vertical, flowing, Boolean(options.rotateLabels));
+    showingColumns = columns;
+    root.toggleAttribute("data-columns", columns);
     const anchoredDetail = usesDetailCards(level, flowing && !vertical);
     const showDetailRoutes = !options.rotateLabels && level !== "overview" && timeline.edges.length > 0;
     detailBundles.clear();
     const limit = options.maxPlotHeight ?? Math.max(800, win.innerHeight * 6);
     const zoomed = span() < (extent().end - extent().start) * .75;
-    panelHeight = verticalPanelHeight(flowing, vertical, limit, win.innerHeight);
+    panelHeight = columns ? 0 : verticalPanelHeight(flowing, vertical, limit, win.innerHeight);
     if (!flowing) viewport.style.removeProperty("height");
-    const width = viewport.clientWidth, height = panelHeight || viewport.clientHeight;
+    const width = viewport.clientWidth;
+    const height = columns
+      ? columnTimeLength(level, span(), width < narrowPlotWidth, Math.max(64, limit - axisInset * 2),
+        Math.max(640, win.innerHeight - 130)) + axisInset * 2
+      : panelHeight || viewport.clientHeight;
     const sized = width > axisInset * 2 && height > axisInset * 2;
     const nextSize = vertical
       ? { width, height: height - axisInset * 2 }
@@ -707,7 +764,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (cached) return cached;
       const node = create();
       measure.append(node);
-      if (density === "compact" && vertical && node.matches(".gt-label, .gt-lane-title") &&
+      if (!columns && density === "compact" && vertical && node.matches(".gt-label, .gt-lane-title") &&
           doc.defaultView?.getComputedStyle(node).writingMode === "horizontal-tb") {
         // Hosts can keep vertical calendars upright; bound these labels by lane width, not time-axis height.
         node.style.maxInlineSize = `${column}px`;
@@ -825,7 +882,77 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       previousGroups,
     });
     const panels: Layout<N, E>[] = [];
-    for (let i = 0; i < count; i += perPanel) {
+    let alongExtent = 0;
+    if (columns) {
+      const inView = (node: TimelineNode<N>) => node.bounds !== null && node.bounds.start < view.domain.end &&
+        (node.bounds.end > view.domain.start || (node.placement.kind === "interval" && node.placement.end.kind === "ongoing"));
+      const occupied = (lane: string) => timeline.nodes.some((node) => node.lane === lane && inView(node));
+      const selected = view.selection?.kind === "node" ? view.selection.id :
+        view.selection ? timeline.graph.edge(view.selection.id)?.source : undefined;
+      const selectedLane = selected === undefined ? undefined : timeline.nodes.find(({ record }) => record.id === selected)?.lane;
+      const selectionKey = view.selection ? JSON.stringify([view.selection.kind, view.selection.id]) : undefined;
+      columnLimit = columnCapacity(width, axisCross);
+      const current = chooseColumns(timeline.lanes, chosenLanes, columnLimit, occupied);
+      if (selectedLane !== undefined && selectionKey !== laneRevealKey && !current.includes(selectedLane)) {
+        // A new selection in a hidden lane brings that lane into view; the reader can hide it again.
+        chosenLanes = [...current, selectedLane];
+      }
+      laneRevealKey = selectionKey;
+      const membership = level === "decades"
+        ? detailMembership(timeline.nodes, options.presentationData?.curatedGroups, Number.MAX_SAFE_INTEGER) : undefined;
+      const narrow = width < narrowPlotWidth;
+      const columnGroupTitle = (members: readonly TimelineNode<N>[]) => {
+        const ids = members.map(({ record }) => record.id);
+        const curated = curatedGroupTitle(options.presentationData?.curatedGroups, ids)?.trim();
+        if (curated) return curated;
+        const host = options.groupTitle?.(members)?.trim();
+        if (host && !/^\d+(?:\s+(?:entries|members|items|nodes|records))?$/i.test(host)) return host;
+        return `${options.nodeLabel(members[0]!.record)} + ${members.length - 1} more`;
+      };
+      const fixed = (node: HTMLElement, inline: number) => {
+        node.style.inlineSize = `${inline}px`;
+        node.style.maxInlineSize = `${inline}px`;
+        return node;
+      };
+      const arrange = (lanes: readonly string[]) => layoutVerticalColumns(timeline, view, {
+        lanes, length: size.height, crossStart: axisCross, width, header: 0, narrow,
+        ...(membership ? { membership } : {}),
+        groupTitle: columnGroupTitle,
+        measureCard: ({ record, placement }, inline) => {
+          const text = cardLabel(record);
+          const content = detailCardContent(placement, view.domain, options.presentationData?.role?.(record));
+          return measureNode(JSON.stringify(["column-card", text, content, inline]), () => {
+            const node = button(text);
+            decorateDatedCard(node, content);
+            return fixed(node, inline);
+          });
+        },
+        measureGroup: (title, members, bounds, inline) => {
+          const caption = groupCaption(members, bounds, cardLabel, true, view.domain);
+          return measureNode(JSON.stringify(["column-group", title, caption, inline]), () => {
+            const node = button(title);
+            decorateDetailGroup(node, caption, true);
+            return fixed(node, inline);
+          });
+        },
+        measureLaneTitle: (lane, inline) => {
+          const title = laneTitle(lane);
+          return title === undefined ? undefined : measureNode(JSON.stringify(["column-lane", title, inline]), () =>
+            fixed(el("h3", "gt-lane-title", title), inline));
+        },
+      });
+      let lanes = chooseColumns(timeline.lanes, chosenLanes, columnLimit, occupied);
+      let panel = arrange(lanes);
+      while (!panel.fits && lanes.length > 1) {
+        lanes = lanes.filter((lane) => lane !== (lanes.includes(selectedLane ?? "") && lanes.at(-1) === selectedLane
+          ? lanes[0] : lanes.at(-1)));
+        panel = arrange(lanes);
+      }
+      shownLanes = lanes;
+      alongExtent = panel.alongExtent;
+      panels.push(panel);
+    }
+    for (let i = 0; !columns && i < count; i += perPanel) {
       const lanes = timeline.lanes.slice(i, i + perPanel);
       const subset = perPanel === count ? timeline : { ...timeline, lanes,
         nodes: timeline.nodes.filter((node) => lanes.includes(node.lane)) };
@@ -846,15 +973,24 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     layout = panels.length === 1 ? panels[0]! : { ...panels[0]!,
       marks: panels.flatMap((panel) => panel.marks), groups: panels.flatMap((panel) => panel.groups),
       routes: panels.flatMap((panel) => panel.routes) };
-    const contentHeight = panelHeight ? panelHeight * panels.length : Math.max(64, layout.crossExtent);
-    if (flowing) viewport.style.height = `${Math.min(limit, contentHeight)}px`;
+    const contentHeight = columns ? alongExtent + axisInset * 2 :
+      panelHeight ? panelHeight * panels.length : Math.max(64, layout.crossExtent);
+    if (columns) {
+      viewport.style.height = `${contentHeight}px`;
+      axis.style.height = `${contentHeight}px`;
+    } else if (flowing) viewport.style.height = `${Math.min(limit, contentHeight)}px`;
+    lanePicker.hidden = !columns || timeline.lanes.length < 2;
+    for (const control of lanePicker.querySelectorAll<HTMLButtonElement>("button[data-lane]")) {
+      control.setAttribute("aria-pressed", String(columns && shownLanes.includes(control.dataset.lane!)));
+    }
     surface.toggleAttribute("data-page-scroll", flowing && contentHeight > win.innerHeight * .8);
     surface.toggleAttribute("data-phone-overview", Boolean(overview?.phone));
     const relationships: DetailRelationships<N, E> = {
-      timeline, phrase, title: edgeTitle, type: edgeType, label: labelOf,
+      timeline: columns ? { ...timeline, lanes: shownLanes } : timeline, phrase, title: edgeTitle, type: edgeType, label: labelOf,
       viewportCross: vertical ? width : flowing ? Math.min(limit, contentHeight) : height,
       decades: level === "decades",
-      anchoredCards: anchorCards,
+      anchoredCards: anchorCards || columns,
+      ...(columns ? { columns } : {}),
       ...(options.edgeGroupTitle ? { summary: options.edgeGroupTitle } : {}),
       register: (id, edges, title) => detailBundles.set(id, { edges, title, type: edgeType(edges[0]!.record) }),
       reveal: (id) => {
@@ -868,6 +1004,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       anchoredDetail,
       ...(showDetailRoutes ? { relationships } : {}),
       groupedDetail,
+      ...(columns ? { columns } : {}),
       ...(overview ? { overview } : {}),
       cardLabel,
       ...(options.presentationData?.role ? { role: options.presentationData.role } : {}),
@@ -1000,7 +1137,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       } else if (target) {
         const boundary = viewport.getBoundingClientRect();
         const rect = target.getBoundingClientRect();
-        if (panelHeight) target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+        if (panelHeight || columns) target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
         else if (vertical) viewport.scrollLeft += rect.left < boundary.left + axisCross
           ? rect.left - boundary.left - axisCross
           : Math.max(0, rect.right - boundary.left - viewport.clientWidth);
@@ -1206,13 +1343,26 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   return {
     getView: clone,
     getLevel: () => level,
-    setView: (next) => apply(updateTimelineView(parseTimelineView(next), timeline).view),
-    setOrientation: (orientation) => apply(parseTimelineView({ ...view, orientation })),
+    setView: (next) => {
+      const parsed = updateTimelineView(parseTimelineView(next), timeline).view;
+      if (parsed.orientation !== view.orientation) explicitOrientation = true;
+      apply(parsed);
+    },
+    setOrientation: (orientation) => {
+      explicitOrientation = true;
+      apply(parseTimelineView({ ...view, orientation }));
+    },
+    getVisibleLanes: () => [...(showingColumns ? shownLanes : timeline.lanes)],
+    setVisibleLanes: (lanes) => {
+      chosenLanes = [...new Set(lanes)].filter((lane) => timeline.lanes.includes(lane));
+      queue();
+    },
     reveal,
     fit,
     reset: () => {
       const resumeFocus = inspector.contains(active());
       pendingReveal = undefined;
+      explicitOrientation = false;
       apply(resetTimelineView(timeline, emptyDomain));
       closeDetails(resumeFocus);
       viewport.scrollTo(0, 0);

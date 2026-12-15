@@ -602,6 +602,45 @@
 .graphiti-timeline[data-theme] .gt-duration { stroke: var(--gt-body); }
 .graphiti-timeline[data-theme] .gt-group-window { stroke: var(--gt-group); }
 .graphiti-timeline[data-theme] .gt-anchor { fill: var(--gt-body); }
+/* V: vertical shared card columns. Tracks are thin lifespans; cards share one upright column per lane. */
+.graphiti-timeline[data-columns] .gt-column-track { stroke-width: 4; stroke-linecap: butt; }
+.graphiti-timeline[data-columns] .gt-column-leader { fill: none; stroke-width: 1; }
+.graphiti-timeline[data-columns] .gt-labels .gt-lane-title {
+  writing-mode: horizontal-tb;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 18px;
+  white-space: normal;
+}
+.graphiti-timeline[data-columns] .gt-labels .gt-node-label,
+.graphiti-timeline[data-columns] .gt-labels .gt-group-label { writing-mode: horizontal-tb; text-align: start; }
+.graphiti-timeline .gt-lane-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
+  font-size: 12px;
+}
+.graphiti-timeline .gt-lane-picker[hidden] { display: none; }
+.graphiti-timeline .gt-lane-picker-title { font-weight: 700; color: var(--gt-ink, inherit); margin-inline-end: 2px; }
+.graphiti-timeline .gt-lane-picker button {
+  min-height: 28px;
+  padding: 3px 10px;
+  border: 1px solid var(--gt-muted, currentColor);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.graphiti-timeline .gt-lane-picker button[aria-pressed="true"] {
+  background: var(--gt-ink, #1f2328);
+  border-color: var(--gt-ink, #1f2328);
+  color: var(--gt-paper, #fff);
+}
+@media (pointer: coarse) { .graphiti-timeline .gt-lane-picker button { min-height: 44px; } }
 .graphiti-timeline[data-theme] .gt-route.gt-reference { stroke-dasharray: 1 3; stroke-linecap: round; }
 .graphiti-timeline[data-theme] .gt-edge-label { border-color: transparent; border-radius: 5px; }
 .graphiti-timeline[data-theme] .gt-edge-label-text { overflow-wrap: anywhere; color: var(--gt-rel); }

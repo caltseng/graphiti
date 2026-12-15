@@ -79,7 +79,7 @@ vocabulary remains available to each level.
 | D2 | `timeline-groups.ts`: exact-set names and `renderGroupMark`, independent of body cards; consumed groups are the layout's actual groups. |
 | D3 | `timeline-route-plot.ts`: `renderTimelineRoutes` receives the original route/edge identities, label obstacles and drawing layers; keeps continuations and overflow as typed results. |
 | D4 | `timeline-months.ts`: `timelineAxis` receives level and context periods; `renderTimeAxis` owns the background/axis pass before marks and routes. |
-| V | `timeline-vertical.ts`: vertical panel sizing and grouping of lanes. Dates use the same geometry with the time axis transposed. |
+| V | `timeline-vertical.ts`: `usesVerticalColumns`, `narrowDetailOrientation`, `columnTimeLength`, lane choice (`chooseColumns`/`toggleColumn`), `layoutVerticalColumns` and `renderVerticalMark`/`columnCurve`. Vertical page-flow detail levels place time downward at one proportional pixels-per-day scale; each lane is a column of 12px lifespan tracks plus one shared card column. Marks keep the true projected start (`origin.y`) and only card boxes move down; leaders join anchor to card. Exact sets from `detailMembership` stack at decades only when complete in view. Overview and fixed-height vertical plots keep the panel foundation (`verticalPanelHeight`/`verticalPanelSize`). |
 | S | `timeline-story.ts`: inspector content takes actual nodes and edges, names and existing selection/reveal controls. |
 | PO | `timeline-phone-overview.ts`: phone policy separated from overview marks; uses the overview data and existing actions without changing plot gestures. |
 | T | `timeline-level.ts` and `timeline-gestures.ts`: level thresholds and continuous gesture inputs; keep identity and selection while presentation changes. |
@@ -93,8 +93,11 @@ are separate routing inputs. Earlier bodies that started more than half a
 visible span before the left edge get a named context line with source dates.
 Exact dates get dots, imprecise dates retain their uncertainty windows,
 ongoing intervals point beyond the visible domain, and unknown ends get no
-invented duration. The days/months, overview, vertical and fixed-height
-fallbacks keep their existing body presentation. At decades a stack lists the
+invented duration. The days/months, overview and fixed-height
+fallbacks keep their existing body presentation. Vertical page-flow detail
+levels use the V columns described above, with the same precision rules: a
+year-precision start draws its dashed window and no dot, and the solid track
+begins after that window. At decades a stack lists the
 members, count and inclusive years. At years and months an outlined, named
 region reserves adjacent rows; its heading distinguishes intersecting from
 total members. Member cards and relationship endpoints retain individual IDs.
