@@ -657,7 +657,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     };
   };
   let panelHeight = 0;
-  function paint() {
+  function paint(panelHeightCap?: number) {
     if (!win) return;
     const vertical = view.orientation === "vertical";
     const previewState = previewController.snapshot();
@@ -681,7 +681,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     detailBundles.clear();
     const limit = options.maxPlotHeight ?? Math.max(800, win.innerHeight * 6);
     const zoomed = span() < (extent().end - extent().start) * .75;
-    panelHeight = verticalPanelHeight(flowing, vertical, limit, win.innerHeight);
+    panelHeight = Math.min(verticalPanelHeight(flowing, vertical, limit, win.innerHeight), panelHeightCap ?? Infinity);
     if (!flowing) viewport.style.removeProperty("height");
     const width = viewport.clientWidth, height = panelHeight || viewport.clientHeight;
     const sized = width > axisInset * 2 && height > axisInset * 2;
@@ -877,6 +877,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }
       panels.push(panel);
       panelAnnotations.push(bodyAnnotations);
+    }
+    if (panelHeight && panelHeight * panels.length > limit) {
+      const shorter = Math.floor(limit / panels.length);
+      if (shorter >= 160 && shorter < panelHeight) {
+        paint(shorter);
+        return;
+      }
     }
     layout = panels.length === 1 ? panels[0]! : { ...panels[0]!,
       marks: panels.flatMap((panel) => panel.marks), groups: panels.flatMap((panel) => panel.groups),

@@ -239,6 +239,10 @@ With the same event-heavy fixture in flowing vertical mode, a native Chrome
 probe measured 1412/1412, 362/362 and 292/292 scroll/client widths for
 1440px, 390px and 320px hosts respectively. Narrow tracks move to separate
 repeated-axis panels without dropping event or node IDs or changing the view.
+Panel height is reduced as needed to respect the host's plot-height limit.
+The previously failing 1943–1946 vertical gallery window also fit both axes
+at 1440x900 and emulated-touch 390x844, with all ten lane titles and no
+measured card clipping or overlaps.
 Fixed-height vertical hosts have not been verified for dense annotations.
 
 | m4 design | Runtime at the same range and viewport |

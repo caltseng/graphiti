@@ -165,7 +165,8 @@ test("P0-12 Scenario M: months annotations keep precision, separation and keyboa
     [...new Set(buttons.map((button) => JSON.parse(button.dataset.gtAction)[1]))].sort());
   await root.evaluate((host) => { host.style.width = "390px"; });
   await nextFrame(page);
-  assert.ok(await root.locator(".gt-viewport").evaluate((plot) => plot.scrollWidth <= plot.clientWidth + 1));
+  assert.ok(await root.locator(".gt-viewport").evaluate((plot) =>
+    plot.scrollWidth <= plot.clientWidth + 1 && plot.scrollHeight <= plot.clientHeight + 1));
   assert.deepEqual(await root.locator(".gt-event-label").evaluateAll((buttons) =>
     buttons.map((button) => JSON.parse(button.dataset.gtAction)[1]).sort()), eventIds);
   assert.ok(await root.locator(".gt-event-label").evaluateAll((buttons) =>
@@ -1424,6 +1425,7 @@ test("L: an out-of-range detour marks both clipped ends without changing visible
   const page = await pageFor(t);
   const results = await page.evaluate(async () => {
     const { renderTimelinePlot } = await import("/dist/timeline-plot.js");
+    const { layoutTimeAnnotations, timeAnnotations } = await import("/dist/timeline-months.js");
     return ["horizontal", "vertical"].map((orientation) => {
       const vertical = orientation === "vertical";
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -1443,6 +1445,8 @@ test("L: an out-of-range detour marks both clipped ends without changing visible
         }, null, () => undefined, {
           axisCross: 0, showGroupContext: false, routeName: () => "Port A to Port B",
           routeType: () => "Transfer", measureRoute: () => ({ width: 45, height: 20 }),
+          annotations: layoutTimeAnnotations(timeAnnotations(), { start: 0, end: 100 }, 100, 0,
+            "months", vertical, () => ({ width: 0, height: 0 })),
         });
       return {
         continuations: [...svg.querySelectorAll(".gt-route-continuation")].map((e) => e.getAttribute("transform")),
