@@ -277,6 +277,7 @@ Run graph scenarios in both orientations unless inherently nonvisual.
 | H: Two independent instances | Updating/destroying one leaves the other functional and unchanged. | P0-09 |
 | I: Filter out intermediates | No invented direct ancestry; collapsed context remains explicit. | P0-03, 04 |
 | J: Dense multi-lane history | Eighteen titled lanes across about a millennium fit one 1440px viewport in compact density. Calendar ticks snap to centuries/decades, the axis stays visible while lanes scroll, labels do not overlap and coarse-pointer targets stay at least 44px. Sixteen titled lanes of about ninety linked lifespans, mostly in the last two centuries of a millennium, fit a 960x700 plot at 1440x900 in both orientations because compact density groups overlapping intervals and, in vertical orientation, runs labels and lane titles along the time axis; members keep their own dates and endings, titles keep full accessible names, and zooming in expands the groups. | P0-07, 08, 10 |
+| K: Relationship-first exploration | In the opt-in presentation, find a named dated or undated entry and explore explicitly directed incident edges without interpreting geometric distance or crossings. Retain all original edge identities, endpoint names, date qualifiers, selection, and the calendar domain when switching presentations. The optional calendar labels action buttons and distinguishes directed relationships from date marks. | P0-04, 07, 08, 10 |
 
 ## MVP release bar
 

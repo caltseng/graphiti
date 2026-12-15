@@ -18,7 +18,7 @@
   padding: .75rem;
 }
 
-.graphiti-timeline :where(button, summary, [tabindex]):focus-visible {
+.graphiti-timeline :where(button, summary, select, [tabindex]):focus-visible {
   outline: 2px solid var(--gt-focus);
   outline-offset: -2px;
 }
@@ -123,12 +123,101 @@
   padding: 0;
   border-radius: 50%;
 }
+.graphiti-timeline .gt-labels .gt-edge-label-text { border-radius: .45rem; }
 .graphiti-timeline .gt-grid, .graphiti-timeline .gt-leader { stroke: var(--gt-border); }
 .graphiti-timeline .gt-route { fill: none; stroke: var(--gt-line); stroke-width: 1.5; }
+.graphiti-timeline .gt-route-gap { fill: none; stroke: var(--gt-panel); stroke-width: 6; }
 .graphiti-timeline .gt-dashed { stroke-dasharray: 4 3; }
 .graphiti-timeline .gt-duration { stroke: var(--gt-accent); stroke-width: 5; }
 .graphiti-timeline .gt-window { stroke: var(--gt-line); stroke-width: 4; }
 .graphiti-timeline .gt-anchor { fill: var(--gt-accent); }
+.graphiti-timeline .gt-calendar-help { color: var(--gt-muted); font-size: .85em; }
+.graphiti-timeline .gt-relationships { margin-block: .75rem; container-type: inline-size; }
+.graphiti-timeline .gt-relationship-wires { display: none; }
+.graphiti-timeline .gt-relationships select {
+  max-inline-size: 100%;
+  font: inherit;
+  color: inherit;
+  background: var(--gt-paper);
+}
+.graphiti-timeline .gt-relationship-focus,
+.graphiti-timeline .gt-relationship-columns li {
+  padding: .65rem;
+  border: 1px solid var(--gt-border);
+  border-radius: .6rem;
+  overflow-wrap: anywhere;
+}
+.graphiti-timeline .gt-relationship-focus {
+  margin-block: .6rem;
+  background: var(--gt-panel);
+  border-inline-start: .25rem solid var(--gt-accent);
+}
+.graphiti-timeline .gt-relationships :is(h3, h4, p) { margin: 0; }
+.graphiti-timeline .gt-relationship-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: .75rem;
+}
+.graphiti-timeline .gt-relationship-columns ul {
+  display: grid;
+  gap: .4rem;
+  list-style: none;
+  padding: 0;
+  margin: .4rem 0 0;
+}
+.graphiti-timeline .gt-relationship-columns li { display: grid; gap: .3rem; }
+.graphiti-timeline .gt-relationship-columns button { text-align: start; }
+.graphiti-timeline .gt-relationship-columns button[data-gt-action^='["edge"'] {
+  justify-self: start;
+  background: var(--gt-paper);
+}
+.graphiti-timeline .gt-relationship-caption small { display: block; color: var(--gt-muted); }
+@container (min-width: 52rem) {
+  .graphiti-timeline .gt-relationship-graph {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(9rem, .5fr) minmax(0, 1fr);
+    gap: 1.1rem;
+    position: relative;
+    margin-block: .7rem;
+  }
+  .graphiti-timeline .gt-relationship-wires {
+    display: block;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  .graphiti-timeline .gt-relationship-columns { display: contents; }
+  .graphiti-timeline .gt-relationship-columns section { grid-row: 1; position: relative; }
+  .graphiti-timeline .gt-incoming { grid-column: 1; }
+  .graphiti-timeline .gt-outgoing { grid-column: 3; }
+  .graphiti-timeline .gt-relationship-focus {
+    grid-area: 1 / 2;
+    align-self: center;
+    margin: 0;
+    position: relative;
+  }
+  .graphiti-timeline .gt-relationship-columns li {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 7.5rem);
+    align-items: center;
+    gap: .55rem;
+    padding: .45rem 0;
+    border: 0;
+  }
+  .graphiti-timeline .gt-outgoing li { grid-template-columns: minmax(0, 7.5rem) minmax(0, 1fr); }
+  .graphiti-timeline .gt-outgoing li > button { grid-area: 1 / 2; }
+  .graphiti-timeline .gt-outgoing .gt-relationship-caption { grid-area: 1 / 1; }
+  .graphiti-timeline .gt-relationship-caption { text-align: center; }
+  .graphiti-timeline .gt-relationship-caption small {
+    inline-size: fit-content;
+    margin-inline: auto;
+    background: var(--gt-paper);
+  }
+}
+@media (pointer: coarse) {
+  .graphiti-timeline .gt-relationships :is(button, select) { min-height: 44px; }
+}
 .graphiti-timeline .gt-frame { position: relative; }
 .graphiti-timeline .gt-axis {
   position: absolute;
@@ -193,8 +282,9 @@
   text-overflow: ellipsis;
 }
 /* Compact labels keep precision in their accessible names and glyphs, not visible qualifier lines. */
-.graphiti-timeline[data-density="compact"] .gt-qualifier { display: none; }
+.graphiti-timeline[data-density="compact"] .gt-label .gt-qualifier { display: none; }
 .graphiti-timeline[data-density="compact"] .gt-duration { stroke-width: 3; }
+.graphiti-timeline[data-density] .gt-calendar .gt-duration { stroke-width: 6; }
 .graphiti-timeline[data-density="compact"] .gt-lane-title { padding-block: .1em; line-height: 1.35; white-space: nowrap; }
 /* Vertical compact labels and lane titles run along the time axis, so each row spends about one line of the cross
    axis rather than a label's width. Truncated titles keep their full text for assistive technology. */
