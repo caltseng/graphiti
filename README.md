@@ -115,7 +115,7 @@ Back in the toolbar if the hole is too small to touch or the pie is solid.
 
 ### Geographic globe
 
-![Fictional relay paths and beacons on a dark blue globe, with the selected Northern arc highlighted in gold.](docs/gallery/globe.png)
+![Fictional signal areas with an opening in the Western shelf, relay paths and labeled beacons.](docs/gallery/globe.png)
 
 ### Fixed quantitative bars
 
@@ -180,8 +180,8 @@ for hierarchy validation, truthful slice geometry and host-owned drill state.
 stylesheet and model. Its [API, camera limits and fallback](docs/architecture/interactive-3d.md#pie-adapter)
 are experimental; no engine dependency is required.
 `graphiti/globe`, `graphiti/globe-browser`, and `graphiti/globe.css` expose the
-[geographic globe model, mount and styles](docs/architecture/globe.md); the model also
-projects filled polygons with holes and tests their painted interiors.
+[geographic globe model, mount and styles](docs/architecture/globe.md), including
+filled polygons with holes, labeled markers, typed picking and camera controls.
 Open `http://127.0.0.1:4173/globe` for its standalone synthetic demo.
 For the focused Chromium suite, install the browser with `npm exec -- playwright install chromium`
 and run `npm run test:browser` for timeline (2D and 3D) or `npm run test:browser:pie` for pie.

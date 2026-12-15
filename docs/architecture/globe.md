@@ -5,18 +5,18 @@ ChurchTree. Use `graphiti/globe` for the pure model, `graphiti/globe-browser`
 for the framework-neutral canvas mount and `graphiti/globe.css` for its styles.
 
 ```ts
-import { mountGlobe } from "graphiti/globe-browser";
-import type { GlobeFeature } from "graphiti/globe";
+import { mountGlobe, type GlobeBrowserFeature } from "graphiti/globe-browser";
 import "graphiti/globe.css";
 
-const features: readonly GlobeFeature[] = [{
+const features: readonly GlobeBrowserFeature[] = [{
   id: "relay",
   label: "Fictional relay",
   geometry: { type: "point", point: { longitude: 24, latitude: 16 } },
 }];
 const globe = mountGlobe(host, {
   features,
-  onSelect: (id) => globe.update(features, id),
+  autoRotate: false, // show an opt-in rotation toggle
+  onPick: ({ id }) => globe.update(features, id),
 });
 // When the host unmounts: globe.destroy();
 ```
@@ -25,11 +25,21 @@ const globe = mountGlobe(host, {
 | --- | --- |
 | G1 Projection | Orthographic, north up. Inputs are longitude and latitude in degrees; longitude wraps and latitude must be between −90 and 90. `projectGlobePoint` returns unit-disc coordinates (positive x right, positive y down), or `null` behind the limb. |
 | G2 Clipping | `projectGlobeLine` takes a polyline of minor great-circle arcs and returns separate visible paths clipped to the limb. Exact or numerically near-antipodal neighbors are ambiguous and rejected; supply a waypoint. Textures and ground imagery are not supported; see G6 for filled areas. |
-| G3 Selection | Markers and visible line segments are hit-testable. A nearby marker wins over a line so relays are selectable at route intersections. Within the same kind the closest wins, with later features winning ties. The mount only emits an ID. The host owns selection and can select any feature via the list, including features behind the globe. |
-| G4 View | Drag with mouse, pen or one finger to rotate; pinch or use buttons to zoom about the canvas center. Pinch scales relative to the pair's initial separation. Focus the canvas for arrows, `+`, `-` and `Home`; reset uses longitude and latitude 0 and zoom 1. `getView()` returns a copy and `setView()` accepts a saved view. Zoom clamps to 1–4. |
+| G3 Selection | `hitTest({ x, y }, tolerancePx = 9)` uses canvas-local CSS pixels and returns `{ id, kind: "marker" \| "line" \| "area" }` or `null`. Markers beat lines, which beat areas. Nearest markers or lines win, with later features winning ties. For areas the last painted containing polygon wins; tolerance never enlarges a polygon into its holes or onto neighboring water. `onPick` emits the typed result for pointer or list activation; legacy `onSelect` still receives the ID. The host owns selection and can activate any feature via the keyboard-accessible list, including features behind the globe. |
+| G4 View | Drag with mouse, pen or one finger to rotate; pinch, scroll the wheel over the canvas, or use buttons to zoom about its center. Pinch scales relative to the pair's initial separation. Modified wheel events with Control or Command are left to the browser. Focus the canvas for arrows, `+`, `-` and `Home`; reset uses longitude and latitude 0 and zoom 1. `getView()` returns a copy and `setView()` accepts a saved view. Zoom clamps to 1–4. |
 | G5 Lifecycle | `update(features, selection?)` copies features and their coordinates into a snapshot while retaining the camera and, unless supplied, selection. Mutating the caller's geometry does not change the snapshot. Pass `null` when removing the selected feature. Invalid coordinates, empty labels/IDs, duplicate IDs, short lines, or an unknown selection throw before replacing the current render. Buttons use text labels, expose selection independent of color, and preserve focus by ID. Teardown affects only this mount. |
-| G6 Filled areas | `projectGlobePolygon({ exterior, holes? }, view)` projects one polygon: an exterior ring and optional hole rings of at least three distinct vertices joined by minor great-circle arcs (a closing repeat is optional). Winding is ignored: each ring bounds the smaller of the two regions it divides, so a ring must enclose less than a hemisphere and holes must lie inside the exterior. It returns closed contours (first point repeated last) in G1 coordinates: visible ring pieces joined along the limb, preserving disconnected pieces, and `[]` when the polygon is hidden. Rings are compared as 3D vectors, so polygons crossing or split at the antimeridian need no special handling, and there-and-back spikes such as a pole edge from longitude 180 to −180 are removed. Near-antipodal neighbors throw as in G2. Paint all contours of one polygon in one path with the `evenodd` fill rule. `globeAreaContains(contours, point)` uses the same even-odd rule on the same contours, so it is true for the painted interior and false for holes, ocean, hidden land and points outside the disc. Limb arcs are sampled at most 3° apart; containment follows those sampled contours. Hosts flatten MultiPolygons into polygons and choose precedence among areas; test markers and lines with `hitTestGlobe` first to keep marker-first selection. The canvas mount does not render filled areas. |
+| G6 Filled areas | `projectGlobePolygon({ exterior, holes? }, view)` projects an exterior ring and optional hole rings of at least three distinct vertices joined by minor great-circle arcs (a closing repeat is optional). Each ring bounds its smaller side regardless of winding; it must enclose less than a hemisphere, and holes must lie inside the exterior. The result is closed contours in G1 coordinates, clipped to the limb and preserving disconnected pieces. Hidden areas return `[]`. Antimeridian crossings need no special handling; there-and-back spikes such as a pole edge from longitude 180 to −180 are removed. Near-antipodal neighbors throw as in G2. Limb arcs are sampled at most 3° apart. The mount accepts `GlobeAreaFeature` with `geometry: { type: "polygon", exterior, holes? }` and `fill: "base" \| "highlighted" \| "covered" \| "selected"` (default `"base"`). The selected ID overrides the fill; selected areas also have a heavier outline. The mount paints areas beneath lines and markers using `evenodd` and picks with `globeAreaContains` on the same contours. Supply a separate area per polygon in a MultiPolygon. |
+| G7 Labels and theme | Marker names appear at `labelMinZoom` (default 1.5) and above; a selected marker is labeled whenever its center is on screen. Labels are placed in selected-first, then reverse feature order; colliding labels are omitted, not their markers or list entries. Canvas resolution follows device pixel ratio up to 2. |
+| G8 Motion | `flyTo(view, durationMs = 600)` eases longitude along the shortest wrap and interpolates latitude and zoom. Zero duration or reduced motion applies the final view immediately. `autoRotate: true` starts rotation when permitted; `false` exposes the same toggle without starting rotation; omission hides it. `setAutoRotate(boolean)` controls rotation programmatically. Drag/tap, wheel, view controls, list activation and explicit camera changes stop the current motion. Rotation stays paused until explicitly enabled. Reduced motion disables rotation and finishes any flight already in progress. `onAutoRotateChange` reports actual state changes and `onViewChange` reports changed normalized views. |
 
-Point geometry, polylines and polygons are caller-owned; the demo supplies only invented
-routes and beacons. No geographic dataset, external renderer, or third-party
-asset is needed. See [validation](../validation.md) for available evidence.
+Point geometry, polylines and polygons are caller-owned; the demo uses only invented
+areas, routes and beacons. The pure `GlobeFeature` remains point/line only; use
+`GlobeBrowserFeature` for a mount with areas. No dataset or third-party renderer is needed.
+
+The canvas uses light/dark defaults based on `prefers-color-scheme`. Hosts can set
+inherited `--graphiti-globe-*` custom properties to concrete CSS colors:
+`backdrop`, `surface`, `limb`, `area-base`, `area-highlighted`, `area-covered`,
+`area-selected`, `area-outline`, `line`, `marker`, `selected`, `label-background`
+and `label-text`. Set both label tokens as a pair. When changing only custom
+tokens, call `setView(globe.getView())` to redraw without changing the camera.
+See [validation](../validation.md) for evidence and limits.

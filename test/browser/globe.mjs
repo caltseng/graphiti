@@ -133,3 +133,148 @@ test("G3-G5: the standalone globe supports canvas, keyboard and list interaction
   }
   assert.deepEqual(errors, []);
 });
+
+test("G3-G8: area paint and typed picks, collision-aware labels, wheel and camera motion", async (t) => {
+  const server = createDemoServer().listen(0, "127.0.0.1");
+  t.after(() => server.close());
+  await once(server, "listening");
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ colorScheme: "light", deviceScaleFactor: 3 });
+  await page.clock.install();
+  await page.goto(`http://127.0.0.1:${server.address().port}/globe`);
+  await page.evaluate(async () => {
+    const { mountGlobe } = await import("/dist/globe-browser.js");
+    const { projectGlobePoint } = await import("/dist/globe.js");
+    const host = document.querySelector("#globe");
+    const probe = document.createElement("div");
+    probe.id = "globe-probe";
+    probe.style.cssText = "position:fixed;inset:0;z-index:10;background:inherit";
+    host.hidden = true;
+    document.body.append(probe);
+    const point = (longitude, latitude) => ({ longitude, latitude });
+    const ring = (extent) => [
+      point(-extent, -extent), point(extent, -extent), point(extent, extent), point(-extent, extent),
+    ];
+    const features = [
+      {
+        id: "area", label: "Area with opening", fill: "covered",
+        geometry: { type: "polygon", exterior: ring(32), holes: [ring(8)] },
+      },
+      { id: "marker", label: "Near marker", geometry: { type: "point", point: point(18, 0) } },
+      { id: "neighbor", label: "Neighbor", geometry: { type: "point", point: point(19, 0) } },
+    ];
+    const ids = [];
+    const picks = [];
+    const rotation = [];
+    const globe = mountGlobe(probe, {
+      features, autoRotate: false, onSelect: (id) => ids.push(id),
+      onPick: (target) => picks.push(target), onAutoRotateChange: (enabled) => rotation.push(enabled),
+    });
+    const canvas = probe.querySelector("canvas");
+    const context = canvas.getContext("2d");
+    const screen = (longitude, latitude) => {
+      const view = globe.getView();
+      const { width, height } = canvas.getBoundingClientRect();
+      const radius = Math.min(width, height) * 0.46 * view.zoom;
+      const { x, y } = projectGlobePoint(point(longitude, latitude), view);
+      return { x: width / 2 + x * radius, y: height / 2 + y * radius };
+    };
+    const pixel = (longitude, latitude) => {
+      const { x, y } = screen(longitude, latitude);
+      return [...context.getImageData(Math.round(x * 2), Math.round(y * 2), 1, 1).data];
+    };
+    const labels = [];
+    const fillText = context.fillText.bind(context);
+    context.fillText = (label, ...args) => {
+      labels.push(label);
+      fillText(label, ...args);
+    };
+    window.globeProbe = { globe, features, screen, pixel, labels, picks, ids, rotation };
+  });
+  const canvas = page.locator("#globe-probe canvas");
+  const click = async (longitude, latitude) => {
+    const position = await page.evaluate(([x, y]) => window.globeProbe.screen(x, y), [longitude, latitude]);
+    await canvas.click({ position });
+  };
+  const painted = await page.evaluate(() => {
+    const { pixel, screen, globe, features } = window.globeProbe;
+    const marker = screen(19, 0);
+    const near = { x: marker.x + 7, y: marker.y };
+    const canvas = document.querySelector("#globe-probe canvas");
+    const result = {
+      area: pixel(-20, 0), opening: pixel(0, 0), water: pixel(0, -42),
+      backingWidth: canvas.width, cssWidth: canvas.getBoundingClientRect().width,
+      near: globe.hitTest(near), exactOnly: globe.hitTest(near, 0),
+    };
+    globe.update(features, "area");
+    const selectedArea = pixel(-20, 0);
+    globe.update(features, null);
+    return { ...result, selectedArea };
+  });
+  assert.notDeepEqual(painted.area, painted.water);
+  assert.notDeepEqual(painted.selectedArea, painted.area);
+  assert.deepEqual(painted.opening, painted.water);
+  assert.equal(painted.backingWidth, Math.round(2 * painted.cssWidth));
+  assert.deepEqual(painted.near, { id: "neighbor", kind: "marker" });
+  assert.deepEqual(painted.exactOnly, { id: "area", kind: "area" });
+
+  await click(-20, 0);
+  await click(0, 0);
+  await click(19, 0);
+  await page.getByRole("button", { name: "Area with opening" }).press("Enter");
+  assert.deepEqual(await page.evaluate(() => window.globeProbe.picks), [
+    { id: "area", kind: "area" }, { id: "neighbor", kind: "marker" }, { id: "area", kind: "area" },
+  ]);
+  assert.deepEqual(await page.evaluate(() => window.globeProbe.ids), ["area", "neighbor", "area"]);
+
+  const labels = await page.evaluate(() => {
+    const { globe, features, labels } = window.globeProbe;
+    globe.setView(globe.getView());
+    const before = labels.splice(0);
+    globe.update(features, "marker");
+    const selected = labels.splice(0);
+    globe.setView({ ...globe.getView(), zoom: 2 });
+    const zoomed = labels.splice(0);
+    globe.update(features, null);
+    return { before, selected, zoomed, unselected: labels.splice(0) };
+  });
+  assert.deepEqual(labels, { before: [], selected: ["Near marker"], zoomed: ["Near marker"], unselected: ["Neighbor"] });
+
+  await canvas.hover();
+  const view = () => page.evaluate(() => window.globeProbe.globe.getView());
+  const zoomBefore = (await view()).zoom;
+  await page.mouse.wheel(0, -120);
+  await page.waitForFunction((zoom) => window.globeProbe.globe.getView().zoom > zoom, zoomBefore);
+
+  await page.evaluate(() => {
+    const { globe } = window.globeProbe;
+    globe.setView({ longitude: 170, latitude: 0, zoom: 1 });
+    globe.flyTo({ longitude: -170, latitude: 20, zoom: 3 }, 600);
+  });
+  await page.clock.runFor(250);
+  const midway = await view();
+  assert.ok(midway.longitude > 170 || midway.longitude <= -170);
+  assert.ok(midway.zoom > 1 && midway.zoom < 3);
+  await page.clock.runFor(400);
+  assert.deepEqual(await view(), { longitude: -170, latitude: 20, zoom: 3 });
+
+  const auto = page.getByRole("button", { name: "Auto-rotate" });
+  await auto.click();
+  await page.clock.runFor(250);
+  assert.ok((await view()).longitude > -170);
+  await canvas.press("ArrowUp");
+  assert.equal(await auto.getAttribute("aria-pressed"), "false");
+  const paused = await view();
+  await page.clock.runFor(250);
+  assert.deepEqual(await view(), paused);
+  assert.deepEqual(await page.evaluate(() => window.globeProbe.rotation), [true, false]);
+
+  await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "dark" });
+  await page.waitForFunction(() => document.querySelector("#globe-probe button[aria-pressed][disabled]"));
+  assert.deepEqual(await page.evaluate(() => {
+    const { globe, pixel } = window.globeProbe;
+    globe.flyTo({ longitude: 0, latitude: 0, zoom: 1 }, 600);
+    return { view: globe.getView(), water: pixel(0, 0) };
+  }), { view: { longitude: 0, latitude: 0, zoom: 1 }, water: [18, 50, 74, 255] });
+});

@@ -98,9 +98,9 @@ changing its observation or band.
 ![Sixty relays on a rotated 3D recency map; the selected relay has an unknown last-observed date, not zero activity.](gallery/network-recency-3d.png)
 
 **[Globe](architecture/globe.md):** Signal routes is a standalone exhibit at
-`http://127.0.0.1:4173/globe` with fictional relay paths and beacons.
+`http://127.0.0.1:4173/globe` with fictional areas, relay paths and beacons.
 
-![Fictional relay paths and beacons on a dark blue globe, with the selected Northern arc highlighted in gold.](gallery/globe.png)
+![Fictional signal areas with an opening in the Western shelf, relay paths and labeled beacons.](gallery/globe.png)
 
 **[Lineage](architecture/lineage.md):** Program families use equal ordinal card
 spacing, branch lanes and explicitly dashed origin context. Activate a family
