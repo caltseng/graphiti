@@ -108,16 +108,27 @@ These counts are upper bounds on what a reader sees at once.
 
 L misses 25 individual names at desktop fit and 80% in 1936–1950.
 Horizontal fit requires 220px of internal scrolling on desktop and 271px on
-the phone. Even at one day the four zones share `French occupation zone`
-with `4 entries · 1945 – 1949`; the other three names cannot be read from
-that card. The screenshot-only questions therefore cannot all be answered.
-Plot badges include `annexation`, `succession`, `claim`, `merge`, `split`
-and `4 × split`, not necessarily the full phrase `occupied as`. Without a
-host title the count-only fallback remains. Vertical compact still rotates text.
+the phone. The screenshot-only questions cannot all be answered. Vertical
+compact still rotates text.
 M has no edges. It misses 20 names at desktop fit and still groups VE Day,
 Potsdam and the Japanese surrender in the final window. Across all 28 views,
 **zero** rendered node or group boxes overflowed internally by more than
 1px on either axis. That does not establish readable text or sufficient expansion.
+
+**P0-12.1 and P0-12.5 remain unmet on `main` at `2b5d732`.** The renderer is
+unchanged since [PR #39](https://github.com/caltseng/graphiti/pull/39)
+(`3813720`); the observed labels below come from that browser run. At the
+one-day zoom, the four occupation zones
+share the title `French occupation zone` with `4 entries · 1945 – 1949`;
+the other three names cannot be read from the card. The WWII host uses
+the first member's name; without a host title the renderer uses only
+`N entries` (for example `4 entries` for four members). The combined badge
+`4 × split` shows a type and count without the endpoints or dates. Single
+badges included `annexation`, `succession`, `claim`, `merge` and `split`
+rather than full phrases such as `occupied as`. Activating a group or
+combined route opens the separate inspector, not the required in-place
+preview on hover, keyboard focus and tap. A combined route's inspector
+lists the relationships but does not show each date without selecting it.
 
 To reproduce, run `npm run demo` and open the [local gallery](README.md#local-gallery)
 at each CSS viewport above (light mode, scale 1, reduced motion). In exhibits I
