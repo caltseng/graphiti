@@ -164,6 +164,8 @@ test("P0-12 Scenario M: months annotations keep precision, separation and keyboa
   const beforeNarrow = await viewOf(page);
   const eventIds = await root.locator(".gt-event-label").evaluateAll((buttons) =>
     [...new Set(buttons.map((button) => JSON.parse(button.dataset.gtAction)[1]))].sort());
+  // A real phone window: S's selected-story inspector grid keys off window width (separate follow-up).
+  await page.setViewportSize({ width: 390, height: 844 });
   await root.evaluate((host) => { host.style.width = "390px"; });
   await nextFrame(page);
   assert.ok(await root.locator(".gt-viewport").evaluate((plot) =>
@@ -183,6 +185,7 @@ test("P0-12 Scenario M: months annotations keep precision, separation and keyboa
   assert.equal(await focusedMark(page, "#months-probe"), '["event","dday"]');
   assert.deepEqual((await viewOf(page)).selection, { kind: "node", id: "nazi" });
   await root.evaluate((host) => { host.style.removeProperty("width"); });
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.evaluate(() => window.probe.setOrientation("horizontal"));
   await nextFrame(page);
   const event = root.locator('.gt-event-label[data-gt-action*="dday"]');
