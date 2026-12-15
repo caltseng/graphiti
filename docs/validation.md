@@ -162,7 +162,7 @@ before/after comparison.
 **Detail relationships (D3).** At a 1440-by-900 CSS-pixel viewport, native
 Chromium rendered the [decades](gallery/ww2-decades.png), [years](gallery/ww2-years.png)
 and [months](gallery/ww2-months.png) mock ranges with no overlapping or clipped
-card/route labels in the measured plot. Eighteen, seven and zero relationship
+card/route labels in the measured plot. Thirty-six, five and one relationship
 controls, respectively, were in overflow at the measured scroll positions. The
 decades list includes the dated sentences for simple “became” arrows. The June 5, 1945 occupation sentence
 stayed on the plot and its preview contained all four original edges. The
@@ -173,6 +173,23 @@ The [later decades window](gallery/ww2-reunification.png) includes the October 3
 were at least 12px and did not clip in either orientation. Distant endpoints
 use named buttons; the chronology remains a separate reading order. These
 are native browser observations, not screen-reader or physical touch results.
+
+**D2, horizontal WWII gallery (1440x900, native Chromium).** At the m2 range,
+six stacks and the remaining cards represented 57 distinct IDs. At m3 the
+six regions held their own members; all 53 intersecting records had cards.
+The occupation region contained exactly the four occupation zones, Bizone and
+Trizone. At the m4 range only the four zones intersected the view. Group text
+was at least 12px and no group heading, stack or individual card clipped text.
+
+| Design target | Runtime at the same range and viewport |
+| --- | --- |
+| ![Decades design](design/mocks/timeline/m2-decades.png) | ![Named stacks with member lists](gallery/ww2-decades.png) |
+| ![Years design](design/mocks/timeline/m3-years.png) | ![Individual cards inside named group regions](gallery/ww2-years.png) |
+
+The runtime captures show the gallery exhibit, including its controls and
+transition list; they do not have the prototype's full-width canvas. Groups
+use extra measured rows rather than moving dates. Relationship paths, month
+axis/events and the phone vertical layout are separate stages.
 
 ### Desktop overview
 
@@ -230,8 +247,7 @@ Polish exile politicians joined the Provisional Government of National Unity
 on June 28, 1945.
 
 **Visual limits.** These are calendar comparisons, not a completed semantic
-zoom ladder. [Decades](gallery/ww2-decades.png) shows individual dated cards
-instead of the planned curated stacks; [years](gallery/ww2-years.png) lacks titled containers;
+zoom ladder. Decades and years now include the D2 groups above;
 [months](gallery/ww2-months.png) does not combine the separate events exhibit.
 [Selection](gallery/ww2-focus.png) shows incident links rather than a story
 panel. The [phone](gallery/ww2-phone.png) uses page flow, not a landmark strip.

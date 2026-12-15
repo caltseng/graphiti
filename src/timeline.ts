@@ -228,6 +228,9 @@ export interface TimelineLayoutOptions<N> {
   readonly anchorCards?: boolean;
   /** Cross-axis space for measured relationship callouts beneath each compact lane. */
   readonly relationshipGutter?: number;
+  /** Complete, lane-local sets keyed by node ID. Open sets reserve consecutive
+   * rows for their visible members; the heading is measured by measureGroup. */
+  readonly detailGroups?: { readonly membership: ReadonlyMap<string, string>; readonly open: boolean; readonly revealMember?: string };
   readonly density?: TimelineDensity;
   /** Compact only: minimum hit-target size in pixels (default 24; use 44 for coarse pointers). */
   readonly minTarget?: number;
@@ -378,6 +381,8 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
   options.previousGroups?.forEach((ids, index) => ids.forEach((id) => previous.set(id, index)));
   const marks: TimelineMark<N>[] = [];
   const groups: { mark: TimelineMark<N>; internalEdges: TimelineEdge<E>[] }[] = [];
+  const containers: { entry: Extract<TimelineEntry<N>, {kind: "group"}>; heading: Point & LabelSize;
+    region: Point & LabelSize }[] = [];
   const laneBands: TimelineLaneBand[] = [];
   const obstacles: { along: PixelRange; cross: PixelRange }[] = [];
   const transits: { along: PixelRange; cross: PixelRange }[] = [];
@@ -416,12 +421,22 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
     // `range` is the label claim; `extent` adds the drawn span and precision windows of non-point entries.
     type Candidate = { node: Placed<N>; size: LabelSize; range: PixelRange; extent: PixelRange };
     const partitions = new Map<string, Candidate[]>();
+    const sets = new Map<string, Candidate[]>();
+    const opened = new Map<string, { entry: Extract<TimelineEntry<N>, {kind: "group"}>; size: LabelSize }>();
     const entries: { entry: TimelineEntry<N>; size: LabelSize; glyph: TimelineGlyph }[] = [];
     const add = (entry: TimelineEntry<N>, size: LabelSize) => entries.push({ entry, size, glyph: glyphFor(entry, project) });
     for (const node of items) {
       const size = options.measureNode(node);
       const { along } = labelAxes(size, vertical, node.record.id);
       const isPoint = node.placement.kind === "point";
+      const set = anchorCards && options.detailGroups?.membership.get(node.record.id);
+      if (set) {
+        const range = claim(project(node.bounds.start), along);
+        const candidate = { node, size, range, extent: range };
+        const members = sets.get(set);
+        if (members) members.push(candidate); else sets.set(set, [candidate]);
+        continue;
+      }
       // Comfortable density groups only points; compact density also groups intervals and uncertain windows.
       if (options.expandGroups || !(isPoint || compact)) {
         add({ kind: "node", node }, size);
@@ -478,7 +493,8 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
       const nodes = members.map(({ node }) => node)
         .sort((a, b) => a.bounds.start - b.bounds.start || compare(a.record.id, b.record.id));
       const id = JSON.stringify(nodes.map(({ record }) => record.id).sort(compare));
-      const title = options.groupTitle?.(nodes)?.trim() || `${nodes.length} entries`;
+      const title = options.groupTitle?.(nodes)?.trim() ||
+        (options.detailGroups ? nodes.map(({record}) => record.id).join(", ") : `${nodes.length} entries`);
       const bounds = { start: first.node.bounds.start, end: first.node.bounds.end };
       for (const node of nodes) {
         bounds.start = Math.min(bounds.start, node.bounds.start);
@@ -488,6 +504,24 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
         size: options.measureGroup(title, nodes, bounds) };
     };
     const titleSize = options.measureLaneTitle?.(lane);
+    for (const [id, members] of sets) {
+      const inView = ({ node }: Candidate) => node.bounds.start < view.domain.end &&
+        (node.bounds.end > view.domain.start || node.placement.kind === "interval" && node.placement.end.kind === "ongoing");
+      const combined = combine(members);
+      if (combined.entry.kind === "group" && combined.entry.id === id) {
+        const open = options.detailGroups?.open || members.some(({ node }) => node.record.id === options.detailGroups?.revealMember);
+        if (open && members.some(inView)) {
+          opened.set(id, { entry: combined.entry, size: combined.size });
+        } else if (!open && members.every(inView) &&
+            combined.entry.bounds.end > view.domain.start) {
+          // A finite group window cannot represent ongoing lifespans whose
+          // only dated bounds precede the camera. Keep their individual ports.
+          add(combined.entry, combined.size);
+          continue;
+        }
+      }
+      for (const { node, size } of members) add({ kind: "node", node }, size);
+    }
     const titleLength = titleSize ? labelAxes(titleSize, vertical, lane).along + compactInset : 0;
     for (const partition of partitions.values()) {
       if (budget) {
@@ -544,7 +578,9 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
       entry: TimelineEntry<N> | null; size: LabelSize; glyph: TimelineGlyph | null; along: number; width: number;
       left: number; right: number; id: string;
     };
-    const tracks: { end: number; portEnd: number; width: number; items: Occupant[] }[] = [];
+    type Track = { end: number; portEnd: number; width: number; items: Occupant[] };
+    const tracks: Track[] = [];
+    const memberTracks = new Map<string, Track[]>();
     const occupied: Occupant[] = entries.map(({ entry, size, glyph }) => {
       const id = entry.kind === "node" ? entry.node.record.id : entry.id;
       const { along, cross: width } = labelAxes(size, vertical, id);
@@ -575,19 +611,25 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
       const portEnd = item.right;
       // Prefer the row where the card can stay at its date. Only displace a
       // label along the axis when all available rows are already occupied.
-      const track = budget ? tracks.find(({ end, portEnd }) =>
+      const set = item.entry?.kind === "node" && options.detailGroups?.membership.get(item.id);
+      let pool = tracks;
+      if (set && opened.has(set)) {
+        pool = memberTracks.get(set) ?? [];
+        memberTracks.set(set, pool);
+      }
+      const track = budget ? pool.find(({ end, portEnd }) =>
         portEnd < item.left && end + item.along + compactGap <= length) ??
         (tracks.length < budget ? undefined : tracks.find(({ end }) => end + item.along + compactGap <= length))
-        : tracks.find(({ end }) => end < item.left);
+        : pool.find(({ end }) => end < item.left);
       if (budget && item.entry) item.right = (track?.end ?? 0) + item.along + compactGap;
       if (track) {
         track.end = item.right;
         track.portEnd = Math.max(track.portEnd, portEnd);
         track.width = Math.max(track.width, item.width);
         track.items.push(item);
-      } else tracks.push({ end: item.right, portEnd, width: item.width, items: [item] });
+      } else pool.push({ end: item.right, portEnd, width: item.width, items: [item] });
     }
-    for (const track of tracks) {
+    const packTrack = (track: Track) => {
       // Comfortable: `cross` is the anchor line and labels sit beyond it. Compact: `cross` is the row top;
       // labels sit before the anchor line, which runs along the row's far edge.
       // Reserve the suffix before pushing a callout forward. Each overlapping
@@ -645,6 +687,27 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
         }
       }
       cross = layoutCoordinate(compact ? cross + row + compactGap : cross + labelOffset + track.width + gutter + hitHalf);
+    };
+    for (const track of tracks) packTrack(track);
+    for (const [id, rows] of memberTracks) {
+      const { entry, size } = opened.get(id)!;
+      const x = fitted(project(entry.bounds.start), size.width);
+      const heading = rect(x, cross + 4, size);
+      obstacles.push({ along: [x, x + size.width], cross: [cross, heading.y + size.height] });
+      const top = cross;
+      cross += size.height + 8;
+      const first = marks.length;
+      for (const track of rows) packTrack(track);
+      let left = x, right = x + size.width;
+      for (const mark of marks.slice(first)) {
+        left = Math.min(left, mark.label.x, Math.max(0, mark.glyph.start));
+        right = Math.max(right, mark.label.x + mark.label.width, Math.min(length,
+          mark.glyph.ending === "ongoing" ? length : mark.glyph.end ?? mark.glyph.start));
+      }
+      left = Math.max(0, left - 4);
+      containers.push({ entry, heading, region: { x: left, y: top, width: Math.min(length, right + 4) - left,
+        height: cross - top } });
+      cross += compactGap;
     }
     if (compact) {
       const laneEnd = Math.max(laneStart, cross - compactGap) + (options.relationshipGutter ?? 0);
@@ -697,6 +760,6 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     routes.set(key, { from: from.ref, to: to.ref, kind, structural: edge.structural, edges: [edge], points });
   }
-  return { marks, groups, routes: [...routes.values()], omitted, unplaced, laneBands,
+  return { marks, groups, containers, routes: [...routes.values()], omitted, unplaced, laneBands,
     crossExtent: Math.max(crossSize, cross) };
 }

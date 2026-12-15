@@ -6,7 +6,7 @@ import { renderTimelineRoutes } from "./timeline-route-plot.js";
 import { renderDetailRelationships, type DetailRelationships } from "./timeline-detail-routes.js";
 import type { RouteCaptions } from "./timeline-route-plot.js";
 import type { PlotAction } from "./timeline-plot-contract.js";
-import { decorateGroupCard, groupContext, renderGroupMark } from "./timeline-groups.js";
+import { decorateDetailGroup, decorateGroupCard, groupCaption, groupContext, renderGroupMark } from "./timeline-groups.js";
 import { decorateDetailCard, placementQualifier, renderDetailMark } from "./timeline-detail-cards.js";
 import { drawOverviewLandmarks, renderOverviewMark } from "./timeline-overview.js";
 import type { OverviewBands, OverviewPresentation } from "./timeline-overview.js";
@@ -33,6 +33,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     cardLabel?: (node: N) => string;
     anchoredDetail?: boolean;
     relationships?: DetailRelationships<N, E>;
+    groupedDetail?: boolean;
     role?: (node: N) => string | undefined;
     showGroupContext: boolean;
     nodeContext?: (placement: NormalizedPlacement) => string;
@@ -96,6 +97,22 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     lanes.set(lane.id, wrapper);
   }
   const wires = element("g", {}, group);
+  const containerOf = new Map<string, HTMLElement>();
+  for (const { entry, heading, region } of layout.containers) {
+    const background = element("rect", { ...region, rx: 8, class: "gt-group-region" }, group);
+    group.insertBefore(background, wires);
+    const title = doc.createElement("h4");
+    title.textContent = entry.title;
+    decorateDetailGroup(title, groupCaption(entry.members, entry.bounds, nodeLabel, false, view.domain), false);
+    const section = doc.createElement("div");
+    section.setAttribute("role", "group");
+    section.setAttribute("aria-label", entry.title);
+    lanes.get(entry.lane)?.append(section);
+    fitLabel(title, heading.x, heading.y, heading, section);
+    for (const { record } of entry.members) containerOf.set(record.id, section);
+    occupied.push(heading);
+    frame.noteEncoding({ id: "container", label: "Tinted region: group members" });
+  }
   const placeHit = (target: HTMLButtonElement, hit: Point & LabelSize, parent: Node) => {
     target.classList.add("gt-hit");
     target.tabIndex = -1;
@@ -140,14 +157,16 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     if (entry.kind === "node") decorateDetailCard(button, captions.nodeContext?.(entry.node.placement) ??
       placementQualifier(entry.node.placement));
     else decorateGroupCard(button, entry.bounds, captions.showGroupContext);
-    const parent = lanes.get(entry.kind === "group" ? entry.lane : entry.node.lane) ?? buttons;
+    const parent = (entry.kind === "node" ? containerOf.get(id) : undefined) ??
+      lanes.get(entry.kind === "group" ? entry.lane : entry.node.lane) ?? buttons;
     if (startVisible) placeHit(action(entry.kind, id, name, ""), hit, parent);
     fitLabel(button, label.x, label.y, label, parent);
     occupied.push(label);
   };
   for (const [index, mark] of layout.marks.entries()) {
     const { entry } = mark;
-    const parent = lanes.get(entry.kind === "node" ? entry.node.lane : entry.lane) ?? buttons;
+    const parent = (entry.kind === "node" ? containerOf.get(entry.node.record.id) : undefined) ??
+      lanes.get(entry.kind === "node" ? entry.node.lane : entry.lane) ?? buttons;
     const record = entry.kind === "node" ? entry.node.record : undefined;
     const fullName = captions.anchoredDetail && record ? nodeLabel(record) : undefined;
     const renderer = { level: captions.level ?? "decades", frame, mark, action,
@@ -161,7 +180,8 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
       },
       renderFoundation: () => renderFoundation(mark) } as const;
     if (captions.overview) renderOverviewMark(renderer, layout.overviewBands?.bands[index]);
-    else if (mark.entry.kind === "group") renderGroupMark(renderer);
+    else if (entry.kind === "group") renderGroupMark(renderer, captions.groupedDetail
+      ? groupCaption(entry.members, entry.bounds, captions.cardLabel ?? nodeLabel, true, view.domain) : undefined);
     else renderDetailMark(renderer);
   }
   if (layout.overviewBands) drawOverviewLandmarks(frame, layout.overviewBands, action, fitLabel);

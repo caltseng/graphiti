@@ -264,6 +264,9 @@ and when zoomed in, in both orientations. This adds obligations; it does not rel
      preview selects or reveals it. Hover is not required.
    - The summary describes membership only; it must not imply that members are related to
      each other or that category membership is ancestry.
+   - In horizontal page-flow detail, show complete editorial sets as named
+     stacks at decades; at years and months an open group is a region around
+     individual cards, not an aggregate that hides them.
 2. **Expand before grouping.** Within a lane, place entries in additional rows, up to a row
    budget derived from available space, before collapsing anything. Collapse only entries that
    cannot be placed without label overlap. Same-date entries stack into rows; a group that

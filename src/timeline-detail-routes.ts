@@ -88,6 +88,7 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
   type ClipState = "both-visible" | "one-visible" | "neither-visible";
   const scrolling: { a: number; b: number; paint: (state: ClipState) => void }[] = [];
   const captions: (() => void)[] = [];
+  const permanentTips: (() => void)[] = [];
   const isSelected = (edges: readonly TimelineEdge<E>[]) => edges.some(({ record }) =>
     view.selection?.kind === "edge" && record.id === view.selection.id);
   const branches = [...bundles.values()].sort((a, b) => Number(isSelected(b)) - Number(isSelected(a)) || b.length - a.length);
@@ -131,7 +132,7 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
       button.dataset.gtAction = JSON.stringify(["stub", JSON.stringify([edgeId, prefix])]);
       button.addEventListener("click", (event) => { event.stopPropagation(); detail.reveal(other); });
       let leader: SVGLineElement | undefined;
-      if (permanent) leader = put(button, text, tip);
+      if (permanent) permanentTips.push(() => { leader = put(button, text, tip); });
       else segment.style.display = "none";
       let neededOverflow = false;
       return (state: ClipState) => {
@@ -213,6 +214,7 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
     }
   }
   for (const caption of captions) caption();
+  for (const tip of permanentTips) tip();
   const fixedRects = occupied.length, fixedOverflow = overflow.length;
   let prior = "";
   return { overflow, paintLaneContinuations: (scroll: number, near = scroll + axisCross, far = scroll + detail.viewportCross) => {
