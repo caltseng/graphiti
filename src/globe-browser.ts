@@ -412,6 +412,14 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     if (!dragged && origin && Math.hypot(next.x - origin.x, next.y - origin.y) < 5) return;
     dragged = true;
     const other = [...pointers.entries()].find(([id]) => id !== event.pointerId)?.[1];
+    if (frame !== undefined) {
+      pauseMotion();
+      if (destroyed) return;
+      if (other) {
+        // The camera may have zoomed since pinch start; apply only this move to the current zoom.
+        pinch = { distance: Math.hypot(last.x - other.x, last.y - other.y), zoom: view.zoom };
+      }
+    }
     pointers.set(event.pointerId, next);
     const { radius } = viewport();
     if (!radius) return;
@@ -432,6 +440,8 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     pinch = undefined;
     if (dragged || !origin ||
         Math.hypot(event.clientX - origin.x, event.clientY - origin.y) >= 5) return;
+    pauseMotion();
+    if (destroyed) return;
     const box = canvas.getBoundingClientRect();
     const target = hitTest({ x: event.clientX - box.left, y: event.clientY - box.top });
     if (target) select(target);

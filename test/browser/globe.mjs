@@ -270,6 +270,40 @@ test("G3-G8: area paint and typed picks, collision-aware labels, wheel and camer
   assert.deepEqual(await view(), paused);
   assert.deepEqual(await page.evaluate(() => window.globeProbe.rotation), [true, false]);
 
+  const box = await canvas.boundingBox();
+  const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const touchSession = await page.context().newCDPSession(page);
+  const touch = (type, offsets) => touchSession.send("Input.dispatchTouchEvent", {
+    type,
+    touchPoints: offsets.map((offset, id) => ({ id, x: center.x + offset, y: center.y })),
+  });
+  await page.evaluate(() => window.globeProbe.globe.setView({ longitude: 0, latitude: 0, zoom: 1 }));
+  await touch("touchStart", [-25, 25]);
+  await page.evaluate(() => window.globeProbe.globe.flyTo({ longitude: 70, latitude: 0, zoom: 4 }, 1000));
+  await page.clock.runFor(300);
+  const beforePinch = await view();
+  assert.ok(beforePinch.zoom > 1.5 && beforePinch.zoom < 2);
+  await touch("touchMove", [-50, 50]);
+  await touch("touchEnd", []);
+  await touchSession.detach();
+  const afterPinch = await view();
+  assert.ok(afterPinch.zoom > 1.85 * beforePinch.zoom && afterPinch.zoom < 2.3 * beforePinch.zoom);
+  await page.clock.runFor(1000);
+  assert.deepEqual(await view(), afterPinch, "pinch cancels a flight started after touch-down");
+
+  await page.mouse.move(center.x, center.y);
+  await page.mouse.down();
+  await page.evaluate(() => window.globeProbe.globe.setAutoRotate(true));
+  await page.clock.runFor(200);
+  const beforeDrag = await view();
+  await page.mouse.move(center.x + 70, center.y);
+  await page.mouse.up();
+  const afterDrag = await view();
+  assert.ok(afterDrag.longitude < beforeDrag.longitude);
+  assert.equal(await auto.getAttribute("aria-pressed"), "false");
+  await page.clock.runFor(300);
+  assert.deepEqual(await view(), afterDrag, "drag pauses rotation started after pointer-down");
+
   await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "dark" });
   await page.waitForFunction(() => document.querySelector("#globe-probe button[aria-pressed][disabled]"));
   assert.deepEqual(await page.evaluate(() => {
