@@ -128,7 +128,7 @@ export function layoutTimeAnnotations(
     return { ...candidate, row };
   });
   const eventRowCross = vertical
-    ? Math.max(160, ...events.map(({ size }) => size.width + 20))
+    ? Math.max(64, ...events.map(({ size }) => size.width + 20))
     : Math.max(30, ...events.map(({ size }) => size.height + 9));
   const eventHeadingCross = events.length ? (vertical ? 65 : 18) : 0;
   return { periods, events, periodCross, eventHeadingCross, eventRowCross,

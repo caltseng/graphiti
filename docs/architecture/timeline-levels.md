@@ -119,7 +119,8 @@ total members. Member cards and relationship endpoints retain individual IDs.
 `layoutTimeline` accepts `detailGroups` with `anchorCards`: its membership map
 keys each node to the JSON-encoded sorted IDs of its exact set. `open` returns
 separate measured `containers` rather than collapsing node marks and routes.
-Relationship styling remains D3.
+The [detail relationship layer](README.md#browser-timeline) owns captions,
+bundles, curves and named wire tips; month axes remain D4.
 
 `timeline-browser.css` contains the light and dark tokens. Body teal,
 relationship blue and time ochre are distinct from ink focus and leader lines.

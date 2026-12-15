@@ -159,6 +159,21 @@ before/after comparison.
 
 ## Calendar readability results
 
+**Detail relationships (D3).** At a 1440-by-900 CSS-pixel viewport, native
+Chromium rendered the [decades](gallery/ww2-decades.png), [years](gallery/ww2-years.png)
+and [months](gallery/ww2-months.png) mock ranges with no overlapping or clipped
+card/route labels in the measured plot. Thirty-six, five and one relationship
+controls, respectively, were in overflow at the measured scroll positions. The
+decades list includes the dated sentences for simple “became” arrows. The June 5, 1945 occupation sentence
+stayed on the plot and its preview contained all four original edges. The
+years capture names both Free France and the French Civil and Military Command
+as predecessors of the French Committee of National Liberation on June 3, 1943.
+The [later decades window](gallery/ww2-reunification.png) includes the October 3,
+1990 accession, which is outside m2's date range. At 390-by-844, plotted labels
+were at least 12px and did not clip in either orientation. Distant endpoints
+use named buttons; the chronology remains a separate reading order. These
+are native browser observations, not screen-reader or physical touch results.
+
 **D2, horizontal WWII gallery (1440x900, native Chromium).** At the m2 range,
 six stacks and the remaining cards represented 57 distinct IDs. At m3 the
 six regions held their own members; all 53 intersecting records had cards.
@@ -213,12 +228,18 @@ the [runtime capture](gallery/ww2-months-m4.png): both use a 1440x900
 viewport and the May 1944–January 1946 range; the runtime capture expands
 the gallery section to 1424px and hides the surrounding exhibits for comparison.
 The ordinary [gallery capture](gallery/ww2-months.png) retains its 1136px
-section. D2's named containers are integrated; event tracks remain separately
-measured and D3 route styling remains outside this slice. No complete mock-parity
-claim is made. The horizontal event rows were compacted after D2/P integration;
+section. D2's named containers and D3's relationship layer are integrated;
+event tracks remain separately measured. The runtime still differs from m4 in
+heading, track and relationship presentation and overall composition; full
+mock parity is not established. The horizontal event rows were compacted after D2/P integration;
 the same native probe still found no label, own-point or own-span collisions.
 Event controls are transparent over at most one visible period, whose default
 light and dark tokens meet 4.5:1; multiple periods retain the paper backing.
+With the same event-heavy fixture in flowing vertical mode, a native Chrome
+probe measured 1412/1412, 362/362 and 292/292 scroll/client widths for
+1440px, 390px and 320px hosts respectively. Narrow tracks move to separate
+repeated-axis panels without dropping event or node IDs or changing the view.
+Fixed-height vertical hosts have not been verified for dense annotations.
 
 | m4 design | Runtime at the same range and viewport |
 | --- | --- |

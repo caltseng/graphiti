@@ -226,9 +226,11 @@ export interface TimelineLayoutOptions<N> {
   readonly compactRows?: number;
   /** Compact horizontal detail: keep visible named cards at their dates (clamped at plot edges), using more rows. */
   readonly anchorCards?: boolean;
+  /** Cross-axis space for measured relationship callouts beneath each compact lane. */
+  readonly relationshipGutter?: number;
   /** Complete, lane-local sets keyed by node ID. Open sets reserve consecutive
    * rows for their visible members; the heading is measured by measureGroup. */
-  readonly detailGroups?: { readonly membership: ReadonlyMap<string, string>; readonly open: boolean };
+  readonly detailGroups?: { readonly membership: ReadonlyMap<string, string>; readonly open: boolean; readonly revealMember?: string };
   readonly density?: TimelineDensity;
   /** Compact only: minimum hit-target size in pixels (default 24; use 44 for coarse pointers). */
   readonly minTarget?: number;
@@ -507,9 +509,10 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
         (node.bounds.end > view.domain.start || node.placement.kind === "interval" && node.placement.end.kind === "ongoing");
       const combined = combine(members);
       if (combined.entry.kind === "group" && combined.entry.id === id) {
-        if (options.detailGroups?.open && members.some(inView)) {
+        const open = options.detailGroups?.open || members.some(({ node }) => node.record.id === options.detailGroups?.revealMember);
+        if (open && members.some(inView)) {
           opened.set(id, { entry: combined.entry, size: combined.size });
-        } else if (!options.detailGroups?.open && members.every(inView) &&
+        } else if (!open && members.every(inView) &&
             combined.entry.bounds.end > view.domain.start) {
           // A finite group window cannot represent ongoing lifespans whose
           // only dated bounds precede the camera. Keep their individual ports.
@@ -707,7 +710,7 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
       cross += compactGap;
     }
     if (compact) {
-      const laneEnd = Math.max(laneStart, cross - compactGap);
+      const laneEnd = Math.max(laneStart, cross - compactGap) + (options.relationshipGutter ?? 0);
       cross = layoutCoordinate(laneEnd + compactLaneGap);
       laneBands.push({ id: lane, cross: [laneStart, laneEnd + compactLaneGap / 2], title });
     } else {

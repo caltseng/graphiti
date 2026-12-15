@@ -120,6 +120,8 @@ Use **Focus period** and the orientation switch to reproduce the
 The horizontal [decades](gallery/ww2-decades.png), [years](gallery/ww2-years.png)
 and [months](gallery/ww2-months.png) captures show source-dated cards and groups;
 months adds sourced event points and spans.
+The [light](gallery/ww2-preview-route.png) and [dark](gallery/ww2-dark-preview-route.png)
+detail views show the four June 1945 occupation relationships behind one plotted sentence.
 
 ![States and governments at fit with shaded world-war periods, dated bands, parallel bodies and named era summaries.](gallery/ww2-states.png)
 
