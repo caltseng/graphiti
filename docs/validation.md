@@ -312,17 +312,46 @@ West and East Germany measure the same pixels per day), and every card in a
 lane shares one left edge. Additional local runs at 1440×900 years
 (1938–1947), 390×844 months and 1280×800 default columns also had no label
 overlap or overflow. At 390×844, selecting a node in a hidden lane added that
-lane; switching to explicit horizontal kept the same domain and selection and
-used the existing page-flow rows without overlap. The overview stays
-horizontal on phones.
+lane, and switching orientation kept the same domain and selection. The overview
+stays horizontal on phones.
 
 Differences from the mocks: cards use the D1 card text (full source dates,
 not year ranges), D3 relationship captions are full sentences rather than the
 mock's short phrases, world-war period bands do not appear in these
-captures, and lane order follows the model rather than the picker order. On
-phones explicit horizontal uses page-flow rows, not a horizontally scrolled
-minimum scale. The Chromium suite asserts m14 geometry; m7/m8 were checked
+captures, and lane order follows the model rather than the picker order.
+The Chromium suite asserts m14 geometry; m7/m8 were checked
 with the local captures above.
+
+#### Explicit horizontal phone detail
+
+On main at `fea60af0c555cc14d3272278b39e821b195740c9`, the States and governments gallery at 390×844 used a
+331px-wide plot with no horizontal scroll at any of these three ranges. The
+matched native Chrome 158.0.8127.108 run kept the same data, ranges and
+explicit horizontal setting. It scrolled the plot 150px at each level; the
+axis moved exactly 150px with the marks. The page stayed at 390px, and the
+same plot widths and date spacing fit inside a 320px page via plot-local scroll.
+For the matched comparison, build and serve each revision separately, use a
+390×844 touch viewport at device scale 1, set the States gallery domain to each
+window below, and switch from automatic vertical to horizontal. The committed
+candidate captures show the scrolled slice around June 1945.
+
+| Gallery window | Baseline time axis | Scrollable time axis (excluding insets) | 390×844 capture |
+| --- | ---: | ---: | --- |
+| May 1944–January 1946 | 299px | 2,433px | [Months, with June 1945 occupation members](gallery/ww2-phone-horizontal-months.png) |
+| July 1936–August 1950 | 299px | 2,031px | [Years, with titled occupation group and dated member cards](gallery/ww2-phone-horizontal-years.png) |
+| January 1905–January 1962 | 299px | 2,508px | [Decades, with the stacked occupation era](gallery/ww2-phone-horizontal-decades.png) |
+
+Local label and tick measurements at both widths found no overlaps or
+content clipping on the full canvas and a 12px minimum. A forced 14px classic
+scrollbar did not introduce vertical plot overflow. The viewport shows
+only the scrolled slice. Mouse drag and one-finger horizontal swipe moved
+that slice without changing its domain. Wheel zoom kept the date under the
+pointer within one pixel before and across a level change. A two-finger pinch
+kept its start date under the midpoint after repainting from decades to phone
+overview and continuing to zoom. Keyboard zoom returned to decades with the
+same date centered in the visible plot. The selected June
+1945 member and its keyboard focus survived both host-size and orientation
+changes.
 
 The P-stage comparisons used the 1905–1962 window at 1440 × 900 (light group,
 light route, dark route) and 390 × 844 (group sheet), with the foundation's

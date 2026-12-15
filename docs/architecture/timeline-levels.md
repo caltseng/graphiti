@@ -71,6 +71,14 @@ catalogue. The phone treatment does not set or change orientation at detail
 levels. Mixed, uncertain, month/year-precision, vertical and wide coarse-pointer
 timelines retain the foundation representation.
 
+Narrow compact page-flow detail defaults to vertical. If the reader chooses
+horizontal, the plot (not the page) scrolls along a single proportional time
+axis, with more pixels per elapsed year at closer detail levels. Ticks pan
+with the marks but remain pinned above the lanes. Drag, swipe or use Left
+and Right inside the plot; zoom uses the time at the scrolled pointer rather
+than treating the visible slice as the whole domain. This does not change
+the overview, data or the serialized view.
+
 ## Ownership in later PRs
 
 The browser mount owns viewport state, activation, focus restoration, and
