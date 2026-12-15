@@ -94,7 +94,7 @@ vocabulary remains available to each level.
 | D3 | `timeline-route-plot.ts`: `renderTimelineRoutes` receives the original route/edge identities, label obstacles and drawing layers; keeps continuations and overflow as typed results. |
 | D4 | `timeline-months.ts`: `timelineAxis` receives level and context periods; `renderTimeAxis` owns the background/axis pass before marks and routes. |
 | V | `timeline-vertical.ts`: vertical panel sizing and grouping of lanes. Dates use the same geometry with the time axis transposed. |
-| S | `timeline-story.ts`: `selectedStory` derives membership from the timeline's structural edges; `storyEmphasis` marks plot actions, mark groups and detail routes `member` or `quiet`; `storySentences` builds the inspector panel from original edges through the existing edge action. Active only with host `presentationData`. |
+| S | `timeline-story.ts`: `selectedStory` derives membership from the timeline's structural edges; `storyEmphasis` marks plot actions, mark groups and detail routes `member` or `quiet`, and detail routes bundle story and non-story edges separately so a story edge is never quieted by its siblings; `storySentences` builds the inspector panel from original edges through the existing edge action. Active only with host `presentationData`. |
 | PO | `timeline-phone-overview.ts`: uses overview geometry, complete normalized record dates and the existing action contract. The list owns the controls; ordinary wheel/touch vertical movement scrolls the page. |
 | T | `timeline-level.ts` and `timeline-gestures.ts`: level thresholds and continuous gesture inputs; keep identity and selection while presentation changes. |
 

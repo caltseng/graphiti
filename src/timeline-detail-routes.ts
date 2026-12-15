@@ -52,7 +52,7 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
         placement.date.firstDay >= view.domain.end)) continue;
     const phrase = detail.phrase(record);
     const key = phrase && placement.kind === "point" ? JSON.stringify([record.source, record.kind, detail.type(record), edge.structural,
-      phrase, describePlacement(placement), lanes.get(record.target)]) : JSON.stringify([record.id]);
+      phrase, describePlacement(placement), lanes.get(record.target), detail.story?.([record.id])]) : JSON.stringify([record.id]);
     const bundle = bundles.get(key);
     if (bundle) bundle.push(edge); else bundles.set(key, [edge]);
   }

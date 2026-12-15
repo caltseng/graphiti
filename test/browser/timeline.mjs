@@ -1064,6 +1064,7 @@ test("L: a simple succession preserves its dated action when its decades caption
       await tip.focus();
       await page.keyboard.press("Enter");
       await page.waitForFunction(() => document.activeElement?.dataset.gtAction === '["node","zone-us"]');
+      await page.keyboard.press("Escape");
     }
   }
 });
@@ -1089,7 +1090,7 @@ test("S / m5: a selected body's story labels its lineage, quiets other bodies an
   assert.equal(await sentences.filter({ hasText: "First Austrian Republic" }).count(), 0, "no ancestry through a contributor");
   // Story members keep full cards; unrelated bodies stay present and focusable as quiet lines.
   const labels = root.locator(".gt-labels");
-  assert.match(await labels.locator('[data-gt-action=\'["node","weimar"]\'][data-story="member"]').innerText(), /Weimar Republic/);
+  assert.match(await labels.locator('.gt-label[data-gt-action=\'["node","weimar"]\'][data-story="member"]').innerText(), /Weimar Republic/);
   const quiet = labels.locator('.gt-label[data-gt-action=\'["node","pl-exile"]\'][data-story="quiet"]');
   assert.equal(await quiet.count(), 1);
   assert.match(await quiet.getAttribute("aria-label"), /Polish government-in-exile/);
@@ -1103,6 +1104,12 @@ test("S / m5: a selected body's story labels its lineage, quiets other bodies an
   assert.deepEqual((await viewOf(page)).selection, { kind: "edge", id: "nazi>zone-su" });
   assert.equal(await detail.locator(".gt-story-summary").textContent(), "16 entries across 3 lanes \u00b7 19 relationships");
   assert.equal(await detail.locator('.gt-story-sentence button[aria-pressed="true"]').textContent(), "Soviet occupation zone");
+  // A story edge bundled with non-story siblings still draws as a labelled member route.
+  await root.locator('[data-gt-action=\'["node","gdr"]\']').first().evaluate((node) => node.click());
+  await nextFrame(page);
+  const gdrRoutes = await root.locator('.gt-calendar-route[data-route-ids*="nazi>zone-su"]').evaluateAll((nodes) =>
+    [...new Set(nodes.map((n) => `${n.dataset.story} ${n.dataset.routeIds}`))]);
+  assert.deepEqual(gdrRoutes, [`member ${JSON.stringify(["nazi>zone-su"])}`]);
   await page.keyboard.press("Escape");
   await nextFrame(page);
   assert.equal(await root.locator("[data-story]").count(), 0);
