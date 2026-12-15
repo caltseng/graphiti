@@ -240,7 +240,9 @@ test("P0-12: narrow vertical zoom anchors the date under the pointer in the lane
       const box = await laneBand.boundingBox();
       return { x: Math.round(box.x + 20), y: box.y + box.height };
     };
-    const gestures = touch ? [[20, 35, 50, 65], [65, 50, 35, 20]] : [[-120, 120]];
+    // The last pinch returns to its starting separation without lifting: its final sample has
+    // factor 1 after repainting into months and must still zoom about the captured date.
+    const gestures = touch ? [[20, 35, 50, 65], [65, 50, 35, 20], [20, 35, 50, 65, 20]] : [[-120, 120]];
     const levels = [];
     for (const gesture of gestures) {
       await laneBand.evaluate((band) => {
@@ -279,6 +281,7 @@ test("P0-12: narrow vertical zoom anchors the date under the pointer in the lane
       if (touch) {
         await send("touchEnd");
         assert.equal(levels.at(-1), gesture[0] < gesture.at(-1) ? "months" : "years");
+        if (gesture[0] === gesture.at(-1)) assert.equal(levels.at(-2), "months");
       }
     }
     // Each gesture crossed between one shared block and the separate events block.

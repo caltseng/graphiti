@@ -5,7 +5,10 @@ interface Position {
 
 interface GestureCamera {
   position(event: PointerEvent | WheelEvent): Position;
-  move(from: number, to: number, factor: number, cross: number): void;
+  /** Drag: translate the domain so the date at from follows the pointer to to. */
+  move(from: number, to: number, cross: number): void;
+  /** Wheel: scale the domain about the date at at. */
+  zoom(at: number, factor: number): void;
   startPinch(at: number): (to: number, factor: number, cross: number) => void;
 }
 
@@ -73,7 +76,7 @@ export function bindTimelineGestures(surface: HTMLElement, camera: GestureCamera
       const current = pinchPosition(after, camera.position(other));
       pinch.move(current.along, current.distance / pinch.start.distance, current.cross - pinch.start.cross);
     } else {
-      camera.move(before.along, after.along, 1, after.cross - before.cross);
+      camera.move(before.along, after.along, after.cross - before.cross);
     }
   }, { signal });
   const release = (event: PointerEvent) => {
@@ -103,7 +106,7 @@ export function bindTimelineGestures(surface: HTMLElement, camera: GestureCamera
     event.preventDefault();
     const at = camera.position(event).along;
     const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 240 : 1);
-    camera.move(at, at, Math.exp(-Math.max(-240, Math.min(240, delta)) / 240), 0);
+    camera.zoom(at, Math.exp(-Math.max(-240, Math.min(240, delta)) / 240));
   }, { passive: false, signal });
   return clear;
 }

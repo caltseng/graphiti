@@ -284,7 +284,9 @@ When the block was tracked by index rather than as events or lanes, it was 2,937
 Multi-move pinches from years into months and back stayed within 2.9px after every repaint.
 When the block was reclassified during the gesture instead of when the gesture started, it was 1,949px off.
 Mouse drags of 3x40px in both directions, at years and at months, moved the domain and kept
-the edge within 0.4px of the pointer.
+the edge within 0.4px of the pointer. One uninterrupted pinch from years into months and back to its
+starting separation (scale factor 1 on its last sample) stayed within 3.9px after every repaint,
+ending 0.4px from the pointer.
 Panel height is reduced as needed to respect the host's plot-height limit.
 The previously failing 1943–1946 vertical gallery window also fit both axes
 at 1440x900 and emulated-touch 390x844 with no measured card clipping or

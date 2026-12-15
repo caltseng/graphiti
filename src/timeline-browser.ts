@@ -505,7 +505,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const zoom = (factor: number) => {
     if (scrollingTime || allowsTimeScroll(root.hasAttribute("data-flow"))) {
       const center = viewport.clientWidth / 2 - axisInset;
-      moveDomain(view.domain, center, center, factor);
+      moveDomain(view.domain, center, center, factor, timeProjection(), scrollingTime, blockOrigin(center), "zoom");
     } else apply({ ...view, domain: zoomDomain(view.domain, factor, 0.5, extent()).domain });
   };
   const pan = (fraction: number) =>
@@ -1454,7 +1454,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     return { start: blockStarts[index] ?? 0, block: blockStarts.length > 1 && index === 0 ? "events" as const : "lanes" as const };
   };
   const moveDomain = (initial: TimeDomain, from: number, to: number, factor: number,
-    time = timeProjection(), sourceScrolls = scrollingTime, origin = blockOrigin(from)) => {
+    time = timeProjection(), sourceScrolls = scrollingTime, origin = blockOrigin(from), operation: "pan" | "zoom" = "pan") => {
     const bounds = extent();
     const span = initial.end - initial.start;
     const width = Math.min(bounds.end - bounds.start, Math.max(1, span / factor));
@@ -1483,9 +1483,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const anchor = Math.max(0, Math.min(1, (from - origin.start) / time.length));
     const nextInset = headingInsetFor(nextLevel, viewport.clientWidth, root.hasAttribute("data-flow"), view.orientation === "vertical");
     const nextLength = view.orientation === "vertical" ? length() : viewport.clientWidth - nextInset - axisInset;
-    // A column zoom keeps the day at its fraction of the domain; paint then scrolls it under the
-    // pointer, because a pinch's later positions are measured in repainted geometry. Drags pan.
-    const destination = showingColumns && factor !== 1 ? anchor :
+    // The operation comes from the gesture kind, never from the scale value: a pinch can return to
+    // factor 1. A column zoom (wheel or every pinch sample) keeps the day at its fraction of the
+    // domain and paint scrolls it under the pointer, because later pinch positions are measured in
+    // repainted geometry. A drag translates.
+    const destination = showingColumns && operation === "zoom" ? anchor :
       anchor + (to + headingInset - nextInset) / nextLength - from / time.length;
     // Columns resize their time axis and stacked blocks with the domain; paint keeps this day under the pointer.
     zoomAnchor = showingColumns ? { day: initial.start + span * anchor,
@@ -1512,16 +1514,19 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           cross: event.clientX - bounds.left }
         : { along: event.clientX - bounds.left - viewport.clientLeft - headingInset, cross: event.clientY - bounds.top };
     },
-    move(from, to, factor, cross) {
+    move(from, to, cross) {
       viewport[scrollAxis()] -= cross;
-      if (scrollingTime && factor === 1) {
+      if (scrollingTime) {
         const before = viewport.scrollLeft;
         viewport.scrollLeft += from - to;
         const remaining = to - from + viewport.scrollLeft - before;
         if (remaining) moveDomain(view.domain, from, from + remaining, 1);
         return;
       }
-      moveDomain(view.domain, from, to, factor);
+      moveDomain(view.domain, from, to, 1);
+    },
+    zoom(at, factor) {
+      moveDomain(view.domain, at, at, factor, timeProjection(), scrollingTime, blockOrigin(at), "zoom");
     },
     startPinch(at) {
       const domain = view.domain;
@@ -1532,7 +1537,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const origin = blockOrigin(at);
       return (to, factor, cross) => {
         viewport[axis] = crossOrigin - cross;
-        moveDomain(domain, at, to, factor, time, sourceScrolls, origin);
+        moveDomain(domain, at, to, factor, time, sourceScrolls, origin, "zoom");
       };
     },
   }, signal);
