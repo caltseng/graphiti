@@ -135,7 +135,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let chosenLanes: string[] = [...new Set(options.initialLanes ?? [])].filter((lane) => model.lanes.includes(lane));
   let shownLanes: readonly string[] = model.lanes;
   let showingColumns = false;
-  const root = el(doc, "div", "graphiti-timeline");
+  const root = el(doc, "div", "graphiti-timeline gt-calendar-mount");
   root.setAttribute("role", "region");
   root.setAttribute("aria-label", options.name ?? "Timeline");
   const theme = options.theme ?? "light";
@@ -945,12 +945,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       nodes.forEach(({ record }, i) => batchedNodes.set(record.id, sizes[i]!));
       titles.forEach(({ lane }, i) => batchedTitles.set(lane, sizes[nodes.length + i]!));
     }
-    const build = () => overview ?? layoutTimeline(timeline, view, {
-      size: flowing && !vertical ? { width: size.width, height: 1 } : size,
-      measureNode: ({ record, placement }) => {
-        if (!anchoredDetail) {
-          return batchedNodes.get(record.id) ?? measureLabel(cardLabel(record), false, nodeQualifier(placement));
-        }
+    if (anchoredDetail) {
+      const nodes = timeline.nodes.filter(({ bounds }) => bounds !== null);
+      const sizes = measureBatch(nodes.map(({ record, placement }) => () => {
         const text = cardLabel(record);
         const content = detailCardContent(placement, view.domain, options.presentationData?.role?.(record), shownLevel);
         if (storyPlot && !storyPlot.members.has(record.id)) {
@@ -968,7 +965,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           node.style.maxInlineSize = `${maxWidth}px`;
           return node;
         });
-      },
+      }));
+      nodes.forEach(({ record }, i) => batchedNodes.set(record.id, sizes[i]!));
+    }
+    const build = () => overview ?? layoutTimeline(timeline, view, {
+      size: flowing && !vertical ? { width: size.width, height: 1 } : size,
+      measureNode: ({ record, placement }) =>
+        batchedNodes.get(record.id) ?? measureLabel(cardLabel(record), false, nodeQualifier(placement)),
       measureGroup: (title, members, bounds) => {
         if (!groupedDetail) return measureLabel(title, true, groupRange(bounds));
         const stacked = shownLevel === "decades";
@@ -1108,8 +1111,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       },
     };
     const measureRoute = (text: string) => {
-      const inline = Math.max(1, Math.min(240, vertical ? width - axisCross :
-        size.width));
+      const inline = Math.max(1, Math.min(240, vertical ? width - axisCross : size.width));
       return measureNode(JSON.stringify(["route", text, inline]), () => {
         const node = timelineButton(doc, text);
         node.className = "gt-edge-label gt-edge-label-text";
@@ -1409,6 +1411,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         : { along: event.clientX - bounds.left - viewport.clientLeft - headingInset, cross: event.clientY - bounds.top };
     },
     move(from, to, cross) {
+      previewController.setPanning(true);
       viewport[scrollAxis()] -= cross;
       const delta = to - from;
       if (!delta) return;
@@ -1417,6 +1420,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       plotFrame.style.setProperty("--gt-pan", `${(view.domain.start - dragDomain.start) / span() * length()}px`);
     },
     endDrag(commit) {
+      previewController.setPanning(false);
       settleDrag(commit);
       if (!panned) win.requestAnimationFrame(() => {
         if (!destroyed && !surface.classList.contains("is-panning")) paintLaneContinuations?.(viewport[scrollAxis()]);
@@ -1427,6 +1431,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       moveDomain(view.domain, at, at, factor, length(), "wheel");
     },
     startPinch(at) {
+      previewController.setPanning(true);
       settleDrag(true);
       pinching = true;
       const domain = view.domain;

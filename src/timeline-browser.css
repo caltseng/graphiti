@@ -1,4 +1,4 @@
-.graphiti-timeline:has(> .gt-calendar) {
+.graphiti-timeline.gt-calendar-mount {
   box-sizing: border-box;
   max-height: 100%;
   display: flex;
@@ -138,7 +138,7 @@
 }
 .graphiti-timeline :is(.gt-controls, .gt-range, .gt-calendar-help, .gt-lane-picker, summary) { flex: none; }
 .graphiti-timeline .gt-presentation-switch { align-self: start; }
-.graphiti-timeline:has(> .gt-calendar) :is(.gt-inspector, details[open]) {
+.graphiti-timeline.gt-calendar-mount :is(.gt-inspector, details[open]) {
   max-height: 30vh;
   overflow: auto;
   flex: none;
