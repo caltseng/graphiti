@@ -311,7 +311,7 @@ at 20 ms p95 or above, or if a long task exceeds 50 ms.
 | Implementation | p95 frame interval | Longest observed long task | Longest input handler |
 | --- | ---: | ---: | ---: |
 | Initial, independent SVG animations | 33.3 ms | None (0 ms recorded) | 7.5 ms |
-| Shipped, one shared opacity loop (43 intervals) | 16.8 ms | None (0 ms recorded) | 3.0 ms |
+| Shipped, one shared opacity loop (43 intervals) | 16.7 ms | None (0 ms recorded) | 3.2 ms |
 
 This slice does not affect the timeline. The test also checks static
 equivalence while disabled/off, runtime toggling, both sources of reduced

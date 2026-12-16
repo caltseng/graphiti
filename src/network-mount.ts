@@ -355,6 +355,8 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   }
 
   function render(spatialScene?: NetworkScene, animate = false) {
+    const focused = activeIn(root);
+    const hadDetailsFocus = focused !== null && inspector.contains(focused);
     observation.textContent = options.describeObservation?.(layout.observation) ?? `Observation: ${layout.observation.id}`;
     empty.hidden = layout.nodes.length > 0;
     bandKey.textContent = layout.bands.length
@@ -433,6 +435,10 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     if (!retained) selected = "";
     marks.get(selected)?.classList.add("gn-selected");
     presentSelection(spatialScene);
+    if (hadDetailsFocus && (!retained || !focused?.isConnected)) {
+      if (retained) reveal.focus({ preventScroll: true });
+      else focusList();
+    }
     drawCamera();
     return retained;
   }
@@ -452,14 +458,8 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     temporal.slider.value = String(index);
     temporal.caption.textContent = period.label ?? next;
     temporal.slider.setAttribute("aria-valuetext", period.label ? `${period.label} (${next})` : next);
-    const focused = activeIn(root);
-    const hadDetailsFocus = focused !== null && inspector.contains(focused);
     const hadSelection = Boolean(selected);
     const keptSelection = render(spatialScene, animate);
-    if (hadDetailsFocus && (!keptSelection || !focused?.isConnected)) {
-      if (keptSelection) reveal.focus({ preventScroll: true });
-      else focusList();
-    }
     if (!keptSelection) origin = undefined;
     status.textContent = `Period: ${period.label ?? next}.${hadSelection && !keptSelection
       ? " Selection cleared: record is not in this period." : ""}`;
@@ -549,8 +549,9 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   if (!render() && hadSelection) status.textContent = "Saved selection is not in this observation.";
   host.append(root);
   resize.observe(map);
-  const focusList = () => (picker.disabled ? spatial?.mode === "3d" ? spatial.map : map : picker)
-    .focus({ preventScroll: true });
+  function focusList() {
+    (picker.disabled ? spatial?.mode === "3d" ? spatial.map : map : picker).focus({ preventScroll: true });
+  }
   if (adapter && initialScene?.ok) {
     spatial = adapter.mount({ map, controls, signal }, initialScene.value, {
       pick: (key, from) => {
@@ -593,7 +594,6 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
       if (nextScene && !nextScene.ok) return reject(nextScene.diagnostics);
       const focused = activeIn(root);
       const hadSliderFocus = temporal !== undefined && focused === temporal.slider;
-      const hadDetailsFocus = focused !== null && inspector.contains(focused);
       const hadSelection = Boolean(selected);
       cancelGestures();
       removeTime();
@@ -603,10 +603,6 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
       const retained = Boolean(selected);
       if (hadSliderFocus) {
         if (temporal) temporal.slider.focus({ preventScroll: true });
-        else focusList();
-      }
-      if (hadDetailsFocus && (!retained || !focused?.isConnected)) {
-        if (retained) reveal.focus({ preventScroll: true });
         else focusList();
       }
       if (!retained) origin = undefined;

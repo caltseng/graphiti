@@ -101,11 +101,26 @@ test("M10: disabled and off match the static mount; runtime enable, disable and 
     view.setMotion({ networkTime: true });
     slider().focus();
     const entered3D = view.setMode("3d");
+    const spatialFallback = document.activeElement === picker && !slider();
+    const focusIncident = () => {
+      view.setDate("2042-06-09");
+      picker.value = JSON.stringify(["node", "relay-36"]);
+      picker.dispatchEvent(new Event("change"));
+      root.querySelector(".gn-inspector select").focus();
+    };
+    const reveal = [...root.querySelectorAll(".gn-inspector button")].find((button) => button.textContent === "Reveal selection");
+    view.setMode("2d");
+    focusIncident();
+    view.setMotion({ level: "off", networkTime: true });
+    const disabledInspectorFallback = document.activeElement === reveal;
+    view.setMotion({ networkTime: true });
+    focusIncident();
+    view.setMode("3d");
     return { animations, hiddenInspectorFallback, updatedSlider, disabledFallback, entered3D,
-      spatialFallback: document.activeElement === picker && !slider() };
+      spatialFallback, disabledInspectorFallback, spatialInspectorFallback: document.activeElement === reveal };
   });
   assert.deepEqual(lifecycle, { animations: 0, hiddenInspectorFallback: true, updatedSlider: true, disabledFallback: true,
-    entered3D: true, spatialFallback: true });
+    entered3D: true, spatialFallback: true, disabledInspectorFallback: true, spatialInspectorFallback: true });
 });
 
 test("M10: rapid scrubbing retargets opacity and stays within the largest network fixture budget", async (t) => {
