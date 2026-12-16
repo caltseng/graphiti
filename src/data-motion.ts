@@ -17,15 +17,20 @@ export function bindDataMotion(motion: MotionController) {
   motion.observe("dataChanges", () => { if (!enabled()) stop(); });
   return {
     enabled, stop, running: () => active.size > 0 || pending.size > 0,
-    /** Run start on the next frame; cancel undoes any interim state if stopped first. */
+    /**
+     * Run start two frames later, after a frame with no work of ours, so a render frame that overran vsync
+     * can recover before animation setup lands. Cancel undoes any interim state if stopped first.
+     */
     later(win: Pick<Window, "requestAnimationFrame" | "cancelAnimationFrame">, start: () => void, cancel: () => void) {
       const abort = () => {
         win.cancelAnimationFrame(frame);
         cancel();
       };
-      const frame = win.requestAnimationFrame(() => {
-        pending.delete(abort);
-        start();
+      let frame = win.requestAnimationFrame(() => {
+        frame = win.requestAnimationFrame(() => {
+          pending.delete(abort);
+          start();
+        });
       });
       pending.add(abort);
     },
@@ -47,9 +52,9 @@ export function bindDataMotion(motion: MotionController) {
 type Mark = readonly [key: string, node: HTMLElement | SVGElement, scaleOnly?: true];
 
 /**
- * deferStart holds each mark's first keyframe inline for the update frame and starts the
- * animations on the next frame, so animation setup and layer creation stay out of the frame
- * that renders the change.
+ * deferStart holds each mark's first keyframe inline, and exit copies at full opacity, for the update frame and
+ * the frame after it, then starts the animations, so animation setup and layer creation stay out of the frame
+ * that renders the change and out of the frame it may overrun into.
  */
 export function bindDataFlip(motion: MotionController, marks: () => Iterable<Mark>, clip?: HTMLElement, scene?: SVGGElement,
   { deferStart = false } = {}) {
@@ -141,26 +146,10 @@ export function bindDataFlip(motion: MotionController, marks: () => Iterable<Mar
         if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && (before.rest || before.opacity === "1")) continue;
         start(node, [{ translate: `${dx}px ${dy}px`, opacity: before.opacity }, { translate: "0px 0px" }]);
       }
-      const win = held[0]?.node.ownerDocument.defaultView;
-      if (win) {
-        effect.later(win, () => {
-          for (const { node, frames, opacity, translate, transition } of held) {
-            node.style.opacity = opacity;
-            node.style.translate = translate;
-            // Keep transitions off until the animation ends so none runs beneath it.
-            effect.animate(node, frames, () => { node.style.transition = transition; });
-          }
-        }, () => {
-          for (const { node, opacity, translate, transition } of held) {
-            node.style.opacity = opacity;
-            node.style.translate = translate;
-            node.style.transition = transition;
-            for (const animation of node.getAnimations()) {
-              if ("transitionProperty" in animation) animation.cancel();
-            }
-          }
-        });
-      }
+      // Exit copies show at full opacity in the update frame; with deferStart their fades (and layers) start later too.
+      const fades: Element[] = [];
+      const fadeOut = (node: Element) => effect.animate(node, [{ opacity: 1 }, { opacity: 0 }], () => node.remove());
+      const fade = (node: Element) => { if (deferStart) fades.push(node); else fadeOut(node); };
       if (scene && [...prior.values()].some(({ svg }) => svg)) {
         const inverse = scene.getScreenCTM()?.inverse();
         if (inverse) {
@@ -174,30 +163,54 @@ export function bindDataFlip(motion: MotionController, marks: () => Iterable<Mar
             exits.append(svg.mark);
           }
           scene.append(exits);
-          effect.animate(exits, [{ opacity: 1 }, { opacity: 0 }], () => exits.remove());
+          fade(exits);
         }
       }
-      if (!clip || !bounds || ![...prior.values()].some(({ ghost }) => ghost)) return false;
-      const overlay = clip.ownerDocument.createElement("div");
-      overlay.inert = true;
-      overlay.setAttribute("aria-hidden", "true");
-      Object.assign(overlay.style, { position: "fixed", left: `${bounds.left}px`, top: `${bounds.top}px`,
-        width: `${bounds.width}px`, height: `${bounds.height}px`, overflow: "hidden", pointerEvents: "none", zIndex: "2",
-        // Ghosts have fixed boxes; containment keeps their style and layout out of the update frame's tree.
-        contain: "strict" });
-      for (const { ghost, box, opacity } of prior.values()) {
-        if (!ghost) continue;
-        const label = clip.ownerDocument.createElement("span");
-        label.className = ghost.className;
-        label.textContent = ghost.label;
-        Object.assign(label.style, { position: "absolute", boxSizing: "border-box", overflow: "hidden", margin: "0",
-          left: `${box.left - bounds.left}px`, top: `${box.top - bounds.top}px`, width: `${box.width}px`,
-          height: `${box.height}px`, opacity, transform: "none", pointerEvents: "none", contain: "strict" });
-        overlay.append(label);
+      const ghosts = [...prior.values()].some(({ ghost }) => ghost);
+      if (clip && bounds && ghosts) {
+        const overlay = clip.ownerDocument.createElement("div");
+        overlay.inert = true;
+        overlay.setAttribute("aria-hidden", "true");
+        Object.assign(overlay.style, { position: "fixed", left: `${bounds.left}px`, top: `${bounds.top}px`,
+          width: `${bounds.width}px`, height: `${bounds.height}px`, overflow: "hidden", pointerEvents: "none", zIndex: "2",
+          // Ghosts have fixed boxes; containment keeps their style and layout out of the update frame's tree.
+          contain: "strict" });
+        for (const { ghost, box, opacity } of prior.values()) {
+          if (!ghost) continue;
+          const label = clip.ownerDocument.createElement("span");
+          label.className = ghost.className;
+          label.textContent = ghost.label;
+          Object.assign(label.style, { position: "absolute", boxSizing: "border-box", overflow: "hidden", margin: "0",
+            left: `${box.left - bounds.left}px`, top: `${box.top - bounds.top}px`, width: `${box.width}px`,
+            height: `${box.height}px`, opacity, transform: "none", pointerEvents: "none", contain: "strict" });
+          overlay.append(label);
+        }
+        clip.after(overlay);
+        fade(overlay);
       }
-      clip.after(overlay);
-      effect.animate(overlay, [{ opacity: 1 }, { opacity: 0 }], () => overlay.remove());
-      return true;
+      const win = (held[0]?.node ?? fades[0])?.ownerDocument.defaultView;
+      if (win) {
+        effect.later(win, () => {
+          for (const { node, frames, opacity, translate, transition } of held) {
+            node.style.opacity = opacity;
+            node.style.translate = translate;
+            // Keep transitions off until the animation ends so none runs beneath it.
+            effect.animate(node, frames, () => { node.style.transition = transition; });
+          }
+          fades.forEach(fadeOut);
+        }, () => {
+          for (const { node, opacity, translate, transition } of held) {
+            node.style.opacity = opacity;
+            node.style.translate = translate;
+            node.style.transition = transition;
+            for (const animation of node.getAnimations()) {
+              if ("transitionProperty" in animation) animation.cancel();
+            }
+          }
+          for (const node of fades) node.remove();
+        });
+      }
+      return Boolean(clip && bounds && ghosts);
     },
   };
 }

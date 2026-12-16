@@ -656,6 +656,7 @@ Chromium 145.0.7632.6 is the reference environment:
 | Trace-dimming fix (`01612b1`), attempt 2 | Hosted Linux | 16.8 ms / none | 33.3 ms / none (failed) |
 | Round 4, merged with main's entrance and feedback (`b3a7f38`) | EPYC 9V74 | 16.8 ms / none | 16.7 ms / none |
 | Merged with main's restored limits (`400f959`) | EPYC 7763 | 16.8 ms / none | 33.3 ms / none (failed) |
+| Merged M4 head (`b05ed29`, [run 49910936543](https://github.com/caltseng/graphiti/actions/runs/49910936543)) | Xeon 6975P | 16.8 ms / none | 16.7 ms / none |
 
 | Gallery probe | Local frame p95 | Hosted CI at `3e02452` | Long task observed |
 |---|---:|---:|---|
@@ -687,6 +688,60 @@ production vertical filter, 1440 × 900:
 
 The host was 41–75 % loaded by other runs, so these are relative numbers only.
 Hosted CI is the reference.
+
+“None” means the Long Tasks observer reported no entry. Experimental 3D
+renderer updates remain instant and are not covered by this M4 budget.
+
+#### Round 6: let a late render frame recover
+
+The hosted vertical misses follow the runner class, not chance. These are the
+timestamped gate diagnostics from every hosted Timeline browser run whose log
+still holds them:
+
+| Head | Run, M4 vertical timestamp (UTC, 16 December) | Runner CPU | Horizontal p95 (slow filter frames) | Vertical p95 (slow filter frames) |
+|---|---|---|---:|---:|
+| `dfdca41` | 49874417618, 18:43:56 | EPYC 7763 | 16.7 ms (0) | 33.3 ms (2, failed) |
+| `00c5e13` | 49874696854, 18:43:52 | Xeon 6973P | 16.8 ms (0) | 16.8 ms (0) |
+| `3e02452` | 49885997282, 19:39:07 | Xeon Platinum 8573C | 16.7 ms (0) | 16.7 ms (1) |
+| `bbf8228` | 49887244611, 19:45:11 | Xeon 6975P | 16.8 ms (0) | 16.7 ms (0) |
+| `e33587a` | 49889243861, 19:54:10 | Xeon 6973P | 16.7 ms (0) | 16.7 ms (0) |
+| `df91648` | 49890950828, 20:02:49 | Xeon 6975P | 16.7 ms (0) | 16.8 ms (0) |
+| `01612b1` | 49893093015, 20:20:24 | EPYC 7763 | 16.8 ms (1) | 33.3 ms (2, failed) |
+| `b3a7f38` | 49901882618, 20:56:27 | EPYC 9V74 | 16.8 ms (1) | 16.7 ms (0) |
+| `400f959` | 49904842104, 21:11:59 | EPYC 7763 | 16.8 ms (1) | 33.3 ms (2, failed) |
+| `b05ed29` | 49910936543, 21:42:34 | Xeon 6975P | 16.8 ms (0) | 16.7 ms (0) |
+
+Every EPYC 7763 run failed vertically and no other runner did. The restore
+window never had a slow frame on any runner. In each failure the filter window
+had two vsync misses of about 33 ms each and no long task, so this was neither
+a stall nor one noisy frame. The p95 of about 36 frames tolerates one miss.
+
+Locally, a 2× CPU throttle reproduced the miss in every run. The frame that
+renders the change (index 1) and the frame after it (index 2) both missed.
+Median main-thread `BeginMainFrame` time over seven unthrottled runs, vertical,
+1440 × 900:
+
+| Frame | Filter, motion on / off | Restore, motion on / off |
+|---|---:|---:|
+| 1, renders the change | 17.4 / 17.7 ms | 21.4 / 21.7 ms |
+| 2, round 4 animation start | 5.0 / 1.1 ms | 4.3 / 1.2 ms |
+
+“Off” disables `dataChanges` and the entrance. Rendering the production
+timeline already fills the frame budget with motion off, so on a slower CPU
+frame 1 overruns and frame 2 starts late. Round 4 put about 4 ms of animation
+setup into frame 2: style recalculation (about 1.8 ms), `animate()` calls
+(0.9 ms), layerization (1 ms) and paint (0.8 ms). It no longer fit, so the
+late frame turned into a second miss. Only the filter step has exits, and its
+exit ghosts and SVG exit copies also started their fades, and so created
+their composited layers, in frame 1. Starting the mount entrance was ruled
+out. It is still pending when the probe starts, and the update cancels it.
+
+Round 6 starts the held animations two frames after the update. Frame 2 does
+none of this work and can absorb an overrun. Exit copies now appear at full
+opacity in the update frame, and their fades start with the held marks. Marks
+hold their first keyframe for one extra frame (about 17 ms), before the
+220 ms change animation. With a 2× local throttle, the frame-2 misses
+disappeared. The frame-1 miss that motion-off rendering also shows remained.
 
 “None” means the Long Tasks observer reported no entry. Experimental 3D
 renderer updates remain instant and are not covered by this M4 budget.
