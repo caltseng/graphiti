@@ -242,6 +242,15 @@ vocabulary remains available to each level.
 | V | `timeline-vertical.ts`: `usesVerticalColumns`, `narrowDetailOrientation`, `packVerticalLabels`, `layoutVerticalColumns` and `renderVerticalMark`/`columnCurve`. Vertical detail places time downward at one proportional pixels-per-day scale; every visible lane has 12px lifespan tracks plus shared card columns. The layout can exceed the viewport width without repeating the time axis or dropping lanes. Marks keep the true projected start (`origin.y`); leaders join anchor to card. Exact sets from `detailMembership` stack at decades only when complete in view. |
 | S | `timeline-story.ts`: `selectedStory` derives membership from the timeline's structural edges; `storyEmphasis` marks plot actions, mark groups and detail routes `member` or `quiet`, and detail routes bundle story and non-story edges separately so a story edge is never quieted by its siblings; `storySentences` builds the inspector panel from original edges through the existing edge action. Active only with host `presentationData`. |
 | PO | `timeline-phone-overview.ts`: uses overview geometry, complete normalized record dates and the existing action contract. The list owns the controls; ordinary wheel/touch vertical movement scrolls the page. |
+
+### Detail card dates
+
+Horizontal and vertical detail cards use `1606 – 1609` for a known range,
+`1850 →` for an ongoing interval, and `1831 – ?` for an unknown end. The
+timeline key explains the open-end symbols when their cards are shown. Date
+precision and uncertainty still come from the placement; accessible names,
+tooltips, inspector text, and stories retain full wording. Hosts should use
+the placement data, not parse the visible caption.
 | T | `timeline-motion.ts` owns interruptible presentation effects, driven by `timeline-level.ts` and `timeline-gestures.ts`. The mount restores focus using real action IDs; cloned paint never participates. |
 
 ## Tokens and evidence

@@ -2,7 +2,7 @@ import type { GraphNode } from "./index.js";
 import type { NormalizedDate, NormalizedPlacement } from "./temporal.js";
 import { describeDate, describeMonthDate, describePlacement } from "./timeline-annotations.js";
 import type { TimelineLevel } from "./timeline-level.js";
-import type { MarkRenderer } from "./timeline-plot-contract.js";
+import type { MarkRenderer, PlotMarks } from "./timeline-plot-contract.js";
 import type { TimeDomain } from "./timeline.js";
 
 export function placementQualifier(placement: NormalizedPlacement): string {
@@ -57,10 +57,31 @@ export function detailCardContent(placement: NormalizedPlacement, domain: TimeDo
   const date = level === "months" ? describeMonthDate : describeDate;
   const context = placement.kind === "interval" &&
     (placement.start.anchorDay ?? placement.start.firstDay) < domain.start - (domain.end - domain.start) / 2;
-  const dates = context ? `Since ${date(placement.start)} \u00b7 ${
-    placement.end.kind === "known" ? `until ${date(placement.end.date)}` :
-      placement.end.kind === "ongoing" ? "ongoing" : "end unknown"}` : describePlacement(placement, date);
+  let dates: string;
+  if (placement.kind !== "interval") {
+    dates = describePlacement(placement, date);
+  } else {
+    const start = date(placement.start);
+    switch (placement.end.kind) {
+      case "known": {
+        const end = date(placement.end.date);
+        dates = context ? `Since ${start} \u00b7 until ${end}` : `${start} \u2013 ${end}`;
+        break;
+      }
+      case "ongoing": dates = `${start} \u2192`; break;
+      case "unknown": dates = `${start} \u2013 ?`; break;
+    }
+  }
   return { context, dates, role: role?.trim() || undefined };
+}
+
+export function noteDetailCardDates(placement: NormalizedPlacement, noteEncoding: PlotMarks["noteEncoding"]): void {
+  if (placement.kind !== "interval") return;
+  if (placement.end.kind === "ongoing") {
+    noteEncoding({ id: "card-ongoing", label: "\u2192 after a date: ongoing" });
+  } else if (placement.end.kind === "unknown") {
+    noteEncoding({ id: "card-unknown", label: "\u2013 ? after a date: end unknown" });
+  }
 }
 
 export function decorateDatedCard(button: HTMLButtonElement, content: ReturnType<typeof detailCardContent>): void {
@@ -83,6 +104,7 @@ export function renderDetailMark<N extends GraphNode>(renderer: MarkRenderer<N>)
   const control = action("node", node.record.id, accessibleName, detail.text);
   control.title = accessibleName;
   decorateDatedCard(control, content);
+  noteDetailCardDates(node.placement, frame.noteEncoding);
   placeCard(control, label);
 
   const { band, visible, point, group, element, within } = frame;

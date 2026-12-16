@@ -14,6 +14,44 @@ const duration = ({ domain }) => domain.end - domain.start;
 const p95 = (values) => [...values].sort((a, b) => a - b)[Math.ceil(values.length * .95) - 1];
 const max = (values) => Math.max(0, ...values);
 
+test("F: production detail cards keep open-ended dates on one line", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1280, height: 900 } });
+  await page.evaluate(async () => {
+    const { mountProductionTimeline } = await import("/demo/production-timeline.mjs");
+    const host = document.createElement("div");
+    host.style.cssText = "width: 100%; height: 720px";
+    document.body.replaceChildren(host);
+    window.production = mountProductionTimeline(host);
+  });
+  for (const years of [38, 12, 3]) {
+    await page.evaluate(async (years) => {
+      const { observatoryDomain } = await import("/demo/production-timeline.mjs");
+      const { start, end } = observatoryDomain(years);
+      // Include the last unknown-end start (1967) even at the Months level.
+      const offset = (Date.UTC(1967, 0, 1) - Date.UTC(1970, 0, 1)) / 86_400_000;
+      window.production.setView({ ...window.production.getView(), domain: { start: start + offset, end: end + offset } });
+    }, years);
+    await nextFrame(page);
+    const dates = await page.locator(".gt-dated-card .gt-qualifier").evaluateAll(qualifiers => qualifiers.flatMap(date => {
+      const card = date.closest("button");
+      const name = card.getAttribute("aria-label");
+      if (!/ to (ongoing|an unknown end)$/.test(name)) return [];
+      const range = document.createRange();
+      range.selectNodeContents(date);
+      return [{ name, tooltip: card.title, text: date.textContent, lines: range.getClientRects().length }];
+    }));
+    assert.ok(dates.some(({ name }) => name.endsWith("ongoing")), `${years} years: no ongoing cards`);
+    assert.ok(dates.some(({ name }) => name.endsWith("unknown end")), `${years} years: no unknown-end cards`);
+    for (const { name, tooltip, text, lines } of dates) {
+      assert.equal(tooltip, name);
+      assert.match(text, name.endsWith("ongoing") ? / \u2192$/ : / \u2013 \?$/);
+      assert.equal(lines, 1, `${years} years: ${name}`);
+    }
+    assert.match(await page.locator(".gt-key-card-ongoing").textContent(), /\u2192.*ongoing/);
+    assert.match(await page.locator(".gt-key-card-unknown").textContent(), /\?.*end unknown/);
+  }
+});
+
 test("N / P0-08: a fixed host scrolls only lanes with classic scrollbars", async (t) => {
   const page = await pageFor(t, { deviceScaleFactor: 1.5 }, { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
   await page.evaluate(async () => {

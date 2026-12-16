@@ -42,7 +42,6 @@ jobs:
           path: ${{ runner.temp }}/timeline-scale.json
           if-no-files-found: warn
       - run: node --test test/browser/spatial.mjs
-      - run: node --test test/browser/globe.mjs
       - run: node --test test/browser/gallery-3d.mjs
         if: ${{ !cancelled() }}
       - run: npm run benchmark
@@ -65,3 +64,6 @@ jobs:
       - name: Gate production-scale timeline motion
         if: ${{ !cancelled() }}
         run: node --test test/browser/timeline-motion-budget.mjs
+      - name: Gate timeline and lineage trace motion
+        if: ${{ !cancelled() }}
+        run: node --test test/browser/lineage-trace.mjs

@@ -28,14 +28,20 @@ scope; consumer repositories own their integrations.
 | --- | --- |
 | Graphiti foundation docs | Tracked footprint and links |
 | Graphiti typed core | Build, model fixtures and installed tarball: ESM, CommonJS, declarations, CSS and static reports |
-| Graphiti timeline Chromium | Timeline including production-scale latency gates and 109/1,000/10,000-record scale, globe, spatial foundation, integrated 3D gallery, benchmarks and gallery capture |
+| Graphiti timeline Chromium | Timeline including production-scale latency gates and 109/1,000/10,000-record scale, spatial foundation, integrated 3D gallery, benchmarks and gallery capture |
+| Graphiti globe Chromium | Required globe interaction and M6 journey motion gate |
 | Graphiti pie Chromium | 2D and 3D pie |
 | Graphiti network Chromium | 2D and 3D network, ordinal lineage and static reports |
 | Graphiti bars Chromium | Fixed bars and captures |
 
 ## M6 globe journey motion
 
-The [globe Chromium check](../test/browser/globe.mjs) samples the full
+The required [Graphiti globe Chromium workflow](../.github/workflows/globe-browser.yml)
+runs the [globe browser suite](../test/browser/globe.mjs) on every pull request
+into `main` and on every push to `main`. Its M6 gate requires a p95 frame
+interval under 20 ms and no main-thread task over 50 ms.
+
+The gate samples the full
 [Signal routes fixture](../demo/globe-gallery.mjs): two filled areas (one
 with a hole), three pre-existing routes and four marker stops, at 1x journey
 speed from Play through the final arrival and cleanup frame. On Windows,
@@ -74,6 +80,12 @@ start years 1054–2009 (2026-12-16). The compact, entirely synthetic
 [Observatory network](../demo/production-timeline.mjs) exercises 18 lanes, 109
 records, 90 relationships and 40 events, spanning 1000-01-01 through
 2025-12-31. This covers the full published payload before host filtering.
+
+Scenario F checks the rendered date captions at Decades, Years, and Months
+in the 109-record Observatory fixture. At 1280 × 900 in Chromium 145, the
+visible ongoing and unknown-end captions each fit on one line; tooltips
+retain the same full wording as accessible names, and the key explains both
+symbols. This measures the synthetic fixture, not the live Church History page.
 
 The Church History incident baseline at 1440x900 was on the live consumer,
 not the hosted fixture: longest reported initial task 1510 ms, drag task
@@ -390,6 +402,51 @@ reported 96.5 ms median navigation and 559.2 ms median cold mount for 10,000
 daily points. The current gallery adds bars and lineage, so its navigation
 workload is not comparable to that run. The isolated timeline workloads are
 unchanged. These observations are not pass/fail thresholds or capacity claims.
+
+### Selected-lineage trace budget (M2)
+
+Run `node --test test/browser/lineage-trace.mjs` after building. The benchmark
+uses Chromium 145.0.7632.6, a 1440 × 900 viewport, and four selections per
+chart. The timeline uses the production fixture (18 lanes, 109 records,
+90 relationships, 40 events, 1000–2025) in the 38-year Decades window with zoom
+transitions off. The ordinal lineup uses the largest gallery scope (four cards,
+three relationships).
+
+Local Windows results (AMD Ryzen 9 5900HS), in milliseconds. The host was
+shared with other work (about 64% CPU load), which inflates startup tasks:
+
+| Chart | Trace frames | Trace frame p95 | Longest trace task | Selection-startup frame p95 | Longest startup task |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Timeline horizontal | 64 | 16.7 | None observed | 66.6–100 | 66–95 |
+| Timeline vertical | 62–64 | 16.7–16.8 | None observed in 7 of 8 runs; 66 in 1 | 66.6–116.7 | 76–130 |
+| Ordinal lineage | 164 | 16.7 | None observed | — | None observed |
+
+Trace frames and overlapping Long Tasks are measured from the first observed
+overlay through cleanup. Startup is reported separately from input until the
+overlay is observed; it includes existing selection layout, paint, and the wait
+for final route geometry. All active traces met the <20 ms frame p95 target.
+The ≤50 ms task target was met in every run except one vertical run (66 ms);
+four repeated vertical runs then observed no task in the trace window. The
+input-to-first-pulse window does **not** meet the 50 ms target in either
+orientation. This is not a pass for end-to-end selection latency or the
+separate M0 zoom-transition gate.
+
+**Matched startup control.** The same build, fixture, viewport, host and
+sampler ran four vertical selections per mount over three alternated rounds,
+recording Long Tasks from input through 12 frames with `motion.trace` on and
+off. With the original per-element `opacity` dimming, 7 of 12 selections with the trace off had a task ≥50 ms (54–82,
+median 62). With the trace on,
+all 12 had one (51–92, median 71.5). The task occurs without the trace, so it
+is the existing selection repaint (compare the 55–65 ms vertical repaints
+above). The trace's own JavaScript costs about 4 ms per selection (3 ms
+collecting 429 marks). Removing the dimming rule removed most of the excess, so
+the added cost was rendering one compositing group per dimmed mark. SVG marks
+now dim through inherited `fill-opacity` and `stroke-opacity`. HTML controls
+keep `opacity`. After the change, the same control measured a worst task per
+selection of 0–109 ms (median 75.5) with the trace on and 0–107 ms (median 74)
+off. With old and new CSS alternated on the same build, the worst startup task
+was 83 and 92 vs 66 and 82 ms horizontally and 110 and 107 vs 110 and 83 ms
+vertically. The remaining repaint task is tracked as separate P0-11 work.
 
 ### Production timeline motion budget (M0)
 

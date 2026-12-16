@@ -8,7 +8,7 @@ import { timeScale } from "./timeline-viewport.js";
 import type { TimelineLevel } from "./timeline-level.js";
 import type { MarkRenderer } from "./timeline-plot-contract.js";
 import { describePlacement } from "./timeline-annotations.js";
-import { decorateDatedCard, detailCardContent } from "./timeline-detail-cards.js";
+import { decorateDatedCard, detailCardContent, noteDetailCardDates } from "./timeline-detail-cards.js";
 import { decorateDetailGroup } from "./timeline-groups.js";
 
 type Placed<N> = Extract<TimelineEntry<N>, { kind: "node" }>["node"];
@@ -266,6 +266,7 @@ export function renderVerticalMark<N extends GraphNode>(renderer: MarkRenderer<N
       .filter(Boolean).join(". ");
     control = action("node", node.record.id, name, text);
     decorateDatedCard(control, content);
+    noteDetailCardDates(node.placement, frame.noteEncoding);
     if (glyph.kind === "interval") {
       const start = glyph.startPrecision?.[1] ?? glyph.start;
       const end = glyph.end ?? glyph.endPrecision?.[0] ?? (glyph.ending === "ongoing" ? length : null);

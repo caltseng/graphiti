@@ -69,6 +69,24 @@ for has merged (Graphiti #83, #84).
 | M9 | `stillGoing` | Still-going cue | timeline | Ongoing bodies' end arrows shimmer once on arrival (3 s, then stop); never loops. As delivered: three 1 s glint passes per arrow, the first time each comes into view in a mount. |
 | M10 | `networkTime` | Network over time | network (2D) | A native date slider and exact-date host setter show supplied observation periods. Observed relationships and activity-band placements crossfade at fixed positions; undated relationships stay visible and labeled. See the [host contract](../architecture/network.md#network-over-time). |
 
+## M2 trace behavior
+
+The M2 trace follows structural predecessors and successors, ordered by edge
+date on the timeline (falling back to target start) and target rank in ordinal
+lineage. `claim`, `claimed` and `disputed` links touching that lineage march as
+dashes; they do not extend structural ancestry. Direct structural sources of an
+edge into the lineage (merge contributors, as in the selected story) also pulse
+and stay undimmed, but their own predecessors do not. As in the story, every
+structural edge between two traced bodies is part of the trace. Unrelated SVG marks dim
+through paint opacity (`fill-opacity`, `stroke-opacity`) and HTML controls
+through `opacity`. Visible routes take 220 ms per
+hop; long traces group consecutive hops into at most nine beats. A route
+without drawn geometry (for example one listed in overflow) does not acquire
+an invented path. The current selection stays highlighted, and reduced motion
+applies that emphasis instantly. The trace never changes chart selection,
+camera or focus. `trace: false` or `level: "off"` leaves the chart's ordinary
+selection styling and behavior alone.
+
 ## Delivery
 
 M1 ships in the 2D calendar, not the relationship presentation or 3D mount.

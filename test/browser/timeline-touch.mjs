@@ -359,9 +359,9 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
           if (id === "states" && orientation === "vertical" && period === "1943-01-01/1946-01-01" && !result.phone &&
               names.has("at-second")) {
             const card = plot.locator(`.gt-node-label[data-gt-action='["node","at-second"]']`);
-            assert.match(await card.innerText(), /Apr 1945 to ongoing/, label);
+            assert.match(await card.innerText(), /Apr 1945 \u2192/, label);
             assert.doesNotMatch(await card.innerText(), /1945-04-27/, label);
-            assert.match(await card.getAttribute("aria-label"), /1945-04-27/, label);
+            assert.match(await card.getAttribute("aria-label"), /1945-04-27 to ongoing/, label);
           }
           for (const badge of result.badges) assert.doesNotMatch(badge, /^(?:Link|\d+(?: links?| × .+)?)$|↗/i);
           if (result.phone) {
