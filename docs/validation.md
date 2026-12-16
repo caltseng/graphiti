@@ -168,9 +168,10 @@ paint ranged from 76.3 to 108.0 ms in the five matched samples. This is local
 Graphiti evidence, not a pass against live ChurchTree's release thresholds or
 a replacement for the production and scale guards above.
 
-With the same archived data and viewport but a fixed 420px plot height in
-place of `maxPlotHeight`, two pairs also matched geometry. Layout counts
-went from 175 to 44 at mount and 21 to 15 on button zoom in both pairs.
+With the same archived data at 390x844, omitting `maxPlotHeight` produced
+a non-flowing plot with a measured viewport height of 667px. Both pairs
+matched geometry. Layout counts went from 175 to 44 at mount and 21 to 15
+on button zoom in both pairs.
 
 The first phone-only batching revision missed the unchanged 100 ms hosted
 vertical wheel budget twice (102.5 and 100.2 ms). The 1440x900 Scenario N
