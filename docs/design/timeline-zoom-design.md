@@ -188,7 +188,7 @@ shipped typed contract and a checked example are in the
 | `label` | Full name | required |
 | `shortLabel` | Everyday short name when the full name does not fit ("West Germany", "Vichy France"). Never an unexplained acronym. | Truncate the full name with the full name accessible |
 | Relationship `phrase` | Reads as "source *phrase* target" ("Sudetenland ceded to", "occupied as") | Relationship type name ("split", "merger") |
-| Relationship date | Positions the connection and its label | Runtime exception: the mock's target-start fallback is not implemented; undated relationships stay unplaced and listed |
+| Relationship date | Positions the connection and its label | Runtime exception: the mock's target-start fallback is not implemented. An undated relationship gets no date; it is drawn between plotted endpoints from the source's position, without a date, and listed. If an endpoint is unplaced it has no plotted route |
 | `role` text ("in exile", "Axis puppet state", "four-power occupation") | Bodies that run beside the governing line; shown as words on the card and as a hollow line | Treat as governing; overlaps go to extra rows |
 | Curated groups `{ title, members }` | Names crowded periods at coarse zoom ("Allied occupation of Germany") | Derived summary from member names (shared stems collapse: "US, British, French and Soviet zones") |
 | Headline relationships `{ edgeId, name }` | Names an existing dated edge as one of the few landmarks shown at overview ("Anschluss") | None drawn at overview; all appear from decades down |
