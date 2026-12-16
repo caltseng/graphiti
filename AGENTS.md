@@ -27,8 +27,9 @@ design, and evidence before changing behavior.
   boundaries, host responsibilities, model separation and interaction
   requirements. Avoid speculative graph types and plugin frameworks.
 - Keep reusable code under `src/`, tests under `test/`, the gallery under `demo/`,
-  and generated `dist/` output untracked. Do not modify or migrate ChurchTree or
-  Heartbeat. Use synthetic gallery fixtures except for sourced public historical
+  and generated `dist/` output untracked. ChurchTree is a downstream consumer;
+  Heartbeat is a possible consumer. Do not modify or migrate either.
+  Use synthetic gallery fixtures except for sourced public historical
   timeline facts. Follow each chart's source restrictions; never use private
   data or copy third-party datasets, prose or images into demos or captures.
 - Keep chart output DOM-safe by default; document which custom-rendering inputs
@@ -36,6 +37,9 @@ design, and evidence before changing behavior.
 
 ## Validation and maintenance
 
+- New files under `src/`, `test/`, `demo/`, `docs/`, `scripts/`, and `.github/`
+  need no CI edit. For paths outside the allowlist, update the
+  [foundation docs workflow](.github/workflows/foundation-docs.yml).
 - Use the [local development commands](README.md#local-development) and the
   smallest checks that exercise the change. Tie fixtures to the relevant
   requirement and scenario IDs. Model tests and emulation do not replace

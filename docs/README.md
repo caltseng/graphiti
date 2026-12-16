@@ -15,11 +15,10 @@
   target for P0-12 at every zoom level, orientation, preview and phone width).
 - **Validation:** [integrated evidence, benchmark and release limits](validation.md).
 - **Static reports:** [pinning the tarball, CSP-safe selection and classic-script redraws](../README.md#static-reports).
-- **Plan:** [incremental PR sequence and acceptance evidence](implementation-plan.md).
 - **Interactive 3D (experimental timeline, pie/donut and network):**
   [requirements](spec/interactive-3d-requirements.md),
-  [architecture and 3D timeline mount](architecture/interactive-3d.md) and
-  [delivery plan](interactive-3d-plan.md).
+  [architecture and mounts](architecture/interactive-3d.md), and
+  [integrated gallery evidence](validation.md#integrated-3d-gallery-acceptance).
 - **Architecture:** [shared contracts and layout boundaries](architecture/README.md).
 - **Contributing:** [scope, invariants and maintenance](../AGENTS.md).
 - **Brand:** [logo assets, palette and usage](brand/README.md).
@@ -39,7 +38,7 @@ to explore the interactive versions.
 **[Timeline](architecture/README.md#browser-timeline):** The Station Log shows
 dated station histories and how projects split or converge.
 
-![Fictional station histories drawn as horizontal bars against a year axis with links between related records.](gallery/timeline.png)
+[Station Log screenshot](gallery/timeline.png)
 
 Exhibit G uses compact density, a pinned calendar axis and host-supplied lane
 titles to fit eighteen station families on one desktop screen.
@@ -81,7 +80,7 @@ The **2D / 3D** and **Solid pie** controls preserve the current drill path and
 leaf selection. In 3D, orbit/zoom/pan the constant-thickness sectors, then read
 the exact labels and missing-value explanations in the shared list.
 
-![The sample-register donut in native 3D, with an open hole, striped coverage gap and named camera controls above its exact-value list.](gallery/pie-3d.png)
+[Open-hole 3D donut screenshot](gallery/pie-3d.png)
 
 ![The same inventory as a rotated solid pie with constant-height sidewalls; perspective changes appearance, not its values.](gallery/pie-3d-rotated.png)
 
