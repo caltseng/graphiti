@@ -140,7 +140,8 @@ custom rendering trust is documented. Extend the attractive offline-capable loca
 demo gallery with synthetic hierarchy, pie/donut variants, drill-down, partial
 totals and disclosures. Keep demo-only controls/content out of reusable exports.
 Ship actual install/build/run instructions and keyboard/pointer controls.
-ChurchTree adoption is a later goal; no current consumer migration or hosting.
+[ChurchTree's pie adoption](https://github.com/caltseng/churchtree/pull/234) is
+separate from Graphiti's release scope; Graphiti owns no consumer migration or hosting.
 
 ## Acceptance fixtures
 

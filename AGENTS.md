@@ -2,12 +2,11 @@
 
 Graphiti is a reusable graph/chart component for beautiful, informative charts.
 Timeline is first, followed by hierarchical pie/donut and a relationship network.
-Read the [documentation index](docs/README.md) for the independent requirements,
-architecture boundaries and staged plan before changing behavior.
+Read the [documentation index](docs/README.md) for the independent requirements
+and architecture boundaries before changing behavior.
 
 For optional interactive 3D work, follow the
-[3D requirements](docs/spec/interactive-3d-requirements.md) and
-[delivery plan](docs/interactive-3d-plan.md). Preserve 2D APIs and defaults;
+[3D requirements](docs/spec/interactive-3d-requirements.md). Preserve 2D APIs and defaults;
 use native browser rendering and maintain equivalent keyboard/list access.
 The WebGL2 foundation (`spatial-*`) stays private: chart slices adopt it through
 their own adapter and mount (`graphiti/timeline-3d`, `graphiti/pie-3d`
@@ -46,11 +45,11 @@ ahead of the owning slice.
   first browser component, then extend it for pie/donut and network. Keep demo content/UI
   separate from reusable exports. Include actual install/build/run instructions,
   readable explanations, thoughtful typography/spacing, responsive themes and
-  accessible contrast. ChurchTree and Heartbeat are future consumers; do not
-  modify or migrate either. Use synthetic fixtures except for public historical
-  facts in timeline demos: self-author names, dates and transitions with source
-  notes and alternative dates. No personal, contact, message or photo data,
-  copied datasets, prose or images, or claims of causation.
+  accessible contrast. ChurchTree is a downstream consumer; Heartbeat is a
+  possible consumer. Do not modify or migrate either. Use synthetic fixtures
+  except for public historical facts in timeline demos: self-author names,
+  dates and transitions with source notes and alternative dates. No personal,
+  contact, message or photo data, copied datasets, prose or images, or claims of causation.
 
 ## Correctness and interaction
 
@@ -113,8 +112,8 @@ ahead of the owning slice.
 - When a visible gallery demo changes, refresh the affected screenshots using
   the [Chromium capture instructions](docs/README.md#refresh-the-screenshots).
   Capture only rendered fixtures permitted above, never mocks or private data. Keep
-  one shared set of PNGs in `docs/gallery/` and maintain descriptive alt text
-  and relative links in both README files.
+  one shared set of PNGs in `docs/gallery/`; embed each screenshot in only one
+  README with descriptive alt text and a relative link.
 - For visible timeline (and other chart) design changes, first agree requirements
   and a set of mocks covering every zoom level and phone, checked in under
   `docs/design/` (see the [timeline zoom design](docs/design/timeline-zoom-design.md)).

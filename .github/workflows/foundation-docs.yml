@@ -29,7 +29,7 @@ jobs:
           $required = @(
             'AGENTS.md', 'README.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md',
             'docs/README.md', 'docs/architecture/README.md',
-            'docs/implementation-plan.md', 'docs/spec/timeline-library-requirements.md',
+            'docs/spec/timeline-library-requirements.md',
             'docs/spec/pie-component-requirements.md', 'docs/spec/network-component-requirements.md'
           )
           foreach ($file in $required) {

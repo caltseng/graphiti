@@ -28,23 +28,18 @@ selection and list access; 2D stays the default. The sample inventory also offer
 `graphiti/pie-3d`: solid or open-hole extruded sectors with the same drill path,
 exact values and 2D/list access. Both network exhibits offer `graphiti/network-3d`:
 orbit the frequency ledger or dense recency snapshot without changing rings,
-directed relationships or evidence. See the [3D requirements](docs/spec/interactive-3d-requirements.md),
-[delivery plan](docs/interactive-3d-plan.md) and
-[recorded evidence and gaps](docs/validation.md#3d-timeline-evidence).
+directed relationships or evidence. See the [3D requirements](docs/spec/interactive-3d-requirements.md)
+and [integrated gallery evidence](docs/validation.md#integrated-3d-gallery-acceptance).
 
-Graphiti will implement its own model, timeline and network layouts, relationship routing,
-semantic zoom, viewport interaction and browser renderer rather than wrapping or
-deriving from an existing graph/timeline visualization library. Original custom
-ChurchTree pie code may be extracted/adapted with provenance; external chart
-libraries and third-party datasets are not included in that authorization. Native
-browser APIs and ordinary development tooling are acceptable.
+Graphiti implements its own models, layouts and browser rendering with native
+browser APIs, not a graph or timeline library. See the [contributor guide](AGENTS.md)
+for the narrow ChurchTree pie provenance exception.
 
 - [Contributor and agent guide](AGENTS.md)
 - [Documentation index](docs/README.md)
-- [Standalone timeline requirements and acceptance A-J](docs/spec/timeline-library-requirements.md)
+- [Standalone timeline requirements and scenarios A-M](docs/spec/timeline-library-requirements.md)
 - [Standalone hierarchical pie/donut requirements](docs/spec/pie-component-requirements.md)
 - [Standalone network requirements](docs/spec/network-component-requirements.md)
-- [Staged implementation plan](docs/implementation-plan.md)
 - [Architecture and component boundaries](docs/architecture/README.md)
 - [Brand assets and usage](docs/brand/README.md)
 
@@ -52,114 +47,27 @@ The timeline must preserve proportional elapsed time, variable actual durations,
 ongoing/unknown end distinctions and accessible short items without fake dates.
 Zoom expands/collapses semantic groups; background mouse dragging pans the view.
 Hosts retain control over content, sourcing, routing and details. No hosted
-service or CMS is in scope. ChurchTree and Heartbeat are future consumers;
-neither is migrated or modified here.
-
-The implementation plan delivers a polished local demo gallery with synthetic
-content alongside the first functioning browser component, then adds pie/donut
-and network views.
-Reusable exports remain independent of demo UI.
-Work lands incrementally through [Phalanx](https://github.com/caltseng/phalanx)
-as individual PRs merged into main. No public deployment is in scope.
+service or CMS is in scope. ChurchTree has adopted Graphiti in its own repo,
+including [Church History](https://github.com/caltseng/churchtree/pull/267) and
+[U.S. affiliation pies](https://github.com/caltseng/churchtree/pull/234).
+Graphiti does not own consumer integration or hosting; Heartbeat remains a
+possible consumer.
 
 ## Gallery screenshots
 
-These are Chromium captures of the local **Coastal Signal Atlas** gallery.
-See the [gallery documentation](docs/README.md#local-gallery)
-for component guides and capture instructions.
-
-### Relationship timeline
+The local **Coastal Signal Atlas** gallery shows the charts in use.
+See the [full gallery tour](docs/README.md#local-gallery) for more screenshots,
+component guides and capture instructions.
 
 ![The Station Log plots fictional coastal stations as dated bars linked by branches and merges.](docs/gallery/timeline.png)
 
-### Dense timeline
-
-![Eighteen titled lanes of fictional station families from 1054 to 2009 fit one screen in compact density under a century axis.](docs/gallery/timeline-dense.png)
-
-The default [proportional calendar](docs/architecture/README.md#browser-timeline)
-supports named groups and typed routes with dated hover, keyboard and touch
-previews. On phones the same previews open in a bottom sheet.
-Hosts can opt into a switchable relationship view without changing the calendar default.
-
-### Grouped lifespans
-
-![Sixteen titled lanes of fictional guild lifespans fit a 960 by 700 plot: each tradition's houses after 1800 collapse into a dashed group label, while early houses keep their own labels.](docs/gallery/timeline-lifespan.png)
-
-![The same sixteen guild lanes side by side in vertical orientation, with rotated lane headings and labels running along the time axis so every lane fits the 960 by 700 plot.](docs/gallery/timeline-lifespan-vertical.png)
-
-### Timeline in 3D
-
-The gallery opens with a short **Explore in 3D** guide to the shared gestures
-and controls.
-
-![The Explore in 3D guide lists orbit, pan, zoom, reset and select gestures, and notes that depth, height and thickness are presentation only.](docs/gallery/explore-3d.png)
-
-![The same Station Log in 3D: raised bars and posts on a tilted floor keep one time scale, with arched relationship routes and grouped labels.](docs/gallery/timeline-3d.png)
-
-![The 3D station log on a 390-pixel phone: wrapped orbit, pan, zoom and Fit controls above a compact stage with grouped entry labels and year ticks.](docs/gallery/timeline-3d-mobile.png)
-
-### Hierarchical pie/donut
-
-After drilling in 2D, tap anywhere in the donut hole to go up one level; use
-Back in the toolbar if the hole is too small to touch or the pie is solid.
-
-![The coastal sample inventory shows a donut with labeled sample categories and a list for drilling into the breakdown.](docs/gallery/pie.png)
-
 ![The synthetic sample inventory in 3D has a genuinely open donut hole, striped non-category gap, orbit controls and an exact-value category list.](docs/gallery/pie-3d.png)
-
-![The same samples as a rotated solid 3D pie: constant-height sidewalls show depth without encoding another quantity.](docs/gallery/pie-3d-rotated.png)
-
-### Relationship network
-
-![The harbor's frequency network links a central signal desk to fictional stations arranged in observation-frequency rings.](docs/gallery/network.png)
-
-![The same ledger in 3D, with elevated shapes, a gold selected contact and its lower-bound evidence in the adjacent inspector.](docs/gallery/network-frequency-3d.png)
-
-![The rotated 3D recency map shows three bands of fictional relays, with an unknown observation date explained beside the map.](docs/gallery/network-recency-3d.png)
-
-### Geographic globe
-
-![Fictional signal areas with an opening in the Western shelf, relay paths and labeled beacons.](docs/gallery/globe.png)
-
-### Fixed quantitative bars
-
-The **Days on watch** exhibit demonstrates independent grouped station
-measurements, including threshold and withheld values, on a fixed zero-to-100% scale.
-
-![Independent fictional station measurements on fixed zero-to-100-percent tracks, grouped by northern and southern stations, with published values and source notes.](docs/gallery/bars.png)
-
-### Ordinal lineage
-
-![Fictional program families appear as ordered cards in branch lanes, joined by solid split routes and a dashed origin-context connection.](docs/gallery/lineage.png)
-
-### World War II readability cases
-
-The 2D calendar offers light and dark themes, visible-span level notifications,
-and dated body cards with proportional lifespans in horizontal decades, years and months views.
-The months view adds sourced event points and spans alongside shaded historical periods.
-Compare [decade stacks](docs/gallery/ww2-decades.png) with [expanded year groups](docs/gallery/ww2-years.png).
-Zoom changes the presentation without displacing dates or losing keyboard focus and selection.
-See the [calendar level framework](docs/architecture/timeline-levels.md)
-for the optional host presentation data and what the current calendar draws.
-
-Use **Focus period** and switch orientation to compare [measured readability](docs/validation.md#calendar-readability-results) at fit and close up. Hover, focus or tap a group to preview dated members.
-In a detail view, focus the [June 1945 occupation caption](docs/gallery/ww2-preview-route.png)
-to inspect its four original relationships. A named wire tip reveals the other endpoint.
-
-![Ten governing tracks, parallel bodies, shaded world-war periods, named occupation eras and dated landmark connections.](docs/gallery/ww2-states.png)
-
-[Light and dark desktop overview comparisons](docs/validation.md#desktop-overview).
-On phones, the overview uses proportional lane strips above dated entries and
-landmarks. [Phone overview and matched capture](docs/validation.md#phone-overview).
-Phone detail defaults to vertical; choose **Horizontal** to scroll the
-[proportional time axis inside the plot](docs/validation.md#explicit-horizontal-phone-detail).
-
-![Five theater lanes with individually dated campaigns and conferences at fit.](docs/gallery/ww2-events.png)
 
 ## Local development
 
 Install [Node.js 20.11 or newer](https://nodejs.org/) with its bundled npm.
 Typed core CI checks the minimum version; the hosted Chromium jobs use Node 24.
+See [the six hosted checks](docs/validation.md#hosted-checks) for their coverage.
 For a clean checkout:
 
 ```sh
