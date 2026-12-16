@@ -71,6 +71,40 @@ test("D/E/H: anchored wheel, label drag without selection, resize/orientation, a
   await page.waitForFunction((before) => document.querySelector("#long-view output").textContent !== before, untouched);
 });
 
+test("L: a card swept under a resting cursor keeps the focused card's preview", async (t) => {
+  const page = await pageFor(t);
+  await mountProbe(page);
+  const root = page.locator("#probe");
+  const preview = root.locator(".gt-preview");
+  const cards = await root.locator(".gt-labels").evaluate((labels) => [...labels.querySelectorAll("button.gt-node-label")]
+    .flatMap((card) => {
+      const { x, y, width, height } = card.getBoundingClientRect();
+      const point = { x: Math.round(x + width / 2), y: Math.round(y + height / 2) };
+      return card.contains(document.elementFromPoint(point.x, point.y)) ? [{ ...point, action: card.dataset.gtAction }] : [];
+    }));
+  const card = (action) => root.locator(`.gt-node-label[data-gt-action=${JSON.stringify(action)}]`);
+  const previewing = [];
+  for (const candidate of cards) {
+    await page.mouse.move(candidate.x, candidate.y);
+    if (await card(candidate.action).getAttribute("aria-expanded") === "true") previewing.push(candidate);
+    if (previewing.length === 2) break;
+  }
+  assert.equal(previewing.length, 2, "two plotted cards open hover previews");
+  const [hovered, focused] = previewing;
+  await page.mouse.move(hovered.x, hovered.y);
+  await card(focused.action).focus();
+  const name = await preview.getAttribute("aria-label");
+  assert.equal(await card(focused.action).getAttribute("aria-expanded"), "true");
+  // Chromium sends this when layout or scrolling moves a card under a stationary cursor.
+  await card(hovered.action).dispatchEvent("pointerover", {
+    pointerType: "mouse", bubbles: true, composed: true, clientX: hovered.x, clientY: hovered.y,
+  });
+  assert.equal(await preview.getAttribute("aria-label"), name);
+  assert.equal(await card(focused.action).getAttribute("aria-expanded"), "true");
+  await page.mouse.move(hovered.x + 1, hovered.y);
+  assert.equal(await card(hovered.action).getAttribute("aria-expanded"), "true", "moving the pointer still previews");
+});
+
 test("B/C/F/G: measured grouping, keyboard details and focus return, internal edge and full unplaced labels", async (t) => {
   const page = await pageFor(t);
   const root = page.locator("#station-log");
