@@ -250,8 +250,8 @@
 .graphiti-timeline .gt-dashed { stroke-dasharray: 4 3; }
 .graphiti-timeline .gt-duration { stroke: var(--gt-accent); stroke-width: 5; }
 .graphiti-timeline[data-graphiti-entrance-pending] :is(.gt-axis, .gt-surface) { opacity: 0; }
-.graphiti-timeline :is(.gt-axis, .gt-duration) { transform-origin: left top; }
-.graphiti-timeline .gt-duration { transform-box: fill-box; }
+.graphiti-timeline[data-graphiti-entrance] :is(.gt-axis, .gt-duration) { transform-origin: left top; }
+.graphiti-timeline[data-graphiti-entrance] .gt-duration { transform-box: fill-box; }
 .graphiti-timeline[data-graphiti-feedback-full] [data-route-ids] { transition: opacity 120ms ease-in-out; }
 .graphiti-timeline [data-graphiti-edge-feedback="muted"] { opacity: .35; }
 .graphiti-timeline [data-graphiti-edge-feedback="linked"] .gt-route { stroke: var(--gt-accent); }

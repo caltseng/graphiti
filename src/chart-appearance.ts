@@ -10,6 +10,7 @@ export function chartEntrance(root: HTMLElement, motion: MotionController) {
   let release: (() => void) | undefined;
   const finish = () => {
     for (const event of inputEvents) root.removeEventListener(event, cancel, true);
+    root.removeAttribute("data-graphiti-entrance");
     release?.();
     release = undefined;
   };
@@ -38,6 +39,8 @@ export function chartEntrance(root: HTMLElement, motion: MotionController) {
       const start = () => {
         frame = undefined;
         root.removeAttribute("data-graphiti-entrance-pending");
+        // Entrance-only transform references stay off the steady state and zoom morphs.
+        root.setAttribute("data-graphiti-entrance", "");
         try {
           for (const { node, from, delay, duration } of build((callback) => { release = callback; })) {
             const animation = node.animate([{ ...from, offset: 0 }, { offset: 1 }], {
