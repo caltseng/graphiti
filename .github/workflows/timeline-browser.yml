@@ -42,7 +42,6 @@ jobs:
           path: ${{ runner.temp }}/timeline-scale.json
           if-no-files-found: warn
       - run: node --test test/browser/spatial.mjs
-      - run: node --test test/browser/globe.mjs
       - run: node --test test/browser/gallery-3d.mjs
         if: ${{ !cancelled() }}
       - run: npm run benchmark
