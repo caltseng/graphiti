@@ -999,7 +999,10 @@ test("K: the presentation switch exposes its action and reports panel changes", 
     window.probe = mountTimeline(host, model.value, {
       name: "Presentation probe", initialPresentation: "relationships", nodeLabel: (node) => node.label,
       initialView: { ...resetTimelineView(model.value), selection: { kind: "node", id: "de-empire" } },
-      onPresentationChange: (presentation) => window.presentationChanges.push([presentation, window.probe.presentation()]),
+      onPresentationChange: (presentation) => {
+        window.presentationChanges.push([presentation, window.probe.presentation()]);
+        if (window.resetOnPresentationChange) window.probe.reset();
+      },
     });
   });
   const root = page.getByRole("region", { name: "Presentation probe" });
@@ -1024,10 +1027,12 @@ test("K: the presentation switch exposes its action and reports panel changes", 
   await control.tap();
   await assertAction("Show calendar timeline");
   assert.ok(await root.locator(".gt-relationships").isVisible());
+  await page.evaluate(() => { window.resetOnPresentationChange = true; });
   await root.getByRole("button", { name: "Reveal on timeline", exact: true }).click();
   assert.deepEqual(await state(), ["calendar", [
     ["calendar", "calendar"], ["relationships", "relationships"], ["calendar", "calendar"],
   ]]);
+  assert.equal((await viewOf(page)).selection, null);
 });
 
 test("K: dense relationship-first cards retain endpoints, types and dates across calendar zoom", async (t) => {

@@ -533,7 +533,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     wires.replaceChildren(paths);
   }
   const changePresentation = (next: TimelinePresentation) => {
-    const changed = presentation !== next;
     presentation = next;
     relationships.hidden = next !== "relationships";
     calendar.hidden = next !== "calendar";
@@ -543,7 +542,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     switchPath.setAttribute("d", next === "relationships"
       ? "M4 5h16v15H4z M4 10h16 M8 3v4 M16 3v4 M8 14h2 M14 14h2"
       : "M8 12l8-6 M8 12l8 6 M8 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M20 5a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M20 19a2 2 0 1 1-4 0 2 2 0 1 1 4 0");
-    if (changed) options.onPresentationChange?.(next);
   };
   changePresentation(presentation);
   switchButton.addEventListener("click", () => {
@@ -551,6 +549,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     changePresentation(presentation === "calendar" ? "relationships" : "calendar");
     showSelection(false);
     queue();
+    options.onPresentationChange?.(presentation);
   }, { signal });
   picker.addEventListener("change", () => {
     apply({ ...view, selection: { kind: "node", id: picker.value } });
@@ -1541,11 +1540,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       return;
     }
     if (target.dataset.gtControl === "reveal" && view.selection) {
-      if (presentation === "relationships") {
+      const switched = presentation === "relationships";
+      if (switched) {
         changePresentation("calendar");
         showSelection(false);
       }
       reveal(view.selection, true);
+      if (switched) options.onPresentationChange?.(presentation);
       return;
     }
     const key = target.dataset.gtAction;
