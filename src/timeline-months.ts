@@ -17,6 +17,7 @@ type PeriodRecord = TimelineContextPeriod & { readonly id: string };
 export interface TimeAnnotations {
   readonly periods: readonly TemporalRecord<PeriodRecord>[];
   readonly events: readonly TemporalRecord<TimelineEvent>[];
+  readonly eventSourceLinks: ReadonlyMap<string, NonNullable<TimelineEvent["sourceLink"]>>;
   readonly eventHeading: string;
 }
 
@@ -27,7 +28,8 @@ export function timeAnnotations(
   if (!eventHeading.trim()) throw new TypeError("Timeline event heading must not be blank.");
   const named = periods.map((period, index) => ({ ...period, id: `period-${index}` }));
   const ids = new Set<string>();
-  const validatedEvents = events.map((event) => {
+  const eventSourceLinks = new Map<string, NonNullable<TimelineEvent["sourceLink"]>>();
+  for (const event of events) {
     if (!event.id.trim() || !event.label.trim() || ids.has(event.id)) {
       throw new TypeError(`Timeline events require unique nonempty IDs and labels: ${JSON.stringify(event.id)}.`);
     }
@@ -37,20 +39,22 @@ export function timeAnnotations(
       throw new TypeError(`Timeline event ${JSON.stringify(event.id)} needs a point or a bounded interval.`);
     }
       const { sourceLink } = event;
-      if (sourceLink === undefined) return event;
-      if (typeof sourceLink?.label !== "string" || !sourceLink.label.trim()) {
+      if (sourceLink === undefined) continue;
+      const label = sourceLink?.label;
+      const href = sourceLink?.href;
+      if (typeof label !== "string" || !label.trim()) {
         throw new TypeError(`Timeline event ${JSON.stringify(event.id)} sourceLink.label must not be blank.`);
       }
-      if (!isNavigationHref(sourceLink.href)) {
+      if (!isNavigationHref(href)) {
         throw new TypeError(`Timeline event ${JSON.stringify(event.id)} sourceLink.href must be a relative or HTTP(S) URL.`);
       }
-      return { ...event, sourceLink: { label: sourceLink.label, href: sourceLink.href } };
-    });
+      eventSourceLinks.set(event.id, { label, href });
+    }
   if (named.some((period) => !period.label.trim())) throw new TypeError("Timeline context periods require labels.");
   const normalizedPeriods = normalizeTemporal(named, (period) => ({
     kind: "interval", start: period.start, end: { kind: "known", date: period.end },
   }));
-  const normalizedEvents = normalizeTemporal(validatedEvents, (event) => event.placement);
+  const normalizedEvents = normalizeTemporal(events, (event) => event.placement);
   if (!normalizedPeriods.ok || !normalizedEvents.ok) {
     const diagnostics = [
       ...(!normalizedPeriods.ok ? normalizedPeriods.diagnostics : []),
@@ -59,7 +63,8 @@ export function timeAnnotations(
     throw new TypeError(`Invalid timeline annotation: ${diagnostics.map((issue) =>
       `${issue.id} ${issue.field}: ${issue.message}`).join(" ")}`);
   }
-  return { periods: normalizedPeriods.value, events: normalizedEvents.value, eventHeading: eventHeading.trim() };
+  return { periods: normalizedPeriods.value, events: normalizedEvents.value, eventSourceLinks,
+    eventHeading: eventHeading.trim() };
 }
 
 export function annotationBounds(placement: NormalizedPlacement): [number, number] | undefined {

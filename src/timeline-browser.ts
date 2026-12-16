@@ -1538,14 +1538,14 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       dismiss();
       setOrigin(target);
       const body = [el("p", "", describePlacement(event.placement))];
-      const { sourceLink, source } = event.record;
+      const sourceLink = annotations.eventSourceLinks.get(id);
       if (sourceLink) {
         const citation = el("p", "", "Source: ");
         const link = el("a", "gt-source-link", sourceLink.label);
         link.href = sourceLink.href;
         citation.append(link);
         body.push(citation);
-      } else if (source) body.push(el("p", "", `Source: ${source}`));
+      } else if (event.record.source) body.push(el("p", "", `Source: ${event.record.source}`));
       openDetails(event.record.label, body, true);
       inspector.dataset.eventDetail = "";
       return;

@@ -113,7 +113,16 @@ test("P0-12 Scenario M: event tracks retain source precision and reserve labels 
 test("P0-12 Scenario M: structured event citations reject invalid names and destinations with the event ID", () => {
   const event = { id: "cited", label: "Event", placement: { kind: "point", date: { value: "1945" } } };
   const sourceLink = { label: "Event archive", href: "https://example.org/citation" };
-  assert.deepEqual(timeAnnotations([], [{ ...event, sourceLink }]).events[0].record.sourceLink, sourceLink);
+  const getterEvent = new (class {
+    get id() { return event.id; }
+    get label() { return event.label; }
+    get placement() { return event.placement; }
+    get sourceLink() { return sourceLink; }
+  })();
+  const annotations = timeAnnotations([], [getterEvent]);
+  assert.equal(annotations.events[0].record, getterEvent);
+  assert.equal(annotations.events[0].placement.date.precision, "year");
+  assert.deepEqual(annotations.eventSourceLinks.get(event.id), sourceLink);
   assert.throws(() => timeAnnotations([], [{ ...event, sourceLink: { ...sourceLink, label: " " } }]),
     /"cited" sourceLink\.label/);
   for (const href of ["", "https://[", "java\tscript:alert(1)", "data:text/html,test"]) {
