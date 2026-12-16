@@ -3,7 +3,9 @@ import { bindPanZoomGestures } from "./pan-zoom-gestures.js";
 
 interface GestureCamera {
   move(from: NetworkPoint, to: NetworkPoint): void;
+  endDrag?(commit: boolean): void;
   pinch(at: NetworkPoint): (to: NetworkPoint, factor: number) => void;
+  endPinch?(): void;
   zoom(at: NetworkPoint, factor: number): void;
 }
 
@@ -16,7 +18,9 @@ export function bindNetworkGestures(surface: HTMLElement, signal: AbortSignal, c
     sample: local,
     project: (point) => point,
     move: (from, to) => camera.move(from, to),
+    endDrag: (commit) => camera.endDrag?.(commit),
     startPinch: (at) => camera.pinch(at),
+    endPinch: () => camera.endPinch?.(),
     zoom: (event, factor) => camera.zoom(local(event), factor),
     ignoreWheel: (event) => event.ctrlKey || event.metaKey,
     suppressOnCancel: true,

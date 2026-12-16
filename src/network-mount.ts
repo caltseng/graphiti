@@ -1,6 +1,7 @@
 import { activeIn, button, el, svgEl } from "./dom.js";
 import { chartEntrance, edgeFeedback, entranceSequence } from "./chart-appearance.js";
-import { createMotion, validateMotion, type MotionDiagnostic, type MotionHandle, type MotionOption } from "./motion.js";
+import { createGlide, createMotion, glideTiming, interruptibleAnimation, motionEffect, roundScale, validateMotion,
+  type MotionDiagnostic, type MotionHandle, type MotionOption } from "./motion.js";
 import { layoutNetwork } from "./network.js";
 import type { GraphData, GraphDiagnostic, Result } from "./index.js";
 import type {
@@ -220,8 +221,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     const offset = factor * layout.nodeRadius + 14;
     mapLabel.setAttribute("y", String(Math.max(13, Math.min(height - 4, y + offset <= height - 4 ? y + offset : y - offset))));
   }
-  function zoomAt(from: NetworkPoint, to: NetworkPoint, zoom: number, base = camera) {
-    fades.finish();
+  function placeCamera(from: NetworkPoint, to: NetworkPoint, zoom: number, base = camera) {
     const next = clampZoom(zoom);
     const before = scale(base.zoom);
     const after = scale(next);
@@ -232,11 +232,59 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     };
     drawCamera();
   }
+  const glide = createGlide(win);
+  const gliding = () => motion.enabled("glide") && motion.level() === "full";
+  let zoomSettle: ReturnType<typeof interruptibleAnimation> | undefined;
+  let settleTimer: number | undefined;
+  /** Stop a coasting pan or settling zoom where it is; the camera is already live. */
+  function haltGlide() {
+    glide.stop();
+    zoomSettle?.stop();
+    zoomSettle = undefined;
+    if (settleTimer !== undefined) win.clearTimeout(settleTimer);
+    settleTimer = undefined;
+  }
+  // After a wheel or pinch zoom rests, ease the zoom to a round scale about the same point.
+  function scheduleZoomSettle(at: NetworkPoint) {
+    if (settleTimer !== undefined) win.clearTimeout(settleTimer);
+    settleTimer = undefined;
+    if (!gliding()) return;
+    settleTimer = win.setTimeout(() => {
+      settleTimer = undefined;
+      const target = roundScale(camera.zoom, minZoom, maxZoom);
+      if (!active || !gliding() || Math.abs(Math.log(target / camera.zoom)) < 1e-3) return;
+      const animation = interruptibleAnimation(win, camera.zoom, (zoom) => placeCamera(at, at, zoom));
+      zoomSettle = animation;
+      animation.to(target, glideTiming.settle, (progress) => 1 - (1 - progress) ** 3, () => {
+        if (zoomSettle === animation) zoomSettle = undefined;
+      });
+    }, glideTiming.wheelIdle);
+  }
+  const panPoint = (factor = scale()) => ({ x: -camera.x * factor, y: -camera.y * factor });
+  function releaseGlide() {
+    const factor = scale();
+    const { minX, minY, maxX, maxY } = layout.bounds;
+    if (!Number.isFinite(factor) || factor <= 0) return glide.reset();
+    glide.release(panPoint(factor), {
+      bounds: { minX: -maxX * factor, maxX: -minX * factor, minY: -maxY * factor, maxY: -minY * factor },
+      paint: ({ x, y }) => {
+        camera = { ...camera, x: -x / factor, y: -y / factor };
+        drawCamera();
+      },
+      done() {},
+    });
+  }
+  function zoomAt(from: NetworkPoint, to: NetworkPoint, zoom: number, base = camera) {
+    haltGlide();
+    fades.finish();
+    placeCamera(from, to, zoom, base);
+  }
   const centerZoom = (factor: number) => {
     const center = { x: width / 2, y: height / 2 };
     zoomAt(center, center, camera.zoom * factor);
   };
   function fit() {
+    haltGlide();
     fades.finish();
     camera = midpoint();
     drawCamera();
@@ -339,6 +387,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
         y: route.source.y / 4 + route.control.y / 2 + route.target.y / 4,
       };
     if (!point) return;
+    haltGlide();
     camera = { x: point.x, y: point.y,
       zoom: clampZoom(Math.max(camera.zoom, 9 / (scale(1) * layout.nodeRadius))) };
     drawCamera();
@@ -445,6 +494,8 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     return retained;
   }
 
+  let pinchAt: NetworkPoint | undefined;
+  let draggedSinceDown = false;
   function setDate(next: string) {
     if (!temporal || !time?.layouts.has(next)) return false;
     if (next === date) return true;
@@ -508,13 +559,60 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   }
 
   const cancelGestures = bindNetworkGestures(map, signal, {
-    move: (from, to) => zoomAt(from, to, camera.zoom),
-    pinch: (at) => {
-      const base = camera;
-      return (to, factor) => zoomAt(at, to, base.zoom * factor, base);
+    move: (from, to) => {
+      draggedSinceDown = true;
+      zoomAt(from, to, camera.zoom);
+      if (gliding()) glide.track(panPoint());
     },
-    zoom: (at, factor) => zoomAt(at, at, camera.zoom * factor),
+    endDrag: (commit) => {
+      if (commit && gliding()) releaseGlide();
+      else glide.reset();
+    },
+    pinch: (at) => {
+      haltGlide();
+      glide.reset();
+      const base = camera;
+      return (to, factor) => {
+        pinchAt = to;
+        zoomAt(at, to, base.zoom * factor, base);
+      };
+    },
+    endPinch: () => {
+      glide.reset();
+      if (pinchAt) scheduleZoomSettle(pinchAt);
+      pinchAt = undefined;
+    },
+    zoom: (at, factor) => {
+      zoomAt(at, at, camera.zoom * factor);
+      scheduleZoomSettle(at);
+    },
   });
+  const glideInput = motionEffect(() => {
+    const listeners = new win.AbortController();
+    const capture = { capture: true, signal: listeners.signal };
+    let stoppedByTap = false;
+    // A press that stops a glide only stops it; lifting without a drag springs back inside the bounds.
+    map.addEventListener("pointerdown", () => {
+      stoppedByTap = glide.active;
+      draggedSinceDown = false;
+      haltGlide();
+    }, capture);
+    map.addEventListener("pointerup", () => {
+      if (stoppedByTap && !draggedSinceDown) releaseGlide();
+    }, capture);
+    map.addEventListener("click", (event) => {
+      if (!stoppedByTap || !event.detail) return;
+      stoppedByTap = false;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, capture);
+    map.addEventListener("keydown", haltGlide, capture);
+    return () => {
+      listeners.abort();
+      haltGlide();
+    };
+  });
+  motion.observe("glide", () => glideInput(active && gliding()));
   map.addEventListener("click", (event) => {
     for (const target of event.composedPath()) {
       const key = hits.get(target);
@@ -545,6 +643,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   const resize = new win.ResizeObserver(([entry]) => {
     if (!entry || !active) return;
     ({ width, height } = entry.contentRect);
+    haltGlide();
     cancelGestures();
     drawCamera();
   });
@@ -582,7 +681,10 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
         if (select(key, from)) from.focus({ preventScroll: true });
       },
       focusList,
-      cancel2D: cancelGestures,
+      cancel2D: () => {
+        haltGlide();
+        cancelGestures();
+      },
       modeChanged(next) {
         mode = next;
         if (spatial) syncTime();
@@ -624,6 +726,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
       const focused = activeIn(root);
       const hadSliderFocus = temporal !== undefined && focused === temporal.slider;
       const hadSelection = Boolean(selected);
+      haltGlide();
       entrance.cancel();
       feedback.clear();
       cancelGestures();
@@ -645,6 +748,8 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     destroy() {
       if (!active) return;
       active = false;
+      haltGlide();
+      glideInput(false);
       entrance.cancel();
       feedback.destroy();
       removeTime();

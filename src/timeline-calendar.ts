@@ -113,6 +113,28 @@ export function calendarTicks(domain: TimeDomain, pixels: number, minSpacing = 8
   return { unit, step: yearStep, ticks };
 }
 
+/**
+ * The tick boundary nearest `day` for the axis step `calendarTicks` chooses for `domain`, such as a
+ * decade or century, so a settling view rests on a round calendar unit.
+ */
+export function snapCalendarDay(day: number, domain: TimeDomain, pixels: number, minSpacing = 88): number {
+  const { unit, step } = calendarTicks(domain, pixels, minSpacing);
+  const nearest = (a: number, b: number) => Math.abs(a - day) <= Math.abs(b - day) ? a : b;
+  if (unit === "day") return Math.round(day / step) * step;
+  const { year, month } = partsOf(day);
+  if (unit === "month") {
+    const at = (index: number) => dayOf(Math.floor(index / 12), (((index % 12) + 12) % 12) + 1);
+    const index = Math.floor((year * 12 + month - 1) / step) * step;
+    return nearest(at(index), at(index + step));
+  }
+  // Year ticks fall on n·step for CE years and 1 - n·step (astronomical) for BCE years, n ≥ 1.
+  const ce = Math.floor(year / step);
+  const bce = Math.floor((1 - year) / step);
+  return [ce * step, (ce + 1) * step].filter((candidate) => candidate >= step)
+    .concat([1 - bce * step, 1 - (bce + 1) * step].filter((candidate) => candidate <= 1 - step))
+    .map((candidate) => dayOf(candidate)).reduce(nearest);
+}
+
 /** Human-readable inclusive range for a visible domain at the precision of its axis unit. */
 export function formatCalendarRange(domain: TimeDomain, unit: CalendarUnit): string {
   const precision = unit === "day" || unit === "month" ? unit : "year";

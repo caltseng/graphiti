@@ -36,8 +36,9 @@ export function bindTimelineGestures(surface: HTMLElement, camera: GestureCamera
       if (event.pointerType === "touch") return false;
       const control = event.target instanceof Element ? event.target.closest("button") : null;
       // Capture on the control until the drag threshold so an ordinary click still reaches it.
-      if (control) control.setPointerCapture(event.pointerId);
-      return !control;
+      // A press that stopped a glide repaints first, so its original control may be gone.
+      if (control?.isConnected) control.setPointerCapture(event.pointerId);
+      return !control?.isConnected;
     },
     suppressOnCancel: true,
     ignoreWheel: (event) => !event.ctrlKey && (

@@ -7,8 +7,8 @@ import {
 import type { GeoPoint, GlobeFeature, GlobeHitTarget, GlobePoint, GlobePolygon, GlobeView } from "./globe.js";
 import { wheelDeltaPixels } from "./wheel.js";
 import { globeJourney, type GlobeJourneyStop } from "./globe-journey.js";
-import { checkedMotion, createMotion, interruptibleAnimation, motionEffect, motionTiming,
-  type MotionHandle, type MotionOption } from "./motion.js";
+import { checkedMotion, createGlide, createMotion, glideTiming, interruptibleAnimation, motionEffect, motionTiming,
+  roundScale, type MotionHandle, type MotionOption } from "./motion.js";
 
 export type GlobeAreaFill = "base" | "highlighted" | "covered" | "selected";
 export interface GlobeAreaFeature {
@@ -148,6 +148,14 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
   let origin: GlobePoint | undefined;
   let dragged = false;
   let pinch: { distance: number; zoom: number } | undefined;
+  const glide = createGlide(browser);
+  const gliding = () => motion.enabled("glide") && motion.level() === "full";
+  // Accumulated drag offset in CSS pixels; glide coasts in the same space.
+  let dragPoint = { x: 0, y: 0 };
+  let pinched = false;
+  let stoppedGlide = false;
+  let zoomSettle: ReturnType<typeof interruptibleAnimation> | undefined;
+  let settleTimer: number | undefined;
   let itinerary = options.journey === undefined ? null : journeyStops(options.journey, options.features);
   const journey = globeJourney(root, motion, () => view, setView, pauseMotion,
     () => canvas.focus({ preventScroll: true }));
@@ -374,6 +382,49 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     flight?.stop();
     flight = undefined;
     finishFlight = undefined;
+    glide.stop();
+    zoomSettle?.stop();
+    zoomSettle = undefined;
+    if (settleTimer !== undefined) browser.clearTimeout(settleTimer);
+    settleTimer = undefined;
+  }
+
+  // After a wheel or pinch zoom rests, ease the zoom to a round scale.
+  function scheduleZoomSettle(): void {
+    if (!gliding()) return;
+    settleTimer = browser.setTimeout(() => {
+      settleTimer = undefined;
+      const target = roundScale(view.zoom, 1, 4);
+      if (destroyed || !gliding() || Math.abs(Math.log(target / view.zoom)) < 1e-3) return;
+      const animation = interruptibleAnimation(browser, view.zoom, (zoom) => setView({ ...view, zoom }));
+      zoomSettle = animation;
+      animation.to(target, glideTiming.settle, (progress) => 1 - (1 - progress) ** 3, () => {
+        if (zoomSettle === animation) zoomSettle = undefined;
+      });
+    }, glideTiming.wheelIdle);
+  }
+
+  function releaseGlide(): void {
+    const { radius } = viewport();
+    if (!radius) return glide.reset();
+    const degrees = 65 / radius;
+    let painted = dragPoint;
+    const minY = dragPoint.y + (-90 - view.latitude) / degrees;
+    const maxY = dragPoint.y + (90 - view.latitude) / degrees;
+    glide.release(dragPoint, {
+      // Longitude wraps freely; latitude rests at the poles.
+      bounds: { minX: -Infinity, maxX: Infinity, minY, maxY },
+      paint: (point) => {
+        // The view clamps at a pole, so track the clamped point; otherwise the spring back from an
+        // overshoot would turn the globe away from the pole it should rest on.
+        const y = Math.min(maxY, Math.max(minY, point.y));
+        const east = (painted.x - point.x) * degrees;
+        const north = (y - painted.y) * degrees;
+        painted = { x: point.x, y };
+        if (east || north) move(east, north);
+      },
+      done() {},
+    });
   }
 
   function setAutoRotate(enabled: boolean, revision?: number): void {
@@ -465,6 +516,13 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     const full = motion.level() === "full";
     if (rotating && (!enabled || !full)) setAutoRotate(false);
     if (!full) finishFlight?.();
+    if (!gliding()) {
+      glide.stop();
+      zoomSettle?.stop();
+      zoomSettle = undefined;
+      if (settleTimer !== undefined) browser.clearTimeout(settleTimer);
+      settleTimer = undefined;
+    }
     if (destroyed) return;
     showRotation(enabled && (options.autoRotate !== undefined || motion.configured("autoRotate") === true));
     if (rotationButton) rotationButton.disabled = !full;
@@ -482,6 +540,7 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     if (!pauseMotion()) return;
     const delta = wheelDeltaPixels(event, canvas.clientHeight);
     move(0, 0, Math.exp(-Math.max(-200, Math.min(200, delta)) / 300));
+    scheduleZoomSettle();
   }, { signal, passive: false });
 
   function hitTest(point: GlobePoint, tolerancePx = 9): GlobePick | null {
@@ -542,6 +601,8 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
 
   canvas.addEventListener("pointerdown", (event) => {
     if (event.button !== 0 || pointers.size >= 2) return;
+    // A press that stops a glide only stops it.
+    if (!pointers.size) stoppedGlide = glide.active;
     pauseMotion();
     if (destroyed) return;
     canvas.setPointerCapture(event.pointerId);
@@ -551,8 +612,12 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     if (pointers.size === 1) {
       origin = point;
       dragged = false;
+      pinched = false;
+      dragPoint = { x: 0, y: 0 };
+      glide.reset();
     } else if (other) {
       dragged = true;
+      pinched = true;
       pinch = { distance: Math.hypot(point.x - other.x, point.y - other.y), zoom: view.zoom };
     }
   }, { signal });
@@ -589,12 +654,20 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
       }
     } else {
       move((last.x - next.x) * 65 / radius, (next.y - last.y) * 65 / radius);
+      if (gliding() && !pinched) {
+        dragPoint = { x: dragPoint.x + next.x - last.x, y: dragPoint.y + next.y - last.y };
+        glide.track(dragPoint);
+      }
     }
   }, { signal });
   canvas.addEventListener("pointerup", (event) => {
     if (!pointers.delete(event.pointerId)) return;
     pinch = undefined;
-    if (dragged || !origin ||
+    if (dragged && !pointers.size && gliding()) {
+      if (pinched) scheduleZoomSettle();
+      else releaseGlide();
+    }
+    if (dragged || !origin || stoppedGlide ||
         Math.hypot(event.clientX - origin.x, event.clientY - origin.y) >= 5) return;
     pauseMotion();
     if (destroyed) return;
@@ -617,6 +690,12 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     if (selected !== null && !snapshot.some(({ id }) => id === selected)) {
       throw new Error(`Unknown globe selection: ${selected}`);
     }
+    // New data stops a coasting glide or pending zoom settle where it is.
+    glide.stop();
+    zoomSettle?.stop();
+    zoomSettle = undefined;
+    if (settleTimer !== undefined) browser.clearTimeout(settleTimer);
+    settleTimer = undefined;
     const nextItinerary = itinerary && journeyStops(itinerary.map(({ id }) => id), snapshot);
     const previousItinerary = itinerary;
     const changedItinerary = nextItinerary && previousItinerary && nextItinerary.some(({ label, point }, index) => {
