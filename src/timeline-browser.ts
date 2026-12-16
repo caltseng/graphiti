@@ -244,7 +244,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     refreshCatalogue: refreshSelectionCatalogue, replaceModel,
   } = bindTimelineSelection(root, model, options, () => view, {
     fallbackFocus: () => presentation === "relationships" ? picker : viewport,
-    findOrigin: (key, origin): HTMLElement | undefined => presentation === "relationships" ? findButton(context, key) :
+    findOrigin: (key, origin): HTMLElement | undefined => presentation === "relationships" ? relationshipControl(key, origin) :
       (origin.dataset.gtListKey ? listControl(origin.dataset.gtListKey) : undefined) ?? findPlotControl(key),
     detailsEnabled,
     positionDetails,
@@ -271,6 +271,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   if (switchable) root.append(switchButton, relationships);
   root.append(calendar);
   inspector.classList.add("gt-selection-card");
+  if (typeof inspector.showPopover === "function") inspector.setAttribute("popover", "manual");
   inspector.setAttribute("role", "region");
   inspector.setAttribute("aria-label", "Timeline selection details");
   if (detailsEnabled) root.append(inspector);
@@ -286,11 +287,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     rememberOrigin(control);
   }
   function positionDetails() {
-    if (!win || inspector.hidden) return;
+    if (!win || inspector.hidden || !inspector.isConnected) return;
+    if (inspector.hasAttribute("popover") && !inspector.matches(":popover-open")) inspector.showPopover();
     const key = detailOrigin?.dataset.gtAction ?? (view.selection && actionKey(view.selection.kind, view.selection.id));
     const chart = presentation === "relationships" ? context : surface;
     const trigger = presentation === "calendar" && revealedOrigin?.isConnected ? revealedOrigin :
-      detailOrigin?.isConnected && chart.contains(detailOrigin) ? detailOrigin : key ? findButton(chart, key) : undefined;
+      detailOrigin?.isConnected && chart.contains(detailOrigin) ? detailOrigin : key ?
+        presentation === "relationships" ? relationshipControl(key, detailOrigin) : findButton(chart, key) : undefined;
     const frame = (presentation === "relationships" ? picker : viewport).getBoundingClientRect();
     const anchor = trigger?.getBoundingClientRect() ?? frame;
     positionSelectionCard(inspector, anchor, Boolean(trigger));
@@ -555,6 +558,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         });
         return control;
       }));
+  }
+  function relationshipControl(key: string, origin?: HTMLElement) {
+    const column = origin?.closest(".gt-incoming, .gt-outgoing");
+    const side = column && context.querySelector<HTMLElement>(
+      column.classList.contains("gt-incoming") ? ".gt-incoming" : ".gt-outgoing");
+    return (side ? findButton(side, key) : undefined) ?? findButton(context, key);
   }
   function renderRelationships() {
     if (presentation !== "relationships") return;
@@ -1740,7 +1749,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         const title = context.querySelector("h3");
         if (title) focusControl(title);
       } else if (inRelationshipPanel && !target.isConnected) {
-        focusControl(findButton(context, key) ?? picker);
+        focusControl(relationshipControl(key, target) ?? picker);
       }
       if (changed) notify();
     } else {

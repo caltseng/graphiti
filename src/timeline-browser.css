@@ -498,6 +498,8 @@
 }
 .graphiti-timeline.gt-calendar-mount > .gt-selection-card:not([hidden]) {
   position: fixed;
+  inset: auto;
+  color: inherit;
   width: min(23.125rem, calc(100% - 16px));
   max-height: min(50dvh, 28rem);
   margin: 0;

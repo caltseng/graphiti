@@ -122,6 +122,7 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
   const incident = (id: string) => model.edges.filter(({ record }) => record.source === id || record.target === id);
 
   const closeDetails = (returnFocus: boolean) => {
+    if (inspector.hasAttribute("popover") && inspector.matches(":popover-open")) inspector.hidePopover();
     inspector.replaceChildren();
     inspector.hidden = true;
     delete inspector.dataset.eventDetail;

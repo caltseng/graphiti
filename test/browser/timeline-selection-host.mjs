@@ -248,3 +248,39 @@ test("relationship-first opt-out preserves focus and announces same-named entrie
     "Selected: Central Station. 1960-01-01", "Selected: Central Station. 1970-01-01",
   ]);
 });
+
+test("details escape a transformed scroll host and return to the outgoing self-link", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1100, height: 800 } });
+  await page.evaluate(async () => {
+    const { createTimeline } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const station = { id: "station", kind: "station" };
+    const result = createTimeline({ nodes: [station], edges: [
+      { id: "self", kind: "linked", source: station.id, target: station.id },
+    ] }, {
+      placementOf: () => ({ kind: "point", date: { value: "1950-01-01" } }), isStructural: () => false,
+    });
+    if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+    const host = Object.assign(document.createElement("div"), { id: "transformed-host" });
+    host.style.cssText = "height: 420px; overflow: auto; transform: translateY(250px)";
+    document.body.replaceChildren(host);
+    mountTimeline(host, result.value, { initialPresentation: "relationships", nodeLabel: () => "Central Station" });
+  });
+  const host = page.locator("#transformed-host");
+  const outgoing = host.locator(`.gt-outgoing button[data-gt-action='["edge","self"]']`);
+  const scroll = () => host.evaluate((node) => [node.scrollTop, scrollY]);
+  await outgoing.focus();
+  const before = await scroll();
+  await page.keyboard.press("Enter");
+  assert.ok(await outgoing.evaluate((button) => button === document.activeElement));
+  await page.keyboard.press("F2");
+  const close = host.getByRole("button", { name: "Close details" });
+  assert.ok(await close.evaluate((button) => {
+    const { left, top, width, height, bottom } = button.getBoundingClientRect();
+    return top >= 0 && bottom <= innerHeight &&
+      document.elementFromPoint(left + width / 2, top + height / 2) === button;
+  }));
+  await page.keyboard.press("Escape");
+  assert.ok(await outgoing.evaluate((button) => button === document.activeElement));
+  assert.deepEqual(await scroll(), before);
+});
