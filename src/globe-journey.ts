@@ -1,4 +1,4 @@
-import { button } from "./dom.js";
+import { activeIn, button } from "./dom.js";
 import { adjustGlobeView, projectGlobeLeg, type GeoPoint, type GlobeView } from "./globe.js";
 import { motionEffect, type MotionController } from "./motion.js";
 
@@ -30,6 +30,7 @@ export function globeJourney(
   let longitudeDelta: number;
   let touring = false;
   let destroyed = false;
+  let playRevision = 0;
   let frame: number | undefined;
   let previous: number;
   let updateControls: (() => void) | undefined;
@@ -113,8 +114,9 @@ export function globeJourney(
     if (index !== undefined && (!Number.isInteger(index) || index < 0 || index >= stops.length)) {
       throw new RangeError(`Unknown globe journey stop index: ${index}`);
     }
+    const revision = ++playRevision;
     interrupt();
-    if (destroyed || !stops.length) return;
+    if (destroyed || revision !== playRevision) return;
     touring = index === undefined;
     if (!full()) return settle(index ?? stops.length - 1);
     arrived = -1;
@@ -177,10 +179,11 @@ export function globeJourney(
     root.append(panel);
     updateControls();
     return () => {
+      const focused = panel.contains(activeIn(panel));
       events.abort();
-      if (!destroyed && panel.contains(doc.activeElement)) restoreFocus();
       panel.remove();
       updateControls = undefined;
+      if (!destroyed && focused) restoreFocus();
     };
   });
 
@@ -194,10 +197,11 @@ export function globeJourney(
     },
     replace(next: readonly GlobeJourneyStop[]) {
       pause();
-      controls(false);
+      playRevision++;
       stops = next;
       arrived = destination = -1;
       progress = age = 0;
+      controls(false);
       controls(enabled());
     },
     destroy() {

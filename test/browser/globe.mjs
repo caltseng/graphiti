@@ -169,6 +169,42 @@ test("M6: a captured drag cancels playback started by the host after pointer-dow
   assert.deepEqual(result.current, result.dragged);
 });
 
+test("M6: focus and host callbacks can safely reconfigure a journey", async (t) => {
+  const page = await openPage(t);
+  const result = await page.evaluate(async () => {
+    const { mountGlobe } = await import("/dist/globe-browser.js");
+    const wrapper = document.createElement("div");
+    document.querySelector("main").prepend(wrapper);
+    const shadow = wrapper.attachShadow({ mode: "open" });
+    const host = document.createElement("div");
+    shadow.append(host);
+    const features = [0, 35, 70].map((longitude, index) => ({
+      id: String(index), label: `Stop ${index}`, geometry: { type: "point", point: { longitude, latitude: 0 } },
+    }));
+    const chart = mountGlobe(host, { features, journey: ["0", "1", "2"], autoRotate: false,
+      motion: { journeys: true },
+      onAutoRotateChange(rotating) {
+        if (!rotating) chart.setJourney(["0", "1"]);
+      },
+    });
+    const canvas = shadow.querySelector("canvas");
+    const stop = () => [...shadow.querySelectorAll("button")].find((item) => item.textContent === "Stop journey");
+    shadow.querySelector("ol button").focus();
+    canvas.addEventListener("focus", () => chart.setMotion({ journeys: true }), { once: true });
+    chart.setMotion({ journeys: false });
+    const recovered = shadow.activeElement === canvas;
+    chart.playJourney(0);
+    const controlsConnected = stop().getAttribute("aria-disabled") === "false";
+    chart.setAutoRotate(true);
+    chart.playJourney(2);
+    const replacement = [...shadow.querySelectorAll("ol button")].map((item) => item.textContent);
+    const canceled = stop().getAttribute("aria-disabled") === "true";
+    chart.destroy();
+    return { recovered, controlsConnected, replacement, canceled };
+  });
+  assert.deepEqual(result, { recovered: true, controlsConnected: true, replacement: ["Stop 0", "Stop 1"], canceled: true });
+});
+
 test("M6: reduced-motion preference wins and the itinerary is keyboard operable", async (t) => {
   const page = await openPage(t, { reducedMotion: "reduce" });
   const panel = page.locator("#motion-panel");
