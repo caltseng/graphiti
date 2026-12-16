@@ -122,6 +122,10 @@ test("hosted selection retains focus and scroll; relationship index covers the f
       const close = await details.getByRole("button", { name: /^Close/ }).boundingBox();
       assert.ok(close && close.y >= bounds.y && close.y + close.height <= bounds.y + bounds.height);
       if (screenshots && kind === "node") await page.screenshot({ path: join(screenshots, `after-${width}.png`) });
+      if (!inspector) {
+        await page.evaluate(() => window.selectionProbe.resize());
+        await nextFrame(page);
+      }
       await page.keyboard.press("F2");
       assert.equal(await details.evaluate((card) => card.contains(document.activeElement)), true);
       if (!inspector) {

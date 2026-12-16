@@ -98,7 +98,7 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
     element.style.top = `${Math.max(0, Math.min(win.innerHeight - height, y)) - frame.top - root.clientTop}px`;
   };
   const show = (target: HTMLButtonElement, showEndpoints = false, hover = false, selection = false) => {
-    if (target === trigger) {
+    if (target === trigger && (!selection || selected)) {
       cancelLeave();
       if (!hover) hovering = false;
       return;
