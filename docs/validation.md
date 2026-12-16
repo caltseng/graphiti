@@ -679,6 +679,12 @@ farther, so more new content is painted. After #100 the commit measures 0–58 m
 drag release, is not caused by glide, and is reported here rather than
 claimed as met.
 
+Hosted CI on PR #101 (Linux, Intel Xeon 6975P-C, same Chromium and
+viewport) measured the production timeline glide at p95 16.8 ms horizontally
+and 16.7 ms vertically, with no long task during the glide and no commit task
+over 50 ms at rest (0 ms in both orientations). Network p95 was 16.8 ms with no
+long task.
+
 The existing M0 zoom-transition test is noisy on this machine. It failed its
 75 ms task ceiling vertically both with this change (81, 87, 84 ms) and on
 the base commit `65d1a6f` (97, 114, 95 ms) in three runs each. That is not a

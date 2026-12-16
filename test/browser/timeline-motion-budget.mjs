@@ -407,7 +407,7 @@ const openGlobe = useBrowser({
 
 test("M8: globe demo glide budget", async (t) => {
   const page = await openGlobe(t);
-  const canvas = page.locator("#globe canvas");
+  const canvas = page.locator("#globe canvas:not(.graphiti-globe-entrance)");
   await canvas.waitFor();
   await page.evaluate(() => {
     let last = window.globeDraws;
