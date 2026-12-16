@@ -1,0 +1,174 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { nextFrame, pageFor } from "./timeline-helpers.mjs";
+
+async function setup(page, motion, fakeClock = false) {
+  await page.evaluate(async (motion) => {
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const { createTimeline } = await import("/dist/timeline.js");
+    const at = (year) => ({ value: `${year}-01-01` });
+    const lifespan = (id, year) => ({ id, label: id, kind: "body",
+      placement: { kind: "interval", start: at(year), end: { kind: "ongoing" } } });
+    const relation = (id, source, target, year, phrase) => ({ id, source, target, kind: "transition", phrase,
+      placement: { kind: "point", date: at(year) } });
+    const data = createTimeline({
+      nodes: [lifespan("Archive", 1900), lifespan("East", 1904), lifespan("West", 1904), lifespan("Registry", 1908),
+        { id: "Accession", label: "Accession", kind: "body", placement: { kind: "point", date: at(1912) } }],
+      edges: [relation("east", "Archive", "East", 1904, "split into"), relation("west", "Archive", "West", 1904, "split into"),
+        relation("merge-east", "East", "Registry", 1908, "merged into"), relation("merge-west", "West", "Registry", 1908, "merged into")],
+    }, { placementOf: ({ placement }) => placement, edgePlacementOf: ({ placement }) => placement,
+      isStructural: () => true });
+    if (!data.ok) throw new Error(JSON.stringify(data.diagnostics));
+    const host = document.createElement("main");
+    host.id = "playback-test";
+    document.body.replaceChildren(host);
+    window.mountProbe = (motion) => mountTimeline(host, data.value, {
+      motion, nodeLabel: ({ label }) => label, presentationData: { relationshipPhrase: ({ phrase }) => phrase },
+    });
+    window.probe = window.mountProbe(motion);
+  }, motion);
+  if (fakeClock) await page.clock.runFor(64);
+  else await nextFrame(page);
+}
+
+test("M1: off and false add no resources; runtime disable restores the original chart", async (t) => {
+  const page = await pageFor(t);
+  await setup(page, { playback: false, level: "off" });
+  const report = await page.evaluate(() => {
+    const host = document.querySelector("#playback-test");
+    const original = host.innerHTML;
+    window.probe.destroy();
+    const mount = (motion) => {
+      const saved = [EventTarget.prototype.addEventListener, window.setTimeout, window.requestAnimationFrame];
+      let listeners = 0, timers = 0, frames = 0;
+      EventTarget.prototype.addEventListener = function (...args) {
+        listeners++;
+        return saved[0].apply(this, args);
+      };
+      window.setTimeout = (...args) => { timers++; return saved[1](...args); };
+      window.requestAnimationFrame = (...args) => { frames++; return saved[2](...args); };
+      try {
+        window.probe = window.mountProbe(motion);
+        const api = window.probe.playback;
+        const accepted = [api.play(), api.seek(0)];
+        return { listeners, timers, frames, nodes: host.querySelectorAll(".gt-playback, clipPath").length,
+          animations: host.getAnimations({ subtree: true }).length, accepted, same: host.innerHTML === original };
+      } finally {
+        [EventTarget.prototype.addEventListener, window.setTimeout, window.requestAnimationFrame] = saved;
+      }
+    };
+    const baseline = mount({ level: "off" });
+    window.probe.destroy();
+    const off = mount({ playback: true, level: "off" });
+    window.probe.destroy();
+    const disabled = mount({ playback: false, level: "full", transitions: false, feedback: false, trace: false });
+    return { baseline, off, disabled };
+  });
+  const { listeners, ...baseline } = report.baseline;
+  assert.deepEqual(baseline, { timers: 0, frames: 0, nodes: 0, animations: 0, accepted: [false, false], same: true });
+  assert.deepEqual(report.off, { listeners, ...baseline });
+  assert.deepEqual(report.disabled, { listeners, ...baseline });
+  const root = page.locator("#playback-test .graphiti-timeline");
+  await nextFrame(page);
+  await root.evaluate((el) => {
+    window.savedPlaybackRoot = el;
+    window.savedPlaybackMarkup = el.outerHTML;
+    window.probe.setMotion({ playback: true });
+  });
+  await nextFrame(page);
+  await page.getByRole("button", { name: "Play history" }).click();
+  await root.evaluate(() => window.probe.setMotion({ level: "off", playback: true }));
+  await nextFrame(page);
+  assert.deepEqual(await root.evaluate((el) => ({
+    same: el === window.savedPlaybackRoot, resources: el.querySelectorAll(".gt-playback, .gt-playback-cursor, clipPath, [data-gt-playback-future]").length,
+    markup: el.outerHTML === window.savedPlaybackMarkup,
+    playing: window.probe.playback.play(), animations: el.getAnimations({ subtree: true }).length,
+  })), { same: true, markup: true, resources: 0, playing: false, animations: 0 });
+});
+
+test("M1: scrub reveals dated bodies, split and merge routes; inputs pause without losing position", async (t) => {
+  const page = await pageFor(t, { reducedMotion: "no-preference" },
+    { beforeNavigate: (page) => page.clock.install({ time: new Date(0) }) });
+  await page.clock.pauseAt(new Date(3_600_000));
+  await setup(page, { playback: true }, true);
+  const root = page.locator("#playback-test");
+  const cursor = root.locator(".gt-playback-cursor");
+  const position = () => cursor.evaluate((node) => node.style.transform);
+  const scrub = root.getByRole("slider", { name: "Playback date" });
+  const caption = root.locator("[aria-live=polite].gt-playback-caption");
+  const action = (kind, id) => root.locator(`[data-gt-action='${JSON.stringify([kind, id])}']:not(.gt-hit)`).first();
+  const merger = root.locator('svg .gt-calendar-route[data-route-ids*="merge-east"]').first();
+  const seek = (date) => page.evaluate((date) => window.probe.playback.seek(Date.parse(date) / 86_400_000), date);
+  assert.equal(await cursor.isVisible(), false, "Opt-in does not autoplay");
+  assert.equal(await seek("1903-01-01"), true);
+  assert.equal(await action("node", "East").isVisible(), false);
+  assert.ok(await root.locator("svg g[clip-path]").count(), "clip grows existing lifespan marks");
+  await seek("1904-01-01");
+  assert.equal(await action("node", "East").isVisible(), true);
+  assert.match(await caption.textContent(), /Archive split into East/);
+  assert.equal(await action("node", "Registry").isVisible(), false);
+  assert.equal(await merger.getAttribute("data-gt-playback-future"), "");
+  await seek("1908-01-01");
+  assert.match(await caption.textContent(), /East merged into Registry/);
+  assert.equal(await action("node", "Registry").isVisible(), true);
+  assert.equal(await merger.getAttribute("data-gt-playback-future"), null);
+  await scrub.press("Home");
+  assert.equal(await action("node", "East").isVisible(), false);
+  const start = await position();
+  await page.evaluate(() => window.probe.playback.play());
+  await page.clock.runFor(500);
+  assert.notEqual(await position(), start, "cursor sweeps while playing");
+  await root.locator(".gt-viewport").press("Escape");
+  const paused = await position();
+  await page.clock.runFor(400);
+  assert.equal(await position(), paused);
+  await scrub.press("End");
+  assert.equal(await action("node", "Registry").isVisible(), true);
+  const stop = root.getByRole("button", { name: "Stop" });
+  await stop.focus();
+  await stop.dispatchEvent("click");
+  assert.equal(await stop.evaluate((node) => document.activeElement === node), true);
+  assert.equal(await cursor.isVisible(), false);
+  await root.getByText("Playback steps").dispatchEvent("click");
+  assert.match((await root.locator(".gt-playback-steps li").allTextContents()).join(" "), /West merged into Registry/);
+});
+
+test("M1: zooming the paused date out of view restores the ordinary chart", async (t) => {
+  const page = await pageFor(t);
+  await setup(page, { playback: true, transitions: false });
+  const root = page.locator("#playback-test");
+  const day = (year) => Date.parse(`${year}-01-01`) / 86_400_000;
+  await page.evaluate((date) => window.probe.playback.seek(date), day(1908));
+  assert.equal(await root.locator(".gt-playback-cursor").isVisible(), true);
+  await page.evaluate((end) => window.probe.setView({ ...window.probe.getView(),
+    domain: { start: end - 6 * 365.2425, end } }), day(1906));
+  await nextFrame(page);
+  await nextFrame(page);
+  assert.deepEqual(await root.evaluate((node) => ({
+    cursor: node.querySelector(".gt-playback-cursor").hidden,
+    clipped: node.querySelectorAll("svg g[clip-path], [data-gt-playback-future]").length,
+  })), { cursor: true, clipped: 0 });
+});
+
+for (const preference of ["system", "host"]) {
+  test(`M1: ${preference} reduced motion jumps only at steps and uses no animations`, async (t) => {
+    const page = await pageFor(t, { reducedMotion: preference === "system" ? "reduce" : "no-preference" },
+      { beforeNavigate: (page) => page.clock.install({ time: new Date(0) }) });
+    await page.clock.pauseAt(new Date(3_600_000));
+    await setup(page, { playback: true, level: preference === "host" ? "reduced" : "full" }, true);
+    const root = page.locator("#playback-test");
+    const cursor = root.locator(".gt-playback-cursor");
+    const position = () => cursor.evaluate((node) => node.style.transform);
+    await page.evaluate(() => window.probe.playback.play());
+    const start = await position();
+    await page.clock.runFor(1200);
+    assert.equal(await position(), start);
+    await page.clock.runFor(1200);
+    const step = await position();
+    assert.notEqual(step, start);
+    await page.clock.runFor(400);
+    assert.equal(await position(), step);
+    assert.match(await root.locator(".gt-playback-caption").textContent(), /split into/);
+    assert.equal(await root.evaluate((node) => node.getAnimations({ subtree: true }).length), 0);
+  });
+}

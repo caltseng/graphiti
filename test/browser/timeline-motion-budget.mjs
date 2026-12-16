@@ -2,7 +2,17 @@ import assert from "node:assert/strict";
 import { appendFileSync } from "node:fs";
 import { cpus, platform } from "node:os";
 import { test } from "node:test";
+import { useBrowser } from "./harness.mjs";
 import { nextFrame, pageFor } from "./timeline-helpers.mjs";
+
+const playbackPage = useBrowser({
+  path: "/playback-budget",
+  beforeNavigate: (page) => page.route("**/playback-budget", (route) => route.fulfill({
+    contentType: "text/html",
+    body: '<!doctype html><link rel="stylesheet" href="/src/timeline-browser.css">'
+      + '<link rel="stylesheet" href="/demo/gallery.css"><main></main>',
+  })),
+});
 
 // Reuse for later motion stages on the same production workload.
 export async function sampleTimelineMotion(page, steps) {
@@ -115,5 +125,72 @@ for (const orientation of ["horizontal", "vertical"]) {
     // Temporary M0 ceilings; see docs/spec/motion-requirements.md for the restoration targets.
     assert.ok(maxTask <= 75 && frameP95 < 34,
       `motion: ${frameP95}ms p95 frame (must be <34ms), ${maxTask}ms longest task (must be <=75ms)`);
+  });
+
+  test(`M1: production timeline playback budget (${orientation})`, async (t) => {
+    const page = await playbackPage(t, { viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" });
+    await page.evaluate(async (orientation) => {
+      const { mountProductionTimeline, observatoryDomain } = await import("/demo/production-timeline.mjs");
+      const host = document.querySelector("main");
+      window.playbackBudgetChart = mountProductionTimeline(host, orientation, {
+        motion: { playback: true, level: "full", transitions: false },
+      });
+      window.playbackBudgetDomain = observatoryDomain;
+    }, orientation);
+    const measurements = [];
+    for (const [level, years] of [["overview", 90], ["decades", 38], ["years", 12], ["months", 2]]) {
+      const actual = await page.evaluate((years) => {
+        const chart = window.playbackBudgetChart;
+        chart.setView({ ...chart.getView(), domain: window.playbackBudgetDomain(years) });
+        return chart.getLevel();
+      }, years);
+      assert.equal(actual, level);
+      await nextFrame(page);
+      const sample = await page.evaluate(async () => {
+        const chart = window.playbackBudgetChart;
+        const panel = document.querySelector(".gt-playback");
+        const cursor = document.querySelector(".gt-playback-cursor");
+        const speed = panel.querySelector("select");
+        speed.value = "4";
+        speed.dispatchEvent(new Event("change"));
+        const tasks = [];
+        const observer = new PerformanceObserver((list) => tasks.push(...list.getEntries()));
+        observer.observe({ type: "longtask" });
+        const frames = [];
+        const start = performance.now();
+        if (!chart.playback.play()) throw new Error("Playback did not start");
+        let last = start, positions = new Set();
+        const end = await new Promise((resolve, reject) => {
+          function sample(now) {
+            frames.push(now - last);
+            last = now;
+            if (!cursor.hidden) positions.add(cursor.style.transform);
+            if (cursor.hidden) {
+              requestAnimationFrame((end) => { frames.push(end - now); resolve(end); });
+            } else if (now - start > 4500) reject(new Error("Playback did not finish in time"));
+            else requestAnimationFrame(sample);
+          }
+          requestAnimationFrame(sample);
+        });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        tasks.push(...observer.takeRecords());
+        observer.disconnect();
+        return { frames, positions: positions.size, maxTask: Math.max(0, ...tasks
+          .filter((task) => task.startTime < end && task.startTime + task.duration > start).map((task) => task.duration)) };
+      });
+      const { frames, maxTask, positions } = sample;
+      assert.ok(positions >= 20, `${level}: expected continuous playback, got ${positions} cursor positions`);
+      frames.sort((a, b) => a - b);
+      measurements.push({ level, frameP95: frames[Math.ceil(frames.length * .95) - 1], maxTask, frames: frames.length });
+    }
+    const metrics = { orientation, chromium: page.context().browser().version(), viewport: "1440x900",
+      environment: { platform: platform(), cpu: cpus()[0]?.model }, measurements };
+    t.diagnostic(JSON.stringify(metrics));
+    if (process.env.GITHUB_STEP_SUMMARY) {
+      appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n\`\`\`json\n${JSON.stringify(metrics, null, 2)}\n\`\`\`\n`);
+    }
+    for (const { level, frameP95, maxTask } of measurements) {
+      assert.ok(maxTask <= 50 && frameP95 < 20, `${level}: ${frameP95}ms p95 frame, ${maxTask}ms longest task`);
+    }
   });
 }

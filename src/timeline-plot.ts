@@ -37,6 +37,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     anchoredDetail?: boolean;
     relationships?: DetailRelationships<N, E>;
     groupedDetail?: boolean;
+    playback?: boolean;
     role?: (node: N) => string | undefined;
     showGroupContext: boolean;
     /** Marks come from `layoutVerticalColumns` and render as tracks with shared card columns. */
@@ -184,6 +185,8 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     fitLabel(button, label.x, label.y, label, parent);
     occupied.push(label);
   };
+  const marks = captions.playback ? element("g", {}, group) : undefined;
+  const markGroup = marks ?? group;
   for (const [index, mark] of layout.marks.entries()) {
     const { entry } = mark;
     const parent = (entry.kind === "node" ? containerOf.get(entry.node.record.id) : undefined) ??
@@ -191,9 +194,9 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     const record = entry.kind === "node" ? entry.node.record : undefined;
     const fullName = (captions.anchoredDetail || captions.columns) && record ? nodeLabel(record) : undefined;
     const emphasis = captions.story?.emphasis(entry.kind, entry.kind === "node" ? entry.node.record.id : entry.id);
-    const target = emphasis ? element("g", { "data-story": emphasis }, group) : group;
-    const previousMark = group.lastElementChild;
-    const markFrame = emphasis ? { ...frame, group: target as SVGGElement, band: bandIn(target),
+    const previousMark = markGroup.lastElementChild;
+    const target = emphasis ? element("g", { "data-story": emphasis }, markGroup) : markGroup;
+    const markFrame = target !== group ? { ...frame, group: target, band: bandIn(target),
       line: (a: Point, b: Point, name: string, parent: Node = target) => line(a, b, name, parent) } : frame;
     const renderer = { level: captions.level ?? "decades", frame: markFrame, mark, action,      role: record ? captions.role?.(record) : undefined,
       ...(record && fullName !== undefined ? { detail: { domain: view.domain, fullName,
@@ -213,7 +216,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     const key = actionKey(entry.kind, entry.kind === "group" ? entry.id : entry.node.record.id);
     if (emphasis) target.setAttribute("data-gt-mark", key);
     else {
-      for (let mark = previousMark ? previousMark.nextElementSibling : group.firstElementChild;
+      for (let mark = previousMark ? previousMark.nextElementSibling : markGroup.firstElementChild;
         mark; mark = mark.nextElementSibling) mark.setAttribute("data-gt-mark", key);
     }
   }
@@ -239,5 +242,5 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   svg.replaceChildren(graphics);
   labels.replaceChildren(buttons);
   mountAxisLabels(axis, axisLabels);
-  return { ...routes, key };
+  return { ...routes, key, marks };
 }

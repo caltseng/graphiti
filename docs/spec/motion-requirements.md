@@ -89,6 +89,13 @@ selection styling and behavior alone.
 
 ## Delivery
 
+M1 ships in the 2D calendar, not the relationship presentation or 3D mount.
+The [playback contract](../architecture/README.md#timeline-playback) defines
+the host methods and compact phone list behavior. The calendar reuses its
+actual structural routes and precision encodings rather than adding sample-only
+shapes. The M1 playback-specific gate enforces the original 50 ms task and
+sub-20 ms p95 frame budgets, independently of the temporary M0 zoom ceilings.
+
 M0 first: this document, the option contract on every chart mount, shared motion utilities,
 gallery toggles and budget checks. Then, in parallel: M5 + M7, M4, M2, M1, M8 + M9, M6, M10;
 M3 last (builds on M1 and M4). Each is a focused PR with a recording beside the approved clip, a
