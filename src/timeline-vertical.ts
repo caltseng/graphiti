@@ -309,10 +309,13 @@ export function renderVerticalMark<N extends GraphNode>(renderer: MarkRenderer<N
 }
 
 /** Curve from a source track at the relationship date to the near edge of the target card. */
-export function columnCurve(source: Point, card: Rect): { readonly target: Point; readonly d: string } {
+export function columnCurve(source: Point, card: Rect): { readonly target: Point; readonly d: string;
+  readonly controls: readonly [Point, Point] } {
   const right = source.x > card.x + card.width / 2;
   const target = { x: right ? card.x + card.width + 1 : card.x - 1, y: card.y + Math.min(12, card.height / 2) };
   const dx = target.x - source.x;
   const reach = Math.max(26, Math.abs(dx) / 2) * Math.sign(dx || 1);
-  return { target, d: `M ${source.x} ${source.y} C ${source.x + reach} ${source.y} ${target.x - reach * .7} ${target.y} ${target.x} ${target.y}` };
+  const controls = [{ x: source.x + reach, y: source.y }, { x: target.x - reach * .7, y: target.y }] as const;
+  return { target, controls,
+    d: `M ${source.x} ${source.y} C ${controls[0].x} ${controls[0].y} ${controls[1].x} ${controls[1].y} ${target.x} ${target.y}` };
 }

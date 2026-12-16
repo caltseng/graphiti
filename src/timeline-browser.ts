@@ -30,7 +30,7 @@ import { snapCalendarDay } from "./timeline-calendar.js";
 import { bindStillGoing } from "./timeline-still-going.js";
 import { decorateDatedCard, decorateDetailCard, detailCardContent, detailCardLabel, usesDetailCards } from "./timeline-detail-cards.js";
 import { decorateEventLabel, layoutTimeAnnotations, timeAnnotations, timelineAxis } from "./timeline-months.js";
-import { detailRouteGeometry, type DetailRelationships } from "./timeline-detail-routes.js";
+import type { DetailRelationships } from "./timeline-detail-routes.js";
 import { layoutOverview, overviewLabel, overviewRouteOverflow } from "./timeline-overview.js";
 import { allowsCalendarPageFlow, isPhoneOverview, renderPhoneOverview } from "./timeline-phone-overview.js";
 import {
@@ -434,7 +434,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   }
 
   let layout: Layout<N, E> | undefined;
-  const nextDetailGeometry = detailRouteGeometry(doc);
   const detailBundles = new Map<string, { edges: Timeline<N, E>["edges"]; type: string; title: string }>();
   let pendingReveal: { selection: Selection; focus: boolean } | undefined;
   let wireEndpoint: string | undefined;
@@ -508,9 +507,19 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (destroyed || frame !== null) return;
     frame = win.requestAnimationFrame(() => {
       frame = null;
-      paint();
+      painting = true;
+      try {
+        paint();
+      } finally {
+        painting = false;
+      }
     });
   };
+  const capturable = () => !panned && !playback.active() && presentation === "calendar" && paintedFrame !== undefined &&
+    (paintedFrame.domain.start !== view.domain.start || paintedFrame.domain.end !== view.domain.end);
+  // Snapshot the painted frame when the change is requested, so the next paint task only writes.
+  let pendingCapture: { frame: MotionFrame; to: TimelineLevel; source: ReturnType<typeof motion.capture> } | undefined;
+  let painting = false;
   const apply = (next: TimelineView, restoreFocus = false, input: ZoomInput = "step") => {
     // A new range replaces a coasting pan instead of fighting it; a selection or orientation
     // change keeps the range the glide has reached.
@@ -536,6 +545,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (changedSelection) showSelection(restoreFocus || inspector.contains(active()));
     queue();
     notify();
+    if (!pendingCapture && !painting && capturable()) {
+      pendingCapture = { frame: paintedFrame!, to: level, source: motion.capture(paintedFrame!, level) };
+    }
   };
   const routeType = ({ edges, kind }: TimelineRoute<E>) => {
     const types = new Set(edges.map(({ record }) => edgeType(record)));
@@ -999,9 +1011,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       : view.orientation;
     const storyPlot = wideStory && flowing && preferred !== "vertical" ? story : undefined;
     const shownLevel = storyPlot && level === "overview" ? "decades" : level;
-    const source = !panned && !playback.active() && presentation === "calendar" && paintedFrame &&
-      (paintedFrame.domain.start !== view.domain.start || paintedFrame.domain.end !== view.domain.end)
-      ? motion.capture(paintedFrame, shownLevel) : undefined;
+    const pending = pendingCapture;
+    pendingCapture = undefined;
+    const source = !capturable() ? undefined :
+      pending && pending.frame === paintedFrame && pending.to === shownLevel ? pending.source : motion.capture(paintedFrame!, shownLevel);
     const rebaseGesture = preferred !== view.orientation;
     if (preferred !== view.orientation) {
       // Same domain, selection and window; only the reading direction changes.
@@ -1438,7 +1451,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       ...(shownLevel === "months" ? { displayDate: (placement) => describePlacement(placement, describeMonthDate) } : {}),
       anchoredCards: anchorCards || columns,
       ...(columns ? { columns } : {}),
-      geometry: nextDetailGeometry(),
       ...(options.edgeGroupTitle ? { summary: options.edgeGroupTitle } : {}),
       register: (id, edges, title) => detailBundles.set(id, { edges, title, type: edgeType(edges[0]!.record) }),
       ...(storyPlot ? { story: (ids: readonly string[]) => ids.every((id) => storyPlot.edges.has(id)) ? "member" as const : "quiet" as const } : {}),
