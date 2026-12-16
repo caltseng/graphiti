@@ -189,7 +189,8 @@ node --test test/browser/globe.mjs
 
 On Linux, use the `--with-deps` install variant above if system dependencies
 are missing. The fixture starts its own local server; no demo server or hosting
-is needed. Hosted CI runs this fixture under **Graphiti timeline Chromium**.
+is needed. The required [Graphiti globe Chromium check](docs/validation.md#m6-globe-journey-motion)
+runs the same fixture in hosted CI.
 
 ## Private package trial
 
