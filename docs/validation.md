@@ -859,8 +859,26 @@ Before the measured step, a Years and Overview round trip brings the task to
 46–49 ms; an earlier Decades visit, which also fills the label measurement
 cache, brings it to 40–48 ms. Marking every bundle for eager compilation
 (`//# allFunctionsCalledOnLoad`) saved only about 4 ms in interleaved runs.
-No change small enough for this PR keeps the task under 50 ms on the slower
-classes. The limit is unchanged.
+None of these warm-ups is a product fix. The limit is unchanged.
+
+#### M0 round 1: prepare a level change in its own task
+
+A level change used to prepare, lay out and render in one animation frame
+callback. Now `queue()` also posts a `MessageChannel` task when it requests
+that frame for a level change. The task runs `preparePaint` and `layoutPaint`
+(axis and column state, lane picker, label measurement, layout) before the
+next frame. The frame then renders the prepared layout. The browser runs the
+posted task after the frame that requested it has rendered, so no
+half-prepared DOM is ever painted. If another `queue()` call lands between the
+two, the version check discards the prepared layout. The frame then prepares
+again from the same request-time motion capture. Pans and glides never take
+this path. Focus and preview state are read again at render.
+
+On the same local host, with matched quiet runs, the cold first vertical
+Decades task drops from 64–76 ms to 52–58 ms in traces. The prepare task
+takes about 14.5 ms. At 15% host load, the full M0 gate passed, with no long
+task on any transition and a first Decades maxFrame of 33 ms, as did M4,
+M5/M7 and M8. Hosted per-class results for this head follow below.
 
 ### Chart entrance and feedback (M5/M7)
 

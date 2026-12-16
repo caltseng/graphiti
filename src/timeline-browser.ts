@@ -522,7 +522,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     if (revision === notificationRevision) options.onViewChange?.(snapshot);
   };
+  let paintVersion = 0;
+  let prepared: BegunPaint | undefined;
+  const early = new win.MessageChannel();
+  early.port1.onmessage = () => prepareEarly();
   const queue = () => {
+    paintVersion++;
     if (destroyed || frame !== null) return;
     frame = win.requestAnimationFrame(() => {
       frame = null;
@@ -533,6 +538,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         painting = false;
       }
     });
+    early.port2.postMessage(null);
   };
   const capturable = () => !panned && !playback.active() && presentation === "calendar" && paintedFrame !== undefined &&
     (paintedFrame.domain.start !== view.domain.start || paintedFrame.domain.end !== view.domain.end);
@@ -1026,6 +1032,17 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let laneRevealKey: string | undefined;
   let ancestorClips: { node: HTMLElement; x: boolean; y: boolean }[] = [];
   const plotLimit = () => options.maxPlotHeight ?? Math.max(800, win.innerHeight * 6);
+  // Focus and preview state the paint restores; read again at render if layout was prepared in an earlier task.
+  function paintFocus() {
+    const previewState = previewController.snapshot();
+    const remembered = foldedFocus?.control === active() ? foldedFocus.key : undefined;
+    const key = previewState.focused ? previewState.key :
+      focusedKey(surface) ?? focusedKey(routeOverflowList) ?? remembered;
+    const focusedAction = parseActionKey(key);
+    const priorGroup = focusedAction?.kind === "group" ? layout?.groups.find(({ mark }) =>
+      mark.entry.kind === "group" && mark.entry.id === focusedAction.id) : undefined;
+    return { previewState, remembered, key, focusedAction, priorGroup };
+  }
   function preparePaint(suppressTransition: boolean) {
     if (!win) return;
     const flowing = density === "compact" && !options.rotateLabels &&
@@ -1059,13 +1076,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       notify();
     }
     const vertical = view.orientation === "vertical";
-    const previewState = previewController.snapshot();
-    const remembered = foldedFocus?.control === active() ? foldedFocus.key : undefined;
-    const key = previewState.focused ? previewState.key :
-      focusedKey(surface) ?? focusedKey(routeOverflowList) ?? remembered;
-    const focusedAction = parseActionKey(key);
-    const priorGroup = focusedAction?.kind === "group" ? layout?.groups.find(({ mark }) =>
-      mark.entry.kind === "group" && mark.entry.id === focusedAction.id) : undefined;
+    const { previewState, remembered, key, focusedAction, priorGroup } = paintFocus();
     // Compact label and title styles, including those of measurement nodes, depend on orientation.
     if (root.dataset.orientation !== view.orientation || viewport.dataset.orientation !== view.orientation) {
       viewport.dataset.orientation = root.dataset.orientation = axis.dataset.orientation = view.orientation;
@@ -1779,20 +1790,45 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
   }
 
-  function paint() {
+  type BegunPaint = { data: boolean; level: boolean; previous: ReturnType<typeof changes.capture>;
+    frame?: PaintFrame; plan?: ReturnType<typeof layoutPaint>; version: number };
+  function beginPaint(carry?: BegunPaint): BegunPaint {
+    const data = dataChanged || Boolean(carry?.data), levelMoved = levelChanged || Boolean(carry?.level);
     const animateChange = presentation === "calendar" &&
-      (dataChanged || levelChanged && !motionSettings.enabled("transitions"));
-    const previous = !animateChange ? undefined : dataChanged ? changeStart : changes.capture();
+      (data || levelMoved && !motionSettings.enabled("transitions"));
+    const previous = carry?.previous ?? (!animateChange ? undefined : dataChanged ? changeStart : changes.capture());
     changeStart = undefined;
     if (animateChange) {
       changes.stop();
       motion.stop();
     }
-    const suppressTransition = dataChanged;
     dataChanged = levelChanged = false;
-    const frame = preparePaint(suppressTransition);
-    if (!frame) return;
-    const plan = layoutPaint(frame);
+    const frame = preparePaint(data);
+    return { data, level: levelMoved, previous, version: paintVersion, ...(frame && { frame, plan: layoutPaint(frame) }) };
+  }
+  // A level change's first paint can exceed a frame. Its preparation and measurement (which only read layout
+  // and write state for this paint) run in a task of their own after the request, and the frame renders.
+  function prepareEarly() {
+    if (destroyed || frame === null || painting || prepared || !levelChanged) return;
+    painting = true;
+    try {
+      prepared = beginPaint();
+      const source = prepared.frame?.carry.source;
+      // A repaint before the frame (new input) reuses the snapshot of the still-painted frame.
+      if (source && paintedFrame) pendingCapture = { frame: paintedFrame, to: prepared.frame!.shownLevel, source };
+    } finally {
+      painting = false;
+    }
+  }
+  function paint() {
+    const early = prepared;
+    prepared = undefined;
+    const fresh = early?.version === paintVersion;
+    if (fresh) pendingCapture = undefined;
+    const { previous, frame, plan } = fresh ? early : beginPaint(early);
+    if (!frame || !plan) return;
+    if (fresh) Object.assign(frame, (({ previewState, remembered, key, ...rest }) =>
+      ({ ...rest, carry: { ...frame.carry, previewState, remembered, key } }))(paintFocus()));
     const { plotLayout, marks } = renderPaint(frame, plan);
     stillGoing.painted();
     trace.paint(true);
@@ -2409,6 +2445,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       motionSettings.destroy();
       resizeObserver.disconnect();
       if (frame !== null) win.cancelAnimationFrame(frame);
+      early.port1.close();
       root.remove();
       listRoot?.remove();
     },
