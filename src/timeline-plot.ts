@@ -195,6 +195,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     const record = entry.kind === "node" ? entry.node.record : undefined;
     const fullName = (captions.anchoredDetail || captions.columns) && record ? nodeLabel(record) : undefined;
     const emphasis = captions.story?.emphasis(entry.kind, entry.kind === "node" ? entry.node.record.id : entry.id);
+    const previousMark = markGroup.lastElementChild;
     const target = emphasis ? element("g", { "data-story": emphasis }, markGroup) : markGroup;
     const markFrame = target !== group ? { ...frame, group: target, band: bandIn(target),
       line: (a: Point, b: Point, name: string, parent: Node = target) => line(a, b, name, parent) } : frame;
@@ -213,6 +214,12 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     else if (entry.kind === "group") renderGroupMark(renderer, captions.groupedDetail
       ? groupCaption(entry.members, entry.bounds, captions.cardLabel ?? nodeLabel, true, view.domain) : undefined);
     else renderDetailMark(renderer);
+    const key = actionKey(entry.kind, entry.kind === "group" ? entry.id : entry.node.record.id);
+    if (emphasis) target.setAttribute("data-gt-mark", key);
+    else {
+      for (let mark = previousMark ? previousMark.nextElementSibling : markGroup.firstElementChild;
+        mark; mark = mark.nextElementSibling) mark.setAttribute("data-gt-mark", key);
+    }
   }
   if (layout.overviewBands) drawOverviewLandmarks(frame, layout.overviewBands, action, fitLabel);
   if (captions.story && group.querySelector('[data-story="quiet"]')) {

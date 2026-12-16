@@ -41,6 +41,8 @@ unexplained icons and `3 entries` groups that are "meaningless" zoomed out. Owne
   inside that chart rather than colliding, truncating, or repeating the axis.
 - **Context is named.** Bodies that began long before the visible period are a thin named
   context line ("Kingdom of Italy since 1861 · until 1946"), not a stack of cards at the edge.
+  At detail levels (including phone columns), use `1850 →` or `1831 – ?` for
+  open ends, including on context cards; explain them in the timeline key.
 - **Relationships read as sentences.** "Nazi Germany *occupied as* US, British, French and Soviet
   zones · 1945". Connections between distant lanes are named stubs at both ends instead of lines
   drawn through every lane between them.

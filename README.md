@@ -38,7 +38,9 @@ and [integrated gallery evidence](docs/validation.md#integrated-3d-gallery-accep
 mounts, accept a typed `motion` option and expose `setMotion` for live updates.
 For instance, `{ motion: { transitions: false } }` keeps timeline zoom and pie
 drill interactive but skips their animations. Full motion respects the reader's
-system preference. See the [defaults and diagnostics](docs/architecture/README.md#chart-motion)
+system preference. Timeline and ordinal lineage trace the selected card's
+relationships; hosts can opt out with `setMotion({ trace: false })`.
+See the [defaults and diagnostics](docs/architecture/README.md#chart-motion)
 and try **Chart motion settings** in the gallery.
 Enable **playback** there, then choose **Play history** on a 2D timeline.
 See the [timeline playback contract](docs/architecture/README.md#timeline-playback)
@@ -65,6 +67,7 @@ Group and combined-route previews still let readers select an individual member.
 
 The timeline must preserve proportional elapsed time, variable actual durations,
 ongoing/unknown end distinctions and accessible short items without fake dates.
+Detail cards use [compact date captions](docs/architecture/timeline-levels.md#detail-card-dates).
 Zoom expands/collapses semantic groups. Dragging the plot or its marks pans
 the view and closes hover previews; a stationary click still activates the mark.
 Hosts retain control over content, sourcing, routing and details. No hosted
@@ -189,7 +192,8 @@ node --test test/browser/globe.mjs
 
 On Linux, use the `--with-deps` install variant above if system dependencies
 are missing. The fixture starts its own local server; no demo server or hosting
-is needed. Hosted CI runs this fixture under **Graphiti timeline Chromium**.
+is needed. The required [Graphiti globe Chromium check](docs/validation.md#m6-globe-journey-motion)
+runs the same fixture in hosted CI.
 
 ## Private package trial
 

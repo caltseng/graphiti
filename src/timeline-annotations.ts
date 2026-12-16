@@ -22,7 +22,7 @@ export function describePlacement(
   }
 }
 
-const startDay = (placement: NormalizedPlacement) =>
+export const startDay = (placement: NormalizedPlacement) =>
   placement.kind === "point" ? placement.date.firstDay :
     placement.kind === "uncertain" ? placement.window.firstDay :
       placement.kind === "interval" ? placement.start.firstDay : Infinity;
