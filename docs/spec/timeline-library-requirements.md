@@ -425,5 +425,5 @@ Prioritize visual hierarchy, typography, spacing, responsive themes, readable
 explanations and accessible contrast. Document real installation, build, run and
 interaction controls with implementation; do not invent commands now.
 No stock assets, copyrighted datasets, external chart libraries or public hosting
-are required. Replacing ChurchTree charts is a later consumer goal, not current
-migration scope.
+are required. [ChurchTree adoption](../../README.md) is owned by the consumer,
+not part of this library's release scope.

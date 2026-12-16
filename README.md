@@ -31,12 +31,9 @@ orbit the frequency ledger or dense recency snapshot without changing rings,
 directed relationships or evidence. See the [3D requirements](docs/spec/interactive-3d-requirements.md)
 and [integrated gallery evidence](docs/validation.md#integrated-3d-gallery-acceptance).
 
-Graphiti will implement its own model, timeline and network layouts, relationship routing,
-semantic zoom, viewport interaction and browser renderer rather than wrapping or
-deriving from an existing graph/timeline visualization library. Original custom
-ChurchTree pie code may be extracted/adapted with provenance; external chart
-libraries and third-party datasets are not included in that authorization. Native
-browser APIs and ordinary development tooling are acceptable.
+Graphiti implements its own models, layouts and browser rendering with native
+browser APIs, not a graph or timeline library. See the [contributor guide](AGENTS.md)
+for the narrow ChurchTree pie provenance exception.
 
 - [Contributor and agent guide](AGENTS.md)
 - [Documentation index](docs/README.md)
@@ -50,8 +47,11 @@ The timeline must preserve proportional elapsed time, variable actual durations,
 ongoing/unknown end distinctions and accessible short items without fake dates.
 Zoom expands/collapses semantic groups; background mouse dragging pans the view.
 Hosts retain control over content, sourcing, routing and details. No hosted
-service or CMS is in scope. ChurchTree and Heartbeat are future consumers;
-neither is migrated or modified here.
+service or CMS is in scope. ChurchTree has adopted Graphiti in its own repo,
+including [Church History](https://github.com/caltseng/churchtree/pull/267) and
+[U.S. affiliation pies](https://github.com/caltseng/churchtree/pull/234).
+Graphiti does not own consumer integration or hosting; Heartbeat remains a
+possible consumer.
 
 ## Gallery screenshots
 
@@ -67,6 +67,7 @@ component guides and capture instructions.
 
 Install [Node.js 20.11 or newer](https://nodejs.org/) with its bundled npm.
 Typed core CI checks the minimum version; the hosted Chromium jobs use Node 24.
+See [the six hosted checks](docs/validation.md#hosted-checks) for their coverage.
 For a clean checkout:
 
 ```sh

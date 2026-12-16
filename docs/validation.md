@@ -2,8 +2,7 @@
 
 Graphiti is a private preview. Desktop Chromium is not a browser or device
 compatibility matrix, and automated keyboard tests are not assistive-technology
-evaluation. The typed-core check builds and tests the installed tarball,
-including ESM and CommonJS entry points, declarations, CSS and static reports.
+evaluation.
 
 | Contract | Targeted evidence | Unfulfilled or unverified |
 | --- | --- | --- |
@@ -19,16 +18,27 @@ including ESM and CommonJS entry points, declarations, CSS and static reports.
 
 Before a public release, establish an API and compatibility policy, complete
 manual physical-touch and assistive-technology checks on supported targets,
-and close the timeline acceptance and scale gaps. Green CI is not release
-approval. Public package publication, hosted deployment and ChurchTree or
-Heartbeat migration are out of scope.
+and close the timeline acceptance and scale gaps. Green CI and downstream
+adoption are not release approval. Public publication and hosting are out of
+scope; consumer repositories own their integrations.
+
+## Hosted checks
+
+| Check | Scope |
+| --- | --- |
+| Graphiti foundation docs | Tracked footprint and links |
+| Graphiti typed core | Build, model fixtures and installed tarball: ESM, CommonJS, declarations, CSS and static reports |
+| Graphiti timeline Chromium | Timeline, globe, spatial foundation, integrated 3D gallery, benchmarks and gallery capture |
+| Graphiti pie Chromium | 2D and 3D pie |
+| Graphiti network Chromium | 2D and 3D network, ordinal lineage and static reports |
+| Graphiti bars Chromium | Fixed bars and captures |
 
 ## Calendar readability results
 
 **P0-12 remains open.** The [WWII readability requirements](spec/timeline-library-requirements.md)
 target 25 individual names at desktop fit in Exhibit I and 80% in the
 1936-1950 window, plus 20 individual names at fit in Exhibit J. The
-[historical baseline](https://github.com/caltseng/graphiti/pull/39)
+[historical baseline](https://github.com/caltseng/graphiti/pull/39) (`3813720`)
 showed 7, 18 of 53 and 5, respectively, in desktop horizontal mode.
 Sufficient expansion and answers to the screenshot-only questions are not
 established. Later desktop captures show [named stacks](gallery/ww2-decades.png),
@@ -38,6 +48,34 @@ These are targeted observations, not a pass for P0-12.1 naming and P0-12.5
 endpoint, date and in-place preview requirements across the full matrix.
 Use `npm run demo`, then **Focus period** and orientation in exhibits I/J;
 `npm run test:browser` runs the automated L/M matrix.
+
+The rotated-label fit observations at `3813720` and the
+[relationship-first scenario K](https://github.com/caltseng/graphiti/pull/37)
+at `11aa679` cover different presentations, not today's upright default. The synthetic
+Guild Lifespans [Exhibit H](../demo/dense-gallery.mjs) deliberately opts into
+rotation with `rotateLabels: true`. Its compact fit does not establish
+reader comprehension or upright-calendar parity.
+
+### Upright vertical detail
+
+The comparison captures at `dbae3ad` show [desktop m7](gallery/vertical-m7.png)
+and [phone m8](gallery/vertical-m8.png) / [dark m14](gallery/vertical-m14.png)
+with upright cards, dated leader anchors and no measured label overlap or
+clipping at those sizes. Chromium asserts m14 geometry; m7/m8 are local
+capture comparisons. These captures use full dates and sentence captions,
+omit the mock's world-war shading and follow model lane order, not picker
+order. This is limited fixture evidence, not physical-touch, screen-reader
+or supported-scale evidence.
+
+### Dark decades route preview
+
+Compare [m13 design](design/mocks/timeline/m13-dark-decades-preview.png) with
+the [gallery capture](gallery/ww2-dark-preview-route.png) at `0dd0b3b`.
+Both disclose the four original occupation routes. The runtime uses the
+gallery's narrower frame and toolbar, larger wrapping serif preview title
+and ISO dates (`1945-06-05` rather than `5 Jun 1945`). Its routes are
+French, Soviet, British, American; the mock puts American and British first.
+The pairing is visual evidence, not a pass for input behavior.
 
 ### Desktop overview
 

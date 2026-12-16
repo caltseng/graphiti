@@ -136,7 +136,7 @@ contract in this slice.
 | LIN-05: responsive input and visual evidence | LIN-G: 360px width, readable controls, drag/touch/pinch/cancel, resize, reduced motion and rendered screenshot; synthetic `demo/lineage-*` exhibit |
 
 `npm run test:browser:lineage` runs in the existing **Graphiti network Chromium**
-job without changing any of the five hosted check names. The installed-tarball
+job. The installed-tarball
 smoke test checks ESM, declarations and CSS. Automated Chromium and injected
 touch do not establish physical-touch, screen-reader, cross-engine, WCAG,
 supported-capacity or release-readiness claims.
