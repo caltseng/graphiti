@@ -307,8 +307,7 @@ export function mountPieWithPresentation<R extends PieRecord>(
     const result = browserPanel(nextModel, next, nextRadii);
     if (!result.ok) return result;
     const changed = !samePath(state, next);
-    const legacy = changed && direction && motion.enabled("transitions");
-    const previous = !legacy && changes.enabled() && !plot.hidden
+    const previous = !direction && changes.enabled() && !plot.hidden
       ? changes.sample(sectors(rendered), normalizedInnerRadius(radii)) : undefined;
     const priorValues = previous ? new Map([...countable(rendered), ...paintedValues]) : undefined;
     changes.stop();

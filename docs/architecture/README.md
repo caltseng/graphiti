@@ -80,7 +80,8 @@ Network and lineage nodes move between observations and scopes, respectively.
 Globe feature updates crossfade the old and new projected canvas without rerunning
 projection per frame. The experimental 3D views continue to update instantly.
 M4 uses 220 ms ease-in-out in full motion and snaps for reduced motion. Legacy
-timeline zoom and pie drill/up take precedence when `transitions` is enabled.
+timeline zoom takes precedence when `transitions` is enabled. Pie drill/up
+uses only `transitions`; `dataChanges` does not override its opt-out.
 
 The other current effects are timeline level/context transitions and preview feedback,
 pie drill/up, and globe rotation and flight. Remaining capabilities are reserved for
