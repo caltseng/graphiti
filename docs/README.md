@@ -145,6 +145,8 @@ detail views show the four June 1945 occupation relationships behind one plotted
 
 ![States and governments at fit with shaded world-war periods, dated bands, parallel bodies and named era summaries.](gallery/ww2-states.png)
 
+![Timeline playback paused in June 1944. The cursor ends the visible lifespan lines, and the scrubber shows the current date.](gallery/ww2-playback.png)
+
 [Matched light and dark overview comparisons](validation.md#desktop-overview).
 
 [Phone overview](validation.md#phone-overview): proportional lane strips above

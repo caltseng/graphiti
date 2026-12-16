@@ -42,6 +42,9 @@ For instance, `{ motion: { transitions: false } }` keeps timeline zoom and pie
 drill interactive but skips their animations. Full motion respects the reader's
 system preference. See the [defaults and diagnostics](docs/architecture/README.md#chart-motion)
 and try **Chart motion settings** in the gallery.
+Enable **playback** there, then choose **Play history** on a 2D timeline.
+See the [timeline playback contract](docs/architecture/README.md#timeline-playback)
+for host-driven play, pause, and seek.
 
 Graphiti implements its own models, layouts and browser rendering with native
 browser APIs, not a graph or timeline library. See the [contributor guide](AGENTS.md)

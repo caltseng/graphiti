@@ -521,6 +521,33 @@ on the untouched `65d1a6f` base (horizontal 49.9 ms / 108 ms; vertical
 66.7 ms / 137 ms) and on the earlier M5/M7 candidate (49.9 ms / 105 ms
 and 50.1 ms / 142 ms, respectively).
 
+### Production timeline playback budget (M1)
+
+The same [Chromium budget suite](../test/browser/timeline-motion-budget.mjs) measures
+opt-in playback on the production Observatory fixture (18 lanes, 109 records,
+90 relationships, 40 events). It mounts only that exhibit and samples from
+Play at 4x through the completion paint. Each level and orientation must stay
+under 20 ms frame p95 with no main-thread task over 50 ms; M0 zoom thresholds
+are unchanged. Earlier whole-gallery setup recorded a 188 ms horizontal
+overview task in one run and no long tasks in another. The isolated playback
+workload excludes unrelated gallery startup, so those results are not directly
+comparable and the originating task was not attributed.
+
+Local Chromium 145.0.7632.6, Windows / Ryzen 9 5900HS, 1440 x 900.
+Each cell is frame p95 / longest observed task (ms); `none` means the Long Tasks
+API reported no task. This run sampled 550 horizontal and 546 vertical frames.
+
+| Visible span | Horizontal | Vertical |
+| --- | ---: | ---: |
+| Overview, 90 years | 16.8 / none | 16.7 / none |
+| Decades, 38 years | 16.7 / none | 16.7 / none |
+| Years, 12 years | 16.7 / none | 16.7 / none |
+| Months, 2 years | 16.7 / none | 16.7 / none |
+
+The [playback behavior tests](../test/browser/timeline-playback.mjs) cover disabled
+mount resources, in-place teardown, date scrubbing, structural routes, input
+interruption, keyboard controls, and both sources of reduced motion.
+
 ### 3D benchmark
 
 The harness measures six workloads: two timelines, donut and solid pie,
