@@ -72,6 +72,18 @@ was **98.9 ms**, only 1.1 ms under budget on this run.
 | Horizontal | — | 16.7 / — | 30.9 / 63.8 / 44.2 | — | 44.7 / 114.5 / 32.9 / 70.9 |
 | Vertical | 60 | 16.7 / — | 58.6 / 98.9 / 62.6 | — | 53.7 / 80.6 / 49.7 / 73.7 |
 
+Independent review found that the pan window closed before pointer release, so
+the deferred settle layout was not measured. Scenario N now measures release to
+the next frame separately, with the zoom-step limit of no task over 150 ms. The
+[hosted run](https://github.com/caltseng/graphiti/actions/runs/49809734268) at
+`69c234da94bf4a6ce5a2158b5a0f51ce4a885223` passed every budget, using Chromium
+145.0.7632.6 on Ubuntu 24.04 (Intel Xeon 6975P-C, 4 vCPUs).
+
+| Orientation | Initial longest task | Pan p95 / longest task | Pan settle elapsed / longest task | Button / wheel / pinch paint | Longest zoom task | Overview / decades / years / months paint |
+|---|---:|---:|---:|---:|---:|---:|
+| Horizontal | — | 16.8 / — | 38.7 / — | 29.9 / 64.0 / 44.3 | — | 37.4 / 91.8 / 35.0 / 64.5 |
+| Vertical | 50 | 16.7 / — | 43.3 / — | 55.1 / 95.5 / 52.9 | — | 53.9 / 79.5 / 47.7 / 55.3 |
+
 Local reproduction, Chromium 145.0.7632.6 on Windows (Ryzen 9 5900HS, 16 logical
 CPUs), 1440x900. All values are milliseconds; a dash means the Long Tasks
 observer found no task of 50 ms or more in the sample.
