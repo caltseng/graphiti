@@ -67,6 +67,7 @@ Group and combined-route previews still let readers select an individual member.
 
 The timeline must preserve proportional elapsed time, variable actual durations,
 ongoing/unknown end distinctions and accessible short items without fake dates.
+Detail cards use [compact date captions](docs/architecture/timeline-levels.md#detail-card-dates).
 Zoom expands/collapses semantic groups. Dragging the plot or its marks pans
 the view and closes hover previews; a stationary click still activates the mark.
 Hosts retain control over content, sourcing, routing and details. No hosted
@@ -191,7 +192,8 @@ node --test test/browser/globe.mjs
 
 On Linux, use the `--with-deps` install variant above if system dependencies
 are missing. The fixture starts its own local server; no demo server or hosting
-is needed. Hosted CI runs this fixture under **Graphiti timeline Chromium**.
+is needed. The required [Graphiti globe Chromium check](docs/validation.md#m6-globe-journey-motion)
+runs the same fixture in hosted CI.
 
 ## Private package trial
 

@@ -28,14 +28,20 @@ scope; consumer repositories own their integrations.
 | --- | --- |
 | Graphiti foundation docs | Tracked footprint and links |
 | Graphiti typed core | Build, model fixtures and installed tarball: ESM, CommonJS, declarations, CSS and static reports |
-| Graphiti timeline Chromium | Timeline including production-scale latency gates and 109/1,000/10,000-record scale, globe, spatial foundation, integrated 3D gallery, benchmarks and gallery capture |
+| Graphiti timeline Chromium | Timeline including production-scale latency gates and 109/1,000/10,000-record scale, spatial foundation, integrated 3D gallery, benchmarks and gallery capture |
+| Graphiti globe Chromium | Required globe interaction and M6 journey motion gate |
 | Graphiti pie Chromium | 2D and 3D pie |
 | Graphiti network Chromium | 2D and 3D network, ordinal lineage and static reports |
 | Graphiti bars Chromium | Fixed bars and captures |
 
 ## M6 globe journey motion
 
-The [globe Chromium check](../test/browser/globe.mjs) samples the full
+The required [Graphiti globe Chromium workflow](../.github/workflows/globe-browser.yml)
+runs the [globe browser suite](../test/browser/globe.mjs) on every pull request
+into `main` and on every push to `main`. Its M6 gate requires a p95 frame
+interval under 20 ms and no main-thread task over 50 ms.
+
+The gate samples the full
 [Signal routes fixture](../demo/globe-gallery.mjs): two filled areas (one
 with a hole), three pre-existing routes and four marker stops, at 1x journey
 speed from Play through the final arrival and cleanup frame. On Windows,
@@ -74,6 +80,12 @@ start years 1054–2009 (2026-12-16). The compact, entirely synthetic
 [Observatory network](../demo/production-timeline.mjs) exercises 18 lanes, 109
 records, 90 relationships and 40 events, spanning 1000-01-01 through
 2025-12-31. This covers the full published payload before host filtering.
+
+Scenario F checks the rendered date captions at Decades, Years, and Months
+in the 109-record Observatory fixture. At 1280 × 900 in Chromium 145, the
+visible ongoing and unknown-end captions each fit on one line; tooltips
+retain the same full wording as accessible names, and the key explains both
+symbols. This measures the synthetic fixture, not the live Church History page.
 
 The Church History incident baseline at 1440x900 was on the live consumer,
 not the hosted fixture: longest reported initial task 1510 ms, drag task
