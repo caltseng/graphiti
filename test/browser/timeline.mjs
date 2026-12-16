@@ -534,12 +534,12 @@ test("P0-12: narrow vertical zoom anchors the date under the pointer in the lane
 test("P0-12: vertical card titles keep whole words where space permits", async (t) => {
   for (const [width, height] of [[390, 844], [1280, 800]]) {
     const page = await pageFor(t, { viewport: { width, height }, hasTouch: width === 390, isMobile: width === 390 });
-    const word = "ElectroencephalographicDatagram";
+    const word = "ElectroencephalographicIndex";
     await page.evaluate(async (word) => {
       const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
       const { mountTimeline } = await import("/dist/timeline-browser.js");
       const model = createTimeline({ nodes: [
-        { id: "whole", kind: "station", label: `${word} ${"W".repeat(150)}`, date: "1944-05-01" },
+        { id: "whole", kind: "station", label: `${word} ${"W".repeat(256)}`, date: "1944-05-01" },
         { id: "end", kind: "station", label: "End of fixture", date: "1945-08-01" },
       ], edges: [] }, {
         placementOf: (node) => ({ kind: "point", date: { value: node.date } }),
@@ -549,7 +549,10 @@ test("P0-12: vertical card titles keep whole words where space permits", async (
       if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
       const host = document.createElement("section");
       host.id = "wrap-probe";
-      document.querySelector("main").prepend(host);
+      const style = document.createElement("style");
+      style.textContent = "#wrap-probe .gt-dated-card { font: 600 12px/1.2 monospace; }";
+      document.head.append(style);
+      document.body.prepend(host);
       mountTimeline(host, model.value, {
         name: "Wrapping probe", density: "compact", nodeLabel: (node) => node.label,
         initialView: { ...resetTimelineView(model.value), orientation: "vertical" },
