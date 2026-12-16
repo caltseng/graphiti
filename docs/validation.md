@@ -50,6 +50,13 @@ benchmark. Scenario N reports the longest observed tasks, p95 pan frame
 interval and input-to-updated-paint timings per orientation on Ubuntu 24.04
 hosted Chromium at 1440x900. The hosted check writes results to its job summary.
 
+Scenario N also checks hover dismissal at the first drag sample, during capture,
+after release and on leaving a newly hovered card. Local Windows Chromium
+145.0.7632.6 reproduced the first-sample failure before the fix. Both orientations
+passed after the fix, including a stationary second press and repeated drag
+(16.7 ms pan p95). Vertical wheel paint exceeded the 100 ms budget on intermediate
+builds (110.5 and 107.9 ms) and measured 91.1 ms on the final run.
+
 The [first hosted run](https://github.com/caltseng/graphiti/actions/runs/49806151646)
 at `34ec369` used Chromium 145.0.7632.6 on Ubuntu 24.04 (AMD EPYC 9V74, 4
 vCPUs). Horizontal passed every budget. Vertical wheel paint took **102.3 ms**

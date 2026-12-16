@@ -1491,6 +1491,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         : { along: event.clientX - bounds.left - viewport.clientLeft - headingInset, cross: event.clientY - bounds.top };
     },
     move(from, to, cross) {
+      previewController.setPanning(true);
       viewport[scrollAxis()] -= cross;
       let delta = to - from;
       if (scrollingTime) {
@@ -1504,6 +1505,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       plotFrame.style.setProperty("--gt-pan", `${(view.domain.start - dragDomain.start) / span() * length()}px`);
     },
     endDrag(commit) {
+      previewController.setPanning(false);
       settleDrag(commit);
       if (!panned) win.requestAnimationFrame(() => {
         if (!destroyed && !surface.classList.contains("is-panning")) paintLaneContinuations?.(viewport[scrollAxis()]);
@@ -1514,6 +1516,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       moveDomain(view.domain, at, at, factor, timeProjection(), scrollingTime, "wheel");
     },
     startPinch(at) {
+      previewController.setPanning(true);
       settleDrag(true);
       pinching = true;
       const domain = view.domain;
