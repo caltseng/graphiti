@@ -58,6 +58,9 @@
 .gn-node > :not(title) { fill: var(--gn-paper); stroke: var(--gn-ink); stroke-width: 1.3; }
 .gn-center > :not(title) { fill: var(--gn-ink); }
 .gn-edge-line, .gn-edge-hit, .gn-arrow { fill: none; }
+.gn[data-graphiti-feedback-full] .gn-edge { transition: opacity 120ms ease-in-out; }
+.gn-edge[data-graphiti-edge-feedback="muted"] { opacity: .35; }
+.gn .gn-edge[data-graphiti-edge-feedback="linked"] :is(.gn-edge-line, .gn-arrow) { stroke: var(--gn-accent); }
 .gn-edge-hit { stroke: transparent; stroke-width: 11; pointer-events: stroke; cursor: pointer; }
 .gn [data-network-exiting], .gn [data-network-exiting] * { pointer-events: none; }
 .gn-time { display: grid; gap: .25rem; margin-block: .75rem; }

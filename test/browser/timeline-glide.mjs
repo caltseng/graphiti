@@ -176,11 +176,13 @@ test("M8: the pan bounces softly at the extent and settles inside it", async (t)
 test("M8/M9: off, false or reduced add no glide or cue resources, end identically, and toggle live", async (t) => {
   const ends = [];
   let listeners;
+  // Entrance and feedback (M5) default on; chart-appearance.mjs proves their own off state.
+  const still = { entrance: false, feedback: false };
   for (const [label, motion, reducedMotion] of [
-    ["glide false", { glide: false, stillGoing: false }, "no-preference"],
-    ["level off", { level: "off", stillGoing: true }, "no-preference"],
-    ["level reduced", { level: "reduced", stillGoing: true }, "no-preference"],
-    ["OS reduce", { stillGoing: true }, "reduce"],
+    ["glide false", { ...still, glide: false, stillGoing: false }, "no-preference"],
+    ["level off", { ...still, level: "off", stillGoing: true }, "no-preference"],
+    ["level reduced", { ...still, level: "reduced", stillGoing: true }, "no-preference"],
+    ["OS reduce", { ...still, stillGoing: true }, "reduce"],
   ]) {
     const page = await pageFor(t, { reducedMotion }, { beforeNavigate: instrument });
     await resources(page, true);

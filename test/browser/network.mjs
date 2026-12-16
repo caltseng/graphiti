@@ -43,8 +43,10 @@ test("M10: disabled and off match the static mount; runtime enable, disable and 
       return () => { object[key] = original; };
     });
     const snapshot = () => ({ html: root.innerHTML, counts: { ...counts }, animations: root.getAnimations({ subtree: true }).length });
+    // Entrance and feedback default on; chart-appearance.mjs proves their own off state.
     // Glide (M8) is on by default and has its own resource test; hold it off so only networkTime varies.
-    const cases = [{ glide: false }, { networkTime: false, glide: false }, { level: "off", networkTime: true }].map((motion, i) => {
+    const still = { entrance: false, feedback: false, glide: false };
+    const cases = [still, { ...still, networkTime: false }, { level: "off", networkTime: true }].map((motion, i) => {
       for (const key of Object.keys(counts)) counts[key] = 0;
       const handle = mountNetwork(root, i === 0 ? frequency : data, { ...options, motion }).value;
       const value = snapshot();
