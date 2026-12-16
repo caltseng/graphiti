@@ -1830,7 +1830,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       showSelection(inspector.contains(target));
       if (navigate) {
         const title = context.querySelector("h3");
-        if (title) focusControl(title);
+        if (title) {
+          focusControl(title);
+          title.scrollIntoView({ block: "nearest", inline: "nearest" });
+        }
       } else if (inRelationshipPanel && !target.isConnected) {
         focusControl(relationshipControl(key, target) ?? picker);
       }

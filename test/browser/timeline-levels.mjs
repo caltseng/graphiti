@@ -535,8 +535,21 @@ test("K: dense relationship-first cards retain endpoints, types and dates across
   await heading.press("Escape");
   assert.ok(await correspondence.evaluate((button) => button === document.activeElement));
 
-  await relationships.getByRole("button", { name: /Explore Unrecorded Station/ }).click();
-  await relationships.getByRole("heading", { name: "Unrecorded Station" }).waitFor();
+  const space = await page.addStyleTag({ content: `
+    #relationship-probe { margin-bottom: 200vh; }
+    #relationship-probe .gt-outgoing { margin-top: 120vh; }
+  ` });
+  const explore = relationships.getByRole("button", { name: /Explore Unrecorded Station/ });
+  await explore.scrollIntoViewIfNeeded();
+  await explore.focus();
+  assert.ok(await relationships.getByRole("heading", { name: records.center, exact: true })
+    .evaluate((node) => node.getBoundingClientRect().bottom < 0));
+  await page.keyboard.press("Enter");
+  assert.ok(await relationships.getByRole("heading", { name: "Unrecorded Station" }).evaluate((node) => {
+    const box = node.getBoundingClientRect();
+    return node === document.activeElement && box.top >= 0 && box.bottom <= innerHeight;
+  }));
+  await space.evaluate((node) => node.remove());
   await relationships.getByRole("button", { name: new RegExp(`Explore ${records.center}`) }).click();
   const before = await viewOf(page);
   await root.getByRole("button", { name: "Show calendar timeline" }).click();
