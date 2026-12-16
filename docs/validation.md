@@ -75,6 +75,12 @@ start years 1054–2009 (2026-12-16). The compact, entirely synthetic
 records, 90 relationships and 40 events, spanning 1000-01-01 through
 2025-12-31. This covers the full published payload before host filtering.
 
+Scenario F checks the rendered date captions at Decades, Years, and Months
+in the 109-record Observatory fixture. At 1280 × 900 in Chromium 145, the
+visible ongoing and unknown-end captions each fit on one line; tooltips
+retain the same full wording as accessible names, and the key explains both
+symbols. This measures the synthetic fixture, not the live Church History page.
+
 The Church History incident baseline at 1440x900 was on the live consumer,
 not the hosted fixture: longest reported initial task 1510 ms, drag task
 1174 ms, and wheel task 847 ms. Do not compare those numbers as a matched

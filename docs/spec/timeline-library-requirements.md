@@ -93,6 +93,9 @@ a structural predecessor or successor.
 **Accept when:** a continuing parent can split, several predecessors can merge,
 and foundation, relationship, ending and origin-context dates remain distinct
 through updates and selection. Unknown endings never imply ongoing existence.
+Detail cards distinguish ongoing (`→`) from unknown ends (`– ?`) in their
+visible date captions. The key explains the symbols; accessible names,
+tooltips, inspector details and story text retain full descriptions.
 Evidence: data-model semantics and country `presentation`.
 
 ### P0-02: Honest temporal semantics

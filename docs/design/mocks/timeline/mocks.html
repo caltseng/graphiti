@@ -142,6 +142,8 @@ const nodes = states.nodes.map((n) => {
 const byId = new Map(nodes.map((n) => [n.id, n]));
 const edges = states.edges.map((e) => ({ ...e, year: yearOf(e.date), s: byId.get(e.source), t: byId.get(e.target) }));
 const span = (u) => `${fmt(u.start)}–${u.open ? "today" : fmt(u.end)}`;
+const cardSpan = (u, context = false) => u.open ? `${fmt(u.start)} →` :
+  context ? `since ${fmt(u.start)} · until ${fmt(u.end)}` : `${fmt(u.start)} – ${fmt(u.end)}`;
 const roleTag = (u) => roles[u.id] ? ` \u00b7 <i>${roles[u.id]}</i>` : "";
 const spanShort = (u) => {
   if (u.open) return `${fmt(u.start)}–`;
@@ -382,7 +384,7 @@ const isContext = (u) => level !== "overview" && u.start < from - (to - from) * 
 
 function cardText(u) {
   const maxW = 260;
-  const dates = u.start < from ? `since ${fmt(u.start)}${u.open ? "" : ` · until ${fmt(u.end)}`}` : span(u);
+  const dates = cardSpan(u, u.start < from);
   const glyph = u.group ? 12 : 0;
   const roleText = roles[u.id] ? ` · ${roles[u.id]}` : "";
   let name = u.label;
@@ -423,7 +425,7 @@ function cards({ containers }) {
     const rowGroup = [];
     for (const u of order) {
       const c = isContext(u)
-        ? { context: true, name: u.label, detail: `since ${fmt(u.start)}${u.open ? "" : ` · until ${fmt(u.end)}`}`, h: 14 }
+        ? { context: true, name: u.label, detail: cardSpan(u, true), h: 14 }
         : cardText(u);
       if (c.context) c.w = tw(c.name, "600 12px Segoe UI") + tw(` ${c.detail}`, "12px Segoe UI") + 8;
       const left = clampX(u.start);
@@ -610,7 +612,7 @@ function focusView() {
     const color = palette[lane.id];
     for (const n of on) {
       const name = tw(n.label) + 22 < 230 ? n.label : n.short;
-      const w = Math.max(tw(name) + 22, tw(span(n), "11.5px Segoe UI") + 22);
+      const w = Math.max(tw(name) + 22, tw(cardSpan(n), "11.5px Segoe UI") + 22);
       const left = clampX(n.start);
       let r = rows.findIndex((end) => end <= left);
       if (r === -1) { r = rows.length; rows.push(0); }
@@ -619,7 +621,7 @@ function focusView() {
       placed.set(n.id, { x: left, y, w, h: 42, mid: y + 21, line: y + 47 });
       memberOf.set(n.id, { id: n.id, end: n.end });
       draw("line", { x1: left + 1, x2: Math.max(left + 4, clampX(n.end)), y1: y + 47, y2: y + 47, stroke: color, "stroke-width": 4, "stroke-linecap": "round" });
-      put("card", `<b>${esc(name)}</b><small>${esc(span(n))}</small>`, left, y, { width: `${w}px`, height: "42px" });
+      put("card", `<b>${esc(name)}</b><small>${esc(cardSpan(n))}</small>`, left, y, { width: `${w}px`, height: "42px" });
       occ.add({ x: left, y, w, h: 50 });
     }
     const offTop = top + 6 + rows.length * 58;
@@ -684,7 +686,7 @@ function verticalView() {
       const lx = x + 4 + it.t * TRACK;
       lifespanV(lx, it.y0, it.yEnd, it.u.secondary, it.context ? 3 : 4);
       if (it.u.open && it.yEnd >= top0 + H - 1) draw("path", { d: `M${lx - 5},${top0 + H} l5,7 l5,-7z`, fill: color });
-      const dates = it.u.start < from ? `since ${fmt(it.u.start)}${it.u.open ? "" : ` · until ${fmt(it.u.end)}`}` : span(it.u);
+      const dates = cardSpan(it.u, it.u.start < from);
       const nameLines = Math.min(3, Math.ceil((tw(it.u.label) + 4) / (cardW - 22)));
       const summary = it.u.group ? summarize(it.u.members.map((m) => m.short), (cardW - 22) * 3) : "";
       const sumLines = summary ? Math.min(3, Math.ceil(tw(summary, "11.5px Segoe UI") / (cardW - 22))) : 0;
@@ -787,6 +789,7 @@ const keys = {
   claim: `<span><svg width="30" height="10"><path d="M3,5 L25,5" stroke="var(--rel)" stroke-width="1.5" stroke-dasharray="4 3"/><path d="M23,2 L28,5 L23,8z" fill="var(--rel)"/></svg>Dashed: claimed or uncertain</span>`,
   period: `<span><svg width="26" height="12"><rect width="26" height="12" fill="var(--period-strong)"/></svg>World war</span>`,
   event: `<span><svg width="14" height="14"><path d="M7,1 l5,6 l-5,6 l-5,-6z" fill="var(--time)"/></svg>Wartime event</span>`,
+  ongoing: "<span>→ after a date: ongoing</span>",
 };
 const keySets = {
   overview: ["band", "era", "minor", "landmark", "period"],
@@ -796,7 +799,8 @@ const keySets = {
   focus: ["card", "edge", "period"],
   vertical: ["card", "group", "secondary", "edge", "claim", "period"],
 };
-document.getElementById("key").innerHTML = keySets[level].map((k) => keys[k]).join("");
+document.getElementById("key").innerHTML = keySets[level].map((k) => keys[k]).join("") +
+  (level !== "overview" && nodes.some(n => n.open && n.start <= to) ? keys.ongoing : "");
 
 if (laneFilter) document.getElementById("key").insertAdjacentHTML("beforebegin", `<div class="zoombar"><b>Countries</b>${statesLanes.map((l) => `<span class="${laneFilter.includes(l.id) ? "on" : ""}">${esc(l.title)}</span>`).join("")}</div>`);
 let bottom;
