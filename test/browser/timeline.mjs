@@ -985,6 +985,51 @@ test("P0-12 framework: levels, real labels, visible key, and mock-matched light 
   }
 });
 
+test("K: the presentation switch exposes its action and reports panel changes", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await page.evaluate(async () => {
+    const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const { states, statesOptions } = await import("/demo/ww2-fixtures.mjs");
+    const model = createTimeline(states, statesOptions);
+    if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+    const host = document.createElement("div");
+    document.querySelector("main").prepend(host);
+    window.presentationChanges = [];
+    window.probe = mountTimeline(host, model.value, {
+      name: "Presentation probe", initialPresentation: "relationships", nodeLabel: (node) => node.label,
+      initialView: { ...resetTimelineView(model.value), selection: { kind: "node", id: "de-empire" } },
+      onPresentationChange: (presentation) => window.presentationChanges.push([presentation, window.probe.presentation()]),
+    });
+  });
+  const root = page.getByRole("region", { name: "Presentation probe" });
+  const control = root.locator(".gt-presentation-switch");
+  const state = () => page.evaluate(() => [window.probe.presentation(), window.presentationChanges]);
+  const icon = () => control.locator('svg[aria-hidden="true"] path').getAttribute("d");
+  const assertAction = async (label) => {
+    assert.equal(await control.getAttribute("title"), label);
+    assert.ok(await root.getByRole("button", { name: label, exact: true }).isVisible());
+  };
+  await assertAction("Show calendar timeline");
+  const calendarIcon = await icon();
+  assert.ok(calendarIcon);
+  const { width, height } = await control.boundingBox();
+  assert.ok(width >= 44 && height >= 44, `switch target: ${width} x ${height}`);
+  assert.deepEqual(await state(), ["relationships", []]);
+
+  await control.press("Enter");
+  await assertAction("Explore relationships");
+  assert.notEqual(await icon(), calendarIcon);
+  assert.ok(await root.locator(".gt-calendar").isVisible());
+  await control.tap();
+  await assertAction("Show calendar timeline");
+  assert.ok(await root.locator(".gt-relationships").isVisible());
+  await root.getByRole("button", { name: "Reveal on timeline", exact: true }).click();
+  assert.deepEqual(await state(), ["calendar", [
+    ["calendar", "calendar"], ["relationships", "relationships"], ["calendar", "calendar"],
+  ]]);
+});
+
 test("K: dense relationship-first cards retain endpoints, types and dates across calendar zoom", async (t) => {
   const page = await pageFor(t);
   const records = await page.evaluate(async () => {

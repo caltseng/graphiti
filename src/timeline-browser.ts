@@ -54,6 +54,8 @@ function styleMeasurement(node: HTMLElement, maxInline: number, maxContent = fal
   node.style.maxInlineSize = `${maxInline}px`;
 }
 
+export type TimelinePresentation = "relationships" | "calendar";
+
 export interface TimelineBrowserOptions<N, E extends GraphEdge = GraphEdge> extends TimelineSelectionOptions<N, E> {
   readonly name?: string;
   /** Summary for a combined calendar route. Dates are added separately. */
@@ -65,7 +67,9 @@ export interface TimelineBrowserOptions<N, E extends GraphEdge = GraphEdge> exte
   /** Name the measured group without changing membership. Count and date extent are added by the calendar. */
   readonly groupTitle?: (members: readonly TimelineNode<N>[]) => string | undefined;
   /** Opt into a switchable view. Omit to keep the existing calendar-only mount. */
-  readonly initialPresentation?: "relationships" | "calendar";
+  readonly initialPresentation?: TimelinePresentation;
+  /** Called after the active panel changes, not on mount. */
+  readonly onPresentationChange?: (presentation: TimelinePresentation) => void;
   readonly initialView?: TimelineView;
   readonly emptyDomain?: TimeDomain;
   readonly theme?: TimelineTheme;
@@ -91,6 +95,7 @@ export interface TimelineBrowserOptions<N, E extends GraphEdge = GraphEdge> exte
 }
 
 export interface TimelineBrowser {
+  presentation(): TimelinePresentation;
   getView(): TimelineView;
   getLevel(): TimelineLevel;
   setView(view: TimelineView): void;
@@ -222,8 +227,17 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     related: ({ id }) => presentation === "calendar" && !story?.edges.has(id),
     story: (): readonly Node[] => storyPanel(),
   });
-  const switchButton = el("button");
+  const switchButton = el("button", "gt-presentation-switch");
   switchButton.type = "button";
+  const switchIcon = doc.createElementNS("http://www.w3.org/2000/svg", "svg");
+  switchIcon.setAttribute("viewBox", "0 0 24 24");
+  switchIcon.setAttribute("aria-hidden", "true");
+  switchIcon.setAttribute("fill", "none");
+  switchIcon.setAttribute("stroke", "currentColor");
+  switchIcon.setAttribute("stroke-width", "1.5");
+  const switchPath = doc.createElementNS(switchIcon.namespaceURI, "path");
+  switchIcon.append(switchPath);
+  switchButton.append(switchIcon);
   if (switchable) root.append(switchButton, relationships, calendar);
   else root.append(toolbar, lanePicker, range, plotFrame, routeOverflow, calendarHelp);
   plotFrame.after(calendarHelp, stubs);
@@ -518,11 +532,18 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     wires.replaceChildren(paths);
   }
-  const changePresentation = (next: "relationships" | "calendar") => {
+  const changePresentation = (next: TimelinePresentation) => {
+    const changed = presentation !== next;
     presentation = next;
     relationships.hidden = next !== "relationships";
     calendar.hidden = next !== "calendar";
-    switchButton.textContent = next === "relationships" ? "Show calendar timeline" : "Explore relationships";
+    const label = next === "relationships" ? "Show calendar timeline" : "Explore relationships";
+    switchButton.title = label;
+    switchButton.setAttribute("aria-label", label);
+    switchPath.setAttribute("d", next === "relationships"
+      ? "M4 5h16v15H4z M4 10h16 M8 3v4 M16 3v4 M8 14h2 M14 14h2"
+      : "M8 12l8-6 M8 12l8 6 M8 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M20 5a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M20 19a2 2 0 1 1-4 0 2 2 0 1 1 4 0");
+    if (changed) options.onPresentationChange?.(next);
   };
   changePresentation(presentation);
   switchButton.addEventListener("click", () => {
@@ -1637,6 +1658,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   showSelection(false);
   paint();
   return {
+    presentation: () => presentation,
     getView: clone,
     getLevel: () => level,
     setView: (next) => {
