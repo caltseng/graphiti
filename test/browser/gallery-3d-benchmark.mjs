@@ -7,12 +7,14 @@ import { createDemoServer } from "../../demo/server.mjs";
 // Matched 2D/3D gallery measurements for the interactive 3D release targets in
 // docs/spec/interactive-3d-requirements.md. Observations, not pass/fail gates:
 // the script fails only when an interaction does not take effect.
+// GRAPHITI_BENCHMARK=quick (pull requests) keeps every effect check with one short sample.
+const quick = process.env.GRAPHITI_BENCHMARK === "quick";
 const viewport = { width: 1280, height: 900 };
 const targets = { frameP95Ms: 33, selectionP95Ms: 100, coldSwitchMs: 1000 };
-const coldSamples = 5;
-const runs = 3;
-const runMs = Number(process.env.GRAPHITI_RUN_MS ?? 10_000);
-const selections = 20;
+const coldSamples = quick ? 1 : 5;
+const runs = quick ? 1 : 3;
+const runMs = Number(process.env.GRAPHITI_RUN_MS ?? (quick ? 1000 : 10_000));
+const selections = quick ? 2 : 20;
 
 const pieSelected = "(() => { const text = document.querySelector('#sample-detail').textContent; "
   + "return Object.keys(window.pieLabels).find((id) => text.startsWith(`${window.pieLabels[id]}:`)); })()";
@@ -385,7 +387,7 @@ try {
       memoryBytes: totalmem(), node: process.version, browser: `Chromium ${browser.version()}`, renderer,
       viewport, deviceScaleFactor: 1, reducedMotion: "reduce", input: "Playwright mouse (CDP); headless",
     },
-    targets, coldSamples, selections,
+    mode: quick ? "quick" : "full", targets, coldSamples, selections,
     notes: [
       "coldSwitchMs: 3D button click to the next animation frame after the first WebGL2 draw on a fresh page.",
       "frameIntervalMs: requestAnimationFrame spacing during a continuous mouse drag; compositor presentation is not observed.",

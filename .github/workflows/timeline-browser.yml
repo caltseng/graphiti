@@ -3,6 +3,10 @@ name: Timeline browser
 on:
   pull_request:
     branches: [main]
+  # Full-length 3D benchmark numbers; pull requests run the quick effect checks.
+  workflow_dispatch:
+  schedule:
+    - cron: '17 6 * * 1'
 
 permissions:
   contents: read
@@ -31,6 +35,8 @@ jobs:
       - run: node test/browser/gallery-3d-benchmark.mjs | tee gallery-3d-benchmark.json
         if: ${{ !cancelled() }}
         shell: bash
+        env:
+          GRAPHITI_BENCHMARK: ${{ github.event_name == 'pull_request' && 'quick' || 'full' }}
       - run: node demo/capture-gallery.mjs
         if: ${{ !cancelled() }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
