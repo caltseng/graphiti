@@ -76,4 +76,9 @@ gallery toggles and budget checks. Then, in parallel: M5 + M7, M4, M2, M1, M8 + 
 M3 last (builds on M1 and M4). Each is a focused PR with a recording beside the approved clip, a
 test that its option disables it (no listeners, timers or DOM), reduced-motion coverage and the
 motion budget check on the production-scale fixture. ChurchTree then adopts the merged Graphiti
+
+M4 uses keyed, interruptible 220 ms updates for the browser charts. Globe data uses
+a projected-frame crossfade; experimental 3D renderers remain instant. Pie labels
+count only unadorned published integers: formatted strings, annotations, and accessible
+values always show the exact new observation immediately. See the [host motion contract](../architecture/README.md#chart-motion). ChurchTree then adopts the merged Graphiti
 revision in one repin with the production-scale regression check.

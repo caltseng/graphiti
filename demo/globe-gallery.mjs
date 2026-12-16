@@ -32,6 +32,9 @@ const features = [
 ];
 
 const selection = document.querySelector("#selection");
+const alternate = features.filter(({ id }) => id !== "loop" && id !== "reserve");
+let visible = features;
+let selected = "northern";
 const globe = mountGlobe(document.querySelector("#globe"), {
   motion: demoMotion,
   features,
@@ -40,12 +43,21 @@ const globe = mountGlobe(document.querySelector("#globe"), {
   labelMinZoom: 1,
   autoRotate: false,
   onPick({ id }) {
-    globe.update(features, id);
-    selection.textContent = `Selected: ${features.find((feature) => feature.id === id).label}`;
+    selected = id;
+    globe.update(visible, selected);
+    selection.textContent = `Selected: ${visible.find((feature) => feature.id === id).label}`;
   },
 });
 watchDemoMotion(globe);
 document.querySelector("#return-to-atlas").addEventListener("click", () => {
   globe.flyTo({ longitude: 18, latitude: 12, zoom: 1 });
+});
+const observation = document.querySelector("#globe-observation");
+observation.addEventListener("click", () => {
+  visible = visible === features ? alternate : features;
+  if (!visible.some(({ id }) => id === selected)) selected = "northern";
+  globe.update(visible, selected);
+  selection.textContent = `Selected: ${visible.find(({ id }) => id === selected).label}`;
+  observation.setAttribute("aria-pressed", String(visible === alternate));
 });
 selection.textContent = "Selected: Northern arc";

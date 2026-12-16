@@ -1,4 +1,5 @@
 import { button as createButton } from "./dom.js";
+import { bindDataMotion } from "./data-motion.js";
 import {
   adjustGlobeView, globeAreaContains, hitTestGlobe, initialGlobeView,
   projectGlobeLine, projectGlobePoint, projectGlobePolygon,
@@ -99,11 +100,13 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
   if (!win) throw new Error("Globe requires a browser window");
   const browser = win;
   const motion = createMotion(win, checkedMotion(options.motion));
+  const changes = bindDataMotion(motion);
   const dark = win.matchMedia("(prefers-color-scheme: dark)");
   const labelMinZoom = options.labelMinZoom ?? 1.5;
   if (!Number.isFinite(labelMinZoom) || labelMinZoom < 1) throw new RangeError("Invalid globe label minimum zoom");
   const root = doc.createElement("div");
   const canvas = doc.createElement("canvas");
+  let previousGlobe: HTMLCanvasElement | undefined;
   const controls = doc.createElement("div");
   const list = doc.createElement("ul");
   let rotationButton: HTMLButtonElement | undefined;
@@ -113,6 +116,7 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
   let view = adjustGlobeView(options.view ?? initialGlobeView, 0, 0);
   let targets: ProjectedFeature[] = [];
   let features: readonly GlobeBrowserFeature[] = [];
+  let inputFeatures: readonly GlobeBrowserFeature[] | undefined;
   let rotating = false;
   let frame: number | undefined;
   let finishFlight: (() => void) | undefined;
@@ -259,6 +263,7 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
   }
 
   function cancelMotion(): void {
+    changes.stop();
     if (frame !== undefined) browser.cancelAnimationFrame(frame);
     frame = undefined;
     flight?.stop();
@@ -469,6 +474,20 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     if (selected !== null && !snapshot.some(({ id }) => id === selected)) {
       throw new Error(`Unknown globe selection: ${selected}`);
     }
+    let outgoing: HTMLCanvasElement | undefined;
+    if (canvas.isConnected && changes.enabled() && !rotating && !flight && (next !== inputFeatures || selected === selection)) {
+      outgoing = doc.createElement("canvas");
+      outgoing.width = canvas.width;
+      outgoing.height = canvas.height;
+      const paint = outgoing.getContext("2d");
+      if (!paint) throw new Error("Globe update requires a 2D canvas context");
+      paint.drawImage(canvas, 0, 0);
+      if (previousGlobe) {
+        paint.globalAlpha = Number(browser.getComputedStyle(previousGlobe).opacity);
+        paint.drawImage(previousGlobe, 0, 0);
+      }
+    }
+    changes.stop();
     const buttons = Array.from(list.querySelectorAll("button"));
     const focused = buttons.find((button) => button === doc.activeElement);
     const existing = new Map(buttons.map((button) => [button.value, button]));
@@ -488,9 +507,25 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
       (list.contains(focused) ? focused : canvas).focus({ preventScroll: true });
     }
     features = snapshot;
+    inputFeatures = next;
     selection = selected;
     targets = projected;
     draw();
+    if (outgoing) {
+      canvas.style.gridArea = "1 / 1";
+      outgoing.style.gridArea = "1 / 1";
+      outgoing.style.pointerEvents = "none";
+      outgoing.style.zIndex = "1";
+      outgoing.setAttribute("aria-hidden", "true");
+      canvas.after(outgoing);
+      previousGlobe = outgoing;
+      const layer = outgoing;
+      changes.animate(layer, [{ opacity: 1 }, { opacity: 0 }], () => {
+        layer.remove();
+        previousGlobe = undefined;
+        canvas.style.removeProperty("grid-area");
+      });
+    }
   }
   list.addEventListener("click", (event) => {
     if (!(event.target instanceof browser.HTMLButtonElement)) return;

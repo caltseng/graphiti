@@ -441,6 +441,38 @@ Decades task was longer in every pair (64 to 68, 52 to 62, and 55 to 82 ms).
 Neither orientation passed the full gate in any pair. The rendering patch was
 not published.
 
+### Data-change motion budget (M4)
+
+Run `node --test test/browser/data-motion.mjs` after the production build.
+The gate requires frame p95 below 20 ms and no main-thread task over 50 ms.
+The timeline probe filters and restores the 109-record, 18-lane,
+90-relationship, 40-event production fixture near 1970 at the Years level,
+in each orientation. The other probes run data or scope changes in the gallery.
+
+Local Chromium 145.0.763.2.6, Windows, Ryzen 9 5900HS, 1440 × 900:
+
+| Timeline filter/restore | Horizontal p95 / max long task | Vertical p95 / max long task |
+|---|---:|---:|
+| Initial | 16.8 ms / none | 33.4 ms / 56 ms |
+| Round 1: reuse keyed text measurements | 33.3 ms / none | 16.8 ms / 55 ms |
+| Round 2: defer style reads and exit copies | 33.3 ms / none | 33.4 ms / none |
+| Follow-up after level-retarget correction | 33.3 ms / none | 16.8 ms / none |
+
+The second round eliminated observed long tasks but did not meet the
+timeline frame budget. Frame p95 also varied between runs; a passing
+orientation in isolation does not clear the gate.
+
+| Gallery probe | Frame p95 | Long task observed |
+|---|---:|---|
+| Pie | 16.7 ms | None |
+| Bars | 16.7 ms | None |
+| Network | 16.7 ms | None |
+| Lineage | 16.8 ms | None |
+| Globe | 16.7 ms | None |
+
+“None” means the Long Tasks observer reported no entry. Experimental 3D
+renderer updates remain instant and are not covered by this M4 budget.
+
 ### 3D benchmark
 
 The harness measures six workloads: two timelines, donut and solid pie,

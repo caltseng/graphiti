@@ -103,6 +103,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     if (title && lane.title) {
       const heading = doc.createElement("h3");
       heading.className = "gt-lane-title";
+      heading.dataset.gtMotionLane = lane.id;
       heading.textContent = title;
       heading.title = title;
       if (captions.story && !captions.story.lane(lane.id)) heading.dataset.story = "quiet";
@@ -114,7 +115,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     }
     lanes.set(lane.id, wrapper);
   }
-  const wires = element("g", {}, group);
+  const wires = element("g", { class: "gt-calendar-wires" }, group);
   const containerOf = new Map<string, HTMLElement>();
   for (const { entry, heading, region } of layout.containers) {
     const motionKey = actionKey("group", entry.id);

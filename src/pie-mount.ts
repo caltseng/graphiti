@@ -1,6 +1,7 @@
 import { activeIn, button, el, svgEl } from "./dom.js";
 import type { PieDiagnostic, PieModel, PiePanel, PieRadii, PieRecord, PieState } from "./pie.js";
 import type { Result } from "./validation.js";
+import { bindPieDataMotion } from "./pie-data-motion.js";
 import { createMotion, motionEasing, motionTiming, validateMotion,
   type MotionDiagnostic, type MotionHandle, type MotionOption } from "./motion.js";
 
@@ -119,6 +120,24 @@ export function mountPieWithPresentation<R extends PieRecord>(
   const abort = new AbortController();
   const { signal } = abort;
   const motion = createMotion(win, config.value);
+  const changes = bindPieDataMotion(marks, hatchId, motion);
+  const sectors = (panel: PiePanel<R>) => {
+    const indices = new Map(panel.rows.map(({ id }, index) => [id, index]));
+    const result = new Map<string, { start: number; sweep: number; fill: string }>(
+      panel.slices.filter(({ path }) => path !== null).map(({ record, start, sweep }) => [
+      `slice:${record.id}`, { start, sweep, fill: palette[(indices.get(record.id) ?? 0) % palette.length]! },
+    ] as const));
+    if (panel.gap?.path) {
+      const { start, sweep } = panel.gap;
+      result.set("gap", { start, sweep, fill: `url(#${hatchId})` });
+    }
+    return result;
+  };
+  let rendered = initial.value;
+  const paintedValues = new Map<string, number>();
+  const countable = (panel: PiePanel<R>) => new Map(panel.rows.flatMap(({ id, value }) =>
+    value.kind === "numeric" && Number.isSafeInteger(value.value) && value.display === String(value.value) ?
+      [[id, value.value] as const] : []));
   let animation: Animation | undefined;
   let disposed = false;
   let elements = new Map<string, Element[]>();
@@ -288,6 +307,11 @@ export function mountPieWithPresentation<R extends PieRecord>(
     const result = browserPanel(nextModel, next, nextRadii);
     if (!result.ok) return result;
     const changed = !samePath(state, next);
+    const legacy = changed && direction && motion.enabled("transitions");
+    const previous = !legacy && changes.enabled() && !plot.hidden
+      ? changes.sample(sectors(rendered), normalizedInnerRadius(radii)) : undefined;
+    const priorValues = previous ? new Map([...countable(rendered), ...paintedValues]) : undefined;
+    changes.stop();
     const oldFocus = activeIn(root);
     const wasInside = root.contains(oldFocus);
     const oldId = idOf(oldFocus);
@@ -296,11 +320,46 @@ export function mountPieWithPresentation<R extends PieRecord>(
     state = copyState(next);
     radii = { ...nextRadii };
     render(result.value, changed ? direction : undefined);
+    rendered = result.value;
     if (fromControl || wasInside && (changed || oldId !== undefined || oldFocus === center && center.hidden)) {
       const focus = restore === undefined ? (!changed && oldId !== undefined ? rowFor(oldId) : undefined) : rowFor(restore);
       moveFocus(focus instanceof win.HTMLElement ? focus : heading);
     }
     const snapshot = copyState(state);
+    if (previous) {
+      const nextSectors = sectors(rendered);
+      const counters = previous.sectors.size || nextSectors.size ? rendered.rows.flatMap((record, index) => {
+        const from = priorValues?.get(record.id);
+        const value = record.value;
+        if (from === undefined || value.kind !== "numeric" || !Number.isSafeInteger(value.value) ||
+            from === value.value || value.display !== String(value.value)) return [];
+        return (elements.get(record.id) ?? []).flatMap((element) => {
+          const text = element.firstChild;
+          if (!(element instanceof win.HTMLButtonElement) || !(text instanceof win.Text)) return [];
+          const finalText = text.data;
+          const finalLabel = element.getAttribute("aria-label");
+          element.setAttribute("aria-label", finalLabel ?? element.textContent ?? finalText);
+          return [{ element, id: record.id, text, prefix: `${index + 1}. ${record.label}: `, from, value, finalText, finalLabel }];
+        });
+      }) : [];
+      changes.play(previous.sectors, nextSectors, previous.inner, normalizedInnerRadius(radii), counters.length ? {
+        tick(progress) {
+          for (const { id, text, prefix, from, value } of counters) {
+            const current = Math.round(from + (value.value - from) * progress);
+            paintedValues.set(id, current);
+            text.data = prefix + amount({ ...value, display: String(current) });
+          }
+        },
+        finish() {
+          paintedValues.clear();
+          for (const { text, finalText, element, finalLabel } of counters) {
+            text.data = finalText;
+            if (finalLabel === null) element.removeAttribute("aria-label");
+            else element.setAttribute("aria-label", finalLabel);
+          }
+        },
+      } : undefined);
+    }
     if (changed) options.onStateChange?.(copyState(snapshot));
     return { ok: true, value: snapshot };
   }
@@ -312,6 +371,7 @@ export function mountPieWithPresentation<R extends PieRecord>(
       const next = apply(result.value.state, model, radii, "drill", undefined, true);
       if (!next.ok) throw new Error(JSON.stringify(next.diagnostics));
     } else {
+      changes.stop();
       selected = id;
       highlight();
       options.onDetail?.(result.value.record);
@@ -391,6 +451,7 @@ export function mountPieWithPresentation<R extends PieRecord>(
     destroy() {
       if (disposed) return;
       disposed = true;
+      changes.stop();
       stopMotion();
       motion.destroy();
       observer.disconnect();

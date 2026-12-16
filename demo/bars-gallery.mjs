@@ -22,8 +22,22 @@ const bars = mountBars(document.querySelector("#observation-bars"), result.value
   describeMetadata: (record) => record.metadata,
 });
 watchDemoMotion(bars);
-document.querySelector("#bar-orientation").addEventListener("change", (event) => {
-  const next = createBarModel({ ...barInput, orientation: event.target.value });
+const orientation = document.querySelector("#bar-orientation");
+const observation = document.querySelector("#bar-observation");
+let alternate = false;
+function update() {
+  const records = alternate ? barInput.records.map((record) => {
+    if (typeof record.value !== "number") return record;
+    const value = 100 - record.value;
+    return { ...record, value, display: `${value}%`, metadata: "Alternate synthetic observation." };
+  }).reverse() : barInput.records;
+  const next = createBarModel({ ...barInput, records, orientation: orientation.value });
   if (!next.ok) throw new Error(JSON.stringify(next.diagnostics));
   bars.update(next.value);
+}
+orientation.addEventListener("change", update);
+observation.addEventListener("click", () => {
+  alternate = !alternate;
+  observation.setAttribute("aria-pressed", String(alternate));
+  update();
 });

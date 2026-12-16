@@ -1,7 +1,7 @@
 import { createPieModel } from "/dist/pie.js";
 import { mountPie3D } from "/dist/pie-3d.js";
 import { demoMotion, watchDemoMotion } from "./motion-panel.mjs";
-import { sampleInventory } from "./pie-fixtures.mjs";
+import { numeric, sampleInventory } from "./pie-fixtures.mjs";
 
 function unwrap(result) {
   if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
@@ -16,6 +16,10 @@ const mode2d = document.getElementById("sample-2d");
 const mode3d = document.getElementById("sample-3d");
 const labels = new Map(sampleInventory.records.map(({ id, label }) => [id, label]));
 const model = unwrap(createPieModel(sampleInventory));
+const alternate = unwrap(createPieModel({ ...sampleInventory, records: sampleInventory.records.map((record) =>
+  record.id === "site-1" ? { ...record, value: numeric(45) } :
+    record.id === "site-2" ? { ...record, value: numeric(165) } : record) }));
+let currentModel = model;
 const browser = unwrap(mountPie3D(host, model, {
   motion: demoMotion,
   name: "Coastal sample breakdown",
@@ -60,6 +64,12 @@ showPath(browser.getState());
 
 variant.addEventListener("click", () => {
   const solid = variant.getAttribute("aria-pressed") !== "true";
-  unwrap(browser.update(model, undefined, { outer: 1, inner: solid ? 0 : 0.58 }));
+  unwrap(browser.update(currentModel, undefined, { outer: 1, inner: solid ? 0 : 0.58 }));
   variant.setAttribute("aria-pressed", String(solid));
+});
+const observation = document.getElementById("sample-observation");
+observation.addEventListener("click", () => {
+  currentModel = currentModel === model ? alternate : model;
+  unwrap(browser.update(currentModel));
+  observation.setAttribute("aria-pressed", String(currentModel === alternate));
 });

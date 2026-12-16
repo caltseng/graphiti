@@ -65,3 +65,6 @@ jobs:
       - name: Gate production-scale timeline motion
         if: ${{ !cancelled() }}
         run: node --test test/browser/timeline-motion-budget.mjs
+      - name: Gate chart data-change motion
+        if: ${{ !cancelled() }}
+        run: node --test test/browser/data-motion.mjs

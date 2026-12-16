@@ -72,8 +72,18 @@ starting rotation. An explicit nested `true` exposes the control without
 starting rotation. The globe's imperative `flyTo` snaps to the requested view
 in reduced or off mode.
 
-The current effects are timeline level/context transitions and preview feedback,
-pie drill/up, and globe rotation and flight. Other capabilities are reserved for
+`dataChanges` animates state changes, not initial paint. Timeline cards and lanes
+move on model or lane-filter updates. Bars move and resize on model updates;
+`textOnly` bars stay instant. Pie sectors sweep on updates, and plain integer
+counts interpolate without changing their accessible values mid-animation.
+Network and lineage nodes move between observations and scopes, respectively.
+Globe feature updates crossfade the old and new projected canvas without rerunning
+projection per frame. The experimental 3D views continue to update instantly.
+M4 uses 220 ms ease-in-out in full motion and snaps for reduced motion. Legacy
+timeline zoom and pie drill/up take precedence when `transitions` is enabled.
+
+The other current effects are timeline level/context transitions and preview feedback,
+pie drill/up, and globe rotation and flight. Remaining capabilities are reserved for
 the later [M1–M10 stages](../spec/motion-requirements.md). The internal
 `src/motion.ts` policy resolves levels once per mounted chart and owns timing,
 easing, interruptible value sampling, and capability-scoped effect setup/cleanup.

@@ -4,6 +4,7 @@ import type { LineageData, LineageEdge, LineageLayout, LineageNode, LineageOptio
 import type { Result } from "./index.js";
 import { bindNetworkGestures } from "./network-gestures.js";
 import { createMotion, validateMotion, type MotionDiagnostic, type MotionHandle, type MotionOption } from "./motion.js";
+import { bindDataFlip } from "./data-motion.js";
 
 export type LineageSelection<N extends LineageNode, E extends LineageEdge> =
   | { readonly type: "node"; readonly record: N }
@@ -113,6 +114,11 @@ export function mountLineage<N extends LineageNode, E extends LineageEdge>(
   surface.setAttribute("aria-label", `${options.name}: pan and zoom`);
   const drawing = svgEl(document, "svg", { role: "group", "aria-label": `${options.name}: lineage cards and directed connections` });
   const scene = svgEl(document, "g");
+  const changes = bindDataFlip(motion, function* () {
+    for (const node of scene.querySelectorAll<SVGElement>("[data-lineage-node]")) {
+      yield [node.dataset.lineageNode!, node] as const;
+    }
+  }, undefined, scene);
   drawing.append(scene);
   surface.append(drawing);
   const help = document.createElement("p");
@@ -139,6 +145,7 @@ export function mountLineage<N extends LineageNode, E extends LineageEdge>(
     paintCamera();
   }
   function zoomAt(at: { x: number; y: number }, factor: number) {
+    changes.stop();
     const { width, height } = size();
     const next = Math.max(.05, Math.min(4, zoom * factor));
     cx += (at.x - width / 2) * (1 / zoom - 1 / next);
@@ -166,6 +173,7 @@ export function mountLineage<N extends LineageNode, E extends LineageEdge>(
     elements.get(keyOf(type, id))?.focus({ preventScroll: true });
   }
   function select(type: "node" | "edge", id: string, drill = false) {
+    changes.stop();
     if (type === "node") {
       const record = data.nodes.find((node) => node.id === id);
       if (!record) return;
@@ -335,7 +343,7 @@ export function mountLineage<N extends LineageNode, E extends LineageEdge>(
     }
   }, { signal });
   const cancelGestures = bindNetworkGestures(surface, signal, {
-    move(from, to) { cx -= (to.x - from.x) / zoom; cy -= (to.y - from.y) / zoom; paintCamera(); },
+    move(from, to) { changes.stop(); cx -= (to.x - from.x) / zoom; cy -= (to.y - from.y) / zoom; paintCamera(); },
     zoom: zoomAt,
     pinch(at) {
       const start = { zoom, cx, cy };
@@ -367,6 +375,8 @@ export function mountLineage<N extends LineageNode, E extends LineageEdge>(
       const focused = focusedMark();
       const oldNode = focused?.dataset.lineageNode, oldEdge = focused?.dataset.lineageEdge;
       const oldSelection = selection;
+      const nextIds = changes.enabled() ? new Set(replacement.value.nodes.map(({ node }) => node.id)) : undefined;
+      const prior = nextIds ? changes.capture((id) => !nextIds.has(id)) : undefined;
       const scopeChanged = data.scope !== next.scope;
       data = next; layout = replacement.value;
       if (selection?.type === "node") {
@@ -384,6 +394,7 @@ export function mountLineage<N extends LineageNode, E extends LineageEdge>(
         else if (layout.nodes[0]) focus("node", layout.nodes[0].node.id);
         else surface.focus({ preventScroll: true });
       }
+      changes.play(prior);
       status.textContent = `${data.scope ?? options.name}: ${layout.nodes.length} cards, ${layout.edges.length} connections.${
         oldSelection && !selection ? " Selection no longer in scope." : ""}`;
       if (oldSelection) options.onSelect?.(selection);
@@ -391,7 +402,7 @@ export function mountLineage<N extends LineageNode, E extends LineageEdge>(
     },
     destroy() {
       if (destroyed) return;
-      destroyed = true; motion.destroy(); cancelGestures(); abort.abort(); resize.disconnect(); root.remove();
+      destroyed = true; changes.stop(); motion.destroy(); cancelGestures(); abort.abort(); resize.disconnect(); root.remove();
     },
   } };
 }

@@ -21,6 +21,7 @@ import type { TimelineLevel, TimelineLevelChange, TimelineTheme } from "./timeli
 import type { TimelinePresentationData } from "./timeline-presentation.js";
 import { bindTimelinePreview } from "./timeline-preview.js";
 import { checkedMotion, createMotion, type MotionHandle, type MotionOption } from "./motion.js";
+import { bindDataFlip } from "./data-motion.js";
 import { decorateDatedCard, decorateDetailCard, detailCardContent, detailCardLabel, usesDetailCards } from "./timeline-detail-cards.js";
 import { decorateEventLabel, layoutTimeAnnotations, timeAnnotations, timelineAxis } from "./timeline-months.js";
 import type { DetailRelationships } from "./timeline-detail-routes.js";
@@ -198,6 +199,15 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   surface.append(svg, labels);
   viewport.append(surface);
   const motion = bindTimelineMotion(surface, win, motionSettings);
+  const changes = bindDataFlip(motionSettings, function* () {
+    for (const mark of surface.querySelectorAll<HTMLElement>(
+      ".gt-label[data-gt-action]:not(.gt-hit), .gt-phone-row[data-gt-action], [data-gt-motion-lane]",
+    )) {
+      yield [mark.dataset.gtAction ?? `lane:${mark.dataset.gtMotionLane}`, mark] as const;
+    }
+  }, viewport);
+  let dataChanged = false;
+  let levelChanged = false;
   // The axis overlays the scrolling plot without scrolling with it, so dates stay visible across lanes.
   const axis = el(doc, "div", "gt-axis");
   axis.setAttribute("aria-hidden", "true");
@@ -298,7 +308,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const snapshot = clone();
     level = timelineLevel(snapshot.domain, previousLevel);
     root.dataset.level = level;
-    if (level !== previousLevel) options.onLevelChange?.({ previousLevel, level, domain: { ...snapshot.domain } });
+    if (level !== previousLevel) {
+      levelChanged = true;
+      options.onLevelChange?.({ previousLevel, level, domain: { ...snapshot.domain } });
+    }
     if (revision === notificationRevision) options.onViewChange?.(snapshot);
   };
   const queue = () => {
@@ -313,6 +326,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         next.domain.end === view.domain.end && sameSelection(next.selection, view.selection)) return;
     const changedOrientation = next.orientation !== view.orientation;
     const changedSelection = !sameSelection(next.selection, view.selection);
+    if (changedOrientation || changedSelection || panned || (timelineLevel(next.domain, level) === level && input !== "step")) {
+      changes.stop();
+    }
     if (next.domain.start !== view.domain.start || next.domain.end !== view.domain.end) zoomInput = input;
     if (next.selection?.kind !== "node" || next.selection.id !== wireEndpoint) wireEndpoint = undefined;
     view = next;
@@ -445,6 +461,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         control.setAttribute("aria-pressed", "false");
         control.addEventListener("click", () => {
           chosenLanes = toggleColumn(shownLanes, lane, timeline.lanes.length);
+          dataChanged = true;
           queue();
         });
         return control;
@@ -667,7 +684,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   };
   let laneRevealKey: string | undefined;
   const plotLimit = () => options.maxPlotHeight ?? Math.max(800, win.innerHeight * 6);
-  function preparePaint() {
+  function preparePaint(suppressTransition: boolean) {
     if (!win) return;
     const flowing = density === "compact" && !options.rotateLabels &&
       (options.maxPlotHeight !== undefined || !win.getComputedStyle(root).getPropertyValue("--gt-height").trim());
@@ -677,7 +694,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       : view.orientation;
     const storyPlot = wideStory && flowing && preferred !== "vertical" ? story : undefined;
     const shownLevel = storyPlot && level === "overview" ? "decades" : level;
-    const source = !panned && presentation === "calendar" && paintedFrame &&
+    const source = !suppressTransition && !panned && presentation === "calendar" && paintedFrame &&
       (paintedFrame.domain.start !== view.domain.start || paintedFrame.domain.end !== view.domain.end)
       ? motion.capture(paintedFrame, shownLevel) : undefined;
     const rebaseGesture = preferred !== view.orientation;
@@ -1359,13 +1376,26 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   }
 
   function paint() {
-    const frame = preparePaint();
+    const animateChange = presentation === "calendar" &&
+      (dataChanged || levelChanged && !motionSettings.enabled("transitions"));
+    const previous = animateChange ? changes.capture() : undefined;
+    if (animateChange) {
+      changes.stop();
+      motion.stop();
+    }
+    const suppressTransition = dataChanged;
+    dataChanged = levelChanged = false;
+    const frame = preparePaint(suppressTransition);
     if (!frame) return;
     const plan = layoutPaint(frame);
     const plotLayout = renderPaint(frame, plan);
     restorePaintFocus(frame, plan, plotLayout);
     paintedViewport = viewportSize();
     finishPaint(frame, Boolean(plan.phone));
+    if (previous && changes.play(previous)) {
+      const wires = surface.querySelector(".gt-calendar-wires");
+      if (wires?.childElementCount) changes.animate(wires, [{ opacity: 0 }, { opacity: 0, offset: 0.6 }, { opacity: 1 }]);
+    }
     const anchor = zoomAnchor;
     zoomAnchor = undefined;
     if (anchor && anchor.domain === view.domain && anchor.vertical === frame.vertical) {
@@ -1633,6 +1663,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     getVisibleLanes: () => [...(showingColumns ? shownLanes : timeline.lanes)],
     setVisibleLanes: (lanes) => {
       chosenLanes = [...new Set(lanes)].filter((lane) => timeline.lanes.includes(lane));
+      dataChanged = true;
       queue();
     },
     reveal,
@@ -1651,13 +1682,14 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const hadDetailFocus = inspector.contains(active());
       const hadRelationshipFocus = context.contains(active());
       timeline = replacement;
+      dataChanged = true;
       replaceModel(replacement);
       layout = undefined;
       paintedFrame = undefined;
       foldedFocus = undefined;
       motion.stop();
       pendingReveal = undefined;
-      measured.clear();
+      if (measured.size > 4096) measured.clear();
       const previous = view;
       view = result.view;
       refreshCatalogue();
@@ -1681,6 +1713,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       gestures.clear();
       abort.abort();
       motion.stop();
+      changes.stop();
       motionSettings.destroy();
       resizeObserver.disconnect();
       if (frame !== null) win.cancelAnimationFrame(frame);

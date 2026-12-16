@@ -83,6 +83,7 @@
         <div class="pie-demo-tools">
           <nav aria-label="Sample breakdown path" id="sample-trail"></nav>
           <button type="button" id="sample-variant" aria-pressed="false">Solid pie</button>
+          <button type="button" id="sample-observation" aria-pressed="false">Alternate observation</button>
           <div class="gp-controls" role="group" aria-label="Sample breakdown view">
             <button type="button" id="sample-2d" aria-pressed="true">2D</button>
             <button type="button" id="sample-3d" aria-pressed="false">3D</button>
@@ -112,6 +113,7 @@
           <p>Each station has its own denominator. These values are not a partition: do not sum them. The fixed scale always starts at zero; thresholds and withheld values have no numeric bar.</p>
         </div>
         <label>Bar orientation <select id="bar-orientation"><option value="horizontal">Horizontal</option><option value="vertical">Vertical</option></select></label>
+        <button type="button" id="bar-observation" aria-pressed="false">Alternate observation</button>
         <div id="observation-bars"></div>
         <noscript><p>Observation-day coverage (synthetic): Clifftop lookout 45%; Long inlet 100%; Outer shelf &lt;1% (below reporting threshold); Harbor watch 0%; Island outpost Withheld (incomplete log); Dune station 72.5%. Each station has its own denominator.</p></noscript>
       </section>
@@ -197,6 +199,7 @@
             </select>
           </label>
           <button type="button" id="observatory-jump">Jump to level</button>
+          <button type="button" id="observatory-filter" aria-pressed="false">Show alternate districts</button>
         </div>
         <div id="production-timeline"></div>
       </section>
