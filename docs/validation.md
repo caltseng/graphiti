@@ -61,6 +61,17 @@ task was reported by the Long Tasks observer. All times are in milliseconds.
 | Horizontal | — | 16.8 / — | 46.6 / 67.6 / 49.4 | — | 46.4 / 119.6 / 30.8 / 69.6 |
 | Vertical | 59 | 16.7 / — | 61.3 / **102.3** / 61.6 | — | 59.0 / 90.2 / 52.6 / 68.6 |
 
+After reducing route geometry queries and redundant viewport repaints, the
+[hosted run](https://github.com/caltseng/graphiti/actions/runs/49807100964)
+at `3546a356aa5b72667011a952506d7555fc3d6f16` passed every budget on the same
+fixture, viewport, runner class and Chromium version. Vertical wheel paint
+was **98.9 ms**, only 1.1 ms under budget on this run.
+
+| Orientation | Initial longest task | Pan p95 / longest task | Button / wheel / pinch paint | Longest zoom task | Overview / decades / years / months paint |
+|---|---:|---:|---:|---:|---:|
+| Horizontal | — | 16.7 / — | 30.9 / 63.8 / 44.2 | — | 44.7 / 114.5 / 32.9 / 70.9 |
+| Vertical | 60 | 16.7 / — | 58.6 / 98.9 / 62.6 | — | 53.7 / 80.6 / 49.7 / 73.7 |
+
 Local reproduction, Chromium 145.0.7632.6 on Windows (Ryzen 9 5900HS, 16 logical
 CPUs), 1440x900. All values are milliseconds; a dash means the Long Tasks
 observer found no task of 50 ms or more in the sample.
