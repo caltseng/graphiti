@@ -1,3 +1,4 @@
+import { activeIn, button, svgEl } from "./dom.js";
 import { layoutLineage } from "./lineage.js";
 import type { LineageData, LineageEdge, LineageLayout, LineageNode, LineageOptions, LineageProblem } from "./lineage.js";
 import type { Result } from "./index.js";
@@ -21,12 +22,6 @@ export interface LineageView<N extends LineageNode, E extends LineageEdge> {
   readonly destroy: () => void;
 }
 
-const svgNS = "http://www.w3.org/2000/svg";
-function svg<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Record<string, string | number> = {}) {
-  const element = document.createElementNS(svgNS, tag);
-  for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, String(value));
-  return element;
-}
 const keyOf = (type: "node" | "edge", id: string) => JSON.stringify([type, id]);
 const nodeName = (node: LineageNode) => `${node.label}${node.ordinal === undefined ? "" : `; order ${node.ordinal}`}${
   node.activeToday ? "; active today" : ""}${node.aggregate ? `; ${node.aggregate.memberIds.length} members; activate to drill in` : ""}`;
@@ -106,8 +101,8 @@ export function mountLineage<N extends LineageNode, E extends LineageEdge>(
   surface.tabIndex = 0;
   surface.setAttribute("role", "region");
   surface.setAttribute("aria-label", `${options.name}: pan and zoom`);
-  const drawing = svg("svg", { role: "group", "aria-label": `${options.name}: lineage cards and directed connections` });
-  const scene = svg("g");
+  const drawing = svgEl(document, "svg", { role: "group", "aria-label": `${options.name}: lineage cards and directed connections` });
+  const scene = svgEl(document, "g");
   drawing.append(scene);
   surface.append(drawing);
   const help = document.createElement("p");
@@ -182,10 +177,7 @@ export function mountLineage<N extends LineageNode, E extends LineageEdge>(
     if (!destroyed && drill && selected.type === "node" && selected.record.aggregate) options.onDrill?.(selected.record);
   }
   function addButton(label: string, action: () => void) {
-    const button = document.createElement("button");
-    button.type = "button"; button.textContent = label;
-    button.addEventListener("click", action, { signal });
-    controls.append(button);
+    controls.append(button(document, label, action, signal));
   }
   addButton("Zoom in", () => { const s = size(); zoomAt({ x: s.width / 2, y: s.height / 2 }, 1.3); });
   addButton("Zoom out", () => { const s = size(); zoomAt({ x: s.width / 2, y: s.height / 2 }, 1 / 1.3); });
@@ -217,8 +209,8 @@ export function mountLineage<N extends LineageNode, E extends LineageEdge>(
     picker.append(placeholder);
     const nodes = new Map(data.nodes.map((node) => [node.id, node]));
     for (const lane of layout.lanes) {
-      const background = svg("rect", { x: 8, y: lane.y, width: layout.bounds.width - 16, height: lane.height - 8, rx: 12, class: "gl-lane" });
-      const label = svg("text", { x: 20, y: lane.y + 19, class: "gl-lane-label" });
+      const background = svgEl(document, "rect", { x: 8, y: lane.y, width: layout.bounds.width - 16, height: lane.height - 8, rx: 12, class: "gl-lane" });
+      const label = svgEl(document, "text", { x: 20, y: lane.y + 19, class: "gl-lane-label" });
       label.textContent = lane.label; scene.append(background, label);
     }
     function register(element: SVGElement, type: "node" | "edge", id: string, name: string) {
@@ -235,27 +227,27 @@ export function mountLineage<N extends LineageNode, E extends LineageEdge>(
       option.value = key; option.textContent = name; picker.append(option);
     }
     for (const route of layout.edges) {
-      const group = svg("g", { class: `gl-edge gl-${route.edge.role}` });
+      const group = svgEl(document, "g", { class: `gl-edge gl-${route.edge.role}` });
       register(group, "edge", route.edge.id, edgeName(route.edge, nodes));
-      const path = svg("path", { d: route.path, class: "gl-edge-line" });
-      const hit = svg("path", { d: route.path, class: "gl-edge-hit" });
+      const path = svgEl(document, "path", { d: route.path, class: "gl-edge-line" });
+      const hit = svgEl(document, "path", { d: route.path, class: "gl-edge-hit" });
       const end = route.points.at(-1)!;
-      const arrow = svg("path", { d: `M${end.x - 7},${end.y - 4} L${end.x},${end.y} L${end.x - 7},${end.y + 4}`, class: "gl-arrow" });
+      const arrow = svgEl(document, "path", { d: `M${end.x - 7},${end.y - 4} L${end.x},${end.y} L${end.x - 7},${end.y + 4}`, class: "gl-arrow" });
       group.append(hit, path, arrow); scene.append(group);
     }
     for (const card of layout.nodes) {
-      const group = svg("g", { class: "gl-card" });
+      const group = svgEl(document, "g", { class: "gl-card" });
       register(group, "node", card.node.id, nodeName(card.node));
-      group.append(svg("rect", { x: card.x, y: card.y, width: card.width, height: card.height, rx: 10 }));
-      const label = svg("text", { x: card.x + 12, y: card.y + 24, class: "gl-card-label", "aria-hidden": "true" });
+      group.append(svgEl(document, "rect", { x: card.x, y: card.y, width: card.width, height: card.height, rx: 10 }));
+      const label = svgEl(document, "text", { x: card.x + 12, y: card.y + 24, class: "gl-card-label", "aria-hidden": "true" });
       for (const [index, line] of lines(card.node.label, card.width - 24).entries()) {
-        const span = svg("tspan", { x: card.x + 12, dy: index ? 19 : 0 });
+        const span = svgEl(document, "tspan", { x: card.x + 12, dy: index ? 19 : 0 });
         span.textContent = line; label.append(span);
       }
       group.append(label);
       const detailLines = details(card.node, card.width - 24);
       for (const [index, line] of detailLines.entries()) {
-        const detail = svg("text", {
+        const detail = svgEl(document, "text", {
           x: card.x + 12, y: card.y + card.height - 12 - (detailLines.length - 1 - index) * 19,
           class: "gl-card-detail", "aria-hidden": "true",
         });
@@ -269,8 +261,7 @@ export function mountLineage<N extends LineageNode, E extends LineageEdge>(
     return event.target instanceof Element ? event.target.closest<SVGElement>("[data-lineage-node], [data-lineage-edge]") : null;
   }
   function focusedMark() {
-    const tree = root.getRootNode();
-    const active = tree instanceof ShadowRoot ? tree.activeElement : root.ownerDocument.activeElement;
+    const active = activeIn(root);
     return surface.contains(active) ? target({ target: active }) : null;
   }
   surface.addEventListener("click", (event) => {

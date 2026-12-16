@@ -1,3 +1,4 @@
+import { activeIn, button, el } from "./dom.js";
 import { mountPieWithPresentation } from "./pie-mount.js";
 import type { PieBrowser, PieBrowserOptions } from "./pie-browser.js";
 import type { PieDiagnostic, PieModel, PiePanel, PieRecord } from "./pie.js";
@@ -39,36 +40,24 @@ export function mountPie3D<R extends PieRecord>(
   let refresh = () => {};
   let focusEquivalent = () => {};
   const result = mountPieWithPresentation(host, model, options, ({ root, plot, activate }) => {
-    const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = "") => {
-      const node = doc.createElement(tag);
-      node.className = className;
-      node.textContent = text;
-      return node;
-    };
-    const button = (text: string, action: () => void) => {
-      const node = el("button", "", text);
-      node.type = "button";
-      node.addEventListener("click", action, { signal: abort.signal });
-      return node;
-    };
     const abort = new AbortController();
-    const help = el("p", "gp3d-help",
+    const help = el(doc, "p", "gp3d-help",
       "Drag to orbit; Shift+drag to pan; wheel to zoom. One touch orbits; two pan/pinch. "
       + "Arrow keys orbit, Shift+arrows pan, +/\u2212 zoom, Home resets. Select a surface to drill or read a leaf.");
-    const truth = el("p", "gp3d-help",
+    const truth = el(doc, "p", "gp3d-help",
       "Angles use the same totals as 2D. Constant thickness is decorative, not a value. "
       + "Perspective distorts apparent areas. Orbit to inspect back/underside faces; hidden, tiny, zero and missing categories "
       + "remain in the exact-value list. Gaps are striped non-categories. Camera limits prevent pole flips; Home restores the reading pose.");
-    const controls = el("div", "gp-controls gp3d-controls");
-    const stage = el("div", "gp3d-stage");
+    const controls = el(doc, "div", "gp-controls gp3d-controls");
+    const stage = el(doc, "div", "gp3d-stage");
     stage.tabIndex = 0;
     stage.setAttribute("role", "group");
     stage.setAttribute("aria-label", "3D pie camera");
-    const canvas = el("canvas");
+    const canvas = el(doc, "canvas");
     canvas.setAttribute("aria-hidden", "true");
     stage.append(canvas);
     const status = createSpatialStatus(doc, "gp3d-status");
-    const exact = el("p", "gp3d-exact", "Exact labels and values for every category are in the list below.");
+    const exact = el(doc, "p", "gp3d-exact", "Exact labels and values for every category are in the list below.");
     exact.setAttribute("aria-live", "polite");
     const retry = createSpatialRetry(doc, () => {
       if (!spatial || destroyed) return;
@@ -110,8 +99,7 @@ export function mountPie3D<R extends PieRecord>(
       spatial?.resize();
     };
     function fallback(error: Error) {
-      const tree = root.getRootNode();
-      const active = tree instanceof win!.ShadowRoot ? tree.activeElement : doc.activeElement;
+      const active = activeIn(root);
       const restore = stage.contains(active) || controls.contains(active) || active === retry || active === up;
       available = false;
       mode = "2d";
@@ -157,10 +145,10 @@ export function mountPie3D<R extends PieRecord>(
     bindSpatialControls(() => spatial, controls, stage, abort.signal, {
       home: { label: "Reset camera", run: () => spatial?.reset() },
     });
-    const up = button("Up one level", () => {
+    const up = button(doc, "Up one level", () => {
       const back = result.ok ? result.value.back() : undefined;
       if (back && !back.ok) throw new Error(JSON.stringify(back.diagnostics));
-    });
+    }, abort.signal);
     root.querySelector(".gp-controls")?.append(up);
     return {
       render(next, nextRadii, id) {

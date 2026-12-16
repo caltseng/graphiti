@@ -1,3 +1,4 @@
+import { nonblank } from "./validation.js";
 import { createGraph } from "./index.js";
 import type { GraphData, GraphDiagnostic, GraphEdge, GraphNode, Result } from "./index.js";
 
@@ -68,7 +69,6 @@ export interface NetworkDiagnostic {
   readonly message: string;
 }
 
-const nonblank = (value: unknown) => typeof value === "string" && value.trim().length > 0;
 const byId = (a: { readonly id: string }, b: { readonly id: string }) =>
   a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 

@@ -1,3 +1,4 @@
+import { svgEl } from "./dom.js";
 import type { GraphEdge, GraphNode } from "./index.js";
 import { describePlacement, formatDay } from "./timeline-annotations.js";
 import { calendarTicks } from "./timeline-calendar.js";
@@ -93,8 +94,7 @@ export function renderPhoneOverview<N extends GraphNode, E extends GraphEdge>(
   }
 
   const element: PlotElement = (tag, attrs, parent) => {
-    const el = doc.createElementNS("http://www.w3.org/2000/svg", tag);
-    for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, String(value));
+    const el = svgEl(doc, tag, attrs);
     parent?.appendChild(el);
     return el;
   };

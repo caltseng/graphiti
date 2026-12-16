@@ -1,3 +1,4 @@
+import { button as createButton } from "./dom.js";
 import {
   adjustGlobeView, globeAreaContains, hitTestGlobe, initialGlobeView,
   projectGlobeLine, projectGlobePoint, projectGlobePolygon,
@@ -102,7 +103,7 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
   const canvas = doc.createElement("canvas");
   const controls = doc.createElement("div");
   const list = doc.createElement("ul");
-  const rotationButton = doc.createElement("button");
+  const rotationButton = createButton(doc, "Auto-rotate");
   const drawingContext = canvas.getContext("2d");
   if (!drawingContext) throw new Error("Globe requires a 2D canvas context");
   const context = drawingContext;
@@ -326,17 +327,12 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     ["Home", "Reset view", () => setView(initialGlobeView)],
   ];
   for (const [, label, run] of actions) {
-    const button = doc.createElement("button");
-    button.type = "button";
-    button.textContent = label;
-    button.addEventListener("click", () => {
+    const button = createButton(doc, label, () => {
       pauseMotion();
       if (!destroyed) run();
-    }, { signal });
+    }, signal);
     controls.append(button);
   }
-  rotationButton.type = "button";
-  rotationButton.textContent = "Auto-rotate";
   rotationButton.setAttribute("aria-pressed", "false");
   rotationButton.disabled = reducedMotion.matches;
   rotationButton.addEventListener("click", () => setAutoRotate(!rotating), { signal });
@@ -467,8 +463,7 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     const items = snapshot.map(({ id, label }) => {
       let button = existing.get(id);
       if (!button) {
-        button = doc.createElement("button");
-        button.type = "button";
+        button = createButton(doc);
         button.value = id;
         doc.createElement("li").append(button);
       }

@@ -29,6 +29,9 @@ clustering. Each mount owns listeners, observers, gestures and focus. Updates
 validate before replacing active state; destroy cleans up only that instance.
 Serialized state is versioned per view rather than exposing mutable DOM state.
 
+Use the internal DOM helpers for element creation and shadow-root-aware focus
+lookup. Keep chart-specific labels and behavior in the mounts.
+
 Extract shared primitives from concrete needs, not speculative future graph
 types or a plug-in framework. Implement the core and layouts from scratch. The
 only extraction exception is the provenance-scoped original ChurchTree pie

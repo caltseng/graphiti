@@ -1,3 +1,4 @@
+import { nonblank } from "./validation.js";
 import type { Result } from "./validation.js";
 
 export interface BarRecord<Metadata = unknown> {
@@ -37,7 +38,6 @@ export interface BarModel<R extends BarRecord> {
   readonly rows: readonly { readonly record: R; readonly fraction: number | null }[];
 }
 
-const nonblank = (value: string) => typeof value === "string" && value.trim().length > 0;
 
 /** Fixed, independent quantitative values. No aggregation or automatic scaling. */
 export function createBarModel<R extends BarRecord>(input: BarInput<R>): Result<BarModel<R>, BarDiagnostic> {
