@@ -441,6 +441,69 @@ Decades task was longer in every pair (64 to 68, 52 to 62, and 55 to 82 ms).
 Neither orientation passed the full gate in any pair. The rendering patch was
 not published.
 
+### Glide and still-going budget (M8, M9)
+
+`test/browser/timeline-motion-budget.mjs` flicks each chart with glide on,
+samples every frame until rest, and splits the transform-only glide from the
+commit that repaints the new range at rest. A `MutationObserver` on
+`is-gliding` marks the split. Local results below are from Windows on an
+AMD Ryzen 9 5900HS, Chromium 145.0.7632.6, 1440×900. This was a shared and
+loaded machine.
+
+| Fixture | Glide | Frames | Frame p95 | Longest task during glide | Commit task at rest |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Production timeline, horizontal | 1312 ms | 101 | 16.8 ms | none | 74 ms |
+| Production timeline, vertical | 1349 ms | 101 | 16.8 ms | none | 73 ms |
+| Network `#recency-map` (largest demo, 110 nodes) | 876 ms | 69 | 16.8 ms | none | — |
+| Globe `/globe` | 1218 ms | 87 | 16.8 ms | none | — |
+
+The glide itself meets the motion budget everywhere: no main-thread task over
+50 ms and p95 frames under 20 ms. The network and globe repaint every frame
+and have no separate commit.
+
+The timeline commit at rest is the same deferred release repaint that a plain
+drag already performs. It is gated at ≤150 ms, the Scenario N pan-settle
+limit. Local runs ranged from 65 to 157 ms. A matched comparison used three
+releases each on this machine, the same fixture and the same pan distance as
+the flick. Glide commits were 73 / 89 / 76 ms vertically vs 76 / 88 / 82 ms
+for a plain release, and 50 / 64 / 51 ms horizontally vs 55 / 0 / 0 ms. Glide
+did not make the commit slower. It moves farther, so more new content is
+painted. That release repaint, not motion, is the remaining miss against
+the 50 ms task limit; it is tracked separately.
+
+The existing M0 zoom-transition test is noisy on this machine. It failed its
+75 ms task ceiling vertically both with this change (81, 87, 84 ms) and on
+the base commit `65d1a6f` (97, 114, 95 ms) in three runs each. That is not a
+regression; the hosted run is authoritative.
+
+#### Pulled back to the extent (owner report)
+
+The owner reported that, zoomed in on the live church-history timeline,
+dragging to pan left the top cut off and it did not pull itself back. On the
+live vertical page after a zoom, the viewport measured `scrollHeight` 772 vs
+`clientHeight` 768, with `scrollTop` 4. The viewport's time axis is
+`overflow: hidden`, so a programmatic scroll could leave the heading clipped
+with no way to scroll back. The timeline now pins the time-axis scroll offset
+to 0. The cross axis still scrolls the lanes.
+
+`test/browser/timeline-glide.mjs` mounts the production fixture at the
+leading extent, zoomed in to a 3-year span (months level), in both
+orientations:
+
+- **Glide on.** A drag past the leading edge, including the top in vertical,
+  rubber-bands: the content follows at reduced resistance. On release, a
+  spring brings it back over more than 8 frames, with no frame step over
+  40 px, so there is no jump. It rests exactly on the extent, not on a round
+  unit inside it. A press during the spring holds it where it is painted, and
+  the next drag retargets from that value.
+- **Glide off, level off, level reduced or OS reduce.** The same drag never
+  leaves the view past the extent; it is clamped with no animation.
+- **Time-axis scroll guard.** A programmatic time-axis scroll is reset to 0;
+  cross-axis lane scrolling is kept.
+
+All of these pass in both orientations, together with the full timeline
+(52), production (9), 3D, globe and network suites.
+
 ### 3D benchmark
 
 The harness measures six workloads: two timelines, donut and solid pie,

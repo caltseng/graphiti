@@ -491,3 +491,56 @@ test("NET-D/F: fit preserves screen geometry when layout units change", async (t
   assert.ok(normal.width > 8 && Math.abs(normal.width - small.width) < .02,
     `Fitted center width changed from ${normal.width}px to ${small.width}px with layout units`);
 });
+
+test("M8: network pans glide after release, zoom settles to a round scale, and off or reduced change nothing", async (t) => {
+  const runs = {};
+  for (const [label, motion, reducedMotion] of [
+    ["full", undefined, "no-preference"], ["glide false", { glide: false }, "no-preference"],
+    ["level off", { level: "off" }, "no-preference"], ["OS reduce", undefined, "reduce"],
+  ]) {
+    const page = await open(t, { reducedMotion });
+    await page.evaluate(async (motion) => {
+      const { mountNetwork } = await import("/dist/network-browser.js");
+      const { frequency, networkOptions } = await import("/demo/network-fixtures.mjs");
+      const host = document.createElement("div");
+      host.id = "glide-probe";
+      document.querySelector("main").prepend(host);
+      const timers = window.settleTimers = [];
+      const timeout = window.setTimeout;
+      window.setTimeout = (handler, delay, ...rest) => {
+        if (delay === 260) timers.push(delay);
+        return timeout(handler, delay, ...rest);
+      };
+      const mounted = mountNetwork(host, frequency, { name: "Glide probe", layout: networkOptions, motion });
+      if (!mounted.ok) throw new Error(JSON.stringify(mounted.diagnostics));
+      window.network = mounted.value;
+    }, motion);
+    const map = page.locator("#glide-probe .gn-map");
+    await map.scrollIntoViewIfNeeded();
+    const state = () => page.evaluate(() => window.network.getState());
+    const from = await mapPoint(map, .7, .5);
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x - 120, from.y, { steps: 4 });
+    await page.mouse.up();
+    const released = await state();
+    await page.waitForTimeout(1800);
+    const rested = await state();
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.wheel(0, -130);
+    await page.waitForTimeout(700);
+    runs[label] = { released, rested, zoomed: await state(),
+      timers: await page.evaluate(() => window.settleTimers.length) };
+  }
+  const { full } = runs;
+  assert.ok(full.rested.center.x > full.released.center.x, "the pan keeps travelling after release");
+  assert.ok([1, 1.5, 2, 3, 4, 5, 6, 8].includes(full.zoomed.zoom), `wheel zoom settles round: ${full.zoomed.zoom}`);
+  assert.ok(full.timers > 0);
+  for (const label of ["glide false", "level off", "OS reduce"]) {
+    const run = runs[label];
+    assert.deepEqual(run.rested, run.released, `${label}: no movement after release`);
+    assert.equal(run.timers, 0, `${label}: no settle timer`);
+    assert.deepEqual(run.zoomed, runs["glide false"].zoomed, `${label}: same end state as glide false`);
+  }
+  assert.ok(!Number.isInteger(runs["glide false"].zoomed.zoom * 2), "the unsettled zoom is not round by accident");
+});

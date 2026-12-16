@@ -171,15 +171,15 @@
 
 .graphiti-timeline .gt-surface.is-panning,
 .graphiti-timeline .gt-surface.is-panning button { cursor: grabbing; }
-.graphiti-timeline .gt-viewport[data-orientation="horizontal"] .is-panning > :is(svg, .gt-labels) {
+.graphiti-timeline .gt-viewport[data-orientation="horizontal"] :is(.is-panning, .is-gliding) > :is(svg, .gt-labels) {
   translate: var(--gt-pan, 0px) 0;
 }
-.graphiti-timeline .gt-viewport[data-orientation="vertical"] .is-panning > :is(svg, .gt-labels) {
+.graphiti-timeline .gt-viewport[data-orientation="vertical"] :is(.is-panning, .is-gliding) > :is(svg, .gt-labels) {
   translate: 0 var(--gt-pan, 0px);
 }
-.graphiti-timeline .gt-frame:has(.is-panning) .gt-axis { --gt-axis-pan: var(--gt-pan, 0px); }
-.graphiti-timeline .gt-viewport:has(.is-panning) .gt-lane-title { --gt-title-pan: var(--gt-pan, 0px); }
-.graphiti-timeline .gt-viewport[data-orientation="horizontal"] .is-panning .gt-lane-title {
+.graphiti-timeline .gt-frame:has(:is(.is-panning, .is-gliding)) .gt-axis { --gt-axis-pan: var(--gt-pan, 0px); }
+.graphiti-timeline .gt-viewport:has(:is(.is-panning, .is-gliding)) .gt-lane-title { --gt-title-pan: var(--gt-pan, 0px); }
+.graphiti-timeline .gt-viewport[data-orientation="horizontal"] :is(.is-panning, .is-gliding) .gt-lane-title {
   translate: calc(-1 * var(--gt-title-pan, 0px)) 0;
   z-index: 3;
 }
@@ -675,6 +675,7 @@
   width: auto;
 }
 .graphiti-timeline .gt-ongoing-tip { fill: none; stroke: var(--gt-body-outline); stroke-width: 1.5; }
+.graphiti-timeline .gt-still-going stop { stop-color: var(--gt-glint, #fff); }
 .graphiti-timeline[data-theme] .gt-calendar-help .gt-key-parallel::before {
   height: 3px;
   border: 1px solid var(--gt-body-outline);

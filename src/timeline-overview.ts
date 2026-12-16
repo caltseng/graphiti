@@ -213,7 +213,7 @@ export function drawOverviewBand(element: PlotElement, parent: Node, b: Band) {
   if (!bar.width) tick(bar.x, bar.height);
   for (const x of b.ticks) tick(x, 6);
   if (b.ongoing && bar.width >= 8) element("path", { d: `M${bar.x + bar.width - 6} ${bar.y + bar.height / 2 - 3}l3 3-3 3`,
-    class: `gt-overview-open ${b.style}` }, parent);
+    class: `gt-overview-open ${b.style}`, "data-gt-ongoing": b.id }, parent);
   return b.kind === "group" ? { id: "era", label: "Named era / member starts" } :
     b.style === "secondary" ? { id: "secondary", label: "Parallel body" } :
       { id: "governing", label: "Governing body" };

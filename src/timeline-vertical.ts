@@ -282,7 +282,8 @@ export function renderVerticalMark<N extends GraphNode>(renderer: MarkRenderer<N
           if (track && start < 0) track.dataset.gtContext = node.record.id;
         }
         if (glyph.ending === "ongoing") {
-          element("path", { d: `M${x - 4} ${length - 6}L${x} ${length}L${x + 4} ${length - 6}`, class: "gt-ongoing-tip" }, group);
+          element("path", { d: `M${x - 4} ${length - 6}L${x} ${length}L${x + 4} ${length - 6}`, class: "gt-ongoing-tip",
+            "data-gt-ongoing": node.record.id }, group);
           frame.noteEncoding({ id: "ongoing", label: "Arrow: ongoing lifespan" });
         }
       }
