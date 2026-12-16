@@ -167,7 +167,7 @@ test("B/C/F/G: measured grouping, keyboard details and focus return, internal ed
   await plot.getByRole("button", { name: /^Relay commissioned\./ }).waitFor();
   await mapNode.waitFor();
   await plot.getByRole("button", { name: /^Group:/ }).waitFor();
-  const dates = await plot.locator(".gt-duration").evaluateAll((lines) => lines.map((line) =>
+  const dates = await plot.locator(".gt-duration:not(.gt-overscan *)").evaluateAll((lines) => lines.map((line) =>
     Math.abs(Number(line.getAttribute("x2")) - Number(line.getAttribute("x1")))));
   assert.ok(base.start < 10000);
   assert.equal(dates.length, 0, "no known duration extends into the late window");

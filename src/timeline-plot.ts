@@ -73,9 +73,26 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     element("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: name }, parent);
   const translate = vertical ? `translate(0 ${axisInset})` : `translate(${inset} 0)`;
   const group = element("g", { transform: translate });
+  const overscan = element("g", { class: "gt-overscan", "aria-hidden": "true" }, group);
   const visible = (value: number) => value >= 0 && value <= length;
   const within = (value: number) => Math.max(0, Math.min(length, value));
+  const outside = (start: number, end: number) => {
+    const low = Math.min(start, end), high = Math.max(start, end);
+    const parts: (readonly [number, number])[] = [];
+    if (low < 0 && high > -length) parts.push([Math.max(low, -length), Math.min(high, 0)]);
+    if (high > length && low < 2 * length) parts.push([Math.max(low, length), Math.min(high, 2 * length)]);
+    return parts;
+  };
+  const storyLayers = new Map<string, SVGGElement>();
+  const overscanFor = (target: Node) => {
+    const story = target instanceof Element ? target.getAttribute("data-story") : null;
+    if (!story) return overscan;
+    let layer = storyLayers.get(story);
+    if (!layer) storyLayers.set(story, layer = element("g", { "data-story": story }, overscan));
+    return layer;
+  };
   const bandIn = (target: Node) => (start: number, end: number, cross: number, type: string) => {
+    for (const [a, b] of outside(start, end)) line(point(a, cross), point(b, cross), type, overscanFor(target));
     if (Math.max(start, end) < 0 || Math.min(start, end) > length) return;
     return line(point(within(start), cross), point(within(end), cross), type, target);
   };
@@ -88,7 +105,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     if (button.parentNode !== parent) parent.appendChild(button);
   };
   const key: TimelineKeyContribution[] = [];
-  const frame = { vertical, length, group, element, point, line, visible, within, band,
+  const frame = { vertical, length, group, element, point, line, visible, within, band, outside, overscan,
     noteEncoding: (entry: TimelineKeyContribution) => { key.push(entry); } };
   const annotationRects = renderTimeAnnotations(frame, view.domain, layout.crossExtent, captions.axisCross, inset,
     captions.annotations, buttons);
@@ -98,6 +115,9 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   const hits: (Point & LabelSize)[] = [];
   for (const lane of layout.laneBands) {
     line(point(0, lane.cross[1]), point(length, lane.cross[1]), "gt-grid", group);
+    for (const [a, b] of outside(-length, 2 * length)) {
+      line(point(a, lane.cross[1]), point(b, lane.cross[1]), "gt-grid", overscan);
+    }
     const wrapper = doc.createElement("div");
     wrapper.className = "gt-lane";
     const title = laneTitle(lane.id);

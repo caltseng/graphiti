@@ -278,7 +278,11 @@ Scenario N at 1440x900 on the hosted Chromium runner in both orientations.
 | Calendar level change | First updated level paint within 250 ms |
 
 During drag, move the current drawing by transform and lay out when the
-gesture settles, or use an equivalent incremental update. Publish timings,
+gesture settles, or use an equivalent incremental update. A translated drawing
+must not reveal a blank strip or snap back on release: draw up to one view length
+of axis ticks, gridlines, shading and lifespans beyond each edge, shown only while
+translated, and keep cards pinned at the leading edge (entries that began before the
+view) at that edge until their own start or end enters the view. Publish timings,
 hardware/runner context, browser, viewport, fixture counts and density in
 [integrated validation](../validation.md). These are regression gates for that
 recorded environment, not universal capacity or latency guarantees.

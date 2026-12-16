@@ -8,7 +8,7 @@ import { timeScale } from "./timeline-viewport.js";
 import type { TimelineLevel } from "./timeline-level.js";
 import type { MarkRenderer } from "./timeline-plot-contract.js";
 import { describePlacement } from "./timeline-annotations.js";
-import { decorateDatedCard, detailCardContent, noteDetailCardDates } from "./timeline-detail-cards.js";
+import { decorateDatedCard, detailCardContent, noteDetailCardDates, pinEdgeCard, pinToView } from "./timeline-detail-cards.js";
 import { decorateDetailGroup } from "./timeline-groups.js";
 
 type Placed<N> = Extract<TimelineEntry<N>, { kind: "node" }>["node"];
@@ -269,7 +269,7 @@ export function renderVerticalMark<N extends GraphNode>(renderer: MarkRenderer<N
     noteDetailCardDates(node.placement, frame.noteEncoding);
     if (glyph.kind === "interval") {
       const start = glyph.startPrecision?.[1] ?? glyph.start;
-      const end = glyph.end ?? glyph.endPrecision?.[0] ?? (glyph.ending === "ongoing" ? length : null);
+      const end = glyph.end ?? glyph.endPrecision?.[0] ?? (glyph.ending === "ongoing" ? 2 * length : null);
       if (end !== null && end >= start && end >= 0 && start <= length) {
         const top = within(start), height = within(end) - top;
         if (content.role && height > 0) {
@@ -283,8 +283,8 @@ export function renderVerticalMark<N extends GraphNode>(renderer: MarkRenderer<N
           if (track && start < 0) track.dataset.gtContext = node.record.id;
         }
         if (glyph.ending === "ongoing") {
-          element("path", { d: `M${x - 4} ${length - 6}L${x} ${length}L${x + 4} ${length - 6}`, class: "gt-ongoing-tip",
-            "data-gt-ongoing": node.record.id }, group);
+          pinToView(element("path", { d: `M${x - 4} ${length - 6}L${x} ${length}L${x + 4} ${length - 6}`, class: "gt-ongoing-tip",
+            "data-gt-ongoing": node.record.id }, group), start - length);
           frame.noteEncoding({ id: "ongoing", label: "Arrow: ongoing lifespan" });
         }
       }
@@ -302,9 +302,10 @@ export function renderVerticalMark<N extends GraphNode>(renderer: MarkRenderer<N
   // The leader joins the true start (or the top edge for earlier starts) to the card's first line.
   const port = label.y + Math.min(12, label.height / 2);
   const elbow = label.x - 4;
-  element("path", { d: `M${x} ${anchor}H${elbow}V${port}H${label.x}`, class: "gt-leader gt-column-leader",
+  const leader = element("path", { d: `M${x} ${anchor}H${elbow}V${port}H${label.x}`, class: "gt-leader gt-column-leader",
     "data-node": entry.kind === "group" ? entry.id : entry.node.record.id }, group);
   placeCard(control, label);
+  pinEdgeCard(control, glyph, label, true, leader);
   if (visible(glyph.start)) placeHit(action(entry.kind, entry.kind === "group" ? entry.id : entry.node.record.id, name, ""));
 }
 

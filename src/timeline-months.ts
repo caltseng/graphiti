@@ -206,6 +206,10 @@ export function renderTimeAnnotations(
       ? { x: 0, y: start, width: crossExtent, height: end - start }
       : { x: start, y: 0, width: end - start, height: crossExtent };
     const background = element("rect", { ...rect, class: "gt-period-band" }, group);
+    for (const [a, b] of frame.outside(scale.project(range[0]), scale.project(range[1]))) {
+      element("rect", { ...(vertical ? { x: 0, y: a, width: crossExtent, height: b - a }
+        : { x: a, y: 0, width: b - a, height: crossExtent }), class: "gt-period-band" }, frame.overscan);
+    }
     const title = svgEl(doc, "title");
     title.textContent = [period.record.label, describePlacement(period.placement), period.record.source]
       .filter(Boolean).join(" · ");
@@ -318,6 +322,23 @@ export function renderTimeAxis(
       if (along > length - 88) tick.dataset.end = "";
     }
     labels.append(tick);
+  }
+  if (ticks?.ticks.length) {
+    const span = domain.end - domain.start;
+    for (const side of [{ start: domain.start - span, end: domain.start }, { start: domain.end, end: domain.end + span }]) {
+      for (const { day, label } of calendarTicks(side, Math.max(1, length)).ticks) {
+        const along = scale.project(day);
+        if (along >= 0 && along < length) continue;
+        line(point(along, 0), point(along, crossExtent), "gt-grid", frame.overscan);
+        const tick = doc.createElement("span");
+        tick.className = "gt-overscan-date";
+        tick.setAttribute("aria-hidden", "true");
+        tick.textContent = label;
+        if (vertical) tick.style.top = `${axisInset + along}px`;
+        else tick.style.left = `${axisInset + along}px`;
+        labels.append(tick);
+      }
+    }
   }
   return labels;
 }
