@@ -177,7 +177,9 @@ on cards, labels and group labels, pans in both orientations. Pressing a mark
 does not activate it until release with less than 5 CSS pixels of movement;
 crossing that threshold makes the gesture a drag rather than an activation.
 Dismiss hover previews at pan start and keep them closed until the pointer
-moves onto a target after release. Leaving both target and preview closes
+moves onto a target after release. A card that layout or scrolling moves under
+a resting cursor does not replace the focused card's preview until the pointer
+moves. Leaving both target and preview closes
 hover without changing click, tap or keyboard activation (scenario N).
 Cancellation/release ends the drag cleanly. Pinch reversal, finger addition/removal
 and cancellation never cause an uncommanded jump or accidental detail activation.
