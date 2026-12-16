@@ -21,6 +21,13 @@ const globe = mountGlobe(host, {
 // When the host unmounts: globe.destroy();
 ```
 
+The mount renders selection (highlight and pressed state) from the `selection`
+option or the ID passed to `update`. Picking only notifies the host; it does not
+change that selection by itself. The host decides whether to update the mount and
+owns any application state, routing or detail presentation.
+
+## Globe contract (G1-G8)
+
 | Requirement | Contract |
 | --- | --- |
 | G1 Projection | Orthographic, north up. Inputs are longitude and latitude in degrees; longitude wraps and latitude must be between −90 and 90. `projectGlobePoint` returns unit-disc coordinates (positive x right, positive y down), or `null` behind the limb. |
@@ -40,6 +47,21 @@ The canvas uses light/dark defaults based on `prefers-color-scheme`. Hosts can s
 inherited `--graphiti-globe-*` custom properties to concrete CSS colors:
 `backdrop`, `surface`, `limb`, `area-base`, `area-highlighted`, `area-covered`,
 `area-selected`, `area-outline`, `line`, `marker`, `selected`, `label-background`
-and `label-text`. Set both label tokens as a pair. When changing only custom
-tokens, call `setView(globe.getView())` to redraw without changing the camera.
-See [validation](../validation.md) for evidence and limits.
+and `label-text`. Set both label tokens as a pair. The canvas reads these colors
+when it draws; changing an inherited token alone does not schedule a canvas
+redraw. A host that needs an immediate redraw can call `update` with its current
+features and omit the selection argument. This rebuilds the feature snapshot and
+list while retaining selection, camera and motion; there is no dedicated theme
+refresh method.
+
+`setView(globe.getView())` also redraws, but is a camera operation even when the
+normalized view is unchanged: it cancels any in-flight `flyTo` at the current
+view and pauses active auto-rotation until explicitly enabled again.
+`onAutoRotateChange(false)` fires if rotation was active; cancelling a flight
+alone does not emit a rotation callback. `onViewChange` fires only when the
+normalized view actually changes.
+
+Run `npm run demo` and visit `http://127.0.0.1:4173/globe` for the
+[standalone globe demo](../../demo/globe.html).
+See the [local globe browser check](../../README.md#globe-browser-check) and
+[validation](../validation.md) for evidence and limits.
