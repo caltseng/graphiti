@@ -1,3 +1,4 @@
+import { activeIn, button, el } from "./dom.js";
 import type { NetworkEdge, NetworkNode, NetworkObservation, NetworkPoint } from "./network.js";
 import { mountNetworkView, type NetworkBrowser, type NetworkBrowserOptions,
   type NetworkSnapshot, type NetworkSpatialAdapter } from "./network-mount.js";
@@ -28,41 +29,29 @@ export function mountNetwork3D<N extends NetworkNode, E extends NetworkEdge, O e
     prepare: buildNetworkScene,
     mount({ map, controls, signal }, initial, events) {
       const doc = map.ownerDocument;
-      const el = <K extends keyof HTMLElementTagNameMap>(tag: K, css = "", text = "") => {
-        const element = doc.createElement(tag);
-        if (css) element.className = css;
-        element.textContent = text;
-        return element;
-      };
-      const button = (text: string, run: () => void) => {
-        const control = el("button", "", text);
-        control.type = "button";
-        control.addEventListener("click", run, { signal });
-        return control;
-      };
-      const modes = el("div", "gn-mode");
+      const modes = el(doc, "div", "gn-mode");
       modes.setAttribute("role", "group");
       modes.setAttribute("aria-label", `${options.name} view`);
-      const flat = button("2D", () => setMode("2d"));
-      const depth = button("3D", () => setMode("3d"));
+      const flat = button(doc, "2D", () => setMode("2d"), signal);
+      const depth = button(doc, "3D", () => setMode("3d"), signal);
       modes.append(flat, depth);
-      const toolbar = el("div", "gn-controls gn-spatial-controls");
+      const toolbar = el(doc, "div", "gn-controls gn-spatial-controls");
       toolbar.setAttribute("role", "group");
       toolbar.setAttribute("aria-label", "3D network camera");
-      const help = el("p", "gn-spatial-help", "Drag to orbit, Shift+drag to pan, and scroll to zoom. "
+      const help = el(doc, "p", "gn-spatial-help", "Drag to orbit, Shift+drag to pan, and scroll to zoom. "
         + "One finger orbits; two fingers pan and pinch. Ring order is unchanged. Height is decorative, not frequency, "
         + "recency or closeness. Use the picker for exact values and hidden records.");
       const warning = createSpatialStatus(doc, "gn-spatial-help", true);
       controls.before(modes);
       controls.after(toolbar, help, warning.element);
-      const stage = el("div", "gn-spatial-stage");
+      const stage = el(doc, "div", "gn-spatial-stage");
       stage.tabIndex = 0;
       stage.setAttribute("role", "region");
       stage.setAttribute("aria-label", `${options.name} 3D map; arrows orbit, Shift plus arrows pan, `
         + "plus and minus zoom, Home resets. The picker contains all records.");
-      const canvas = el("canvas");
+      const canvas = el(doc, "canvas");
       canvas.setAttribute("aria-hidden", "true");
-      const label = el("p", "gn-spatial-label");
+      const label = el(doc, "p", "gn-spatial-label");
       label.setAttribute("aria-hidden", "true");
       stage.append(canvas, label);
       map.before(stage);
@@ -77,10 +66,6 @@ export function mountNetwork3D<N extends NetworkNode, E extends NetworkEdge, O e
         home: { label: "Reset 3D", run: () => view?.reset() },
       });
 
-      const focused = () => {
-        const tree = map.getRootNode();
-        return tree instanceof doc.defaultView!.ShadowRoot ? tree.activeElement : doc.activeElement;
-      };
       function display() {
         const in3D = mode === "3d";
         map.hidden = controls.hidden = in3D;
@@ -91,7 +76,7 @@ export function mountNetwork3D<N extends NetworkNode, E extends NetworkEdge, O e
         view?.setActive(in3D);
       }
       function fallback(error: Error) {
-        const focus = focused();
+        const focus = activeIn(map);
         const moveFocus = focus === depth || stage.contains(focus) || toolbar.contains(focus);
         canEnter = false;
         mode = "2d";
@@ -103,7 +88,7 @@ export function mountNetwork3D<N extends NetworkNode, E extends NetworkEdge, O e
       function setMode(next: Network3DMode) {
         if (next === mode) return true;
         if (next === "3d" && !canEnter) return false;
-        const focus = focused();
+        const focus = activeIn(map);
         const moveFocus = next === "3d" ? map.contains(focus) || controls.contains(focus)
           : stage.contains(focus) || toolbar.contains(focus);
         events.cancel2D();

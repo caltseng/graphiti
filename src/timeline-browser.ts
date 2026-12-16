@@ -1,3 +1,4 @@
+import { button, el, svgEl } from "./dom.js";
 import type { GraphEdge, GraphNode } from "./index.js";
 import { actionKey, memberActionKey, parseActionKey } from "./timeline-action.js";
 import {
@@ -30,7 +31,7 @@ import {
 } from "./timeline-vertical.js";
 import { selectedStory, storyEmphasis, storySentences } from "./timeline-story.js";
 import type { TimelineStory } from "./timeline-story.js";
-import { bindTimelineSelection, kindLabel, sameSelection, timelineElements } from "./timeline-selection.js";
+import { bindTimelineSelection, kindLabel, sameSelection, timelineButton } from "./timeline-selection.js";
 import type { TimelineSelectionOptions } from "./timeline-selection.js";
 import { describeDateRange, describeMonthDate } from "./timeline-annotations.js";
 import type { NormalizedPlacement } from "./temporal.js";
@@ -118,7 +119,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const win = doc.defaultView;
   if (!win) throw new TypeError("Mount the timeline in a document with a window.");
   const coarsePointer = win.matchMedia("(pointer: coarse)");
-  const { el, button } = timelineElements(doc);
   const abort = new AbortController();
   const { signal } = abort;
   const emptyDomain = options.emptyDomain ?? { start: 0, end: 1 };
@@ -133,7 +133,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let shownLanes: readonly string[] = model.lanes;
   let showingColumns = false;
   let columnLimit = 1;
-  const root = el("div", "graphiti-timeline");
+  const root = el(doc, "div", "graphiti-timeline");
   root.setAttribute("role", "region");
   root.setAttribute("aria-label", options.name ?? "Timeline");
   const theme = options.theme ?? "light";
@@ -156,15 +156,15 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const title = options.laneTitle?.(lane);
     return typeof title === "string" && title.trim() ? title : undefined;
   };
-  const toolbar = el("div", "gt-controls");
+  const toolbar = el(doc, "div", "gt-controls");
   const switchable = options.initialPresentation !== undefined;
   let presentation = options.initialPresentation ?? "calendar";
   let anchorId: string | undefined;
-  const relationships = el("div", "gt-relationships");
-  const picker = el("select");
+  const relationships = el(doc, "div", "gt-relationships");
+  const picker = el(doc, "select");
   picker.setAttribute("aria-label", "Find an entry");
-  const context = el("div", "gt-relationship-graph");
-  const wires = doc.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const context = el(doc, "div", "gt-relationship-graph");
+  const wires = svgEl(doc, "svg");
   wires.setAttribute("class", "gt-relationship-wires");
   wires.setAttribute("aria-hidden", "true");
   let wireEnds: {
@@ -173,41 +173,41 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     readonly incoming: boolean;
     readonly structural: boolean;
   }[] = [];
-  const pickerLabel = el("label", "", "Find an entry ");
+  const pickerLabel = el(doc, "label", "", "Find an entry ");
   pickerLabel.append(picker);
   relationships.append(pickerLabel, context);
-  const range = el("output", "gt-range");
+  const range = el(doc, "output", "gt-range");
   range.setAttribute("aria-live", "off");
-  const lanePicker = el("div", "gt-lane-picker");
+  const lanePicker = el(doc, "div", "gt-lane-picker");
   lanePicker.setAttribute("role", "group");
   lanePicker.setAttribute("aria-label", options.lanePickerLabel ?? "Lanes");
   lanePicker.hidden = true;
-  const viewport = el("div", "gt-viewport");
+  const viewport = el(doc, "div", "gt-viewport");
   viewport.tabIndex = 0;
   viewport.setAttribute("role", "group");
   viewport.setAttribute("aria-label", "Timeline plot. Arrow keys pan, plus and minus zoom, Home fits.");
-  const surface = el("div", "gt-surface");
-  const svg = doc.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const surface = el(doc, "div", "gt-surface");
+  const svg = svgEl(doc, "svg");
   svg.setAttribute("aria-hidden", "true");
-  const labels = el("div", "gt-labels");
+  const labels = el(doc, "div", "gt-labels");
   surface.append(svg, labels);
   viewport.append(surface);
   const motion = bindTimelineMotion(surface, win, signal);
   // The axis overlays the scrolling plot without scrolling with it, so dates stay visible across lanes.
-  const axis = el("div", "gt-axis");
+  const axis = el(doc, "div", "gt-axis");
   axis.setAttribute("aria-hidden", "true");
-  const plotFrame = el("div", "gt-frame");
+  const plotFrame = el(doc, "div", "gt-frame");
   plotFrame.append(viewport, axis);
-  const routeOverflow = el("details", "gt-route-overflow");
-  const routeSummary = el("summary");
-  const routeOverflowList = el("div");
+  const routeOverflow = el(doc, "details", "gt-route-overflow");
+  const routeSummary = el(doc, "summary");
+  const routeOverflowList = el(doc, "div");
   routeOverflow.append(routeSummary, routeOverflowList);
   routeOverflow.hidden = true;
-  const calendarHelp = el("div", "gt-calendar-help");
-  const stubs = el("div", "gt-stubs");
-  const calendar = el("div", "gt-calendar");
+  const calendarHelp = el(doc, "div", "gt-calendar-help");
+  const stubs = el(doc, "div", "gt-stubs");
+  const calendar = el(doc, "div", "gt-calendar");
   if (switchable) calendar.append(toolbar, lanePicker, range, plotFrame, routeOverflow, calendarHelp);
-  const measure = el("div", "gt-measure");
+  const measure = el(doc, "div", "gt-measure");
   measure.setAttribute("aria-hidden", "true");
   const {
     inspector, catalogue, active, focusedKey, findButton, focusControl, getView: clone,
@@ -227,21 +227,21 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     related: ({ id }) => presentation === "calendar" && !story?.edges.has(id),
     story: (): readonly Node[] => storyPanel(),
   });
-  const switchButton = el("button", "gt-presentation-switch");
-  switchButton.type = "button";
-  const switchIcon = doc.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const switchButton = button(doc);
+  switchButton.className = "gt-presentation-switch";
+  const switchIcon = svgEl(doc, "svg");
   switchIcon.setAttribute("viewBox", "0 0 24 24");
   switchIcon.setAttribute("aria-hidden", "true");
   switchIcon.setAttribute("fill", "none");
   switchIcon.setAttribute("stroke", "currentColor");
   switchIcon.setAttribute("stroke-width", "1.5");
-  const switchPath = doc.createElementNS(switchIcon.namespaceURI, "path");
+  const switchPath = svgEl(doc, "path");
   switchIcon.append(switchPath);
   switchButton.append(switchIcon);
   if (switchable) root.append(switchButton, relationships, calendar);
   else root.append(toolbar, lanePicker, range, plotFrame, routeOverflow, calendarHelp);
   plotFrame.after(calendarHelp, stubs);
-  const timeScrollHint = el("small", "gt-time-scroll-hint", "Swipe or drag inside the plot to scroll through dates.");
+  const timeScrollHint = el(doc, "small", "gt-time-scroll-hint", "Swipe or drag inside the plot to scroll through dates.");
   timeScrollHint.hidden = true;
   plotFrame.before(timeScrollHint);
   root.append(inspector, catalogue, measure);
@@ -382,7 +382,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     else story = undefined;
   };
   const storyPanel = () => story ? storySentences(story, {
-    label: labelOf, element: el,
+    label: labelOf, element: (tag, className, text) => el(doc, tag, className, text),
     edgeControl: ({ record, placement }, text) =>
       action("edge", record.id, `${edgeName(record)} \u00b7 ${describePlacement(placement)}`, text),
   }) : [];
@@ -419,16 +419,16 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     refreshSelectionCatalogue();
     if (switchable) {
       picker.replaceChildren(...timeline.nodes.map(({ record, placement }) => {
-        const option = el("option", "", `${options.nodeLabel(record)} — ${describePlacement(placement)}`);
+        const option = el(doc, "option", "", `${options.nodeLabel(record)} — ${describePlacement(placement)}`);
         option.value = record.id;
         return option;
       }));
       picker.disabled = !timeline.nodes.length;
     }
     chosenLanes = chosenLanes.filter((lane) => timeline.lanes.includes(lane));
-    lanePicker.replaceChildren(el("span", "gt-lane-picker-title", options.lanePickerLabel ?? "Lanes"),
+    lanePicker.replaceChildren(el(doc, "span", "gt-lane-picker-title", options.lanePickerLabel ?? "Lanes"),
       ...timeline.lanes.map((lane) => {
-        const control = button(laneTitle(lane) ?? lane);
+        const control = timelineButton(doc, laneTitle(lane) ?? lane);
         control.dataset.lane = lane;
         control.setAttribute("aria-pressed", "false");
         control.addEventListener("click", () => {
@@ -453,24 +453,24 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const entry = anchorId === undefined ? undefined : nodes.get(anchorId);
     if (!entry) {
       wireEnds = [];
-      context.replaceChildren(el("p", "", "No entries to explore."));
+      context.replaceChildren(el(doc, "p", "", "No entries to explore."));
       return;
     }
     picker.value = entry.record.id;
     const name = options.nodeLabel(entry.record);
-    const title = el("h3", "", name);
+    const title = el(doc, "h3", "", name);
     title.tabIndex = -1;
-    const card = el("div", "gt-relationship-focus");
-    card.append(title, el("p", "", describePlacement(entry.placement)));
-    const columns = el("div", "gt-relationship-columns");
+    const card = el(doc, "div", "gt-relationship-focus");
+    card.append(title, el(doc, "p", "", describePlacement(entry.placement)));
+    const columns = el(doc, "div", "gt-relationship-columns");
     wireEnds = [];
     for (const [heading, here, there] of [
       ["Incoming relationships", "target", "source"], ["Outgoing relationships", "source", "target"],
     ] as const) {
-      const column = el("section");
+      const column = el(doc, "section");
       column.className = here === "target" ? "gt-incoming" : "gt-outgoing";
-      column.append(el("h4", "", heading));
-      const items = el("ul");
+      column.append(el(doc, "h4", "", heading));
+      const items = el(doc, "ul");
       for (const { record, placement, structural } of timeline.edges) {
         if (record[here] !== entry.record.id) continue;
         const other = nodes.get(record[there])!;
@@ -481,16 +481,16 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         const type = structural ? "Structural link" : "Non-structural link";
         const label = options.edgeTypeLabel ? edgeType(record) : edgeTitle(record);
         const link = action("edge", record.id, `${edgeName(record)}. ${type}`, label);
-        const row = el("li");
-        const caption = el("div", "gt-relationship-caption");
+        const row = el(doc, "li");
+        const caption = el(doc, "div", "gt-relationship-caption");
         caption.append(link, ...(options.edgeTypeLabel && label !== edgeTitle(record)
-          ? [el("small", "", edgeTitle(record))] : []), el("small", "", placement.kind === "unplaced" ? type :
+          ? [el(doc, "small", "", edgeTitle(record))] : []), el(doc, "small", "", placement.kind === "unplaced" ? type :
           `${type} · ${describePlacement(placement)}`));
         row.append(node, caption);
         wireEnds.push({ card: node, label: link, incoming: here === "target", structural });
         items.append(row);
       }
-      column.append(items.childElementCount ? items : el("p", "", "None recorded."));
+      column.append(items.childElementCount ? items : el(doc, "p", "", "None recorded."));
       columns.append(column);
     }
     context.replaceChildren(wires, card, columns);
@@ -520,10 +520,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         const tip = incoming ? b : a;
         const tipY = incoming ? port : y;
         const tail = tip - (incoming ? direction : -direction) * 7;
-        const path = doc.createElementNS(wires.namespaceURI, "path");
+        const path = svgEl(doc, "path");
         path.setAttribute("class", structural ? "gt-route" : "gt-route gt-dashed");
         path.setAttribute("d", line);
-        const arrow = doc.createElementNS(wires.namespaceURI, "path");
+        const arrow = svgEl(doc, "path");
         arrow.setAttribute("class", "gt-route");
         arrow.setAttribute("d", `M ${tail} ${tipY - 4} L ${tip} ${tipY} L ${tail} ${tipY + 4}`);
         paths.append(path, arrow);
@@ -565,7 +565,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }],
   ] as const;
   const toolButtons = controls.map(([text, name, click]) => {
-    const node = button(switchable && (text === "+" || text === "\u2212") ? name : text, name);
+    const node = timelineButton(doc, switchable && (text === "+" || text === "\u2212") ? name : text, name);
     node.addEventListener("click", click, { signal });
     toolbar.append(node);
     return node;
@@ -594,15 +594,15 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const betweenPanels = panelHeight && !routes.has(record.id) &&
         (cards.has(record.source) || cards.has(record.target));
       if (!dated && !betweenPanels && !routes.has(record.id)) return [];
-      const row = el("div", "gt-transition");
+      const row = el(doc, "div", "gt-transition");
       const endpoint = (id: string, prefix: string) => {
-        const control = button(labelOf(id), `${prefix} ${labelOf(id)}`);
+        const control = timelineButton(doc, labelOf(id), `${prefix} ${labelOf(id)}`);
         control.addEventListener("click", () => reveal({ kind: "node", id }, true));
         return control;
       };
       const from = endpoint(record.source, "From"), to = endpoint(record.target, "To");
       const phrase = action("edge", record.id, `${edgeName(record)}. ${describePlacement(placement)}`, edgeTitle(record));
-      if (placement.kind !== "unplaced") row.append(el("time", "", describePlacement(placement)));
+      if (placement.kind !== "unplaced") row.append(el(doc, "time", "", describePlacement(placement)));
       row.append(from, " ", phrase, " ", to);
       const highlight = () => {
         for (const part of routes.get(record.id) ?? []) {
@@ -639,10 +639,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const headingInsetFor = (nextLevel: TimelineLevel, width: number, flowing: boolean, vertical: boolean) => {
     let inset = axisInset;
     if (!vertical && flowing && nextLevel === "months" && width >= 900 && annotations.events.length) {
-      const headings = [el("span", "gt-event-heading", annotations.eventHeading),
+      const headings = [el(doc, "span", "gt-event-heading", annotations.eventHeading),
         ...timeline.lanes.flatMap((lane) => {
           const title = laneTitle(lane);
-          return title ? [el("h3", "gt-lane-title", title)] : [];
+          return title ? [el(doc, "h3", "gt-lane-title", title)] : [];
         })];
       for (const heading of headings) {
         styleMeasurement(heading, 180);
@@ -809,7 +809,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     };
     const measureLabel = (text: string, group: boolean, qualifier: string): LabelSize => {
       const label = (value: string, context: string) => {
-        const node = button(value);
+        const node = timelineButton(doc, value);
         if (group) {
           node.className = "gt-label gt-group-label";
           addGroupContext(node, context);
@@ -828,7 +828,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const measureTitle = (lane: string): LabelSize | undefined => {
       const title = laneTitle(lane);
       return title === undefined ? undefined : measureNode(JSON.stringify(["lane", title]), () => {
-        const node = el("h3", "gt-lane-title", title);
+        const node = el(doc, "h3", "gt-lane-title", title);
         node.style.maxInlineSize = `${titleMax}px`;
         return node;
       });
@@ -836,7 +836,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     // Vertical ticks overlay the start of the cross axis, so the first lane begins after the widest label.
     const axisCross = vertical
       ? Math.max(0, ...(ticks?.ticks ?? []).map(({ label }) => measureNode(JSON.stringify(["tick", label]), () => {
-        const node = el("span", "gt-date", label);
+        const node = el(doc, "span", "gt-date", label);
         node.dataset.measure = "";
         return node;
       }).width)) + 10
@@ -847,7 +847,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       headingInset > axisInset ? headingInset - 8 : size.width));
     const measureHeading = (text: string, max = columns ? eventInline : headingMaxWidth) =>
       measureNode(JSON.stringify(["heading", text, max]), () => {
-        const node = el("span", "gt-event-heading", text);
+        const node = el(doc, "span", "gt-event-heading", text);
         styleMeasurement(node, max, true);
         return node;
       });
@@ -857,8 +857,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         const maxInline = columns && kind === "event" ? eventInline : Math.max(1, Math.min(300,
           vertical ? Math.min(200, Math.max(44, width - axisCross - (kind === "event" ? headingCross + 26 : 101))) : size.width));
         return measureNode(JSON.stringify([kind, text, date, maxInline, vertical]), () => {
-          const node = kind !== "event" ? el("span", "", text) : (() => {
-            const control = button(text);
+          const node = kind !== "event" ? el(doc, "span", "", text) : (() => {
+            const control = timelineButton(doc, text);
             if (date !== undefined) decorateEventLabel(control, text, date);
             return control;
           })();
@@ -915,7 +915,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const overview = shownLevel === "overview" && !vertical && (phoneCandidate || !coarse)
       ? layoutOverview(timeline, view, size.width, bodyAnnotations.crossStart, options.presentationData, options.nodeLabel, cardLabel,
         (title, dates, inline) => measureNode(JSON.stringify(["overview", title, dates, inline]), () => {
-          const control = button("");
+          const control = timelineButton(doc, "");
           overviewLabel(control, title, dates, inline);
           control.style.maxWidth = `${size.width}px`;
           return control;
@@ -932,14 +932,14 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         if (storyPlot && !storyPlot.members.has(record.id)) {
           // Outside the story only the lifespan line remains; its card collapses to a minimal row.
           return measureNode(JSON.stringify(["story-quiet"]), () => {
-            const node = button("");
+            const node = timelineButton(doc, "");
             node.className = "gt-label gt-node-label gt-dated-card";
             node.dataset.story = "quiet";
             return node;
           });
         }
         return measureNode(JSON.stringify(["detail-card", text, content]), () => {
-          const node = button(text);
+          const node = timelineButton(doc, text);
           decorateDatedCard(node, content);
           node.style.maxInlineSize = `${maxWidth}px`;
           return node;
@@ -950,7 +950,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         const stacked = shownLevel === "decades";
         const caption = groupCaption(members, bounds, cardLabel, stacked, view.domain);
         return measureNode(JSON.stringify(["detail-group", stacked, title, caption]), () => {
-          const node = stacked ? button(title) : el("h4", "", title);
+          const node = stacked ? timelineButton(doc, title) : el(doc, "h4", "", title);
           decorateDetailGroup(node, caption, stacked);
           node.style.maxInlineSize = `${maxWidth}px`;
           return node;
@@ -1034,7 +1034,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           const text = entry.kind === "group" ? entry.title : cardLabel(entry.node.record);
           const context = entry.kind === "node" && detailCardContent(entry.node.placement, view.domain).context;
           return measureTitleMinimum(text, available, `${entry.kind}:${context}`, (value) => {
-            const node = button(value);
+            const node = timelineButton(doc, value);
             if (entry.kind === "group") decorateDetailGroup(node, "", true);
             else decorateDatedCard(node, { context, dates: "", role: undefined });
             return node;
@@ -1044,7 +1044,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           const text = cardLabel(record);
           const content = detailCardContent(placement, view.domain, options.presentationData?.role?.(record), shownLevel);
           return measureNode(JSON.stringify(["column-card", text, content, inline]), () => {
-            const node = button(text);
+            const node = timelineButton(doc, text);
             decorateDatedCard(node, content);
             return fixed(node, inline);
           });
@@ -1052,7 +1052,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         measureGroup: (title, members, bounds, inline) => {
           const caption = groupCaption(members, bounds, cardLabel, true, view.domain);
           return measureNode(JSON.stringify(["column-group", title, caption, inline]), () => {
-            const node = button(title);
+            const node = timelineButton(doc, title);
             decorateDetailGroup(node, caption, true);
             return fixed(node, inline);
           });
@@ -1060,7 +1060,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         measureLaneTitle: (lane, inline) => {
           const title = laneTitle(lane);
           return title === undefined ? undefined : measureNode(JSON.stringify(["column-lane", title, inline]), () =>
-            fixed(el("h3", "gt-lane-title", title), inline));
+            fixed(el(doc, "h3", "gt-lane-title", title), inline));
         },
       });
       const fitLanes = (crossStart: number) => {
@@ -1201,7 +1201,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       routeCaption,
       routeName,
       measureRoute: (text: string) => measureNode(JSON.stringify(["route", text]), () => {
-        const node = button(text);
+        const node = timelineButton(doc, text);
         node.className = "gt-edge-label gt-edge-label-text";
         node.style.maxInlineSize = `${Math.max(1, Math.min(240, vertical ? width - axisCross :
           scrollingTime ? width - 2 * axisInset : size.width))}px`;
@@ -1222,11 +1222,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const panelCaptions = { ...captions, annotations: panelAnnotations[index]! };
       if (!index) return renderTimelinePlot(svg, labels, axis, size, view, panel, options.nodeLabel,
         plotAction, ticks, laneTitle, panelCaptions);
-      const frame = el("div", "gt-panel");
-      const drawing = doc.createElementNS("http://www.w3.org/2000/svg", "svg");
+      const frame = el(doc, "div", "gt-panel");
+      const drawing = svgEl(doc, "svg");
       drawing.setAttribute("aria-hidden", "true");
       const dates = axis.cloneNode(false) as HTMLElement;
-      const cards = el("div", "gt-labels");
+      const cards = el(doc, "div", "gt-labels");
       frame.append(drawing, cards, dates);
       surface.append(frame);
       return renderTimelinePlot(drawing, cards, dates, size, view, panel, options.nodeLabel,
@@ -1299,7 +1299,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (hiddenEndpoints) drawn.add("endpoints");
       else drawn.delete("endpoints");
       renderTimelineKey(calendarHelp, shownLevel, drawn, contributions);
-      if (phone && phone.groups.length) calendarHelp.append(el("small", "",
+      if (phone && phone.groups.length) calendarHelp.append(el(doc, "small", "",
         "Tab follows the list. Down Arrow enters a preview; Escape returns."));
     };
     paintLaneContinuations(viewport[scrollAxis()]);
@@ -1605,15 +1605,15 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (!event) return;
       dismiss();
       setOrigin(target);
-      const body = [el("p", "", describePlacement(event.placement))];
+      const body = [el(doc, "p", "", describePlacement(event.placement))];
       const sourceLink = annotations.eventSourceLinks.get(id);
       if (sourceLink) {
-        const citation = el("p", "", "Source: ");
-        const link = el("a", "gt-source-link", sourceLink.label);
+        const citation = el(doc, "p", "", "Source: ");
+        const link = el(doc, "a", "gt-source-link", sourceLink.label);
         link.href = sourceLink.href;
         citation.append(link);
         body.push(citation);
-      } else if (event.record.source) body.push(el("p", "", `Source: ${event.record.source}`));
+      } else if (event.record.source) body.push(el(doc, "p", "", `Source: ${event.record.source}`));
       openDetails(event.record.label, body, true);
       inspector.dataset.eventDetail = "";
       return;
@@ -1655,10 +1655,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (group?.mark.entry.kind === "group") {
         const { title, members, bounds } = group.mark.entry;
         openDetails(title, [
-          el("p", "", groupContext(members.length, bounds)),
-          el("p", "", "Members keep their own dates and relationships."),
+          el(doc, "p", "", groupContext(members.length, bounds)),
+          el(doc, "p", "", "Members keep their own dates and relationships."),
           list(members.map(memberButton)),
-          ...(group.internalEdges.length ? [el("h4", "", "Within this group"),
+          ...(group.internalEdges.length ? [el(doc, "h4", "", "Within this group"),
             list(group.internalEdges.map(({ record }) => edgeButton(record)))] : []),
         ], true);
       } else if (detail || route) {

@@ -1,3 +1,4 @@
+import { button as createButton } from "./dom.js";
 import type { GraphEdge, GraphNode } from "./index.js";
 import { memberActionKey } from "./timeline-action.js";
 import { describePlacement } from "./timeline-annotations.js";
@@ -139,9 +140,7 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
       const segment = element("g", {}, wire);
       stroke(`M ${coords(at)} L ${coords(tip)}`, segment);
       const text = `${prefix} ${detail.label(other)}`;
-      const button = wire.ownerDocument.createElement("button");
-      button.type = "button";
-      button.textContent = text;
+      const button = createButton(wire.ownerDocument, text);
       button.setAttribute("aria-label", `Reveal ${detail.label(other)}. ${title}`);
       button.className = "gt-wire-stub";
       button.dataset.gtAction = memberActionKey("stub", [edgeId, prefix]);

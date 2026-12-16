@@ -29,6 +29,9 @@ clustering. Each mount owns listeners, observers, gestures and focus. Updates
 validate before replacing active state; destroy cleans up only that instance.
 Serialized state is versioned per view rather than exposing mutable DOM state.
 
+Use the internal DOM helpers for element creation and shadow-root-aware focus
+lookup. Keep chart-specific labels and behavior in the mounts.
+
 Timeline, network and lineage share pointer tracking, drag/pinch transitions
 and click suppression. Their adapters retain coordinate projection, camera
 updates and native scroll policies. Globe and spatial views share wheel-unit

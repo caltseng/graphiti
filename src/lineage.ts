@@ -1,3 +1,4 @@
+import { nonblank } from "./validation.js";
 import { createGraph, validateLineage } from "./index.js";
 import type { GraphData, GraphDiagnostic, GraphEdge, GraphNode, Result } from "./index.js";
 
@@ -66,7 +67,6 @@ export interface LineageDiagnostic {
 }
 
 export type LineageProblem = GraphDiagnostic | LineageDiagnostic;
-const nonblank = (value: string) => typeof value === "string" && value.trim().length > 0;
 
 /** Ordinal spacing, not elapsed time. Ties and unspecified ordinals retain input order. */
 export function layoutLineage<N extends LineageNode, E extends LineageEdge>(

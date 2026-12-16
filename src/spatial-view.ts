@@ -1,3 +1,4 @@
+import { button } from "./dom.js";
 import {
   dolly, fitCamera, frameCamera, orbit, project, type Bounds, type Camera, type Point, type Pose, type Vec3,
 } from "./spatial-camera.js";
@@ -64,7 +65,7 @@ export function bindSpatialControls(
   for (const [title, entries] of groups) {
     const container = options.group?.(title) ?? toolbar;
     for (const action of entries) {
-      const control = spatialButton(toolbar.ownerDocument, options.group ? action.text ?? action.label : action.label,
+      const control = button(toolbar.ownerDocument, options.group ? action.text ?? action.label : action.label,
         action.run, signal);
       if (options.group) {
         control.setAttribute("aria-label", action.label);
@@ -82,16 +83,8 @@ export function bindSpatialControls(
   }, { signal });
 }
 
-function spatialButton(doc: Document, text: string, run: () => void, signal: AbortSignal) {
-  const control = doc.createElement("button");
-  control.type = "button";
-  control.textContent = text;
-  control.addEventListener("click", run, { signal });
-  return control;
-}
-
 export function createSpatialRetry(doc: Document, run: () => void, signal: AbortSignal) {
-  const retry = spatialButton(doc, "Retry 3D", run, signal);
+  const retry = button(doc, "Retry 3D", run, signal);
   retry.hidden = true;
   return retry;
 }

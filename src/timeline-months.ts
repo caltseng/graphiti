@@ -1,3 +1,4 @@
+import { button, svgEl } from "./dom.js";
 import { calendarTicks } from "./timeline-calendar.js";
 import { actionKey } from "./timeline-action.js";
 import type { CalendarTicks } from "./timeline-calendar.js";
@@ -206,7 +207,7 @@ export function renderTimeAnnotations(
       ? { x: 0, y: start, width: crossExtent, height: end - start }
       : { x: start, y: 0, width: end - start, height: crossExtent };
     const background = element("rect", { ...rect, class: "gt-period-band" }, group);
-    const title = doc.createElementNS("http://www.w3.org/2000/svg", "title");
+    const title = svgEl(doc, "title");
     title.textContent = [period.record.label, describePlacement(period.placement), period.record.source]
       .filter(Boolean).join(" · ");
     background.append(title);
@@ -273,8 +274,7 @@ export function renderTimeAnnotations(
       line(point(start, markCross), point(labelAlong + Math.min(8, size.height / 2), cross + 14),
         "gt-leader gt-event-leader", group).dataset.eventId = event.record.id;
     }
-    const control = doc.createElement("button");
-    control.type = "button";
+    const control = button(doc);
     control.className = "gt-event-label";
     if (layout.periods.length <= 1) control.dataset.unbacked = "";
     decorateEventLabel(control, event.record.label, eventDate(placement));
