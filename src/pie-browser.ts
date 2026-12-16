@@ -2,11 +2,12 @@ import { mountPieWithPresentation } from "./pie-mount.js";
 import type { PieBrowserOptions, PieBrowser } from "./pie-mount.js";
 import type { PieDiagnostic, PieModel, PieRecord } from "./pie.js";
 import type { Result } from "./validation.js";
+import type { MotionDiagnostic } from "./motion.js";
 
 export type { PieBrowserOptions, PieBrowser } from "./pie-mount.js";
 
 export function mountPie<R extends PieRecord>(
   host: HTMLElement, model: PieModel<R>, options: PieBrowserOptions<R> = {},
-): Result<PieBrowser<R>, PieDiagnostic> {
+): Result<PieBrowser<R>, PieDiagnostic | MotionDiagnostic> {
   return mountPieWithPresentation(host, model, options);
 }

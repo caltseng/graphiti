@@ -1,0 +1,27 @@
+# Approved motion references
+
+The [M0–M10 requirements](../../spec/motion-requirements.md) govern implementation,
+including timing and accessibility where the prototypes differ. These are design references
+only: neither the recordings nor the [prototype sources](prototype/) are gallery or package
+runtime dependencies. The [recording index](gallery.html) can be opened locally.
+
+| Reference | Still | Video |
+| --- | --- | --- |
+| Timeline entrance | [PNG](clips/timeline-entrance.png) | [WebM](clips/timeline-entrance.webm) |
+| Timeline feedback | [PNG](clips/timeline-feedback.png) | [WebM](clips/timeline-feedback.webm) |
+| Timeline data change | [PNG](clips/timeline-data-change.png) | [WebM](clips/timeline-data-change.webm) |
+| Timeline trace | [PNG](clips/timeline-trace.png) | [WebM](clips/timeline-trace.webm) |
+| Timeline playback | [PNG](clips/timeline-playback.png) | [WebM](clips/timeline-playback.webm) |
+| Timeline glide | [PNG](clips/timeline-glide.png) | [WebM](clips/timeline-glide.webm) |
+| Timeline still-going cue | [PNG](clips/timeline-still-going.png) | [WebM](clips/timeline-still-going.webm) |
+| Scroll story | [PNG](clips/story-scroll.png) | [WebM](clips/story-scroll.webm) |
+| Pie entrance and update | [PNG](clips/pie-entrance-and-update.png) | [WebM](clips/pie-entrance-and-update.webm) |
+| Bars race | [PNG](clips/bars-race.png) | [WebM](clips/bars-race.webm) |
+| Lineage trace | [PNG](clips/lineage-trace.png) | [WebM](clips/lineage-trace.webm) |
+| Globe journey | [PNG](clips/globe-journey.png) | [WebM](clips/globe-journey.webm) |
+| Network over time | [PNG](clips/network-over-time.png) | [WebM](clips/network-over-time.webm) |
+
+Made with **Natural Earth**: the globe reference uses simplified
+[Admin 0 Countries, 1:110m, v5.1.2](https://github.com/nvkelso/natural-earth-vector/blob/v5.1.2/geojson/ne_110m_admin_0_countries.geojson)
+outlines under its [public-domain terms](https://www.naturalearthdata.com/about/terms-of-use/).
+The software gallery still uses independent synthetic geography.

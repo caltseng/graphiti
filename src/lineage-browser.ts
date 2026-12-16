@@ -3,12 +3,13 @@ import { layoutLineage } from "./lineage.js";
 import type { LineageData, LineageEdge, LineageLayout, LineageNode, LineageOptions, LineageProblem } from "./lineage.js";
 import type { Result } from "./index.js";
 import { bindNetworkGestures } from "./network-gestures.js";
+import { createMotion, validateMotion, type MotionDiagnostic, type MotionHandle, type MotionOption } from "./motion.js";
 
 export type LineageSelection<N extends LineageNode, E extends LineageEdge> =
   | { readonly type: "node"; readonly record: N }
   | { readonly type: "edge"; readonly record: E };
 
-export interface LineageBrowserOptions<N extends LineageNode, E extends LineageEdge> {
+export interface LineageBrowserOptions<N extends LineageNode, E extends LineageEdge> extends MotionOption {
   readonly name: string;
   readonly layout?: LineageOptions;
   readonly reducedMotion?: boolean;
@@ -16,7 +17,7 @@ export interface LineageBrowserOptions<N extends LineageNode, E extends LineageE
   readonly onDrill?: (node: N) => void;
 }
 
-export interface LineageView<N extends LineageNode, E extends LineageEdge> {
+export interface LineageView<N extends LineageNode, E extends LineageEdge> extends MotionHandle {
   readonly update: (data: LineageData<N, E>) => Result<LineageLayout<N, E>, LineageProblem>;
   readonly getSelection: () => LineageSelection<N, E> | null;
   readonly destroy: () => void;
@@ -32,7 +33,9 @@ const edgeName = (edge: LineageEdge, nodes: ReadonlyMap<string, LineageNode>) =>
 /** Host callbacks own scope and supply replacement snapshots through update(). */
 export function mountLineage<N extends LineageNode, E extends LineageEdge>(
   host: HTMLElement, initial: LineageData<N, E>, options: LineageBrowserOptions<N, E>,
-): Result<LineageView<N, E>, LineageProblem> {
+): Result<LineageView<N, E>, LineageProblem | MotionDiagnostic> {
+  const config = validateMotion(options.motion);
+  if (!config.ok) return config;
   if (!options.name.trim()) return { ok: false, diagnostics: [{
     code: "invalid-label", id: null, field: "name", message: "Expected a nonblank accessible mount name.",
   }] };
@@ -91,7 +94,8 @@ export function mountLineage<N extends LineageNode, E extends LineageEdge>(
   root.className = "graphiti-lineage";
   root.setAttribute("aria-label", options.name);
   // There are no animated camera or scope transitions, including in reduced-motion mode.
-  root.dataset.reducedMotion = String(options.reducedMotion ?? matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const motion = createMotion(host.ownerDocument.defaultView, config.value, options.reducedMotion ? "reduced" : "full");
+  motion.observe(undefined, () => { root.dataset.reducedMotion = String(motion.level() !== "full"); });
   const controls = document.createElement("div");
   controls.className = "gl-controls";
   const picker = document.createElement("select");
@@ -346,6 +350,7 @@ export function mountLineage<N extends LineageNode, E extends LineageEdge>(
   });
   resize.observe(surface);
   return { ok: true, value: {
+    setMotion: motion.setMotion,
     getSelection: () => selection,
     update(next) {
       if (destroyed) return { ok: false, diagnostics: [{
@@ -380,7 +385,7 @@ export function mountLineage<N extends LineageNode, E extends LineageEdge>(
     },
     destroy() {
       if (destroyed) return;
-      destroyed = true; cancelGestures(); abort.abort(); resize.disconnect(); root.remove();
+      destroyed = true; motion.destroy(); cancelGestures(); abort.abort(); resize.disconnect(); root.remove();
     },
   } };
 }

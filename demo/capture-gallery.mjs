@@ -50,6 +50,7 @@ const captures = [
   ["timeline-3d-mobile", timeline, "#station-log-3d .gt3d-stage canvas"],
   ["pie-3d", pie, "#sample-inventory .gp3d-stage"],
   ["globe", "main", "#globe canvas", "/globe"],
+  ["motion-settings", "#motion-panel", "#motion-panel summary"],
 ].filter(([name]) => requested.length === 0 || requested.includes(name));
 assert.ok(captures.length, "Provide a gallery name: timeline, explore-3d, timeline-3d, timeline-3d-mobile, timeline-dense, timeline-lifespan, "
   + "timeline-lifespan-vertical, timeline-production, timeline-scale-months, ww2-states, ww2-events, pie, pie-3d, network, "
@@ -180,6 +181,9 @@ try {
       } else if (name === "ww2-focus") {
         await page.locator('#states [data-gt-action=\'["node","de-empire"]\']').first().evaluate((node) => node.click());
       }
+    }
+    if (name === "motion-settings") {
+      await page.locator("#motion-panel summary").click();
     }
     if (name === "lineage") {
       await page.locator("#program-lineage").getByRole("button", { name: "Fit lineage", exact: true }).click();

@@ -1,4 +1,5 @@
 import { button, el } from "./dom.js";
+import { motionEasing, motionTiming, type MotionController } from "./motion.js";
 import type { GraphEdge, GraphNode } from "./index.js";
 import { describePlacement } from "./timeline-annotations.js";
 import { groupContext, groupRange } from "./timeline-groups.js";
@@ -20,6 +21,7 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
   root: HTMLElement,
   scopes: readonly HTMLElement[],
   signal: AbortSignal,
+  motion: MotionController,
   options: {
     readonly active: () => Element | null;
     readonly resolve: (key: string) => TimelinePreview<N, E> | undefined;
@@ -45,6 +47,7 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
   let endpointsOpen = false;
   let repainting = false;
   let opening: Animation | undefined;
+  motion.observe("feedback", () => opening?.cancel());
   let swipe: { id: number; x: number; y: number } | undefined;
   const dismiss = (restore = false) => {
     const origin = trigger;
@@ -164,10 +167,11 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
     element.replaceChildren(header, list, footer, endpoints, close);
     element.hidden = false;
     position();
-    if (!repainting) {
-      const reduced = win.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!repainting && motion.enabled("feedback")) {
+      const reduced = motion.level() === "reduced";
       opening = element.animate([{ opacity: 0 }, { opacity: 1 }],
-        { duration: reduced ? 100 : 160, easing: reduced ? "linear" : "ease-out" });
+        { duration: reduced ? motionTiming.reduced : motionTiming.feedback,
+          easing: reduced ? motionEasing.reduced : motionEasing.move });
     }
   };
   const rowButtons = () => Array.from(element.querySelectorAll<HTMLButtonElement>("li button"));

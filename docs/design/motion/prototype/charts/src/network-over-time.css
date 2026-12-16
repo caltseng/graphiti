@@ -1,0 +1,19 @@
+.net-svg { position: absolute; left: 0; top: 0; }
+.panel { position: absolute; left: 640px; top: 84px; width: 520px; }
+.panel .k { font-size: 12px; color: var(--muted); letter-spacing: .06em; }
+.xf { position: relative; }
+.xf > span { position: absolute; left: 0; top: 0; white-space: nowrap; opacity: 0; }
+.period { height: 40px; margin-top: 4px; }
+.period > span { font: 400 30px/40px var(--serif); color: var(--ochre); }
+.psub { height: 18px; margin-top: 2px; }
+.psub > span { font-size: 12px; color: var(--muted); }
+.bands { margin-top: 12px; border-top: 1px solid var(--hair); }
+.brow2 { position: relative; height: 40px; border-bottom: 1px solid rgba(200, 210, 210, .6); }
+.brow2 .bn { position: absolute; left: 0; top: 4px; width: 132px; font-size: 12px; font-weight: 600; color: var(--group); }
+.brow2 .bt { position: absolute; left: 0; top: 20px; width: 132px; font-size: 12px; color: var(--muted); }
+.brow2 .bm { position: absolute; left: 140px; top: 10px; width: 380px; height: 20px; }
+.brow2 .bm > span { position: absolute; left: 0; top: 0; white-space: nowrap; opacity: 0; font-size: 13px; color: var(--ink); }
+.brow2 .bm > span.none { color: var(--muted); }
+.panel .note { margin-top: 12px; font-size: 12px; color: var(--muted); line-height: 1.45; width: 500px; }
+.panel .lg { margin-top: 10px; display: flex; gap: 16px; font-size: 12px; color: var(--muted); align-items: center; }
+.panel .lg i { display: inline-block; vertical-align: middle; margin-right: 6px; }

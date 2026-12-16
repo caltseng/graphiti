@@ -1,4 +1,5 @@
 import { mountGlobe } from "../dist/globe-browser.js";
+import { demoMotion, watchDemoMotion } from "./motion-panel.mjs";
 
 const point = (longitude, latitude) => ({ longitude, latitude });
 const amber = point(-52, 29);
@@ -32,6 +33,7 @@ const features = [
 
 const selection = document.querySelector("#selection");
 const globe = mountGlobe(document.querySelector("#globe"), {
+  motion: demoMotion,
   features,
   selection: "northern",
   view: { longitude: 18, latitude: 12, zoom: 1 },
@@ -42,6 +44,7 @@ const globe = mountGlobe(document.querySelector("#globe"), {
     selection.textContent = `Selected: ${features.find((feature) => feature.id === id).label}`;
   },
 });
+watchDemoMotion(globe);
 document.querySelector("#return-to-atlas").addEventListener("click", () => {
   globe.flyTo({ longitude: 18, latitude: 12, zoom: 1 });
 });

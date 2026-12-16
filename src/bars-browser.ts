@@ -1,7 +1,8 @@
 import { el } from "./dom.js";
+import { checkedMotion, createMotion, type MotionHandle, type MotionOption } from "./motion.js";
 import type { BarModel, BarRecord } from "./bars.js";
 
-export interface BarsBrowserOptions<R> {
+export interface BarsBrowserOptions<R> extends MotionOption {
   readonly caption: string;
   readonly categoryHeader?: string;
   readonly valueHeader?: string;
@@ -12,7 +13,7 @@ export interface BarsBrowserOptions<R> {
   readonly textOnly?: boolean;
 }
 
-export interface BarsBrowser<R extends BarRecord> {
+export interface BarsBrowser<R extends BarRecord> extends MotionHandle {
   update(model: BarModel<R>): void;
   destroy(): void;
 }
@@ -21,6 +22,7 @@ export function mountBars<R extends BarRecord>(
   host: HTMLElement, initialModel: BarModel<R>, options: BarsBrowserOptions<R>,
 ): BarsBrowser<R> {
   const doc = host.ownerDocument;
+  const motion = createMotion(doc.defaultView, checkedMotion(options.motion));
   const root = el(doc, "div", "graphiti-bars");
   let destroyed = false;
   function render(model: BarModel<R>) {
@@ -95,7 +97,8 @@ export function mountBars<R extends BarRecord>(
   render(initialModel);
   host.append(root);
   return {
+    setMotion: motion.setMotion,
     update(model) { if (!destroyed) render(model); },
-    destroy() { destroyed = true; root.remove(); },
+    destroy() { destroyed = true; motion.destroy(); root.remove(); },
   };
 }

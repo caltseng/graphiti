@@ -32,6 +32,8 @@ export interface DetailRelationships<N extends GraphNode, E extends GraphEdge> {
   story?: (ids: readonly string[]) => "member" | "quiet";
 }
 
+const targetList = new Intl.ListFormat("en");
+
 export function renderDetailRelationships<N extends GraphNode, E extends GraphEdge>(
   frame: PlotMarks, view: TimelineView, size: LabelSize, layout: ReturnType<typeof layoutTimeline<N, E>>,
   wires: SVGGElement, labels: HTMLElement, occupied: Rect[], action: PlotAction, fit: PlotLabel, measure: (text: string) => LabelSize,
@@ -110,7 +112,7 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
     const first = edges[0]!, { record, placement } = first;
     const date = describePlacement(placement), phrase = detail.phrase(record);
     const names = [...new Set(edges.map((e) => e.record.target))].map(detail.label);
-    const targets = new Intl.ListFormat("en").format(names);
+    const targets = targetList.format(names);
     const type = detail.type(record), description = detail.title(record);
     const relation = phrase || `has a ${type} relationship with`;
     const qualifier = !phrase && description !== type ? ` (${description})` : "";

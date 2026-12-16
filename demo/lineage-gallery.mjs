@@ -1,4 +1,5 @@
 import { mountLineage } from "../dist/lineage-browser.js";
+import { demoMotion, watchDemoMotion } from "./motion-panel.mjs";
 import { lineageOverview, lineageScope } from "./lineage-fixtures.mjs";
 
 const host = document.querySelector("#program-lineage");
@@ -7,6 +8,7 @@ const detail = document.querySelector("#lineage-detail");
 const up = document.querySelector("#lineage-up");
 let openedFamily;
 const mounted = mountLineage(host, lineageOverview, {
+  motion: demoMotion,
   name: "Program lineage",
   onSelect(selection) {
     detail.textContent = selection ? selection.type === "node" ? selection.record.label
@@ -19,6 +21,7 @@ const mounted = mountLineage(host, lineageOverview, {
   },
 });
 if (!mounted.ok) throw new Error(JSON.stringify(mounted.diagnostics));
+watchDemoMotion(mounted.value);
 function changeScope(next) {
   const result = mounted.value.update(next);
   if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));

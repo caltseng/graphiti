@@ -280,6 +280,28 @@ daily points. The current gallery adds bars and lineage, so its navigation
 workload is not comparable to that run. The isolated timeline workloads are
 unchanged. These observations are not pass/fail thresholds or capacity claims.
 
+### Production timeline motion budget (M0)
+
+The hosted timeline Chromium job runs `node --test test/browser/timeline-motion-budget.mjs`
+after building the site. The check measures six level changes in each orientation,
+from the request through transition completion, including the initial render work.
+It fails if a main-thread task exceeds 50 ms or if the p95 frame interval is
+20 ms or higher. Later motion stages can reuse the sampler for their own effects.
+
+Local Chromium 145.0.7632.6, Windows / Ryzen 9 5900HS, 1440 × 900 viewport.
+The production fixture uses 18 lanes, 109 records, 90 relationships, and 40 events.
+Values below are p95 frame interval / longest main-thread task, in milliseconds.
+
+| Run | Horizontal | Vertical |
+| --- | ---: | ---: |
+| Initial | 33.3 / 90 | 33.3 / 151 |
+| Round 1: native settle and batched layout reads | 33.4 / 92 | 33.3 / 105 |
+| Round 2: visible ghost capture and route formatter reuse | 33.3 / 65 | 33.4 / 87 |
+
+Both orientations still miss both limits locally. A separate vertical probe with
+motion off registered a 111 ms task, so disabling animations alone does not fix
+the underlying render cost. The local results do not establish hosted performance.
+
 ### 3D benchmark
 
 The harness measures six workloads: two timelines, donut and solid pie,
@@ -296,6 +318,11 @@ weekly schedule or `workflow_dispatch` and uploads the same JSON artifact.
 | Cold 2D-to-3D switch | Under 1 s | 88.6 ms max |
 | Continuous orbit frame interval | p95 at most 33 ms | 16.8 ms p95 |
 | Selection | p95 at most 100 ms | 30.3 ms p95 |
+
+The M0 local quick run (Windows / Ryzen 9 5900HS, Chromium 145.0.7632.6,
+SwiftShader, 1280 × 900) met the 3D targets on all six workloads: worst
+cold switch 138 ms, worst orbit p95 16.8 ms, and worst selection p95 50 ms.
+This is separate from the production timeline motion gate above.
 
 The [hosted SwiftShader run for shared camera controls](https://github.com/caltseng/graphiti/actions/runs/49696695814)
 met all three targets and retains raw JSON and captures in `gallery-3d-evidence`. Occlusion can hide

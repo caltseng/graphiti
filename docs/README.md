@@ -4,6 +4,9 @@
   [pie/donut](spec/pie-component-requirements.md), and
   [relationship network](spec/network-component-requirements.md). Each spec owns
   its requirement IDs, scenarios and source provenance.
+- **Chart motion:** [M0–M10 requirements](spec/motion-requirements.md),
+  [host contract](architecture/README.md#chart-motion) and
+  [approved recordings, stills and prototypes](design/motion/README.md).
 - **Ordinal lineage:** [model/browser contract, LIN requirements and evidence map](architecture/lineage.md).
 - **Fixed bars:** [requirements](spec/bars-component-requirements.md) and
   [model/browser integration](architecture/bars.md).
@@ -34,6 +37,10 @@ The local **Coastal Signal Atlas** gallery demonstrates the browser mounts with
 fictional records except for the two historical timelines. Painted accents mark the exhibit headings without changing
 the charts or their controls. Follow the [local development instructions](../README.md#local-development)
 to explore the interactive versions.
+Open **Chart motion settings** on either the Atlas or standalone globe page to
+change the level and the capability switches without remounting any chart.
+
+![Expanded gallery motion settings with the Full level and capability checkboxes.](gallery/motion-settings.png)
 
 **[Timeline](architecture/README.md#browser-timeline):** The Station Log shows
 dated station histories and how projects split or converge.

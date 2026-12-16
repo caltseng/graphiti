@@ -12,6 +12,7 @@ import { bindSpatialControls, createSpatialRetry, createSpatialStatus, mountSpat
 import { bindTimelineSelection, sameSelection } from "./timeline-selection.js";
 import type { TimelineSelectionOptions } from "./timeline-selection.js";
 import { mix, type Vec3 } from "./vec3.js";
+import { checkedMotion, createMotion, type MotionHandle, type MotionOption } from "./motion.js";
 
 export {
   buildTimelineScene, defaultTimelinePalette, fitTimelineFocus, parseTimelineMarkId, timelineMarkId, timelineSceneDepth,
@@ -23,7 +24,7 @@ export type {
 
 type Selection = NonNullable<TimelineView["selection"]>;
 
-export interface Timeline3DOptions<N, E extends GraphEdge = GraphEdge> extends TimelineSelectionOptions<N, E> {
+export interface Timeline3DOptions<N, E extends GraphEdge = GraphEdge> extends TimelineSelectionOptions<N, E>, MotionOption {
   readonly name?: string;
   /** Optional visible lane names; lanes are unlabeled when omitted. */
   readonly laneLabel?: (lane: string) => string;
@@ -34,7 +35,7 @@ export interface Timeline3DOptions<N, E extends GraphEdge = GraphEdge> extends T
   readonly onFallback?: (error: Error) => void;
 }
 
-export interface Timeline3D<N extends GraphNode, E extends GraphEdge> {
+export interface Timeline3D<N extends GraphNode, E extends GraphEdge> extends MotionHandle {
   /** True while the WebGL2 view is drawing; false in the list-only fallback. */
   readonly available: boolean;
   getView(): TimelineView;
@@ -67,6 +68,7 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
   const doc = host.ownerDocument;
   const win = doc.defaultView;
   if (!win) throw new TypeError("Mount the 3D timeline in a document with a window.");
+  const motion = createMotion(win, checkedMotion(options.motion));
   const abort = new AbortController();
   const { signal } = abort;
   const emptyDomain = options.emptyDomain ?? { start: 0, end: 1 };
@@ -501,6 +503,7 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
   function api(): Timeline3D<N, E> {
     return {
       get available() { return available; },
+      setMotion: motion.setMotion,
       getView,
       setView(next) {
         const parsed = updateTimelineView(parseTimelineView(next), timeline).view;
@@ -563,6 +566,7 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
       destroy() {
         if (destroyed) return;
         destroyed = true;
+        motion.destroy();
         abort.abort();
         if (overlayFrame !== null) win!.cancelAnimationFrame(overlayFrame);
         spatial?.destroy();

@@ -27,7 +27,8 @@ referenced by Graphiti.
   implemented in Graphiti. No ChurchTree renderer, assets or datasets were used.
 - The gallery uses original SVGs, fictional records, and Chromium captures of
   the rendered gallery. Its fonts come from the viewer's system or browser;
-  no font files, stock images, or third-party datasets are bundled. References
+  no font files, stock images, or third-party datasets are bundled in the package
+  or the software gallery. References
   to external material are citations, not grants to redistribute it.
 - The ordinal lineage model, side-channel routes, browser interaction and
   synthetic program-family fixtures are original Graphiti code. ChurchTree's
@@ -35,6 +36,10 @@ referenced by Graphiti.
   [issue #18](https://github.com/caltseng/graphiti/issues/18), not an extraction
   source. No ChurchTree lineage renderer, D3 code or third-party dataset is
   copied or bundled.
+- The [archived globe motion design reference](docs/design/motion/README.md)
+  includes simplified Natural Earth v5.1.2 country outlines and captures under
+  [Natural Earth's public-domain terms](https://www.naturalearthdata.com/about/terms-of-use/).
+  This is design evidence only, not an import or dependency of the chart or gallery.
 
 ## Tooling
 
