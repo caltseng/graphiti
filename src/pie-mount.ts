@@ -4,7 +4,7 @@ import type { Result } from "./validation.js";
 import { createMotion, motionEasing, motionTiming, validateMotion,
   type MotionDiagnostic, type MotionHandle, type MotionOption } from "./motion.js";
 
-export interface PieBrowserOptions<R> extends MotionOption {
+export interface PieBrowserOptions<R> {
   readonly name?: string;
   readonly radii?: PieRadii;
   readonly initialState?: PieState;
@@ -49,7 +49,7 @@ export interface PiePresentation<R extends PieRecord> {
 }
 
 export function mountPieWithPresentation<R extends PieRecord>(
-  host: HTMLElement, model: PieModel<R>, options: PieBrowserOptions<R> = {},
+  host: HTMLElement, model: PieModel<R>, options: PieBrowserOptions<R> & MotionOption = {},
   createPresentation?: (context: {
     root: HTMLElement; plot: HTMLElement; activate: (id: string) => void;
   }) => PiePresentation<R>,

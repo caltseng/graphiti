@@ -24,7 +24,7 @@ export interface NetworkBrowserState {
   readonly selection: NetworkIdentity | null;
 }
 
-export interface NetworkBrowserOptions<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation> extends MotionOption {
+export interface NetworkBrowserOptions<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation> {
   readonly name: string;
   readonly layout: NetworkOptions;
   readonly state?: NetworkBrowserState;
@@ -69,12 +69,12 @@ export function mountNetwork<N extends NetworkNode, E extends NetworkEdge, O ext
   options: NetworkBrowserOptions<N, E, O> & { readonly motion?: never },
 ): Result<NetworkBrowser<N, E, O>, NetworkDiagnostic | GraphDiagnostic>;
 export function mountNetwork<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation>(
-  host: HTMLElement, data: NetworkSnapshot<N, E, O>, options: NetworkBrowserOptions<N, E, O>,
+  host: HTMLElement, data: NetworkSnapshot<N, E, O>, options: NetworkBrowserOptions<N, E, O> & MotionOption,
 ): Result<NetworkBrowser<N, E, O>, NetworkDiagnostic | GraphDiagnostic | MotionDiagnostic>;
 export function mountNetwork<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation>(
   host: HTMLElement,
   data: NetworkSnapshot<N, E, O>,
-  options: NetworkBrowserOptions<N, E, O>,
+  options: NetworkBrowserOptions<N, E, O> & MotionOption,
 ): Result<NetworkBrowser<N, E, O>, NetworkDiagnostic | GraphDiagnostic | MotionDiagnostic> {
   const mounted = mountNetworkView(host, data, options);
   if (!mounted.ok) return mounted;
@@ -83,7 +83,7 @@ export function mountNetwork<N extends NetworkNode, E extends NetworkEdge, O ext
 }
 
 export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation>(
-  host: HTMLElement, data: NetworkSnapshot<N, E, O>, options: NetworkBrowserOptions<N, E, O>,
+  host: HTMLElement, data: NetworkSnapshot<N, E, O>, options: NetworkBrowserOptions<N, E, O> & MotionOption,
   adapter?: NetworkSpatialAdapter,
 ): Result<Network3D<N, E, O>, NetworkDiagnostic | GraphDiagnostic | MotionDiagnostic> {
   const config = validateMotion(options.motion);

@@ -57,6 +57,9 @@ Invalid settings return an `invalid-motion` diagnostic with a `motion.*`
 field, without applying any change. Mounts that already return a `Result` return
 these diagnostics on failure; direct-return mounts throw `MotionOptionsError`
 with the same `diagnostics` array before touching the DOM.
+When declaring options separately for a `Result` mount, intersect its options
+type with `MotionOption` from `graphiti` to include `motion`. Calls without
+motion retain their original diagnostic types.
 
 The live operating-system preference can reduce `"full"` to `"reduced"`, never
 the reverse. Reduced motion uses instant changes or an opacity-only crossfade.

@@ -9,7 +9,7 @@ export type LineageSelection<N extends LineageNode, E extends LineageEdge> =
   | { readonly type: "node"; readonly record: N }
   | { readonly type: "edge"; readonly record: E };
 
-export interface LineageBrowserOptions<N extends LineageNode, E extends LineageEdge> extends MotionOption {
+export interface LineageBrowserOptions<N extends LineageNode, E extends LineageEdge> {
   readonly name: string;
   readonly layout?: LineageOptions;
   readonly reducedMotion?: boolean;
@@ -35,10 +35,10 @@ export function mountLineage<N extends LineageNode, E extends LineageEdge>(
   host: HTMLElement, initial: LineageData<N, E>, options: LineageBrowserOptions<N, E> & { readonly motion?: never },
 ): Result<LineageView<N, E>, LineageProblem>;
 export function mountLineage<N extends LineageNode, E extends LineageEdge>(
-  host: HTMLElement, initial: LineageData<N, E>, options: LineageBrowserOptions<N, E>,
+  host: HTMLElement, initial: LineageData<N, E>, options: LineageBrowserOptions<N, E> & MotionOption,
 ): Result<LineageView<N, E>, LineageProblem | MotionDiagnostic>;
 export function mountLineage<N extends LineageNode, E extends LineageEdge>(
-  host: HTMLElement, initial: LineageData<N, E>, options: LineageBrowserOptions<N, E>,
+  host: HTMLElement, initial: LineageData<N, E>, options: LineageBrowserOptions<N, E> & MotionOption,
 ): Result<LineageView<N, E>, LineageProblem | MotionDiagnostic> {
   const config = validateMotion(options.motion);
   if (!config.ok) return config;
