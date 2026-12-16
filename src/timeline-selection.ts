@@ -34,8 +34,9 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
   root: HTMLElement, model: Timeline<N, E>, options: TimelineSelectionOptions<N, E>, readView: () => TimelineView,
   presentation: {
     fallbackFocus: () => HTMLElement | undefined;
-    findOrigin?: (key: string, origin: HTMLElement) => HTMLElement | undefined;
-    scrollFocus?: boolean;
+    findOrigin?: (key: string | undefined, origin: HTMLElement) => HTMLElement | undefined;
+    detailsEnabled?: boolean;
+    positionDetails?: () => void;
     pressInRoot?: boolean;
     revealLabel: string;
     revealDisabled?: () => boolean;
@@ -66,10 +67,7 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
   const findButton = (scope: HTMLElement, key: string) =>
     [...scope.querySelectorAll<HTMLButtonElement>("button[data-gt-action]")]
       .find((control) => control.dataset.gtAction === key && control.tabIndex !== -1);
-  const focusControl = (control: HTMLElement) => {
-    control.focus({ preventScroll: true });
-    if (presentation.scrollFocus) control.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
-  };
+  const focusControl = (control: HTMLElement) => control.focus({ preventScroll: true });
   const selectionKey = () => {
     const { selection } = readView();
     return selection && actionKey(selection.kind, selection.id);
@@ -124,13 +122,15 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
   const incident = (id: string) => model.edges.filter(({ record }) => record.source === id || record.target === id);
 
   const closeDetails = (returnFocus: boolean) => {
+    if (inspector.hasAttribute("popover") && inspector.matches(":popover-open")) inspector.hidePopover();
     inspector.replaceChildren();
     inspector.hidden = true;
     delete inspector.dataset.eventDetail;
     if (returnFocus) {
       const key = origin?.dataset.gtAction;
-      const target = origin?.isConnected && origin.getClientRects().length ? origin : key && origin
-        ? presentation.findOrigin?.(key, origin) ?? (catalogue.open ? findButton(catalogueBody, key) : undefined) : undefined;
+      const target = origin?.isConnected && origin.getClientRects().length ? origin :
+        (origin && presentation.findOrigin?.(key, origin)) ??
+        (key && catalogue.open ? findButton(catalogueBody, key) : undefined);
       focusControl(target ?? presentation.fallbackFocus() ?? summary);
     }
     origin = undefined;
@@ -141,8 +141,9 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
     heading.tabIndex = -1;
     const close = timelineButton(doc, "Close details");
     close.dataset.gtControl = "close";
-    inspector.replaceChildren(heading, ...body, close);
+    inspector.replaceChildren(heading, ...(presentation.positionDetails ? [close, ...body] : [...body, close]));
     inspector.hidden = false;
+    presentation.positionDetails?.();
     if (focus) focusControl(heading);
   };
   const revealButton = () => {
@@ -159,6 +160,7 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
       closeDetails(focus);
       return;
     }
+    if (presentation.detailsEnabled === false) return;
     const story = presentation.story?.() ?? [];
     const text = <K extends "p" | "h4">(tag: K, content: string) => el(doc, tag, "", content);
     if (selection.kind === "node") {

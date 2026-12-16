@@ -81,19 +81,13 @@ test("B/C/F/G: measured grouping, keyboard details and focus return, internal ed
   const groupMark = await group.getAttribute("data-gt-action");
   await group.focus();
   await page.keyboard.press("Enter");
+  assert.equal(await focusedMark(page, "#station-log"), groupMark);
+  await page.keyboard.press("F2");
   assert.equal(await details.locator("h3").evaluate((h) => h === document.activeElement), true);
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const scrollBeforeClose = await page.evaluate(() => scrollY);
   await page.keyboard.press("Escape");
   assert.equal(await focusedMark(page, "#station-log"), groupMark);
-  // Whole-pixel scrolling can leave a fractionally positioned label up to 1px past an edge.
-  const focusBox = await page.evaluate(() => {
-    const b = document.activeElement;
-    const box = b.getBoundingClientRect();
-    const plot = b.closest(".gt-viewport").getBoundingClientRect();
-    return { top: box.top, bottom: box.bottom, plotTop: plot.top, plotBottom: plot.bottom, height: window.innerHeight };
-  });
-  assert.ok(focusBox.top >= Math.max(0, focusBox.plotTop) - 1
-    && focusBox.bottom <= Math.min(focusBox.height, focusBox.plotBottom) + 1, JSON.stringify(focusBox));
+  assert.equal(await page.evaluate(() => scrollY), scrollBeforeClose);
   await page.keyboard.press("Enter");
   await details.getByRole("button", { name: longNodeName, exact: true }).waitFor();
   await details.getByRole("button", { name: /Tide log opened.*Index of remote.*references/ }).click();
@@ -390,6 +384,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
             await root.getByRole("button", { name: "Close preview" }).click();
           } else if (id === "states" && !period) {
             await root.locator(".gt-dated-relationships summary").click();
+            await root.locator(".gt-stubs h3").waitFor();
             const strip = await root.locator(".gt-stubs").innerText();
             await root.locator(".gt-dated-relationships summary").click();
             for (const edge of states.edges.filter(({ source, target }) => target === "cfln" ||
@@ -404,7 +399,9 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
             const card = plot.locator('.gt-node-label[data-gt-action*="zone-us"]');
             await plot.focus();
             await card.focus();
-            const preview = await root.locator(".gt-preview").innerText();
+            const previewCard = root.getByRole("region", { name: /Timeline preview: American occupation zone/ });
+            await previewCard.waitFor();
+            const preview = await previewCard.innerText();
             for (const text of ["Nazi Germany", "American occupation zone", "occupied as", "1945-06-05"]) {
               assert.ok(preview.includes(text), `${label}: ${text}`);
             }

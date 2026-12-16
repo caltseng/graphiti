@@ -352,13 +352,21 @@ const browser = mountTimeline(host, model.value, {
 Each mount owns its DOM, observers, gestures, and state. `getView` / `setView`
 use the version 1 shape above; `initialView` restores it before first render.
 `setOrientation` and observed resize preserve the time domain and selection.
-The selected-story inspector sits beside the plot only when the mounted
-timeline has enough width; in narrower embeds it follows the plot without
-rebuilding the inspector or moving focus out of it.
+Calendar selection does not move focus or scroll the page or host. The
+selection is highlighted and announced in a polite live region. The inspector
+uses the preview card beside the selected mark, or a bottom sheet below
+600 CSS px, without taking layout space. It can scroll its own longer content.
+Set `inspector: false` to omit it entirely while keeping selection and
+`onViewChange` available for a host-owned details panel. Hover previews and the
+full catalogue are independent of this option. Group and combined-route
+previews still provide member selection, and annotation events keep access to
+their citations because they are not graph selections.
 `resize` remeasures after host font/style changes. `fit` resets the domain only;
 `reset` also restores horizontal orientation and clears the selection.
 `reveal` selects a node/edge and brings its plotted time bounds into view; an
 edge uses both endpoint bounds and can reveal a group or an aggregate route.
+The relationship index and inspector's reveal action prefer the recorded
+relationship date, showing a dated guide when no route control is drawn.
 It returns false without moving time if the node or either edge endpoint is
 unplaced. `update` accepts a successfully validated full
 replacement, clamps time or clears invalid selections as above, and notifies the
@@ -398,9 +406,14 @@ durations, precision/uncertainty, relationship rails and directions, while DOM
 buttons handle access to nodes, groups and routes. All visible text is inserted
 as text, not HTML. Visible label qualifiers distinguish date precision,
 approximation, uncertainty, and open ends. The full catalogue covers offscreen, grouped and undated
-records and edges with no plotted route. The inspector moves focus to its
-heading; Escape or Close brings focus back into view at the initiating control,
-or the plot if it is gone. Plot focus follows a replaced node or group where possible.
+records and edges with no plotted route. Press `F2` on the current selection
+(including one set by the host) to reach the inspector heading. Calendar and
+relationship-first details both open beside the selection or as a phone sheet.
+On browsers with the Popover API, the inspector and activated aggregate previews
+use the browser's top layer so transformed or scrolling hosts do not clip them.
+`Escape` or **Close details**
+returns focus without scrolling, falling back to the plot if the control is
+gone. Plot focus follows a replaced node or group where possible.
 CSS variables on `.graphiti-timeline` define theme colors and `--gt-height`
 sets the plot height. Level transitions follow the
 [motion rules](timeline-levels.md#motion-and-focus).
@@ -488,11 +501,18 @@ calendar, including controls, range and key, even with `overflow: auto`. Allow
 space for those controls and a readable plot; do not add a vertical scroller
 around the chart. With auto height the phone overview follows page flow.
 
-Pass `relationshipListHost: HTMLElement` to `mountTimeline` to place the dated
-relationship list in a separate sibling outside the height budget. The mount
+Pass `relationshipListHost: HTMLElement` to `mountTimeline` to place the
+relationship index in a separate sibling outside the height budget. The mount
 appends its own themed list, updates it with the chart, hides it in relationship
-mode and removes only that list on `destroy()`. Otherwise **Dated relationships**
+mode and removes only that list on `destroy()`. Otherwise **Relationships**
 is a closed disclosure with its own bounded content, not an ancestor of the plot.
+The title shows the verified date span. Dated sentences are oldest first in one
+column; undated and uncertain/approximate records have their own heading and
+count. Totals cover the model, not the zoom window. The separate **More plotted
+relationships** control describes overflow at the current zoom and lane position.
+Activating a sentence reveals the recorded date (or endpoint bounds when
+undated) on the chart without scrolling
+the host or page, and **Show … on chart** reveals a dated offscreen endpoint.
 
 Upright compact vertical views size ticks together, including shared card
 columns. Views without shared columns also batch node labels and lane titles
@@ -515,9 +535,10 @@ use a leader or the relationship overflow list, never a shortened type/count.
 Other calendar badges prefer `edgeLabel`, then `edgeTypeLabel` or the kind.
 `edgeGroupTitle(edges)` receives the original edge records in a combined route;
 return `undefined` for a representative pair, remainder and types. Dates are
-appended. Hover, focus or tap a group or combined route to preview dated
-originals without changing the camera or selection. At widths below 600 CSS px
-the same preview becomes a fixed bottom sheet. Tab enters the preview,
+appended. Hover or focus a group or combined route to preview dated originals
+without changing the camera or selection. Activating it opens details in place.
+At widths below 600 CSS px the preview and details use a fixed bottom sheet.
+Tab enters the preview,
 Up/Down move between dated rows, Enter activates the focused control, and
 Escape or Close dismisses the preview and returns focus to its trigger.
 **Show** and **Select** select the original record. **Open group in place**

@@ -9,7 +9,7 @@ evaluation.
 | [Timeline](spec/timeline-library-requirements.md) | Model and Chromium fixtures cover truthful dates and spans, ancestry, compact lanes, grouping and route details, input, resize and teardown. See [production-scale evidence](#production-scale-timeline) and [stress measurements](#timeline-scale-benchmark). | No physical-touch or screen-reader evaluation or cross-engine capacity claim. Rotated vertical labels have no reader-comprehension evaluation. See also [P0-12](#calendar-readability-results). |
 | [Pie/donut](spec/pie-component-requirements.md) | PIE-01 through PIE-07 / PIE-A through PIE-J cover geometry, missing values, drill and focus, label/list access, motion and mount isolation. | No physical-touch or assistive-technology evaluation, cross-engine results or supported scale. |
 | [Network](spec/network-component-requirements.md) | NET-01 through NET-07 / NET-A through NET-H cover identity, typed edge evidence, bands and uncertainty, full cohort access, atomic replacement and input. The package and Chromium checks also cover static SVG and strict CSP. | Live sources, access/ingest and recency/frequency computation are out of scope. No physical-touch or assistive-technology evaluation, cross-engine results or supported scale. |
-| [Globe (G1-G8)](architecture/globe.md#globe-contract-g1-g8) | G1-G4 and G6 cover projection, clipping, holes, hit testing and view bounds; the [globe Chromium fixture](../README.md#globe-browser-check) covers pointer, list and keyboard access, emulated pinch, labels and reduced motion. | No physical-touch, assistive-technology, cross-engine, scale or real boundary-data evidence. Host token overrides are not measured. |
+| [Globe (G1-G8)](architecture/globe.md#globe-contract-g1-g8) | G1-G4 and G6 cover projection, clipping, holes, hit testing and view bounds; the [globe Chromium fixture](../README.md#globe-browser-check) covers pointer, list and keyboard access, emulated pinch, labels and reduced motion. See [M6 journey motion](#m6-globe-journey-motion). | No physical-touch, assistive-technology, cross-engine, scale or real boundary-data evidence. Host token overrides are not measured. |
 | [Ordinal lineage](architecture/lineage.md) | LIN-A through LIN-G cover ordinal lanes, card-clear routing, hidden hops, scoped drill and focus, atomic updates and narrow layout. | No physical-touch, screen-reader, cross-engine or supported-capacity claim. Side channels may cross other edges and grow with edge count. Hosts compute scope/context, not the library. |
 | [Fixed bars](spec/bars-component-requirements.md) | BAR-A through BAR-H cover fixed scales, unplotted values, exact strings and reasons, both orientations at 360/768/1280px, table access and forced colors. | No screen-reader, physical-device, WCAG-conformance, cross-engine, supported category-count or latency claim. |
 | [Interactive 3D](spec/interactive-3d-requirements.md) | Per-chart 3D-T/P/N suites and the [integrated gallery suite](#integrated-3d-gallery-acceptance) cover 3D-01 through 3D-06. Hosted SwiftShader Chromium met the [3D benchmark targets](#3d-benchmark). | Experimental. No physical-touch, screen-reader, cross-engine, hardware-GPU or real-display evidence. No capacity beyond the measured gallery fixtures. |
@@ -33,6 +33,25 @@ scope; consumer repositories own their integrations.
 | Graphiti network Chromium | 2D and 3D network, ordinal lineage and static reports |
 | Graphiti bars Chromium | Fixed bars and captures |
 
+## M6 globe journey motion
+
+The [globe Chromium check](../test/browser/globe.mjs) samples the full
+[Signal routes fixture](../demo/globe-gallery.mjs): two filled areas (one
+with a hole), three pre-existing routes and four marker stops, at 1x journey
+speed from Play through the final arrival and cleanup frame. On Windows,
+headless Chromium 145.0.7632.6 at 1440x900 measured **16.7 ms p95 frame interval**
+(436 samples; target <20 ms). The Long Tasks observer reported **no task at
+or above 50 ms** in that window. This does not measure shorter tasks or
+establish a capacity limit for other globe datasets. The timeline is
+unaffected.
+
+The browser also compares disabled mounts with and without journey data for
+listener, timer, animation frame and DOM counts, checks pixel-identical final
+canvases for disabled, reduced and full motion, and exercises retargeting,
+pause/resume, keyboard and captured-drag interruption, focus recovery on
+runtime disable in both regular DOM and a shadow root, re-entrant host
+configuration changes, and the OS preference.
+
 ## Production-scale timeline
 
 Scenario N's [classic scrollbar check](../test/browser/timeline-production.mjs)
@@ -40,6 +59,13 @@ ran locally in Chromium 145 on Windows at 1.5 device scale (1280x720,
 1440x900, 1920x1080 and 1227x870). In both orientations the definite-height
 host had no overflow, the viewport scrolled only across lanes, and no title
 intersected a card at rest or after 320 CSS pixels of lane scrolling.
+
+The [hosted selection fixture](../test/browser/timeline-selection-host.mjs)
+also exercises 1,000 records at 1440x900 with a mouse and at 390x844 with
+emulated touch. Local Chromium kept the activated card, group and relationship
+visible and focused without changing page or host scroll offsets. The fixture
+checks the polite status, keyboard entry and focus return, inspector opt-out,
+chronological groups in both list placements, and chart-only reveal.
 
 The public [Church History explorer](https://main-branch.com/church-history/)
 rendered 18 lane columns. Its [published graph payload](https://main-branch.com/data/data.js)

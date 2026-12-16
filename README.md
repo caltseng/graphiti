@@ -58,7 +58,10 @@ for the narrow ChurchTree pie provenance exception.
 
 The [browser timeline](docs/architecture/README.md#browser-timeline) fits a
 definite-height host. Only overflowing lanes scroll; pan and zoom move time.
-Use `relationshipListHost` for a separate dated list or keep the compact disclosure.
+Use `relationshipListHost` for a separate relationship index or keep the compact disclosure.
+Selection stays on the chart; press `F2` to enter its details and `Escape` to return.
+Use `inspector: false` when rendering host-owned details from `onViewChange`.
+Group and combined-route previews still let readers select an individual member.
 
 The timeline must preserve proportional elapsed time, variable actual durations,
 ongoing/unknown end distinctions and accessible short items without fake dates.
@@ -138,7 +141,9 @@ keyboard-accessible feature list. Drag or use the arrow keys to rotate; pinch,
 scroll or use `+`/`-` to zoom; use the view buttons to rotate, zoom or reset.
 The [standalone synthetic demo](demo/globe.html) at `http://127.0.0.1:4173/globe` includes an
 **Auto-rotate** toggle (off initially) and a demo-owned **Fly to atlas view**
-button. See the [focused globe browser check](#globe-browser-check).
+button. Enable `journeys` in the demo's motion settings to follow the
+[keyboard-operable itinerary](docs/architecture/globe.md#journeys-m6).
+See the [focused globe browser check](#globe-browser-check).
 
 For the focused Chromium suite, install the browser with `npm exec -- playwright install chromium`
 and run `npm run test:browser` for timeline (2D and 3D) or `npm run test:browser:pie` for pie.
