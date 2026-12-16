@@ -56,7 +56,7 @@ export interface DetailRelationships<N extends GraphNode, E extends GraphEdge> {
   summary?: (edges: readonly E[]) => string | undefined;
   register: (id: string, edges: readonly TimelineEdge<E>[], title: string) => void;
   reveal: (id: string) => void;
-  verticalGeometry?: (d: string) => RouteGeometry;
+  geometry: (d: string) => RouteGeometry;
   /**
    * Marks come from vertical shared card columns: curves leave the source track at the relationship date
    * and enter the near edge of the target card, and stacked group cards are valid endpoints.
@@ -286,9 +286,8 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
         const curve = element("g", {}, wire);
         const tips = element("g", {}, ends);
         const d = port?.d ?? `M ${coords(sa)} C ${coords(point(sa[along], bend))} ${coords(point(tb[along], bend))} ${coords(tb)}`;
-        const paintedPath = stroke(d, curve);
-        // Geometry comes entirely from d; keep vertical reads off the live SVG tree.
-        const path = detail.verticalGeometry?.(d) ?? paintedPath;
+        stroke(d, curve);
+        const path = detail.geometry(d);
         if (start?.anchorDay != null && placement.kind !== "uncertain") {
           element("circle", { cx: sa.x, cy: sa.y, r: 2.5, class: "gt-route-source" }, tips);
         }

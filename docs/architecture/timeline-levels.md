@@ -231,7 +231,7 @@ key deduplicates encodings and filters foundation marks by presence.
 Style each additional swatch in the owning layer. The shared foundation
 vocabulary remains available to each level.
 
-Vertical detail routes reuse detached SVG geometry samples by exact path data
+Detail routes reuse detached SVG geometry samples by exact path data
 across adjacent paints. Selection still reruns caption placement in priority
 order against the current cards and clips; neither the painted elements nor
 the placement result is cached.

@@ -118,19 +118,29 @@ for (const orientation of ["horizontal", "vertical"]) {
       const observer = new PerformanceObserver((list) => tasks.push(...list.getEntries()));
       observer.observe({ type: "longtask" });
       for (const [kind, id] of actions) {
-        const group = kind === "group" && document.querySelector("button.gt-group-label[data-gt-action]");
-        if (kind === "group" && !group) throw new Error("Expected a selectable group");
+        const key = JSON.stringify([kind, id]);
+        const selector = kind === "group" ? "button.gt-group-label[data-gt-action]"
+          : `button[data-gt-action="${CSS.escape(key)}"]:not(.gt-hit)`;
+        const overflow = document.querySelector(".gt-route-overflow");
+        const control = document.querySelector(`.gt-surface ${selector}`) ?? overflow.querySelector(selector);
+        if (!control) throw new Error(`Missing selection control: ${kind} ${id ?? ""}`);
+        if (overflow.contains(control)) overflow.open = true;
+        control.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+        for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
         windows.push(await new Promise((resolve) => requestAnimationFrame(() => {
           const start = performance.now();
-          if (group) group.click();
-          else chart.setView({ ...chart.getView(), selection: { kind, id } });
+          control.click();
           let frames = 0;
           function tick() {
             if (++frames < 12) requestAnimationFrame(tick);
-            else resolve({ kind, start, end: performance.now(), applied: group
-              ? document.querySelector(".gt-inspector:not([hidden])") !== null &&
-                group.getAttribute("aria-pressed") === "true"
-              : chart.getView().selection?.id === id });
+            else {
+              const end = performance.now();
+              const selected = document.querySelector(`.gt-surface ${selector}[aria-pressed="true"]`) ??
+                overflow.querySelector(`${selector}[aria-pressed="true"]`);
+              const inspector = document.querySelector(".gt-inspector:not([hidden])");
+              resolve({ kind, start, end, applied: Boolean(selected && inspector &&
+                (kind === "group" || chart.getView().selection?.id === id)) });
+            }
           }
           requestAnimationFrame(tick);
         })));
@@ -144,7 +154,7 @@ for (const orientation of ["horizontal", "vertical"]) {
     }, actions);
     await nextFrame(page);
     const samples = await sampleSelection(Array.from({ length: 6 }, (_, lane) =>
-      [["node", `district-${lane}-5`], ["edge", `transfer-${lane}-3`]]).flat());
+      [["node", `district-${lane}-5`], ["edge", `transfer-${lane}-4`]]).flat());
     const metrics = { orientation, chromium: page.context().browser().version(), fixture, viewport: "1440x900",
       environment: { platform: platform(), cpu: cpus()[0]?.model } };
     t.diagnostic(JSON.stringify({ ...metrics, samples }));

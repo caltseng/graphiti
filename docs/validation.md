@@ -456,7 +456,8 @@ through 12 animation frames and rejects any overlapping main-thread task
 over 50 ms. Trace and transitions are disabled to isolate selection repaint.
 The unchanged Observatory fixture (109 records, 18 lanes, 90 relationships,
 40 events) uses the 38-year Decades window at 1440 × 900. Each orientation
-alternates six node and six relationship selections. The default fixture has
+alternates six node and six relationship selections by clicking the rendered
+controls, including relationship overflow controls when needed. The default fixture has
 no selectable Decades stacks; a separate sample uses the same records with
 one editorial group and activates its real group control.
 
@@ -465,11 +466,12 @@ the same fixture, inputs and sampler on baseline `8cd4469` and the final change:
 
 | Orientation | Baseline longest task (over 50 ms) | Final longest task (over 50 ms) | Group baseline → final |
 | --- | ---: | ---: | ---: |
-| Horizontal | 83 ms (5/12) | None observed (0/12) | None observed → none observed |
-| Vertical | 74 ms (4/12) | None observed (0/12) | None observed → none observed |
+| Horizontal | 55 ms (1/12) | None observed (0/12) | None observed → none observed |
+| Vertical | 65 ms (7/12) | None observed (0/12) | None observed → none observed |
 
-The first optimization round still recorded a 58 ms vertical task. The final
-round also removed redundant inspector positioning and unchanged DOM writes.
+The vertical-only geometry cache still left one 53 ms horizontal selection
+task in the rendered-control sampler. The final change caches exact route
+geometry in both orientations and skips redundant DOM writes and positioning.
 “None observed” means the Long Tasks API reported no task in the sampled
 windows, not zero render time or a latency guarantee.
 

@@ -1383,7 +1383,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     surface.toggleAttribute("data-page-scroll", Boolean(phone));
     if (phone && calendarHelp.nextSibling !== plotFrame) plotFrame.before(calendarHelp);
     if (!phone && calendarHelp.nextSibling === plotFrame) plotFrame.after(calendarHelp);
-    const geometry = nextDetailGeometry();
     const relationships: DetailRelationships<N, E> = {
       timeline: columns ? { ...timeline, lanes: shownLanes } : timeline, phrase, title: edgeTitle, type: edgeType, label: labelOf,
       viewportCross: vertical ? width : flowing ? Math.min(limit, contentHeight) : height,
@@ -1391,7 +1390,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       ...(shownLevel === "months" ? { displayDate: (placement) => describePlacement(placement, describeMonthDate) } : {}),
       anchoredCards: anchorCards || columns,
       ...(columns ? { columns } : {}),
-      ...(vertical ? { verticalGeometry: geometry } : {}),
+      geometry: nextDetailGeometry(),
       ...(options.edgeGroupTitle ? { summary: options.edgeGroupTitle } : {}),
       register: (id, edges, title) => detailBundles.set(id, { edges, title, type: edgeType(edges[0]!.record) }),
       ...(storyPlot ? { story: (ids: readonly string[]) => ids.every((id) => storyPlot.edges.has(id)) ? "member" as const : "quiet" as const } : {}),
