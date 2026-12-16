@@ -702,7 +702,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     // Compact label and title styles, including those of measurement nodes, depend on orientation.
     root.dataset.orientation = view.orientation;
     axis.dataset.orientation = view.orientation;
-    if (orientationButton) orientationButton.textContent = vertical ? "Horizontal" : "Vertical";
+    const orientationLabel = vertical ? "Horizontal" : "Vertical";
+    if (orientationButton && orientationButton.textContent !== orientationLabel) orientationButton.textContent = orientationLabel;
     root.toggleAttribute("data-flow", flowing);
     const columns = usesVerticalColumns(level, vertical, flowing, Boolean(options.rotateLabels));
     showingColumns = columns;
@@ -1363,8 +1364,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const plan = layoutPaint(frame);
     const plotLayout = renderPaint(frame, plan);
     restorePaintFocus(frame, plan, plotLayout);
-    finishPaint(frame, Boolean(plan.phone));
     paintedViewport = viewportSize();
+    finishPaint(frame, Boolean(plan.phone));
     const anchor = zoomAnchor;
     zoomAnchor = undefined;
     if (anchor && anchor.domain === view.domain && anchor.vertical === frame.vertical) {

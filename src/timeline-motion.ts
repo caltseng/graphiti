@@ -31,6 +31,12 @@ type Part = {
 };
 type Snapshot = { readonly part: Part; readonly box: Box; readonly ghost: Element | undefined };
 
+function landmarkIds(parts: readonly Part[]) {
+  return new Set(parts
+    .filter(({ node }) => node.matches(".gt-overview-event, .gt-phone-row[data-kind='edge']"))
+    .map(({ key }) => parseActionKey(key)?.id));
+}
+
 function parts(surface: HTMLElement, level: boolean, overviewSwap: boolean): Part[] {
   const result: Part[] = [];
   if (level) {
@@ -74,7 +80,7 @@ function visualCopy(node: Element, win: Window): Element {
     }
   }
   const style = win.getComputedStyle(node);
-  for (const key of svg ? inkStyle : textStyle) copy.style.setProperty(key, style.getPropertyValue(key));
+  copy.style.cssText = (svg ? inkStyle : textStyle).map((key) => `${key}:${style.getPropertyValue(key)};`).join("");
   for (const child of node.childNodes) {
     copy.append(child instanceof Element ? visualCopy(child, win) : child.cloneNode(false));
   }
@@ -166,9 +172,14 @@ export function bindTimelineMotion(surface: HTMLElement, win: Window, motion: Mo
     if (clip.top > clip.bottom || clip.left > clip.right) return;
     const origin = surface.getBoundingClientRect();
     const svgBox = new Map<SVGSVGElement, Box>();
-    return { from, level, overviewSwap, parts: parts(surface, level, overviewSwap).flatMap((part) => {
+    const candidates = parts(surface, level, overviewSwap).flatMap((part) => {
       const rect = part.node.getBoundingClientRect();
-      if (!visible(rect, clip)) return [];
+      return visible(rect, clip) ? [{ part, rect }] : [];
+    });
+    const landmarks = from.level === "overview" && overviewSwap ? landmarkIds(candidates.map(({ part }) => part)) : undefined;
+    return { from, level, overviewSwap, parts: candidates.flatMap(({ part, rect }) => {
+      // On exit from overview, only wires associated with a visible landmark can fade.
+      if (part.kind === "wire" && landmarks && !part.ids?.some((id) => landmarks.has(id))) return [];
       let box = { x: rect.left - origin.left, y: rect.top - origin.top, width: rect.width, height: rect.height };
       if (part.node instanceof SVGElement && part.kind !== "shape") {
         const svg = part.node.ownerSVGElement!;
@@ -249,10 +260,8 @@ export function bindTimelineMotion(surface: HTMLElement, win: Window, motion: Mo
     const newByKey = new Map(current.filter(({ kind }) => kind !== "wire").map((part) =>
       [counterpart(part), part]));
     const overviewSwap = (old.from.level === "overview") !== (target.level === "overview");
-    const landmarkIds = new Set((old.from.level === "overview" ? previous.map(({ part }) => part) : current)
-      .filter(({ node }) => node.matches(".gt-overview-event, .gt-phone-row[data-kind='edge']"))
-      .map(({ key }) => parseActionKey(key)?.id));
-    const wireFades = (part: Part) => overviewSwap && part.ids?.some((id) => landmarkIds.has(id));
+    const landmarks = landmarkIds(old.from.level === "overview" ? previous.map(({ part }) => part) : current);
+    const wireFades = (part: Part) => overviewSwap && part.ids?.some((id) => landmarks.has(id));
     const shift = (from: Box, to: Box) => `translate(${from.x - to.x}px, ${from.y - to.y}px)`;
     overlay = doc.createElement("div");
     overlay.className = "gt-motion";

@@ -382,6 +382,25 @@ first move to decades. On the same local Windows vertical workload, moving
 detail route geometry reads off the live SVG tree reduced the longest task
 from 91 to 79 ms; frame p95 stayed at 33.3 ms. Neither local result passes.
 
+The [detach-path hosted run](https://github.com/caltseng/graphiti/actions/runs/49841670432/job/153576686984)
+on EPYC 7763 measured **33.3 / 62 ms** horizontal and **33.3 / 93 ms**
+vertical, both longest tasks on first Decades. This is not a matched comparison
+to the Xeon run.
+
+The broader rendering pass narrowed route-caption collision queries to nearby
+lane buckets without changing the collision rule or label search order. It also
+reused measured path lengths, skipped overview wire ghosts that cannot animate,
+and read viewport dimensions before installing the absolute motion overlay.
+Matched single runs of the unchanged gate on the local Windows environment:
+
+| Run | Horizontal | Vertical |
+| --- | ---: | ---: |
+| `5111e87` baseline | 16.8 / 64 | 33.3 / 106 |
+| Broader rendering pass | 16.8 / 55 | 33.3 / 73 |
+
+Both longest tasks were first Decades. The pass reduced those tasks by 9 and
+33 ms respectively, but neither orientation passed the full gate locally.
+
 ### 3D benchmark
 
 The harness measures six workloads: two timelines, donut and solid pie,

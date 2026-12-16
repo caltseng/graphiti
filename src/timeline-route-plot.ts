@@ -11,7 +11,7 @@ const between = (a: Point, b: Point, t: number): Point => ({
 });
 const coordinates = ({ x, y }: Point) => `${x} ${y}`;
 const limit = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max));
-const overlaps = (a: Rect, b: Rect, gap = 2) =>
+export const routeLabelOverlaps = (a: Rect, b: Rect, gap = 2) =>
   a.x < b.x + b.width + gap && a.x + a.width + gap > b.x &&
   a.y < b.y + b.height + gap && a.y + a.height + gap > b.y;
 
@@ -46,7 +46,7 @@ export function routePath(points: readonly Point[], occupied: readonly Rect[], v
       width: Math.max(first.x, last.x, bend.x) - Math.min(first.x, last.x, bend.x),
       height: Math.max(first.y, last.y, bend.y) - Math.min(first.y, last.y, bend.y) };
     if (first[vertical ? "x" : "y"] === last[vertical ? "x" : "y"] &&
-        offset >= 4 && !occupied.some((rect) => overlaps(bow, rect))) {
+        offset >= 4 && !occupied.some((rect) => routeLabelOverlaps(bow, rect))) {
       return `M ${coordinates(first)} Q ${coordinates(bend)} ${coordinates(last)}`;
     }
   }
@@ -59,17 +59,18 @@ export function routePath(points: readonly Point[], occupied: readonly Rect[], v
     const corner = { x: Math.min(start.x, b.x, end.x), y: Math.min(start.y, b.y, end.y),
       width: Math.max(start.x, b.x, end.x) - Math.min(start.x, b.x, end.x),
       height: Math.max(start.y, b.y, end.y) - Math.min(start.y, b.y, end.y) };
-    path += occupied.some((rect) => overlaps(corner, rect))
+    path += occupied.some((rect) => routeLabelOverlaps(corner, rect))
       ? ` L ${coordinates(b)}` : ` L ${coordinates(start)} Q ${coordinates(b)} ${coordinates(end)}`;
   }
   return `${path} L ${coordinates(last)}`;
 }
 
 export function placeRouteLabel(
-  path: SVGPathElement, size: LabelSize, bounds: Rect, occupied: readonly Rect[], viewport: LabelSize,
+  path: SVGPathElement, size: LabelSize, bounds: Rect, blocked: (rect: Rect) => boolean, viewport: LabelSize,
+  pathLength?: number,
 ): Rect | undefined {
   if (size.width > bounds.width || size.height > bounds.height) return;
-  const length = path.getTotalLength();
+  const length = pathLength ?? path.getTotalLength();
   const steps = Math.max(2, Math.min(64, Math.ceil(length / 12)));
   let offscreen: Rect | undefined;
   // Nearest to the midpoint first; for equally near samples prefer the source side.
@@ -84,7 +85,7 @@ export function placeRouteLabel(
     };
     // Keep the wire underneath the badge even at the plot boundary.
     if (point.x < rect.x || point.x > rect.x + rect.width || point.y < rect.y || point.y > rect.y + rect.height ||
-        occupied.some((other) => overlaps(rect, other))) continue;
+        blocked(rect)) continue;
     if (rect.x + rect.width <= viewport.width && rect.y + rect.height <= viewport.height) return rect;
     offscreen ??= rect;
   }
@@ -172,10 +173,11 @@ export function renderTimelineRoutes<E extends GraphEdge>(
     const caption = captions.routeCaption?.(route) ?? type;
     const placeCaption = () => {
       let text = caption;
-      let label = placeRouteLabel(stroke, captions.measureRoute(text), bounds, occupied, size);
+      const blocked = (rect: Rect) => occupied.some((other) => routeLabelOverlaps(rect, other));
+      let label = placeRouteLabel(stroke, captions.measureRoute(text), bounds, blocked, size);
       if (!label && !aggregated && text !== type) {
         text = type;
-        label = placeRouteLabel(stroke, captions.measureRoute(text), bounds, occupied, size);
+        label = placeRouteLabel(stroke, captions.measureRoute(text), bounds, blocked, size);
       }
       const button = action(aggregated ? "route" : "edge", aggregated ? JSON.stringify(ids) : edge.record.id,
         name, label || aggregated ? text : name);
