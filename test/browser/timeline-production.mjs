@@ -3,6 +3,7 @@ import { appendFileSync } from "node:fs";
 import { cpus, platform, release } from "node:os";
 import { test } from "node:test";
 import { geometry, nextFrame, pageFor } from "./timeline-helpers.mjs";
+import "./timeline-selection-host.mjs";
 
 const state = (page) => page.evaluate(() => window.production.getView());
 const setSpan = (page, years) => page.evaluate((years) => {
@@ -62,7 +63,8 @@ test("N / P0-08: a fixed host scrolls only lanes with classic scrollbars", async
   assert.equal(await host.locator(".gt-stubs").count(), 0);
   const checkListFocus = async scope => {
     const row = scope.locator(".gt-transition:visible").first();
-    for (const control of [row.locator("button").first(), row.locator("button").last(), row.locator("[data-gt-action]")]) {
+    const endpoint = scope.locator(".gt-show-endpoint:visible").first();
+    for (const control of [...(await endpoint.count() ? [endpoint] : []), row.locator("[data-gt-action]")]) {
       await control.focus();
       await page.evaluate(() => window.production.resize());
       await nextFrame(page);
@@ -207,7 +209,7 @@ test("N: narrow fallback overview settles with a classic lane scrollbar", async 
   }), [true, true, true]);
 });
 
-test("N: phone overview returns focus from either dated list to the viewport", async t => {
+test("N: phone overview preserves focus in either placement of the relationship index", async t => {
   const page = await pageFor(t);
   for (const destination of ["external", "inline", "summary"]) {
     await page.setViewportSize({ width: 1227, height: 870 });
@@ -226,11 +228,11 @@ test("N: phone overview returns focus from either dated list to the viewport", a
     }, destination === "external");
     const summary = page.locator(".gt-dated-relationships summary");
     if (destination === "inline") await summary.click();
-    if (destination === "summary") await summary.focus();
-    else await page.locator(".gt-transition:visible button").first().focus();
+    const control = destination === "summary" ? summary : page.locator(".gt-transition:visible button").first();
+    await control.focus();
     await page.setViewportSize({ width: 480, height: 870 });
     await page.locator(".gt-surface[data-phone-overview]").waitFor({ state: "attached", timeout: 5000 });
-    assert.ok(await page.locator(".gt-viewport").evaluate(v => v === document.activeElement));
+    assert.ok(await control.evaluate(e => e === document.activeElement));
     await page.evaluate(() => window.production.destroy());
   }
 });
