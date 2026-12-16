@@ -1,4 +1,4 @@
-import { button, el, svgEl } from "./dom.js";
+import { activeIn, button, el, svgEl } from "./dom.js";
 import type { GraphEdge, GraphNode } from "./index.js";
 import { actionKey, memberActionKey, parseActionKey } from "./timeline-action.js";
 import {
@@ -618,10 +618,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       for (const event of ["mouseenter", "mouseleave", "focusin", "focusout"]) row.addEventListener(event, highlight);
       return [{ row, from, to, record, alwaysShow: dated }];
     });
-    const focused = active();
-    const key = focused instanceof HTMLElement && stubs.contains(focused) ? focused.dataset.gtListKey : undefined;
     stubs.replaceChildren(...links.map(({ row }) => row));
-    if (key) (listControl(key) ?? viewport).focus({ preventScroll: true });
     return () => {
       const box = viewport.getBoundingClientRect();
       const visible = new Set<string>();
@@ -1168,6 +1165,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (surface.querySelector(selector)) drawn.add(entry);
     }
     const contributions = plot.key;
+    const focused = activeIn(stubs);
+    const listKey = focused instanceof HTMLElement && stubs.contains(focused) ? focused.dataset.gtListKey : undefined;
     if (phone) stubs.replaceChildren();
     const endpoints = phone ? undefined : paintEndpoints(flowing);
     disclosure.hidden = !stubs.childElementCount;
@@ -1219,6 +1218,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         "Tab follows the list. Down Arrow enters a preview; Escape returns."));
     };
     paintLaneContinuations(viewport[scrollAxis()]);
+    if (listKey) (listControl(listKey) ?? viewport).focus({ preventScroll: true });
     return plotLayout;
   }
 

@@ -102,6 +102,32 @@ test("N / P0-08: a fixed host scrolls only lanes with classic scrollbars", async
   assert.deepEqual(await plot.evaluate(v => [v.scrollWidth - v.clientWidth, v.scrollHeight - v.clientHeight]), [0, 0]);
 });
 
+test("N: phone overview returns focus from either dated list to the viewport", async t => {
+  const page = await pageFor(t);
+  for (const external of [true, false]) {
+    await page.setViewportSize({ width: 1227, height: 870 });
+    await page.evaluate(async external => {
+      const { mountTimeline } = await import("/dist/timeline-browser.js");
+      const { createTimeline } = await import("/dist/timeline.js");
+      const { states, statesOptions } = await import("/demo/ww2-fixtures.mjs");
+      const model = createTimeline(states, statesOptions);
+      if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+      const host = document.createElement("div"), list = document.createElement("aside");
+      document.body.replaceChildren(host, list);
+      window.production = mountTimeline(host, model.value, {
+        density: "compact", maxPlotHeight: 620, nodeLabel: n => n.label,
+        relationshipListHost: external ? list : undefined, presentationData: { curatedGroups: [] },
+      });
+    }, external);
+    if (!external) await page.locator(".gt-dated-relationships summary").click();
+    await page.locator(".gt-transition:visible button").first().focus();
+    await page.setViewportSize({ width: 480, height: 870 });
+    await page.locator(".gt-surface[data-phone-overview]").waitFor({ state: "attached", timeout: 5000 });
+    assert.ok(await page.locator(".gt-viewport").evaluate(v => v === document.activeElement));
+    await page.evaluate(() => window.production.destroy());
+  }
+});
+
 test("N: short vertical calendars keep tall labels inside the surface and expose full names", async t => {
     const page = await pageFor(t);
     await page.evaluate(async () => {
