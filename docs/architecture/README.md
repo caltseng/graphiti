@@ -344,8 +344,8 @@ approximation, uncertainty, and open ends. The full catalogue covers offscreen, 
 records and edges with no plotted route. Press `F2` on the current selection
 (including one set by the host) to reach the inspector heading. Calendar and
 relationship-first details both open beside the selection or as a phone sheet.
-On browsers with the Popover API, the inspector uses the browser's top layer
-so transformed or scrolling hosts do not clip it.
+On browsers with the Popover API, the inspector and activated aggregate previews
+use the browser's top layer so transformed or scrolling hosts do not clip them.
 `Escape` or **Close details**
 returns focus without scrolling, falling back to the plot if the control is
 gone. Plot focus follows a replaced node or group where possible.

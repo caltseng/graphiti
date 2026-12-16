@@ -66,6 +66,10 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
     opening?.cancel();
     opening = undefined;
     origin.setAttribute("aria-expanded", "false");
+    if (element.hasAttribute("popover")) {
+      if (element.matches(":popover-open")) element.hidePopover();
+      element.removeAttribute("popover");
+    }
     element.hidden = true;
     element.replaceChildren();
     endpointsOpen = false;
@@ -191,6 +195,10 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
     close.className = "gt-preview-close";
     element.replaceChildren(header, list, footer, endpoints, close);
     element.hidden = false;
+    if (selected && element.isConnected && typeof element.showPopover === "function") {
+      element.setAttribute("popover", "manual");
+      element.showPopover();
+    }
     position();
     if (!repainting) {
       const reduced = win.matchMedia("(prefers-reduced-motion: reduce)").matches;

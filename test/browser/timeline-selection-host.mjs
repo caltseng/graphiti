@@ -44,8 +44,11 @@ test("hosted selection retains focus and scroll; relationship index covers the f
     }
     const scroll = () => host.evaluate((e) => [e.scrollLeft, e.scrollTop, scrollX, scrollY]);
     for (const [kind, years, inspector] of [["node", 16, true], ["group", null, true], ["edge", 2, true],
-      ...(touch ? [["group", null, false]] : [])]) {
-      if (!inspector) await mount(page, false);
+      ["group", null, false]]) {
+      if (!inspector) {
+        await mount(page, false);
+        if (!touch) await host.evaluate((node) => { node.style.transform = "translateY(48px)"; });
+      }
       await page.evaluate(async ({ kind, years }) => {
         window.selectionProbe.setOrientation(kind === "group" ? "horizontal" : "vertical");
         if (years === null) return window.selectionProbe.fit();
@@ -106,7 +109,7 @@ test("hosted selection retains focus and scroll; relationship index covers the f
       })))}`);
       const status = host.getByRole("status").filter({ hasText: /^Selected: / });
       assert.equal(await status.getAttribute("aria-live"), "polite");
-      const details = host.locator(touch && kind === "group" ? ".gt-preview" : ".gt-inspector");
+      const details = host.locator(kind === "group" && (touch || !inspector) ? ".gt-preview" : ".gt-inspector");
       if (!inspector) {
         assert.equal(await host.locator(".gt-inspector").count(), 0);
         assert.equal(await details.getByRole("button", { name: "Open group in place" }).count(), 0);
@@ -121,6 +124,14 @@ test("hosted selection retains focus and scroll; relationship index covers the f
       if (screenshots && kind === "node") await page.screenshot({ path: join(screenshots, `after-${width}.png`) });
       await page.keyboard.press("F2");
       assert.equal(await details.evaluate((card) => card.contains(document.activeElement)), true);
+      if (!inspector) {
+        assert.ok(await details.evaluate((card) => {
+          const member = document.activeElement;
+          if (!card.matches(":popover-open") || !member?.matches("li button")) return false;
+          const { left, top, width, height } = member.getBoundingClientRect();
+          return document.elementFromPoint(left + width / 2, top + height / 2)?.closest("button") === member;
+        }));
+      }
       await page.keyboard.press("Escape");
       assert.equal(await details.isHidden(), true);
       assert.equal(await page.evaluate(() => document.activeElement.dataset.gtAction), key);
