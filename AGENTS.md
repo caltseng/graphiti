@@ -3,7 +3,7 @@
 Graphiti is a reusable graph and chart library.
 Graphiti ships timeline, pie/donut, relationship network, fixed bars, geographic globe, and ordinal lineage charts.
 Start with the [documentation index](docs/README.md) to find the relevant contract,
-design, staged plan, and evidence before changing behavior.
+design, and evidence before changing behavior.
 
 ## Chart contracts
 
@@ -13,7 +13,7 @@ design, staged plan, and evidence before changing behavior.
 - Fixed bars: [requirements](docs/spec/bars-component-requirements.md) and [integration](docs/architecture/bars.md)
 - Geographic globe: [architecture](docs/architecture/globe.md)
 - Ordinal lineage: [contract and evidence map](docs/architecture/lineage.md)
-- Interactive 3D: [requirements](docs/spec/interactive-3d-requirements.md), [mount architecture](docs/architecture/interactive-3d.md), and [delivery plan](docs/interactive-3d-plan.md)
+- Interactive 3D: [requirements](docs/spec/interactive-3d-requirements.md) and [mount architecture](docs/architecture/interactive-3d.md)
 
 ## Scope and delivery
 
@@ -23,10 +23,9 @@ design, staged plan, and evidence before changing behavior.
   Delivery means merged into `main` through required checks, reviews and
   protections. Self-review does not substitute for required independent
   exact-head review.
-- Follow the [implementation plan](docs/implementation-plan.md) and
-  [shared architecture](docs/architecture/README.md) for dependency boundaries,
-  host responsibilities, model separation and interaction requirements. Avoid
-  speculative graph types and plugin frameworks.
+- Follow the [shared architecture](docs/architecture/README.md) for dependency
+  boundaries, host responsibilities, model separation and interaction
+  requirements. Avoid speculative graph types and plugin frameworks.
 - Keep reusable code under `src/`, tests under `test/`, the gallery under `demo/`,
   and generated `dist/` output untracked. Do not modify or migrate ChurchTree or
   Heartbeat. Use synthetic gallery fixtures except for sourced public historical
@@ -54,10 +53,10 @@ design, staged plan, and evidence before changing behavior.
   in implementation PRs and call out deviations; update mocks in the same PR
   when the design changes.
 - When a visible gallery demo changes, refresh the affected
-  [Chromium captures](docs/README.md#refresh-the-screenshots). Maintain one set
-  of PNGs in `docs/gallery/` and keep descriptive alt text and relative links in
-  both READMEs.
-- Update the relevant requirements, plan, architecture and README with each
+  [Chromium captures](docs/README.md#refresh-the-screenshots). Keep one set of
+  PNGs in `docs/gallery/` and embed each screenshot in only one README, with
+  descriptive alt text and a relative link.
+- Update the relevant requirements, architecture and README with each
   behavioral slice. Link to canonical contracts rather than restating them here.
 - Preserve the [MIT license and notices](THIRD_PARTY_NOTICES.md) and verify
   redistribution terms before adding third-party material. Do not change
