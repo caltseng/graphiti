@@ -429,6 +429,14 @@ appends its own themed list, updates it with the chart, hides it in relationship
 mode and removes only that list on `destroy()`. Otherwise **Dated relationships**
 is a closed disclosure with its own bounded content, not an ancestor of the plot.
 
+Upright compact vertical views size ticks together, including shared card
+columns. Views without shared columns also batch node labels and lane titles
+before placement. Intrinsic title width, any word fallback and final wrapping
+are separate passes. Group dimensions
+still depend on which members fit together. Overview route captions and their
+fallback labels are measured together, but each route still claims space in
+the original order. See [the phone layout measurements](../validation.md#compact-vertical-phone-layout).
+
 In upright detail calendars, `presentationData.relationshipPhrase` reads
 between the original endpoint names. Without a phrase the caption names the
 type and preserves the recorded title; dates retain their original precision.

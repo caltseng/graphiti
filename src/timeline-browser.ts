@@ -143,6 +143,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   root.dataset.theme = theme;
   root.dataset.level = level;
   const density = options.density ?? "comfortable";
+  const uprightCompact = density === "compact" && !options.rotateLabels;
   const annotations = timeAnnotations(options.presentationData?.contextPeriods, options.presentationData?.events,
     options.presentationData?.eventHeading);
   const cardLabel = (node: N) => detailCardLabel(options.nodeLabel(node), options.presentationData?.shortLabel?.(node));
@@ -789,14 +790,14 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       return reads.map((read) => read());
     };
     const measureTitleMinimum = (text: string, limit: number, style: string,
-      create: (text: string) => HTMLElement): number => {
+      create: (text: string) => HTMLElement, wholeOnly = false): number => {
       const measure = (value: string) => measureNode(JSON.stringify(["title-minimum", style, value]), () => {
         const node = create(value);
         node.style.inlineSize = "min-content";
         return node;
       }).width;
       const minimum = measure(text);
-      if (minimum <= limit) return minimum;
+      if (wholeOnly || minimum <= limit) return minimum;
       let widest = 0;
       for (const word of text.match(/\S+/g) ?? []) {
         const width = measure(word);
@@ -804,39 +805,57 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }
       return widest;
     };
+    const labelProbe = (text: string, group: boolean, qualifier: string) => {
+      const node = timelineButton(doc, text);
+      if (group) {
+        node.className = "gt-label gt-group-label";
+        addGroupContext(node, qualifier);
+      } else decorateDetailCard(node, qualifier);
+      return node;
+    };
+    const labelMinimum = (text: string, group: boolean, wholeOnly = false) => wordLimit > column
+      ? measureTitleMinimum(text, wordLimit, group ? "group" : "node", (value) => labelProbe(value, group, ""), wholeOnly)
+      : 0;
     const measureLabel = (text: string, group: boolean, qualifier: string): LabelSize => {
-      const label = (value: string, context: string) => {
-        const node = timelineButton(doc, value);
-        if (group) {
-          node.className = "gt-label gt-group-label";
-          addGroupContext(node, context);
-        } else decorateDetailCard(node, context);
-        return node;
-      };
-      const minimum = wordLimit > column
-        ? measureTitleMinimum(text, wordLimit, group ? "group" : "node", (value) => label(value, "")) : 0;
+      const minimum = labelMinimum(text, group);
       return measureNode(JSON.stringify([text, group, qualifier]), () => {
-        const node = label(text, qualifier);
+        const node = labelProbe(text, group, qualifier);
         const inline = group && !vertical && density === "compact" ? Math.min(size.width, 326) : maxWidth;
         node.style.maxInlineSize = `${inline}px`;
         return node;
       }, minimum);
     };
-    const measureTitle = (lane: string): LabelSize | undefined => {
-      const title = laneTitle(lane);
-      return title === undefined ? undefined : measureNode(JSON.stringify(["lane", title]), () => {
+    const measureTitleText = (title: string) =>
+      measureNode(JSON.stringify(["lane", title]), () => {
         const node = el(doc, "h3", "gt-lane-title", title);
         node.style.maxInlineSize = `${titleMax}px`;
         return node;
       });
+    const measureTitle = (lane: string): LabelSize | undefined => {
+      const title = laneTitle(lane);
+      return title === undefined ? undefined : measureTitleText(title);
     };
-    // Vertical ticks overlay the start of the cross axis, so the first lane begins after the widest label.
-    const axisCross = vertical
-      ? Math.max(0, ...(ticks?.ticks ?? []).map(({ label }) => measureNode(JSON.stringify(["tick", label]), () => {
+    const measureLabels = (labels: readonly { text: string; qualifier: string }[], titles: readonly string[]) => {
+      if (wordLimit > column) {
+        // The whole title determines whether word probes are needed, and those widths
+        // determine the inline limit of the final label. Keep these reads in separate batches.
+        measureBatch(labels.map(({ text }) => () => labelMinimum(text, false, true)));
+        measureBatch(labels.map(({ text }) => () => labelMinimum(text, false)));
+      }
+      return measureBatch([
+        ...labels.map(({ text, qualifier }) => () => measureLabel(text, false, qualifier)),
+        ...titles.map((title) => () => measureTitleText(title)),
+      ]);
+    };
+    const tickReads = (ticks?.ticks ?? []).map(({ label }) => () =>
+      measureNode(JSON.stringify(["tick", label]), () => {
         const node = el(doc, "span", "gt-date", label);
         node.dataset.measure = "";
         return node;
-      }).width)) + 10
+      }).width);
+    // Vertical ticks overlay the start of the cross axis, so the first lane begins after the widest label.
+    const axisCross = vertical
+      ? Math.max(0, ...(uprightCompact ? measureBatch(tickReads) : tickReads.map((read) => read()))) + 10
       : axisBand;
     // V columns keep one event label column beside at least one two-track lane column.
     const eventInline = Math.max(40, Math.min(200, width - axisCross - columnLaneMinimum - 20));
@@ -868,7 +887,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const arrangeAnnotations = () => measureBatch([() =>
       layoutTimeAnnotations(annotations, view.domain, axisLength, axisCross, level, vertical,
         measureAnnotation, headingInset > axisInset, columns, axisInset)])[0]!;
-    return { axisCross, maxWidth, measureNode, measureBatch, measureLabel, measureTitle, measureTitleMinimum, arrangeAnnotations,
+    return { axisCross, maxWidth, measureNode, measureBatch, measureLabel, measureLabels, measureTitle, measureTitleMinimum, arrangeAnnotations,
       setColumn(width: number, titleLimit = 0) { column = width; wordLimit = titleLimit; } };
   }
 
@@ -876,7 +895,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const { win, flowing, shownLevel, storyPlot, vertical, columns, anchoredDetail, visibleContext,
       showDetailRoutes, limit, width, height } = frame;
     const coarse = coarsePointer.matches;
-    const { axisCross, maxWidth, measureNode, measureBatch, measureLabel, measureTitle, measureTitleMinimum, arrangeAnnotations, setColumn } =
+    const { axisCross, maxWidth, measureNode, measureBatch, measureLabel, measureLabels, measureTitle, measureTitleMinimum, arrangeAnnotations, setColumn } =
       measurePaint(frame, coarse);
     const annotationLayout = arrangeAnnotations();
     axis.style.top = `${viewport.clientTop}px`;
@@ -910,13 +929,29 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           return control;
         }), measureTitle) : undefined;
     const phone = phoneCandidate && overview;
+    const nodeQualifier = (placement: NormalizedPlacement) =>
+      flowing ? visibleContext(placement) : placementQualifier(placement);
+    const batchedNodes = new Map<string, LabelSize>();
+    const batchedTitles = new Map<string, LabelSize>();
+    if (vertical && uprightCompact && !columns) {
+      const nodes = timeline.nodes.filter(({ bounds }) => bounds !== null);
+      const titles = timeline.lanes.flatMap((lane) => {
+        const title = laneTitle(lane);
+        return title === undefined ? [] : [{ lane, title }];
+      });
+      const sizes = measureLabels(nodes.map(({ record, placement }) => ({
+        text: cardLabel(record), qualifier: nodeQualifier(placement),
+      })), titles.map(({ title }) => title));
+      nodes.forEach(({ record }, i) => batchedNodes.set(record.id, sizes[i]!));
+      titles.forEach(({ lane }, i) => batchedTitles.set(lane, sizes[nodes.length + i]!));
+    }
     const build = () => overview ?? layoutTimeline(timeline, view, {
       size: flowing && !vertical ? { width: size.width, height: 1 } : size,
       measureNode: ({ record, placement }) => {
-        const text = cardLabel(record);
         if (!anchoredDetail) {
-          return measureLabel(text, false, flowing ? visibleContext(placement) : placementQualifier(placement));
+          return batchedNodes.get(record.id) ?? measureLabel(cardLabel(record), false, nodeQualifier(placement));
         }
+        const text = cardLabel(record);
         const content = detailCardContent(placement, view.domain, options.presentationData?.role?.(record), shownLevel);
         if (storyPlot && !storyPlot.members.has(record.id)) {
           // Outside the story only the lifespan line remains; its card collapses to a minimal row.
@@ -956,7 +991,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         return flowing && measureLabel(all, true, "").height <= (vertical ? 110 : 36)
           ? all : `${names[0]} + ${names.length - 1} more`;
       },
-      measureLaneTitle: measureTitle,
+      measureLaneTitle: vertical && uprightCompact && !columns ? (lane) => batchedTitles.get(lane) : measureTitle,
       density,
       ...(showDetailRoutes && flowing && !vertical ? { relationshipGutter: 64 } : {}),
       ...(wireEndpoint !== undefined ? { partition: (node: TimelineNode<N>) => node.record.id === wireEndpoint ? "endpoint" : "" } : {}),
@@ -1072,6 +1107,16 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         reveal({ kind: "node", id }, true);
       },
     };
+    const measureRoute = (text: string) => {
+      const inline = Math.max(1, Math.min(240, vertical ? width - axisCross :
+        size.width));
+      return measureNode(JSON.stringify(["route", text, inline]), () => {
+        const node = timelineButton(doc, text);
+        node.className = "gt-edge-label gt-edge-label-text";
+        node.style.maxInlineSize = `${inline}px`;
+        return node;
+      });
+    };
     const captions = {
       axisCross,
       annotations: annotationLayout,
@@ -1093,15 +1138,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       routeCaption,
       routeName,
       measureBatch,
-      measureRoute: (text: string) => {
-        const inline = Math.max(1, Math.min(240, vertical ? width - axisCross : size.width));
-        return measureNode(JSON.stringify(["route", text, inline]), () => {
-        const node = timelineButton(doc, text);
-        node.className = "gt-edge-label gt-edge-label-text";
-        node.style.maxInlineSize = `${inline}px`;
-        return node;
-        });
-      },
+      measureRoute,
+      ...(vertical && uprightCompact && !columns ? {
+        measureRouteBatch: (texts: readonly string[]) => { measureBatch(texts.map((text) => () => measureRoute(text))); },
+      } : {}),
     };
     previewController.beginPaint();
     const plot = (() => {
