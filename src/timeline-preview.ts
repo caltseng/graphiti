@@ -328,5 +328,6 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
     },
     beginPaint() { repainting = true; dismiss(); },
     endPaint() { repainting = false; },
-    get trigger() { return trigger; } };
+    get trigger() { return trigger; },
+    get selectedTrigger() { return selected ? trigger : undefined; } };
 }

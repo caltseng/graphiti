@@ -163,6 +163,23 @@ test("hosted selection retains focus and scroll; relationship index covers the f
         assert.ok(await page.evaluate(() => document.activeElement.getAttribute("aria-pressed") !== "true" &&
           !document.activeElement.getAttribute("aria-keyshortcuts")?.split(" ").includes("F2")));
       }
+      if (!touch && !inspector) {
+        await page.keyboard.press("Enter");
+        assert.ok(await details.isVisible());
+        await page.evaluate(() => {
+          const end = Date.UTC(2025, 0, 1) / 86400000;
+          window.selectionProbe.setView({ ...window.selectionProbe.getView(), domain: { start: end - 365, end } });
+        });
+        await nextFrame(page);
+        assert.equal(await status.count(), 0);
+        await page.evaluate(() => window.selectionProbe.fit());
+        await nextFrame(page);
+        assert.ok(await control.evaluateAll((buttons, key) => {
+          const group = buttons.find((button) => button.dataset.gtAction === key);
+          return !!group && group.getAttribute("aria-pressed") !== "true" &&
+            !group.getAttribute("aria-keyshortcuts")?.split(" ").includes("F2");
+        }, key));
+      }
     }
     await mount(page, false);
     assert.equal(await host.locator(".gt-inspector").count(), 0);
@@ -189,6 +206,45 @@ test("hosted selection retains focus and scroll; relationship index covers the f
     await nextFrame(page);
     assert.deepEqual(await indexShape(), shape);
   }
+});
+
+test("phone index endpoint enters visible details while the chart is below the fold", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await page.evaluate(async () => {
+    const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const at = (year) => ({ kind: "point", date: { value: `${year}-01-01` } });
+    const result = createTimeline({ nodes: [
+      { id: "a", kind: "station", at: at(1950) }, { id: "b", kind: "station", at: at(2000) },
+    ], edges: [{ id: "edge", kind: "linked", source: "a", target: "b", at: at(1990) }] }, {
+      placementOf: (n) => n.at, edgePlacementOf: (e) => e.at, isStructural: () => false,
+    });
+    if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+    const list = document.createElement("aside");
+    list.style.minHeight = "1100px";
+    const host = Object.assign(document.createElement("div"), { id: "below-fold-chart" });
+    host.style.cssText = "height: 400px; overflow: auto";
+    document.body.replaceChildren(list, host);
+    mountTimeline(host, result.value, { nodeLabel: (n) => n.id, relationshipListHost: list,
+      initialView: { ...resetTimelineView(result.value), orientation: "vertical",
+        domain: { start: Date.UTC(1949, 0, 1) / 86400000, end: Date.UTC(1952, 0, 1) / 86400000 } },
+    });
+  });
+  const endpoint = page.getByRole("button", { name: "Show b on chart", exact: true });
+  await endpoint.focus();
+  const before = await page.evaluate(() => scrollY);
+  await page.keyboard.press("Enter");
+  await nextFrame(page);
+  assert.ok(await endpoint.evaluate((button) => button === document.activeElement));
+  const inspector = page.getByRole("region", { name: "Timeline selection details" });
+  const bounds = await inspector.boundingBox();
+  assert.ok(bounds && bounds.y >= 0 && bounds.y + bounds.height <= 844 && bounds.height > 32);
+  await page.keyboard.press("F2");
+  assert.ok(await inspector.getByRole("heading", { name: "b", exact: true }).evaluate((node) =>
+    node === document.activeElement));
+  await page.keyboard.press("Escape");
+  assert.ok(await endpoint.evaluate((button) => button === document.activeElement));
+  assert.equal(await page.evaluate(() => scrollY), before);
 });
 
 test("vertical endpoint reveal clears the pinned axis without scrolling the host", async (t) => {

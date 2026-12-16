@@ -295,8 +295,14 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       detailOrigin?.isConnected && chart.contains(detailOrigin) ? detailOrigin : key ?
         presentation === "relationships" ? relationshipControl(key, detailOrigin) : findButton(chart, key) : undefined;
     const frame = (presentation === "relationships" ? picker : viewport).getBoundingClientRect();
-    const anchor = trigger?.getBoundingClientRect() ?? frame;
-    positionSelectionCard(inspector, anchor, Boolean(trigger));
+    const mark = trigger?.getBoundingClientRect();
+    const origin = detailOrigin?.isConnected ? detailOrigin.getBoundingClientRect() : undefined;
+    const anchor = [mark, origin].find((rect) => rect && visibleAnchor(rect));
+    positionSelectionCard(inspector, anchor ?? frame, Boolean(anchor));
+  }
+  function visibleAnchor(rect: DOMRect) {
+    return !!win && rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < win.innerHeight &&
+      rect.right > 0 && rect.left < doc.documentElement.clientWidth;
   }
   function positionSelectionCard(card: HTMLElement, anchor: DOMRect, anchored: boolean) {
     if (!win) return;
@@ -305,6 +311,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const maxX = doc.documentElement.clientWidth - gap, maxY = win.innerHeight - gap;
     card.style.maxHeight = "";
     card.style.removeProperty("--gt-sheet-bottom");
+    anchored &&= visibleAnchor(anchor);
     const above = anchor.top - minY - gap, below = maxY - anchor.bottom - gap;
     if (win.innerWidth < 600) {
       if (!anchored) return;
@@ -766,9 +773,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         endpoint.className = "gt-show-endpoint";
         endpoint.hidden = true;
         endpoint.dataset.gtListKey = JSON.stringify([record.id, id]);
+        if (detailsEnabled) endpoint.setAttribute("aria-keyshortcuts", "F2");
         endpoint.addEventListener("click", () => {
           endpoint.focus({ preventScroll: true });
-          setOrigin(endpoint);
+          setOrigin(endpoint, actionKey("node", id));
           reveal({ kind: "node", id });
         });
         endpointActions.push({ id, control: endpoint });
@@ -1520,7 +1528,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         }
         replacement ??= routeControlFor(ids);
       }
-      if (previewState.focused && replacement && restoreMember) {
+      if (previewState.focused && replacement && restoreMember &&
+          (!previewState.selected || replacement.dataset.gtAction === previewState.key)) {
         previewController.restore(replacement, previewState);
         foldedFocus = undefined;
       } else {
@@ -1534,12 +1543,19 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     } else foldedFocus = undefined;
     if (!previewState.focused && previewState.key && !revealFocused) {
       const replacement = findPlotControl(previewState.key) ?? successorPreview(previewState.key);
-      if (replacement) previewController.restore(replacement, previewState);
+      if (replacement && (!previewState.selected || replacement.dataset.gtAction === previewState.key)) {
+        previewController.restore(replacement, previewState);
+      }
     }
     if (aggregateKey) {
       const control = findButton(surface, aggregateKey) ?? findButton(routeOverflowList, aggregateKey);
-      control?.setAttribute("aria-pressed", "true");
-      control?.setAttribute("aria-keyshortcuts", control && isPhoneRow(control) ? "F2 ArrowDown" : "F2");
+      if (!control || (inspector.hidden && previewController.selectedTrigger !== control)) {
+        clearAggregate();
+        if (!inspector.hidden) closeDetails(inspector.contains(active()));
+      } else {
+        control.setAttribute("aria-pressed", "true");
+        control.setAttribute("aria-keyshortcuts", isPhoneRow(control) ? "F2 ArrowDown" : "F2");
+      }
     }
     positionDetails();
     previewController.endPaint();
