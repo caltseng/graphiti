@@ -812,8 +812,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         if (detailsEnabled) endpoint.setAttribute("aria-keyshortcuts", "F2");
         endpoint.addEventListener("click", () => {
           endpoint.focus({ preventScroll: true });
-          setOrigin(endpoint, actionKey("node", id));
-          reveal({ kind: "node", id });
+          const selection = { kind: "node" as const, id };
+          setOrigin(endpoint, actionKey(selection.kind, id));
+          if (sameSelection(view.selection, selection)) showSelection(false);
+          reveal(selection);
         });
         endpointActions.push({ id, control: endpoint });
         row.append(" ", endpoint);
@@ -1926,6 +1928,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   };
   listRoot?.addEventListener("keydown", detailsKey, { signal });
   root.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && previewController.onKey(event)) return;
     if (detailsKey(event)) return;
     if (event.key === "F2" && !preview.hidden && previewController.trigger === event.target &&
         previewController.trigger.dataset.gtAction === aggregateKey) {
@@ -1933,7 +1936,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       event.preventDefault();
       return;
     }
-    if (previewController.onKey(event)) return;
+    if (event.key !== "Escape" && previewController.onKey(event)) return;
     if (!preview.hidden && inspector.hidden && event.key === "Escape") {
       dismiss(true);
       event.preventDefault();

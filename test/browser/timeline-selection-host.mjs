@@ -439,9 +439,40 @@ async function assertClippedLaneReveal(t, scale) {
   assert.deepEqual(await scroll(), before);
 }
 
-test("endpoint reveal restores a hidden lane for an unchanged selection", async (t) => {
+test("Escape closes a group preview without clearing another selection", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  await mount(page, true);
+  await page.evaluate(() => {
+    const timeline = window.selectionProbe;
+    timeline.setOrientation("horizontal");
+    timeline.fit();
+    timeline.setView({ ...timeline.getView(), selection: { kind: "node", id: "district-0-0" } });
+  });
+  await nextFrame(page);
+  const host = page.locator("#selection-host");
+  assert.ok(await host.locator(".gt-inspector").isVisible());
+  const group = host.locator(`.gt-surface button[data-gt-action^='["group"']:not([tabindex="-1"])`)
+    .filter({ visible: true }).first();
+  await group.focus();
+  const preview = host.locator(".gt-preview");
+  await preview.waitFor();
+  await page.keyboard.press("ArrowDown");
+  assert.ok(await preview.evaluate((card) => card.contains(document.activeElement)));
+  await page.keyboard.press("Escape");
+  assert.ok(await group.evaluate((button) => button === document.activeElement));
+  assert.equal(await preview.isHidden(), true);
+  assert.deepEqual(await page.evaluate(() => window.selectionProbe.getView().selection),
+    { kind: "node", id: "district-0-0" });
+});
+
+for (const inspector of [false, true]) {
+  test(inspector ? "endpoint reveal restores node details after an annotation" :
+    "endpoint reveal restores a hidden lane for an unchanged selection", (t) => assertHiddenLaneReveal(t, inspector));
+}
+
+async function assertHiddenLaneReveal(t, inspector) {
   const page = await pageFor(t, { viewport: { width: 900, height: 800 } });
-  await page.evaluate(async () => {
+  await page.evaluate(async (inspector) => {
     const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
     const { mountTimeline } = await import("/dist/timeline-browser.js");
     const nodes = ["a", "b", "c"].map((id) => ({ id, kind: "station",
@@ -455,15 +486,23 @@ test("endpoint reveal restores a hidden lane for an unchanged selection", async 
     const list = document.createElement("aside");
     document.body.replaceChildren(host, list);
     const view = resetTimelineView(result.value, undefined, "vertical");
-    window.selectionProbe = mountTimeline(host, result.value, { inspector: false, density: "compact",
+    window.selectionProbe = mountTimeline(host, result.value, { inspector, density: "compact",
       relationshipListHost: list, initialView: { ...view, selection: { kind: "node", id: "b" } },
+      presentationData: { events: [{ id: "event", label: "Annotation",
+        placement: { kind: "point", date: { value: "1950-01-01" } } }] },
       nodeLabel: (n) => n.id });
-  });
+  }, inspector);
   await nextFrame(page);
   await page.evaluate(() => window.selectionProbe.setVisibleLanes(["a"]));
   await nextFrame(page);
   const mark = page.locator(`.gt-node-label[data-gt-action='["node","b"]']`);
   assert.equal(await mark.count(), 0);
+  if (inspector) {
+    await page.locator(`.gt-event-label[data-gt-action='["event","event"]']`).press("Enter");
+    await page.keyboard.press("Escape");
+    assert.ok(await page.locator(".gt-inspector").isHidden());
+    assert.deepEqual(await page.evaluate(() => window.selectionProbe.getView().selection), { kind: "node", id: "b" });
+  }
   const endpoint = page.getByRole("button", { name: "Show b on chart", exact: true });
   await endpoint.evaluate((button) => button.focus({ preventScroll: true }));
   const scroll = () => page.evaluate(() => [scrollY, document.querySelector("#selection-host").scrollTop]);
@@ -474,7 +513,12 @@ test("endpoint reveal restores a hidden lane for an unchanged selection", async 
   assert.equal(await mark.count(), 1);
   assert.ok(await endpoint.evaluate((button) => button === document.activeElement));
   assert.deepEqual(await scroll(), before);
-});
+  if (inspector) {
+    await page.keyboard.press("F2");
+    assert.ok(await page.locator(".gt-inspector h3").evaluate((heading) =>
+      heading.textContent === "b" && heading === document.activeElement));
+  }
+}
 
 test("relationship index separates unverified dates and reveals a dated sentence without outer scrolling", async (t) => {
   const page = await pageFor(t);
