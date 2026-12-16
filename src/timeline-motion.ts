@@ -28,7 +28,7 @@ type Part = {
   readonly node: HTMLElement | SVGElement;
   readonly ids?: readonly string[];
 };
-type Snapshot = { readonly part: Part; readonly box: Box; readonly panel: number; readonly ghost: Element | undefined };
+type Snapshot = { readonly part: Part; readonly box: Box; readonly ghost: Element | undefined };
 
 function parts(surface: HTMLElement, level: boolean): Part[] {
   const result: Part[] = [];
@@ -92,8 +92,8 @@ function reproject(old: MotionFrame, next: MotionFrame) {
   const along = (at: number) => at * scale + offset;
   const vertical = old.orientation === "vertical";
   return {
-    box(box: Box, resize: boolean, panel: number): Box {
-      return vertical ? { ...box, y: panel + along(box.y - panel), height: box.height * (resize ? scale : 1) } :
+    box(box: Box, resize: boolean): Box {
+      return vertical ? { ...box, y: along(box.y), height: box.height * (resize ? scale : 1) } :
         { ...box, x: along(box.x), width: box.width * (resize ? scale : 1) };
     },
     svg(panel: number) {
@@ -155,17 +155,32 @@ export function bindTimelineMotion(surface: HTMLElement, win: Window, signal: Ab
   };
   const capture = (from: MotionFrame, level: boolean): Capture => {
     const origin = surface.getBoundingClientRect();
-    return { from, level, parts: parts(surface, level).map((part) => {
-      const box = part.kind === "label" || part.kind === "shape" ? boxOf(part.node, origin) :
-        boxOf(part.node.closest("svg")!, origin);
-      return { part, box, panel: boxOf(part.node.closest(".gt-panel") ?? surface, origin).y,
-        ghost: part.kind !== "shape" ? visualCopy(part.node, win) : undefined };
+    const clip = surface.parentElement!.getBoundingClientRect();
+    const svgBox = new Map<SVGSVGElement, Box>();
+    return { from, level, parts: parts(surface, level).flatMap((part) => {
+      const rect = part.node.getBoundingClientRect();
+      if (rect.right < clip.left || rect.left > clip.right || rect.bottom < clip.top || rect.top > clip.bottom) return [];
+      let box = { x: rect.left - origin.left, y: rect.top - origin.top, width: rect.width, height: rect.height };
+      if (part.node instanceof SVGElement && part.kind !== "shape") {
+        const svg = part.node.ownerSVGElement!;
+        box = svgBox.get(svg) ?? boxOf(svg, origin);
+        svgBox.set(svg, box);
+      }
+      return [{ part, box, ghost: part.kind !== "shape" ? visualCopy(part.node, win) : undefined }];
     }) };
   };
   const paint = (source: Capture | undefined, target: MotionFrame, input: ZoomInput) => {
     if (!source && !transition) return;
     clearPaint();
-    const current = parts(surface, source?.level === true || transition?.source.level === true);
+    const origin = surface.getBoundingClientRect();
+    const clip = surface.parentElement!.getBoundingClientRect();
+    const currentBoxes = new Map<Element, Box>();
+    const current = parts(surface, source?.level === true || transition?.source.level === true).filter(({ node }) => {
+      const rect = node.getBoundingClientRect();
+      if (rect.right < clip.left || rect.left > clip.right || rect.bottom < clip.top || rect.top > clip.bottom) return false;
+      currentBoxes.set(node, { x: rect.left - origin.left, y: rect.top - origin.top, width: rect.width, height: rect.height });
+      return true;
+    });
     const changedContext = source && !transition?.source.level && (
       source.parts.some(({ part }) => part.kind === "context" &&
         !current.some((next) => next.kind === part.kind && next.key === part.key)) ||
@@ -191,7 +206,6 @@ export function bindTimelineMotion(surface: HTMLElement, win: Window, signal: Ab
       animations.push(animation);
     };
     const previous = old.parts;
-    const origin = surface.getBoundingClientRect();
     const project = reproject(old.from, target);
     const axisCompatible = old.from.orientation === target.orientation && !old.from.phone && !target.phone;
     const morph = axisCompatible && !reduced.matches;
@@ -239,25 +253,25 @@ export function bindTimelineMotion(surface: HTMLElement, win: Window, signal: Ab
       if (same || (part.kind === "wire" && !wireFades(part))) continue;
       const nextShape = newShapes.get(part.key);
       if (part.kind === "shape" || (morph && groupShape(part) && nextShape)) {
-        const from = project.box(box, part.kind === "shape", item.panel);
+        const from = project.box(box, part.kind === "shape");
         const shape = doc.createElement("span");
         shape.className = "gt-motion-outline";
         place(shape, from);
         overlay.append(shape);
         if (morph && nextShape) {
-          const to = boxOf(nextShape.node, origin);
+          const to = currentBoxes.get(nextShape.node)!;
           animate(shape, [{ opacity: 1 }, { left: `${to.x}px`, top: `${to.y}px`,
             width: `${to.width}px`, height: `${to.height}px`, opacity: 0 }]);
         } else animate(shape, fadeOut);
       }
       if (ghost instanceof HTMLElement && part.kind === "label") {
-        const from = project.box(box, false, item.panel);
+        const from = project.box(box, false);
         place(ghost, from);
         overlay.append(ghost);
         const action = parseActionKey(part.key);
         const fold = action?.kind === "node" ? foldTargets.get(action.id) : undefined;
         const to = morph && (fold || next && !part.node.classList.contains("gt-edge-label")) ?
-          boxOf((fold ?? next)!.node, origin) : undefined;
+          currentBoxes.get((fold ?? next)!.node) : undefined;
         animate(ghost, to ? [{ opacity: 1 }, { opacity: 0, transform: shift(to, from) }] : fadeOut);
       } else if (ghost) {
         const layer = svgEl(doc, "g");
@@ -275,9 +289,9 @@ export function bindTimelineMotion(surface: HTMLElement, win: Window, signal: Ab
       const action = part.kind === "label" ? parseActionKey(part.key) : undefined;
       const fold = action?.kind === "node" ? foldSources.get(action.id) : undefined;
       const item = fold ?? oldShapes.get(part.key) ?? prior;
-      const from = item && project.box(item.box, false, item.panel);
+      const from = item && project.box(item.box, false);
       const to = part.kind === "label" && from && morph && !part.node.classList.contains("gt-edge-label")
-        ? boxOf(part.node, origin) : undefined;
+        ? currentBoxes.get(part.node) : undefined;
       animate(part.node, morph && part.kind === "context" && part.node instanceof SVGLineElement ? reveal(part.node) :
         from && to ? [{ opacity: 0, transform: shift(from, to) }, { transform: "none" }] : fadeIn);
     }

@@ -189,7 +189,7 @@ the overview, data or the serialized view.
 
 These modules are private implementation seams, not package exports.
 The browser mount owns viewport state, activation, focus restoration, and
-panel composition. Three seams are shared across rendering layers:
+one scrollable chart frame with a single date axis. Three seams are shared across rendering layers:
 
 - **Actions.** `timeline-action.ts` is the one key codec for DOM controls,
   focus restoration, motion and 3D mark identity. A record key carries one
@@ -200,11 +200,12 @@ panel composition. Three seams are shared across rendering layers:
   `mountTimeline` and `mountTimeline3D`. Each mount supplies its own Reveal,
   fallback focus and revealable-edge test.
 - **Paint.** `timeline-browser.ts` paints in phases: `preparePaint` snapshots
-  the viewport, focus and motion; `measurePaint` and `layoutPaint` measure and
-  lay out panels; when repeated vertical panels exceed the height limit, layout
-  repeats with a shorter panel and the same snapshots; `renderPaint` draws only the final
-  layout; then `restorePaintFocus` and `finishPaint` restore focus and hand
-  the painted frame to motion.
+  the viewport, focus and motion; `measurePaint` reuses measurements keyed by
+  their sizing constraints; `layoutPaint` produces one layout for all visible
+  lanes and event tracks; `renderPaint` draws that layout; `restorePaintFocus`
+  and `finishPaint` restore focus and hand the frame to motion. Drag offsets
+  transform the drawing and tick labels, leaving lane headers pinned along time;
+  layout runs on settle instead of on each pointer sample.
 
 The [shared architecture](README.md) places selection identity and focus/list
 equivalents in shared browser primitives. At runtime the following exceptions apply:
@@ -225,7 +226,7 @@ stable action builder and card placement; `renderFoundation` is the current
 presentation fallback. Keep time coordinates and membership in the model;
 these renderers may move card rectangles but not anchors. A renderer that adds
 an encoding calls `noteEncoding({ id, label })` **when drawn**; the per-level
-key deduplicates across repeated panels and filters foundation marks by presence.
+key deduplicates encodings and filters foundation marks by presence.
 Style each additional swatch in the owning layer. The shared foundation
 vocabulary remains available to each level.
 
@@ -237,9 +238,7 @@ vocabulary remains available to each level.
 | D2 | `timeline-groups.ts`: exact-set names and `renderGroupMark`, independent of body cards; consumed groups are the layout's actual groups. |
 | D3 | `timeline-route-plot.ts`: `renderTimelineRoutes` receives the original route/edge identities, label obstacles and drawing layers; keeps continuations and overflow as typed results. |
 | D4 | `timeline-months.ts`: `timelineAxis`, `layoutTimeAnnotations`, `renderTimeAnnotations` and `renderTimeAxis` own period/event layout and the background/axis pass before marks and routes. Vertical columns begin after the reserved event and period cross-space. |
-| V | `timeline-vertical.ts`: `usesVerticalColumns`, `narrowDetailOrientation`, `columnTimeLength`, lane choice (`chooseColumns`/`toggleColumn`), `layoutVerticalColumns` and `renderVerticalMark`/`columnCurve`. Vertical page-flow detail levels place time downward at one proportional pixels-per-day scale; each lane is a column of 12px lifespan tracks plus one shared card column. The card width can grow to fit a title word within the lane's available width. Marks keep the true projected start (`origin.y`) and only card boxes move down; leaders join anchor to card. Exact sets from `detailMembership` stack at decades only when complete in view. Overview and fixed-height vertical plots keep the panel foundation (`verticalPanelHeight`/`verticalPanelSize`). |
-
-Compact vertical page-flow panels with upright labels can repeat the calendar with fewer lanes to give title words room without widening the plot.
+| V | `timeline-vertical.ts`: `usesVerticalColumns`, `narrowDetailOrientation`, `columnTimeLength`, `layoutVerticalColumns` and `renderVerticalMark`/`columnCurve`. Vertical detail places time downward at one proportional pixels-per-day scale; every visible lane has a column of 12px lifespan tracks plus one shared card column. The layout can exceed the viewport width without repeating the time axis or dropping lanes. Marks keep the true projected start (`origin.y`) and only card boxes move down; leaders join anchor to card. Exact sets from `detailMembership` stack at decades only when complete in view. |
 | S | `timeline-story.ts`: `selectedStory` derives membership from the timeline's structural edges; `storyEmphasis` marks plot actions, mark groups and detail routes `member` or `quiet`, and detail routes bundle story and non-story edges separately so a story edge is never quieted by its siblings; `storySentences` builds the inspector panel from original edges through the existing edge action. Active only with host `presentationData`. |
 | PO | `timeline-phone-overview.ts`: uses overview geometry, complete normalized record dates and the existing action contract. The list owns the controls; ordinary wheel/touch vertical movement scrolls the page. |
 | T | `timeline-motion.ts` owns interruptible presentation effects, driven by `timeline-level.ts` and `timeline-gestures.ts`. The mount restores focus using real action IDs; cloned paint never participates. |

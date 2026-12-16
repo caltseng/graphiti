@@ -160,13 +160,15 @@ Evidence: explorer `changeOrientation`, renderer controls and horizontal state.
 
 ### P0-06: Predictable input
 
-Support mouse/trackpad, relevant native scrolling, background mouse click-and-drag
+Support mouse/trackpad, relevant native scrolling, primary-button click-and-drag
 pan, one-finger pan, two-finger pinch and finger-transition/cancellation rebasing.
 Expose keyboard and button-operable earlier/later, zoom and fit actions.
 Distinguish activation from gestures.
 
-**Accept when:** a primary-button drag beginning on the graph background pans in
-both orientations and does not activate a node, edge or group on release.
+**Accept when:** a primary-button drag starting anywhere in the plot, including
+on cards, labels and group labels, pans in both orientations. Pressing a mark
+does not activate it until release with less than 5 CSS pixels of movement;
+crossing that threshold makes the gesture a drag rather than an activation.
 Cancellation/release ends the drag cleanly. Pinch reversal, finger addition/removal
 and cancellation never cause an uncommanded jump or accidental detail activation.
 Intercept gestures only within the component; browser zoom and page navigation
@@ -190,8 +192,11 @@ Evidence: user scenarios and country text-view precedent.
 ### P0-08: Responsive, composable presentation
 
 Prioritize the graph at 320px portrait and short landscape while supporting
-desktop split resizing. Retain date/lane context and prevent unintended page-wide
-overflow. Wrap/truncate labels without losing reachable full accessible text.
+desktop split resizing. Render one continuous chart with one shared time axis.
+When lanes overflow across time, scroll along the lane axis inside the chart
+with lane titles and the time axis pinned, not by widening the page or splitting
+the plot. A host filter may narrow the visible lane set. Wrap/truncate labels
+without losing reachable full accessible text.
 Use semantic theme tokens and non-color relationship cues.
 
 **Accept when:** host-composed compact controls and details remain keyboard/touch
@@ -233,13 +238,24 @@ relationship identity and state, plus real browser interaction coverage.
 Use viewport culling and efficient hit testing without removing list/keyboard
 access; implementation strategy remains open.
 
-**Accept when:** reproducible benchmarks publish hardware, browser, viewport,
-record/edge counts and density for proposed 100/1,000/10,000-record tiers,
-including dense, deep and branching graphs. Record first usable render and
-frame/input latency. These are proposed workload targets, not observed capacity
-or speed promises; guaranteed limits and numeric latency budgets remain open
-until measured. Evidence: small model tests motivate stronger coverage.
-See [integrated validation](../validation.md) for measured cases and remaining gaps.
+**Accept when:** the production-scale fixture (at least the published Church
+History lane, record, relationship and event counts and date span) passes
+Scenario N at 1440x900 on the hosted Chromium runner in both orientations.
+
+| Phase | Regression gate |
+| --- | --- |
+| Initial render | No main-thread task over 300 ms |
+| Pan gesture | No main-thread task over 50 ms; p95 frame interval under 20 ms |
+| Pan release (settle layout) | No main-thread task over 150 ms, as for a zoom step |
+| Button, wheel and pinch zoom steps | First updated paint within 100 ms; no main-thread task over 150 ms |
+| Calendar level change | First updated level paint within 250 ms |
+
+During drag, move the current drawing by transform and lay out when the
+gesture settles, or use an equivalent incremental update. Publish timings,
+hardware/runner context, browser, viewport, fixture counts and density in
+[integrated validation](../validation.md). These are regression gates for that
+recorded environment, not universal capacity or latency guarantees. The
+1,000- and 10,000-record tiers are separate follow-on work.
 
 ### P0-12: Readable at every zoom
 
@@ -310,12 +326,13 @@ and when zoomed in, in both orientations. This adds obligations; it does not rel
 7. **A visible key.** Every encoding in use (line styles, bar styles/colors, arrowheads,
    group styling, uncertainty bands) appears in a compact key attached to the plot.
    Use no encoding that is not in the key; minimize the number of encodings.
-8. **Fit the content.** At fit, every lane is visible without nested vertical scrolling up to
-   a host-set maximum height; lane heights follow their visible rows and reserve no empty
-   rows for hidden or grouped content.
+8. **One continuous plot.** Show every lane on one shared time axis unless narrowed by
+   a host or reader lane filter. Never stack separate lane or event panels or repeat
+   the axis. Overflowing lanes scroll inside the chart with pinned lane titles and
+   date axis, not page-wide overflow. Lane heights follow their visible rows.
+   The former fit-without-nested-scroll wording caused stacked panels and is superseded.
 9. **Upright text.** Entry names in vertical orientation remain horizontal by default; rotated
-   labels are an explicit opt-in. (Supersedes the rotated-label clause of Scenario J; the
-   eighteen-lane fit obligation stands.)
+   labels are an explicit opt-in.
 10. **Read through a zoom transition.** Keep true date anchors and selection fixed in the
     latest projection while era, card, container and relationship treatments change. Apply the
     [motion spec](../design/timeline-zoom-design.md#transitions-between-levels), including
@@ -357,15 +374,16 @@ Run graph scenarios in both orientations unless inherently nonvisual.
 | B: Thirty same-date entries | All remain inspectable; no fabricated offsets to temporal anchors. | P0-02, 04, 07 |
 | C: Sparse centuries, dense recent period | Zoom in expands and zoom out collapses semantic groups without changing dates or membership. | P0-02, 04, 11 |
 | D: Zoom, rotate, resize, toggle details | Actual visible domain and selection persist within documented limits; pointer zoom retains its anchor. | P0-05, 08 |
-| E: Reverse/cancel pinch, change fingers; mouse drag | No jump/accidental selection; outside browser zoom remains available. Background primary-button mouse drag pans both orientations without release activation; cancellation ends cleanly. | P0-06 |
+| E: Reverse/cancel pinch, change fingers; mouse drag | No jump/accidental selection; outside browser zoom remains available. Primary-button drag from the plot or its controls pans both orientations without release activation; cancellation ends cleanly. | P0-06 |
 | F: Lifespan, uncertainty, unknown dates | Distinct meanings/announcements; undated items stay listed. Long and short actual durations retain proportional lengths; short items stay accessible without duration inflation. Ongoing and unknown endings remain distinct. | P0-01, 02, 07, 10 |
 | G: Narrow keyboard-only exploration | Node/edge/group reveal and detail focus return work at 320px. | P0-07, 08 |
 | H: Two independent instances | Updating/destroying one leaves the other functional and unchanged. | P0-09 |
 | I: Filter out intermediates | No invented direct ancestry; collapsed context remains explicit. | P0-03, 04 |
-| J: Dense multi-lane history | Eighteen titled lanes across about a millennium fit one 1440px viewport in compact density. Calendar ticks snap to centuries/decades, the axis stays visible while lanes scroll, labels do not overlap and coarse-pointer targets stay at least 44px. Sixteen titled lanes of about ninety linked lifespans, mostly in the last two centuries of a millennium, fit a 960x700 plot at 1440x900 in both orientations with compact grouping of overlapping intervals and upright labels by default (rotation is opt-in per P0-12.9); members keep their own dates and endings, titles keep full accessible names, and zooming in expands the groups. | P0-07, 08, 10, 12 |
+| J: Dense multi-lane history | Eighteen titled lanes across about a millennium share one chart in compact density. Calendar ticks snap to centuries/decades, the axis stays visible while lanes scroll, labels do not overlap and coarse-pointer targets stay at least 44px. Sixteen titled lanes of about ninety linked lifespans use one 960x700 plot at 1440x900 with internal lane scrolling when needed, compact grouping of overlapping intervals and upright labels by default (rotation is opt-in per P0-12.9); members keep their own dates and endings, titles keep full accessible names, and zooming in expands the groups. | P0-07, 08, 10, 12 |
 | K: Relationship-first exploration | In the opt-in presentation, find a named dated or undated entry and explore explicitly directed incident edges without interpreting geometric distance or crossings. Retain all original edge identities, endpoint names, date qualifiers, selection, and the calendar domain when switching presentations. | P0-04, 07, 08, 10 |
 | L: Readable proportional calendar | Summarize group members and combined relationship routes, with in-place previews reachable without hover. At desktop and narrow widths, fit labels in either orientation, mark crossings and continuations beyond visible dates or lanes, and provide keyboard-accessible fallback for badges that cannot fit. Keep dated anchors, group membership and original directed edges. Meet the WWII succession criteria below. | P0-02, 03, 04, 07, 08, 10, 12 |
 | M: Dense dated events | Distinguish concurrent campaigns and nearby point events at fit and in the final months of WWII. | P0-02, 04, 12 |
+| N: Production-scale exploration | At 1440x900 on hosted Chromium, explore the scale fixture in both orientations: scroll its lanes under a pinned date axis, drag from cards and labels, zoom through all four levels with button, wheel and pinch coverage, select without dragging, and open an in-place preview. Meet the P0-11 budgets without splitting the chart or widening the page. | P0-02, 04, 06, 07, 08, 11, 12 |
 
 For L and M use the [gallery fixtures](../../demo/ww2-fixtures.mjs) in compact
 calendar mode. Count only individually drawn entry names, not a member mentioned

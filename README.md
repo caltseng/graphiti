@@ -142,6 +142,9 @@ Run `npm run test:browser:gallery-3d` for the integrated suite across every
 3D gallery exhibit.
 Browser suites use `test/browser/harness.mjs` for server and Chromium lifecycle,
 isolated pages, and failure on uncaught page errors. Benchmarks manage their own lifecycle.
+The [Observatory network](docs/validation.md#production-scale-timeline) reproduces
+the production timeline workload with fictional data. After building and installing
+Chromium, run `node --test test/browser/timeline-production.mjs` for its Scenario N gates.
 After a build and Chromium installation, use `npm run benchmark` to reproduce
 the [gallery and timeline measurements](docs/validation.md#reproduce-the-benchmark),
 and `npm run benchmark:3d` for the matched 2D/3D

@@ -32,6 +32,7 @@ const captures = [
   ["timeline-dense", "#dense-exhibit", "#dense-registry .gt-surface svg > g"],
   ["timeline-lifespan", "#lifespan-exhibit", "#lifespan-registry .gt-surface svg > g"],
   ["timeline-lifespan-vertical", "#lifespan-exhibit", "#lifespan-registry .gt-surface svg > g"],
+  ["timeline-production", "#production-timeline-exhibit", "#production-timeline .gt-surface svg > g"],
   ["ww2-states", "#ww2-states", "#states .gt-labels .gt-label"],
   ["ww2-events", "#ww2-events", "#war .gt-labels .gt-label"],
   ...[...windows.keys()].map((name) => [name, "#ww2-states", "#states .gt-labels :is(.gt-label, .gt-phone-row)"]),
@@ -48,7 +49,7 @@ const captures = [
   ["globe", "main", "#globe canvas", "/globe"],
 ].filter(([name]) => requested.length === 0 || requested.includes(name));
 assert.ok(captures.length, "Provide a gallery name: timeline, explore-3d, timeline-3d, timeline-3d-mobile, timeline-dense, timeline-lifespan, "
-  + "timeline-lifespan-vertical, ww2-states, ww2-events, pie, pie-3d, network, "
+  + "timeline-lifespan-vertical, timeline-production, ww2-states, ww2-events, pie, pie-3d, network, "
   + "network-frequency-3d, network-recency-3d, bars, lineage, globe");
 const server = createDemoServer().listen(0, "127.0.0.1");
 let browser;
@@ -90,6 +91,7 @@ try {
       await page.goto(`${origin}${path}`);
       currentRoute = path;
     }
+    if (name === "timeline-production") await page.locator(target).scrollIntoViewIfNeeded();
     if (name.startsWith("timeline-3d")) {
       await page.getByRole("group", { name: "Station log timeline view" }).getByRole("button", { name: "3D" }).click();
       await page.locator(ready).first().waitFor();

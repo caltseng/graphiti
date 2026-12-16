@@ -6,7 +6,7 @@ evaluation.
 
 | Contract | Targeted evidence | Unfulfilled or unverified |
 | --- | --- | --- |
-| [Timeline](spec/timeline-library-requirements.md) | Model and Chromium fixtures cover truthful dates and spans, ancestry, compact lanes, grouping and route details, input, resize and teardown. | Full A-I visual/input parity in both orientations is not established (including vertical drag); no physical-touch or screen-reader evaluation. P0-11 is partial: no large dense/branching case, continuous frame timing, or supported budget. No church-lineage release example. Rotated vertical labels have no reader-comprehension evaluation. See also [P0-12](#calendar-readability-results). |
+| [Timeline](spec/timeline-library-requirements.md) | Model and Chromium fixtures cover truthful dates and spans, ancestry, compact lanes, grouping and route details, input, resize and teardown. See [production-scale evidence](#production-scale-timeline). | No physical-touch or screen-reader evaluation, cross-engine capacity claim, or measured 1,000-/10,000-record tiers. Rotated vertical labels have no reader-comprehension evaluation. See also [P0-12](#calendar-readability-results). |
 | [Pie/donut](spec/pie-component-requirements.md) | PIE-01 through PIE-07 / PIE-A through PIE-J cover geometry, missing values, drill and focus, label/list access, motion and mount isolation. | No physical-touch or assistive-technology evaluation, cross-engine results or supported scale. |
 | [Network](spec/network-component-requirements.md) | NET-01 through NET-07 / NET-A through NET-H cover identity, typed edge evidence, bands and uncertainty, full cohort access, atomic replacement and input. The package and Chromium checks also cover static SVG and strict CSP. | Live sources, access/ingest and recency/frequency computation are out of scope. No physical-touch or assistive-technology evaluation, cross-engine results or supported scale. |
 | [Globe (G1-G8)](architecture/globe.md#globe-contract-g1-g8) | G1-G4 and G6 cover projection, clipping, holes, hit testing and view bounds; the [globe Chromium fixture](../README.md#globe-browser-check) covers pointer, list and keyboard access, emulated pinch, labels and reduced motion. | No physical-touch, assistive-technology, cross-engine, scale or real boundary-data evidence. Host token overrides are not measured. |
@@ -28,10 +28,70 @@ scope; consumer repositories own their integrations.
 | --- | --- |
 | Graphiti foundation docs | Tracked footprint and links |
 | Graphiti typed core | Build, model fixtures and installed tarball: ESM, CommonJS, declarations, CSS and static reports |
-| Graphiti timeline Chromium | Timeline, globe, spatial foundation, integrated 3D gallery, benchmarks and gallery capture |
+| Graphiti timeline Chromium | Timeline including production-scale latency gates, globe, spatial foundation, integrated 3D gallery, benchmarks and gallery capture |
 | Graphiti pie Chromium | 2D and 3D pie |
 | Graphiti network Chromium | 2D and 3D network, ordinal lineage and static reports |
 | Graphiti bars Chromium | Fixed bars and captures |
+
+## Production-scale timeline
+
+The public [Church History explorer](https://main-branch.com/church-history/)
+rendered 18 lane columns. Its [published graph payload](https://main-branch.com/data/data.js)
+contained 92 records, 78 relationships and 37 presentation events, with record
+start years 1054–2009 (2026-12-16). The compact, entirely synthetic
+[Observatory network](../demo/production-timeline.mjs) exercises 18 lanes, 109
+records, 90 relationships and 40 events, spanning 1000-01-01 through
+2025-12-31. This covers the full published payload before host filtering.
+
+The Church History incident baseline at 1440x900 was on the live consumer,
+not the hosted fixture: longest reported initial task 1510 ms, drag task
+1174 ms, and wheel task 847 ms. Do not compare those numbers as a matched
+benchmark. Scenario N reports the longest observed tasks, p95 pan frame
+interval and input-to-updated-paint timings per orientation on Ubuntu 24.04
+hosted Chromium at 1440x900. The hosted check writes results to its job summary.
+
+The [first hosted run](https://github.com/caltseng/graphiti/actions/runs/49806151646)
+at `34ec369` used Chromium 145.0.7632.6 on Ubuntu 24.04 (AMD EPYC 9V74, 4
+vCPUs). Horizontal passed every budget. Vertical wheel paint took **102.3 ms**
+against a 100 ms budget; the other vertical metrics passed. A dash means no
+task was reported by the Long Tasks observer. All times are in milliseconds.
+
+| Orientation | Initial longest task | Pan p95 / longest task | Button / wheel / pinch paint | Longest zoom task | Overview / decades / years / months paint |
+|---|---:|---:|---:|---:|---:|
+| Horizontal | — | 16.8 / — | 46.6 / 67.6 / 49.4 | — | 46.4 / 119.6 / 30.8 / 69.6 |
+| Vertical | 59 | 16.7 / — | 61.3 / **102.3** / 61.6 | — | 59.0 / 90.2 / 52.6 / 68.6 |
+
+After reducing route geometry queries and redundant viewport repaints, the
+[hosted run](https://github.com/caltseng/graphiti/actions/runs/49807100964)
+at `3546a356aa5b72667011a952506d7555fc3d6f16` passed every budget on the same
+fixture, viewport, runner class and Chromium version. Vertical wheel paint
+was **98.9 ms**, only 1.1 ms under budget on this run.
+
+| Orientation | Initial longest task | Pan p95 / longest task | Button / wheel / pinch paint | Longest zoom task | Overview / decades / years / months paint |
+|---|---:|---:|---:|---:|---:|
+| Horizontal | — | 16.7 / — | 30.9 / 63.8 / 44.2 | — | 44.7 / 114.5 / 32.9 / 70.9 |
+| Vertical | 60 | 16.7 / — | 58.6 / 98.9 / 62.6 | — | 53.7 / 80.6 / 49.7 / 73.7 |
+
+Independent review found that the pan window closed before pointer release, so
+the deferred settle layout was not measured. Scenario N now measures release to
+the next frame separately, with the zoom-step limit of no task over 150 ms. The
+[hosted run](https://github.com/caltseng/graphiti/actions/runs/49809734268) at
+`69c234da94bf4a6ce5a2158b5a0f51ce4a885223` passed every budget, using Chromium
+145.0.7632.6 on Ubuntu 24.04 (Intel Xeon 6975P-C, 4 vCPUs).
+
+| Orientation | Initial longest task | Pan p95 / longest task | Pan settle elapsed / longest task | Button / wheel / pinch paint | Longest zoom task | Overview / decades / years / months paint |
+|---|---:|---:|---:|---:|---:|---:|
+| Horizontal | — | 16.8 / — | 38.7 / — | 29.9 / 64.0 / 44.3 | — | 37.4 / 91.8 / 35.0 / 64.5 |
+| Vertical | 50 | 16.7 / — | 43.3 / — | 55.1 / 95.5 / 52.9 | — | 53.9 / 79.5 / 47.7 / 55.3 |
+
+Local reproduction, Chromium 145.0.7632.6 on Windows (Ryzen 9 5900HS, 16 logical
+CPUs), 1440x900. All values are milliseconds; a dash means the Long Tasks
+observer found no task of 50 ms or more in the sample.
+
+| Orientation | Initial longest task | Pan p95 / longest task | Button / wheel / pinch paint | Longest zoom task | Overview / decades / years / months paint |
+|---|---:|---:|---:|---:|---:|
+| Horizontal | 55 | 16.8 / — | 31.1 / 62.7 / 46.1 | — | 47.0 / 146.4 / 41.0 / 80.5 |
+| Vertical | 65 | 16.7 / — | 64.6 / 80.1 / 58.8 | 51 | 58.6 / 102.3 / 57.8 / 67.7 |
 
 ## Calendar readability results
 

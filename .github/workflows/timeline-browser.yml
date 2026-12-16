@@ -27,6 +27,9 @@ jobs:
       - run: npm run test:browser
         env:
           GRAPHITI_TIMELINE_SCREENSHOTS: ${{ runner.temp }}/relationship-timeline
+      - name: Gate production-scale calendar interactions
+        if: ${{ !cancelled() }}
+        run: node --test test/browser/timeline-production.mjs
       - run: node --test test/browser/spatial.mjs
       - run: node --test test/browser/globe.mjs
       - run: node --test test/browser/gallery-3d.mjs

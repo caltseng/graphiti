@@ -9,6 +9,7 @@ interface GestureCamera {
   position(event: PointerEvent | WheelEvent): Position;
   /** Drag: translate the domain so the date at from follows the pointer to to. */
   move(from: number, to: number, cross: number): void;
+  endDrag(commit: boolean): void;
   /** Wheel: scale the domain about the date at at. */
   zoom(at: number, factor: number): void;
   startPinch(at: number): (to: number, factor: number, cross: number) => void;
@@ -24,14 +25,21 @@ export function bindTimelineGestures(surface: HTMLElement, camera: GestureCamera
       return { x: along, y: cross };
     },
     move: (from, to) => camera.move(from.x, to.x, to.y - from.y),
+    endDrag: (commit) => camera.endDrag(commit),
     startPinch(at) {
       const move = camera.startPinch(at.x);
       return (to, factor) => move(to.x, factor, to.y - at.y);
     },
     endPinch: () => camera.endPinch(),
     zoom: (event, factor) => camera.zoom(camera.position(event).along, factor),
-    captureOnDown: (event) => event.pointerType !== "touch" &&
-      !(event.target instanceof Element && event.target.closest("button")),
+    captureOnDown(event) {
+      if (event.pointerType === "touch") return false;
+      const control = event.target instanceof Element ? event.target.closest("button") : null;
+      // Capture on the control until the drag threshold so an ordinary click still reaches it.
+      if (control) control.setPointerCapture(event.pointerId);
+      return !control;
+    },
+    suppressOnCancel: true,
     nativeTouchScroll: () => surface.hasAttribute("data-time-scroll"),
     ignoreWheel: (event) => !event.ctrlKey && (
       (surface.hasAttribute("data-time-scroll") && Math.abs(event.deltaX) >= Math.abs(event.deltaY)) ||

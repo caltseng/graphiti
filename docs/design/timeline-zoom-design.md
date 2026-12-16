@@ -37,8 +37,8 @@ unexplained icons and `3 entries` groups that are "meaningless" zoomed out. Owne
   (named eras, named groups, landmark events); zooming in restores every body and relationship.
 - **Truthful time.** Positions and lengths are proportional; cards mark a start date and the line
   after a card is the body's real lifespan. Labels may move; anchors never do.
-- **Space over squeeze.** Prefer more rows and page scrolling to collisions, truncation and
-  nested scroll areas. Nothing overlaps.
+- **Space over squeeze.** Keep one chart. When lanes do not fit, scroll them
+  inside that chart rather than colliding, truncating, or repeating the axis.
 - **Context is named.** Bodies that began long before the visible period are a thin named
   context line ("Kingdom of Italy since 1861 · until 1946"), not a stack of cards at the edge.
 - **Relationships read as sentences.** "Nazi Germany *occupied as* US, British, French and Soviet
@@ -63,17 +63,27 @@ Levels switch on visible span (thresholds are starting points, to be tuned with 
 | Selected story | any | The selected lineage is fully labeled across lanes; everything else fades to grey lines. | Members shown individually. | A story panel lists each relationship in order as a sentence, bundled ("1945 Nazi Germany occupied as American, British, French and Soviet occupation zones"). | [m5](mocks/timeline/m5-focus.png) |
 | Phone overview | 390 px | Compact strip per lane, then a dated list of every era and body (secondary bodies muted). | Named eras in the list. | Landmark events listed as dated sentences. | [m6](mocks/timeline/m6-phone-overview.png) |
 | Vertical · decades | ~20–60 years, time runs down | Each lane is a column with upright labels. Overlapping bodies get thin 12 px lifespan tracks; cards share one upright column and, when a period is crowded, move down joined by a leader to their start date. A country picker chooses the columns. | Stacked cards, as at decades. | Labeled curves and named stubs, as at decades. | [m7](mocks/timeline/m7-vertical.png) |
-| Phone vertical | 390 px, one lane | A single selected country's column with the same cards, tracks and leaders. | Stacked cards. | Labeled curves. | [m8](mocks/timeline/m8-phone-vertical.png) |
+| Phone vertical | 390 px, one visible slice | The same cards, tracks and leaders; scroll sideways for the remaining lanes or choose a country to filter. | Stacked cards. | Labeled curves. | [m8](mocks/timeline/m8-phone-vertical.png) |
 | Group preview | any level with a group | Unchanged. | Hover, focus or tap opens an in-place popover listing every member with dates, with **Show** per member, **Open group in place** and **Zoom to** the group's dates. | Unchanged. | [m9](mocks/timeline/m9-preview-group.png) |
 | Route preview | any level with a combined route | Unchanged. | Unchanged. | The combined route opens a popover listing each relationship as source → target with its phrase and exact date, a **Select** action per relationship, **Show all endpoints** and **Copy as text**. | [m10](mocks/timeline/m10-preview-route.png) |
 | Phone preview | 390 px | Unchanged. | The same group or route preview opens as a bottom sheet on tap. | As route preview. | [m11](mocks/timeline/m11-phone-preview.png) |
 | Dark theme | any | Same meanings and shapes with re-measured tokens (see *Dark theme* under the visual design system). | As the matching light level. | As the matching light level. | [m12](mocks/timeline/m12-dark-overview.png), [m13](mocks/timeline/m13-dark-decades-preview.png), [m14](mocks/timeline/m14-dark-phone-vertical.png) |
 
+**One chart at every level.** Desktop and phone use one date axis and one plot,
+even when event tracks and lane columns do not fit side by side. At desktop
+sizes the visible plot is a window onto all lanes: overflow scrolls down in
+horizontal charts and sideways in vertical charts. The axis stays in the
+frame and lane titles stay pinned along time as their lanes scroll into view.
+The vertical mocks illustrate a visible slice, not a limit on lane count;
+the picker is an optional filter. Earlier fit-without-scroll guidance is superseded.
+While a card or label is dragged, the drawing and date labels move together;
+release without crossing the drag threshold still activates.
+
 **Phones use vertical for detail levels.** Horizontal decades, years and months were mocked at
 390 px and rejected: about 11 px per year cannot hold 150 px cards, so cards and sentences
 overlapped. On viewports narrower than about 600 px, the overview keeps its strip-and-list layout
-(`m6`) and every detail level renders in vertical orientation with one country column and the
-country picker (`m8`, `m14`). Users may still choose horizontal; it then scrolls horizontally at
+(`m6`) and every detail level defaults to vertical; at phone width only part
+of the scrollable chart may be visible (`m8`, `m14`). Users may still choose horizontal; it then scrolls horizontally at
 the detail level's minimum pixels-per-year rather than overlapping.
 
 ### Transitions between levels
