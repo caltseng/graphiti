@@ -242,6 +242,9 @@ the initiating control or matching record; announce selections and mode
 changes, not frame-by-frame camera motion. Named DOM buttons provide orbit
 and pan in both axes, zoom in/out and reset; native keyboard access doesn't
 require focus on the canvas or a modifier chord.
+Timeline, pie and network share one action table and step sizes for buttons
+and shortcuts. On the focused 3D surface, arrows orbit, Shift+arrows pan,
+plus/equal and minus zoom, and Home invokes the chart's fit or reset button.
 
 Keep camera state separate from semantic selection, time domain, drill path
 and evidence context. Use the existing typed identities when mapping mode

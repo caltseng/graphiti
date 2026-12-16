@@ -164,7 +164,8 @@ test("3D-01/02/03/05/06: every gallery exhibit orbits, pans, zooms, resets and s
   base.forEach((point, i) => assert.ok(point, `${exhibits[i].name}: anchor visible at the reading pose`));
 
   for (const [i, exhibit] of exhibits.entries()) {
-    for (const action of ["Orbit right", "Pan right", "Zoom in"]) {
+    const stage = page.locator(exhibit.stage);
+    for (const [action, key] of [["Orbit right", "ArrowRight"], ["Pan right", "Shift+ArrowRight"], ["Zoom in", "="]]) {
       const before = await anchors(page);
       await control(page, exhibit, action).click();
       assert.equal(await control(page, exhibit, action).evaluate((node) => node === document.activeElement), true,
@@ -176,15 +177,12 @@ test("3D-01/02/03/05/06: every gallery exhibit orbits, pans, zooms, resets and s
       });
       await control(page, exhibit, exhibit.reset).click();
       assert.deepEqual(await locate(page, exhibit), base[i], `${exhibit.name}: ${exhibit.reset} restores the reading pose`);
+      await stage.press(key);
+      assert.deepEqual(await locate(page, exhibit), moved[i], `${exhibit.name}: ${key} matches ${action}`);
+      assert.equal(await stage.evaluate((node) => node === document.activeElement), true);
+      await page.keyboard.press("Home");
+      assert.deepEqual(await locate(page, exhibit), base[i], `${exhibit.name}: Home restores the reading pose`);
     }
-
-    const stage = page.locator(exhibit.stage);
-    await stage.focus();
-    await page.keyboard.press("ArrowRight");
-    assert.notDeepEqual(await locate(page, exhibit), base[i], `${exhibit.name}: arrow key orbits`);
-    assert.equal(await stage.evaluate((node) => node === document.activeElement), true);
-    await page.keyboard.press("Home");
-    assert.deepEqual(await locate(page, exhibit), base[i], `${exhibit.name}: Home restores the reading pose`);
 
     const selected = await evaluate(page, exhibit.selected);
     const start = await emptyPoint(page, exhibit);

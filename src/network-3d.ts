@@ -2,7 +2,7 @@ import type { NetworkEdge, NetworkNode, NetworkObservation, NetworkPoint } from 
 import { mountNetworkView, type NetworkBrowser, type NetworkBrowserOptions,
   type NetworkSnapshot, type NetworkSpatialAdapter } from "./network-mount.js";
 import { buildNetworkScene, emphasizeNetwork, type NetworkIdentity } from "./network-scene.js";
-import { mountSpatialView } from "./spatial-view.js";
+import { bindSpatialControls, createSpatialStatus, mountSpatialView } from "./spatial-view.js";
 
 export type Network3DMode = "2d" | "3d";
 export interface Network3DOptions<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation>
@@ -52,11 +52,9 @@ export function mountNetwork3D<N extends NetworkNode, E extends NetworkEdge, O e
       const help = el("p", "gn-spatial-help", "Drag to orbit, Shift+drag to pan, and scroll to zoom. "
         + "One finger orbits; two fingers pan and pinch. Ring order is unchanged. Height is decorative, not frequency, "
         + "recency or closeness. Use the picker for exact values and hidden records.");
-      const warning = el("p", "gn-spatial-help");
-      warning.hidden = true;
-      warning.setAttribute("aria-live", "polite");
+      const warning = createSpatialStatus(doc, "gn-spatial-help", true);
       controls.before(modes);
-      controls.after(toolbar, help, warning);
+      controls.after(toolbar, help, warning.element);
       const stage = el("div", "gn-spatial-stage");
       stage.tabIndex = 0;
       stage.setAttribute("role", "region");
@@ -74,35 +72,10 @@ export function mountNetwork3D<N extends NetworkNode, E extends NetworkEdge, O e
       let mode: Network3DMode = "2d";
       let view: ReturnType<typeof mountSpatialView> | undefined;
       let canEnter = true;
-      const reset = () => view?.reset();
-      const fit = () => view?.frame(scene.bounds, true);
-      const zoomIn = () => view?.zoom(0.75);
-      const zoomOut = () => view?.zoom(1 / 0.75);
-      const arrows = [
-        ["ArrowLeft", "left", -1, 0], ["ArrowRight", "right", 1, 0],
-        ["ArrowUp", "up", 0, 1], ["ArrowDown", "down", 0, -1],
-      ] as const;
-      for (const [, direction, dx, dy] of arrows) {
-        toolbar.append(button(`Orbit ${direction}`, () => view?.orbit(dx * 0.22, dy * 0.18)));
-      }
-      for (const [, direction, dx, dy] of arrows) {
-        toolbar.append(button(`Pan ${direction}`, () => view?.pan(dx * 48, -dy * 48)));
-      }
-      toolbar.append(button("Zoom in", zoomIn), button("Zoom out", zoomOut),
-        button("Fit 3D", fit), button("Reset 3D", reset));
-      stage.addEventListener("keydown", (event) => {
-        if (event.altKey || event.ctrlKey || event.metaKey) return;
-        const move = arrows.find(([key]) => key === event.key);
-        if (move) {
-          const [, , dx, dy] = move;
-          if (event.shiftKey) view?.pan(dx * 48, -dy * 48);
-          else view?.orbit(dx * 0.22, dy * 0.18);
-        } else if (event.key === "Home") reset();
-        else if (event.key === "+" || event.key === "=") zoomIn();
-        else if (event.key === "-") zoomOut();
-        else return;
-        event.preventDefault();
-      }, { signal });
+      bindSpatialControls(() => view, toolbar, stage, signal, {
+        fit: { label: "Fit 3D", run: () => view?.frame(scene.bounds, true) },
+        home: { label: "Reset 3D", run: () => view?.reset() },
+      });
 
       const focused = () => {
         const tree = map.getRootNode();
@@ -122,8 +95,7 @@ export function mountNetwork3D<N extends NetworkNode, E extends NetworkEdge, O e
         const moveFocus = focus === depth || stage.contains(focus) || toolbar.contains(focus);
         canEnter = false;
         mode = "2d";
-        warning.hidden = false;
-        warning.textContent = `3D unavailable: ${error.message.replace(/[.!?]+$/, "")}. Use the 2D map or record picker.`;
+        warning.show(`3D unavailable: ${error.message.replace(/[.!?]+$/, "")}. Use the 2D map or record picker.`);
         display();
         if (moveFocus) events.focusList();
         options.onFallback?.(error);
@@ -149,7 +121,7 @@ export function mountNetwork3D<N extends NetworkNode, E extends NetworkEdge, O e
               },
               onRetryAvailable: () => {
                 canEnter = true;
-                warning.textContent = "3D is available to retry. Choose 3D to return to the spatial map.";
+                warning.show("3D is available to retry. Choose 3D to return to the spatial map.");
                 display();
               },
             });
@@ -159,8 +131,7 @@ export function mountNetwork3D<N extends NetworkNode, E extends NetworkEdge, O e
           if (signal.aborted) return false;
           view.setActive(mode === "3d");
           if (!view.available) return false;
-          warning.hidden = true;
-          warning.textContent = "";
+          warning.hide();
         }
         if (moveFocus && mode === next) (next === "3d" ? depth : flat).focus({ preventScroll: true });
         return true;

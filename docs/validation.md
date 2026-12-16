@@ -189,12 +189,12 @@ weekly schedule or `workflow_dispatch` and uploads the same JSON artifact.
 
 | Metric | Target | Worst across workloads in the hosted run |
 | --- | --- | --- |
-| Cold 2D-to-3D switch | Under 1 s | 66.7 ms max |
+| Cold 2D-to-3D switch | Under 1 s | 88.6 ms max |
 | Continuous orbit frame interval | p95 at most 33 ms | 16.8 ms p95 |
-| Selection | p95 at most 100 ms | 29.3 ms p95 |
+| Selection | p95 at most 100 ms | 30.3 ms p95 |
 
-The [hosted SwiftShader run](https://github.com/caltseng/graphiti/actions/runs/49385454519)
-retains raw JSON and captures in `gallery-3d-evidence`. Occlusion can hide
+The [hosted SwiftShader run for shared camera controls](https://github.com/caltseng/graphiti/actions/runs/49696695814)
+met all three targets and retains raw JSON and captures in `gallery-3d-evidence`. Occlusion can hide
 anchors (up to 7 of 109 on the recency map in the reading pose) or miss a
 mark; equivalent list and picker access remains necessary. Headless 60 Hz
 frame intervals are not compositor presentation, high-refresh smoothness or
