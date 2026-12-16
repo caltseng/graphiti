@@ -1737,6 +1737,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     surface.classList.remove("is-gliding");
     const domain = dragDomain;
     dragDomain = undefined;
+    panOffset = 0;
     plotFrame.style.removeProperty("--gt-pan");
     if (commit && domain && domain.start !== view.domain.start) {
       panned = true;
@@ -1788,6 +1789,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     glide.stop();
     surface.classList.remove("is-gliding");
     dragDomain = undefined;
+    panOffset = 0;
     plotFrame.style.removeProperty("--gt-pan");
     previewController.setPanning(false);
   }
@@ -2235,8 +2237,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       gestures.clear();
       abort.abort();
       motion.stop();
-      clearSnap();
-      glide.stop();
+      // Discard a held glide first so teardown never commits it and notifies the host.
+      dropGlide();
       glideInput(false);
       stillGoing.destroy();
       playback.sync(false);

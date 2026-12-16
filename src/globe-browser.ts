@@ -373,14 +373,18 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     if (!radius) return glide.reset();
     const degrees = 65 / radius;
     let painted = dragPoint;
+    const minY = dragPoint.y + (-90 - view.latitude) / degrees;
+    const maxY = dragPoint.y + (90 - view.latitude) / degrees;
     glide.release(dragPoint, {
       // Longitude wraps freely; latitude rests at the poles.
-      bounds: { minX: -Infinity, maxX: Infinity,
-        minY: dragPoint.y + (-90 - view.latitude) / degrees, maxY: dragPoint.y + (90 - view.latitude) / degrees },
+      bounds: { minX: -Infinity, maxX: Infinity, minY, maxY },
       paint: (point) => {
+        // The view clamps at a pole, so track the clamped point; otherwise the spring back from an
+        // overshoot would turn the globe away from the pole it should rest on.
+        const y = Math.min(maxY, Math.max(minY, point.y));
         const east = (painted.x - point.x) * degrees;
-        const north = (point.y - painted.y) * degrees;
-        painted = point;
+        const north = (y - painted.y) * degrees;
+        painted = { x: point.x, y };
         if (east || north) move(east, north);
       },
       done() {},
@@ -615,6 +619,12 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     if (selected !== null && !snapshot.some(({ id }) => id === selected)) {
       throw new Error(`Unknown globe selection: ${selected}`);
     }
+    // New data stops a coasting glide or pending zoom settle where it is.
+    glide.stop();
+    zoomSettle?.stop();
+    zoomSettle = undefined;
+    if (settleTimer !== undefined) browser.clearTimeout(settleTimer);
+    settleTimer = undefined;
     const nextItinerary = itinerary && journeyStops(itinerary.map(({ id }) => id), snapshot);
     const previousItinerary = itinerary;
     const changedItinerary = nextItinerary && previousItinerary && nextItinerary.some(({ label, point }, index) => {

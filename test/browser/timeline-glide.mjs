@@ -377,3 +377,51 @@ test("the time axis never scrolls, so a programmatic scroll cannot leave the lea
     await page.context().close();
   }
 });
+
+test("M8: a wheel zoom after a glide settles from where it zoomed, not from the glide's old offset", async (t) => {
+  const page = await pageFor(t, { reducedMotion: "no-preference" });
+  const plot = await mountGlideProbe(page, undefined);
+  await flick(page, plot);
+  await rest(page);
+  const box = await geometry(plot);
+  await page.mouse.move(box.x + box.width / 2, box.y + 8);
+  await page.mouse.wheel(0, -120);
+  await nextFrame(page);
+  const zoomed = await page.evaluate(() => window.probe.getView().domain);
+  // Wait out the 260 ms idle snap.
+  await page.waitForTimeout(400);
+  await rest(page);
+  const settled = await page.evaluate(() => window.probe.getView().domain);
+  const width = zoomed.end - zoomed.start;
+  assert.ok(Math.abs(settled.start - zoomed.start) < width * .1,
+    `the snap stays near the zoomed view: moved ${settled.start - zoomed.start} of ${width} days`);
+  assert.equal(await page.locator("#glide-probe .gt-frame").evaluate((node) => node.style.getPropertyValue("--gt-pan")), "");
+});
+
+test("M8: destroying while a press holds a glide does not commit it to the host", async (t) => {
+  const page = await pageFor(t, { reducedMotion: "no-preference" });
+  const plot = await mountGlideProbe(page, undefined);
+  await page.evaluate(async () => {
+    const { createTimeline } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const { stationLog, timelineOptions } = await import("/demo/fixtures.mjs");
+    const host = document.querySelector("#glide-probe");
+    const view = window.probe.getView();
+    window.probe.destroy();
+    window.changes = 0;
+    window.probe = mountTimeline(host, createTimeline(stationLog, timelineOptions).value, {
+      name: "Glide probe", nodeLabel: (record) => record.label, initialView: view,
+      onViewChange: () => { window.changes++; },
+    });
+  });
+  await nextFrame(page);
+  await flick(page, plot);
+  assert.ok(await glidingNow(page));
+  const box = await geometry(plot);
+  await page.mouse.move(box.x + box.width / 2, box.y + 8);
+  await page.mouse.down();
+  const before = await page.evaluate(() => window.changes);
+  await page.evaluate(() => window.probe.destroy());
+  await page.mouse.up();
+  assert.equal(await page.evaluate(() => window.changes), before, "teardown does not report a view change");
+});

@@ -669,3 +669,44 @@ test("M8: the globe coasts after a flick, wheel zoom settles round, and setMotio
   assert.deepEqual(result.off.rested, result.off.released, "glide off: no movement after release");
   assert.ok(![1, 1.5, 2, 3, 4].includes(result.off.zoom), `glide off: zoom stays where the wheel left it: ${result.off.zoom}`);
 });
+
+test("M8: a globe glide past a pole rests on it, and update stops a running glide", async (t) => {
+  const page = await openPage(t);
+  const result = await page.evaluate(async () => {
+    const { mountGlobe } = await import("/dist/globe-browser.js");
+    const host = document.createElement("div");
+    host.style.cssText = "width: 600px; height: 600px";
+    document.querySelector("main").prepend(host);
+    host.scrollIntoView();
+    const globe = mountGlobe(host, { features: [], view: { longitude: 0, latitude: 70, zoom: 1.3 } });
+    const canvas = host.querySelector("canvas");
+    const box = canvas.getBoundingClientRect();
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const frame = () => new Promise(requestAnimationFrame);
+    const pointer = (type, x, y) => canvas.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1,
+      isPrimary: true, button: 0, buttons: type === "pointerup" ? 0 : 1, clientX: box.left + x, clientY: box.top + y }));
+    // Dragging down turns the globe north; flick hard enough to coast past the pole.
+    const flick = async (dx = 0) => {
+      pointer("pointerdown", 300, 200);
+      for (const step of [1, 2, 3, 4]) {
+        await frame();
+        pointer("pointermove", 300 + dx * step, 200 + 30 * step);
+      }
+      pointer("pointerup", 300 + dx * 4, 320);
+    };
+    await flick();
+    await wait(1800);
+    const pole = globe.getView().latitude;
+    globe.setView({ longitude: 0, latitude: 0, zoom: 1.3 });
+    await flick(-30);
+    await frame();
+    globe.update([]);
+    const stopped = globe.getView();
+    await wait(800);
+    const after = globe.getView();
+    globe.destroy();
+    return { pole, stopped, after };
+  });
+  assert.ok(Math.abs(result.pole - 90) < 1e-6, `the glide rests on the pole: ${result.pole}`);
+  assert.deepEqual(result.after, result.stopped, "update stops the glide where it is");
+});
