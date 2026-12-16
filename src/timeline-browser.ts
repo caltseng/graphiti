@@ -749,20 +749,22 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const maxWidth = flowing ? Math.min((scrollingTime ? width - axisInset * 2 : size.width) - 2, 326) :
       Math.min(size.width, 240, vertical ? Math.max(coarse ? 44 : 24, Math.floor(width * 0.52)) : size.width);
     let column = 120;
+    let wordLimit = 0;
     // Vertical compact titles run along the time axis; a long title only pushes early marks to one more narrow track,
     // so titles may use the whole axis (up to 240px) rather than truncating on short plots.
     const titleMax = density === "compact" && vertical ? Math.min(240, size.height) :
       headingInset > axisInset ? headingInset - 8 : maxWidth;
-    const measureNode = (key: string, create: () => HTMLElement): LabelSize => {
-      const cacheKey = `${column}:${key}`;
+    const measureNode = (key: string, create: () => HTMLElement, titleMinimum = 0): LabelSize => {
+      const cacheKey = `${column}:${titleMinimum}:${key}`;
       const cached = measured.get(cacheKey);
       if (cached) return cached;
       const node = create();
       measure.append(node);
       if (!columns && density === "compact" && vertical && node.matches(".gt-label, .gt-lane-title") &&
+          node.style.inlineSize !== "min-content" &&
           doc.defaultView?.getComputedStyle(node).writingMode === "horizontal-tb") {
         // Hosts can keep vertical calendars upright; bound these labels by lane width, not time-axis height.
-        node.style.maxInlineSize = `${column}px`;
+        node.style.maxInlineSize = `${Math.max(column, titleMinimum)}px`;
       }
       const box = node.getBoundingClientRect();
       node.remove();
@@ -770,17 +772,28 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       measured.set(cacheKey, dimensions);
       return dimensions;
     };
-    const measureLabel = (text: string, group: boolean, qualifier: string): LabelSize =>
-      measureNode(JSON.stringify([text, group, qualifier]), () => {
+    const measureLabel = (text: string, group: boolean, qualifier: string): LabelSize => {
+      const label = (context: string) => {
         const node = button(text);
         if (group) {
           node.className = "gt-label gt-group-label";
-          addGroupContext(node, qualifier);
-        } else decorateDetailCard(node, qualifier);
+          addGroupContext(node, context);
+        } else decorateDetailCard(node, context);
+        return node;
+      };
+      const minimum = wordLimit > column
+        ? measureNode(JSON.stringify(["title-minimum", text, group]), () => {
+          const node = label("");
+          node.style.inlineSize = "min-content";
+          return node;
+        }).width : 0;
+      return measureNode(JSON.stringify([text, group, qualifier]), () => {
+        const node = label(qualifier);
         const inline = group && !vertical && density === "compact" && !scrollingTime ? Math.min(size.width, 326) : maxWidth;
         node.style.maxInlineSize = `${inline}px`;
         return node;
-      });
+      }, minimum <= wordLimit ? minimum : 0);
+    };
     const measureTitle = (lane: string): LabelSize | undefined => {
       const title = laneTitle(lane);
       return title === undefined ? undefined : measureNode(JSON.stringify(["lane", title]), () => {
@@ -830,7 +843,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         measureAnnotation, !separate && headingInset > axisInset, columns);
     };
     return { axisCross, maxWidth, measureNode, measureLabel, measureTitle, arrangeAnnotations,
-      setColumn(width: number) { column = width; } };
+      setColumn(width: number, titleLimit = 0) { column = width; wordLimit = titleLimit; } };
   }
 
   function layoutPaint(frame: PaintFrame) {
@@ -986,6 +999,17 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         lanes, length: size.height, crossStart, width, header: 0, narrow,
         ...(membership ? { membership } : {}),
         groupTitle: columnGroupTitle,
+        measureTitleMinimum: (entry) => {
+          const text = entry.kind === "group" ? entry.title : cardLabel(entry.node.record);
+          const context = entry.kind === "node" && detailCardContent(entry.node.placement, view.domain).context;
+          return measureNode(JSON.stringify(["column-title-minimum", text, entry.kind, context]), () => {
+            const node = button(text);
+            if (entry.kind === "group") decorateDetailGroup(node, "", true);
+            else decorateDatedCard(node, { context, dates: "", role: undefined });
+            node.style.inlineSize = "min-content";
+            return node;
+          }).width;
+        },
         measureCard: ({ record, placement }, inline) => {
           const text = cardLabel(record);
           const content = detailCardContent(placement, view.domain, options.presentationData?.role?.(record), shownLevel);
@@ -1039,25 +1063,37 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       panelAnnotations.push(laneAnnotations);
       columnExtents.push(alongExtent);
     }
-    for (let i = 0; !columns && i < count; i += perPanel) {
-      const lanes = timeline.lanes.slice(i, i + perPanel);
-      const subset = perPanel === count ? timeline : { ...timeline, lanes,
-        nodes: timeline.nodes.filter((node) => lanes.includes(node.lane)) };
+    for (let i = 0; !columns && i < count;) {
+      let lanes = timeline.lanes.slice(i, i + perPanel);
+      const buildPanel = (budget: number) => build(lanes.length === count ? timeline : { ...timeline, lanes,
+        nodes: timeline.nodes.filter((node) => lanes.includes(node.lane)) }, budget);
       const pageFlow = allowsCalendarPageFlow(vertical, zoomed, width);
       let budget = pageFlow ? Math.max(rows, Math.floor(limit / count / (coarse ? 54 : 40))) : rows;
-      let panel = build(subset, budget);
+      const titleLimit = panelHeight && density === "compact" && !options.rotateLabels
+        ? Math.min(maxWidth, width - bodyAnnotations.crossStart - 24) : 0;
+      setColumn(column, titleLimit);
+      let panel = buildPanel(budget);
+      while (titleLimit > column && panel.crossExtent > width && lanes.length > 1) {
+        lanes = lanes.slice(0, -1);
+        panel = buildPanel(budget);
+      }
       if (!("overviewBands" in panel) && flowing && !anchoredDetail && !pageFlow && budget > 1 && panel.crossExtent > fitHeight) {
         budget = Math.max(1, Math.floor(budget * fitHeight / panel.crossExtent));
-        panel = build(subset, budget);
+        panel = buildPanel(budget);
       }
       // Overlapping intervals can need more rails than the nominal column gutter.
+      if (titleLimit > column && panel.crossExtent > width) {
+        setColumn(column);
+        panel = buildPanel(budget);
+      }
       while (panelHeight && panel.crossExtent > width && column > 44) {
         column = Math.max(44, column - Math.max(4, Math.ceil((panel.crossExtent - width) / lanes.length)));
         setColumn(column);
-        panel = build(subset, budget);
+        panel = buildPanel(budget);
       }
       panels.push(panel);
       panelAnnotations.push(bodyAnnotations);
+      i += lanes.length || perPanel;
     }
     return { panels, panelAnnotations, columnExtents, phone, axisCross, annotationLayout, anchorCards, groupedDetail, measureNode };
   }
