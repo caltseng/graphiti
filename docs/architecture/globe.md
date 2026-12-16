@@ -61,6 +61,34 @@ view and pauses active auto-rotation until explicitly enabled again.
 alone does not emit a rotation callback. `onViewChange` fires only when the
 normalized view actually changes.
 
+## Journeys (M6)
+
+Set `journey: ["first-marker", "second-marker", "third-marker"]` in the mount
+options and opt in with `motion: { journeys: true }`. Stop IDs reference point
+features in order (at least two); revisits are allowed. Unknown or non-point
+IDs and antipodal legs throw before changing the chart. Add a waypoint for an
+antipodal leg. `setJourney(ids)` replaces and resets the itinerary without
+remounting; `setJourney(null)` clears it. Clear or replace the itinerary before
+an `update` that removes a referenced marker. Changing a stop's coordinates or
+label resets the journey; an unrelated feature update stops any in-flight leg.
+
+Play explicitly with the itinerary's **Play journey** button or
+`globe.playJourney()`. `playJourney(index)` visits an individual zero-based
+stop, like activating its itinerary button. The camera turns over 800 ms per
+stop at 1x, and the incoming great-circle arc draws as it turns. Each arrival
+announces the stop and pulses twice before resting with a ring; the journey
+does not change the host's feature selection or fire `onPick`. Playback offers
+pause, resume, stop and 0.5x–4x speeds. Globe input interrupts the current
+journey without resetting the camera; another stop retargets from the current
+camera. The globe never starts a journey on mount or on `setMotion`.
+
+The itinerary controls and their listeners exist only while journeys are
+enabled. Reduced motion (including the OS preference) skips directly to the
+requested stop, or the last stop for Play, with no pulses or intermediate views.
+When disabled or off, a host's explicit `playJourney` reaches the same static
+canvas result without rendering the itinerary or scheduling animation. Turning
+motion off or reducing it in flight finishes the requested journey immediately.
+
 Run `npm run demo` and visit `http://127.0.0.1:4173/globe` for the
 [standalone globe demo](../../demo/globe.html).
 See the [local globe browser check](../../README.md#globe-browser-check) and
