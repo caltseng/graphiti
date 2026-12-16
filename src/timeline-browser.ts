@@ -27,7 +27,7 @@ import { chartEntrance, edgeFeedback, entranceSequence } from "./chart-appearanc
 import { checkedMotion, createMotion, motionTiming, type MotionHandle, type MotionOption } from "./motion.js";
 import { decorateDatedCard, decorateDetailCard, detailCardContent, detailCardLabel, usesDetailCards } from "./timeline-detail-cards.js";
 import { decorateEventLabel, layoutTimeAnnotations, timeAnnotations, timelineAxis } from "./timeline-months.js";
-import { detailRouteGeometry, type DetailRelationships } from "./timeline-detail-routes.js";
+import type { DetailRelationships } from "./timeline-detail-routes.js";
 import { layoutOverview, overviewLabel, overviewRouteOverflow } from "./timeline-overview.js";
 import { allowsCalendarPageFlow, isPhoneOverview, renderPhoneOverview } from "./timeline-phone-overview.js";
 import {
@@ -422,7 +422,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   }
 
   let layout: Layout<N, E> | undefined;
-  const nextDetailGeometry = detailRouteGeometry(doc);
   const detailBundles = new Map<string, { edges: Timeline<N, E>["edges"]; type: string; title: string }>();
   let pendingReveal: { selection: Selection; focus: boolean } | undefined;
   let wireEndpoint: string | undefined;
@@ -1414,7 +1413,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       ...(shownLevel === "months" ? { displayDate: (placement) => describePlacement(placement, describeMonthDate) } : {}),
       anchoredCards: anchorCards || columns,
       ...(columns ? { columns } : {}),
-      geometry: nextDetailGeometry(),
       ...(options.edgeGroupTitle ? { summary: options.edgeGroupTitle } : {}),
       register: (id, edges, title) => detailBundles.set(id, { edges, title, type: edgeType(edges[0]!.record) }),
       ...(storyPlot ? { story: (ids: readonly string[]) => ids.every((id) => storyPlot.edges.has(id)) ? "member" as const : "quiet" as const } : {}),

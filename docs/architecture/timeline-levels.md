@@ -231,10 +231,11 @@ key deduplicates encodings and filters foundation marks by presence.
 Style each additional swatch in the owning layer. The shared foundation
 vocabulary remains available to each level.
 
-Detail routes reuse detached SVG geometry samples by exact path data
-across adjacent paints. Selection still reruns caption placement in priority
-order against the current cards and clips; neither the painted elements nor
-the placement result is cached.
+Detail and overview route geometry is computed in JavaScript from the same
+curves as the painted path data, so paints never query SVG path geometry.
+Selection still reruns caption placement in priority order against the
+current cards and clips; neither the painted elements nor the placement
+result is cached.
 
 | Stage | Owner module and seam |
 | --- | --- |
