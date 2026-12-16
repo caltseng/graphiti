@@ -11,6 +11,10 @@ test("M2: merge contributors stay in the trace without becoming ancestors", () =
     link("b-c", "b", "c", 2), link("c-d", "c", "d", 3)]);
   assert.deepEqual([...nodes].sort(), ["a", "b", "c", "d"]);
   assert.deepEqual(edges.map(({ id }) => id), ["a-c", "b-c", "c-d"]);
+  const diamond = traceLineage("a", [link("p-a", "p", "a", 0), link("p-b", "p", "b", 1), link("a-c", "a", "c", 2),
+    link("b-c", "b", "c", 3), link("p-c", "p", "c", 4)]);
+  assert.deepEqual([...diamond.nodes].sort(), ["a", "b", "c", "p"]);
+  assert.deepEqual(diamond.edges.map(({ id }) => id), ["p-a", "p-b", "a-c", "b-c", "p-c"]);
 });
 
 const open = useBrowser({

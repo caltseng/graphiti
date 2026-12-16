@@ -76,7 +76,8 @@ date on the timeline (falling back to target start) and target rank in ordinal
 lineage. `claim`, `claimed` and `disputed` links touching that lineage march as
 dashes; they do not extend structural ancestry. Direct structural sources of an
 edge into the lineage (merge contributors, as in the selected story) also pulse
-and stay undimmed, but their own predecessors do not. Unrelated SVG marks dim
+and stay undimmed, but their own predecessors do not. As in the story, every
+structural edge between two traced bodies is part of the trace. Unrelated SVG marks dim
 through paint opacity (`fill-opacity`, `stroke-opacity`) and HTML controls
 through `opacity`. Visible routes take 220 ms per
 hop; long traces group consecutive hops into at most nine beats. A route

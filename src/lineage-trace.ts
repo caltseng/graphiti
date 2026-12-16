@@ -43,6 +43,10 @@ export function traceLineage(seed: string, links: readonly TraceLink[]) {
       nodes.add(link.source);
     }
   }
+  // Like the story, every structural edge between two traced bodies belongs to the trace.
+  for (const link of links) {
+    if (!link.tentative && nodes.has(link.source) && nodes.has(link.target)) edges.set(link.id, link);
+  }
   for (const link of links) {
     if (link.tentative && (structural.has(link.source) || structural.has(link.target))) {
       edges.set(link.id, link);
