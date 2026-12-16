@@ -673,6 +673,7 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
       else journey.stop(false);
     }
     if (outgoing) {
+      entrance.cancel();
       draw();
       canvas.style.gridArea = "1 / 1";
       outgoing.style.gridArea = "1 / 1";

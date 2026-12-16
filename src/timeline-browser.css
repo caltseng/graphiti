@@ -177,8 +177,9 @@
 .graphiti-timeline .gt-viewport[data-orientation="vertical"] .is-panning > :is(svg, .gt-labels) {
   translate: 0 var(--gt-pan, 0px);
 }
-.graphiti-timeline .gt-frame:has(.is-panning) .gt-axis { --gt-axis-pan: var(--gt-pan, 0px); }
-.graphiti-timeline .gt-viewport:has(.is-panning) .gt-lane-title { --gt-title-pan: var(--gt-pan, 0px); }
+/* --gt-pan is only set on the frame during a drag; plain descendant rules avoid :has() subtree scans. */
+.graphiti-timeline .gt-frame .gt-axis { --gt-axis-pan: var(--gt-pan, 0px); }
+.graphiti-timeline .gt-viewport .gt-lane-title { --gt-title-pan: var(--gt-pan, 0px); }
 .graphiti-timeline .gt-viewport[data-orientation="horizontal"] .is-panning .gt-lane-title {
   translate: calc(-1 * var(--gt-title-pan, 0px)) 0;
   z-index: 3;

@@ -201,9 +201,8 @@ for (const orientation of ["horizontal", "vertical"]) {
       assert.equal(actual, level);
       assert.ok(sawMotion && !active && frames.length >= 5, `${level} must start and finish a real transition`);
     }
-    // Temporary M0 ceilings; see docs/spec/motion-requirements.md for the restoration targets.
-    assert.ok(maxTask <= 75 && frameP95 < 34,
-      `motion: ${frameP95}ms p95 frame (must be <34ms), ${maxTask}ms longest task (must be <=75ms)`);
+    assert.ok(maxTask <= 50 && frameP95 < 20,
+      `motion: ${frameP95}ms p95 frame (must be <20ms), ${maxTask}ms longest task (must be <=50ms)`);
   });
 
   test(`M1: production timeline playback budget (${orientation})`, async (t) => {

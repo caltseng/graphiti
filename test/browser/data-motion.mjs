@@ -144,6 +144,21 @@ test("M4: timeline holds start values for one frame, retargets mid-hold and rest
   assert.ok(report.started.held === 0 && report.started.animating > 0, JSON.stringify(report));
   assert.deepEqual(report.settled, none);
 });
+test("M4: a globe update during the entrance cancels it before crossfading", async (t) => {
+  const page = await pageFor(t, { reducedMotion: "no-preference" }, { url: "/globe" });
+  const report = await page.evaluate(() => {
+    const host = document.querySelector("#globe");
+    const entering = host.querySelectorAll(".graphiti-globe-entrance").length;
+    document.querySelector("#globe-observation").click();
+    const animated = host.getAnimations({ subtree: true }).map(({ effect }) => effect.target);
+    return { entering, layers: host.querySelectorAll(".graphiti-globe-entrance").length,
+      animations: animated.length, crossfades: animated.filter((node) => node.getAttribute("aria-hidden") === "true" &&
+        !node.classList.contains("graphiti-globe-entrance")).length };
+  });
+  assert.ok(report.entering > 0, JSON.stringify(report));
+  assert.deepEqual({ layers: report.layers, animations: report.animations, crossfades: report.crossfades },
+    { layers: 0, animations: 1, crossfades: 1 }, JSON.stringify(report));
+});
 for (const name of ["timeline horizontal", "timeline vertical", "pie", "bars", "network", "lineage", "globe"]) {
   test(`M4: ${name} gallery motion budget`, async (t) => {
     const page = await pageFor(t, { viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" },

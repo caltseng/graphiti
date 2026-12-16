@@ -3,46 +3,13 @@ import type { GraphEdge, GraphNode } from "./index.js";
 import { memberActionKey } from "./timeline-action.js";
 import { describePlacement } from "./timeline-annotations.js";
 import type { PlotAction, PlotLabel, PlotMarks } from "./timeline-plot-contract.js";
-import { placeRouteLabel, routeLabelOverlaps } from "./timeline-route-plot.js";
+import { cubicCurve, placeRouteLabel, routeLabelOverlaps, type PathGeometry } from "./timeline-route-plot.js";
 import { columnCurve } from "./timeline-vertical.js";
 import { timeScale, type LabelSize, type Point, type Timeline, type TimelineEdge,
   type TimelineView, type layoutTimeline } from "./timeline.js";
 import type { NormalizedPlacement } from "./temporal.js";
 
 type Rect = Point & LabelSize;
-type RouteGeometry = Pick<SVGPathElement, "getTotalLength" | "getPointAtLength">;
-
-export function detailRouteGeometry(doc: Document) {
-  let previous = new Map<string, RouteGeometry>();
-  return () => {
-    // Keep only paths from the preceding paint. Selection can change caption priority, not the sampled curve.
-    const last = previous;
-    const current = previous = new Map<string, RouteGeometry>();
-    return (d: string): RouteGeometry => {
-      let geometry = current.get(d) ?? last.get(d);
-      if (!geometry) {
-        const path = doc.createElementNS("http://www.w3.org/2000/svg", "path");
-        path.setAttribute("d", d);
-        const length = path.getTotalLength();
-        const points = new Map<number, DOMPoint>();
-        geometry = {
-          getTotalLength: () => length,
-          getPointAtLength(distance) {
-            let point = points.get(distance);
-            if (!point) {
-              point = path.getPointAtLength(distance);
-              points.set(distance, point);
-            }
-            return point;
-          },
-        };
-      }
-      current.set(d, geometry);
-      return geometry;
-    };
-  };
-}
-
 export interface DetailRelationships<N extends GraphNode, E extends GraphEdge> {
   timeline: Timeline<N, E>;
   phrase: (edge: E) => string;
@@ -56,7 +23,6 @@ export interface DetailRelationships<N extends GraphNode, E extends GraphEdge> {
   summary?: (edges: readonly E[]) => string | undefined;
   register: (id: string, edges: readonly TimelineEdge<E>[], title: string) => void;
   reveal: (id: string) => void;
-  geometry: (d: string) => RouteGeometry;
   /**
    * Marks come from vertical shared card columns: curves leave the source track at the relationship date
    * and enter the near edge of the target card, and stacked group cards are valid endpoints.
@@ -147,7 +113,7 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
   const space = captionSpace(occupied, cross);
   const onPathBlocked = (rect: Rect) => space.blocked(rect, 2);
   const put = (button: HTMLButtonElement, text: string, p: Point, parent: SVGGElement,
-    curve?: { path: RouteGeometry; length: number }) => {
+    curve?: { path: PathGeometry; length: number }) => {
     const box = measure(text);
     const onPath = curve && placeRouteLabel(curve.path, box, bounds, onPathBlocked, size, curve.length);
     let rect = onPath;
@@ -249,7 +215,7 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
         } else button.remove();
       };
     };
-    let labelAt: Point | undefined, labelCurve: { path: RouteGeometry; length: number } | undefined;
+    let labelAt: Point | undefined, labelCurve: { path: PathGeometry; length: number } | undefined;
     for (const edge of edges) {
       const { source, target } = edge.record;
       const s = marks.get(source), t = marks.get(target);
@@ -290,9 +256,11 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
         const bend = Math.max(sa[cross], tb[cross]) + 22;
         const curve = element("g", {}, wire);
         const tips = element("g", {}, ends);
-        const d = port?.d ?? `M ${coords(sa)} C ${coords(point(sa[along], bend))} ${coords(point(tb[along], bend))} ${coords(tb)}`;
+        const [c1, c2] = port?.controls ?? [point(sa[along], bend), point(tb[along], bend)];
+        const d = port?.d ?? `M ${coords(sa)} C ${coords(c1)} ${coords(c2)} ${coords(tb)}`;
         stroke(d, curve);
-        const path = detail.geometry(d);
+        // Geometry comes entirely from the curve; keep reads off the SVG tree.
+        const path = cubicCurve(sa, c1, c2, tb);
         if (start?.anchorDay != null && placement.kind !== "uncertain") {
           element("circle", { cx: sa.x, cy: sa.y, r: 2.5, class: "gt-route-source" }, tips);
         }
