@@ -508,8 +508,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     });
   };
   const apply = (next: TimelineView, restoreFocus = false, input: ZoomInput = "step") => {
-    // A host or keyboard view replaces a coasting pan instead of fighting it.
-    dropGlide();
+    // A new range replaces a coasting pan instead of fighting it; a selection or orientation
+    // change keeps the range the glide has reached.
+    if (next.domain.start === view.domain.start && next.domain.end === view.domain.end && haltGlide()) {
+      next = { ...next, domain: view.domain };
+    } else dropGlide();
     if (next.orientation === view.orientation && next.domain.start === view.domain.start &&
         next.domain.end === view.domain.end && sameSelection(next.selection, view.selection)) return;
     playback.handle.pause();
@@ -621,6 +624,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   }) : [];
   const fit = () => apply({ ...view, domain: resetTimelineView(timeline, emptyDomain, view.orientation).domain });
   const reveal = (selection: Selection, focus = false, preferDate = false) => {
+    haltGlide();
     let next: TimelineView;
     let revealed: boolean;
     if (selection.kind === "edge") {
@@ -642,9 +646,15 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     apply(next);
     return revealed;
   };
-  const zoom = (factor: number) => apply({ ...view, domain: zoomDomain(view.domain, factor, 0.5, extent()).domain });
-  const pan = (fraction: number) =>
+  // Relative steps start from where a running glide is now, not from where it began.
+  const zoom = (factor: number) => {
+    haltGlide();
+    apply({ ...view, domain: zoomDomain(view.domain, factor, 0.5, extent()).domain });
+  };
+  const pan = (fraction: number) => {
+    haltGlide();
     apply({ ...view, domain: panDomain(view.domain, span() * fraction, extent()).domain });
+  };
   function refreshCatalogue() {
     refreshSelectionCatalogue();
     if (switchable) {
@@ -1841,10 +1851,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }, glideTiming.wheelIdle);
   };
   /** Commit a running glide where it is now, so the next input starts from the shown value. */
-  const haltGlide = () => {
+  function haltGlide() {
     clearSnap();
-    if (glide.active || caught) commitGlide();
-  };
+    if (!glide.active && !caught) return false;
+    commitGlide();
+    return true;
+  }
   /** Stop a glide at its painted offset so a new drag continues from it, past the extent if need be. */
   const catchGlide = () => {
     clearSnap();
@@ -1978,6 +1990,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       event.stopImmediatePropagation();
     }, capture);
     viewport.addEventListener("keydown", haltGlide, capture);
+    // Toolbar, picker and other controls outside the plot build their view from the committed range.
+    const outside = (event: Event) => {
+      if (!(event.target instanceof Node && surface.contains(event.target))) haltGlide();
+    };
+    root.addEventListener("pointerdown", outside, capture);
+    root.addEventListener("keydown", outside, capture);
     return () => {
       listeners.abort();
       haltGlide();

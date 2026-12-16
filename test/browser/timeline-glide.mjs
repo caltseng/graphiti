@@ -205,7 +205,7 @@ test("M8/M9: off, false or reduced add no glide or cue resources, end identicall
         window.probe.setMotion({ glide: true, stillGoing: true });
       });
       assert.equal(host, undefined);
-      assert.deepEqual(await resources(page), { captureListeners: listeners + 3, idleTimers: 0, observers: 1 });
+      assert.deepEqual(await resources(page), { captureListeners: listeners + 5, idleTimers: 0, observers: 1 });
       await flick(page, plot);
       assert.ok(await glidingNow(page), "setMotion enables glide without remounting");
       await page.evaluate(() => window.probe.setMotion({ glide: false, stillGoing: false }));
@@ -424,4 +424,21 @@ test("M8: destroying while a press holds a glide does not commit it to the host"
   await page.evaluate(() => window.probe.destroy());
   await page.mouse.up();
   assert.equal(await page.evaluate(() => window.changes), before, "teardown does not report a view change");
+});
+
+test("M8: a toolbar pan during a glide steps from where the glide is, not from where it began", async (t) => {
+  const page = await pageFor(t, { reducedMotion: "no-preference" });
+  const plot = await mountGlideProbe(page, undefined);
+  const initial = await page.evaluate(() => window.probe.getView().domain);
+  const span = initial.end - initial.start;
+  const { width } = await geometry(plot);
+  await flick(page, plot);
+  assert.ok(await glidingNow(page));
+  await page.locator("#glide-probe button", { hasText: /^Later$/ }).click();
+  await rest(page);
+  const stepped = await startOf(page) - initial.start;
+  const dragged = 180 / width * span;
+  assert.ok(stepped > span * .25 + dragged * .8,
+    `the step keeps the glided distance: ${stepped} days vs step ${span * .25} + drag ${dragged}`);
+  assert.equal(await page.locator("#glide-probe .gt-frame").evaluate((node) => node.style.getPropertyValue("--gt-pan")), "");
 });

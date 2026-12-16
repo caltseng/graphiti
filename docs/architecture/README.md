@@ -91,7 +91,9 @@ once input has been idle for 260 ms. Network and globe zoom settle to the neares
 1, 1.5, 2, 3, 4, 5, 6 or 8 × 10ⁿ within their zoom range. The globe turns freely
 in longitude and rests at the poles. Glide paints only a transform or the canvas
 camera, and the timeline repaints its layout once at rest. A pointer press, key,
-wheel, pinch, `setView`, `update` or host camera call stops a glide where it is.
+wheel, pinch or toolbar step stops a glide where it is, and the next step starts
+from there; so does a selection or orientation change. An absolute `setView`,
+`update` or host camera call replaces the glide with the requested view.
 A press that stops a glide does not activate what is under it; drags from cards
 and still clicks behave as before. A press holds a glide or spring-back at its
 painted value, even past the extent. Lifting without a drag settles from there,

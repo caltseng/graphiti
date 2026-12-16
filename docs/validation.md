@@ -618,28 +618,30 @@ loaded machine.
 
 | Fixture | Glide | Frames | Frame p95 | Longest task during glide | Commit task at rest |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Production timeline, horizontal | 1312 ms | 101 | 16.8 ms | none | 74 ms |
-| Production timeline, vertical | 1349 ms | 101 | 16.8 ms | none | 73 ms |
-| Network `#recency-map` (largest demo, 110 nodes) | 876 ms | 69 | 16.8 ms | none | — |
-| Globe `/globe` | 1218 ms | 87 | 16.8 ms | none | — |
+| Production timeline, horizontal | 1421–1441 ms | 100–101 | 16.7–16.8 ms | none | 55 / 0 / 0 ms |
+| Production timeline, vertical | 1285–1351 ms | 97–99 | 16.7–16.8 ms | none | 58 / 58 / 0 ms |
+| Network `#recency-map` (largest demo, 110 nodes) | 342–346 ms | 36–37 | 16.7–16.8 ms | none | — |
+| Globe `/globe` | 1179–1180 ms | 86 | 16.7–16.8 ms | none | — |
+
+These are three runs each at PR head after integrating `main` at `687a7cf`
+(including the #100 selection repaint work).
 
 The glide itself meets the motion budget everywhere: no main-thread task over
 50 ms and p95 frames under 20 ms. The network and globe repaint every frame
 and have no separate commit.
 
-The timeline commit at rest is the same deferred release repaint that a plain
-drag already performs. It is gated at ≤150 ms, the Scenario N pan-settle
-limit. Local runs ranged from 65 to 157 ms. A matched comparison used three
-releases each on this machine, the same fixture and the same pan distance as
-the flick. Glide commits were 73 / 89 / 76 ms vertically vs 76 / 88 / 82 ms
-for a plain release, and 50 / 64 / 51 ms horizontally vs 55 / 0 / 0 ms. Glide
-did not make the commit slower. It moves farther, so more new content is
-painted. That release repaint, not motion, is the remaining miss against
-the 50 ms task limit; it is tracked separately. After integrating `main` at
-`8230c94`, a rerun on the same machine measured glide p95 16.7 / 16.8 ms and
-no commit task over 50 ms in either orientation. Network was 16.7 ms and
-globe 16.8 ms, both with no long task. One run is not enough to call the
-commit miss closed.
+The timeline commit at rest is not motion. It is the same deferred range
+repaint that a plain drag release, toolbar step or zoom already performs, run
+once when the glide stops. It is gated at ≤150 ms, the Scenario N pan-settle
+limit. Before #100, a matched comparison on this machine (three releases each,
+same fixture and pan distance) measured glide commits of 73 / 89 / 76 ms
+vertically vs 76 / 88 / 82 ms for a plain release, and 50 / 64 / 51 ms
+horizontally vs 55 / 0 / 0 ms. Glide did not make the repaint slower; it moves
+farther, so more new content is painted. After #100 the commit measures 0–58 ms
+(previously 65–157 ms). The remaining miss is a range repaint of up to 58 ms,
+8 ms over the 50 ms task limit, in some runs. It is shared with every plain
+drag release, is not caused by glide, and is reported here rather than
+claimed as met.
 
 The existing M0 zoom-transition test is noisy on this machine. It failed its
 75 ms task ceiling vertically both with this change (81, 87, 84 ms) and on
