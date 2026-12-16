@@ -81,7 +81,7 @@ cd graphiti
 npm install --ignore-scripts --no-package-lock
 npm run build        # ESM, CommonJS, declarations, and the classic script in dist/
 npm run typecheck    # static checks without writing build output
-npm test             # build and run the pure model fixtures
+npm test             # build and run model and demo server tests
 npm run test:package # install and verify the built tarball offline
 ```
 
@@ -90,6 +90,10 @@ To open the gallery, run `npm run demo`, then visit `http://127.0.0.1:4173`
 in your browser. The command builds and serves the gallery locally; no
 account, backend setup, or deployment is needed. Stop it with Ctrl+C.
 You do not need Playwright's browser download for this step.
+
+The local server serves gallery assets from `demo/`, JavaScript modules from
+`dist/`, `*-browser.css` styles from `src/`, and SVGs from `docs/brand/`.
+New built modules are available under `/dist/` without editing the server.
 
 The private package has no runtime dependencies. The ESM entry points `graphiti`
 and `graphiti/temporal` expose the [core contracts](docs/architecture/README.md#typed-core).

@@ -1,61 +1,41 @@
 import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
+import { readFile, realpath, stat } from "node:fs/promises";
+import { extname, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const files = new Map([
-  ["/", ["demo/index.html", "text/html"]],
-  ["/globe", ["demo/globe.html", "text/html"]],
-  ["/demo/globe-gallery.mjs", ["demo/globe-gallery.mjs", "text/javascript"]],
-  ["/src/globe-browser.css", ["src/globe-browser.css", "text/css"]],
-  ["/demo/gallery.css", ["demo/gallery.css", "text/css"]],
-  ["/demo/gallery.mjs", ["demo/gallery.mjs", "text/javascript"]],
-  ["/demo/fixtures.mjs", ["demo/fixtures.mjs", "text/javascript"]],
-  ["/src/timeline-browser.css", ["src/timeline-browser.css", "text/css"]],
-  ["/demo/pie-fixtures.mjs", ["demo/pie-fixtures.mjs", "text/javascript"]],
-  ["/demo/pie-gallery.mjs", ["demo/pie-gallery.mjs", "text/javascript"]],
-  ["/demo/pie-gallery.css", ["demo/pie-gallery.css", "text/css"]],
-  ["/src/pie-browser.css", ["src/pie-browser.css", "text/css"]],
-  ...["favicon", "mark", "mark-dark", "wordmark", "wordmark-dark"].map((name) =>
-    [`/docs/brand/graphiti-${name}.svg`, [`docs/brand/graphiti-${name}.svg`, "image/svg+xml"]]),
-  ["/demo/network-gallery.mjs", ["demo/network-gallery.mjs", "text/javascript"]],
-  ["/demo/network-fixtures.mjs", ["demo/network-fixtures.mjs", "text/javascript"]],
-  ["/src/network-browser.css", ["src/network-browser.css", "text/css"]],
-  ["/demo/lineage-gallery.mjs", ["demo/lineage-gallery.mjs", "text/javascript"]],
-  ["/demo/lineage-fixtures.mjs", ["demo/lineage-fixtures.mjs", "text/javascript"]],
-  ["/src/lineage-browser.css", ["src/lineage-browser.css", "text/css"]],
-  ...["lineage", "lineage-browser"].map((name) =>
-    [`/dist/${name}.js`, [`dist/${name}.js`, "text/javascript"]]),
-  ["/demo/bars-gallery.mjs", ["demo/bars-gallery.mjs", "text/javascript"]],
-  ["/demo/dense-gallery.mjs", ["demo/dense-gallery.mjs", "text/javascript"]],
-  ["/demo/dense-fixtures.mjs", ["demo/dense-fixtures.mjs", "text/javascript"]],
-  ["/demo/ww2-gallery.mjs", ["demo/ww2-gallery.mjs", "text/javascript"]],
-  ["/demo/ww2-fixtures.mjs", ["demo/ww2-fixtures.mjs", "text/javascript"]],
-  ["/src/bars-browser.css", ["src/bars-browser.css", "text/css"]],
-  ...["network", "network-browser", "network-mount", "network-gestures", "network-geometry", "network-3d", "network-scene"].map((name) =>
-    [`/dist/${name}.js`, [`dist/${name}.js`, "text/javascript"]]),
-  ...["index", "dom", "validation", "temporal", "timeline", "timeline-viewport", "timeline-annotations", "timeline-calendar",
-    "timeline-action", "timeline-browser", "timeline-gestures", "timeline-motion", "timeline-plot", "timeline-route-plot", "timeline-detail-routes",
-    "timeline-detail-cards", "timeline-groups", "timeline-key", "timeline-level", "timeline-months",
-    "timeline-overview", "timeline-phone-overview", "timeline-preview", "timeline-selection", "timeline-story", "timeline-vertical",
-    "pie", "pie-browser", "pie-mount", "pie-3d", "pie-scene",
-    "bars", "bars-browser",
-    "timeline-3d", "timeline-scene", "spatial-view", "spatial-camera", "spatial-renderer",
-    "globe", "globe-browser"].map((name) =>
-    [`/dist/${name}.js`, [`dist/${name}.js`, "text/javascript"]]),
+// Match the raw request target before URL normalization can erase dot segments.
+const assetPaths = /^\/(?:demo\/[\w-][\w.-]*\.(?:html|css|mjs)|dist\/(?:[\w-]+\/)*[\w-][\w.-]*\.js|src\/[\w-][\w.-]*-browser\.css|docs\/brand\/[\w-][\w.-]*\.svg)$/;
+const contentTypes = new Map([
+  [".html", "text/html"],
+  [".css", "text/css"],
+  [".mjs", "text/javascript"],
+  [".js", "text/javascript"],
+  [".svg", "image/svg+xml"],
 ]);
 
 export function createDemoServer() {
+  const root = new URL("../", import.meta.url);
   return createServer(async (req, res) => {
-    const file = files.get(req.url);
-    if (!file || req.method !== "GET") {
+    const path = req.url === "/" ? "/demo/index.html" : req.url === "/globe" ? "/demo/globe.html" : req.url;
+    if (req.method !== "GET" || !assetPaths.test(path)) {
       res.writeHead(404).end("Not found");
       return;
     }
-    const [path, type] = file;
     try {
-      const body = await readFile(new URL(`../${path}`, import.meta.url));
+      const file = resolve(await realpath(root), `.${path}`);
+      const actual = await realpath(file);
+      if (relative(file, actual) || !(await stat(actual)).isFile()) {
+        res.writeHead(404).end("Not found");
+        return;
+      }
+      const body = await readFile(actual);
+      const type = contentTypes.get(extname(path));
       res.writeHead(200, { "Content-Type": `${type}; charset=utf-8`, "X-Content-Type-Options": "nosniff" }).end(body);
     } catch (error) {
+      if (error.code === "ENOENT" || error.code === "ENOTDIR") {
+        res.writeHead(404).end("Not found");
+        return;
+      }
       console.error(`Could not serve ${path}:`, error);
       res.writeHead(500).end("Demo asset unavailable. Run npm run build before starting the server.");
     }
