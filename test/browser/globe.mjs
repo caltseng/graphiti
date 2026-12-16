@@ -109,11 +109,13 @@ test("M6: off is resource-free and reduced and full journeys reach the same canv
       tick(2000);
       const stayed = chart.getView();
       chart.playJourney(0);
+      section().querySelector("ol button").focus();
       chart.setMotion({ level: "off", journeys: true });
       const stopped = frames.size === 0 && !section() && chart.getView().longitude === -15;
+      const restoredFocus = document.activeElement === canvas;
       chart.destroy();
       return { measurements, reduced, rejected, hidden, remounted, moving, retained, retargeted, idle,
-        paused, held, resumed, interrupted, stayed, stopped,
+        paused, held, resumed, interrupted, stayed, stopped, restoredFocus,
         sameFinal: finals.every((value) => JSON.stringify(value) === JSON.stringify(finals[0])) };
     } finally {
       delete performance.now;
@@ -129,12 +131,42 @@ test("M6: off is resource-free and reduced and full journeys reach the same canv
   assert.deepEqual(result.reduced, { changes: [45], scheduled: 0 });
   assert.deepEqual(result.rejected, [true, true, true]);
   assert.ok(result.hidden && !result.remounted && result.idle && result.stopped && result.sameFinal);
+  assert.ok(result.restoredFocus);
   assert.ok(result.moving.longitude > -15 && result.moving.longitude < 45);
   assert.deepEqual(result.retained, result.moving);
   assert.ok(result.retargeted.longitude > result.moving.longitude && result.retargeted.longitude < 45);
   assert.deepEqual(result.held, result.paused);
   assert.ok(result.resumed.longitude < result.paused.longitude && result.resumed.longitude > -15);
   assert.deepEqual(result.stayed, result.interrupted);
+});
+
+test("M6: a captured drag cancels playback started by the host after pointer-down", async (t) => {
+  const page = await openPage(t);
+  await page.evaluate(async () => {
+    const { mountGlobe } = await import("/dist/globe-browser.js");
+    const host = document.createElement("div");
+    host.id = "journey-drag";
+    document.querySelector("main").prepend(host);
+    const features = [0, 70].map((longitude, index) => ({
+      id: String(index), label: `Stop ${index}`, geometry: { type: "point", point: { longitude, latitude: 0 } },
+    }));
+    window.journeyDrag = mountGlobe(host, { features, journey: ["0", "1"], motion: { journeys: true } });
+  });
+  const canvas = page.locator("#journey-drag canvas");
+  await canvas.scrollIntoViewIfNeeded();
+  const { x, y, width, height } = await canvas.boundingBox();
+  await page.mouse.move(x + width / 2, y + height / 2);
+  await page.mouse.down();
+  await page.evaluate(() => window.journeyDrag.playJourney(1));
+  await page.mouse.move(x + width / 2 - 30, y + height / 2);
+  const result = await page.evaluate(async () => {
+    const dragged = window.journeyDrag.getView();
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return { dragged, current: window.journeyDrag.getView() };
+  });
+  await page.mouse.up();
+  assert.ok(result.dragged.longitude > 0);
+  assert.deepEqual(result.current, result.dragged);
 });
 
 test("M6: reduced-motion preference wins and the itinerary is keyboard operable", async (t) => {

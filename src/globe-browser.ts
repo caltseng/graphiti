@@ -144,7 +144,8 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
   let dragged = false;
   let pinch: { distance: number; zoom: number } | undefined;
   let itinerary = options.journey === undefined ? null : journeyStops(options.journey, options.features);
-  const journey = globeJourney(root, motion, () => view, setView, pauseMotion);
+  const journey = globeJourney(root, motion, () => view, setView, pauseMotion,
+    () => canvas.focus({ preventScroll: true }));
   let cachedBox: DOMRect | undefined;
   let cachedScale = 1;
   const colors = new Map<string, string>();
@@ -493,14 +494,13 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     if (!dragged && origin && Math.hypot(next.x - origin.x, next.y - origin.y) < 5) return;
     dragged = true;
     const other = [...pointers.entries()].find(([id]) => id !== event.pointerId)?.[1];
-    if (rotating || flight) {
+    if (rotating || flight || journey.active()) {
       pauseMotion();
       if (destroyed) return;
       if (other) {
         // The camera may have zoomed since pinch start; apply only this move to the current zoom.
         pinch = { distance: Math.hypot(last.x - other.x, last.y - other.y), zoom: view.zoom };
       }
-      journey.stop();
     }
     pointers.set(event.pointerId, next);
     const { radius } = viewport();

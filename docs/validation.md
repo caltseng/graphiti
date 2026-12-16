@@ -39,8 +39,8 @@ The [globe Chromium check](../test/browser/globe.mjs) samples the full
 [Signal routes fixture](../demo/globe-gallery.mjs): two filled areas (one
 with a hole), three pre-existing routes and four marker stops, at 1x journey
 speed from Play through the final arrival and cleanup frame. On Windows,
-headless Chromium 145.0.7632.6 at 1440x900 measured **16.8 ms p95 frame interval**
-(434 samples; target <20 ms). The Long Tasks observer reported **no task at
+headless Chromium 145.0.7632.6 at 1440x900 measured **16.7 ms p95 frame interval**
+(436 samples; target <20 ms). The Long Tasks observer reported **no task at
 or above 50 ms** in that window. This does not measure shorter tasks or
 establish a capacity limit for other globe datasets. The timeline is
 unaffected.
@@ -48,7 +48,8 @@ unaffected.
 The browser also compares disabled mounts with and without journey data for
 listener, timer, animation frame and DOM counts, checks pixel-identical final
 canvases for disabled, reduced and full motion, and exercises retargeting,
-pause/resume, keyboard interruption, runtime disable and the OS preference.
+pause/resume, keyboard and captured-drag interruption, focus recovery on
+runtime disable and the OS preference.
 
 ## Production-scale timeline
 

@@ -15,7 +15,7 @@ const arrivalMs = pulseMs + secondPulseMs;
 
 export function globeJourney(
   root: HTMLElement, motion: MotionController, getView: () => GlobeView,
-  paint: (view: GlobeView, frame: boolean) => void, interrupt: () => void,
+  paint: (view: GlobeView, frame: boolean) => void, interrupt: () => void, restoreFocus: () => void,
 ) {
   const doc = root.ownerDocument;
   const win = doc.defaultView!;
@@ -178,12 +178,14 @@ export function globeJourney(
     updateControls();
     return () => {
       events.abort();
+      if (!destroyed && panel.contains(doc.activeElement)) restoreFocus();
       panel.remove();
       updateControls = undefined;
     };
   });
 
   return {
+    active: () => destination >= 0,
     play,
     stop,
     sync() {
