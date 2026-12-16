@@ -3,6 +3,7 @@ import {
   projectGlobeLine, projectGlobePoint, projectGlobePolygon,
 } from "./globe.js";
 import type { GeoPoint, GlobeFeature, GlobeHitTarget, GlobePoint, GlobePolygon, GlobeView } from "./globe.js";
+import { wheelDeltaPixels } from "./wheel.js";
 
 export type GlobeAreaFill = "base" | "highlighted" | "covered" | "selected";
 export interface GlobeAreaFeature {
@@ -360,7 +361,7 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     event.preventDefault();
     pauseMotion();
     if (destroyed) return;
-    const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? canvas.clientHeight : 1);
+    const delta = wheelDeltaPixels(event, canvas.clientHeight);
     move(0, 0, Math.exp(-Math.max(-200, Math.min(200, delta)) / 300));
   }, { signal, passive: false });
 

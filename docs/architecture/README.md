@@ -29,6 +29,11 @@ clustering. Each mount owns listeners, observers, gestures and focus. Updates
 validate before replacing active state; destroy cleans up only that instance.
 Serialized state is versioned per view rather than exposing mutable DOM state.
 
+Timeline, network and lineage share pointer tracking, drag/pinch transitions
+and click suppression. Their adapters retain coordinate projection, camera
+updates and native scroll policies. Globe and spatial views share wheel-unit
+conversion with those adapters but keep their own gesture handling.
+
 Extract shared primitives from concrete needs, not speculative future graph
 types or a plug-in framework. Implement the core and layouts from scratch. The
 only extraction exception is the provenance-scoped original ChurchTree pie
