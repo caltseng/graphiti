@@ -22,9 +22,10 @@ the other exhibits are fictional.
 See [validation and release limits](docs/validation.md) for measured evidence
 and what remains unverified.
 
-**Experimental 3D:** both gallery timelines offer a **2D / 3D** switch backed by
-`graphiti/timeline-3d`, an orbitable native WebGL2 view with the same records,
-selection and list access; 2D stays the default. The sample inventory also offers
+**Experimental 3D:** five gallery exhibits offer a **2D / 3D** switch. The station
+log and The long view timelines use `graphiti/timeline-3d`, an orbitable native
+WebGL2 view with the same records, selection and list access; 2D stays the
+default. The dense and World War II timelines are 2D only. The sample inventory also offers
 `graphiti/pie-3d`: solid or open-hole extruded sectors with the same drill path,
 exact values and 2D/list access. Both network exhibits offer `graphiti/network-3d`:
 orbit the frequency ledger or dense recency snapshot without changing rings,
