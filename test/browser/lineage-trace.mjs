@@ -3,6 +3,15 @@ import { cpus, platform } from "node:os";
 import { test } from "node:test";
 import { useBrowser } from "./harness.mjs";
 import { nextFrame } from "./timeline-helpers.mjs";
+import { traceLineage } from "../../dist/lineage-trace.js";
+
+test("M2: merge contributors stay in the trace without becoming ancestors", () => {
+  const link = (id, source, target, order, tentative = false) => ({ id, source, target, order, tentative });
+  const { nodes, edges } = traceLineage("a", [link("z-b", "z", "b", 0), link("a-c", "a", "c", 1),
+    link("b-c", "b", "c", 2), link("c-d", "c", "d", 3)]);
+  assert.deepEqual([...nodes].sort(), ["a", "b", "c", "d"]);
+  assert.deepEqual(edges.map(({ id }) => id), ["a-c", "b-c", "c-d"]);
+});
 
 const open = useBrowser({
   path: "/trace-probe",

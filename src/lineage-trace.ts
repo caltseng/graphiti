@@ -36,6 +36,13 @@ export function traceLineage(seed: string, links: readonly TraceLink[]) {
   walk("target", "source");
   walk("source", "target");
   const structural = new Set(nodes);
+  // Merge inputs stay in the trace as direct contributors, like the timeline story, without becoming ancestors.
+  for (const link of links) {
+    if (!link.tentative && structural.has(link.target) && !structural.has(link.source)) {
+      edges.set(link.id, link);
+      nodes.add(link.source);
+    }
+  }
   for (const link of links) {
     if (link.tentative && (structural.has(link.source) || structural.has(link.target))) {
       edges.set(link.id, link);

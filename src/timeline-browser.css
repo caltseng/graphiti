@@ -247,7 +247,9 @@
 .graphiti-timeline .gt-route-continuation { stroke-width: 2; }
 .graphiti-timeline .gt-calendar-route:is([data-active], [data-preview]) .gt-route { stroke: var(--gt-accent); stroke-width: 3; }
 .graphiti-timeline .gt-calendar-route[data-active] .gt-route-source { fill: var(--gt-accent); }
-.graphiti-timeline [data-lineage-trace="quiet"]:not(:focus-visible) { opacity: .35; }
+/* SVG marks dim through inherited paint opacity: unlike `opacity`, it adds no compositing group per mark. */
+.graphiti-timeline svg [data-lineage-trace="quiet"] { fill-opacity: .35; stroke-opacity: .35; }
+.graphiti-timeline :not(svg *)[data-lineage-trace="quiet"]:not(:focus-visible) { opacity: .35; }
 .graphiti-timeline button[data-lineage-trace="selected"]:not(.gt-hit) {
   outline: 2px solid var(--gt-accent); outline-offset: 2px;
 }

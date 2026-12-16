@@ -74,7 +74,11 @@ for has merged (Graphiti #83, #84).
 The M2 trace follows structural predecessors and successors, ordered by edge
 date on the timeline (falling back to target start) and target rank in ordinal
 lineage. `claim`, `claimed` and `disputed` links touching that lineage march as
-dashes; they do not extend structural ancestry. Visible routes take 220 ms per
+dashes; they do not extend structural ancestry. Direct structural sources of an
+edge into the lineage (merge contributors, as in the selected story) also pulse
+and stay undimmed, but their own predecessors do not. Unrelated SVG marks dim
+through paint opacity (`fill-opacity`, `stroke-opacity`) and HTML controls
+through `opacity`. Visible routes take 220 ms per
 hop; long traces group consecutive hops into at most nine beats. A route
 without drawn geometry (for example one listed in overflow) does not acquire
 an invented path. The current selection stays highlighted, and reduced motion

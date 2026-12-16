@@ -356,21 +356,41 @@ chart. The timeline uses the production fixture (18 lanes, 109 records,
 transitions off. The ordinal lineup uses the largest gallery scope (four cards,
 three relationships).
 
-Local Windows results (AMD Ryzen 9 5900HS), in milliseconds:
+Local Windows results (AMD Ryzen 9 5900HS), in milliseconds. The host was
+shared with other work (about 64% CPU load), which inflates startup tasks:
 
 | Chart | Trace frames | Trace frame p95 | Longest trace task | Selection-startup frame p95 | Longest startup task |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Timeline horizontal | 64 | 16.7 | None observed | 33.3 | None observed |
-| Timeline vertical | 64 | 16.7 | None observed | 50.1 | 60 |
-| Ordinal lineage | 162 | 16.8 | None observed | — | None observed |
+| Timeline horizontal | 64 | 16.7 | None observed | 66.6–100 | 66–95 |
+| Timeline vertical | 62–64 | 16.7–16.8 | None observed in 7 of 8 runs; 66 in 1 | 66.6–116.7 | 76–130 |
+| Ordinal lineage | 164 | 16.7 | None observed | — | None observed |
 
 Trace frames and overlapping Long Tasks are measured from the first observed
 overlay through cleanup. Startup is reported separately from input until the
 overlay is observed; it includes existing selection layout, paint, and the wait
-for final route geometry. All three active traces met the <20 ms frame p95
-and ≤50 ms task targets. The full vertical input-to-cleanup window did **not**
-meet the 50 ms target because of a task before the first pulse. This is not a
-pass for end-to-end selection latency or the separate M0 zoom-transition gate.
+for final route geometry. All active traces met the <20 ms frame p95 target.
+The ≤50 ms task target was met in every run except one vertical run (66 ms);
+four repeated vertical runs then observed no task in the trace window. The
+input-to-first-pulse window does **not** meet the 50 ms target in either
+orientation. This is not a pass for end-to-end selection latency or the
+separate M0 zoom-transition gate.
+
+**Matched startup control.** The same build, fixture, viewport, host and
+sampler ran four vertical selections per mount over three alternated rounds,
+recording Long Tasks from input through 12 frames with `motion.trace` on and
+off. With the original per-element `opacity` dimming, 7 of 12 selections with the trace off had a task ≥50 ms (54–82,
+median 62). With the trace on,
+all 12 had one (51–92, median 71.5). The task occurs without the trace, so it
+is the existing selection repaint (compare the 55–65 ms vertical repaints
+above). The trace's own JavaScript costs about 4 ms per selection (3 ms
+collecting 429 marks). Removing the dimming rule removed most of the excess, so
+the added cost was rendering one compositing group per dimmed mark. SVG marks
+now dim through inherited `fill-opacity` and `stroke-opacity`. HTML controls
+keep `opacity`. After the change, the same control measured a worst task per
+selection of 0–109 ms (median 75.5) with the trace on and 0–107 ms (median 74)
+off. With old and new CSS alternated on the same build, the worst startup task
+was 83 and 92 vs 66 and 82 ms horizontally and 110 and 107 vs 110 and 83 ms
+vertically. The remaining repaint task is tracked as separate P0-11 work.
 
 ### Production timeline motion budget (M0)
 
