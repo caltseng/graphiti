@@ -127,8 +127,11 @@ for (const orientation of ["horizontal", "vertical"]) {
     });
     assert.ok(Math.abs((await geometry(laneTitle))[along] - laneBeforeDrag[along]) < 1,
       "lane title stays pinned while the time content pans");
+    // Release runs the deferred layout; measure it separately from the transform-only gesture.
+    const settleStart = await page.evaluate(() => performance.now());
     await page.mouse.up();
     await nextFrame(page);
+    const settle = { start: settleStart, end: await page.evaluate(() => performance.now()) };
     const afterDrag = await state(page);
     assert.notEqual(afterDrag.domain.start, beforeDrag.domain.start, "dragging from a card pans time");
     assert.deepEqual(afterDrag.selection, beforeDrag.selection, "drag release does not select");
@@ -191,6 +194,7 @@ for (const orientation of ["horizontal", "vertical"]) {
       orientation, chromium: await page.context().browser().version(), viewport: "1440x900", fixture,
       environment: { platform: platform(), release: release(), cpu: cpus()[0]?.model, vcpus: cpus().length, density: "compact" },
       initialMaxTask: longest(taskTimes.start, endOfInitial), panP95: p95(pan.frames), panMaxTask: longest(pan.start, pan.end),
+            panSettle: { elapsed: settle.end - settle.start, maxTask: longest(settle.start, settle.end) },
       zoom: Object.fromEntries(Object.entries({ button, wheel, pinch }).map(([name, { elapsed, start, end }]) =>
         [name, { elapsed, maxTask: longest(start, end) }])),
       levels,
@@ -199,6 +203,7 @@ for (const orientation of ["horizontal", "vertical"]) {
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n\`\`\`json\n${JSON.stringify(metrics, null, 2)}\n\`\`\`\n`);
     assert.ok(metrics.initialMaxTask <= 300, `initial task: ${metrics.initialMaxTask}ms`);
     assert.ok(metrics.panP95 < 20 && metrics.panMaxTask <= 50, `pan: ${metrics.panP95}ms p95, ${metrics.panMaxTask}ms task`);
+    assert.ok(metrics.panSettle.maxTask <= 150, `pan settle: ${metrics.panSettle.maxTask}ms task`);
     for (const [name, { elapsed, maxTask }] of Object.entries(metrics.zoom)) {
       assert.ok(elapsed <= 100 && maxTask <= 150, `${name}: ${elapsed}ms paint, ${maxTask}ms task`);
     }
