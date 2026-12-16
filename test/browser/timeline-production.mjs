@@ -570,4 +570,81 @@ for (const orientation of ["horizontal", "vertical"]) {
     }
     for (const [level, elapsed] of Object.entries(levels)) assert.ok(elapsed <= 250, `${level}: ${elapsed}ms paint`);
   });
+
+  for (const reducedMotion of ["reduce", "no-preference"]) test(`N / P0-06: a mouse drag at deep zoom pans continuously without snap-back (${orientation}, ${reducedMotion} motion)`, async (t) => {
+    const page = await pageFor(t, { viewport: { width: 1440, height: 900 }, reducedMotion });
+    await page.evaluate(async (orientation) => {
+      const { mountProductionTimeline } = await import("/demo/production-timeline.mjs");
+      const host = document.createElement("main");
+      host.id = "scale-probe";
+      document.body.replaceChildren(host);
+      window.production = mountProductionTimeline(host, orientation);
+    }, orientation);
+    const root = page.locator("#scale-probe");
+    const plot = root.locator(".gt-viewport");
+    const along = orientation === "vertical" ? "y" : "x";
+    const settledMotion = () => page.waitForFunction(() =>
+      !document.querySelector("#scale-probe [data-graphiti-entrance-pending]") &&
+      !document.querySelector("#scale-probe").getAnimations({ subtree: true }).length);
+    for (const [level, years] of [["years", 12], ["months", 1]]) {
+      await setSpan(page, years);
+      await nextFrame(page);
+      await settledMotion();
+      assert.equal(await root.locator(".graphiti-timeline").getAttribute("data-level"), level);
+      // Entries that began before the view sit at its leading edge; start the drag on one of them.
+      const card = await plot.evaluate((node) => {
+        for (const card of node.querySelectorAll("button.gt-context-card.gt-view-pin:not(.gt-hit)")) {
+          const { x, y, width, height } = card.getBoundingClientRect();
+          const point = { x: x + Math.min(20, width / 2), y: y + height / 2 };
+          if (card.contains(document.elementFromPoint(point.x, point.y))) return { ...point, action: card.dataset.gtAction };
+        }
+        return null;
+      });
+      assert.ok(card, `${level}: a context card is under the pointer`);
+      const position = () => plot.evaluate((node, action) => node.querySelector(
+        `button.gt-node-label:not(.gt-hit)[data-gt-action='${action}']`)?.getBoundingClientRect().toJSON(), card.action);
+      const box = await geometry(plot);
+      const before = await state(page);
+      const pinned = await position();
+      const distance = 200;
+      await page.mouse.move(card.x, card.y);
+      await page.mouse.down();
+      for (let i = 1; i <= 10; i++) {
+        const offset = distance * i / 10;
+        await page.mouse.move(card.x + (along === "x" ? offset : 0), card.y + (along === "y" ? offset : 0));
+        await nextFrame(page);
+      }
+      assert.ok(Math.abs((await position())[along] - pinned[along]) < 1, `${level}: the context card stays at the edge mid-drag`);
+      const revealed = await plot.evaluate((node, { along, start, distance }) => {
+        const layer = node.querySelector(".gt-surface > svg .gt-overscan");
+        return getComputedStyle(layer).visibility === "visible" && [...layer.children].some((mark) => {
+          const rect = mark.getBoundingClientRect();
+          return rect[along] >= start - 1 && rect[along] <= start + distance;
+        });
+      }, { along, start: await plot.evaluate((node, along) =>
+        node.querySelector(".gt-surface > svg").getBoundingClientRect()[along], along), distance });
+      assert.ok(revealed, `${level}: the strip revealed by the drag shows off-view drawing`);
+      await page.mouse.up();
+      await nextFrame(page);
+      if (await plot.evaluate((node) => Boolean(node.querySelector(".is-gliding")))) {
+        assert.ok(Math.abs((await position())[along] - pinned[along]) < 1, `${level}: the context card stays at the edge while gliding`);
+      }
+      await page.waitForFunction(() => !document.querySelector("#scale-probe .is-gliding"));
+      await nextFrame(page);
+      await nextFrame(page);
+      await settledMotion();
+      const after = await state(page);
+      const length = along === "x" ? box.width : box.height;
+      const moved = (before.domain.start - after.domain.start) / duration(before) * length;
+      // Full motion may coast past the release point and settle on a round unit.
+      assert.ok(moved > distance * 0.6 && (reducedMotion !== "reduce" || moved < distance * 1.2),
+        `${level}: the visible domain moved ${moved}px for a ${distance}px drag`);
+      assert.deepEqual(after.selection, before.selection, `${level}: a drag from a card does not select it`);
+      const settled = await position();
+      assert.ok(settled && Math.abs(settled[along] - pinned[along]) < 2,
+        `${level}: the context card stays at the edge after release (${pinned[along]} -> ${settled?.[along]})`);
+      assert.equal(await plot.evaluate((node) => getComputedStyle(node.querySelector(".gt-surface > svg .gt-overscan")).visibility),
+        "hidden", `${level}: off-view drawing hides at rest`);
+    }
+  });
 }
