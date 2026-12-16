@@ -39,6 +39,6 @@ export interface TimelineEvent {
   readonly placement: Extract<TemporalPlacement, { kind: "point" }> |
     (Extract<TemporalPlacement, { kind: "interval" }> & { readonly end: { readonly kind: "known"; readonly date: CalendarDate } });
   readonly source?: string;
-  /** Replaces the plain-text source in calendar details when supplied. */
+  /** Primary source link in calendar details, alongside any plain-text source. */
   readonly sourceLink?: { readonly label: string; readonly href: string };
 }
