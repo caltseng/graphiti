@@ -13,6 +13,79 @@ const duration = ({ domain }) => domain.end - domain.start;
 const p95 = (values) => [...values].sort((a, b) => a - b)[Math.ceil(values.length * .95) - 1];
 const max = (values) => Math.max(0, ...values);
 
+test("N / P0-08: a fixed host scrolls only lanes with classic scrollbars", async (t) => {
+  const page = await pageFor(t, { deviceScaleFactor: 1.5 }, { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+  await page.evaluate(async () => {
+    const { mountProductionTimeline } = await import("/demo/production-timeline.mjs");
+    const host = document.createElement("div");
+    host.id = "scale-probe";
+    host.style.cssText = "width: 75vw; height: calc(100vh - 138px); overflow: auto";
+    const list = document.createElement("aside");
+    document.body.replaceChildren(host, list);
+    window.production = mountProductionTimeline(host, "vertical", { relationshipListHost: list });
+  });
+  const host = page.locator("#scale-probe");
+  for (const [width, height] of [[1280, 720], [1440, 900], [1920, 1080], [1227, 870]]) {
+    await page.setViewportSize({ width, height });
+    for (const orientation of ["vertical", "horizontal"]) {
+      await page.evaluate(o => window.production.setOrientation(o), orientation);
+      await nextFrame(page);
+      for (const offset of [0, 320]) {
+        await host.locator(".gt-viewport").evaluate((v, n) => v.scrollTo(n, n), offset);
+        await nextFrame(page);
+        const result = await host.evaluate((host) => {
+          const v = host.querySelector(".gt-viewport");
+          const vertical = v.dataset.orientation === "vertical";
+          const axes = [host, ...host.querySelectorAll("*")].flatMap(e => {
+            const style = getComputedStyle(e);
+            return ["X", "Y"].filter(axis => /auto|scroll/.test(style[`overflow${axis}`]) &&
+              (axis === "X" ? e.scrollWidth > e.clientWidth : e.scrollHeight > e.clientHeight))
+              .map(axis => `${e.className}:${axis}`);
+          });
+          const titles = [...v.querySelectorAll(".gt-lane-title")].map(e => e.getBoundingClientRect());
+          const cards = [...v.querySelectorAll(".gt-label")].map(e => e.getBoundingClientRect());
+          return {
+            axes, hostX: host.scrollWidth - host.clientWidth, hostY: host.scrollHeight - host.clientHeight,
+            time: vertical ? v.scrollHeight - v.clientHeight : v.scrollWidth - v.clientWidth,
+            classic: vertical ? v.offsetHeight - v.clientHeight > 2 : v.offsetWidth - v.clientWidth > 2,
+            scrolled: (vertical ? v.scrollLeft : v.scrollTop) > 0,
+            titles: titles.length, cards: cards.length > 0,
+            overlap: titles.some(a => cards.some(b => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top)),
+          };
+        });
+        assert.deepEqual(result, { axes: [`gt-viewport:${orientation === "vertical" ? "X" : "Y"}`],
+          hostX: 0, hostY: 0, time: 0, classic: true, scrolled: offset > 0, titles: 18, cards: true, overlap: false },
+        `${width}x${height} ${orientation} ${offset}`);
+      }
+    }
+  }
+  assert.equal(await host.locator(".gt-stubs").count(), 0);
+  await page.locator("aside .gt-transition [data-gt-action]").first().click();
+  assert.equal((await state(page)).selection.kind, "edge");
+  await page.evaluate(() => window.production.destroy());
+  assert.equal(await page.locator("aside > *").count(), 0);
+  await host.evaluate(async host => {
+    const { mountProductionTimeline } = await import("/demo/production-timeline.mjs");
+    window.production = mountProductionTimeline(host);
+  });
+  const summary = host.locator(".gt-dated-relationships summary");
+  assert.ok(await host.locator(".gt-stubs").isHidden());
+  await summary.click();
+  await nextFrame(page);
+  assert.ok(await host.locator(".gt-stubs").isVisible());
+  assert.equal(await host.evaluate(h => h.scrollHeight - h.clientHeight), 0);
+  await summary.click();
+  await setSpan(page, 16);
+  await page.evaluate(() => {
+    window.production.setOrientation("vertical");
+    window.production.setVisibleLanes([window.production.getVisibleLanes()[0]]);
+  });
+  await nextFrame(page);
+  const plot = host.locator(".gt-viewport");
+  assert.equal(await plot.locator(".gt-lane-title").count(), 1);
+  assert.deepEqual(await plot.evaluate(v => [v.scrollWidth - v.clientWidth, v.scrollHeight - v.clientHeight]), [0, 0]);
+});
+
 async function armPaint(page, type) {
   await page.evaluate((type) => {
     const axis = document.querySelector("#scale-probe .gt-axis");

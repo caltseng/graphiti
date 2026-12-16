@@ -11,6 +11,7 @@ import type { NormalizedPlacement, TemporalRecord } from "./temporal.js";
 import { describeMonthDate, describePlacement } from "./timeline-annotations.js";
 import type { LabelSize } from "./timeline.js";
 import { timeScale } from "./timeline-viewport.js";
+import { packVerticalLabels } from "./timeline-vertical.js";
 import type { PlotMarks } from "./timeline-plot-contract.js";
 import { isNavigationHref } from "./validation.js";
 
@@ -120,10 +121,8 @@ export interface AnnotationLayout {
   readonly eventHeading: string;
   readonly eventHeadingSize: LabelSize;
   readonly sharedHeading: boolean;
-  /** Vertical columns: one label column whose labels move down from their dates, joined by leaders. */
+  /** Vertical columns: displaced labels have leaders back to their dates. */
   readonly stacked: boolean;
-  /** Along-axis extent including labels moved below the time axis. */
-  readonly alongExtent: number;
 }
 
 /** Reserve independent tracks using both the measured label and the entire event span. */
@@ -155,17 +154,15 @@ export function layoutTimeAnnotations(
   }).sort((a, b) => a.start - b.start || a.event.record.id.localeCompare(b.event.record.id)) : [];
   if (stacked && vertical) {
     const eventHeadingSize = candidates.length ? measure(annotations.eventHeading, "heading") : { width: 0, height: 0 };
-    let last = candidates.length ? eventHeadingSize.height + 2 : 0;
-    const events = candidates.map((candidate) => {
-      const labelAlong = Math.max(0, candidate.start - 8, last + 6);
-      last = labelAlong + candidate.size.height;
-      return { ...candidate, labelAlong, row: 0 };
-    });
+    const positions = packVerticalLabels(candidates.map(({ start, size }) => ({ start, height: size.height })),
+      length, eventHeadingSize.height + 8, 6);
+    const events = candidates.map((candidate, i) =>
+      ({ ...candidate, labelAlong: positions[i]!.y, row: positions[i]!.column }));
     const eventRowCross = events.length
       ? Math.max(64, eventHeadingSize.width + 20, ...events.map(({ size }) => size.width + 20)) : 0;
     return { periods, events, periodCross, eventHeadingCross: 0, eventRowCross,
       eventHeading: annotations.eventHeading, eventHeadingSize, sharedHeading: false, stacked: true,
-      alongExtent: Math.max(length, last), crossStart: axisCross + periodCross + eventRowCross };
+      crossStart: axisCross + periodCross + eventRowCross * ((positions.at(-1)?.column ?? 0) + 1) };
   }
   const occupied: number[] = [];
   const events = candidates.map((candidate) => {
@@ -184,7 +181,7 @@ export function layoutTimeAnnotations(
   const eventHeadingCross = events.length && !sharedHeading ? (vertical ? Math.max(65, eventHeadingSize.width + 4)
     : Math.max(18, eventHeadingSize.height + 4)) : 0;
   return { periods, events, periodCross, eventHeadingCross, eventRowCross,
-    eventHeading: annotations.eventHeading, eventHeadingSize, sharedHeading, stacked: false, alongExtent: length,
+    eventHeading: annotations.eventHeading, eventHeadingSize, sharedHeading, stacked: false,
     crossStart: axisCross + periodCross + eventHeadingCross + Math.max(
       sharedHeading ? eventHeadingSize.height : 0, occupied.length * eventRowCross) };
 }

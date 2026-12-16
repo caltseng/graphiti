@@ -35,6 +35,12 @@ scope; consumer repositories own their integrations.
 
 ## Production-scale timeline
 
+Scenario N's [classic scrollbar check](../test/browser/timeline-production.mjs)
+ran locally in Chromium 145 on Windows at 1.5 device scale (1280x720,
+1440x900, 1920x1080 and 1227x870). In both orientations the definite-height
+host had no overflow, the viewport scrolled only across lanes, and no title
+intersected a card at rest or after 320 CSS pixels of lane scrolling.
+
 The public [Church History explorer](https://main-branch.com/church-history/)
 rendered 18 lane columns. Its [published graph payload](https://main-branch.com/data/data.js)
 contained 92 records, 78 relationships and 37 presentation events, with record
@@ -207,8 +213,8 @@ landmarks and emulated 44px touch targets. See the
 
 #### Explicit horizontal phone detail
 
-Choose **Horizontal** in the phone detail view to scroll dates within the
-plot, not the page. See the [months](gallery/ww2-phone-horizontal-months.png),
+Choose **Horizontal** in the phone detail view to pan dates and scroll only
+lanes. See the [months](gallery/ww2-phone-horizontal-months.png),
 [years](gallery/ww2-phone-horizontal-years.png) and
 [decades](gallery/ww2-phone-horizontal-decades.png) captures.
 

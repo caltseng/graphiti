@@ -414,7 +414,10 @@ async function assertClippedRoutes(page, root, plot) {
   await nextFrame(page);
   assert.ok(await plot.locator(".gt-route-continuation:not(.gt-lane-continuation)").count() >= 2);
   const more = root.locator(".gt-route-overflow");
-  if (await more.isVisible() && !await more.evaluate((e) => e.open)) await more.locator("summary").click();
+  if (await more.isVisible() && !await more.evaluate((e) => e.open)) {
+    if (await root.locator(".gt-preview").isVisible()) await page.keyboard.press("Escape");
+    await more.locator("summary").click();
+  }
   await root.getByRole("button", { name: /Split relationships.*Source before this date range.*Target after/ }).waitFor();
   assert.deepEqual((await labelOverlaps(root)).overlaps, []);
   await root.evaluate((e) => e.style.setProperty("--gt-height", "100px"));

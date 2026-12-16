@@ -139,16 +139,9 @@ try {
       }, windows.get(name));
       if (phoneDetail) {
         const root = page.locator("#states");
-        const plot = root.locator(".gt-viewport");
         await root.locator(".gt-viewport[data-orientation='vertical']").waitFor();
         await root.getByRole("button", { name: "Switch timeline orientation" }).click();
-        await root.locator(".gt-viewport[data-time-scroll]").waitFor();
-        await plot.evaluate((node, months) => {
-          const tick = [...node.parentElement.querySelectorAll(".gt-date")].find((element) =>
-            element.textContent === (months ? "Jun 1945" : "1945"));
-          if (!tick) throw new Error("The 1945 comparison tick is missing");
-          node.scrollLeft = parseFloat(tick.style.left) - (months ? 100 : 20);
-        }, name.endsWith("-months"));
+        await root.locator(".gt-viewport[data-orientation='horizontal']").waitFor();
         await page.locator(target).evaluate((node) => node.scrollIntoView({ block: "start" }));
       } else if (name.endsWith("-vertical")) {
         // Narrow detail views turn vertical on their own once the new window paints; clicking

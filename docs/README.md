@@ -138,7 +138,7 @@ detail views show the four June 1945 occupation relationships behind one plotted
 
 [Phone overview](validation.md#phone-overview): proportional lane strips above
 dated entries and landmarks, with no horizontal or nested plot scrolling.
-At detail levels, choose **Horizontal** to scroll dates inside the plot:
+At detail levels, choose **Horizontal** to pan dates and scroll lanes vertically:
 [months](gallery/ww2-phone-horizontal-months.png),
 [years](gallery/ww2-phone-horizontal-years.png), and
 [decades](gallery/ww2-phone-horizontal-decades.png).
@@ -160,7 +160,7 @@ To refresh only the bar exhibit, set `GRAPHITI_CAPTURE=bars` before the capture
 command (`$env:GRAPHITI_CAPTURE = 'bars'` in PowerShell).
 
 For just the historical exhibits run `node demo/capture-gallery.mjs ww2-states ww2-events`.
-For the scrolled phone detail views, pass `ww2-phone-horizontal-months`,
+For the horizontal phone detail views, pass `ww2-phone-horizontal-months`,
 `ww2-phone-horizontal-years` and `ww2-phone-horizontal-decades`.
 The script serves the gallery on loopback and captures its timeline
 (2D and 3D with SwiftShader WebGL2), donut, frequency network, fixed bars,

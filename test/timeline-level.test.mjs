@@ -92,16 +92,15 @@ test("P0-12 Scenario M: event tracks retain source precision and reserve labels 
       assert.ok(layout.eventRowCross - 6 - 5 >= 24);
     }
   }
-  // Vertical columns: one label column; labels start at their dates and only move down past the label above.
+  // Vertical labels wrap across lanes rather than extending the time axis.
   const stacked = layoutTimeAnnotations(annotations, domain, 100, 20, "months", true,
     () => ({ width: 130, height: 24 }), false, true);
-  assert.deepEqual(stacked.events.map(({ row }) => row), [0, 0, 0]);
-  assert.equal(stacked.crossStart, 20 + stacked.eventRowCross);
-  for (const [i, { start, labelAlong }] of stacked.events.entries()) {
-    assert.ok(labelAlong >= start - 8);
-    if (i) assert.ok(labelAlong >= stacked.events[i - 1].labelAlong + 24 + 6);
+  assert.deepEqual(stacked.events.map(({ row }) => row), [0, 0, 1]);
+  assert.equal(stacked.crossStart, 20 + 2 * stacked.eventRowCross);
+  for (const [i, { row, labelAlong }] of stacked.events.entries()) {
+    assert.ok(labelAlong >= 32 && labelAlong + 24 <= 100);
+    if (i && row === stacked.events[i - 1].row) assert.ok(labelAlong >= stacked.events[i - 1].labelAlong + 24 + 6);
   }
-  assert.ok(stacked.alongExtent >= stacked.events.at(-1).labelAlong + 24 && stacked.alongExtent > 100);
   assert.equal(layoutTimeAnnotations(annotations, domain, 1000, 20, "years", false,
     () => ({ width: 130, height: 24 })).events.length, 0);
   assert.throws(() => timeAnnotations([], [events[0], events[0]]), /unique nonempty/);
@@ -265,5 +264,5 @@ test("V: vertical columns anchor every body at its true start and share one card
       assert.ok(origin.x < label.x, `${lane} track right of card`);
     }
   }
-  assert.ok(layout.alongExtent >= length);
+  assert.ok(layout.marks.every(({ label }) => label.y + label.height <= length));
 });
