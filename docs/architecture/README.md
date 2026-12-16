@@ -95,10 +95,46 @@ highlighting (the timeline preview may crossfade for 100 ms).
 
 Other shipped effects are timeline level/context transitions,
 [selected-lineage traces](../spec/motion-requirements.md#m2-trace-behavior) on timeline
-and lineage, pie drill/up, and globe rotation and flight. Unimplemented capabilities are reserved for
-the later [M1–M10 stages](../spec/motion-requirements.md). The internal
-`src/motion.ts` policy resolves levels once per mounted chart and owns timing,
-easing, interruptible value sampling, and capability-scoped effect setup/cleanup.
+and lineage, pie drill/up, globe rotation and flight, glide and the still-going cue. Other
+capabilities are reserved for the later [M1–M10 stages](../spec/motion-requirements.md).
+The internal `src/motion.ts` policy resolves levels once per mounted chart and owns timing,
+easing, interruptible value sampling, the shared glide engine, and capability-scoped
+effect setup/cleanup.
+
+`glide` (M8) runs only at level `"full"`. On the timeline, network and globe a
+released drag keeps its velocity (up to 2.4 px/ms), decays over at most 1.2 s, and
+springs softly back when it passes the extent, landing on the extent without
+swinging past it inward. Dragging past the extent moves at
+35% of the pointer. The motion then eases for 220 ms onto a round value. The timeline
+pan rests with its leading edge on the axis tick unit in view (day, month, year,
+decade, century). After a wheel or pinch zoom, the timeline settles the same way
+once input has been idle for 260 ms. Network and globe zoom settle to the nearest
+1, 1.5, 2, 3, 4, 5, 6 or 8 × 10ⁿ within their zoom range. The globe turns freely
+in longitude and rests at the poles. Glide paints only a transform or the canvas
+camera, and the timeline repaints its layout once at rest. A pointer press, key,
+wheel, pinch or toolbar step stops a glide where it is, and the next step starts
+from there; so does a selection or orientation change. An absolute `setView`,
+`update` or host camera call replaces the glide with the requested view.
+A press that stops a glide does not activate what is under it; drags from cards
+and still clicks behave as before. A press holds a glide or spring-back at its
+painted value, even past the extent. Lifting without a drag settles from there,
+springing back if it is past the extent, and a new drag continues from there. A release that passed the extent
+always rests exactly on the extent, not on a round unit inside it, so the
+leading lane titles and cards are never left clipped. A key or wheel during a
+spring-back past the extent clamps it to the extent at once. The timeline also
+keeps its time-axis scroll offset at 0, so a programmatic scroll of the hidden
+time overflow cannot leave its leading edge cut off. Disabling `glide` at
+runtime commits a running glide.
+With `glide: false`, level `"reduced"` or `"off"`, or a reduced OS preference,
+release, rubber band and zoom keep their unanimated behavior: the view is
+clamped to the extent with no movement. In that case no glide listener or timer
+exists.
+
+`stillGoing` (M9, timeline only, off by default) runs one intersection observer while
+it is enabled at level `"full"`. The first time an ongoing body's end arrow comes into
+view, a glint makes three 1 s passes into the arrow, then it is removed. Each body
+is cued once per mount, so the cue never loops. Only transform and opacity animate.
+The glint color follows `--gt-glint`, which defaults to white.
 
 Extract shared primitives from concrete needs, not speculative future graph
 types or a plug-in framework. Implement the core and layouts from scratch. The

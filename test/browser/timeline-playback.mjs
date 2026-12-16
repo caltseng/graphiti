@@ -61,8 +61,9 @@ test("M1: off and false add no resources; runtime disable restores the original 
     window.probe.destroy();
     const off = mount({ playback: true, level: "off" });
     window.probe.destroy();
+    // Glide (M8) is on by default and has its own resource test; hold it off so only playback varies.
     const disabled = mount({ playback: false, level: "full", transitions: false, feedback: false, trace: false,
-      entrance: false, dataChanges: false });
+      entrance: false, glide: false, dataChanges: false });
     return { baseline, off, disabled };
   });
   const { listeners, ...baseline } = report.baseline;

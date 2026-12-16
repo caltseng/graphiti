@@ -242,7 +242,9 @@ for (const name of ["timeline horizontal", "timeline vertical", "pie", "bars", "
     const frameP95 = frames[Math.ceil(frames.length * .95) - 1];
     const maxTask = Math.max(...samples.map((sample) => sample.maxTask));
     const result = { name, frameP95, maxTask, frames: frames.length,
-      windows: samples.map((sample) => ({ seen: sample.seen, maxFrame: Math.max(...sample.frames), maxTask: sample.maxTask })),
+      windows: samples.map((sample) => ({ seen: sample.seen, maxFrame: Math.max(...sample.frames), maxTask: sample.maxTask,
+        // Frame index (0 is the update frame) and duration of each frame that missed vsync.
+        slow: sample.frames.flatMap((frame, index) => frame > 17 ? [[index, Math.round(frame * 10) / 10]] : []) })),
       chromium: page.context().browser().version(),
       platform: platform(), cpu: cpus()[0]?.model };
     t.diagnostic(JSON.stringify(result));

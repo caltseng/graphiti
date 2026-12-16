@@ -655,6 +655,7 @@ Chromium 145.0.7632.6 is the reference environment:
 | Trace-dimming fix (`01612b1`), attempt 1 | Hosted Linux | 16.8 ms / none | 33.3 ms / none (failed) |
 | Trace-dimming fix (`01612b1`), attempt 2 | Hosted Linux | 16.8 ms / none | 33.3 ms / none (failed) |
 | Round 4, merged with main's entrance and feedback (`b3a7f38`) | EPYC 9V74 | 16.8 ms / none | 16.7 ms / none |
+| Merged with main's restored limits (`400f959`) | EPYC 7763 | 16.8 ms / none | 33.3 ms / none (failed) |
 
 | Gallery probe | Local frame p95 | Hosted CI at `3e02452` | Long task observed |
 |---|---:|---:|---|
@@ -663,6 +664,29 @@ Chromium 145.0.7632.6 is the reference environment:
 | Network | 16.7 ms | 16.8 ms | None |
 | Lineage | 16.8 ms | 16.7 ms | None |
 | Globe | 16.7 ms | 16.7 ms | None |
+
+On the slower EPYC 7763 runner at `400f959`, two frames of the vertical filter
+window missed vsync. Main's unchanged M0 production gate also failed on that run
+(a 59 ms vertical Decades task; M4 does no work on level changes while
+`transitions` is on). The gate report now lists each slow frame's index and
+duration. Locally, index 1 (the frame that renders the change) is the slow one.
+
+#### Round 5: contained exit ghosts
+
+Inside the paint frame, M4 adds about 0.8 ms in `play()` and about 2 ms of
+style and layout afterwards. That style and layout is nearly all exit ghosts:
+removing them leaves 0.7 ms. Each ghost has a fixed box, so the overlay and
+every ghost now use `contain: strict`. Median of 11 interleaved local runs,
+production vertical filter, 1440 × 900:
+
+| Variant | `play()` | Style and layout after paint |
+|---|---:|---:|
+| Before | 0.8 ms | 2.0 ms |
+| Contained overlay and ghosts | 0.7 ms | 1.4 ms |
+| No ghosts (reference only) | 0.5 ms | 0.8 ms |
+
+The host was 41–75 % loaded by other runs, so these are relative numbers only.
+Hosted CI is the reference.
 
 “None” means the Long Tasks observer reported no entry. Experimental 3D
 renderer updates remain instant and are not covered by this M4 budget.
@@ -778,6 +802,79 @@ API reported no task. This run sampled 550 horizontal and 546 vertical frames.
 The [playback behavior tests](../test/browser/timeline-playback.mjs) cover disabled
 mount resources, in-place teardown, date scrubbing, structural routes, input
 interruption, keyboard controls, and both sources of reduced motion.
+
+### Glide and still-going budget (M8, M9)
+
+`test/browser/timeline-motion-budget.mjs` flicks each chart with glide on,
+samples every frame until rest, and splits the transform-only glide from the
+commit that repaints the new range at rest. A `MutationObserver` on
+`is-gliding` marks the split. Local results below are from Windows on an
+AMD Ryzen 9 5900HS, Chromium 145.0.7632.6, 1440×900. This was a shared and
+loaded machine.
+
+| Fixture | Glide | Frames | Frame p95 | Longest task during glide | Commit task at rest |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Production timeline, horizontal | 1421–1441 ms | 100–101 | 16.7–16.8 ms | none | 55 / 0 / 0 ms |
+| Production timeline, vertical | 1285–1351 ms | 97–99 | 16.7–16.8 ms | none | 58 / 58 / 0 ms |
+| Network `#recency-map` (largest demo, 110 nodes) | 342–346 ms | 36–37 | 16.7–16.8 ms | none | — |
+| Globe `/globe` | 1179–1180 ms | 86 | 16.7–16.8 ms | none | — |
+
+These are three runs each at PR head after integrating `main` at `687a7cf`
+(including the #100 selection repaint work).
+
+The glide itself meets the motion budget everywhere: no main-thread task over
+50 ms and p95 frames under 20 ms. The network and globe repaint every frame
+and have no separate commit.
+
+The timeline commit at rest is not motion. It is the same deferred range
+repaint that a plain drag release, toolbar step or zoom already performs, run
+once when the glide stops. After #96 it shares the restored 50 ms task limit.
+Before #100, a matched comparison on this machine (three releases each,
+same fixture and pan distance) measured glide commits of 73 / 89 / 76 ms
+vertically vs 76 / 88 / 82 ms for a plain release, and 50 / 64 / 51 ms
+horizontally vs 55 / 0 / 0 ms. Glide did not make the repaint slower; it moves
+farther, so more new content is painted. After #100 the commit measures 0–58 ms
+(previously 65–157 ms) on this loaded machine.
+
+Hosted CI on PR #101 (Linux, Intel Xeon 6975P-C, same Chromium and
+viewport) measured the production timeline glide at p95 16.8 ms horizontally
+and 16.7 ms vertically, with no long task during the glide and no commit task
+over 50 ms at rest (0 ms in both orientations). Network p95 was 16.8 ms with no
+long task.
+
+Local M0 zoom-transition runs on this shared machine are noisy; the hosted
+run is authoritative.
+
+#### Pulled back to the extent (owner report)
+
+The owner reported that, zoomed in on the live church-history timeline,
+dragging to pan left the top cut off and it did not pull itself back. On the
+live vertical page after a zoom, the viewport measured `scrollHeight` 772 vs
+`clientHeight` 768, with `scrollTop` 4. The viewport's time axis is
+`overflow: hidden`, so a programmatic scroll could leave the heading clipped
+with no way to scroll back. The timeline now pins the time-axis scroll offset
+to 0. The cross axis still scrolls the lanes.
+
+`test/browser/timeline-glide.mjs` mounts the production fixture at the
+leading extent, zoomed in to a 3-year span (months level), in both
+orientations:
+
+- **Glide on.** A drag past the leading edge, including the top in vertical,
+  rubber-bands: the content follows at reduced resistance. On release, a
+  spring brings it back over more than 100 ms, never faster than 40 px per
+  60 Hz frame, so there is no jump. It never swings past the edge inward,
+  which would hide the leading content again; a recording first showed a
+  100 px inward swing, and the engine now lands the spring on the edge. It
+  rests exactly on the extent, not on a round
+  unit inside it. A press during the spring holds it where it is painted, and
+  the next drag retargets from that value.
+- **Glide off, level off, level reduced or OS reduce.** The same drag never
+  leaves the view past the extent; it is clamped with no animation.
+- **Time-axis scroll guard.** A programmatic time-axis scroll is reset to 0;
+  cross-axis lane scrolling is kept.
+
+All of these pass in both orientations, together with the full timeline
+(52), production (9), 3D, globe and network suites.
 
 ### 3D benchmark
 

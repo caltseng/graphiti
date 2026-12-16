@@ -182,7 +182,9 @@ export function bindDataFlip(motion: MotionController, marks: () => Iterable<Mar
       overlay.inert = true;
       overlay.setAttribute("aria-hidden", "true");
       Object.assign(overlay.style, { position: "fixed", left: `${bounds.left}px`, top: `${bounds.top}px`,
-        width: `${bounds.width}px`, height: `${bounds.height}px`, overflow: "hidden", pointerEvents: "none", zIndex: "2" });
+        width: `${bounds.width}px`, height: `${bounds.height}px`, overflow: "hidden", pointerEvents: "none", zIndex: "2",
+        // Ghosts have fixed boxes; containment keeps their style and layout out of the update frame's tree.
+        contain: "strict" });
       for (const { ghost, box, opacity } of prior.values()) {
         if (!ghost) continue;
         const label = clip.ownerDocument.createElement("span");
@@ -190,7 +192,7 @@ export function bindDataFlip(motion: MotionController, marks: () => Iterable<Mar
         label.textContent = ghost.label;
         Object.assign(label.style, { position: "absolute", boxSizing: "border-box", overflow: "hidden", margin: "0",
           left: `${box.left - bounds.left}px`, top: `${box.top - bounds.top}px`, width: `${box.width}px`,
-          height: `${box.height}px`, opacity, transform: "none", pointerEvents: "none" });
+          height: `${box.height}px`, opacity, transform: "none", pointerEvents: "none", contain: "strict" });
         overlay.append(label);
       }
       clip.after(overlay);

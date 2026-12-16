@@ -165,7 +165,8 @@ for (const records of recordsByTier) {
       const firstRenderMs = await page.evaluate(async ({ records, orientation }) => {
         const { host, mountProductionTimeline } = window.observatory;
         const start = performance.now();
-        window.observatory.chart = mountProductionTimeline(host, orientation, { records });
+        // The release repaint is the P0-11 pan-settle measure; glide (M8) defers it and has its own budget test.
+        window.observatory.chart = mountProductionTimeline(host, orientation, { records, motion: { glide: false } });
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         return performance.now() - start;
       }, { records, orientation });

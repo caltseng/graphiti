@@ -24,7 +24,10 @@ import type { TimelineLevel, TimelineLevelChange, TimelineTheme } from "./timeli
 import type { TimelinePresentationData } from "./timeline-presentation.js";
 import { bindTimelinePreview } from "./timeline-preview.js";
 import { chartEntrance, edgeFeedback, entranceSequence } from "./chart-appearance.js";
-import { checkedMotion, createMotion, motionTiming, type MotionHandle, type MotionOption } from "./motion.js";
+import { checkedMotion, createGlide, createMotion, glideTiming, motionEffect, motionTiming, type MotionHandle,
+  type MotionOption } from "./motion.js";
+import { snapCalendarDay } from "./timeline-calendar.js";
+import { bindStillGoing } from "./timeline-still-going.js";
 import { bindDataFlip } from "./data-motion.js";
 import { decorateDatedCard, decorateDetailCard, detailCardContent, detailCardLabel, usesDetailCards } from "./timeline-detail-cards.js";
 import { decorateEventLabel, layoutTimeAnnotations, timeAnnotations, timelineAxis, trimAxisEnd } from "./timeline-months.js";
@@ -224,6 +227,15 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const markDataChange = () => {
     if (!dataChanged && presentation === "calendar") changeStart = changes.capture();
     dataChanged = true;
+  };
+  const stillGoing = bindStillGoing(svg, win, motionSettings);
+  const glide = createGlide(win);
+  const gliding = () => motionSettings.enabled("glide") && motionSettings.level() === "full";
+  let dragDomain: TimeDomain | undefined;
+  let snapTimer: number | undefined;
+  const clearSnap = () => {
+    if (snapTimer !== undefined) win.clearTimeout(snapTimer);
+    snapTimer = undefined;
   };
   // The axis overlays the scrolling plot without scrolling with it, so dates stay visible across lanes.
   const axis = el(doc, "div", "gt-axis");
@@ -528,6 +540,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let pendingCapture: { frame: MotionFrame; to: TimelineLevel; source: ReturnType<typeof motion.capture> } | undefined;
   let painting = false;
   const apply = (next: TimelineView, restoreFocus = false, input: ZoomInput = "step") => {
+    // A new range replaces a coasting pan instead of fighting it; a selection or orientation
+    // change keeps the range the glide has reached.
+    if (next.domain.start === view.domain.start && next.domain.end === view.domain.end && haltGlide()) {
+      next = { ...next, domain: view.domain };
+    } else dropGlide();
     if (next.orientation === view.orientation && next.domain.start === view.domain.start &&
         next.domain.end === view.domain.end && sameSelection(next.selection, view.selection)) return;
     entrance.cancel();
@@ -664,6 +681,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   }) : [];
   const fit = () => apply({ ...view, domain: resetTimelineView(timeline, emptyDomain, view.orientation).domain });
   const reveal = (selection: Selection, focus = false, preferDate = false) => {
+    haltGlide();
     let next: TimelineView;
     let revealed: boolean;
     if (selection.kind === "edge") {
@@ -685,9 +703,15 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     apply(next);
     return revealed;
   };
-  const zoom = (factor: number) => apply({ ...view, domain: zoomDomain(view.domain, factor, 0.5, extent()).domain });
-  const pan = (fraction: number) =>
+  // Relative steps start from where a running glide is now, not from where it began.
+  const zoom = (factor: number) => {
+    haltGlide();
+    apply({ ...view, domain: zoomDomain(view.domain, factor, 0.5, extent()).domain });
+  };
+  const pan = (fraction: number) => {
+    haltGlide();
     apply({ ...view, domain: panDomain(view.domain, span() * fraction, extent()).domain });
+  };
   function refreshCatalogue() {
     refreshSelectionCatalogue();
     if (switchable) {
@@ -1770,6 +1794,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (!frame) return;
     const plan = layoutPaint(frame);
     const { plotLayout, marks } = renderPaint(frame, plan);
+    stillGoing.painted();
     trace.paint(true);
     restorePaintFocus(frame, plan, plotLayout);
     paintedViewport = viewportSize();
@@ -1848,17 +1873,114 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     apply({ ...view, domain }, false, input);
   };
   const scrollAxis = () => view.orientation === "vertical" ? "scrollLeft" : "scrollTop";
-  let dragDomain: TimeDomain | undefined;
+  // Glide pans by the painted offset in pixels, which may overshoot the extent while it bounces.
+  let panOffset = 0;
+  // A press during a glide holds the painted offset, even past the extent, until it drags or lifts.
+  let caught = false;
   const settleDrag = (commit: boolean) => {
+    glide.stop();
+    caught = false;
+    surface.classList.remove("is-gliding");
     const domain = dragDomain;
     dragDomain = undefined;
+    panOffset = 0;
     plotFrame.style.removeProperty("--gt-pan");
     if (commit && domain && domain.start !== view.domain.start) {
       panned = true;
       apply({ ...view, domain });
     }
   };
+  const panLimits = () => {
+    const bounds = extent();
+    const pixels = length() / span();
+    return { min: (view.domain.start - (bounds.end - span())) * pixels, max: (view.domain.start - bounds.start) * pixels };
+  };
+  const startAt = (offset: number) => view.domain.start - offset * span() / length();
+  const panTo = (offset: number) => {
+    const { min, max } = panLimits();
+    const start = startAt(Math.min(max, Math.max(min, offset)));
+    panOffset = offset;
+    dragDomain = clampDomain({ start, end: start + span() }, extent()).domain;
+    plotFrame.style.setProperty("--gt-pan", `${offset}px`);
+  };
+  const snapStart = (start: number) => {
+    const snapped = snapCalendarDay(start, { start, end: start + span() }, length());
+    return Number.isFinite(snapped) ? snapped : start;
+  };
+  const startGlide = () => {
+    caught = false;
+    const { min, max } = panLimits();
+    const started = glide.release({ x: panOffset, y: 0 }, {
+      bounds: { minX: min, maxX: max, minY: 0, maxY: 0 },
+      settle: ({ x }) => ({ x: (view.domain.start - snapStart(startAt(x))) * length() / span(), y: 0 }),
+      paint: ({ x }) => panTo(x),
+      done: ({ x }) => {
+        const start = startAt(x);
+        const snapped = snapStart(start);
+        // Rest exactly on the round unit rather than on its pixel approximation.
+        if (Math.abs(snapped - start) * length() / span() < 0.5) {
+          dragDomain = clampDomain({ start: snapped, end: snapped + span() }, extent()).domain;
+        }
+        commitGlide();
+      },
+    });
+    if (started) surface.classList.add("is-gliding");
+    return started;
+  };
+  /** Discard a running glide or pending snap when another source replaces the view. */
+  function dropGlide() {
+    clearSnap();
+    if (!glide.active && !caught) return;
+    caught = false;
+    glide.stop();
+    surface.classList.remove("is-gliding");
+    dragDomain = undefined;
+    panOffset = 0;
+    plotFrame.style.removeProperty("--gt-pan");
+    previewController.setPanning(false);
+  }
+  // After a wheel or pinch zoom comes to rest, settle the leading edge on the axis's round unit.
+  const scheduleSnap = () => {
+    clearSnap();
+    if (!gliding()) return;
+    snapTimer = win.setTimeout(() => {
+      snapTimer = undefined;
+      if (destroyed || dragDomain || pinching || surface.classList.contains("is-panning") || !gliding()) return;
+      motion.finish();
+      startGlide();
+    }, glideTiming.wheelIdle);
+  };
+  /** Commit a running glide where it is now, so the next input starts from the shown value. */
+  function haltGlide() {
+    clearSnap();
+    if (!glide.active && !caught) return false;
+    commitGlide();
+    return true;
+  }
+  /** Stop a glide at its painted offset so a new drag continues from it, past the extent if need be. */
+  const catchGlide = () => {
+    clearSnap();
+    if (!glide.active) return false;
+    glide.stop();
+    glide.reset();
+    caught = true;
+    return true;
+  };
+  const commitGlide = () => {
+    previewController.setPanning(false);
+    settleDrag(true);
+    // Paint the committed view in this task so the released pan offset never flashes back.
+    if (frame !== null) {
+      win.cancelAnimationFrame(frame);
+      frame = null;
+      paint();
+    }
+  };
   viewport.addEventListener("scroll", () => {
+    // Time moves by panning, never by scrolling: a programmatic scroll such as focus could otherwise
+    // leave the plot's leading edge clipped behind a hidden overflow with no way to scroll it back.
+    const time = view.orientation === "vertical" ? "scrollTop" : "scrollLeft";
+    if (viewport[time]) viewport[time] = 0;
     if (!surface.classList.contains("is-panning")) paintLaneContinuations?.(viewport[scrollAxis()], true);
   }, { signal });
   const outerScroll = (event: Event) => {
@@ -1895,11 +2017,24 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       viewport[scrollAxis()] -= cross;
       const delta = to - from;
       if (!delta) return;
+      if (gliding()) {
+        if (!dragDomain) {
+          panOffset = 0;
+          glide.reset();
+        }
+        const { min, max } = panLimits();
+        const next = panOffset + delta;
+        panTo(next > max || next < min ? panOffset + delta * glideTiming.resistance : next);
+        glide.track({ x: panOffset, y: 0 });
+        return;
+      }
       const start = (dragDomain ?? view.domain).start - delta * span() / length();
       dragDomain = clampDomain({ start, end: start + span() }, extent()).domain;
       plotFrame.style.setProperty("--gt-pan", `${(view.domain.start - dragDomain.start) / span() * length()}px`);
     },
     endDrag(commit) {
+      // A cancelled drag that began by catching a glide still springs back inside the extent.
+      if ((commit || caught) && dragDomain && gliding() && startGlide()) return;
       previewController.setPanning(false);
       settleDrag(commit);
       if (!panned) win.requestAnimationFrame(() => {
@@ -1907,11 +2042,14 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       });
     },
     zoom(at, factor) {
+      haltGlide();
       settleDrag(true);
       moveDomain(view.domain, at, at, factor, length(), "wheel");
+      scheduleSnap();
     },
     startPinch(at) {
       previewController.setPanning(true);
+      haltGlide();
       settleDrag(true);
       pinching = true;
       const domain = view.domain;
@@ -1926,8 +2064,44 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     endPinch() {
       pinching = false;
       motion.finish();
+      scheduleSnap();
     },
   }, signal);
+  const glideInput = motionEffect(() => {
+    const listeners = new win.AbortController();
+    const capture = { capture: true, signal: listeners.signal };
+    let stoppedByTap = false;
+    // A press during a glide stops it where it is, like native momentum scrolling, and does not activate.
+    surface.addEventListener("pointerdown", () => {
+      stoppedByTap = catchGlide();
+    }, capture);
+    // A press that caught a glide and lifted without dragging settles from where it holds:
+    // back inside the extent, then onto the round unit.
+    const lift = () => {
+      if (!caught || surface.classList.contains("is-panning")) return;
+      if (!startGlide()) commitGlide();
+    };
+    surface.addEventListener("pointerup", lift, capture);
+    surface.addEventListener("pointercancel", lift, capture);
+    surface.addEventListener("click", (event) => {
+      if (!stoppedByTap || !event.detail) return;
+      stoppedByTap = false;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, capture);
+    viewport.addEventListener("keydown", haltGlide, capture);
+    // Toolbar, picker and other controls outside the plot build their view from the committed range.
+    const outside = (event: Event) => {
+      if (!(event.target instanceof Node && surface.contains(event.target))) haltGlide();
+    };
+    root.addEventListener("pointerdown", outside, capture);
+    root.addEventListener("keydown", outside, capture);
+    return () => {
+      listeners.abort();
+      haltGlide();
+    };
+  });
+  motionSettings.observe("glide", () => glideInput(!destroyed && gliding()));
   const closeSelectionDetails = () => {
     if (!aggregateKey && inspector.dataset.eventDetail === undefined && view.selection) {
       apply({ ...view, selection: null }, true);
@@ -2194,6 +2368,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       paintedFrame = undefined;
       foldedFocus = undefined;
       motion.stop();
+      dropGlide();
       trace.stop();
       pendingReveal = undefined;
       if (measured.size > 4096) measured.clear();
@@ -2223,6 +2398,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       abort.abort();
       motion.stop();
       changes.stop();
+      // Discard a held glide first so teardown never commits it and notifies the host.
+      dropGlide();
+      glideInput(false);
+      stillGoing.destroy();
       entrance.cancel();
       feedback.destroy();
       trace.clear();

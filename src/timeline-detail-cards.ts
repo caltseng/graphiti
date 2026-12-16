@@ -126,7 +126,8 @@ export function renderDetailMark<N extends GraphNode>(renderer: MarkRenderer<N>)
       }
       if (glyph.ending === "ongoing") {
         const x = frame.length;
-        element("path", { d: `M${x - 5} ${y - 4}L${x} ${y}L${x - 5} ${y + 4}`, class: "gt-ongoing-tip" }, group);
+        element("path", { d: `M${x - 5} ${y - 4}L${x} ${y}L${x - 5} ${y + 4}`, class: "gt-ongoing-tip",
+          "data-gt-ongoing": node.record.id }, group);
         frame.noteEncoding({ id: "ongoing", label: "Arrow: ongoing lifespan" });
       }
     }

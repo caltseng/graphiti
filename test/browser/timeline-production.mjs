@@ -471,6 +471,8 @@ for (const orientation of ["horizontal", "vertical"]) {
     // Release runs the deferred layout; measure it separately from the transform-only gesture.
     const settleStart = await page.evaluate(() => performance.now());
     await page.mouse.up();
+    // M8 glide coasts after release; the deferred layout commits once it rests.
+    await page.waitForFunction(() => !document.querySelector("#scale-probe .is-gliding"));
     await nextFrame(page);
     const settle = { start: settleStart, end: await page.evaluate(() => performance.now()) };
     const afterDrag = await state(page);

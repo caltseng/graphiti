@@ -600,7 +600,9 @@ test("G3-G8: area paint and typed picks, collision-aware labels, wheel and camer
   const afterPinch = await view();
   assert.ok(afterPinch.zoom > 1.85 * beforePinch.zoom && afterPinch.zoom < 2.3 * beforePinch.zoom);
   await page.clock.runFor(1000);
-  assert.deepEqual(await view(), afterPinch, "pinch cancels a flight started after touch-down");
+  const settled = await view();
+  assert.deepEqual({ ...settled, zoom: afterPinch.zoom }, afterPinch, "pinch cancels a flight started after touch-down");
+  assert.ok([1, 1.5, 2, 3, 4].includes(settled.zoom), `M8: pinch zoom settles to a round scale, not ${settled.zoom}`);
 
   await page.mouse.move(center.x, center.y);
   await page.mouse.down();
@@ -622,4 +624,89 @@ test("G3-G8: area paint and typed picks, collision-aware labels, wheel and camer
     globe.flyTo({ longitude: 0, latitude: 0, zoom: 1 }, 600);
     return { view: globe.getView(), water: pixel(0, 0) };
   }), { view: { longitude: 0, latitude: 0, zoom: 1 }, water: [18, 50, 74, 255] });
+});
+
+test("M8: the globe coasts after a flick, wheel zoom settles round, and setMotion turns glide off live", async (t) => {
+  const page = await openPage(t);
+  const result = await page.evaluate(async () => {
+    const { mountGlobe } = await import("/dist/globe-browser.js");
+    const host = document.createElement("div");
+    host.style.cssText = "width: 600px; height: 600px";
+    document.querySelector("main").prepend(host);
+    host.scrollIntoView();
+    const globe = mountGlobe(host, { features: [], view: { longitude: 0, latitude: 0, zoom: 1.3 } });
+    const canvas = host.querySelector("canvas");
+    const box = canvas.getBoundingClientRect();
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const frame = () => new Promise(requestAnimationFrame);
+    const pointer = (type, x) => canvas.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, isPrimary: true,
+      button: 0, buttons: type === "pointerup" ? 0 : 1, clientX: box.left + x, clientY: box.top + 300 }));
+    const flick = async () => {
+      pointer("pointerdown", 400);
+      for (const x of [380, 350, 320, 290]) {
+        await frame();
+        pointer("pointermove", x);
+      }
+      pointer("pointerup", 290);
+      const released = globe.getView();
+      await wait(1600);
+      return { released, rested: globe.getView() };
+    };
+    const wheel = async () => {
+      canvas.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: -40,
+        clientX: box.left + 300, clientY: box.top + 300 }));
+      await wait(700);
+      return globe.getView().zoom;
+    };
+    const on = { ...(await flick()), zoom: await wheel() };
+    globe.setMotion({ glide: false });
+    const off = { ...(await flick()), zoom: await wheel() };
+    globe.destroy();
+    return { on, off };
+  });
+  assert.ok(result.on.rested.longitude > result.on.released.longitude, "the globe keeps turning after release");
+  assert.ok([1, 1.5, 2, 3, 4].includes(result.on.zoom), `zoom settles round: ${result.on.zoom}`);
+  assert.deepEqual(result.off.rested, result.off.released, "glide off: no movement after release");
+  assert.ok(![1, 1.5, 2, 3, 4].includes(result.off.zoom), `glide off: zoom stays where the wheel left it: ${result.off.zoom}`);
+});
+
+test("M8: a globe glide past a pole rests on it, and update stops a running glide", async (t) => {
+  const page = await openPage(t);
+  const result = await page.evaluate(async () => {
+    const { mountGlobe } = await import("/dist/globe-browser.js");
+    const host = document.createElement("div");
+    host.style.cssText = "width: 600px; height: 600px";
+    document.querySelector("main").prepend(host);
+    host.scrollIntoView();
+    const globe = mountGlobe(host, { features: [], view: { longitude: 0, latitude: 70, zoom: 1.3 } });
+    const canvas = host.querySelector("canvas");
+    const box = canvas.getBoundingClientRect();
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const frame = () => new Promise(requestAnimationFrame);
+    const pointer = (type, x, y) => canvas.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1,
+      isPrimary: true, button: 0, buttons: type === "pointerup" ? 0 : 1, clientX: box.left + x, clientY: box.top + y }));
+    // Dragging down turns the globe north; flick hard enough to coast past the pole.
+    const flick = async (dx = 0) => {
+      pointer("pointerdown", 300, 200);
+      for (const step of [1, 2, 3, 4]) {
+        await frame();
+        pointer("pointermove", 300 + dx * step, 200 + 30 * step);
+      }
+      pointer("pointerup", 300 + dx * 4, 320);
+    };
+    await flick();
+    await wait(1800);
+    const pole = globe.getView().latitude;
+    globe.setView({ longitude: 0, latitude: 0, zoom: 1.3 });
+    await flick(-30);
+    await frame();
+    globe.update([]);
+    const stopped = globe.getView();
+    await wait(800);
+    const after = globe.getView();
+    globe.destroy();
+    return { pole, stopped, after };
+  });
+  assert.ok(Math.abs(result.pole - 90) < 1e-6, `the glide rests on the pole: ${result.pole}`);
+  assert.deepEqual(result.after, result.stopped, "update stops the glide where it is");
 });
