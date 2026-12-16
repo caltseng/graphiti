@@ -2,6 +2,7 @@ import { createGraph, validateLineage } from "./index.js";
 import type { GraphData, GraphDiagnostic, GraphEdge, GraphNode, GraphSnapshot, Result } from "./index.js";
 import { normalizeTemporal } from "./temporal.js";
 import type { NormalizedPlacement, TemporalDiagnostic, TemporalPlacement, TemporalRecord } from "./temporal.js";
+import { glyphFor } from "./timeline-glyph.js";
 import { clampDomain, fitDomain, revealDomain, timeScale } from "./timeline-viewport.js";
 import type { TimeDomain, TimelineOrientation, TimelineView } from "./timeline-viewport.js";
 
@@ -284,37 +285,6 @@ function labelAxes(size: LabelSize, vertical: boolean, id: string) {
     throw new RangeError(`Expected finite, nonnegative label dimensions for ${JSON.stringify(id)}.`);
   }
   return { along: vertical ? size.height : size.width, cross: vertical ? size.width : size.height };
-}
-
-function glyphFor<N>(entry: TimelineEntry<N>, project: (day: number) => number): TimelineGlyph {
-  const base = { startPrecision: null, endPrecision: null, ending: null };
-  if (entry.kind === "group") {
-    return { ...base, kind: "group", start: project(entry.bounds.start), end: project(entry.bounds.end) };
-  }
-  const { placement, bounds } = entry.node;
-  if (placement.kind === "unplaced") throw new TypeError("Unplaced nodes do not have timeline glyphs.");
-  const dateRange = (date: { firstDay: number; afterLastDay: number }): PixelRange =>
-    [project(date.firstDay), project(date.afterLastDay)];
-  if (placement.kind === "point") {
-    const { date } = placement;
-    const start = project(date.anchorDay ?? date.firstDay);
-    return { ...base, kind: "point", start, end: date.anchorDay === null ? null : start,
-      startPrecision: date.anchorDay === null ? dateRange(date) : null };
-  }
-  if (placement.kind === "uncertain") {
-    return { ...base, kind: "uncertain", start: project(bounds.start), end: project(bounds.end) };
-  }
-  const { start, end } = placement;
-  const endDate = end.kind === "known" ? end.date : null;
-  return {
-    kind: "interval", start: project(start.anchorDay ?? start.firstDay),
-    end: endDate?.anchorDay != null && start.anchorDay !== null ? project(endDate.anchorDay) : null,
-    startPrecision: start.anchorDay === null ? dateRange(start) : null,
-    endPrecision: endDate === null ? null : endDate.anchorDay === null
-      ? dateRange(endDate)
-      : start.anchorDay === null ? [project(endDate.anchorDay), project(endDate.anchorDay)] : null,
-    ending: end.kind,
-  };
 }
 
 const hitHalf = 12;

@@ -1,10 +1,12 @@
 import type { GraphEdge, GraphNode } from "./index.js";
+import { millisecondsPerDay } from "./temporal.js";
 import type { NormalizedDate } from "./temporal.js";
 import type { TimeDomain, Timeline, TimelineNode, TimelineView } from "./timeline.js";
-import type { Bounds, Pose, Vec3 } from "./spatial-camera.js";
+import type { Bounds, Pose } from "./spatial-camera.js";
 import { fitCamera, project } from "./spatial-camera.js";
 import type { Mesh } from "./spatial-renderer.js";
 import { actionKey, parseActionKey } from "./timeline-action.js";
+import { shade, type Vec3 } from "./vec3.js";
 
 export type { Bounds, Mesh, Pose, Vec3 };
 
@@ -110,17 +112,15 @@ export function parseTimelineMarkId(code: string): NonNullable<TimelineView["sel
   return action?.kind === "node" || action?.kind === "edge" ? { kind: action.kind, id: action.id } : undefined;
 }
 
-const shade = (c: Vec3, f: number): Vec3 => [c[0] * f, c[1] * f, c[2] * f];
-
 function yearStart(year: number): number {
   const date = new Date(0);
   date.setUTCFullYear(year, 0, 1);
-  return date.getTime() / 86_400_000;
+  return date.getTime() / millisecondsPerDay;
 }
 
 function ticksFor(domain: TimeDomain): { day: number; label: string }[] {
-  const first = new Date(domain.start * 86_400_000).getUTCFullYear();
-  const last = new Date(domain.end * 86_400_000).getUTCFullYear();
+  const first = new Date(domain.start * millisecondsPerDay).getUTCFullYear();
+  const last = new Date(domain.end * millisecondsPerDay).getUTCFullYear();
   const years = last - first;
   if (!Number.isFinite(years)) return [];
   if (years >= 2) {
@@ -138,7 +138,7 @@ function ticksFor(domain: TimeDomain): { day: number; label: string }[] {
   const step = ([1, 2, 5, 10].find((n) => n * unit >= span / 8) ?? 10) * unit;
   const ticks: { day: number; label: string }[] = [];
   for (let day = Math.ceil(domain.start / step) * step; day <= domain.end && ticks.length < 12; day += step) {
-    ticks.push({ day, label: new Date(day * 86_400_000).toISOString().slice(0, 10) });
+    ticks.push({ day, label: new Date(day * millisecondsPerDay).toISOString().slice(0, 10) });
   }
   return ticks;
 }

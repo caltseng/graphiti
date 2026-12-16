@@ -1,4 +1,7 @@
-export type Vec3 = readonly [number, number, number];
+import { add, dot, norm, scale, sub, type Vec3 } from "./vec3.js";
+
+export type { Vec3 } from "./vec3.js";
+
 export type Point = readonly [number, number];
 export type Bounds = { center: Vec3; radius: number };
 export type Size = { width: number; height: number };
@@ -14,11 +17,6 @@ export type Camera = {
 const slope = Math.tan(Math.PI / 8);
 const pitchLimit = Math.PI / 2 - 0.02;
 const limit = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
-const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const scale = (a: Vec3, s: number): Vec3 => [a[0] * s, a[1] * s, a[2] * s];
-const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const norm = (v: Vec3) => Math.hypot(...v);
 const aspect = (size: Size) => size.width / size.height;
 
 export const defaultPose: Pose = { yaw: 0.28, pitch: 0.2 };

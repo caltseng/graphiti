@@ -15,7 +15,8 @@ external chart, graph, physics or rendering engine.
 ## Private foundation
 
 The spatial camera, renderer and input mount are internal modules, with no
-package entry point. The host supplies a CSS-sized, borderless canvas with
+package entry point. The camera and chart adapters share private `vec3`
+operations for geometry and colors. The host supplies a CSS-sized, borderless canvas with
 `touch-action: none` on the canvas only, centered finite world geometry inside
 its supplied fitting sphere, a separate DOM list, and named native controls.
 The host owns selection and labels; callbacks provide mark IDs and fallback

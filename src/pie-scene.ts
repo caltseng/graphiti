@@ -1,6 +1,7 @@
 import type { PieArc, PiePanel, PieRadii, PieRecord } from "./pie.js";
-import type { Bounds, Vec3 } from "./spatial-camera.js";
+import type { Bounds } from "./spatial-camera.js";
 import type { Mesh } from "./spatial-renderer.js";
+import { shade, type Vec3 } from "./vec3.js";
 
 export const pieSceneThickness = 0.18;
 export const pieSceneSegmentLimit = 4096;
@@ -9,7 +10,6 @@ const palette: readonly Vec3[] = [
   [0, .494, .518], [.322, .294, .639], [.647, .243, .376], [.220, .416, .216],
   [.604, .325, .106], [.141, .384, .557], [.451, .282, .576], [.522, .396, .106],
 ];
-const shade = (color: Vec3, factor: number): Vec3 => [color[0] * factor, color[1] * factor, color[2] * factor];
 type MutableMesh = Omit<Mesh, "positions" | "indices"> & { positions: Vec3[]; indices: number[] };
 
 export interface PieScene {

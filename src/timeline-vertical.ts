@@ -1,8 +1,9 @@
 import type { GraphEdge, GraphNode } from "./index.js";
 import type {
-  LabelSize, Point, Timeline, TimelineEdge, TimelineEntry, TimelineGlyph, TimelineLaneBand, TimelineMark,
+  LabelSize, Point, Timeline, TimelineEdge, TimelineEntry, TimelineLaneBand, TimelineMark,
   TimelineNode, TimelineOrientation, TimelineView, layoutTimeline,
 } from "./timeline.js";
+import { glyphFor } from "./timeline-glyph.js";
 import { timeScale } from "./timeline-viewport.js";
 import type { TimelineLevel } from "./timeline-level.js";
 import type { MarkRenderer } from "./timeline-plot-contract.js";
@@ -80,36 +81,6 @@ export function toggleColumn(shown: readonly string[], lane: string, capacity: n
   if (capacity <= 1) return [lane];
   if (shown.includes(lane)) return shown.length > 1 ? shown.filter((other) => other !== lane) : [...shown];
   return [...shown, lane].slice(-capacity);
-}
-
-function glyphFor<N>(entry: TimelineEntry<N>, project: (day: number) => number): TimelineGlyph {
-  const base = { startPrecision: null, endPrecision: null, ending: null };
-  if (entry.kind === "group") {
-    return { ...base, kind: "group", start: project(entry.bounds.start), end: project(entry.bounds.end) };
-  }
-  const { placement, bounds } = entry.node;
-  const range = (date: { firstDay: number; afterLastDay: number }): [number, number] =>
-    [project(date.firstDay), project(date.afterLastDay)];
-  if (placement.kind === "unplaced") throw new TypeError("Unplaced nodes do not have timeline glyphs.");
-  if (placement.kind === "point") {
-    const { date } = placement;
-    const start = project(date.anchorDay ?? date.firstDay);
-    return { ...base, kind: "point", start, end: date.anchorDay === null ? null : start,
-      startPrecision: date.anchorDay === null ? range(date) : null };
-  }
-  if (placement.kind === "uncertain") {
-    return { ...base, kind: "uncertain", start: project(bounds.start), end: project(bounds.end) };
-  }
-  const { start, end } = placement;
-  const endDate = end.kind === "known" ? end.date : null;
-  return {
-    kind: "interval", start: project(start.anchorDay ?? start.firstDay),
-    end: endDate?.anchorDay != null && start.anchorDay !== null ? project(endDate.anchorDay) : null,
-    startPrecision: start.anchorDay === null ? range(start) : null,
-    endPrecision: endDate === null ? null : endDate.anchorDay === null ? range(endDate)
-      : start.anchorDay === null ? [project(endDate.anchorDay), project(endDate.anchorDay)] : null,
-    ending: end.kind,
-  };
 }
 
 export interface VerticalColumnOptions<N> {
