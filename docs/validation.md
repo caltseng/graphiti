@@ -446,7 +446,32 @@ keep `opacity`. After the change, the same control measured a worst task per
 selection of 0–109 ms (median 75.5) with the trace on and 0–107 ms (median 74)
 off. With old and new CSS alternated on the same build, the worst startup task
 was 83 and 92 vs 66 and 82 ms horizontally and 110 and 107 vs 110 and 83 ms
-vertically. The remaining repaint task is tracked as separate P0-11 work.
+vertically. The separate P0-11 selection repaint gate below isolates this cost
+from the trace animation.
+
+### Production timeline selection repaint (P0-11)
+
+The hosted timeline Chromium motion-budget test samples from selection input
+through 12 animation frames and rejects any overlapping main-thread task
+over 50 ms. Trace and transitions are disabled to isolate selection repaint.
+The unchanged Observatory fixture (109 records, 18 lanes, 90 relationships,
+40 events) uses the 38-year Decades window at 1440 × 900. Each orientation
+alternates six node and six relationship selections. The default fixture has
+no selectable Decades stacks; a separate sample uses the same records with
+one editorial group and activates its real group control.
+
+Matched on Windows / Ryzen 9 5900HS / headless Chromium 145.0.7632.6, using
+the same fixture, inputs and sampler on baseline `8cd4469` and the final change:
+
+| Orientation | Baseline longest task (over 50 ms) | Final longest task (over 50 ms) | Group baseline → final |
+| --- | ---: | ---: | ---: |
+| Horizontal | 83 ms (5/12) | None observed (0/12) | None observed → none observed |
+| Vertical | 74 ms (4/12) | None observed (0/12) | None observed → none observed |
+
+The first optimization round still recorded a 58 ms vertical task. The final
+round also removed redundant inspector positioning and unchanged DOM writes.
+“None observed” means the Long Tasks API reported no task in the sampled
+windows, not zero render time or a latency guarantee.
 
 ### Production timeline motion budget (M0)
 
