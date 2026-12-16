@@ -37,7 +37,7 @@ for the narrow ChurchTree pie provenance exception.
 
 - [Contributor and agent guide](AGENTS.md)
 - [Documentation index](docs/README.md)
-- [Standalone timeline requirements and acceptance A-J](docs/spec/timeline-library-requirements.md)
+- [Standalone timeline requirements and scenarios A-M](docs/spec/timeline-library-requirements.md)
 - [Standalone hierarchical pie/donut requirements](docs/spec/pie-component-requirements.md)
 - [Standalone network requirements](docs/spec/network-component-requirements.md)
 - [Architecture and component boundaries](docs/architecture/README.md)
