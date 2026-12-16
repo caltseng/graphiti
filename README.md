@@ -75,6 +75,8 @@ ongoing/unknown end distinctions and accessible short items without fake dates.
 Detail cards use [compact date captions](docs/architecture/timeline-levels.md#detail-card-dates).
 Zoom expands/collapses semantic groups. Dragging the plot or its marks pans
 the view and closes hover previews; a stationary click still activates the mark.
+[Trace and story dimming](docs/spec/motion-requirements.md#m2-trace-behavior)
+stays consistent as lifespans come into view during a drag or glide.
 Hosts retain control over content, sourcing, routing and details. No hosted
 service or CMS is in scope. Calendar event details preserve plain-text credits
 alongside an optional [keyboard-accessible source link](docs/architecture/timeline-levels.md#host-data).

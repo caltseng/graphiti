@@ -85,6 +85,9 @@ applies that emphasis instantly. The trace never changes chart selection,
 camera or focus. `trace: false` or `level: "off"` leaves the chart's ordinary
 selection styling and behavior alone.
 
+On the timeline, off-view lifespan segments revealed during drag or glide keep
+the same M2 trace and M3 story-step emphasis as their in-view segments.
+
 ## Delivery
 
 M1 ships in the 2D calendar, not the relationship presentation or 3D mount.

@@ -7,7 +7,7 @@ import { describePlacement } from "./timeline-annotations.js";
 import { renderTimelineRoutes } from "./timeline-route-plot.js";
 import { renderDetailRelationships, type DetailRelationships } from "./timeline-detail-routes.js";
 import type { RouteCaptions } from "./timeline-route-plot.js";
-import type { PlotAction } from "./timeline-plot-contract.js";
+import type { PlotAction, PlotMarks } from "./timeline-plot-contract.js";
 import { decorateDetailGroup, decorateGroupCard, groupCaption, groupContext, renderGroupMark } from "./timeline-groups.js";
 import { decorateDetailCard, placementQualifier, renderDetailMark } from "./timeline-detail-cards.js";
 import { drawOverviewLandmarks, overviewRouteOverflow, renderOverviewMark } from "./timeline-overview.js";
@@ -91,8 +91,11 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     if (!layer) storyLayers.set(story, layer = element("g", { "data-story": story }, overscan));
     return layer;
   };
-  const bandIn = (target: Node) => (start: number, end: number, cross: number, type: string) => {
-    for (const [a, b] of outside(start, end)) line(point(a, cross), point(b, cross), type, overscanFor(target));
+  const bandIn = (target: Node, key?: string) => (start: number, end: number, cross: number, type: string) => {
+    for (const [a, b] of outside(start, end)) {
+      const copy = line(point(a, cross), point(b, cross), type, overscanFor(target));
+      if (key !== undefined) copy.setAttribute("data-gt-mark", key);
+    }
     if (Math.max(start, end) < 0 || Math.min(start, end) > length) return;
     return line(point(within(start), cross), point(within(end), cross), type, target);
   };
@@ -162,8 +165,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     fitLabel(target, hit.x, hit.y, hit, parent);
     hits.push(hit);
   };
-  const renderFoundation = ({ entry, glyph, origin, label, hit }: TimelineMark<N>, target: Node = group) => {
-    const band = bandIn(target);
+  const renderFoundation = ({ entry, glyph, origin, label, hit }: TimelineMark<N>, { group: target, band }: PlotMarks) => {
     const cross = vertical ? origin.x : origin.y;
     const isGroup = entry.kind === "group";
     if (glyph.end !== null && (glyph.kind !== "point")) {
@@ -214,11 +216,13 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
       lanes.get(entry.kind === "node" ? entry.node.lane : entry.lane) ?? buttons;
     const record = entry.kind === "node" ? entry.node.record : undefined;
     const fullName = (captions.anchoredDetail || captions.columns) && record ? nodeLabel(record) : undefined;
-    const emphasis = captions.story?.emphasis(entry.kind, entry.kind === "node" ? entry.node.record.id : entry.id);
+    const id = entry.kind === "node" ? entry.node.record.id : entry.id;
+    const key = actionKey(entry.kind, id);
+    const emphasis = captions.story?.emphasis(entry.kind, id);
     const previousMark = markGroup.lastElementChild;
     const target = emphasis ? element("g", { "data-story": emphasis }, markGroup) : markGroup;
-    const markFrame = target !== group ? { ...frame, group: target, band: bandIn(target),
-      line: (a: Point, b: Point, name: string, parent: Node = target) => line(a, b, name, parent) } : frame;
+    const markFrame = { ...frame, group: target, band: bandIn(target, key),
+      line: target === group ? line : (a: Point, b: Point, name: string, parent: Node = target) => line(a, b, name, parent) };
     const renderer = { level: captions.level ?? "decades", frame: markFrame, mark, action,      role: record ? captions.role?.(record) : undefined,
       ...(record && fullName !== undefined ? { detail: { domain: view.domain, fullName,
         text: captions.cardLabel?.(record) ?? fullName } } : {}),
@@ -227,14 +231,13 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
         fitLabel(control, rect.x, rect.y, rect, parent);
         occupied.push(rect);
       },
-      renderFoundation: () => renderFoundation(mark, target) } as const;
+      renderFoundation: () => renderFoundation(mark, markFrame) } as const;
     if (captions.columns) renderVerticalMark(renderer, entry.kind === "group"
       ? groupCaption(entry.members, entry.bounds, captions.cardLabel ?? nodeLabel, true, view.domain) : undefined);
     else if (layout.overviewBands) renderOverviewMark(renderer, layout.overviewBands.bands[index]);
     else if (entry.kind === "group") renderGroupMark(renderer, captions.groupedDetail
       ? groupCaption(entry.members, entry.bounds, captions.cardLabel ?? nodeLabel, true, view.domain) : undefined);
     else renderDetailMark(renderer);
-    const key = actionKey(entry.kind, entry.kind === "group" ? entry.id : entry.node.record.id);
     if (emphasis) target.setAttribute("data-gt-mark", key);
     else {
       for (let mark = previousMark ? previousMark.nextElementSibling : markGroup.firstElementChild;
