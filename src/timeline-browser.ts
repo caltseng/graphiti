@@ -244,8 +244,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     refreshCatalogue: refreshSelectionCatalogue, replaceModel,
   } = bindTimelineSelection(root, model, options, () => view, {
     fallbackFocus: () => presentation === "relationships" ? picker : viewport,
-    findOrigin: (key, origin): HTMLElement | undefined => presentation === "relationships" ? relationshipControl(key, origin) :
-      (origin.dataset.gtListKey ? listControl(origin.dataset.gtListKey) : undefined) ?? findPlotControl(key),
+    findOrigin: (key, origin): HTMLElement | undefined =>
+      (origin.dataset.gtListKey ? listControl(origin.dataset.gtListKey) : undefined) ??
+      (key ? presentation === "relationships" ? relationshipControl(key, origin) : findPlotControl(key) : undefined),
     detailsEnabled,
     positionDetails,
     revealLabel: "Reveal on timeline",
@@ -295,7 +296,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       detailOrigin?.isConnected && chart.contains(detailOrigin) ? detailOrigin : key ?
         presentation === "relationships" ? relationshipControl(key, detailOrigin) : findButton(chart, key) : undefined;
     const frame = (presentation === "relationships" ? picker : viewport).getBoundingClientRect();
-    const anchor = visibleTriggerBounds(trigger) ?? visibleTriggerBounds(detailOrigin);
+    const origin = detailOrigin?.isConnected ? detailOrigin :
+      detailOrigin?.dataset.gtListKey ? listControl(detailOrigin.dataset.gtListKey) : undefined;
+    const anchor = visibleTriggerBounds(trigger) ?? visibleTriggerBounds(origin);
     positionSelectionCard(inspector, anchor ?? frame, Boolean(anchor));
   }
   function visibleTriggerBounds(trigger?: HTMLElement) {
@@ -310,7 +313,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       right = Math.min(right, plot.right);
       bottom = Math.min(bottom, plot.bottom);
     }
-    for (let node: HTMLElement | null = trigger; node;) {
+    for (let node: HTMLElement | null = trigger; node && right > left && bottom > top;) {
       const tree = node.getRootNode();
       node = node.parentElement ?? (tree instanceof ShadowRoot && tree.host instanceof HTMLElement ? tree.host : null);
       if (!node || node === doc.documentElement || node === doc.body) continue;
@@ -412,6 +415,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let story: TimelineStory<E> | undefined;
   let size: LabelSize = { width: 1, height: 1 };
   let paintLaneContinuations: ((scroll: number) => void) | undefined;
+  let updateEndpointVisibility: (() => void) | undefined;
   let frame: number | null = null;
   let paintedFrame: MotionFrame | undefined;
   let paintedViewport: LabelSize | undefined;
@@ -849,13 +853,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     listRoutes = routes;
     return () => {
-      const box = visiblePlotBounds();
       const visible = new Set<string>();
       for (const [id, card] of cards) {
-        const rect = card.getBoundingClientRect();
-        if (rect.right > box.left && rect.left < box.right && rect.bottom > box.top && rect.top < box.bottom) {
-          visible.add(id);
-        }
+        if (visibleTriggerBounds(card)) visible.add(id);
       }
       const focused = activeIn(stubs);
       for (const { id, control } of endpointActions) {
@@ -1400,7 +1400,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const focused = activeIn(stubs);
     const disclosureFocused = disclosure.contains(focused);
     const listKey = focused instanceof HTMLElement && stubs.contains(focused) ? focused.dataset.gtListKey : undefined;
-    const endpoints = paintEndpoints();
+    const endpoints = updateEndpointVisibility = paintEndpoints();
     disclosure.hidden = !timeline.edges.length;
     let keyFlags: number | undefined;
     const clips: HTMLElement[] = [];
@@ -1687,7 +1687,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         (target.contains(viewport) || target.contains(host)))) return;
     if (level !== "overview" && !options.rotateLabels && !surface.classList.contains("is-panning")) {
       paintLaneContinuations?.(viewport[scrollAxis()]);
-    } else positionDetails();
+    } else {
+      updateEndpointVisibility?.();
+      positionDetails();
+    }
   };
   win.addEventListener("scroll", outerScroll, { signal, passive: true, capture: true });
   const tree = host.getRootNode();

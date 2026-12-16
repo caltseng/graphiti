@@ -34,7 +34,7 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
   root: HTMLElement, model: Timeline<N, E>, options: TimelineSelectionOptions<N, E>, readView: () => TimelineView,
   presentation: {
     fallbackFocus: () => HTMLElement | undefined;
-    findOrigin?: (key: string, origin: HTMLElement) => HTMLElement | undefined;
+    findOrigin?: (key: string | undefined, origin: HTMLElement) => HTMLElement | undefined;
     detailsEnabled?: boolean;
     positionDetails?: () => void;
     pressInRoot?: boolean;
@@ -128,8 +128,9 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
     delete inspector.dataset.eventDetail;
     if (returnFocus) {
       const key = origin?.dataset.gtAction;
-      const target = origin?.isConnected && origin.getClientRects().length ? origin : key && origin
-        ? presentation.findOrigin?.(key, origin) ?? (catalogue.open ? findButton(catalogueBody, key) : undefined) : undefined;
+      const target = origin?.isConnected && origin.getClientRects().length ? origin :
+        (origin && presentation.findOrigin?.(key, origin)) ??
+        (key && catalogue.open ? findButton(catalogueBody, key) : undefined);
       focusControl(target ?? presentation.fallbackFocus() ?? summary);
     }
     origin = undefined;

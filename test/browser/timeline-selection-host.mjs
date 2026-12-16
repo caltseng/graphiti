@@ -214,11 +214,13 @@ test("phone index endpoint enters visible details while the chart is below the f
     const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
     const { mountTimeline } = await import("/dist/timeline-browser.js");
     const at = (year) => ({ kind: "point", date: { value: `${year}-01-01` } });
-    const result = createTimeline({ nodes: [
+    const build = () => createTimeline({ nodes: [
       { id: "a", kind: "station", at: at(1950) }, { id: "b", kind: "station", at: at(2000) },
-    ], edges: [{ id: "edge", kind: "linked", source: "a", target: "b", at: at(1990) }] }, {
+    ], edges: [1989, 1990].map((year) => ({ id: `edge-${year}`, kind: "linked", source: "a", target: "b",
+      at: at(year) })) }, {
       placementOf: (n) => n.at, edgePlacementOf: (e) => e.at, isStructural: () => false,
     });
+    const result = build();
     if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
     const list = document.createElement("aside");
     list.style.minHeight = "1100px";
@@ -231,8 +233,14 @@ test("phone index endpoint enters visible details while the chart is below the f
       initialView: { ...resetTimelineView(result.value), orientation: "vertical",
         domain: { start: Date.UTC(1949, 0, 1) / 86400000, end: Date.UTC(1952, 0, 1) / 86400000 } },
     });
+    window.replaceSelectionModel = () => {
+      const replacement = build();
+      if (!replacement.ok) throw new Error(JSON.stringify(replacement.diagnostics));
+      window.selectionProbe.update(replacement.value);
+    };
   });
-  const endpoint = page.getByRole("button", { name: "Show b on chart", exact: true });
+  const endpoints = page.getByRole("button", { name: "Show b on chart", exact: true });
+  const endpoint = endpoints.first();
   await endpoint.focus();
   const before = await page.evaluate(() => scrollY);
   await page.keyboard.press("Enter");
@@ -262,6 +270,13 @@ test("phone index endpoint enters visible details while the chart is below the f
     return top > clip.bottom && top > 550 && top < 750;
   }));
   assert.equal(await inspector.evaluate((node) => node.style.maxHeight), maxHeight);
+  assert.equal(await endpoints.count(), 2);
+  const original = await endpoint.elementHandle();
+  await page.evaluate(() => window.replaceSelectionModel());
+  await nextFrame(page);
+  assert.equal(await original.evaluate((button) => button.isConnected), false);
+  assert.ok(await inspector.getByRole("heading", { name: "b", exact: true }).evaluate((node) =>
+    node === document.activeElement));
   await page.keyboard.press("Escape");
   assert.ok(await endpoint.evaluate((button) => button === document.activeElement));
   assert.equal(await page.evaluate(() => scrollY), before);
