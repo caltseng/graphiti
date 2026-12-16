@@ -1806,10 +1806,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const frame = preparePaint(data);
     return { data, level: levelMoved, previous, version: paintVersion, ...(frame && { frame, plan: layoutPaint(frame) }) };
   }
-  // A level change's first paint can exceed a frame. Its preparation and measurement (which only read layout
+  // A level or data change's paint can exceed a frame. Its preparation and measurement (which only read layout
   // and write state for this paint) run in a task of their own after the request, and the frame renders.
   function prepareEarly() {
-    if (destroyed || frame === null || painting || prepared || !levelChanged) return;
+    if (destroyed || frame === null || painting || prepared || !levelChanged && !dataChanged) return;
     painting = true;
     try {
       prepared = beginPaint();
