@@ -106,9 +106,28 @@ test("M8: a released flick coasts, bounces back inside its bounds and eases onto
   for (let frame = 0; frame < 200 && glide.active; frame++) clock.advance(16);
   assert.equal(glide.active, false);
   assert.ok(Math.max(...painted) > 200, "the throw overshoots the extent before bouncing");
+  const bounce = painted.slice(painted.findIndex((x) => x > 200));
+  assert.ok(Math.min(...bounce) >= 200, "the bounce lands on the extent without swinging back inside it");
   assert.ok(painted.at(-1) <= 200 && painted.at(-1) % 50 === 0);
   assert.deepEqual(rested, { x: painted.at(-1), y: 0 });
   assert.equal(clock.frames.size, 0);
+});
+
+test("M8: a still release past the extent springs straight back onto it, never past it inward", () => {
+  const clock = frameClock();
+  const glide = createGlide(clock.win);
+  const painted = [];
+  let rested;
+  glide.track({ x: 150, y: 0 });
+  clock.set(400);
+  const target = { bounds: { minX: -1000, maxX: 0, minY: 0, maxY: 0 },
+    settle: ({ x, y }) => ({ x: Math.round(x / 70) * 70 - 35, y }),
+    paint: (point) => painted.push(point.x), done: (point) => { rested = point; } };
+  assert.equal(glide.release({ x: 150, y: 0 }, target), true);
+  for (let frame = 0; frame < 200 && glide.active; frame++) clock.advance(16);
+  assert.ok(painted.length > 3, "the pull-back is animated");
+  assert.ok(painted.every((x, i) => x >= 0 && (i === 0 || x <= painted[i - 1])), painted.join(", "));
+  assert.deepEqual(rested, { x: 0, y: 0 }, "it rests on the extent, not on a round unit inside it");
 });
 
 test("M8: a pause before release does not throw, and stop keeps the last painted point", () => {

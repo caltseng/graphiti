@@ -81,7 +81,8 @@ effect setup/cleanup.
 
 `glide` (M8) runs only at level `"full"`. On the timeline, network and globe a
 released drag keeps its velocity (up to 2.4 px/ms), decays over at most 1.2 s, and
-springs softly back when it passes the extent. Dragging past the extent moves at
+springs softly back when it passes the extent, landing on the extent without
+swinging past it inward. Dragging past the extent moves at
 35% of the pointer. The motion then eases for 220 ms onto a round value. The timeline
 pan rests with its leading edge on the axis tick unit in view (day, month, year,
 decade, century). After a wheel or pinch zoom, the timeline settles the same way

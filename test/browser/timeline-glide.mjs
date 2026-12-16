@@ -311,6 +311,7 @@ for (const orientation of ["horizontal", "vertical"]) {
     assert.ok(Math.max(...steps) < 40, `the pull-back never jumps: fastest ${Math.max(...steps)}px per frame`);
     const moving = pans.filter(([, value]) => value !== 0);
     assert.ok(moving.length > 1 && moving.at(-1)[0] - moving[0][0] > 100, "the pull-back is animated, not snapped");
+    assert.ok(Math.min(...pans.map(([, value]) => value)) >= -0.5, "the pull-back never swings past the leading edge");
     assert.equal(await panNow(page), 0, "no offset is left at rest");
     assert.equal(await startOf(page), await page.evaluate(() => window.extentStart), "it rests exactly on the extent");
 

@@ -225,7 +225,13 @@ export function createGlide(win: Pick<Window, "requestAnimationFrame" | "cancelA
         if (value > max || value < min) {
           const edge = value > max ? max : min;
           velocity = (velocity + (edge - value) * glideTiming.spring) * glideTiming.damping;
-        } else velocity *= glideTiming.friction;
+          const next = value + velocity;
+          // Arrive on the edge instead of carrying the spring's speed inward past it, which would hide the
+          // leading content again before easing back.
+          if ((value > max && next <= max) || (value < min && next >= min)) return [edge, 0] as const;
+          return [next, velocity] as const;
+        }
+        velocity *= glideTiming.friction;
         return [value + velocity, velocity] as const;
       };
       const finish = (at: GlidePoint) => {

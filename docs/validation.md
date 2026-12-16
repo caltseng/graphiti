@@ -568,7 +568,10 @@ orientations:
 - **Glide on.** A drag past the leading edge, including the top in vertical,
   rubber-bands: the content follows at reduced resistance. On release, a
   spring brings it back over more than 100 ms, never faster than 40 px per
-  60 Hz frame, so there is no jump. It rests exactly on the extent, not on a round
+  60 Hz frame, so there is no jump. It never swings past the edge inward,
+  which would hide the leading content again; a recording first showed a
+  100 px inward swing, and the engine now lands the spring on the edge. It
+  rests exactly on the extent, not on a round
   unit inside it. A press during the spring holds it where it is painted, and
   the next drag retargets from that value.
 - **Glide off, level off, level reduced or OS reduce.** The same drag never
