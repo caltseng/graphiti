@@ -94,7 +94,7 @@ export function productionTimeline(records = productionScale.records, filtered =
 }
 
 export function mountProductionTimeline(host, orientation = "horizontal", {
-  records = productionScale.records, onLevelChange, relationshipListHost, motion,
+  records = productionScale.records, onLevelChange, relationshipListHost, inspector, curatedGroups, motion,
 } = {}) {
   const model = productionTimeline(records);
   return mountTimeline(host, model, {
@@ -106,10 +106,12 @@ export function mountProductionTimeline(host, orientation = "horizontal", {
     initialView: { ...resetTimelineView(model), orientation },
     onLevelChange,
     relationshipListHost,
+    inspector,
     motion,
     presentationData: {
       shortLabel: (record) => record.label.replace(/^Observatory district \d+ /, ""),
       relationshipPhrase: (edge) => edge.phrase,
+      curatedGroups,
       events,
       eventHeading: "Survey bulletins",
       contextPeriods: [

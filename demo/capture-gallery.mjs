@@ -14,6 +14,7 @@ if (requested.length === 0 && process.env.GRAPHITI_CAPTURE) requested.push(proce
 const windows = new Map([
   ["ww2-overview", "1860-01-01/1993-01-01"],
   ["ww2-decades", "1905-01-01/1962-01-01"],
+  ["ww2-playback", "1905-01-01/1962-01-01"],
   ["ww2-years", "1936-07-01/1950-08-08"],
   ["ww2-months", "1944-05-01/1946-01-08"],
   ["ww2-focus", "1866-01-01/1993-01-01"],
@@ -42,6 +43,7 @@ const captures = [
   ["pie", pie, "#sample-inventory .gp-chart svg > g > path"],
   ["network", "#frequency-exhibit", "#frequency-map .gn-map svg > g"],
   ["network-frequency-3d", "#frequency-exhibit", "#frequency-map .gn-spatial-stage canvas"],
+  ["network-time", "#recency-exhibit", "#recency-map .gn-map svg"],
   ["network-recency-3d", "#recency-exhibit", "#recency-map .gn-spatial-stage canvas"],
   ["bars", "#bars-exhibit", "#observation-bars .gb-track"],
   ["lineage", "#lineage-exhibit", "#program-lineage [data-lineage-node]"],
@@ -54,7 +56,7 @@ const captures = [
 ].filter(([name]) => requested.length === 0 || requested.includes(name));
 assert.ok(captures.length, "Provide a gallery name: timeline, explore-3d, timeline-3d, timeline-3d-mobile, timeline-dense, timeline-lifespan, "
   + "timeline-lifespan-vertical, timeline-production, timeline-scale-months, ww2-states, ww2-events, pie, pie-3d, network, "
-  + "network-frequency-3d, network-recency-3d, bars, lineage, globe");
+  + "network-frequency-3d, network-time, network-recency-3d, bars, lineage, globe");
 const server = createDemoServer().listen(0, "127.0.0.1");
 let browser;
 
@@ -171,12 +173,29 @@ try {
           control.focus({ preventScroll: true });
         }, { kind, mobile });
         await page.locator("#states .gt-preview").waitFor();
+      } else if (name === "ww2-playback") {
+        await page.locator("#motion-panel summary").click();
+        await page.locator("#motion-panel").getByRole("checkbox", { name: "playback", exact: true }).check();
+        await page.mouse.move(0, 0);
+        await page.locator("#states").getByRole("slider", { name: "Playback date" }).evaluate((slider) => {
+          slider.value = String(Date.parse("1944-06-01") / 86_400_000);
+          slider.dispatchEvent(new Event("input"));
+        });
+        await page.locator("#states .gt-playback-cursor").waitFor();
       } else if (name === "ww2-focus") {
         await page.locator('#states [data-gt-action=\'["node","de-empire"]\']').first().evaluate((node) => node.click());
       }
     }
     if (name === "motion-settings") {
       await page.locator("#motion-panel summary").click();
+    }
+    if (name === "network-time") {
+      await page.locator("#motion-panel summary").click();
+      await page.getByLabel("networkTime", { exact: true }).check();
+      await page.locator("#recency-map input[type=range]").fill("6");
+      await page.getByLabel("networkTime", { exact: true }).evaluate((input) => {
+        input.closest("details").open = false;
+      });
     }
     if (name === "lineage") {
       await page.locator("#program-lineage").getByRole("button", { name: "Fit lineage", exact: true }).click();
@@ -195,6 +214,11 @@ try {
     assert.deepEqual(errors, [], "Gallery must load without errors");
     await writeFile(new URL(`${name}.png`, output), png);
     count++;
+    if (name === "network-time") {
+      await page.locator("#motion-panel summary").click();
+      await page.getByLabel("networkTime", { exact: true }).uncheck();
+      await page.locator("#motion-panel summary").click();
+    }
     await touch?.send("Emulation.setTouchEmulationEnabled", { enabled: false });
     await touch?.detach();
     if (name === "timeline-lifespan-vertical") {

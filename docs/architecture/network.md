@@ -160,6 +160,32 @@ zoom gestures are left to the page; touch movement over the map controls the map
 Chromium, including injected touch and cancel events. It does not establish
 physical touch, assistive-technology, cross-browser, scale or WCAG claims.
 
+### Network over time
+
+Supply `snapshot.periods` (typed as `readonly NetworkPeriod[]`) and opt into
+`motion: { networkTime: true }`. Each period has a real, strictly increasing
+`YYYY-MM-DD` date, an optional visible `label` (for example a window and time
+zone), `observedEdgeIds`, and optional `peerBands` mapping peer IDs to band IDs.
+The host computes period boundaries, evidence inclusion and activity bands;
+Graphiti does not derive observations from labels, dates or missing evidence.
+An edge listed in any period is dated and only appears in the periods listing
+it. An edge listed in none is undated, stays available and is labeled as such.
+An omitted peer override uses its snapshot band, not the preceding period's band.
+The picker and inspector reflect the displayed marks; evidence keys and custom
+details still refer to the supplied source records and snapshot observation.
+
+The native slider steps through the supplied periods; `view.setDate(isoDate)`
+selects an exact period and returns `false` without changing the view when that
+date is unavailable or the feature is inactive. The first period is shown on
+enable unless the view's last chosen date still exists. `setMotion` toggles the
+capability without remounting. Disabling restores the unsliced observation.
+In `mountNetwork3D`, the slider is available in 2D only; 3D always shows the
+unsliced snapshot. Version 1 saved camera/selection state is unchanged.
+
+The chart reserves fixed peer slots across periods. Only opacity changes:
+relationships and band placements fade for 220 ms, retargeting on rapid input;
+reduced motion is instant. No visual treatment encodes relationship strength.
+
 ## 3D browser component
 
 Load the same `graphiti/network.css` with the experimental `mountNetwork3D`.

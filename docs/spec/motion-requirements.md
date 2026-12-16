@@ -63,13 +63,20 @@ for has merged (Graphiti #83, #84).
 | M3 | `stories` | Scroll-driven stories | all | Host-defined steps (view, selection, highlights, caption); as the reader scrolls, the chart animates between steps; works backwards; each step reachable by keyboard and list. |
 | M4 | `dataChanges` | Animated data changes | all | Enter/update/exit on data, filter, sort or level change: bars reorder (FLIP), slices sweep to new angles, nodes glide, timeline cards slide when neighbors are filtered. |
 | M5 | `entrance` | First appearance | all | Axis draws, lanes fade in, lifespans grow from start dates; slices sweep from 12 o'clock; bars rise; lineage branches grow; globe areas fill in sequence. ≤ 600 ms total. |
-| M6 | `journeys` | Globe journeys | globe | Great-circle arcs draw between host-supplied places; the selected marker pulses; story mode flies from stop to stop. |
+| M6 | `journeys` | Globe journeys | globe | [Host-ordered marker stops](../architecture/globe.md#journeys-m6): great-circle legs draw as the camera turns (800 ms at 1x), arrivals pulse twice and rest with a ring. The keyboard itinerary announces arrivals and offers pause, stop and speed; reduced/off requests settle instantly. |
 | M7 | `feedback` | Hover and press feedback | all | Connected edges brighten and others dim; slices lift outward 4 px; cards lift 1 px with shadow; ≤ 120 ms. |
 | M8 | `glide` | Glide and settle | timeline, network, globe | Pan continues with inertia after release and softly bounces at the extent; zoom settles to round calendar units (decade, century) or round scale. |
 | M9 | `stillGoing` | Still-going cue | timeline | Ongoing bodies' end arrows shimmer once on arrival (3 s, then stop); never loops. |
-| M10 | `networkTime` | Network over time | network | A time slider fades relationships in and out by their observed dates; activity bands animate without pulses that imply strength. |
+| M10 | `networkTime` | Network over time | network (2D) | A native date slider and exact-date host setter show supplied observation periods. Observed relationships and activity-band placements crossfade at fixed positions; undated relationships stay visible and labeled. See the [host contract](../architecture/network.md#network-over-time). |
 
 ## Delivery
+
+M1 ships in the 2D calendar, not the relationship presentation or 3D mount.
+The [playback contract](../architecture/README.md#timeline-playback) defines
+the host methods and compact phone list behavior. The calendar reuses its
+actual structural routes and precision encodings rather than adding sample-only
+shapes. The M1 playback-specific gate enforces the original 50 ms task and
+sub-20 ms p95 frame budgets, independently of the temporary M0 zoom ceilings.
 
 M0 first: this document, the option contract on every chart mount, shared motion utilities,
 gallery toggles and budget checks. Then, in parallel: M5 + M7, M4, M2, M1, M8 + M9, M6, M10;

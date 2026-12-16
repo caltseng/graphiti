@@ -54,7 +54,7 @@ test("P0-12 Scenario M: months annotations keep precision, separation and keyboa
     document.querySelector("main").prepend(overlapping);
     const period = { label: "Period", start: { value: "1944" }, end: { value: "1945" } };
     mountTimeline(overlapping, result.value, {
-      name: "Overlapping periods probe", nodeLabel: (node) => node.label,
+      name: "Overlapping periods probe", inspector: false, nodeLabel: (node) => node.label,
       initialView: { ...resetTimelineView(result.value), domain: {
         start: day("1944-05-01"), end: day("1946-01-08") } },
       presentationData: { events: events.filter((event) => event.id === "dday"), contextPeriods: [period, period] },
@@ -138,6 +138,18 @@ test("P0-12 Scenario M: months annotations keep precision, separation and keyboa
   await page.evaluate(() => window.probe.setOrientation("horizontal"));
   await nextFrame(page);
   await assertEventCitations(page, root);
+  const withoutInspector = page.locator("#overlapping-periods-probe");
+  const event = withoutInspector.locator('.gt-event-label[data-gt-action*="dday"]');
+  await event.press("Enter");
+  assert.equal(await withoutInspector.locator(".gt-inspector").count(), 0);
+  await page.keyboard.press("F2");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  const source = withoutInspector.getByRole("link", { name: "D-Day archive <catalogue>" });
+  assert.ok(await source.evaluate((link) => link === document.activeElement));
+  await page.keyboard.press("Escape");
+  assert.equal(await source.count(), 0);
+  assert.ok(await event.evaluate((button) => button === document.activeElement));
 });
 
 async function assertEventCitations(page, root) {
@@ -160,12 +172,17 @@ async function assertEventCitations(page, root) {
   assert.equal(await inspector.getByRole("link").count(), 1);
   const citation = inspector.getByRole("link", { name: "D-Day archive <catalogue>", exact: true });
   assert.equal(await citation.getAttribute("href"), "#citation-destination");
+  await page.keyboard.press("F2");
+  await page.keyboard.press("Tab");
+  assert.ok(await inspector.getByRole("button", { name: "Close details" }).evaluate((button) => button === document.activeElement));
   await page.keyboard.press("Tab");
   assert.ok(await citation.evaluate((link) => link === document.activeElement && link.matches("a:focus-visible")));
   await page.keyboard.press("Escape");
   assert.deepEqual((await viewOf(page)).selection, { kind: "node", id: "nazi" });
   assert.equal(await focusedMark(page, "#months-probe"), '["event","dday"]');
   await page.keyboard.press("Enter");
+  await page.keyboard.press("F2");
+  await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   await page.waitForURL(citationDestination);
@@ -488,15 +505,53 @@ test("K: dense relationship-first cards retain endpoints, types and dates across
   }));
   if (screenshots) await root.screenshot({ path: join(screenshots, "relationship-dense.png") });
 
-  await exchange.click();
   const detail = root.locator(".gt-inspector");
+  const heading = detail.getByRole("heading", { level: 3 }).first();
+  const correspondence = incoming.getByRole("button", { name: /Exchanged letters.*Non-structural link/ });
+  const choose = (id) => page.evaluate((id) => window.probe.setView({
+    ...window.probe.getView(), selection: { kind: "edge", id },
+  }), id);
+  await choose("exchange");
+  await exchange.press("F2");
+  assert.ok(await heading.evaluate((node) => node === document.activeElement));
+  await heading.press("Escape");
+  assert.ok(await exchange.evaluate((button) => button === document.activeElement));
+
+  await exchange.focus();
+  const scroll = await page.evaluate(() => scrollY);
+  await page.keyboard.press("Enter");
+  assert.ok(await exchange.evaluate((button) => button === document.activeElement));
   await detail.getByText(`${records.other} → ${records.center}`, { exact: true }).waitFor();
   assert.deepEqual((await viewOf(page)).selection, { kind: "edge", id: "exchange" });
-  await detail.getByRole("button", { name: "Close details" }).click();
-  assert.equal(await exchange.evaluate((button) => document.activeElement === button), true);
+  await choose("correspondence");
+  await exchange.press("F2");
+  assert.ok(await exchange.evaluate((button) => button === document.activeElement));
+  await correspondence.press("F2");
+  assert.ok(await heading.evaluate((node) => {
+    const bounds = node.getBoundingClientRect();
+    return node === document.activeElement && bounds.top >= 0 && bounds.bottom <= innerHeight;
+  }));
+  assert.equal(await page.evaluate(() => scrollY), scroll);
+  await heading.press("Escape");
+  assert.ok(await correspondence.evaluate((button) => button === document.activeElement));
 
-  await relationships.getByRole("button", { name: /Explore Unrecorded Station/ }).click();
-  await relationships.getByRole("heading", { name: "Unrecorded Station" }).waitFor();
+  const space = await page.addStyleTag({ content: `
+    #relationship-probe { margin-bottom: 200vh; }
+    #relationship-probe .gt-outgoing { margin-top: 120vh; }
+  ` });
+  const explore = relationships.getByRole("button", { name: /Explore Unrecorded Station/ });
+  await explore.scrollIntoViewIfNeeded();
+  await explore.focus();
+  assert.ok(await relationships.getByRole("heading", { name: records.center, exact: true })
+    .evaluate((node) => node.getBoundingClientRect().bottom < 0));
+  await page.keyboard.press("Enter");
+  const destination = relationships.getByRole("heading", { name: "Unrecorded Station" });
+  assert.ok(await destination.evaluate((node) => node === document.activeElement));
+  await nextFrame(page);
+  const box = await destination.boundingBox();
+  assert.ok(box && box.y >= -1 && box.y + box.height <= page.viewportSize().height + 1,
+    `Explore destination is outside the viewport: ${JSON.stringify(box)}`);
+  await space.evaluate((node) => node.remove());
   await relationships.getByRole("button", { name: new RegExp(`Explore ${records.center}`) }).click();
   const before = await viewOf(page);
   await root.getByRole("button", { name: "Show calendar timeline" }).click();

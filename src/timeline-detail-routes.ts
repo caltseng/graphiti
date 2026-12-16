@@ -112,7 +112,8 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
   const coords = (p: Point) => `${p.x} ${p.y}`;
   const space = captionSpace(occupied, cross);
   const onPathBlocked = (rect: Rect) => space.blocked(rect, 2);
-  const put = (button: HTMLButtonElement, text: string, p: Point, curve?: { path: SVGPathElement; length: number }) => {
+  const put = (button: HTMLButtonElement, text: string, p: Point, parent: SVGGElement,
+    curve?: { path: SVGPathElement; length: number }) => {
     const box = measure(text);
     const onPath = curve && placeRouteLabel(curve.path, box, bounds, onPathBlocked, size, curve.length);
     let rect = onPath;
@@ -139,7 +140,7 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
       return;
     }
     const leader = !onPath ? frame.line(p, { x: Math.max(rect.x, Math.min(p.x, rect.x + rect.width)),
-      y: Math.max(rect.y, Math.min(p.y, rect.y + rect.height)) }, "gt-leader", wires) : undefined;
+      y: Math.max(rect.y, Math.min(p.y, rect.y + rect.height)) }, "gt-leader", parent) : undefined;
     button.classList.add("gt-edge-label", "gt-edge-label-text");
     fit(button, rect.x, rect.y, rect, labels);
     space.add(rect);
@@ -196,7 +197,7 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
       button.dataset.gtAction = memberActionKey("stub", [edgeId, prefix]);
       button.addEventListener("click", (event) => { event.stopPropagation(); detail.reveal(other); });
       let leader: SVGLineElement | undefined;
-      if (permanent && emphasis !== "quiet") permanentTips.push(() => { leader = put(button, text, tip); });
+      if (permanent && emphasis !== "quiet") permanentTips.push(() => { leader = put(button, text, tip, wire); });
       else if (!permanent) segment.style.display = "none";
       let neededOverflow = false;
       return (state: ClipState) => {
@@ -204,7 +205,7 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
         segment.style.display = show ? "" : "none";
         leader?.remove();
         if (show && emphasis !== "quiet") {
-          leader = put(button, text, tip);
+          leader = put(button, text, tip, wire);
           neededOverflow ||= overflow.includes(button);
         } else if (state === "neither-visible" && neededOverflow) {
           // Keep the fallback reachable as the reader scrolls down to its disclosure.
@@ -287,7 +288,7 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
         overflow.push(badge);
       } else {
         labelTexts.add(caption);
-        captions.push(() => put(badge, caption, anchor, labelCurve));
+        captions.push(() => put(badge, caption, anchor, wire, labelCurve));
       }
     }
   }

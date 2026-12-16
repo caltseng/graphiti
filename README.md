@@ -40,6 +40,9 @@ For instance, `{ motion: { transitions: false } }` keeps timeline zoom and pie
 drill interactive but skips their animations. Full motion respects the reader's
 system preference. See the [defaults and diagnostics](docs/architecture/README.md#chart-motion)
 and try **Chart motion settings** in the gallery.
+Enable **playback** there, then choose **Play history** on a 2D timeline.
+See the [timeline playback contract](docs/architecture/README.md#timeline-playback)
+for host-driven play, pause, and seek.
 
 Graphiti implements its own models, layouts and browser rendering with native
 browser APIs, not a graph or timeline library. See the [contributor guide](AGENTS.md)
@@ -55,7 +58,10 @@ for the narrow ChurchTree pie provenance exception.
 
 The [browser timeline](docs/architecture/README.md#browser-timeline) fits a
 definite-height host. Only overflowing lanes scroll; pan and zoom move time.
-Use `relationshipListHost` for a separate dated list or keep the compact disclosure.
+Use `relationshipListHost` for a separate relationship index or keep the compact disclosure.
+Selection stays on the chart; press `F2` to enter its details and `Escape` to return.
+Use `inspector: false` when rendering host-owned details from `onViewChange`.
+Group and combined-route previews still let readers select an individual member.
 
 The timeline must preserve proportional elapsed time, variable actual durations,
 ongoing/unknown end distinctions and accessible short items without fake dates.
@@ -116,6 +122,7 @@ and `graphiti/temporal` expose the [core contracts](docs/architecture/README.md#
 styled by the same stylesheet.
 `graphiti/network` exposes the pure network model; `graphiti/network-browser`
 and `graphiti/network.css` provide its native browser mount and styles.
+The 2D map supports a host-configured [observation date slider](docs/architecture/network.md#network-over-time).
 `graphiti/network-3d` adds the [optional spatial mount and mode switch](docs/architecture/network.md#3d-browser-component)
 with the same stylesheet, evidence callbacks and full-cohort picker.
 `graphiti/lineage`, `graphiti/lineage-browser` and `graphiti/lineage.css` provide
@@ -135,7 +142,9 @@ keyboard-accessible feature list. Drag or use the arrow keys to rotate; pinch,
 scroll or use `+`/`-` to zoom; use the view buttons to rotate, zoom or reset.
 The [standalone synthetic demo](demo/globe.html) at `http://127.0.0.1:4173/globe` includes an
 **Auto-rotate** toggle (off initially) and a demo-owned **Fly to atlas view**
-button. See the [focused globe browser check](#globe-browser-check).
+button. Enable `journeys` in the demo's motion settings to follow the
+[keyboard-operable itinerary](docs/architecture/globe.md#journeys-m6).
+See the [focused globe browser check](#globe-browser-check).
 
 For the focused Chromium suite, install the browser with `npm exec -- playwright install chromium`
 and run `npm run test:browser` for timeline (2D and 3D) or `npm run test:browser:pie` for pie.
