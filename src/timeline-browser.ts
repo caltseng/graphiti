@@ -2384,13 +2384,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     for (const element of quiet) element.setAttribute("data-gt-story-step", "quiet");
     if (!before) return;
-    // Emphasis-only steps fade between resting paint opacities; repaints already start at rest.
+    // Emphasis-only steps fade HTML marks through compositor opacity. SVG marks dim through paint
+    // opacity (no compositing group per mark), which is not animated, so they change instantly.
     for (const element of new Set([...before, ...quiet])) {
-      if (before.has(element) === quiet.has(element)) continue;
+      if (before.has(element) === quiet.has(element) || element instanceof SVGElement) continue;
       const [from, to] = quiet.has(element) ? [1, .35] : [.35, 1];
-      storyFades.push(element.animate(element instanceof SVGElement && !(element instanceof SVGSVGElement)
-        ? [{ fillOpacity: from, strokeOpacity: from }, { fillOpacity: to, strokeOpacity: to }]
-        : [{ opacity: from }, { opacity: to }], { duration: motionTiming.change, easing: motionEasing.move }));
+      storyFades.push(element.animate([{ opacity: from }, { opacity: to }],
+        { duration: motionTiming.change, easing: motionEasing.move }));
     }
   }
   function alignStoryFocus() {

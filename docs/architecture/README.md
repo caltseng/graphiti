@@ -483,7 +483,9 @@ cards are in view, using layout offsets rather than transformed boxes.
 Highlights dim every other plotted mark to the trace's .35 opacity; an edge
 whose endpoints are both highlighted stays prominent. Selection is a timeline
 selection. At motion level full a step moves cards and lanes with the M4 keyed
-FLIP for 650 ms and fades emphasis for 220 ms; reduced motion jumps. Pointer,
+FLIP for 650 ms and fades HTML card and label emphasis through `opacity` for
+220 ms. SVG marks dim through paint opacity, which is never animated, so they
+change instantly. Reduced motion jumps. Pointer,
 wheel or key input on the chart stops a running move where it is, and a new
 step retargets from the current position. Pie views are pie states and
 selection is a leaf record shown at that level (a selection-only step uses the

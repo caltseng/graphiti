@@ -402,3 +402,50 @@ test("M3: pie stories show a level and selection without moving focus, and stay 
   assert.equal(report.back.path.length, 1);
   assert.equal(report.removed, 0);
 });
+
+for (const [name, options, motion] of [
+  ["prefers-reduced-motion", { reducedMotion: "reduce" }, { stories: true }],
+  ["level reduced", { reducedMotion: "no-preference" }, { stories: true, level: "reduced" }],
+]) {
+  test(`M3: pie story steps jump without movement under ${name}`, async (t) => {
+    const page = await pageFor(t, options);
+    await setupProbes(page);
+    const report = await page.evaluate(async (motion) => {
+      const { mount, model } = window.pie;
+      const chart = mount("story-pie", model, { motion });
+      const host = document.querySelector("#story-pie");
+      const drilled = model.activate(model.initialState, "shallows");
+      if (!drilled.ok || drilled.value.kind !== "drill") throw new Error("Expected a drill");
+      chart.story.set([
+        { caption: "The whole survey.", view: model.initialState },
+        { caption: "The shelf.", view: drilled.value.state },
+      ]);
+      const runs = [];
+      const record = (animation) => runs.push({
+        duration: animation.effect.getTiming().duration,
+        moves: animation.effect.getKeyframes().some((frame) => frame.transform || frame.translate || frame.scale
+          || frame.d || frame.rotate),
+      });
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (...args) {
+        const animation = animate.apply(this, args);
+        record(animation);
+        return animation;
+      };
+      const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+      try {
+        for (const at of [1, 0, 1]) {
+          chart.story.go(at);
+          await frame();
+          await frame();
+          host.getAnimations({ subtree: true }).forEach(record);
+        }
+      } finally {
+        Element.prototype.animate = animate;
+      }
+      return { runs, path: chart.getState().path, deep: drilled.value.state.path };
+    }, motion);
+    assert.ok(report.runs.every(({ moves, duration }) => !moves && duration <= 100), JSON.stringify(report.runs));
+    assert.deepEqual(report.path, report.deep);
+  });
+}

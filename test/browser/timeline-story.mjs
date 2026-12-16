@@ -201,16 +201,31 @@ for (const [name, options, motion] of [
   test(`M3: ${name} jumps between steps without movement`, async (t) => {
     const page = await pageFor(t, options);
     await setup(page, motion);
-    const report = await page.evaluate(() => {
+    const report = await page.evaluate(async () => {
       window.probe.story.set(window.storySteps);
       const root = document.querySelector("#story-test .graphiti-timeline");
       const runs = [];
-      for (const at of [1, 2, 0, 1]) {
-        window.probe.story.go(at);
-        runs.push(...root.getAnimations({ subtree: true }).map((animation) => ({
-          duration: animation.effect.getTiming().duration,
-          moves: animation.effect.getKeyframes().some((frame) => frame.transform || frame.translate || frame.scale),
-        })));
+      const record = (animation) => runs.push({
+        duration: animation.effect.getTiming().duration,
+        moves: animation.effect.getKeyframes().some((frame) => frame.transform || frame.translate || frame.scale),
+      });
+      // Step paints run in animation frames, so record every animation created while they paint.
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (...args) {
+        const animation = animate.apply(this, args);
+        record(animation);
+        return animation;
+      };
+      const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+      try {
+        for (const at of [1, 2, 0, 1]) {
+          window.probe.story.go(at);
+          await frame();
+          await frame();
+          root.getAnimations({ subtree: true }).forEach(record);
+        }
+      } finally {
+        Element.prototype.animate = animate;
       }
       return { runs, domain: window.probe.getView().domain };
     });
