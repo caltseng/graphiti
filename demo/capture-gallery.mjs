@@ -43,6 +43,7 @@ const captures = [
   ["pie", pie, "#sample-inventory .gp-chart svg > g > path"],
   ["network", "#frequency-exhibit", "#frequency-map .gn-map svg > g"],
   ["network-frequency-3d", "#frequency-exhibit", "#frequency-map .gn-spatial-stage canvas"],
+  ["network-time", "#recency-exhibit", "#recency-map .gn-map svg"],
   ["network-recency-3d", "#recency-exhibit", "#recency-map .gn-spatial-stage canvas"],
   ["bars", "#bars-exhibit", "#observation-bars .gb-track"],
   ["lineage", "#lineage-exhibit", "#program-lineage [data-lineage-node]"],
@@ -55,7 +56,7 @@ const captures = [
 ].filter(([name]) => requested.length === 0 || requested.includes(name));
 assert.ok(captures.length, "Provide a gallery name: timeline, explore-3d, timeline-3d, timeline-3d-mobile, timeline-dense, timeline-lifespan, "
   + "timeline-lifespan-vertical, timeline-production, timeline-scale-months, ww2-states, ww2-events, pie, pie-3d, network, "
-  + "network-frequency-3d, network-recency-3d, bars, lineage, globe");
+  + "network-frequency-3d, network-time, network-recency-3d, bars, lineage, globe");
 const server = createDemoServer().listen(0, "127.0.0.1");
 let browser;
 
@@ -188,6 +189,14 @@ try {
     if (name === "motion-settings") {
       await page.locator("#motion-panel summary").click();
     }
+    if (name === "network-time") {
+      await page.locator("#motion-panel summary").click();
+      await page.getByLabel("networkTime", { exact: true }).check();
+      await page.locator("#recency-map input[type=range]").fill("6");
+      await page.getByLabel("networkTime", { exact: true }).evaluate((input) => {
+        input.closest("details").open = false;
+      });
+    }
     if (name === "lineage") {
       await page.locator("#program-lineage").getByRole("button", { name: "Fit lineage", exact: true }).click();
     }
@@ -205,6 +214,11 @@ try {
     assert.deepEqual(errors, [], "Gallery must load without errors");
     await writeFile(new URL(`${name}.png`, output), png);
     count++;
+    if (name === "network-time") {
+      await page.locator("#motion-panel summary").click();
+      await page.getByLabel("networkTime", { exact: true }).uncheck();
+      await page.locator("#motion-panel summary").click();
+    }
     await touch?.send("Emulation.setTouchEmulationEnabled", { enabled: false });
     await touch?.detach();
     if (name === "timeline-lifespan-vertical") {

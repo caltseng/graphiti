@@ -83,6 +83,7 @@ export function mountNetwork3D<N extends NetworkNode, E extends NetworkEdge, O e
         depth.setAttribute("aria-pressed", String(in3D));
         depth.disabled = !canEnter;
         view?.setActive(in3D);
+        events.modeChanged(mode);
       }
       function fallback(error: Error) {
         const focus = activeIn(map);

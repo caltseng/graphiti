@@ -67,7 +67,7 @@ for has merged (Graphiti #83, #84).
 | M7 | `feedback` | Hover and press feedback | all | Connected edges brighten and others dim; slices lift outward 4 px; cards lift 1 px with shadow; ≤ 120 ms. |
 | M8 | `glide` | Glide and settle | timeline, network, globe | Pan continues with inertia after release and softly bounces at the extent; zoom settles to round calendar units (decade, century) or round scale. |
 | M9 | `stillGoing` | Still-going cue | timeline | Ongoing bodies' end arrows shimmer once on arrival (3 s, then stop); never loops. |
-| M10 | `networkTime` | Network over time | network | A time slider fades relationships in and out by their observed dates; activity bands animate without pulses that imply strength. |
+| M10 | `networkTime` | Network over time | network (2D) | A native date slider and exact-date host setter show supplied observation periods. Observed relationships and activity-band placements crossfade at fixed positions; undated relationships stay visible and labeled. See the [host contract](../architecture/network.md#network-over-time). |
 
 ## Delivery
 

@@ -63,7 +63,7 @@ export interface NetworkLayout<N extends NetworkNode, E extends NetworkEdge, O e
 
 export interface NetworkDiagnostic {
   readonly code: "invalid-observation" | "stale-observation" | "invalid-band" | "invalid-center"
-    | "invalid-role" | "invalid-endpoints" | "invalid-radius" | "invalid-gap" | "invalid-bounds";
+    | "invalid-role" | "invalid-endpoints" | "invalid-radius" | "invalid-gap" | "invalid-bounds" | "invalid-network-time";
   readonly id: string | null;
   readonly field: string;
   readonly message: string;
@@ -75,7 +75,16 @@ const byId = (a: { readonly id: string }, b: { readonly id: string }) =>
 /** Lay out one host-classified observation. Directed cycles are allowed; self-edges are not. */
 export function layoutNetwork<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation>(
   data: GraphData<N, E> & { readonly observation: O; readonly bands: readonly NetworkBand[] },
+  options: NetworkOptions,
+): Result<NetworkLayout<N, E, O>, GraphDiagnostic | NetworkDiagnostic> {
+  return layoutNetworkInSlots(data, options);
+}
+
+/** @internal The time view reserves the same slots in all its periods. */
+export function layoutNetworkInSlots<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation>(
+  data: GraphData<N, E> & { readonly observation: O; readonly bands: readonly NetworkBand[] },
   { nodeRadius, gap }: NetworkOptions,
+  slots?: ReadonlyMap<string, readonly string[]>,
 ): Result<NetworkLayout<N, E, O>, GraphDiagnostic | NetworkDiagnostic> {
   const graph = createGraph(data);
   if (!graph.ok) return graph;
@@ -170,11 +179,12 @@ export function layoutNetwork<N extends NetworkNode, E extends NetworkEdge, O ex
   const center = centerNode ? Object.freeze({ node: centerNode, x: 0, y: 0 }) : null;
   if (center) positions.set(center.node.id, center);
   let radius = 0;
-  function ring(cohort: readonly N[], rotationOffset = 0) {
-    radius = Math.max(radius + pitch, cohort.length > 1 ? pitch / (2 * Math.sin(Math.PI / cohort.length)) : 0);
+  function ring(cohort: readonly N[], rotationOffset = 0, reserved?: readonly string[]) {
+    const count = reserved?.length ?? cohort.length;
+    radius = Math.max(radius + pitch, count > 1 ? pitch / (2 * Math.sin(Math.PI / count)) : 0);
     const startAngle = rotationOffset % (2 * Math.PI);
     const members = cohort.map((node, index) => {
-      const angle = startAngle + 2 * Math.PI * index / cohort.length;
+      const angle = startAngle + 2 * Math.PI * (reserved?.indexOf(node.id) ?? index) / count;
       const placement = Object.freeze({ node, x: radius * Math.sin(angle), y: -radius * Math.cos(angle) });
       positions.set(node.id, placement);
       return placement;
@@ -182,7 +192,7 @@ export function layoutNetwork<N extends NetworkNode, E extends NetworkEdge, O ex
     return { radius, members: Object.freeze(members) };
   }
   const bands = data.bands.map(({ id, label, rotationOffset }) => Object.freeze({
-    id, label, ...(rotationOffset === undefined ? {} : { rotationOffset }), ...ring(peers.get(id)!, rotationOffset),
+    id, label, ...(rotationOffset === undefined ? {} : { rotationOffset }), ...ring(peers.get(id)!, rotationOffset, slots?.get(id)),
   }));
   const threadRing = threads.length ? Object.freeze(ring(threads)) : null;
   const extent = radius + pitch + nodeRadius;
