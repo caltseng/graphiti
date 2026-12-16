@@ -401,6 +401,14 @@ Matched single runs of the unchanged gate on the local Windows environment:
 Both longest tasks were first Decades. The pass reduced those tasks by 9 and
 33 ms respectively, but neither orientation passed the full gate locally.
 
+The [hosted broader rendering run](https://github.com/caltseng/graphiti/actions/runs/49845946607/job/153591846332)
+on Xeon 6975P-C measured **16.7 ms p95 with no long task** horizontally and
+**16.8 ms p95 / 54 ms longest task** vertically. Both frame targets passed;
+the first vertical move to Decades still exceeded the 50 ms limit. Compared
+with the integrated hosted baseline on the same CPU model, vertical p95
+improved from 33.2 to 16.8 ms and its longest task from 62 to 54 ms. These
+were separate hosted instances; the paired local run above used one machine.
+
 ### 3D benchmark
 
 The harness measures six workloads: two timelines, donut and solid pie,

@@ -27,6 +27,12 @@ export interface Pie3D<R extends PieRecord> extends PieBrowser<R> {
 }
 
 export function mountPie3D<R extends PieRecord>(
+  host: HTMLElement, model: PieModel<R>, options?: Pie3DOptions<R> & { readonly motion?: never },
+): Result<Pie3D<R>, PieDiagnostic>;
+export function mountPie3D<R extends PieRecord>(
+  host: HTMLElement, model: PieModel<R>, options?: Pie3DOptions<R>,
+): Result<Pie3D<R>, PieDiagnostic | MotionDiagnostic>;
+export function mountPie3D<R extends PieRecord>(
   host: HTMLElement, model: PieModel<R>, options: Pie3DOptions<R> = {},
 ): Result<Pie3D<R>, PieDiagnostic | MotionDiagnostic> {
   const doc = host.ownerDocument;

@@ -65,6 +65,13 @@ const edgeRoles = { direct: "Observed direct", activity: "Observed thread activi
 const nodeRoles = { center: "Center", peer: "Peer", thread: "Thread" };
 
 export function mountNetwork<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation>(
+  host: HTMLElement, data: NetworkSnapshot<N, E, O>,
+  options: NetworkBrowserOptions<N, E, O> & { readonly motion?: never },
+): Result<NetworkBrowser<N, E, O>, NetworkDiagnostic | GraphDiagnostic>;
+export function mountNetwork<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation>(
+  host: HTMLElement, data: NetworkSnapshot<N, E, O>, options: NetworkBrowserOptions<N, E, O>,
+): Result<NetworkBrowser<N, E, O>, NetworkDiagnostic | GraphDiagnostic | MotionDiagnostic>;
+export function mountNetwork<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation>(
   host: HTMLElement,
   data: NetworkSnapshot<N, E, O>,
   options: NetworkBrowserOptions<N, E, O>,

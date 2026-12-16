@@ -32,6 +32,12 @@ const edgeName = (edge: LineageEdge, nodes: ReadonlyMap<string, LineageNode>) =>
 
 /** Host callbacks own scope and supply replacement snapshots through update(). */
 export function mountLineage<N extends LineageNode, E extends LineageEdge>(
+  host: HTMLElement, initial: LineageData<N, E>, options: LineageBrowserOptions<N, E> & { readonly motion?: never },
+): Result<LineageView<N, E>, LineageProblem>;
+export function mountLineage<N extends LineageNode, E extends LineageEdge>(
+  host: HTMLElement, initial: LineageData<N, E>, options: LineageBrowserOptions<N, E>,
+): Result<LineageView<N, E>, LineageProblem | MotionDiagnostic>;
+export function mountLineage<N extends LineageNode, E extends LineageEdge>(
   host: HTMLElement, initial: LineageData<N, E>, options: LineageBrowserOptions<N, E>,
 ): Result<LineageView<N, E>, LineageProblem | MotionDiagnostic> {
   const config = validateMotion(options.motion);

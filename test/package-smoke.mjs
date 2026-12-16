@@ -42,6 +42,29 @@ import { mountBars } from "graphiti/bars-browser";
 import { renderNetworkSvg, renderTimelineSvg, renderPieSvg, staticEnhancementScript, staticMarkKey } from "graphiti/static";
 `;
   writeFileSync(join(consumer, "types.mts"), `${imports}
+import type { GraphDiagnostic, MotionDiagnostic, Result } from "graphiti";
+import type { PieDiagnostic, PieModel, PieRecord } from "graphiti/pie";
+import type { LineageProblem } from "graphiti/lineage";
+import type { NetworkDiagnostic } from "graphiti/network";
+
+declare const host: HTMLElement;
+declare const pie: PieModel<PieRecord>;
+declare const lineage: Parameters<typeof mountLineage>[1];
+declare const snapshot: Parameters<typeof mountNetwork>[1];
+const mountOptions = { name: "Sample", layout: { nodeRadius: 8, gap: 20 } };
+const legacyPie: Result<unknown, PieDiagnostic> = mountPie(host, pie);
+const legacyPie3D: Result<unknown, PieDiagnostic> = mountPie3D(host, pie, { initialMode: "2d" });
+const legacyLineage: Result<unknown, LineageProblem> = mountLineage(host, lineage, { name: "Lineage", reducedMotion: true });
+const legacyNetwork: Result<unknown, NetworkDiagnostic | GraphDiagnostic> = mountNetwork(host, snapshot, mountOptions);
+const legacyNetwork3D: Result<unknown, NetworkDiagnostic | GraphDiagnostic> = mountNetwork3D(host, snapshot, mountOptions);
+const withMotion = mountPie(host, pie, { motion: { level: "off" } });
+if (!withMotion.ok) {
+  for (const problem of withMotion.diagnostics) {
+    if (problem.code === "invalid-motion") {
+      const diagnostic: MotionDiagnostic = problem;
+    }
+  }
+}
 // @ts-expect-error TypeScript must see the timeline input type.
 const badTimeline: Parameters<typeof createTimeline>[0] = false;
 // @ts-expect-error TypeScript must see the pie input type.
