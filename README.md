@@ -12,7 +12,7 @@ timeline-only fields or consumer-specific data.
 
 **Status:** the private package includes typed models and framework-neutral
 browser mounts for timeline, hierarchical pie/donut, relationship network,
-[ordinal lineage](docs/architecture/lineage.md), and a geographic globe.
+[ordinal lineage](docs/architecture/lineage.md), and a [geographic globe](docs/architecture/globe.md#globe-contract-g1-g8).
 Independent fixed-scale quantitative bars are available in horizontal and vertical
 orientations with explicit unplotted values and a source-aware accessible table.
 The local gallery combines a historical timeline, a drillable sample inventory,
@@ -111,8 +111,13 @@ stylesheet and model. Its [API, camera limits and fallback](docs/architecture/in
 are experimental; no engine dependency is required.
 `graphiti/globe`, `graphiti/globe-browser`, and `graphiti/globe.css` expose the
 [geographic globe model, mount and styles](docs/architecture/globe.md), including
-filled polygons with holes, labeled markers, typed picking and camera controls.
-Open `http://127.0.0.1:4173/globe` for its standalone synthetic demo.
+filled polygons with holes, labeled markers and typed picking from the canvas or
+keyboard-accessible feature list. Drag or use the arrow keys to rotate; pinch,
+scroll or use `+`/`-` to zoom; use the view buttons to rotate, zoom or reset.
+The [standalone synthetic demo](demo/globe.html) at `http://127.0.0.1:4173/globe` includes an
+**Auto-rotate** toggle (off initially) and a demo-owned **Fly to atlas view**
+button. See the [focused globe browser check](#globe-browser-check).
+
 For the focused Chromium suite, install the browser with `npm exec -- playwright install chromium`
 and run `npm run test:browser` for timeline (2D and 3D) or `npm run test:browser:pie` for pie.
 On Linux, install the browser's system dependencies
@@ -129,6 +134,22 @@ After a build and Chromium installation, use `npm run benchmark` to reproduce
 the [gallery and timeline measurements](docs/validation.md#reproduce-the-benchmark),
 and `npm run benchmark:3d` for the matched 2D/3D
 [3D gallery measurements and occlusion limits](docs/validation.md#3d-benchmark).
+
+### Globe browser check
+
+From the repository root, install the development dependencies and Playwright's
+Chromium on a clean checkout, then build and run the globe fixture directly:
+
+```sh
+npm install --ignore-scripts --no-package-lock
+npm exec -- playwright install chromium
+npm run build
+node --test test/browser/globe.mjs
+```
+
+On Linux, use the `--with-deps` install variant above if system dependencies
+are missing. The fixture starts its own local server; no demo server or hosting
+is needed. Hosted CI runs this fixture under **Graphiti timeline Chromium**.
 
 ## Private package trial
 
