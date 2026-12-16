@@ -102,6 +102,46 @@ test("M4: disabled updates allocate no motion resources and reduced updates snap
   });
 });
 
+test("M4: timeline holds start values for one frame, retargets mid-hold and restores them when disabled", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" });
+  const report = await page.evaluate(async () => {
+    const { mountProductionTimeline, productionTimeline, observatoryDomain } = await import("/demo/production-timeline.mjs");
+    const host = document.createElement("main");
+    document.body.replaceChildren(host);
+    const chart = mountProductionTimeline(host, "vertical", { motion: { transitions: false } });
+    chart.setView({ ...chart.getView(), domain: observatoryDomain(12) });
+    const [filtered, full] = [productionTimeline(109, true), productionTimeline()];
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    const settle = performance.now() + 3000;
+    while (host.getAnimations({ subtree: true }).length && performance.now() < settle) await frame();
+    const marks = () => [...host.querySelectorAll(".gt-label[data-gt-action], [data-gt-motion-lane]")];
+    const state = () => ({ held: marks().filter(({ style }) => style.translate || style.opacity).length,
+      animating: marks().filter((mark) => mark.getAnimations().length).length });
+    const initial = state();
+    chart.update(filtered);
+    await frame();
+    const holding = state();
+    chart.update(full);
+    await frame();
+    const retargeted = state();
+    chart.setMotion({ transitions: false, dataChanges: false });
+    const disabled = state();
+    chart.setMotion({ transitions: false });
+    chart.update(filtered);
+    await frame();
+    await frame();
+    const started = state();
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    return { initial, holding, retargeted, disabled, started, settled: state() };
+  });
+  const none = { held: 0, animating: 0 };
+  assert.deepEqual(report.initial, none);
+  assert.ok(report.holding.held > 0 && report.holding.animating === 0, JSON.stringify(report));
+  assert.ok(report.retargeted.held > 0 && report.retargeted.animating === 0, JSON.stringify(report));
+  assert.deepEqual(report.disabled, none);
+  assert.ok(report.started.held === 0 && report.started.animating > 0, JSON.stringify(report));
+  assert.deepEqual(report.settled, none);
+});
 for (const name of ["timeline horizontal", "timeline vertical", "pie", "bars", "network", "lineage", "globe"]) {
   test(`M4: ${name} gallery motion budget`, async (t) => {
     const page = await pageFor(t, { viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" },

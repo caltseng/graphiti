@@ -212,7 +212,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     )) {
       yield [mark.dataset.gtAction ?? `lane:${mark.dataset.gtMotionLane}`, mark] as const;
     }
-  }, viewport);
+  }, viewport, undefined, { deferStart: true });
   let dataChanged = false;
   let levelChanged = false;
   let changeStart: ReturnType<typeof changes.capture>;

@@ -4,7 +4,10 @@ import { svgEl } from "./dom.js";
 export function bindDataMotion(motion: MotionController) {
   const active = new Set<Animation>();
   const cleanup = new Set<() => void>();
+  const pending = new Set<() => void>();
   const stop = () => {
+    for (const cancel of pending) cancel();
+    pending.clear();
     for (const animation of active) animation.cancel();
     active.clear();
     for (const release of cleanup) release();
@@ -13,7 +16,19 @@ export function bindDataMotion(motion: MotionController) {
   const enabled = () => motion.enabled("dataChanges") && motion.level() === "full";
   motion.observe("dataChanges", () => { if (!enabled()) stop(); });
   return {
-    enabled, stop, running: () => active.size > 0,
+    enabled, stop, running: () => active.size > 0 || pending.size > 0,
+    /** Run start on the next frame; cancel undoes any interim state if stopped first. */
+    later(win: Pick<Window, "requestAnimationFrame" | "cancelAnimationFrame">, start: () => void, cancel: () => void) {
+      const abort = () => {
+        win.cancelAnimationFrame(frame);
+        cancel();
+      };
+      const frame = win.requestAnimationFrame(() => {
+        pending.delete(abort);
+        start();
+      });
+      pending.add(abort);
+    },
     animate(node: Element, frames: Keyframe[], release?: () => void) {
       const animation = node.animate(frames, {
         duration: motionTiming.change, easing: motionEasing.move, fill: "backwards",
@@ -31,7 +46,13 @@ export function bindDataMotion(motion: MotionController) {
 
 type Mark = readonly [key: string, node: HTMLElement | SVGElement, scaleOnly?: true];
 
-export function bindDataFlip(motion: MotionController, marks: () => Iterable<Mark>, clip?: HTMLElement, scene?: SVGGElement) {
+/**
+ * deferStart holds each mark's first keyframe inline for the update frame and starts the
+ * animations on the next frame, so animation setup and layer creation stay out of the frame
+ * that renders the change.
+ */
+export function bindDataFlip(motion: MotionController, marks: () => Iterable<Mark>, clip?: HTMLElement, scene?: SVGGElement,
+  { deferStart = false } = {}) {
   const effect = bindDataMotion(motion);
   type Sample = { box: DOMRect; opacity: string; scale: string; rest: boolean;
     ghost?: { label: string | null; className: string };
@@ -80,6 +101,17 @@ export function bindDataFlip(motion: MotionController, marks: () => Iterable<Mar
       const next = Array.from(marks(), ([key, node, scaleOnly]) => ({
         key, node, scaleOnly, box: node.getBoundingClientRect(),
       }));
+      const held: { node: HTMLElement | SVGElement; frames: Keyframe[]; opacity: string; translate: string }[] = [];
+      const start = (node: HTMLElement | SVGElement, frames: Keyframe[]) => {
+        if (!deferStart) {
+          effect.animate(node, frames);
+          return;
+        }
+        const first = frames[0] ?? {};
+        held.push({ node, frames, opacity: node.style.opacity, translate: node.style.translate });
+        if (first.opacity !== undefined) node.style.opacity = String(first.opacity);
+        if (first.translate !== undefined) node.style.translate = String(first.translate);
+      };
       for (const { key, node, scaleOnly, box } of next) {
         const before = prior.get(key);
         prior.delete(key);
@@ -91,7 +123,7 @@ export function bindDataFlip(motion: MotionController, marks: () => Iterable<Mar
           continue;
         }
         if (!before) {
-          effect.animate(node, [{ opacity: 0 }, {}]);
+          start(node, [{ opacity: 0 }, {}]);
           continue;
         }
         let dx = before.box.left - box.left, dy = before.box.top - box.top;
@@ -103,7 +135,20 @@ export function bindDataFlip(motion: MotionController, marks: () => Iterable<Mar
           }
         }
         if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && (before.rest || before.opacity === "1")) continue;
-        effect.animate(node, [{ translate: `${dx}px ${dy}px`, opacity: before.opacity }, { translate: "0px 0px" }]);
+        start(node, [{ translate: `${dx}px ${dy}px`, opacity: before.opacity }, { translate: "0px 0px" }]);
+      }
+      const win = held[0]?.node.ownerDocument.defaultView;
+      if (win) {
+        const restore = () => {
+          for (const { node, opacity, translate } of held) {
+            node.style.opacity = opacity;
+            node.style.translate = translate;
+          }
+        };
+        effect.later(win, () => {
+          restore();
+          for (const { node, frames } of held) effect.animate(node, frames);
+        }, restore);
       }
       if (scene && [...prior.values()].some(({ svg }) => svg)) {
         const inverse = scene.getScreenCTM()?.inverse();

@@ -616,6 +616,27 @@ the paint frame. Round 3 removes them:
   rather than mid-render;
 - relationship-caption placement no longer allocates a rectangle per candidate.
 
+Round 4 targets the restore step, which hosted CI showed was the remaining
+margin risk in the vertical orientation. The timeline now writes each moving or
+entering mark's first keyframe inline in the update frame and starts the Web
+Animations on the next frame, so animation setup and layer creation leave the
+frame that renders the change. Exit copies are still created in the update
+frame. A pending start counts as running: new input samples the held values,
+and disabling `dataChanges` restores the marks' own inline styles. Matched,
+interleaved traces of the vertical update frame on the shared local host (median
+of 12, `dataChanges` off as the control in the same session):
+
+| Update frame task | Filter | Restore |
+|---|---:|---:|
+| Before round 4, motion on | 11.2 ms | 20.0 ms |
+| Before round 4, `dataChanges` off | 8.2 ms | 15.9 ms |
+| Round 4, motion on | 12.0 ms | 19.7 ms |
+| Round 4, `dataChanges` off | 9.2 ms | 18.6 ms |
+
+Restore overhead from motion fell from about 4 ms to about 1 ms. Filter still
+pays about 3 ms for the exit copies. Across 16 sampled windows per mode, deferral
+added no slow frame at the start frame.
+
 The remaining local misses were on a shared host (about 50 % CPU load from
 other test runs). The same host's M0 probe, which this change doesn't
 target, showed 120–157 ms tasks during those runs. Hosted CI on Linux
@@ -625,6 +646,11 @@ Chromium 145.0.7632.6 is the reference environment:
 |---|---|---:|---:|
 | Before round 3 | Xeon 6973P-C | 16.8 ms / none | 16.8 ms / none |
 | Round 3, merged with main (`3e02452`) | Xeon Platinum 8573C | 16.7 ms / none | 16.7 ms / none |
+| Round 3 (`bbf8228`) | Hosted Linux | 16.8 ms / none | 16.7 ms / none |
+| Round 3 plus playback-mask fix (`e33587a`) | Hosted Linux | 16.7 ms / none | 16.7 ms / none |
+| Merged with main's traces (`df91648`) | Hosted Linux | 16.7 ms / none | 16.8 ms / none |
+| Trace-dimming fix (`01612b1`), attempt 1 | Hosted Linux | 16.8 ms / none | 33.3 ms / none (failed) |
+| Trace-dimming fix (`01612b1`), attempt 2 | Hosted Linux | 16.8 ms / none | 33.3 ms / none (failed) |
 
 | Gallery probe | Local frame p95 | Hosted CI at `3e02452` | Long task observed |
 |---|---:|---:|---|
