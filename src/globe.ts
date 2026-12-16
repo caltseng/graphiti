@@ -80,6 +80,22 @@ function angularDistance(a: Vector, b: Vector): number {
   );
 }
 
+function arcPoint(a: Vector, b: Vector, angle: number, progress: number): Vector {
+  if (angle < horizonTolerance) return b;
+  const endWeight = Math.sin(progress * angle);
+  return mixOnSphere(a, b, endWeight / (Math.sin((1 - progress) * angle) + endWeight));
+}
+
+export function projectGlobeLeg(from: GeoPoint, to: GeoPoint, view: GeoPoint, progress = 1): GlobePoint[][] {
+  if (!Number.isFinite(progress) || progress < 0 || progress > 1) throw new RangeError("Invalid globe leg progress");
+  const project = camera(view);
+  const a = project(from);
+  const b = project(to);
+  const angle = angularDistance(a, b);
+  if (Math.PI - angle < horizonTolerance) throw new RangeError("Antipodal globe journey stops; add a waypoint");
+  return progress === 0 ? [] : visiblePaths([a, progress === 1 ? b : arcPoint(a, b, angle, progress)]);
+}
+
 export function projectGlobeLine(points: readonly GeoPoint[], view: GeoPoint): GlobePoint[][] {
   return visiblePaths(points.map(camera(view)));
 }
@@ -111,10 +127,7 @@ function visiblePaths(vectors: readonly Vector[]): GlobePoint[][] {
     const visibleAngle = angularDistance(start, end);
     const steps = Math.max(1, Math.ceil(visibleAngle / (3 * radians)));
     for (let step = 1; step <= steps; step++) {
-      const progress = step / steps;
-      const weight = Math.sin(progress * visibleAngle);
-      const startWeight = Math.sin((1 - progress) * visibleAngle);
-      path.push(screen(visibleAngle < horizonTolerance ? end : mixOnSphere(start, end, weight / (weight + startWeight))));
+      path.push(screen(arcPoint(start, end, visibleAngle, step / steps)));
     }
     if (!lastVisible) path = undefined;
   }

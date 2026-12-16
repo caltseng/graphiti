@@ -7,6 +7,197 @@ const openPage = useBrowser({
   pageOptions: { viewport: undefined, reducedMotion: "no-preference" },
 });
 
+test("M6: off is resource-free and reduced and full journeys reach the same canvas state", async (t) => {
+  const page = await openPage(t);
+  const result = await page.evaluate(async () => {
+    const { mountGlobe } = await import("/dist/globe-browser.js");
+    const marker = (id, longitude) => ({ id, label: id, geometry: {
+      type: "point", point: { longitude, latitude: 0 },
+    } });
+    const features = [marker("west", -15), marker("east", 45), marker("opposite", 165)];
+    const host = document.createElement("div");
+    document.querySelector("main").append(host);
+    const nativeAdd = EventTarget.prototype.addEventListener;
+    const delay = window.setTimeout;
+    const interval = window.setInterval;
+    const request = window.requestAnimationFrame;
+    const cancel = window.cancelAnimationFrame;
+    const frames = new Map();
+    const changes = [];
+    let listeners, timers, scheduled, nextFrame = 0, now = performance.now();
+    Object.defineProperty(performance, "now", { configurable: true, value: () => now });
+    EventTarget.prototype.addEventListener = function (...args) {
+      listeners++;
+      return nativeAdd.apply(this, args);
+    };
+    window.setTimeout = (...args) => { timers++; return delay(...args); };
+    window.setInterval = (...args) => { timers++; return interval(...args); };
+    window.requestAnimationFrame = (callback) => {
+      scheduled++;
+      frames.set(++nextFrame, callback);
+      return nextFrame;
+    };
+    window.cancelAnimationFrame = (id) => { frames.delete(id); };
+    const tick = (ms) => {
+      now += ms;
+      const callbacks = [...frames.values()];
+      frames.clear();
+      callbacks.forEach((callback) => callback(now));
+    };
+    const resourceCount = () => [listeners, timers, scheduled, host.querySelectorAll("*").length];
+    const snapshot = (chart) => [chart.getView(), host.querySelector("canvas").toDataURL()];
+    const mount = (motion, journey) => {
+      listeners = timers = scheduled = 0;
+      return mountGlobe(host, { features, journey, motion, onViewChange: (view) => changes.push(view) });
+    };
+    try {
+      const measurements = [];
+      const finals = [];
+      for (const motion of [{ journeys: false }, { level: "off", journeys: true }]) {
+        const baseline = mount(motion);
+        const expected = resourceCount();
+        const initial = snapshot(baseline);
+        baseline.destroy();
+        const chart = mount(motion, ["west", "east"]);
+        const unchanged = JSON.stringify(snapshot(chart)) === JSON.stringify(initial);
+        chart.playJourney();
+        const actual = resourceCount();
+        finals.push(snapshot(chart));
+        measurements.push({ expected, actual, unchanged });
+        chart.destroy();
+      }
+
+      const chart = mount({ journeys: true, level: "reduced" }, ["west", "east"]);
+      const canvas = host.querySelector("canvas");
+      const section = () => host.querySelector("[aria-label='Globe journey']");
+      changes.length = 0;
+      chart.playJourney();
+      const reduced = { changes: changes.map(({ longitude }) => longitude), scheduled };
+      finals.push(snapshot(chart));
+      const rejected = [];
+      for (const invalid of [["west"], ["west", "missing"], ["west", "opposite"]]) {
+        try { chart.setJourney(invalid); } catch (error) { rejected.push(error instanceof RangeError); }
+      }
+      chart.setMotion({ level: "off", journeys: true });
+      const hidden = section() === null;
+      chart.setMotion({ journeys: true });
+      const remounted = canvas !== host.querySelector("canvas");
+      chart.playJourney(0);
+      tick(300);
+      const moving = chart.getView();
+      chart.playJourney(1);
+      const retained = chart.getView();
+      tick(120);
+      const retargeted = chart.getView();
+      tick(650);
+      tick(200);
+      tick(1000);
+      finals.push(snapshot(chart));
+      const idle = frames.size === 0;
+      chart.playJourney(0);
+      tick(300);
+      const control = (label) => [...section().querySelectorAll("button")].find((item) => item.textContent === label);
+      control("Pause journey").click();
+      const paused = chart.getView();
+      tick(2000);
+      const held = chart.getView();
+      control("Resume journey").click();
+      tick(100);
+      const resumed = chart.getView();
+      canvas.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", cancelable: true }));
+      const interrupted = chart.getView();
+      tick(2000);
+      const stayed = chart.getView();
+      chart.playJourney(0);
+      chart.setMotion({ level: "off", journeys: true });
+      const stopped = frames.size === 0 && !section() && chart.getView().longitude === -15;
+      chart.destroy();
+      return { measurements, reduced, rejected, hidden, remounted, moving, retained, retargeted, idle,
+        paused, held, resumed, interrupted, stayed, stopped,
+        sameFinal: finals.every((value) => JSON.stringify(value) === JSON.stringify(finals[0])) };
+    } finally {
+      delete performance.now;
+      EventTarget.prototype.addEventListener = nativeAdd;
+      Object.assign(window, { requestAnimationFrame: request, cancelAnimationFrame: cancel,
+        setTimeout: delay, setInterval: interval });
+    }
+  });
+  for (const { expected, actual, unchanged } of result.measurements) {
+    assert.deepEqual(actual, expected);
+    assert.ok(unchanged);
+  }
+  assert.deepEqual(result.reduced, { changes: [45], scheduled: 0 });
+  assert.deepEqual(result.rejected, [true, true, true]);
+  assert.ok(result.hidden && !result.remounted && result.idle && result.stopped && result.sameFinal);
+  assert.ok(result.moving.longitude > -15 && result.moving.longitude < 45);
+  assert.deepEqual(result.retained, result.moving);
+  assert.ok(result.retargeted.longitude > result.moving.longitude && result.retargeted.longitude < 45);
+  assert.deepEqual(result.held, result.paused);
+  assert.ok(result.resumed.longitude < result.paused.longitude && result.resumed.longitude > -15);
+  assert.deepEqual(result.stayed, result.interrupted);
+});
+
+test("M6: reduced-motion preference wins and the itinerary is keyboard operable", async (t) => {
+  const page = await openPage(t, { reducedMotion: "reduce" });
+  const panel = page.locator("#motion-panel");
+  await panel.getByText("Chart motion settings").click();
+  await panel.getByRole("checkbox", { name: "journeys" }).check();
+  const itinerary = page.getByRole("list", { name: "Great-circle itinerary" });
+  const stop = itinerary.getByRole("button", { name: "Tide Station" });
+  await stop.focus();
+  await page.keyboard.press("Enter");
+  assert.equal(await stop.getAttribute("aria-current"), "step");
+  assert.ok(await stop.evaluate((node) => node === document.activeElement));
+  assert.equal(await page.getByRole("region", { name: "Globe journey" }).getByRole("status").textContent(),
+    "Stop 3 of 4: Tide Station");
+  assert.equal(await page.getByRole("button", { name: "Pause journey" }).getAttribute("aria-disabled"), "true");
+});
+
+test("M6: the full Signal routes fixture stays within the motion budget", async (t) => {
+  const page = await openPage(t, { viewport: { width: 1440, height: 900 } });
+  const panel = page.locator("#motion-panel");
+  await panel.getByText("Chart motion settings").click();
+  await panel.getByRole("checkbox", { name: "journeys" }).check();
+  const result = await page.evaluate(async () => {
+    const root = document.querySelector(".graphiti-globe-journey");
+    const play = [...root.querySelectorAll("button")].find((button) => button.textContent === "Play journey");
+    const stop = [...root.querySelectorAll("button")].find((button) => button.textContent === "Stop journey");
+    const tasks = [];
+    const observer = new PerformanceObserver((list) => tasks.push(...list.getEntries()));
+    observer.observe({ type: "longtask" });
+    const frames = [];
+    let start;
+    const end = await new Promise((resolve) => requestAnimationFrame((now) => {
+      start = now;
+      let previous = now;
+      play.click();
+      const tick = (time) => {
+        frames.push(time - previous);
+        previous = time;
+        if (stop.getAttribute("aria-disabled") === "true" || time - start > 10000) {
+          requestAnimationFrame((after) => { frames.push(after - time); resolve(after); });
+        } else requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    tasks.push(...observer.takeRecords());
+    observer.disconnect();
+    frames.sort((a, b) => a - b);
+    return {
+      frameP95: frames[Math.ceil(frames.length * .95) - 1], frames: frames.length,
+      maxTask: Math.max(0, ...tasks.filter((task) => task.startTime < end && task.startTime + task.duration > start)
+        .map((task) => task.duration)),
+      arrived: root.querySelector('[aria-current="step"]')?.textContent,
+      finished: stop.getAttribute("aria-disabled") === "true",
+    };
+  });
+  t.diagnostic(JSON.stringify({ chromium: page.context().browser().version(), ...result }));
+  assert.ok(result.finished && result.frames >= 100);
+  assert.equal(result.arrived, "Night Signal");
+  assert.ok(result.frameP95 < 20 && result.maxTask <= 50, JSON.stringify(result));
+});
+
 test("M0: the globe toggle removes live auto-rotation and off snaps to the flight target", async (t) => {
   const page = await openPage(t);
   const panel = page.locator("#motion-panel");

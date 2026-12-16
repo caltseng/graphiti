@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  adjustGlobeView, globeAreaContains, hitTestGlobe, initialGlobeView, projectGlobeLine, projectGlobePoint, projectGlobePolygon,
+  adjustGlobeView, globeAreaContains, hitTestGlobe, initialGlobeView, projectGlobeLeg, projectGlobeLine,
+  projectGlobePoint, projectGlobePolygon,
 } from "../dist/globe.js";
 
 const point = (longitude, latitude = 0) => ({ longitude, latitude });
@@ -23,6 +24,15 @@ test("G2: lines end at the limb and do not bridge hidden arcs", () => {
   assert.deepEqual(projectGlobeLine([point(170), point(-170)], initialGlobeView), []);
   assert.equal(projectGlobeLine([point(170), point(-170)], point(180)).length, 1);
   assert.throws(() => projectGlobeLine([point(0), point(180)], initialGlobeView), /add a waypoint/);
+});
+
+test("M6: a partial great-circle leg follows the minor arc across the date line and clips at the limb", () => {
+  const [partial] = projectGlobeLeg(point(175), point(-145), point(175), 0.25);
+  const expected = projectGlobePoint(point(-175), point(175));
+  near(partial.at(-1).x, expected.x);
+  near(partial.at(-1).y, expected.y);
+  const [clipped] = projectGlobeLeg(point(70), point(130), initialGlobeView, 0.5);
+  near(clipped.at(-1).x, 1);
 });
 
 test("G3: hits prefer a nearby marker to a line and never select beyond the limb", () => {

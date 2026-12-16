@@ -1,10 +1,11 @@
 import { button as createButton } from "./dom.js";
 import {
   adjustGlobeView, globeAreaContains, hitTestGlobe, initialGlobeView,
-  projectGlobeLine, projectGlobePoint, projectGlobePolygon,
+  projectGlobeLeg, projectGlobeLine, projectGlobePoint, projectGlobePolygon,
 } from "./globe.js";
 import type { GeoPoint, GlobeFeature, GlobeHitTarget, GlobePoint, GlobePolygon, GlobeView } from "./globe.js";
 import { wheelDeltaPixels } from "./wheel.js";
+import { globeJourney, type GlobeJourneyStop } from "./globe-journey.js";
 import { checkedMotion, createMotion, interruptibleAnimation, motionEffect, motionTiming,
   type MotionHandle, type MotionOption } from "./motion.js";
 
@@ -32,6 +33,7 @@ export interface GlobeOptions extends MotionOption {
   readonly onAutoRotateChange?: (rotating: boolean) => void;
   readonly autoRotate?: boolean;
   readonly labelMinZoom?: number;
+  readonly journey?: readonly string[];
 }
 
 export interface GlobeHandle extends MotionHandle {
@@ -39,6 +41,8 @@ export interface GlobeHandle extends MotionHandle {
   setView(view: GlobeView): void;
   flyTo(view: GlobeView, durationMs?: number): void;
   setAutoRotate(rotating: boolean): void;
+  setJourney(stops: readonly string[] | null): void;
+  playJourney(stopIndex?: number): void;
   hitTest(point: GlobePoint, tolerancePx?: number): GlobePick | null;
   update(features: readonly GlobeBrowserFeature[], selection?: string | null): void;
   destroy(): void;
@@ -93,6 +97,20 @@ function projectFeatures(features: readonly GlobeBrowserFeature[], view: GlobeVi
   });
 }
 
+function journeyStops(ids: readonly string[], features: readonly GlobeBrowserFeature[]): GlobeJourneyStop[] {
+  if (!Array.isArray(ids) || ids.length < 2) throw new RangeError("A globe journey needs at least two stops");
+  const byId = new Map(features.map((feature) => [feature.id, feature]));
+  const stops = Array.from(ids, (id) => {
+    const feature = byId.get(id);
+    if (feature?.geometry.type !== "point") throw new RangeError(`Unknown globe journey marker: ${id}`);
+    return { id: feature.id, label: feature.label, point: feature.geometry.point };
+  });
+  for (let i = 1; i < stops.length; i++) {
+    projectGlobeLeg(stops[i - 1]!.point, stops[i]!.point, initialGlobeView, 0);
+  }
+  return stops;
+}
+
 export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandle {
   const doc = host.ownerDocument;
   const win = doc.defaultView;
@@ -125,6 +143,13 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
   let origin: GlobePoint | undefined;
   let dragged = false;
   let pinch: { distance: number; zoom: number } | undefined;
+  let itinerary = options.journey === undefined ? null : journeyStops(options.journey, options.features);
+  const journey = globeJourney(root, motion, () => view, setView, pauseMotion);
+  let cachedBox: DOMRect | undefined;
+  let cachedScale = 1;
+  const colors = new Map<string, string>();
+  const labelWidths = new Map<string, number>();
+  const labelFont = "600 12px system-ui, sans-serif";
 
   root.className = "graphiti-globe";
   controls.className = "graphiti-globe-controls";
@@ -139,18 +164,38 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
   }
 
   function draw(): void {
-    const { box, radius } = viewport();
+    drawCanvas(false);
+  }
+
+  function drawCanvas(frame: boolean): void {
+    if (!frame || !cachedBox) {
+      cachedBox = canvas.getBoundingClientRect();
+      cachedScale = Math.min(browser.devicePixelRatio, 2);
+      colors.clear();
+    }
+    const box = cachedBox;
+    const radius = Math.min(box.width, box.height) * 0.46 * view.zoom;
     if (!radius) return;
-    const scale = Math.min(browser.devicePixelRatio, 2);
+    const scale = cachedScale;
     const width = Math.max(1, Math.round(box.width * scale));
     const height = Math.max(1, Math.round(box.height * scale));
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
-    const style = browser.getComputedStyle(canvas);
-    const color = (token: string, light: string, night = light) =>
-      style.getPropertyValue(`--graphiti-globe-${token}`).trim() || (dark.matches ? night : light);
+    let style: CSSStyleDeclaration | undefined;
+    const color = (token: string, light: string, night = light) => {
+      let value = colors.get(token);
+      if (value === undefined) {
+        style ??= browser.getComputedStyle(canvas);
+        value = style.getPropertyValue(`--graphiti-globe-${token}`).trim() || (dark.matches ? night : light);
+        colors.set(token, value);
+      }
+      return value;
+    };
     const selectedColor = color("selected", "#743600", "#ffe083");
     const markerColor = color("marker", "#16374a", "#e4fafa");
+    const lineColor = color("line", "#174e5c", "#bce9e5");
+    const labelBackground = color("label-background", "#fff", "#0c202e");
+    const labelText = color("label-text", "#16374a", "#e4fafa");
     context.setTransform(scale, 0, 0, scale, width / 2, height / 2);
     context.clearRect(-box.width / 2 - 1, -box.height / 2 - 1, box.width + 2, box.height + 2);
     context.save();
@@ -169,6 +214,7 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
       covered: color("area-covered", "#8bbd9f", "#336e59"),
       selected: color("area-selected", "#e6b679", "#876237"),
     };
+    const areaOutline = color("area-outline", "#354e57", "#d2e6eb");
     for (const { id, paths, kind, fill } of targets) {
       if (kind !== "area") continue;
       context.beginPath();
@@ -181,14 +227,14 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
       }
       context.fillStyle = areaColors[id === selection ? "selected" : (fill ?? "base")];
       context.fill("evenodd");
-      context.strokeStyle = color("area-outline", "#354e57", "#d2e6eb");
+      context.strokeStyle = areaOutline;
       context.lineWidth = id === selection || fill === "selected" ? 3 : 1;
       context.stroke();
     }
     for (const { id, paths, kind } of targets) {
       if (kind !== "line") continue;
       const selected = id === selection;
-      const stroke = selected ? selectedColor : color("line", "#174e5c", "#bce9e5");
+      const stroke = selected ? selectedColor : lineColor;
       context.strokeStyle = stroke;
       context.lineWidth = selected ? 4 : 2;
       for (const path of paths) {
@@ -206,51 +252,76 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
         context.stroke();
       }
     }
+    const { stop, pulses } = journey.marker();
+    const journeyPaths = journey.paths(view);
+    if (journeyPaths.length) {
+      context.beginPath();
+      for (const [first, ...rest] of journeyPaths) {
+        if (!first) continue;
+        context.moveTo(first.x * radius, first.y * radius);
+        for (const point of rest) context.lineTo(point.x * radius, point.y * radius);
+      }
+      context.strokeStyle = lineColor;
+      context.lineWidth = 3;
+      context.stroke();
+    }
+    const markerSelection = stop?.id ?? selection;
     const markers = targets.filter(({ kind }) => kind === "marker");
-    const selectedMarker = markers.find(({ id }) => id === selection);
-    const markerOrder = markers.filter(({ id }) => id !== selection);
+    const selectedMarker = markers.find(({ id }) => id === markerSelection);
+    const markerOrder = markers.filter(({ id }) => id !== markerSelection);
     if (selectedMarker) markerOrder.push(selectedMarker);
     for (const { id, paths } of markerOrder) {
       const center = paths[0]?.[0];
       if (!center) continue;
       context.beginPath();
-      context.arc(center.x * radius, center.y * radius, id === selection ? 7 : 4, 0, 2 * Math.PI);
-      context.fillStyle = id === selection ? selectedColor : markerColor;
+      const selected = id === markerSelection || id === selection;
+      context.arc(center.x * radius, center.y * radius, selected ? 7 : 4, 0, 2 * Math.PI);
+      context.fillStyle = selected ? selectedColor : markerColor;
       context.fill();
+      if (id === stop?.id) {
+        context.strokeStyle = selectedColor;
+        context.lineWidth = 2;
+        for (const pulse of [0, ...pulses]) {
+          context.beginPath();
+          context.arc(center.x * radius, center.y * radius, 10 + 20 * pulse, 0, 2 * Math.PI);
+          context.globalAlpha = 1 - pulse;
+          context.stroke();
+        }
+        context.globalAlpha = 1;
+      }
     }
     context.restore();
 
-    context.font = "600 12px system-ui, sans-serif";
+    context.font = labelFont;
     context.textBaseline = "middle";
     const occupied: { x: number; y: number; width: number }[] = [];
     markerOrder.reverse();
     for (const { id, label, paths } of markerOrder) {
       const center = paths[0]?.[0];
-      if (!center || (id !== selection && view.zoom < labelMinZoom)) continue;
+      if (!center || (id !== markerSelection && id !== selection && view.zoom < labelMinZoom)) continue;
       const x = center.x * radius;
       const y = center.y * radius;
       if (Math.abs(x) > box.width / 2 || Math.abs(y) > box.height / 2 || box.width <= 10 || box.height < 20) continue;
-      const width = Math.min(context.measureText(label).width + 10, box.width);
+      const width = Math.min(labelWidths.get(label)! + 10, box.width);
       const left = Math.max(-box.width / 2, Math.min(x + 10, box.width / 2 - width));
       const top = Math.max(-box.height / 2, Math.min(y - 10, box.height / 2 - 20));
       if (occupied.some((other) => left < other.x + other.width + 2 && left + width + 2 > other.x
         && top < other.y + 22 && top + 22 > other.y)) continue;
       occupied.push({ x: left, y: top, width });
-      context.fillStyle = color("label-background", "#fff", "#0c202e");
+      context.fillStyle = labelBackground;
       context.fillRect(left, top, width, 20);
-      context.fillStyle = color("label-text", "#16374a", "#e4fafa");
+      context.fillStyle = labelText;
       context.fillText(label, left + 5, top + 10, width - 10);
     }
   }
 
-  function setView(next: GlobeView): void {
+  function setView(next: GlobeView, frame = false): void {
     const normalized = adjustGlobeView(next, 0, 0);
     const changed = view.longitude !== normalized.longitude
       || view.latitude !== normalized.latitude || view.zoom !== normalized.zoom;
-    const projected = projectFeatures(features, normalized);
+    if (changed) targets = projectFeatures(features, normalized);
     view = normalized;
-    targets = projected;
-    draw();
+    drawCanvas(frame);
     if (changed) options.onViewChange?.({ ...view });
   }
 
@@ -270,6 +341,7 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     if (destroyed || enabled === rotating ||
         (enabled && (!motion.enabled("autoRotate") || motion.level() !== "full"))) return;
     cancelMotion();
+    if (enabled) journey.stop();
     rotating = enabled;
     rotationButton?.setAttribute("aria-pressed", String(rotating));
     if (enabled) {
@@ -286,6 +358,7 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
   }
 
   function pauseMotion(): void {
+    journey.stop();
     if (rotating) setAutoRotate(false);
     else cancelMotion();
   }
@@ -427,6 +500,7 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
         // The camera may have zoomed since pinch start; apply only this move to the current zoom.
         pinch = { distance: Math.hypot(last.x - other.x, last.y - other.y), zoom: view.zoom };
       }
+      journey.stop();
     }
     pointers.set(event.pointerId, next);
     const { radius } = viewport();
@@ -469,6 +543,21 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     if (selected !== null && !snapshot.some(({ id }) => id === selected)) {
       throw new Error(`Unknown globe selection: ${selected}`);
     }
+    const nextItinerary = itinerary && journeyStops(itinerary.map(({ id }) => id), snapshot);
+    if (nextItinerary && itinerary && nextItinerary.some(({ label, point }, index) =>
+      label !== itinerary![index]!.label || point.longitude !== itinerary![index]!.point.longitude ||
+      point.latitude !== itinerary![index]!.point.latitude)) {
+      itinerary = nextItinerary;
+      journey.replace(itinerary);
+    } else {
+      journey.stop(false);
+    }
+    itinerary = nextItinerary;
+    labelWidths.clear();
+    context.font = labelFont;
+    for (const { kind, label } of projected) {
+      if (kind === "marker" && !labelWidths.has(label)) labelWidths.set(label, context.measureText(label).width);
+    }
     const buttons = Array.from(list.querySelectorAll("button"));
     const focused = buttons.find((button) => button === doc.activeElement);
     const existing = new Map(buttons.map((button) => [button.value, button]));
@@ -502,6 +591,8 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
   }, { signal });
 
   update(options.features, options.selection ?? null);
+  if (itinerary) journey.replace(itinerary);
+  motion.observe("journeys", journey.sync);
   const observer = new ResizeObserver(draw);
   host.append(root);
   observer.observe(canvas);
@@ -518,12 +609,20 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     },
     flyTo: (next, duration) => { if (!destroyed) flyTo(next, duration); },
     setAutoRotate,
+    setJourney(stops) {
+      if (destroyed) return;
+      itinerary = stops === null ? null : journeyStops(stops, features);
+      journey.replace(itinerary ?? []);
+      draw();
+    },
+    playJourney(stopIndex) { if (!destroyed) journey.play(stopIndex); },
     hitTest,
     update: (next, selected) => { if (!destroyed) update(next, selected); },
     destroy: () => {
       if (destroyed) return;
       destroyed = true;
       cancelMotion();
+      journey.destroy();
       motion.destroy();
       showRotation(false);
       listeners.abort();
