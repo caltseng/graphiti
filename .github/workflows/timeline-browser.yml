@@ -64,4 +64,6 @@ jobs:
           if-no-files-found: warn
       - name: Gate production-scale timeline motion
         if: ${{ !cancelled() }}
-        run: node --test test/browser/timeline-motion-budget.mjs
+        run: |
+          node --test test/browser/timeline-motion-budget.mjs
+          node --test test/browser/chart-appearance.mjs

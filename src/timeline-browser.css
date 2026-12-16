@@ -249,6 +249,17 @@
 .graphiti-timeline .gt-calendar-route[data-active] .gt-route-source { fill: var(--gt-accent); }
 .graphiti-timeline .gt-dashed { stroke-dasharray: 4 3; }
 .graphiti-timeline .gt-duration { stroke: var(--gt-accent); stroke-width: 5; }
+.graphiti-timeline[data-graphiti-entrance-pending] :is(.gt-axis, .gt-surface) { opacity: 0; }
+.graphiti-timeline :is(.gt-axis, .gt-duration) { transform-origin: left top; }
+.graphiti-timeline .gt-duration { transform-box: fill-box; }
+.graphiti-timeline[data-graphiti-feedback-full] [data-route-ids] { transition: opacity 120ms ease-in-out; }
+.graphiti-timeline [data-graphiti-edge-feedback="muted"] { opacity: .35; }
+.graphiti-timeline [data-graphiti-edge-feedback="linked"] .gt-route { stroke: var(--gt-accent); }
+.graphiti-timeline[data-graphiti-feedback-full] .gt-node-label { transition: translate 120ms ease-in-out; }
+.graphiti-timeline[data-graphiti-feedback-full] .gt-node-label:is(:hover, :focus-visible, :active) {
+  translate: 0 -1px;
+  box-shadow: 0 2px 6px var(--gt-line);
+}
 .graphiti-timeline .gt-window { stroke: var(--gt-line); stroke-width: 4; }
 .graphiti-timeline .gt-anchor { fill: var(--gt-accent); }
 .graphiti-timeline .gt-calendar-help { color: var(--gt-muted); font-size: .85em; }

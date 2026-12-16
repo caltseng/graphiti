@@ -72,8 +72,15 @@ starting rotation. An explicit nested `true` exposes the control without
 starting rotation. The globe's imperative `flyTo` snaps to the requested view
 in reduced or off mode.
 
-The current effects are timeline level/context transitions and preview feedback,
-pie drill/up, and globe rotation and flight. Other capabilities are reserved for
+The 2D timeline, pie, bars, lineage, network and globe use `entrance` on mount
+and data replacement, not on camera or layout changes. Toggling it off cancels
+an in-flight entrance; toggling it back on applies to the next data replacement.
+`feedback` enables hover, press and keyboard-focus cues without changing the
+selection or chart values. Reduced motion skips entrance and uses stationary
+highlighting (the timeline preview may crossfade for 100 ms).
+
+Other shipped effects are timeline level/context transitions, pie drill/up, and
+globe rotation and flight. Unimplemented capabilities are reserved for
 the later [M1–M10 stages](../spec/motion-requirements.md). The internal
 `src/motion.ts` policy resolves levels once per mounted chart and owns timing,
 easing, interruptible value sampling, and capability-scoped effect setup/cleanup.

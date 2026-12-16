@@ -3,6 +3,7 @@ import { layoutLineage } from "./lineage.js";
 import type { LineageData, LineageEdge, LineageLayout, LineageNode, LineageOptions, LineageProblem } from "./lineage.js";
 import type { Result } from "./index.js";
 import { bindNetworkGestures } from "./network-gestures.js";
+import { chartEntrance, edgeFeedback, entranceSequence } from "./chart-appearance.js";
 import { createMotion, validateMotion, type MotionDiagnostic, type MotionHandle, type MotionOption } from "./motion.js";
 
 export type LineageSelection<N extends LineageNode, E extends LineageEdge> =
@@ -105,6 +106,7 @@ export function mountLineage<N extends LineageNode, E extends LineageEdge>(
   const controls = document.createElement("div");
   controls.className = "gl-controls";
   const picker = document.createElement("select");
+  const entrance = chartEntrance(root, motion);
   picker.setAttribute("aria-label", `${options.name}: find a card or connection`);
   const surface = document.createElement("div");
   surface.className = "gl-surface";
@@ -274,6 +276,41 @@ export function mountLineage<N extends LineageNode, E extends LineageEdge>(
     const active = activeIn(root);
     return surface.contains(active) ? target({ target: active }) : null;
   }
+  const feedback = edgeFeedback(root, motion, (source) => {
+    if (source === picker) return picker.value || undefined;
+    const mark = target({ target: source });
+    if (!mark || !scene.contains(mark)) return undefined;
+    return mark.dataset.lineageNode !== undefined ? keyOf("node", mark.dataset.lineageNode)
+      : keyOf("edge", mark.dataset.lineageEdge!);
+  }, (key) => {
+    const mark = elements.get(key);
+    if (!mark) return [];
+    const node = mark.dataset.lineageNode;
+    return layout.edges.flatMap(({ edge }) => {
+      const wire = elements.get(keyOf("edge", edge.id));
+      return wire ? [[wire, node === undefined ? edge.id === mark.dataset.lineageEdge
+        : edge.source === node || edge.target === node] as const] : [];
+    });
+  });
+  const appear = () => entrance.play((cleanup) => {
+    const draw = entranceSequence(scene, ".gl-edge:not(.gl-collapsed-ancestry) .gl-edge-line",
+      { strokeDashoffset: "1" }, 80, 320, 160);
+    for (const { node } of draw) {
+      node.setAttribute("pathLength", "1");
+      node.setAttribute("stroke-dasharray", "1 1");
+    }
+    cleanup(() => {
+      for (const { node } of draw) {
+        node.removeAttribute("pathLength");
+        node.removeAttribute("stroke-dasharray");
+      }
+    });
+    return [
+      ...entranceSequence(scene, ".gl-card", { opacity: 0 }, 0, 320, 160),
+      ...entranceSequence(scene, ".gl-arrow, .gl-collapsed-ancestry .gl-edge-line", { opacity: 0 }, 260, 240, 100),
+      ...draw,
+    ];
+  });
   surface.addEventListener("click", (event) => {
     const element = target(event);
     if (!element) return;
@@ -347,6 +384,7 @@ export function mountLineage<N extends LineageNode, E extends LineageEdge>(
     },
   });
   render(); host.append(root); fit(true);
+  appear();
   status.textContent = `${data.scope ?? options.name}: ${layout.nodes.length} cards, ${layout.edges.length} connections.`;
   const resize = new ResizeObserver(() => {
     paintCamera();
@@ -376,7 +414,7 @@ export function mountLineage<N extends LineageNode, E extends LineageEdge>(
         const record = data.edges.find((edge) => edge.id === selection!.record.id);
         selection = record ? { type: "edge", record } : null;
       }
-      cancelGestures(); render();
+      entrance.cancel(); feedback.clear(); cancelGestures(); render();
       if (scopeChanged) fit(true); else paintCamera();
       if (oldNode !== undefined || oldEdge !== undefined) {
         const type = oldNode !== undefined ? "node" : "edge", id = oldNode ?? oldEdge!;
@@ -387,11 +425,13 @@ export function mountLineage<N extends LineageNode, E extends LineageEdge>(
       status.textContent = `${data.scope ?? options.name}: ${layout.nodes.length} cards, ${layout.edges.length} connections.${
         oldSelection && !selection ? " Selection no longer in scope." : ""}`;
       if (oldSelection) options.onSelect?.(selection);
+      if (!destroyed) appear();
       return replacement;
     },
     destroy() {
       if (destroyed) return;
-      destroyed = true; motion.destroy(); cancelGestures(); abort.abort(); resize.disconnect(); root.remove();
+      destroyed = true; entrance.cancel(); feedback.destroy(); motion.destroy(); cancelGestures();
+      abort.abort(); resize.disconnect(); root.remove();
     },
   } };
 }

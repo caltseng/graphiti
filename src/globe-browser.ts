@@ -1,4 +1,5 @@
 import { button as createButton } from "./dom.js";
+import { chartEntrance, chartFeedback } from "./chart-appearance.js";
 import {
   adjustGlobeView, globeAreaContains, hitTestGlobe, initialGlobeView,
   projectGlobeLine, projectGlobePoint, projectGlobePolygon,
@@ -103,6 +104,7 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
   const labelMinZoom = options.labelMinZoom ?? 1.5;
   if (!Number.isFinite(labelMinZoom) || labelMinZoom < 1) throw new RangeError("Invalid globe label minimum zoom");
   const root = doc.createElement("div");
+  const entrance = chartEntrance(root, motion);
   const canvas = doc.createElement("canvas");
   const controls = doc.createElement("div");
   const list = doc.createElement("ul");
@@ -113,11 +115,13 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
   let view = adjustGlobeView(options.view ?? initialGlobeView, 0, 0);
   let targets: ProjectedFeature[] = [];
   let features: readonly GlobeBrowserFeature[] = [];
+  let featureInput: readonly GlobeBrowserFeature[] | undefined;
   let rotating = false;
   let frame: number | undefined;
   let finishFlight: (() => void) | undefined;
   let flight: ReturnType<typeof interruptibleAnimation> | undefined;
   let selection: string | null = null;
+  let hovered: string | undefined, focused: string | undefined;
   let destroyed = false;
   const listeners = new AbortController();
   const { signal } = listeners;
@@ -138,7 +142,7 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     return { box, radius: Math.min(box.width, box.height) * 0.46 * view.zoom };
   }
 
-  function draw(): void {
+  function draw(capture?: (area: number) => void): void {
     const { box, radius } = viewport();
     if (!radius) return;
     const scale = Math.min(browser.devicePixelRatio, 2);
@@ -151,6 +155,7 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
       style.getPropertyValue(`--graphiti-globe-${token}`).trim() || (dark.matches ? night : light);
     const selectedColor = color("selected", "#743600", "#ffe083");
     const markerColor = color("marker", "#16374a", "#e4fafa");
+    const emphasized = hovered ?? focused;
     context.setTransform(scale, 0, 0, scale, width / 2, height / 2);
     context.clearRect(-box.width / 2 - 1, -box.height / 2 - 1, box.width + 2, box.height + 2);
     context.save();
@@ -169,8 +174,10 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
       covered: color("area-covered", "#8bbd9f", "#336e59"),
       selected: color("area-selected", "#e6b679", "#876237"),
     };
+    let area = 0;
     for (const { id, paths, kind, fill } of targets) {
-      if (kind !== "area") continue;
+      if (kind !== "area" || !paths.length) continue;
+      capture?.(area++);
       context.beginPath();
       for (const path of paths) {
         const [start] = path;
@@ -179,15 +186,15 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
         for (let i = 1; i < path.length; i++) context.lineTo(path[i]!.x * radius, path[i]!.y * radius);
         context.closePath();
       }
-      context.fillStyle = areaColors[id === selection ? "selected" : (fill ?? "base")];
+      context.fillStyle = areaColors[id === selection || id === emphasized ? "selected" : (fill ?? "base")];
       context.fill("evenodd");
       context.strokeStyle = color("area-outline", "#354e57", "#d2e6eb");
-      context.lineWidth = id === selection || fill === "selected" ? 3 : 1;
+      context.lineWidth = id === selection || id === emphasized || fill === "selected" ? 3 : 1;
       context.stroke();
     }
     for (const { id, paths, kind } of targets) {
       if (kind !== "line") continue;
-      const selected = id === selection;
+      const selected = id === selection || id === emphasized;
       const stroke = selected ? selectedColor : color("line", "#174e5c", "#bce9e5");
       context.strokeStyle = stroke;
       context.lineWidth = selected ? 4 : 2;
@@ -243,10 +250,37 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     }
   }
 
+  function appear() {
+    if (!entrance.enabled() || rotating || flight) { draw(); return; }
+    entrance.play((cleanup) => {
+      const count = targets.filter(({ kind, paths }) => kind === "area" && paths.length).length;
+      const snapshots: HTMLCanvasElement[] = [];
+      const batch = Math.ceil(count / 4);
+      draw((area) => {
+        if (area % batch !== 0) return;
+        const layer = doc.createElement("canvas");
+        layer.width = canvas.width;
+        layer.height = canvas.height;
+        const copy = layer.getContext("2d");
+        if (!copy) throw new Error("Globe requires a 2D entrance snapshot context");
+        copy.drawImage(canvas, 0, 0);
+        layer.className = "graphiti-globe-entrance";
+        layer.setAttribute("aria-hidden", "true");
+        snapshots.push(layer);
+      });
+      canvas.after(...[...snapshots].reverse());
+      cleanup(() => snapshots.forEach((layer) => layer.remove()));
+      return snapshots.length ? snapshots.map((node, index) => ({
+        node, from: { opacity: 1 }, delay: index * 40, duration: 440 + index * 40,
+      })) : [{ node: canvas, from: { opacity: .2 }, delay: 0, duration: 440 }];
+    });
+  }
+
   function setView(next: GlobeView): void {
     const normalized = adjustGlobeView(next, 0, 0);
     const changed = view.longitude !== normalized.longitude
       || view.latitude !== normalized.latitude || view.zoom !== normalized.zoom;
+    if (changed) entrance.cancel();
     const projected = projectFeatures(features, normalized);
     view = normalized;
     targets = projected;
@@ -355,7 +389,7 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     showRotation(enabled && (options.autoRotate !== undefined || motion.configured("autoRotate") === true));
     if (rotationButton) rotationButton.disabled = !full;
   });
-  dark.addEventListener("change", draw, { signal });
+  dark.addEventListener("change", () => { entrance.cancel(); draw(); }, { signal });
   canvas.addEventListener("keydown", (event) => {
     const action = actions.find(([key]) => key === event.key);
     if (!action || event.altKey || event.ctrlKey || event.metaKey) return;
@@ -392,6 +426,41 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     options.onSelect?.(target.id);
     options.onPick?.(target);
   }
+
+  const bindFeedback = motionEffect(() => {
+    const input = new AbortController();
+    const events = { signal: input.signal, passive: true };
+    const updateFeedback = (pointer: string | undefined, focus: string | undefined) => {
+      const old = hovered ?? focused;
+      hovered = pointer;
+      focused = focus;
+      if ((hovered ?? focused) !== old) { entrance.cancel(); draw(); }
+    };
+    const pickFeedback = (event: PointerEvent) => {
+      if (dragged && pointers.size || event.type === "pointermove" && event.pointerType === "touch") return;
+      const box = canvas.getBoundingClientRect();
+      updateFeedback(hitTest({ x: event.clientX - box.left, y: event.clientY - box.top })?.id, focused);
+    };
+    const focusFeedback = (event: FocusEvent) => {
+      const node = event.type === "focusin" ? event.target : event.relatedTarget;
+      updateFeedback(hovered, node instanceof browser.HTMLButtonElement && list.contains(node) ? node.value : undefined);
+    };
+    canvas.addEventListener("pointermove", pickFeedback, events);
+    canvas.addEventListener("pointerdown", pickFeedback, events);
+    canvas.addEventListener("pointerleave", () => updateFeedback(undefined, focused), events);
+    canvas.addEventListener("pointercancel", () => updateFeedback(undefined, focused), events);
+    canvas.addEventListener("pointerup", (event) => {
+      if (event.pointerType === "touch") updateFeedback(undefined, focused);
+    }, events);
+    list.addEventListener("focusin", focusFeedback, events);
+    list.addEventListener("focusout", focusFeedback, events);
+    return () => {
+      input.abort();
+      const needsDraw = hovered !== undefined || focused !== undefined;
+      hovered = focused = undefined;
+      if (needsDraw && !destroyed) draw();
+    };
+  });
 
   canvas.addEventListener("pointerdown", (event) => {
     if (event.button !== 0 || pointers.size >= 2) return;
@@ -487,10 +556,13 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     if (focused && focused !== doc.activeElement) {
       (list.contains(focused) ? focused : canvas).focus({ preventScroll: true });
     }
+    const replaced = next !== featureInput;
+    featureInput = next;
     features = snapshot;
     selection = selected;
     targets = projected;
-    draw();
+    if (root.isConnected && replaced) appear();
+    else draw();
   }
   list.addEventListener("click", (event) => {
     if (!(event.target instanceof browser.HTMLButtonElement)) return;
@@ -502,10 +574,16 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
   }, { signal });
 
   update(options.features, options.selection ?? null);
-  const observer = new ResizeObserver(draw);
+  const observer = new ResizeObserver(() => {
+    const { box } = viewport();
+    const scale = Math.min(browser.devicePixelRatio, 2);
+    if (canvas.width !== Math.round(box.width * scale) || canvas.height !== Math.round(box.height * scale)) entrance.cancel();
+    draw();
+  });
   host.append(root);
   observer.observe(canvas);
-  draw();
+  chartFeedback(root, motion, bindFeedback);
+  appear();
   if (options.autoRotate) setAutoRotate(true);
   return {
     getView: () => ({ ...view }),
@@ -523,6 +601,8 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     destroy: () => {
       if (destroyed) return;
       destroyed = true;
+      entrance.cancel();
+      bindFeedback(false);
       cancelMotion();
       motion.destroy();
       showRotation(false);
