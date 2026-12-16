@@ -1166,6 +1166,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     const contributions = plot.key;
     const focused = activeIn(stubs);
+    const disclosureFocused = disclosure.contains(focused);
     const listKey = focused instanceof HTMLElement && stubs.contains(focused) ? focused.dataset.gtListKey : undefined;
     if (phone) stubs.replaceChildren();
     const endpoints = phone ? undefined : paintEndpoints(flowing);
@@ -1219,6 +1220,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     };
     paintLaneContinuations(viewport[scrollAxis()]);
     if (listKey) (listControl(listKey) ?? viewport).focus({ preventScroll: true });
+    else if (disclosureFocused && disclosure.hidden) viewport.focus({ preventScroll: true });
     return plotLayout;
   }
 

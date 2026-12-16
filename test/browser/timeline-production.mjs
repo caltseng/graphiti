@@ -104,7 +104,7 @@ test("N / P0-08: a fixed host scrolls only lanes with classic scrollbars", async
 
 test("N: phone overview returns focus from either dated list to the viewport", async t => {
   const page = await pageFor(t);
-  for (const external of [true, false]) {
+  for (const destination of ["external", "inline", "summary"]) {
     await page.setViewportSize({ width: 1227, height: 870 });
     await page.evaluate(async external => {
       const { mountTimeline } = await import("/dist/timeline-browser.js");
@@ -118,9 +118,11 @@ test("N: phone overview returns focus from either dated list to the viewport", a
         density: "compact", maxPlotHeight: 620, nodeLabel: n => n.label,
         relationshipListHost: external ? list : undefined, presentationData: { curatedGroups: [] },
       });
-    }, external);
-    if (!external) await page.locator(".gt-dated-relationships summary").click();
-    await page.locator(".gt-transition:visible button").first().focus();
+    }, destination === "external");
+    const summary = page.locator(".gt-dated-relationships summary");
+    if (destination === "inline") await summary.click();
+    if (destination === "summary") await summary.focus();
+    else await page.locator(".gt-transition:visible button").first().focus();
     await page.setViewportSize({ width: 480, height: 870 });
     await page.locator(".gt-surface[data-phone-overview]").waitFor({ state: "attached", timeout: 5000 });
     assert.ok(await page.locator(".gt-viewport").evaluate(v => v === document.activeElement));
