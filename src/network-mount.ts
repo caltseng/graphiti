@@ -9,11 +9,13 @@ import type {
 } from "./network.js";
 import { bindNetworkGestures } from "./network-gestures.js";
 import { networkEdgeGeometry } from "./network-geometry.js";
+import { networkFades, prepareNetworkTime, type NetworkPeriod } from "./network-time.js";
 import type { Network3D, Network3DMode } from "./network-3d.js";
 import type { NetworkIdentity, NetworkScene } from "./network-scene.js";
 
 export type NetworkSnapshot<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation> =
-  GraphData<N, E> & { readonly bands: readonly NetworkBand[]; readonly observation: O };
+  GraphData<N, E> & { readonly bands: readonly NetworkBand[]; readonly observation: O;
+    readonly periods?: readonly NetworkPeriod[] };
 export type NetworkSelection<N extends NetworkNode, E extends NetworkEdge> =
   | { readonly kind: "node"; readonly record: N }
   | { readonly kind: "edge"; readonly record: E };
@@ -35,6 +37,8 @@ export interface NetworkBrowserOptions<N extends NetworkNode, E extends NetworkE
 
 export interface NetworkBrowser<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation> extends MotionHandle {
   getState(): NetworkBrowserState;
+  /** Select a supplied period's ISO date. Returns false if unavailable in the current view. */
+  setDate(date: string): boolean;
   update(data: NetworkSnapshot<N, E, O>): Result<undefined, NetworkDiagnostic | GraphDiagnostic>;
   destroy(): void;
 }
@@ -55,6 +59,7 @@ export type NetworkSpatialAdapter = {
     pick(key: string, from: HTMLElement): void;
     focusList(): void;
     cancel2D(): void;
+    modeChanged(mode: Network3DMode): void;
   }): SpatialMount;
 };
 
@@ -79,8 +84,8 @@ export function mountNetwork<N extends NetworkNode, E extends NetworkEdge, O ext
 ): Result<NetworkBrowser<N, E, O>, NetworkDiagnostic | GraphDiagnostic | MotionDiagnostic> {
   const mounted = mountNetworkView(host, data, options);
   if (!mounted.ok) return mounted;
-  const { getState, setMotion, update, destroy } = mounted.value;
-  return { ok: true, value: { getState, setMotion, update, destroy } };
+  const { getState, setDate, setMotion, update, destroy } = mounted.value;
+  return { ok: true, value: { getState, setDate, setMotion, update, destroy } };
 }
 
 export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation>(
@@ -91,9 +96,14 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   if (!config.ok) return config;
   const initial = layoutNetwork(data, options.layout);
   if (!initial.ok) return initial;
+  const prepared = data.periods?.length ? prepareNetworkTime(data, options.layout) : undefined;
+  if (prepared && !prepared.ok) return prepared;
   const initialScene = adapter?.prepare(initial.value);
   if (initialScene && !initialScene.ok) return initialScene;
-  let layout = initial.value;
+  let baseLayout = initial.value;
+  let layout = baseLayout;
+  let time = prepared?.value;
+  let date: string | undefined;
   const saved = options.state;
   if (saved && (saved.version !== 1 || !Number.isFinite(saved.center.x) || !Number.isFinite(saved.center.y) ||
       !Number.isFinite(saved.zoom) || saved.zoom < minZoom || saved.zoom > maxZoom ||
@@ -105,7 +115,8 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   if (!doc.defaultView) throw new TypeError("Mount the network in a document with a window.");
   const win = doc.defaultView;
   const motion = createMotion(win, config.value);
-  const listeners = new win.AbortController();
+  const { AbortController } = win;
+  const listeners = new AbortController();
   const { signal } = listeners;
   const root = el(doc, "section", "gn");
   root.setAttribute("aria-label", options.name);
@@ -157,9 +168,15 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   let marks = new Map<string, SVGElement>();
   let placements = new Map<string, NetworkPoint>();
   const hits = new WeakMap<EventTarget, string>();
+  const fades = networkFades(win, scene);
+  let temporal: {
+    label: HTMLLabelElement; slider: HTMLInputElement; caption: HTMLSpanElement; abort: AbortController;
+    edges: SVGGElement; nodes: SVGGElement; cache: Map<string, SVGElement>;
+  } | undefined;
   let selected = saved?.selection ? keyOf(saved.selection) : "";
   let origin: HTMLElement | undefined;
   let spatial: SpatialMount | undefined;
+  let mode: Network3DMode = "2d";
   let active = true;
   const midpoint = () => ({
     x: layout.bounds.minX / 2 + layout.bounds.maxX / 2,
@@ -183,7 +200,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     scene.setAttribute("transform",
       `translate(${width / 2} ${height / 2}) scale(${factor}) translate(${-camera.x} ${-camera.y})`);
     const entry = entries.get(selected);
-    const node = entry?.kind === "node" ? entry.record : layout.center?.node;
+    const node = !temporal && entry?.kind === "node" ? entry.record : layout.center?.node;
     const point = node && placements.get(node.id);
     if (!node || !point) {
       mapLabel.textContent = "";
@@ -204,6 +221,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     mapLabel.setAttribute("y", String(Math.max(13, Math.min(height - 4, y + offset <= height - 4 ? y + offset : y - offset))));
   }
   function zoomAt(from: NetworkPoint, to: NetworkPoint, zoom: number, base = camera) {
+    fades.finish();
     const next = clampZoom(zoom);
     const before = scale(base.zoom);
     const after = scale(next);
@@ -219,6 +237,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     zoomAt(center, center, camera.zoom * factor);
   };
   function fit() {
+    fades.finish();
     camera = midpoint();
     drawCamera();
   }
@@ -228,7 +247,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   const bandLabel = (node: N) => layout.bands.find(({ id }) => id === node.bandId)?.label;
   const nodeLabel = (node: N) => `${node.label} [${node.id}] - ${bandLabel(node) ?? nodeRoles[node.role]}`;
   const edgeLabel = (route: NetworkLayout<N, E, O>["edges"][number]) =>
-    `${edgeRoles[route.edge.role]}: ${route.edge.label} [${route.edge.id}] - ${route.source.node.label} [${route.edge.source}] to ${route.target.node.label} [${route.edge.target}]`;
+    `${edgeRoles[route.edge.role]}: ${route.edge.label} [${route.edge.id}] - ${route.source.node.label} [${route.edge.source}] to ${route.target.node.label} [${route.edge.target}]${temporal && time?.undated.has(route.edge.id) ? " (undated)" : ""}`;
   function selectionText(entry: NetworkSelection<N, E>) {
     if (entry.kind === "node") return nodeLabel(entry.record);
     const route = layout.edges.find(({ edge }) => edge.id === entry.record.id);
@@ -280,6 +299,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   function select(key: string, from?: HTMLElement) {
     const entry = entries.get(key);
     if (!entry) return false;
+    fades.finish();
     marks.get(selected)?.classList.remove("gn-selected");
     origin = from ?? origin;
     selected = key;
@@ -290,6 +310,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     return true;
   }
   function clearSelection() {
+    fades.finish();
     marks.get(selected)?.classList.remove("gn-selected");
     selected = "";
     presentSelection();
@@ -302,6 +323,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   function revealSelection() {
     const entry = entries.get(selected);
     if (!entry) return;
+    fades.finish();
     if (spatial?.mode === "3d") {
       if (spatial.reveal(selected)) {
         focusMap(spatial.map);
@@ -334,13 +356,17 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     surface.focus({ preventScroll: true });
   }
 
-  function render(spatialScene?: NetworkScene) {
+  function render(spatialScene?: NetworkScene, animate = false) {
+    const focused = activeIn(root);
+    const hadDetailsFocus = focused !== null && inspector.contains(focused);
     observation.textContent = options.describeObservation?.(layout.observation) ?? `Observation: ${layout.observation.id}`;
     empty.hidden = layout.nodes.length > 0;
     bandKey.textContent = layout.bands.length
-      ? `Bands from center outward: ${layout.bands.map(({ label }) => label).join(" / ")}. Threads use the outer ring.`
+      ? `Bands from center outward: ${layout.bands.map(({ label, members }) =>
+        temporal ? `${label} (${members.length})` : label).join(" / ")}. Threads use the outer ring.`
       : "Threads use the outer ring.";
-    scene.replaceChildren();
+    const layersAttached = temporal?.edges.parentNode === scene;
+    if (!layersAttached) scene.replaceChildren();
     entries = new Map();
     marks = new Map();
     placements = new Map(layout.nodes.map((point) => [point.node.id, point]));
@@ -348,8 +374,11 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     placeholder.value = "";
     picker.replaceChildren(placeholder);
     picker.disabled = !layout.nodes.length;
-    for (const { radius } of layout.bands) scene.append(svgEl(doc, "circle", { r: radius, class: "gn-ring" }));
-    if (layout.threads) scene.append(svgEl(doc, "circle", { r: layout.threads.radius, class: "gn-ring gn-thread-ring" }));
+    if (!layersAttached) {
+      for (const { radius } of layout.bands) scene.append(svgEl(doc, "circle", { r: radius, class: "gn-ring" }));
+      if (layout.threads) scene.append(svgEl(doc, "circle", { r: layout.threads.radius, class: "gn-ring gn-thread-ring" }));
+      if (temporal) scene.append(temporal.edges, temporal.nodes);
+    }
     const group = (name: string) => {
       const result = el(doc, "optgroup");
       result.label = name;
@@ -358,42 +387,124 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     };
     const nodes = group("Nodes");
     const edges = group("Relationships");
-    function register(entry: NetworkSelection<N, E>, mark: SVGElement, group: HTMLOptGroupElement, label: string) {
+    const nextMarks = new Set<SVGElement>();
+    function register(entry: NetworkSelection<N, E>, group: HTMLOptGroupElement, label: string,
+      geometry: string, draw: () => SVGElement) {
       const key = keyOf({ kind: entry.kind, id: entry.record.id });
+        const variant = temporal ? JSON.stringify([key, geometry]) : "";
+      let mark = temporal?.cache.get(variant);
+      if (!mark) {
+        mark = draw();
+        const title = svgEl(doc, "title");
+        title.textContent = label;
+        mark.prepend(title);
+        temporal?.cache.set(variant, mark);
+      }
       entries.set(key, entry);
       marks.set(key, mark);
       hits.set(mark, key);
-      const title = svgEl(doc, "title");
-      title.textContent = label;
-      mark.prepend(title);
+      mark.classList.toggle("gn-selected", key === selected);
       const option = el(doc, "option", "", label);
       option.value = key;
       group.append(option);
-      scene.append(mark);
+      if (!mark.parentNode) (temporal?.[entry.kind === "node" ? "nodes" : "edges"] ?? scene).append(mark);
+      if (temporal) nextMarks.add(mark);
     }
     const r = layout.nodeRadius;
     for (const route of layout.edges) {
       const { edge } = route;
       const { path, arrow, transform } = networkEdgeGeometry(route, r);
-      const mark = svgEl(doc, "g", { class: `gn-edge gn-${edge.role}`, "data-network-edge": edge.id });
-      mark.append(svgEl(doc, "path", { d: path, class: "gn-edge-hit" }), svgEl(doc, "path", { d: path, class: "gn-edge-line" }),
-        svgEl(doc, "path", { d: arrow, class: "gn-arrow", transform }));
-      register({ kind: "edge", record: edge }, mark, edges, edgeLabel(route));
+      register({ kind: "edge", record: edge }, edges, edgeLabel(route), path, () => {
+        const mark = svgEl(doc, "g", { class: `gn-edge gn-${edge.role}`, "data-network-edge": edge.id });
+        mark.append(svgEl(doc, "path", { d: path, class: "gn-edge-hit" }), svgEl(doc, "path", { d: path, class: "gn-edge-line" }),
+          svgEl(doc, "path", { d: arrow, class: "gn-arrow", transform }));
+        return mark;
+      });
     }
     for (const { x, y, node } of layout.nodes) {
       const box = r / Math.SQRT2;
-      const mark = svgEl(doc, "g", { class: `gn-node gn-${node.role}`, "data-network-node": node.id, transform: `translate(${x} ${y})` });
-      if (node.role === "peer") mark.append(svgEl(doc, "circle", { r }));
-      if (node.role === "center") mark.append(svgEl(doc, "rect", { x: -box, y: -box, width: 2 * box, height: 2 * box }));
-      if (node.role === "thread") mark.append(svgEl(doc, "path", { d: `M 0 ${-r} L ${r} 0 L 0 ${r} L ${-r} 0 Z` }));
-      register({ kind: "node", record: node }, mark, nodes, nodeLabel(node));
+      const transform = `translate(${x} ${y})`;
+      register({ kind: "node", record: node }, nodes, nodeLabel(node), transform, () => {
+        const mark = svgEl(doc, "g", { class: `gn-node gn-${node.role}`, "data-network-node": node.id, transform });
+        if (node.role === "peer") mark.append(svgEl(doc, "circle", { r }));
+        if (node.role === "center") mark.append(svgEl(doc, "rect", { x: -box, y: -box, width: 2 * box, height: 2 * box }));
+        if (node.role === "thread") mark.append(svgEl(doc, "path", { d: `M 0 ${-r} L ${r} 0 L 0 ${r} L ${-r} 0 Z` }));
+        return mark;
+      });
     }
+    if (temporal) fades.show(nextMarks, animate);
     const retained = entries.has(selected);
     if (!retained) selected = "";
     marks.get(selected)?.classList.add("gn-selected");
     presentSelection(spatialScene);
+    if (hadDetailsFocus && (!retained || !focused?.isConnected)) {
+      if (retained) reveal.focus({ preventScroll: true });
+      else focusList();
+    }
     drawCamera();
     return retained;
+  }
+
+  function setDate(next: string) {
+    if (!temporal || !time?.layouts.has(next)) return false;
+    if (next === date) return true;
+    entrance.cancel();
+    showPeriod(next, motion.level() === "full");
+    return true;
+  }
+  function showPeriod(next: string, animate: boolean, spatialScene?: NetworkScene) {
+    if (!temporal || !time) return;
+    date = next;
+    const index = time.periods.findIndex((period) => period.date === next);
+    const period = time.periods[index]!;
+    layout = time.layouts.get(next)!;
+    temporal.slider.value = String(index);
+    temporal.caption.textContent = period.label ?? next;
+    temporal.slider.setAttribute("aria-valuetext", period.label ? `${period.label} (${next})` : next);
+    const hadSelection = Boolean(selected);
+    const keptSelection = render(spatialScene, animate);
+    if (!keptSelection) origin = undefined;
+    status.textContent = `Period: ${period.label ?? next}.${hadSelection && !keptSelection
+      ? " Selection cleared: record is not in this period." : ""}`;
+  }
+  function removeTime() {
+    if (!temporal) return;
+    temporal.abort.abort();
+    temporal.label.remove();
+    temporal = undefined;
+    fades.clear();
+    layout = baseLayout;
+  }
+  function syncTime(refresh = false, spatialScene?: NetworkScene) {
+    if (mode === "3d" || !motion.enabled("networkTime") || !time?.periods.length) {
+      const hadTime = Boolean(temporal);
+      const hadSliderFocus = temporal !== undefined && activeIn(root) === temporal.slider;
+      removeTime();
+      if (hadTime || refresh) render(spatialScene);
+      if (hadTime && !refresh) status.textContent = "";
+      if (hadSliderFocus) focusList();
+      return;
+    }
+    if (temporal) {
+      if (motion.level() !== "full") fades.finish();
+      return;
+    }
+    const label = el(doc, "label", "gn-time");
+    const slider = el(doc, "input");
+    const caption = el(doc, "span");
+    slider.setAttribute("aria-label", "Observation date");
+    slider.type = "range";
+    slider.min = "0";
+    slider.max = String(time.periods.length - 1);
+    const abort = new AbortController();
+    slider.addEventListener("input", () => {
+      const period = time?.periods[slider.valueAsNumber];
+      if (period) setDate(period.date);
+    }, { signal: abort.signal });
+    label.append(el(doc, "strong", "", "Observation date"), slider, caption);
+    controls.after(label);
+    temporal = { label, slider, caption, abort, edges: svgEl(doc, "g"), nodes: svgEl(doc, "g"), cache: new Map() };
+    showPeriod(date && time.layouts.has(date) ? date : time.periods[0]!.date, false, spatialScene);
   }
 
   const cancelGestures = bindNetworkGestures(map, signal, {
@@ -407,7 +518,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   map.addEventListener("click", (event) => {
     for (const target of event.composedPath()) {
       const key = hits.get(target);
-      if (key && select(key, map)) {
+      if (key && marks.get(key) === target && select(key, map)) {
         map.focus({ preventScroll: true });
         break;
       }
@@ -462,8 +573,9 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   if (!render() && hadSelection) status.textContent = "Saved selection is not in this observation.";
   host.append(root);
   resize.observe(map);
-  const focusList = () => (picker.disabled ? spatial?.mode === "3d" ? spatial.map : map : picker)
-    .focus({ preventScroll: true });
+  function focusList() {
+    (picker.disabled ? spatial?.mode === "3d" ? spatial.map : map : picker).focus({ preventScroll: true });
+  }
   if (adapter && initialScene?.ok) {
     spatial = adapter.mount({ map, controls, signal }, initialScene.value, {
       pick: (key, from) => {
@@ -471,12 +583,18 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
       },
       focusList,
       cancel2D: cancelGestures,
+      modeChanged(next) {
+        mode = next;
+        if (spatial) syncTime();
+      },
     });
     presentSpatial();
   }
+  motion.observe("networkTime", () => syncTime());
   appear();
   const browser: Network3D<N, E, O> = {
     setMotion: motion.setMotion,
+    setDate,
     get mode() { return spatial?.mode ?? "2d"; },
     setMode(mode) {
       if (!active) return false;
@@ -499,18 +617,23 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
         return { ok: false as const, diagnostics };
       }
       if (!result.ok) return reject(result.diagnostics);
+      const nextTime = next.periods?.length ? prepareNetworkTime(next, options.layout) : undefined;
+      if (nextTime && !nextTime.ok) return reject(nextTime.diagnostics);
       const nextScene = adapter?.prepare(result.value);
       if (nextScene && !nextScene.ok) return reject(nextScene.diagnostics);
       const focused = activeIn(root);
-      const hadDetailsFocus = focused !== null && inspector.contains(focused);
+      const hadSliderFocus = temporal !== undefined && focused === temporal.slider;
       const hadSelection = Boolean(selected);
       entrance.cancel();
       feedback.clear();
       cancelGestures();
-      layout = result.value;
-      const retained = render(nextScene?.value);
-      if (hadDetailsFocus && (!retained || !focused?.isConnected)) {
-        if (retained) reveal.focus({ preventScroll: true });
+      removeTime();
+      baseLayout = layout = result.value;
+      time = nextTime?.value;
+      syncTime(true, nextScene?.value);
+      const retained = Boolean(selected);
+      if (hadSliderFocus) {
+        if (temporal) temporal.slider.focus({ preventScroll: true });
         else focusList();
       }
       if (!retained) origin = undefined;
@@ -524,6 +647,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
       active = false;
       entrance.cancel();
       feedback.destroy();
+      removeTime();
       motion.destroy();
       listeners.abort();
       cancelGestures();
