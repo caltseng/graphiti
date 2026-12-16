@@ -43,6 +43,7 @@ const captures = [
   ["network", "#frequency-exhibit", "#frequency-map .gn-map svg > g"],
   ["network-frequency-3d", "#frequency-exhibit", "#frequency-map .gn-spatial-stage canvas"],
   ["network-recency-3d", "#recency-exhibit", "#recency-map .gn-spatial-stage canvas"],
+  ["network-time", "#recency-exhibit", "#recency-map .gn-map svg"],
   ["bars", "#bars-exhibit", "#observation-bars .gb-track"],
   ["lineage", "#lineage-exhibit", "#program-lineage [data-lineage-node]"],
   ["explore-3d", ".explore-3d", ".explore-3d dl"],
@@ -178,6 +179,14 @@ try {
     if (name === "motion-settings") {
       await page.locator("#motion-panel summary").click();
     }
+    if (name === "network-time") {
+      await page.locator("#motion-panel summary").click();
+      await page.getByLabel("networkTime", { exact: true }).check();
+      await page.locator("#recency-map input[type=range]").fill("6");
+      await page.getByLabel("networkTime", { exact: true }).evaluate((input) => {
+        input.closest("details").open = false;
+      });
+    }
     if (name === "lineage") {
       await page.locator("#program-lineage").getByRole("button", { name: "Fit lineage", exact: true }).click();
     }
@@ -195,6 +204,11 @@ try {
     assert.deepEqual(errors, [], "Gallery must load without errors");
     await writeFile(new URL(`${name}.png`, output), png);
     count++;
+    if (name === "network-time") {
+      await page.locator("#motion-panel summary").click();
+      await page.getByLabel("networkTime", { exact: true }).uncheck();
+      await page.locator("#motion-panel summary").click();
+    }
     await touch?.send("Emulation.setTouchEmulationEnabled", { enabled: false });
     await touch?.detach();
     if (name === "timeline-lifespan-vertical") {

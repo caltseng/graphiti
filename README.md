@@ -116,6 +116,7 @@ and `graphiti/temporal` expose the [core contracts](docs/architecture/README.md#
 styled by the same stylesheet.
 `graphiti/network` exposes the pure network model; `graphiti/network-browser`
 and `graphiti/network.css` provide its native browser mount and styles.
+The 2D map supports a host-configured [observation date slider](docs/architecture/network.md#network-over-time).
 `graphiti/network-3d` adds the [optional spatial mount and mode switch](docs/architecture/network.md#3d-browser-component)
 with the same stylesheet, evidence callbacks and full-cohort picker.
 `graphiti/lineage`, `graphiti/lineage-browser` and `graphiti/lineage.css` provide
