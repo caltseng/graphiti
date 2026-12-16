@@ -71,10 +71,12 @@ export function placeRouteLabel(
   if (size.width > bounds.width || size.height > bounds.height) return;
   const length = path.getTotalLength();
   const steps = Math.max(2, Math.min(64, Math.ceil(length / 12)));
-  let best: { rect: Rect; score: number } | undefined;
-  for (let step = 0; step <= steps; step++) {
-    const at = step / steps;
-    const point = path.getPointAtLength(at * length);
+  let offscreen: Rect | undefined;
+  // Nearest to the midpoint first; for equally near samples prefer the source side.
+  let left = Math.floor(steps / 2), right = left + 1;
+  while (left >= 0 || right <= steps) {
+    const step = left >= 0 && (right > steps || steps - 2 * left <= 2 * right - steps) ? left-- : right++;
+    const point = path.getPointAtLength(step / steps * length);
     const rect = {
       ...size,
       x: limit(point.x - size.width / 2, bounds.x, bounds.x + bounds.width - size.width),
@@ -83,11 +85,10 @@ export function placeRouteLabel(
     // Keep the wire underneath the badge even at the plot boundary.
     if (point.x < rect.x || point.x > rect.x + rect.width || point.y < rect.y || point.y > rect.y + rect.height ||
         occupied.some((other) => overlaps(rect, other))) continue;
-    const offscreen = rect.x + rect.width > viewport.width || rect.y + rect.height > viewport.height;
-    const score = (offscreen ? 1 : 0) + Math.abs(at - .5);
-    if (!best || score < best.score) best = { rect, score };
+    if (rect.x + rect.width <= viewport.width && rect.y + rect.height <= viewport.height) return rect;
+    offscreen ??= rect;
   }
-  return best?.rect;
+  return offscreen;
 }
 
 export interface RouteCaptions<E> {

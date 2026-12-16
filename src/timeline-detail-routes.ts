@@ -212,12 +212,13 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
         if (start?.anchorDay != null && placement.kind !== "uncertain") {
           element("circle", { cx: sa.x, cy: sa.y, r: 2.5, class: "gt-route-source" }, tips);
         }
-        const tip = path.getPointAtLength(Math.max(0, path.getTotalLength() - 3));
+        const pathLength = path.getTotalLength();
+        const tip = path.getPointAtLength(Math.max(0, pathLength - 3));
         element("path", { d: "M -5,-3 L 0,0 L -5,3", class: "gt-route gt-route-arrow",
           transform: `translate(${tb.x} ${tb.y}) rotate(${Math.atan2(tb.y - tip.y, tb.x - tip.x) * 180 / Math.PI})` }, tips);
         if (!labelPath) {
           labelPath = path;
-          labelAt = path.getPointAtLength(path.getTotalLength() / 2);
+          labelAt = path.getPointAtLength(pathLength / 2);
         }
         if (sa[cross] !== tb[cross]) {
           const to = stub(sa, target, "To", 1, edge.record.id, false), from = stub(tb, source, "From", -1, edge.record.id, false);

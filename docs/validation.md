@@ -48,8 +48,18 @@ not the hosted fixture: longest reported initial task 1510 ms, drag task
 1174 ms, and wheel task 847 ms. Do not compare those numbers as a matched
 benchmark. Scenario N reports the longest observed tasks, p95 pan frame
 interval and input-to-updated-paint timings per orientation on Ubuntu 24.04
-hosted Chromium at 1440x900. The hosted check writes results to its job summary;
-no hosted measurements have been verified on this revision yet.
+hosted Chromium at 1440x900. The hosted check writes results to its job summary.
+
+The [first hosted run](https://github.com/caltseng/graphiti/actions/runs/49806151646)
+at `34ec369` used Chromium 145.0.7632.6 on Ubuntu 24.04 (AMD EPYC 9V74, 4
+vCPUs). Horizontal passed every budget. Vertical wheel paint took **102.3 ms**
+against a 100 ms budget; the other vertical metrics passed. A dash means no
+task was reported by the Long Tasks observer. All times are in milliseconds.
+
+| Orientation | Initial longest task | Pan p95 / longest task | Button / wheel / pinch paint | Longest zoom task | Overview / decades / years / months paint |
+|---|---:|---:|---:|---:|---:|
+| Horizontal | — | 16.8 / — | 46.6 / 67.6 / 49.4 | — | 46.4 / 119.6 / 30.8 / 69.6 |
+| Vertical | 59 | 16.7 / — | 61.3 / **102.3** / 61.6 | — | 59.0 / 90.2 / 52.6 / 68.6 |
 
 Local reproduction, Chromium 145.0.7632.6 on Windows (Ryzen 9 5900HS, 16 logical
 CPUs), 1440x900. All values are milliseconds; a dash means the Long Tasks

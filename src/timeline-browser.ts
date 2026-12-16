@@ -259,6 +259,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let paintLaneContinuations: ((scroll: number) => void) | undefined;
   let frame: number | null = null;
   let paintedFrame: MotionFrame | undefined;
+  let paintedViewport: LabelSize | undefined;
+  const viewportSize = () => ({ width: viewport.clientWidth, height: viewport.clientHeight });
   let zoomInput: ZoomInput = "step";
   let pinching = false;
   let foldedFocus: { key: string; control: HTMLElement } | undefined;
@@ -1354,6 +1356,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const plotLayout = renderPaint(frame, plan);
     restorePaintFocus(frame, plan, plotLayout);
     finishPaint(frame, Boolean(plan.phone));
+    paintedViewport = viewportSize();
     panned = false;
   }
 
@@ -1612,9 +1615,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     measured.clear();
     queue();
   };
-  const resizeObserver = new ResizeObserver(() => {
+  const resizeObserver = new ResizeObserver((entries) => {
     drawRelationshipWires();
-    queue();
+    const size = viewportSize();
+    if (entries.some(({ target }) => target !== viewport) ||
+        size.width !== paintedViewport?.width || size.height !== paintedViewport.height) queue();
   });
   host.append(root);
   resizeObserver.observe(viewport);
