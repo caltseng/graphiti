@@ -93,6 +93,81 @@ test("M0: the budget sampler includes a long task on the completion frame", asyn
 });
 
 for (const orientation of ["horizontal", "vertical"]) {
+  test(`P0-11: production timeline selection budget (${orientation})`, async (t) => {
+    const page = await playbackPage(t, { viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" });
+    const fixture = await page.evaluate(async (orientation) => {
+      const { mountProductionTimeline, observatoryDomain, productionScale } = await import("/demo/production-timeline.mjs");
+      window.mountSelectionBudget = (groups) => {
+        window.selectionBudgetChart?.destroy();
+        const chart = window.selectionBudgetChart = mountProductionTimeline(document.querySelector("main"), orientation, {
+          motion: { level: "full", transitions: false, trace: false },
+          // The unchanged Decades fixture has no co-dated card groups. Probe the
+          // group control separately via the existing editorial presentation option.
+          ...(groups ? { curatedGroups: [{ title: "District 5 stations", members: ["district-4-4", "district-4-5"] }] } : {}),
+        });
+        chart.setView({ ...chart.getView(), domain: observatoryDomain(38) });
+      };
+      window.mountSelectionBudget(false);
+      return productionScale;
+    }, orientation);
+    assert.equal(fixture.records, 109);
+    const sampleSelection = (actions) => page.evaluate(async (actions) => {
+      const chart = window.selectionBudgetChart;
+      if (chart.getLevel() !== "decades") throw new Error("Expected the Decades window");
+      const windows = [], tasks = [];
+      const observer = new PerformanceObserver((list) => tasks.push(...list.getEntries()));
+      observer.observe({ type: "longtask" });
+      for (const [kind, id] of actions) {
+        const key = JSON.stringify([kind, id]);
+        const selector = kind === "group" ? "button.gt-group-label[data-gt-action]"
+          : `button[data-gt-action="${CSS.escape(key)}"]:not(.gt-hit)`;
+        const overflow = document.querySelector(".gt-route-overflow");
+        const control = document.querySelector(`.gt-surface ${selector}`) ?? overflow.querySelector(selector);
+        if (!control) throw new Error(`Missing selection control: ${kind} ${id ?? ""}`);
+        if (overflow.contains(control)) overflow.open = true;
+        control.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+        for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+        windows.push(await new Promise((resolve) => requestAnimationFrame(() => {
+          const start = performance.now();
+          control.click();
+          let frames = 0;
+          function tick() {
+            if (++frames < 12) requestAnimationFrame(tick);
+            else {
+              const end = performance.now();
+              const selected = document.querySelector(`.gt-surface ${selector}[aria-pressed="true"]`) ??
+                overflow.querySelector(`${selector}[aria-pressed="true"]`);
+              const inspector = document.querySelector(".gt-inspector:not([hidden])");
+              resolve({ kind, start, end, applied: Boolean(selected && inspector &&
+                (kind === "group" || chart.getView().selection?.id === id)) });
+            }
+          }
+          requestAnimationFrame(tick);
+        })));
+      }
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      tasks.push(...observer.takeRecords());
+      observer.disconnect();
+      return windows.map(({ start, end, ...sample }) => ({ ...sample,
+        maxTask: Math.max(0, ...tasks.filter((task) =>
+          task.startTime < end && task.startTime + task.duration > start).map((task) => task.duration)) }));
+    }, actions);
+    await nextFrame(page);
+    const samples = await sampleSelection(Array.from({ length: 6 }, (_, lane) =>
+      [["node", `district-${lane}-5`], ["edge", `transfer-${lane}-4`]]).flat());
+    const metrics = { orientation, chromium: page.context().browser().version(), fixture, viewport: "1440x900",
+      environment: { platform: platform(), cpu: cpus()[0]?.model } };
+    t.diagnostic(JSON.stringify({ ...metrics, samples }));
+    await page.evaluate(() => window.mountSelectionBudget(true));
+    await nextFrame(page);
+    const groups = await sampleSelection([["group"]]);
+    t.diagnostic(JSON.stringify({ orientation, groups }));
+    samples.push(...groups);
+    assert.ok(samples.every(({ applied }) => applied), "Expected all selection actions to take effect");
+    const maxTask = Math.max(...samples.map((sample) => sample.maxTask));
+    assert.ok(maxTask <= 50, `selection: ${maxTask}ms longest task (must be <=50ms)`);
+  });
+
   test(`M0: production timeline motion budget (${orientation})`, async (t) => {
     const page = await pageFor(t, { viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" });
     const fixture = await page.evaluate(async (orientation) => {

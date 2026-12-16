@@ -66,7 +66,8 @@ export function routePath(points: readonly Point[], occupied: readonly Rect[], v
 }
 
 export function placeRouteLabel(
-  path: SVGPathElement, size: LabelSize, bounds: Rect, blocked: (rect: Rect) => boolean, viewport: LabelSize,
+  path: Pick<SVGPathElement, "getTotalLength" | "getPointAtLength">,
+  size: LabelSize, bounds: Rect, blocked: (rect: Rect) => boolean, viewport: LabelSize,
   pathLength?: number,
 ): Rect | undefined {
   if (size.width > bounds.width || size.height > bounds.height) return;
