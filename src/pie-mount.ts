@@ -5,6 +5,7 @@ import { bindPieDataMotion } from "./pie-data-motion.js";
 import { chartEntrance, chartFeedback } from "./chart-appearance.js";
 import { createMotion, motionEasing, motionTiming, validateMotion,
   type MotionDiagnostic, type MotionHandle, type MotionOption } from "./motion.js";
+import { bindStory, type StoryHandle, type StoryStep } from "./story.js";
 
 export interface PieBrowserOptions<R> {
   readonly name?: string;
@@ -15,7 +16,12 @@ export interface PieBrowserOptions<R> {
   readonly describeMetadata?: (record: R) => string | undefined;
 }
 
+/** One scroll story step: a pie level to show and a leaf record ID to select there. */
+export type PieStoryStep = StoryStep<PieState, string>;
+
 export interface PieBrowser<R extends PieRecord> extends MotionHandle {
+  /** Scroll story steps (motion key `stories`); inert while that key is off. */
+  readonly story: StoryHandle<PieStoryStep>;
   getState(): PieState;
   setState(state: PieState): Result<PieState, PieDiagnostic>;
   update(model: PieModel<R>, state?: PieState, radii?: PieRadii): Result<PieState, PieDiagnostic>;
@@ -349,7 +355,7 @@ export function mountPieWithPresentation<R extends PieRecord>(
   const failure = (): Result<never, PieDiagnostic> => ({
     ok: false, diagnostics: [{ code: "invalid-path", field: "state", id: null, message: "This pie instance has been destroyed." }],
   });
-  function apply(next: PieState, nextModel = model, nextRadii = radii, direction?: "drill" | "up", restore?: string, fromControl = false): Result<PieState, PieDiagnostic> {
+  function apply(next: PieState, nextModel = model, nextRadii = radii, direction?: "drill" | "up", restore?: string, fromControl = false, keepFocus = false): Result<PieState, PieDiagnostic> {
     if (disposed) return failure();
     const result = browserPanel(nextModel, next, nextRadii);
     if (!result.ok) return result;
@@ -367,7 +373,10 @@ export function mountPieWithPresentation<R extends PieRecord>(
     radii = { ...nextRadii };
     render(result.value, changed ? direction : undefined);
     rendered = result.value;
-    if (fromControl || wasInside && (changed || oldId !== undefined || oldFocus === center && center.hidden)) {
+    // Story steps never move focus that is still in the document.
+    if (keepFocus && oldFocus?.isConnected) {
+      // Keep the reader's place.
+    } else if (fromControl || wasInside && (changed || oldId !== undefined || oldFocus === center && center.hidden)) {
       const focus = restore === undefined ? (!changed && oldId !== undefined ? rowFor(oldId) : undefined) : rowFor(restore);
       moveFocus(focus instanceof win.HTMLElement ? focus : heading);
     }
@@ -458,8 +467,9 @@ export function mountPieWithPresentation<R extends PieRecord>(
     const node = targetOf(event.target);
     focused = idOf(node);
     hovered = undefined;
-    if (node instanceof win.HTMLButtonElement) {
-      for (const peer of peersFor(node)) peer.tabIndex = peer === node ? 0 : -1;
+    const peers = node instanceof win.HTMLButtonElement ? peersFor(node) : [];
+    if (node instanceof win.HTMLButtonElement && peers.includes(node)) {
+      for (const peer of peers) peer.tabIndex = peer === node ? 0 : -1;
     }
     highlight();
   }, { signal });
@@ -472,6 +482,7 @@ export function mountPieWithPresentation<R extends PieRecord>(
     if (!(node instanceof win.HTMLButtonElement)) return;
     const peers = peersFor(node);
     const index = peers.indexOf(node);
+    if (index < 0) return;
     const next = event.key === "Home" ? 0
       : event.key === "End" ? peers.length - 1
       : event.key === "ArrowDown" || event.key === "ArrowRight" ? (index + 1) % peers.length
@@ -482,6 +493,55 @@ export function mountPieWithPresentation<R extends PieRecord>(
     peers[next]?.focus();
   }, { signal });
   motion.observe("transitions", stopMotion);
+  const isState = (value: unknown): value is PieState => {
+    const { hierarchyId, path } = (value ?? {}) as Partial<PieState>;
+    return typeof value === "object" && value !== null && typeof hierarchyId === "string" &&
+      Array.isArray(path) && path.length > 0 && path.every((id) => typeof id === "string");
+  };
+  const inherited = (earlier: readonly PieStoryStep[]) => [...earlier].reverse().find(({ view }) => view !== undefined)?.view;
+  const story = bindStory<PieStoryStep>(root, motion, {
+    check(step, field, reject, earlier) {
+      const target: unknown = step.view ?? inherited(earlier);
+      if (step.view !== undefined && !(isState(target) && browserPanel(model, target, radii).ok)) {
+        reject(`${field}.view`, "Expected a pie state in this model.");
+      }
+      const selection: unknown = step.selection;
+      if (selection !== undefined && selection !== null) {
+        const level = isState(target) ? target : target === undefined ? state : undefined;
+        const panel = level && browserPanel(model, level, radii);
+        const leaf = level && typeof selection === "string" && panel?.ok &&
+          panel.value.rows.some(({ id }) => id === selection) ? model.activate(level, selection) : undefined;
+        if (!(leaf?.ok && leaf.value.kind !== "drill")) {
+          reject(`${field}.selection`, "Expected a leaf record ID shown at that level, or null.");
+        }
+      }
+      if (step.highlights !== undefined) reject(`${field}.highlights`, "Pie stories emphasize a record through selection.");
+    },
+    show(step, _animate, earlier) {
+      // A selection-only step shows its record at the level the story last moved to.
+      const target = step.view ?? (step.selection ? inherited(earlier) : undefined);
+      if (target && !samePath(state, target)) {
+        // The level move uses the drill transition, which runs only at motion level full.
+        const deeper = target.hierarchyId === state.hierarchyId && target.path.length > state.path.length &&
+          state.path.every((id, at) => id === target.path[at]);
+        apply(target, model, radii, deeper ? "drill" : "up", undefined, false, true);
+      }
+      if (step.selection !== undefined) {
+        changes.stop();
+        selected = step.selection ?? undefined;
+        highlight();
+      }
+    },
+    interrupt() {
+      stopMotion();
+      changes.stop();
+    },
+    release() {
+      if (selected === undefined) return;
+      selected = undefined;
+      highlight();
+    },
+  }, (panel) => toolbar.after(panel), "gp");
   const observer = new win.ResizeObserver(resize);
   observer.observe(plot);
   render(initial.value);
@@ -489,6 +549,7 @@ export function mountPieWithPresentation<R extends PieRecord>(
 
   return { ok: true, value: {
     setMotion: motion.setMotion,
+    story: story.handle,
     getState: () => copyState(state),
     setState: (next) => apply(next),
     update: (nextModel, next = state, nextRadii = radii) => {
@@ -502,6 +563,7 @@ export function mountPieWithPresentation<R extends PieRecord>(
     resize,
     destroy() {
       if (disposed) return;
+      story.destroy();
       disposed = true;
       changes.stop();
       entrance.cancel();

@@ -26,6 +26,8 @@ export interface MotionHandle {
 export const motionTiming = Object.freeze({
   feedback: 120, change: 220, drill: 210, entrance: 600, stagger: 40, maxStagger: 600,
   reduced: 100, sequence: 2000, stillGoing: 3000,
+  /** M3 orientation move between story steps. */
+  story: 650,
 });
 export const motionEasing = Object.freeze({
   entrance: "cubic-bezier(.2,.7,.2,1)", move: "ease-in-out", reduced: "linear", legacyTransition: "ease-out",

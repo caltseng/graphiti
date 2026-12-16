@@ -89,6 +89,15 @@ When disabled or off, a host's explicit `playJourney` reaches the same static
 canvas result without rendering the itinerary or scheduling animation. Turning
 motion off or reducing it in flight finishes the requested journey immediately.
 
+## Scroll stories (M3)
+
+With `motion: { stories: true }`, `globe.story.set(steps, { triggers })`
+accepts steps whose `view` is a camera view and whose `selection` is a feature
+ID (or `null`). Entering a step selects the feature and flies the camera there
+for 650 ms at motion level full; reduced motion and level off jump. Globe input
+stops a story flight where it is. Globe steps reject `highlights`. See the
+[shared story contract](README.md#scroll-stories).
+
 Run `npm run demo` and visit `http://127.0.0.1:4173/globe` for the
 [standalone globe demo](../../demo/globe.html).
 See the [local globe browser check](../../README.md#globe-browser-check) and

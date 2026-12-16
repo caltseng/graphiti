@@ -803,6 +803,51 @@ The [playback behavior tests](../test/browser/timeline-playback.mjs) cover disab
 mount resources, in-place teardown, date scrubbing, structural routes, input
 interruption, keyboard controls, and both sources of reduced motion.
 
+### Scroll story budget (M3)
+
+The [budget suite](../test/browser/timeline-motion-budget.mjs) also measures
+opt-in scroll stories. On the production Observatory fixture it mounts a
+six-step story (decades, overview and years domains, two focus-and-highlight
+steps and a final decades step with one highlight). It
+then scrolls every section into the reading band, forward and back again, and
+samples each story flight from scroll through settle. Pie and globe stories
+run on the largest demo fixture for each chart: the sample-inventory pie
+drills and selects leaves, and the gallery globe flies to and selects features.
+Every workload must stay under 20 ms frame p95 with no main-thread task over
+50 ms.
+
+Local Chromium 145.0.7632.6, Windows / Ryzen 9 5900HS, 1440 x 900, run
+serially (`--test-concurrency=1`). Frame p95 / longest task in ms; `none`
+means the Long Tasks API reported no task.
+
+| Workload | Frames | Result |
+| --- | ---: | ---: |
+| Production timeline, horizontal, 11 step flights | 442 | 16.8 / none |
+| Production timeline, vertical, 11 step flights | 443 | 16.8 / none |
+| Sample-inventory pie story | 71 | 16.8 / none |
+| Gallery globe story | 294 | 16.8 / none |
+
+The slowest single frame in any timeline flight was 33.4 ms, which is one
+dropped vsync. On this shared machine, earlier runs alongside other browser
+suites recorded isolated tasks of up to 81 ms, and the unchanged M0 zoom test
+failed in those same runs. The serial run above is the recorded result, and
+hosted CI re-checks the budget on every push.
+
+The [story behavior tests](../test/browser/timeline-story.mjs) cover several
+cases:
+
+- Off by default: no listeners, observers, timers or nodes, and the same end
+  state as when stories are off.
+- `setMotion` toggles stories without remounting.
+- Reduced motion, from both sources, jumps between steps.
+- Scrolling back reverses the story.
+- Keyboard and list navigation.
+- Polite caption announcements.
+- Focus is never moved.
+- Input interrupts a running story.
+
+The pie and globe suites cover their own adapters.
+
 ### Glide and still-going budget (M8, M9)
 
 `test/browser/timeline-motion-budget.mjs` flicks each chart with glide on,

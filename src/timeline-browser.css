@@ -284,6 +284,15 @@
 /* SVG marks dim through inherited paint opacity: unlike `opacity`, it adds no compositing group per mark. */
 .graphiti-timeline svg [data-lineage-trace="quiet"] { fill-opacity: .35; stroke-opacity: .35; }
 .graphiti-timeline :not(svg *)[data-lineage-trace="quiet"]:not(:focus-visible) { opacity: .35; }
+.graphiti-timeline svg [data-gt-story-step="quiet"] { fill-opacity: .35; stroke-opacity: .35; }
+.graphiti-timeline :not(svg *)[data-gt-story-step="quiet"]:not(:focus-visible) { opacity: .35; }
+.graphiti-timeline .gt-story { flex: none; display: grid; gap: .35rem; }
+.graphiti-timeline .gt-story-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
+.graphiti-timeline .gt-story-position { font-variant-numeric: tabular-nums; color: var(--gt-muted, inherit); }
+.graphiti-timeline .gt-story-caption { margin: 0; min-block-size: 1.5em; }
+.graphiti-timeline .gt-story-list ol { margin: .25rem 0 0; max-block-size: 10em; overflow: auto; }
+.graphiti-timeline .gt-story-list button { text-align: start; }
+.graphiti-timeline .gt-story-list button[aria-current] { font-weight: 600; }
 .graphiti-timeline button[data-lineage-trace="selected"]:not(.gt-hit) {
   outline: 2px solid var(--gt-accent); outline-offset: 2px;
 }

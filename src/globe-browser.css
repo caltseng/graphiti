@@ -85,6 +85,13 @@
   cursor: default;
 }
 
+.graphiti-globe-story { display: grid; gap: 0.35rem; }
+.graphiti-globe-story-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.graphiti-globe-story-position { font-variant-numeric: tabular-nums; }
+.graphiti-globe-story-caption { margin: 0; min-block-size: 1.5em; }
+.graphiti-globe-story-list ol { display: grid; gap: 0.35rem; padding-inline-start: 2rem; }
+.graphiti-globe-story-list button[aria-current="step"] { box-shadow: inset 0 0 0 1px currentColor; text-decoration: underline; }
+
 .graphiti-globe :focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 3px;
