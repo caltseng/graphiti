@@ -102,6 +102,45 @@ test("N / P0-08: a fixed host scrolls only lanes with classic scrollbars", async
   assert.deepEqual(await plot.evaluate(v => [v.scrollWidth - v.clientWidth, v.scrollHeight - v.clientHeight]), [0, 0]);
 });
 
+test("D / P0-05: wheel anchor survives a classic lane scrollbar appearing and disappearing", async t => {
+  const page = await pageFor(t, {}, { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+  for (const vertical of [false, true]) {
+    const errors = await page.evaluate(async vertical => {
+      const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
+      const { mountTimeline } = await import("/dist/timeline-browser.js");
+      const { stationLog, timelineOptions } = await import("/demo/fixtures.mjs");
+      const model = createTimeline(stationLog, timelineOptions);
+      if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+      const host = document.createElement("div");
+      host.style.cssText = "width: 1600px; --gt-height: 1400px";
+      document.body.replaceChildren(host);
+      const chart = mountTimeline(host, model.value, { nodeLabel: n => n.label,
+        initialView: { ...resetTimelineView(model.value), orientation: vertical ? "vertical" : "horizontal" } });
+      const v = host.querySelector(".gt-viewport");
+      const surface = v.querySelector(".gt-surface");
+      const length = () => (vertical ? v.clientHeight : v.clientWidth) - 32;
+      const pixel = Math.floor(length() / 2);
+      const date = ({ start, end }) => start + (end - start) * pixel / length();
+      const results = [];
+      for (const overflow of [true, false]) {
+        const before = date(chart.getView().domain), oldLength = length();
+        const box = v.getBoundingClientRect();
+        surface.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: -100,
+          clientX: box.left + v.clientLeft + 16 + pixel, clientY: box.top + v.clientTop + 16 + pixel }));
+        // Change lane capacity between the gesture and its paint, without resizing the time axis.
+        if (vertical) host.style.width = overflow ? "220px" : "1600px";
+        else host.style.setProperty("--gt-height", overflow ? "90px" : "1400px");
+        for (let i = 0; i < 5; i++) await new Promise(requestAnimationFrame);
+        const domain = chart.getView().domain;
+        results.push([Math.sign(length() - oldLength), Math.round(Math.abs(date(domain) - before) * length() / (domain.end - domain.start))]);
+      }
+      chart.destroy();
+      return results;
+    }, vertical);
+    assert.deepEqual(errors, [[-1, 0], [1, 0]], vertical ? "vertical" : "horizontal");
+  }
+});
+
 test("N: narrow fallback overview settles with a classic lane scrollbar", async t => {
   const page = await pageFor(t, { viewport: { width: 480, height: 870 } },
     { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });

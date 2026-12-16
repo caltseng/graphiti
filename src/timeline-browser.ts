@@ -269,6 +269,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let paintedViewport: LabelSize | undefined;
   const viewportSize = () => ({ width: viewport.clientWidth, height: viewport.clientHeight });
   let zoomInput: ZoomInput = "step";
+  let zoomAnchor: { domain: TimeDomain; vertical: boolean; pixel: number; date: number;
+    length: number; inset: number; input: ZoomInput } | undefined;
   let pinching = false;
   let foldedFocus: { key: string; control: HTMLElement } | undefined;
   let destroyed = false;
@@ -1355,6 +1357,17 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     restorePaintFocus(frame, plan, plotLayout);
     finishPaint(frame, Boolean(plan.phone));
     paintedViewport = viewportSize();
+    const anchor = zoomAnchor;
+    zoomAnchor = undefined;
+    if (anchor && anchor.domain === view.domain && anchor.vertical === frame.vertical) {
+      const inset = headingInsetFor(level, paintedViewport.width, frame.flowing, frame.vertical);
+      const along = (frame.vertical ? paintedViewport.height : paintedViewport.width) - axisInset - inset;
+      if (along > 0 && (anchor.length !== along || anchor.inset !== inset)) {
+        // A lane scrollbar can appear or disappear during zoom. Reproject once against the new client box.
+        const start = anchor.date - span() * (anchor.pixel - inset) / along;
+        apply({ ...view, domain: clampDomain({ start, end: start + span() }, extent()).domain }, false, anchor.input);
+      }
+    }
     // Legend wrapping and a newly needed lane scrollbar can change the available time span.
     if (frame.vertical ? frame.height !== paintedViewport.height : frame.width !== paintedViewport.width) queue();
     panned = false;
@@ -1380,7 +1393,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const nextLength = view.orientation === "vertical" ? length() : viewport.clientWidth - nextInset - axisInset;
     const destination = anchor + (to + headingInset - nextInset) / nextLength - from / initialLength;
     const start = initial.start + span * anchor - width * destination;
-    apply({ ...view, domain: clampDomain({ start, end: start + width }, bounds).domain }, false, input);
+    const domain = clampDomain({ start, end: start + width }, bounds).domain;
+    zoomAnchor = { domain, vertical: view.orientation === "vertical", pixel: to + headingInset,
+      date: initial.start + span * from / initialLength, length: nextLength, inset: nextInset, input };
+    apply({ ...view, domain }, false, input);
   };
   const scrollAxis = () => view.orientation === "vertical" ? "scrollLeft" : "scrollTop";
   let dragDomain: TimeDomain | undefined;
