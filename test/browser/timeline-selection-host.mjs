@@ -208,6 +208,22 @@ test("hosted selection retains focus and scroll; relationship index covers the f
   }
 });
 
+test("phone overview omits Show on chart for a visible endpoint", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const root = page.locator("#states");
+  const row = root.locator(`.gt-phone-row[data-gt-action='["node","de-empire"]']`);
+  await row.scrollIntoViewIfNeeded();
+  await root.locator(".gt-dated-relationships").evaluate((details) => { details.open = true; });
+  await nextFrame(page);
+  assert.ok(await row.evaluate((node) => {
+    const box = node.getBoundingClientRect();
+    return node.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+  }));
+  const action = root.locator(".gt-stubs .gt-show-endpoint").filter({ hasText: "German Empire" });
+  assert.ok(await action.count());
+  assert.equal(await action.filter({ visible: true }).count(), 0);
+});
+
 test("phone index endpoint enters visible details while the chart is below the fold", async (t) => {
   const page = await pageFor(t, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   await page.evaluate(async () => {
@@ -556,16 +572,22 @@ test("details escape a transformed scroll host and return to the outgoing self-l
     const { createTimeline } = await import("/dist/timeline.js");
     const { mountTimeline } = await import("/dist/timeline-browser.js");
     const station = { id: "station", kind: "station" };
-    const result = createTimeline({ nodes: [station], edges: [
+    const build = () => createTimeline({ nodes: [station], edges: [
       { id: "self", kind: "linked", source: station.id, target: station.id },
     ] }, {
       placementOf: () => ({ kind: "point", date: { value: "1950-01-01" } }), isStructural: () => false,
     });
+    const result = build();
     if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
     const host = Object.assign(document.createElement("div"), { id: "transformed-host" });
     host.style.cssText = "height: 420px; overflow: auto; transform: translateY(250px)";
     document.body.replaceChildren(host);
-    mountTimeline(host, result.value, { initialPresentation: "relationships", nodeLabel: () => "Central Station" });
+    const timeline = mountTimeline(host, result.value, { initialPresentation: "relationships", nodeLabel: () => "Central Station" });
+    window.replaceSelectionModel = () => {
+      const replacement = build();
+      if (!replacement.ok) throw new Error(JSON.stringify(replacement.diagnostics));
+      timeline.update(replacement.value);
+    };
   });
   const host = page.locator("#transformed-host");
   const outgoing = host.locator(`.gt-outgoing button[data-gt-action='["edge","self"]']`);
@@ -573,6 +595,9 @@ test("details escape a transformed scroll host and return to the outgoing self-l
   await outgoing.focus();
   const before = await scroll();
   await page.keyboard.press("Enter");
+  assert.ok(await outgoing.evaluate((button) => button === document.activeElement));
+  await page.evaluate(() => window.replaceSelectionModel());
+  await nextFrame(page);
   assert.ok(await outgoing.evaluate((button) => button === document.activeElement));
   await page.keyboard.press("F2");
   const close = host.getByRole("button", { name: "Close details" });

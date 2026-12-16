@@ -840,7 +840,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const paintEndpoints = () => {
     renderRelationshipIndex();
     const cards = new Map<string, HTMLButtonElement>();
-    for (const card of surface.querySelectorAll<HTMLButtonElement>(".gt-node-label")) {
+    for (const card of surface.querySelectorAll<HTMLButtonElement>(".gt-node-label, .gt-phone-row[data-kind='node']")) {
       const action = parseActionKey(card.dataset.gtAction);
       if (action?.kind === "node") cards.set(action.id, card);
     }
@@ -899,7 +899,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const preferred = flowing ? narrowDetailOrientation(level, viewport.offsetWidth - 2 * viewport.clientLeft, view.orientation, explicitOrientation)
       : view.orientation;
     const storyPlot = wideStory && flowing && preferred !== "vertical" ? story : undefined;
-    const shownLevel = storyPlot && level === "overview" && !detailOrigin ? "decades" : level;
+    const shownLevel = storyPlot && level === "overview" ? "decades" : level;
     const source = !panned && presentation === "calendar" && paintedFrame &&
       (paintedFrame.domain.start !== view.domain.start || paintedFrame.domain.end !== view.domain.end)
       ? motion.capture(paintedFrame, paintedFrame.level !== shownLevel) : undefined;
@@ -1994,8 +1994,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     resize,
     update(replacement) {
       const result = updateTimelineView(view, replacement);
-      const hadDetailFocus = inspector.contains(active());
-      const hadRelationshipFocus = context.contains(active());
+      const focused = active();
+      const hadDetailFocus = inspector.contains(focused);
+      const relationshipOrigin = focused instanceof HTMLElement && context.contains(focused) ? focused : undefined;
+      const relationshipKey = relationshipOrigin?.dataset.gtAction;
       timeline = replacement;
       replaceModel(replacement);
       layout = undefined;
@@ -2008,7 +2010,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       view = result.view;
       refreshCatalogue();
       showSelection(hadDetailFocus);
-      if (hadRelationshipFocus || (hadDetailFocus && inspector.hidden)) {
+      if (relationshipOrigin) {
+        focusControl((relationshipKey && relationshipControl(relationshipKey, relationshipOrigin)) || picker);
+      } else if (hadDetailFocus && inspector.hidden) {
         focusControl(presentation === "relationships" ? picker : viewport);
       }
       queue();

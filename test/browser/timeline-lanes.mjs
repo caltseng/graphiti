@@ -6,12 +6,18 @@ test("S / m5: a selected body's story labels its lineage, quiets other bodies an
   const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
   const root = page.locator("#states");
   await page.locator("#states-period").evaluate((select) => {
-    const range = "1910-01-01/1969-01-01";
+    const range = "1866-01-01/1993-01-01";
     select.add(new Option(range, range)); select.value = range; select.dispatchEvent(new Event("change"));
   });
   await nextFrame(page);
-  await root.locator('[data-gt-action=\'["node","de-empire"]\']').first().evaluate((node) => node.click());
+  const empire = root.locator('.gt-surface button[data-gt-action=\'["node","de-empire"]\']').first();
+  await empire.focus();
+  const scroll = () => page.evaluate(() => scrollY);
+  const before = await scroll();
+  await page.keyboard.press("Enter");
   await nextFrame(page);
+  assert.ok(await empire.evaluate((node) => node === document.activeElement));
+  assert.equal(await scroll(), before);
   const detail = root.locator(".gt-inspector");
   assert.equal(await detail.locator(".gt-story-summary").textContent(), "16 entries across 3 lanes \u00b7 19 relationships");
   const sentences = detail.locator(".gt-story-sentence");
