@@ -132,6 +132,7 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
   let targets: ProjectedFeature[] = [];
   let features: readonly GlobeBrowserFeature[] = [];
   let rotating = false;
+  let cameraRevision = 0;
   let frame: number | undefined;
   let finishFlight: (() => void) | undefined;
   let flight: ReturnType<typeof interruptibleAnimation> | undefined;
@@ -169,6 +170,7 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
   }
 
   function drawCanvas(frame: boolean): void {
+    if (destroyed) return;
     if (!frame || !cachedBox) {
       cachedBox = canvas.getBoundingClientRect();
       cachedScale = Math.min(browser.devicePixelRatio, 2);
@@ -338,11 +340,12 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     finishFlight = undefined;
   }
 
-  function setAutoRotate(enabled: boolean): void {
+  function setAutoRotate(enabled: boolean, revision = ++cameraRevision): void {
     if (destroyed || enabled === rotating ||
         (enabled && (!motion.enabled("autoRotate") || motion.level() !== "full"))) return;
     cancelMotion();
     if (enabled) journey.stop();
+    if (revision !== cameraRevision || destroyed) return;
     rotating = enabled;
     rotationButton?.setAttribute("aria-pressed", String(rotating));
     if (enabled) {
@@ -358,17 +361,18 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     options.onAutoRotateChange?.(rotating);
   }
 
-  function pauseMotion(): void {
+  function pauseMotion(): boolean {
+    const revision = ++cameraRevision;
     journey.stop();
-    if (rotating) setAutoRotate(false);
+    if (rotating) setAutoRotate(false, revision);
     else cancelMotion();
+    return !destroyed && revision === cameraRevision;
   }
 
   function flyTo(next: GlobeView, durationMs: number = motionTiming.entrance): void {
     const end = adjustGlobeView(next, 0, 0);
     if (!Number.isFinite(durationMs) || durationMs < 0) throw new RangeError("Invalid globe flight duration");
-    pauseMotion();
-    if (destroyed) return;
+    if (!pauseMotion()) return;
     if (!durationMs || motion.level() !== "full") {
       setView(end);
       return;
@@ -544,15 +548,12 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
       throw new Error(`Unknown globe selection: ${selected}`);
     }
     const nextItinerary = itinerary && journeyStops(itinerary.map(({ id }) => id), snapshot);
-    if (nextItinerary && itinerary && nextItinerary.some(({ label, point }, index) =>
-      label !== itinerary![index]!.label || point.longitude !== itinerary![index]!.point.longitude ||
-      point.latitude !== itinerary![index]!.point.latitude)) {
-      itinerary = nextItinerary;
-      journey.replace(itinerary);
-    } else {
-      journey.stop(false);
-    }
-    itinerary = nextItinerary;
+    const previousItinerary = itinerary;
+    const changedItinerary = nextItinerary && previousItinerary && nextItinerary.some(({ label, point }, index) => {
+      const previous = previousItinerary[index]!;
+      return label !== previous.label || point.longitude !== previous.point.longitude ||
+        point.latitude !== previous.point.latitude;
+    });
     labelWidths.clear();
     context.font = labelFont;
     for (const { kind, label } of projected) {
@@ -572,14 +573,19 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
       button.setAttribute("aria-pressed", String(selected === id));
       return button.parentElement!;
     });
-    list.replaceChildren(...items);
-    if (focused && focused !== doc.activeElement) {
-      (list.contains(focused) ? focused : canvas).focus({ preventScroll: true });
-    }
     features = snapshot;
     selection = selected;
     targets = projected;
+    itinerary = nextItinerary;
+    list.replaceChildren(...items);
+    if (!destroyed && itinerary === nextItinerary) {
+      if (changedItinerary && nextItinerary) journey.replace(nextItinerary);
+      else journey.stop(false);
+    }
     draw();
+    if (focused && focused !== doc.activeElement) {
+      (list.contains(focused) ? focused : canvas).focus({ preventScroll: true });
+    }
   }
   list.addEventListener("click", (event) => {
     if (!(event.target instanceof browser.HTMLButtonElement)) return;
@@ -604,11 +610,10 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     setView: (next) => {
       if (destroyed) return;
       const normalized = adjustGlobeView(next, 0, 0);
-      pauseMotion();
-      if (!destroyed) setView(normalized);
+      if (pauseMotion()) setView(normalized);
     },
     flyTo: (next, duration) => { if (!destroyed) flyTo(next, duration); },
-    setAutoRotate,
+    setAutoRotate: (enabled) => setAutoRotate(enabled),
     setJourney(stops) {
       if (destroyed) return;
       itinerary = stops === null ? null : journeyStops(stops, features);

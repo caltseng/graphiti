@@ -181,10 +181,11 @@ test("M6: focus and host callbacks can safely reconfigure a journey", async (t) 
     const features = [0, 35, 70].map((longitude, index) => ({
       id: String(index), label: `Stop ${index}`, geometry: { type: "point", point: { longitude, latitude: 0 } },
     }));
+    let onRotationStop = () => chart.setJourney(["0", "1"]);
     const chart = mountGlobe(host, { features, journey: ["0", "1", "2"], autoRotate: false,
       motion: { journeys: true },
       onAutoRotateChange(rotating) {
-        if (!rotating) chart.setJourney(["0", "1"]);
+        if (!rotating) onRotationStop();
       },
     });
     const canvas = shadow.querySelector("canvas");
@@ -199,10 +200,23 @@ test("M6: focus and host callbacks can safely reconfigure a journey", async (t) 
     chart.playJourney(2);
     const replacement = [...shadow.querySelectorAll("ol button")].map((item) => item.textContent);
     const canceled = stop().getAttribute("aria-disabled") === "true";
+    let rejectedRemovedMarker = false;
+    shadow.querySelector("ol button").focus();
+    canvas.addEventListener("focus", () => {
+      try { chart.setJourney(["0", "2"]); } catch (error) { rejectedRemovedMarker = error instanceof RangeError; }
+    }, { once: true });
+    chart.update([features[0], { ...features[1], label: "Renamed" }]);
+    const updated = [...shadow.querySelectorAll("ol button")].map((item) => item.textContent);
+    onRotationStop = () => chart.flyTo({ longitude: -50, latitude: 0, zoom: 1 }, 1000);
+    chart.setAutoRotate(true);
+    chart.playJourney(1);
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const flightWon = chart.getView().longitude < 0 && stop().getAttribute("aria-disabled") === "true";
     chart.destroy();
-    return { recovered, controlsConnected, replacement, canceled };
+    return { recovered, controlsConnected, replacement, canceled, rejectedRemovedMarker, updated, flightWon };
   });
-  assert.deepEqual(result, { recovered: true, controlsConnected: true, replacement: ["Stop 0", "Stop 1"], canceled: true });
+  assert.deepEqual(result, { recovered: true, controlsConnected: true, replacement: ["Stop 0", "Stop 1"], canceled: true,
+    rejectedRemovedMarker: true, updated: ["Stop 0", "Renamed"], flightWon: true });
 });
 
 test("M6: reduced-motion preference wins and the itinerary is keyboard operable", async (t) => {

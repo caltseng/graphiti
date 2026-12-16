@@ -15,7 +15,7 @@ const arrivalMs = pulseMs + secondPulseMs;
 
 export function globeJourney(
   root: HTMLElement, motion: MotionController, getView: () => GlobeView,
-  paint: (view: GlobeView, frame: boolean) => void, interrupt: () => void, restoreFocus: () => void,
+  paint: (view: GlobeView, frame: boolean) => void, interrupt: () => boolean, restoreFocus: () => void,
 ) {
   const doc = root.ownerDocument;
   const win = doc.defaultView!;
@@ -115,8 +115,7 @@ export function globeJourney(
       throw new RangeError(`Unknown globe journey stop index: ${index}`);
     }
     const revision = ++playRevision;
-    interrupt();
-    if (destroyed || revision !== playRevision) return;
+    if (!interrupt() || revision !== playRevision) return;
     touring = index === undefined;
     if (!full()) return settle(index ?? stops.length - 1);
     arrived = -1;
