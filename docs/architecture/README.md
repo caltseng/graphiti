@@ -3,8 +3,7 @@
 The [typed core](#typed-core) supports separate model/browser pairs:
 [timeline](#browser-timeline), [pie/donut](#browser-pie) and
 [network](network.md#browser-component), plus [ordinal lineage](lineage.md) and
-independent [fixed quantitative bars](bars.md). See the
-[staged plan](../implementation-plan.md) for delivery boundaries.
+independent [fixed quantitative bars](bars.md).
 
 The [interactive 3D architecture](interactive-3d.md) describes optional adapters
 over these models. Only the experimental
