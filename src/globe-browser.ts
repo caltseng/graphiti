@@ -340,12 +340,13 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     finishFlight = undefined;
   }
 
-  function setAutoRotate(enabled: boolean, revision = ++cameraRevision): void {
+  function setAutoRotate(enabled: boolean, revision?: number): void {
     if (destroyed || enabled === rotating ||
         (enabled && (!motion.enabled("autoRotate") || motion.level() !== "full"))) return;
+    const operation = revision ?? ++cameraRevision;
     cancelMotion();
     if (enabled) journey.stop();
-    if (revision !== cameraRevision || destroyed) return;
+    if (operation !== cameraRevision || destroyed) return;
     rotating = enabled;
     rotationButton?.setAttribute("aria-pressed", String(rotating));
     if (enabled) {
@@ -405,8 +406,7 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
   ];
   for (const [, label, run] of actions) {
     const button = createButton(doc, label, () => {
-      pauseMotion();
-      if (!destroyed) run();
+      if (pauseMotion()) run();
     }, signal);
     controls.append(button);
   }
@@ -438,14 +438,12 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     const action = actions.find(([key]) => key === event.key);
     if (!action || event.altKey || event.ctrlKey || event.metaKey) return;
     event.preventDefault();
-    pauseMotion();
-    if (!destroyed) action[2]();
+    if (pauseMotion()) action[2]();
   }, { signal });
   canvas.addEventListener("wheel", (event) => {
     if (event.ctrlKey || event.metaKey || event.deltaY === 0 || !event.cancelable) return;
     event.preventDefault();
-    pauseMotion();
-    if (destroyed) return;
+    if (!pauseMotion()) return;
     const delta = wheelDeltaPixels(event, canvas.clientHeight);
     move(0, 0, Math.exp(-Math.max(-200, Math.min(200, delta)) / 300));
   }, { signal, passive: false });
@@ -498,15 +496,16 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     if (!dragged && origin && Math.hypot(next.x - origin.x, next.y - origin.y) < 5) return;
     dragged = true;
     const other = [...pointers.entries()].find(([id]) => id !== event.pointerId)?.[1];
-    if (rotating || flight || journey.active()) {
-      pauseMotion();
-      if (destroyed) return;
-      if (other) {
-        // The camera may have zoomed since pinch start; apply only this move to the current zoom.
-        pinch = { distance: Math.hypot(last.x - other.x, last.y - other.y), zoom: view.zoom };
-      }
-    }
     pointers.set(event.pointerId, next);
+    if (rotating || flight || journey.active()) {
+      const current = pauseMotion();
+      if (other) {
+        // A newer camera command wins this input; use its view for subsequent pinch samples.
+        const anchor = current ? last : next;
+        pinch = { distance: Math.hypot(anchor.x - other.x, anchor.y - other.y), zoom: view.zoom };
+      }
+      if (!current) return;
+    }
     const { radius } = viewport();
     if (!radius) return;
     if (other) {

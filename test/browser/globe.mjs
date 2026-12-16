@@ -212,11 +212,21 @@ test("M6: focus and host callbacks can safely reconfigure a journey", async (t) 
     chart.playJourney(1);
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const flightWon = chart.getView().longitude < 0 && stop().getAttribute("aria-disabled") === "true";
+    onRotationStop = () => chart.setAutoRotate(false);
+    chart.setAutoRotate(true);
+    chart.playJourney(1);
+    const rotationEchoKeptPlay = stop().getAttribute("aria-disabled") === "false";
+    onRotationStop = () => chart.flyTo({ longitude: -50, latitude: 0, zoom: 1 }, 0);
+    chart.setAutoRotate(true);
+    canvas.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", cancelable: true }));
+    const keyRespectedNewerView = chart.getView().longitude === -50;
     chart.destroy();
-    return { recovered, controlsConnected, replacement, canceled, rejectedRemovedMarker, updated, flightWon };
+    return { recovered, controlsConnected, replacement, canceled, rejectedRemovedMarker, updated, flightWon,
+      rotationEchoKeptPlay, keyRespectedNewerView };
   });
   assert.deepEqual(result, { recovered: true, controlsConnected: true, replacement: ["Stop 0", "Stop 1"], canceled: true,
-    rejectedRemovedMarker: true, updated: ["Stop 0", "Renamed"], flightWon: true });
+    rejectedRemovedMarker: true, updated: ["Stop 0", "Renamed"], flightWon: true,
+    rotationEchoKeptPlay: true, keyRespectedNewerView: true });
 });
 
 test("M6: reduced-motion preference wins and the itinerary is keyboard operable", async (t) => {
