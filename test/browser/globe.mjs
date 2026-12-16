@@ -134,6 +134,56 @@ test("G3-G5: the standalone globe supports canvas, keyboard and list interaction
   assert.deepEqual(errors, []);
 });
 
+async function mountAreaProbe() {
+  const { mountGlobe } = await import("/dist/globe-browser.js");
+  const { projectGlobePoint } = await import("/dist/globe.js");
+  const host = document.querySelector("#globe");
+  const probe = document.createElement("div");
+  probe.id = "globe-probe";
+  probe.style.cssText = "position:fixed;inset:0;z-index:10;background:inherit";
+  host.hidden = true;
+  document.body.append(probe);
+  const point = (longitude, latitude) => ({ longitude, latitude });
+  const ring = (extent) => [
+    point(-extent, -extent), point(extent, -extent), point(extent, extent), point(-extent, extent),
+  ];
+  const features = [
+    {
+      id: "area", label: "Area with opening", fill: "covered",
+      geometry: { type: "polygon", exterior: ring(32), holes: [ring(8)] },
+    },
+    { id: "marker", label: "Near marker", geometry: { type: "point", point: point(18, 0) } },
+    { id: "neighbor", label: "Neighbor", geometry: { type: "point", point: point(19, 0) } },
+  ];
+  const ids = [];
+  const picks = [];
+  const rotation = [];
+  const globe = mountGlobe(probe, {
+    features, autoRotate: false, onSelect: (id) => ids.push(id),
+    onPick: (target) => picks.push(target), onAutoRotateChange: (enabled) => rotation.push(enabled),
+  });
+  const canvas = probe.querySelector("canvas");
+  const context = canvas.getContext("2d");
+  const screen = (longitude, latitude) => {
+    const view = globe.getView();
+    const { width, height } = canvas.getBoundingClientRect();
+    const radius = Math.min(width, height) * 0.46 * view.zoom;
+    const { x, y } = projectGlobePoint(point(longitude, latitude), view);
+    return { x: width / 2 + x * radius, y: height / 2 + y * radius };
+  };
+  const pixel = (longitude, latitude) => {
+    const { x, y } = screen(longitude, latitude);
+    return [...context.getImageData(Math.round(x * 2), Math.round(y * 2), 1, 1).data];
+  };
+  const labels = [];
+  const fillText = context.fillText.bind(context);
+  context.fillText = (label, ...args) => {
+    labels.push(label);
+    fillText(label, ...args);
+  };
+  window.globeProbe = { globe, features, screen, pixel, labels, picks, ids, rotation };
+}
+
 test("G3-G8: area paint and typed picks, collision-aware labels, wheel and camera motion", async (t) => {
   const server = createDemoServer().listen(0, "127.0.0.1");
   t.after(() => server.close());
@@ -143,55 +193,7 @@ test("G3-G8: area paint and typed picks, collision-aware labels, wheel and camer
   const page = await browser.newPage({ colorScheme: "light", deviceScaleFactor: 3 });
   await page.clock.install();
   await page.goto(`http://127.0.0.1:${server.address().port}/globe`);
-  await page.evaluate(async () => {
-    const { mountGlobe } = await import("/dist/globe-browser.js");
-    const { projectGlobePoint } = await import("/dist/globe.js");
-    const host = document.querySelector("#globe");
-    const probe = document.createElement("div");
-    probe.id = "globe-probe";
-    probe.style.cssText = "position:fixed;inset:0;z-index:10;background:inherit";
-    host.hidden = true;
-    document.body.append(probe);
-    const point = (longitude, latitude) => ({ longitude, latitude });
-    const ring = (extent) => [
-      point(-extent, -extent), point(extent, -extent), point(extent, extent), point(-extent, extent),
-    ];
-    const features = [
-      {
-        id: "area", label: "Area with opening", fill: "covered",
-        geometry: { type: "polygon", exterior: ring(32), holes: [ring(8)] },
-      },
-      { id: "marker", label: "Near marker", geometry: { type: "point", point: point(18, 0) } },
-      { id: "neighbor", label: "Neighbor", geometry: { type: "point", point: point(19, 0) } },
-    ];
-    const ids = [];
-    const picks = [];
-    const rotation = [];
-    const globe = mountGlobe(probe, {
-      features, autoRotate: false, onSelect: (id) => ids.push(id),
-      onPick: (target) => picks.push(target), onAutoRotateChange: (enabled) => rotation.push(enabled),
-    });
-    const canvas = probe.querySelector("canvas");
-    const context = canvas.getContext("2d");
-    const screen = (longitude, latitude) => {
-      const view = globe.getView();
-      const { width, height } = canvas.getBoundingClientRect();
-      const radius = Math.min(width, height) * 0.46 * view.zoom;
-      const { x, y } = projectGlobePoint(point(longitude, latitude), view);
-      return { x: width / 2 + x * radius, y: height / 2 + y * radius };
-    };
-    const pixel = (longitude, latitude) => {
-      const { x, y } = screen(longitude, latitude);
-      return [...context.getImageData(Math.round(x * 2), Math.round(y * 2), 1, 1).data];
-    };
-    const labels = [];
-    const fillText = context.fillText.bind(context);
-    context.fillText = (label, ...args) => {
-      labels.push(label);
-      fillText(label, ...args);
-    };
-    window.globeProbe = { globe, features, screen, pixel, labels, picks, ids, rotation };
-  });
+  await page.evaluate(mountAreaProbe);
   const canvas = page.locator("#globe-probe canvas");
   const click = async (longitude, latitude) => {
     const position = await page.evaluate(([x, y]) => window.globeProbe.screen(x, y), [longitude, latitude]);

@@ -110,6 +110,27 @@ test("P0-12 Scenario M: event tracks retain source precision and reserve labels 
     /Invalid timeline annotation/);
 });
 
+test("P0-12 Scenario M: structured event citations reject invalid names and destinations with the event ID", () => {
+  const event = { id: "cited", label: "Event", placement: { kind: "point", date: { value: "1945" } } };
+  const sourceLink = { label: "Event archive", href: "https://example.org/citation" };
+  const getterEvent = new (class {
+    get id() { return event.id; }
+    get label() { return event.label; }
+    get placement() { return event.placement; }
+    get sourceLink() { return sourceLink; }
+  })();
+  const annotations = timeAnnotations([], [getterEvent]);
+  assert.equal(annotations.events[0].record, getterEvent);
+  assert.equal(annotations.events[0].placement.date.precision, "year");
+  assert.deepEqual(annotations.eventSourceLinks.get(event.id), sourceLink);
+  assert.throws(() => timeAnnotations([], [{ ...event, sourceLink: { ...sourceLink, label: " " } }]),
+    /"cited" sourceLink\.label/);
+  for (const href of ["", "https://[", "java\tscript:alert(1)", "data:text/html,test"]) {
+    assert.throws(() => timeAnnotations([], [{ ...event, sourceLink: { ...sourceLink, href } }]),
+      /"cited" sourceLink\.href/);
+  }
+});
+
 test("P0-04: partial host sets never acquire their curated identity; crowded same-date starts stay lane-local", () => {
   const nodes = [["a", "west", 1], ["b", "west", 2], ["c", "east", 1], ["d", "west", 1], ["e", "west", 1]]
     .map(([id, lane, start]) => ({ record: { id }, lane, bounds: { start, end: start + 1 } }));

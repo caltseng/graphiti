@@ -7,7 +7,7 @@ import {
   buildTimelineScene, defaultTimelinePalette, fitTimelineFocus, parseTimelineMarkId, timelineSceneDepth,
 } from "./timeline-scene.js";
 import type { Bounds, TimelineScene, TimelineScenePalette, Vec3 } from "./timeline-scene.js";
-import { mountSpatialView } from "./spatial-view.js";
+import { bindSpatialControls, createSpatialRetry, createSpatialStatus, mountSpatialView } from "./spatial-view.js";
 import { bindTimelineSelection, sameSelection, timelineElements } from "./timeline-selection.js";
 import type { TimelineSelectionOptions } from "./timeline-selection.js";
 
@@ -67,7 +67,7 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
   const doc = host.ownerDocument;
   const win = doc.defaultView;
   if (!win) throw new TypeError("Mount the 3D timeline in a document with a window.");
-  const { el, button } = timelineElements(doc);
+  const { el } = timelineElements(doc);
   const abort = new AbortController();
   const { signal } = abort;
   const emptyDomain = options.emptyDomain ?? { start: 0, end: 1 };
@@ -93,11 +93,20 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
   canvas.setAttribute("aria-hidden", "true");
   const overlay = el("div", "gt3d-overlay");
   stage.append(canvas, overlay);
-  const status = el("p", "gt3d-status");
-  status.setAttribute("role", "status");
-  status.hidden = true;
-  const retry = button("Retry 3D");
-  retry.hidden = true;
+  const status = createSpatialStatus(doc, "gt3d-status");
+  const retry = createSpatialRetry(doc, () => {
+    retry.hidden = true;
+    status.hide();
+    stage.hidden = false;
+    for (const control of toolbar.querySelectorAll("button")) control.disabled = false;
+    available = true;
+    spatial?.retry();
+    if (available) {
+      showSelection(false);
+      queueOverlay();
+      focusControl(stage);
+    }
+  }, signal);
   const announce = el("p", "gt3d-announce");
   announce.setAttribute("aria-live", "polite");
   const {
@@ -114,7 +123,7 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
   });
   const measure = el("div", "gt-measure");
   measure.setAttribute("aria-hidden", "true");
-  root.append(toolbar, help, depth, stage, status, retry, announce, inspector, catalogue, measure);
+  root.append(toolbar, help, depth, stage, status.element, retry, announce, inspector, catalogue, measure);
 
   const probe = el("span");
   probe.hidden = true;
@@ -163,9 +172,8 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
     available = false;
     stage.hidden = true;
     for (const control of toolbar.querySelectorAll("button")) control.disabled = true;
-    status.hidden = false;
-    status.textContent = `3D view unavailable: ${error.message.replace(/[^.!?]$/, "$&.")} Every entry stays in the list below; `
-      + "switch to 2D for the plotted view.";
+    status.show(`3D view unavailable: ${error.message.replace(/[^.!?]$/, "$&.")} Every entry stays in the list below; `
+      + "switch to 2D for the plotted view.");
     catalogue.open = true;
     if (hadFocus) focusCatalogue();
     options.onFallback?.(error);
@@ -398,57 +406,28 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
     });
   };
 
-  const controls: [string, string, () => void][] = [
-    ["\u21bb", "Orbit left", () => spatial?.orbit(-0.2, 0)],
-    ["\u21ba", "Orbit right", () => spatial?.orbit(0.2, 0)],
-    ["\u2b61", "Orbit up", () => spatial?.orbit(0, 0.12)],
-    ["\u2b63", "Orbit down", () => spatial?.orbit(0, -0.12)],
-    ["\u2190", "Pan left", () => spatial?.pan(60, 0)],
-    ["\u2192", "Pan right", () => spatial?.pan(-60, 0)],
-    ["\u2191", "Pan up", () => spatial?.pan(0, 60)],
-    ["\u2193", "Pan down", () => spatial?.pan(0, -60)],
-    ["+", "Zoom in", () => spatial?.zoom(0.8)],
-    ["\u2212", "Zoom out", () => spatial?.zoom(1.25)],
-    ["Fit", "Fit timeline", () => frameDomain(null)],
-  ];
-  const groups = [["Orbit", 0, 4], ["Pan", 4, 8], ["Zoom", 8, 10], ["", 10, 11]] as const;
-  for (const [title, from, to] of groups) {
-    const group = el("span", "gt3d-group");
-    group.setAttribute("role", "group");
-    if (title) {
-      group.setAttribute("aria-label", title);
-      const caption = el("span", "gt3d-caption", title);
-      caption.setAttribute("aria-hidden", "true");
-      group.append(caption);
-    }
-    for (const [text, name, run] of controls.slice(from, to)) {
-      const control = button(text, name);
-      control.title = name;
-      control.addEventListener("click", run, { signal });
-      group.append(control);
-    }
-    toolbar.append(group);
-  }
+  bindSpatialControls(() => spatial, toolbar, stage, signal, {
+    home: { label: "Fit timeline", text: "Fit", run: () => frameDomain(null) },
+    // Keep the timeline's existing pan direction.
+    reversePan: true,
+    group(title) {
+      const group = el("span", "gt3d-group");
+      group.setAttribute("role", "group");
+      if (title) {
+        group.setAttribute("aria-label", title);
+        const caption = el("span", "gt3d-caption", title);
+        caption.setAttribute("aria-hidden", "true");
+        group.append(caption);
+      }
+      toolbar.append(group);
+      return group;
+    },
+  });
 
   root.addEventListener("click", (event) => {
     if (!(event.target instanceof Element)) return;
     const target = event.target.closest<HTMLButtonElement>("button");
     if (!target || !root.contains(target)) return;
-    if (target === retry) {
-      retry.hidden = true;
-      status.hidden = true;
-      status.textContent = "";
-      stage.hidden = false;
-      for (const control of toolbar.querySelectorAll("button")) control.disabled = false;
-      available = true;
-      spatial?.retry();
-      if (available) {
-        showSelection(false);
-        queueOverlay();
-        focusControl(stage);
-      }
-      return;
-    }
     if (target.dataset.gtControl === "close") {
       applySelection(null, true);
       return;
@@ -477,21 +456,6 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
     if (kind === "node" ? !timeline.graph.node(id) : !timeline.graph.edge(id)) return;
     if (!inspector.contains(target)) setOrigin(target);
     applySelection({ kind, id }, true);
-  }, { signal });
-  stage.addEventListener("keydown", (event) => {
-    if (event.target !== stage || event.altKey || event.ctrlKey || event.metaKey || !spatial) return;
-    const shift = event.shiftKey;
-    switch (event.key) {
-      case "ArrowLeft": if (shift) spatial.pan(60, 0); else spatial.orbit(-0.15, 0); break;
-      case "ArrowRight": if (shift) spatial.pan(-60, 0); else spatial.orbit(0.15, 0); break;
-      case "ArrowUp": if (shift) spatial.pan(0, 60); else spatial.orbit(0, 0.1); break;
-      case "ArrowDown": if (shift) spatial.pan(0, -60); else spatial.orbit(0, -0.1); break;
-      case "+": case "=": spatial.zoom(0.8); break;
-      case "-": spatial.zoom(1.25); break;
-      case "Home": frameDomain(null); break;
-      default: return;
-    }
-    event.preventDefault();
   }, { signal });
   root.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && !inspector.hidden && inspector.contains(event.target as Node)) {

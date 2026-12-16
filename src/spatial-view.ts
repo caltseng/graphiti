@@ -17,6 +17,103 @@ const separation = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const midpoint = (a: Point, b: Point): Point => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 const dragThreshold = 5;
 
+const orbitYaw = 0.2;
+const orbitPitch = 0.15;
+const panStep = 48;
+const zoomStep = 0.8;
+const directions = [
+  ["ArrowLeft", "left", "\u21bb", "\u2190", -1, 0],
+  ["ArrowRight", "right", "\u21ba", "\u2192", 1, 0],
+  ["ArrowUp", "up", "\u2b61", "\u2191", 0, -1],
+  ["ArrowDown", "down", "\u2b63", "\u2193", 0, 1],
+] as const;
+
+type CameraButton = { label: string; text?: string; run: () => void };
+type CameraAction = CameraButton & { keys?: readonly string[]; shift?: boolean };
+
+export function bindSpatialControls(
+  view: () => ReturnType<typeof mountSpatialView> | undefined,
+  toolbar: HTMLElement,
+  stage: HTMLElement,
+  signal: AbortSignal,
+  options: {
+    home: CameraButton;
+    fit?: CameraButton;
+    group?: (title: string) => HTMLElement;
+    reversePan?: boolean;
+  },
+) {
+  const pan = options.reversePan ? -panStep : panStep;
+  const groups: [string, CameraAction[]][] = [
+    ["Orbit", directions.map(([key, direction, text, , x, y]) => ({
+      label: `Orbit ${direction}`, text, keys: [key], shift: false,
+      run: () => view()?.orbit(x * orbitYaw, -y * orbitPitch),
+    }))],
+    ["Pan", directions.map(([key, direction, , text, x, y]) => ({
+      label: `Pan ${direction}`, text, keys: [key], shift: true,
+      run: () => view()?.pan(x * pan, y * pan),
+    }))],
+    ["Zoom", [
+      { label: "Zoom in", text: "+", keys: ["+", "="], run: () => view()?.zoom(zoomStep) },
+      { label: "Zoom out", text: "\u2212", keys: ["-"], run: () => view()?.zoom(1 / zoomStep) },
+    ]],
+    ["", [...(options.fit ? [options.fit] : []), { ...options.home, keys: ["Home"] }]],
+  ];
+  const actions = groups.flatMap(([, entries]) => entries);
+  for (const [title, entries] of groups) {
+    const container = options.group?.(title) ?? toolbar;
+    for (const action of entries) {
+      const control = spatialButton(toolbar.ownerDocument, options.group ? action.text ?? action.label : action.label,
+        action.run, signal);
+      if (options.group) {
+        control.setAttribute("aria-label", action.label);
+        control.title = action.label;
+      }
+      container.append(control);
+    }
+  }
+  stage.addEventListener("keydown", (event) => {
+    if (event.target !== stage || event.altKey || event.ctrlKey || event.metaKey || !view()) return;
+    const action = actions.find(({ keys, shift }) => keys?.includes(event.key) && (shift === undefined || shift === event.shiftKey));
+    if (!action) return;
+    action.run();
+    event.preventDefault();
+  }, { signal });
+}
+
+function spatialButton(doc: Document, text: string, run: () => void, signal: AbortSignal) {
+  const control = doc.createElement("button");
+  control.type = "button";
+  control.textContent = text;
+  control.addEventListener("click", run, { signal });
+  return control;
+}
+
+export function createSpatialRetry(doc: Document, run: () => void, signal: AbortSignal) {
+  const retry = spatialButton(doc, "Retry 3D", run, signal);
+  retry.hidden = true;
+  return retry;
+}
+
+export function createSpatialStatus(doc: Document, className: string, live = false) {
+  const element = doc.createElement("p");
+  element.className = className;
+  if (live) element.setAttribute("aria-live", "polite");
+  else element.setAttribute("role", "status");
+  element.hidden = true;
+  return {
+    element,
+    show(message: string) {
+      element.hidden = false;
+      if (element.textContent !== message) element.textContent = message;
+    },
+    hide() {
+      element.hidden = true;
+      element.textContent = "";
+    },
+  };
+}
+
 export function mountSpatialView(canvas: HTMLCanvasElement, scene: Scene, options: Options) {
   const win = canvas.ownerDocument.defaultView;
   if (!win) throw new Error("Spatial canvas must belong to a window");

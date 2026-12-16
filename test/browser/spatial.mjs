@@ -106,15 +106,8 @@ test("3D-01/03/05: DPR-aware depth and ties, bounded surface zoom, atomic update
     });
   }));
   assert.deepEqual(pixel, [255, 0, 0, 255]);
-  const times = [];
-  for (let i = 0; i < 20; i++) {
-    const start = performance.now();
-    await page.mouse.click(p.x, p.y);
-    assert.equal(await output(page), "near");
-    times.push(performance.now() - start);
-  }
-  times.sort((a, b) => a - b);
-  t.diagnostic(`Synthetic DPR 2, 5 triangles, ${browser.version()}: click plus selection read (driver wall clock), n=20, median=${((times[9]+times[10])/2).toFixed(1)} ms, p95=${times[18].toFixed(1)} ms`);
+  await page.mouse.click(p.x, p.y);
+  assert.equal(await output(page), "near");
 
   const anchor = await point(page, [.25, .1, .35]);
   const beforeZoom = await page.evaluate(() => instances[0].view.project([-.8, 0, .35])[0]);

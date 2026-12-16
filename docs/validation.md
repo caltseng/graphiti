@@ -121,7 +121,7 @@ for unverified claims.
 `npm run test:browser` and the pure timeline fixtures check true elapsed-time
 placement, typed routes, grouping, camera controls, selection continuity and
 fallback. Very short spans remain true-scale and can be read in details, the
-list or 2D. Driver-wall-clock diagnostics are not input-to-pixel measurements.
+list or 2D.
 
 ## 3D pie evidence
 
@@ -145,7 +145,7 @@ capacity. See the integrated benchmark for gallery timings.
 selection across modes, responsive layout in both themes, emulated touch,
 WebGL2-unavailable and context-loss fallback, explicit retry and teardown.
 `npm run test:browser:spatial` separately exercises the private WebGL2
-foundation; its driver-wall-clock samples do not measure real-display
+foundation; it does not measure real-display
 latency, continuous frame pacing or chart capacity. The private harness
 does not establish 3D-06 gallery acceptance.
 
@@ -183,15 +183,18 @@ and two networks. It reports click-to-first-draw cold switches, continuous
 orbit frame intervals (with matched 2D pan where applicable), canvas picks
 and matched 2D selection, and anchor occlusion at two poses. It fails only
 when a measured interaction has no effect; missed targets are reported.
+Pull requests run it with `GRAPHITI_BENCHMARK=quick` (one 1 s sample per
+interaction, same effect checks); the full 3 x 10 s measurement runs on the
+weekly schedule or `workflow_dispatch` and uploads the same JSON artifact.
 
 | Metric | Target | Worst across workloads in the hosted run |
 | --- | --- | --- |
-| Cold 2D-to-3D switch | Under 1 s | 66.7 ms max |
+| Cold 2D-to-3D switch | Under 1 s | 88.6 ms max |
 | Continuous orbit frame interval | p95 at most 33 ms | 16.8 ms p95 |
-| Selection | p95 at most 100 ms | 29.3 ms p95 |
+| Selection | p95 at most 100 ms | 30.3 ms p95 |
 
-The [hosted SwiftShader run](https://github.com/caltseng/graphiti/actions/runs/49385454519)
-retains raw JSON and captures in `gallery-3d-evidence`. Occlusion can hide
+The [hosted SwiftShader run for shared camera controls](https://github.com/caltseng/graphiti/actions/runs/49696695814)
+met all three targets and retains raw JSON and captures in `gallery-3d-evidence`. Occlusion can hide
 anchors (up to 7 of 109 on the recency map in the reading pose) or miss a
 mark; equivalent list and picker access remains necessary. Headless 60 Hz
 frame intervals are not compositor presentation, high-refresh smoothness or
