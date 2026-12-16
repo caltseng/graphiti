@@ -201,8 +201,18 @@ space. Only pan and zoom change time. Show one native scrollbar for overflowing
 lanes (down for horizontal time, sideways for vertical time), none when lanes fit.
 Never nest vertical scrolling around the chart. Keep lane titles pinned clear of
 cards. A definite-height host must fit controls, range, frame and legend at rest
-even with `overflow: auto`. Render dated relationships in `relationshipListHost`
-or behind a compact disclosure, never as a long list below the plot.
+even with `overflow: auto`. Render the relationship index in `relationshipListHost`
+or behind a compact disclosure, never as a long list below the plot. Give it a
+visible title and date span, one chronological column of date–subject–phrase–object
+sentences, a separate group for undated or unverified records, and counts covering
+the full model. Label actions that reveal offscreen endpoints. List activation
+selects and reveals on the plot by moving the chart, not the host or page.
+Pointer, touch and keyboard selection retain focus and highlighting on the
+activated chart control and announce the selection politely. Show built-in
+details beside the mark or in a phone bottom sheet, without moving either
+scroll position. Document an explicit key to enter details and return focus to
+the selected control on close. Let hosts opt out of the inspector without
+opting out of selection, highlighting, announcements or callbacks.
 A host filter may narrow the visible lane set. Wrap/truncate labels
 without losing reachable full accessible text.
 Use semantic theme tokens and non-color relationship cues.

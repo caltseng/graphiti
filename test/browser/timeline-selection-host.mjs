@@ -1,0 +1,721 @@
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { test } from "node:test";
+import { nextFrame, pageFor } from "./timeline-helpers.mjs";
+
+async function mount(page, inspector) {
+  await page.evaluate(async (inspector) => {
+    const { mountProductionTimeline, observatoryDomain } = await import("/demo/production-timeline.mjs");
+    window.selectionProbe?.destroy();
+    const host = document.createElement("div");
+    host.id = "selection-host";
+    host.style.cssText = "height: calc(100dvh - 156px); overflow: auto; min-width: 0";
+    const list = document.createElement("aside");
+    list.style.cssText = "height: 32dvh; overflow: auto; min-width: 0";
+    const layout = document.createElement("main");
+    layout.style.cssText = "padding: 0; max-width: none; display: grid; gap: 12px;" +
+      (innerWidth > 599 ? "grid-template-columns: minmax(0, 2fr) minmax(0, 1fr)" : "");
+    layout.append(host, list);
+    const spacer = document.createElement("div");
+    spacer.style.height = "40vh";
+    document.body.replaceChildren(layout, spacer);
+    window.selectionProbe = mountProductionTimeline(host, "vertical", {
+      records: 1000, relationshipListHost: list, inspector,
+      curatedGroups: [{ title: "District survey annexes", members: ["annex-864", "annex-882"] }],
+    });
+    window.selectionProbe.setView({ ...window.selectionProbe.getView(), domain: observatoryDomain(16) });
+    window.scrollTo(0, 0);
+  }, inspector);
+  await nextFrame(page);
+}
+
+test("hosted selection retains focus and scroll; relationship index covers the full model", async (t) => {
+  const screenshots = process.env.GRAPHITI_SELECTION_CAPTURES;
+  const baseline = process.env.GRAPHITI_SELECTION_BASELINE === "1";
+  for (const [width, height, touch] of [[1440, 900, false], [390, 844, true]]) {
+    const page = await pageFor(t, { viewport: { width, height }, hasTouch: touch, isMobile: touch },
+      { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+    const host = page.locator("#selection-host");
+    await mount(page, true);
+    if (baseline) {
+      assert.ok(screenshots);
+      await page.screenshot({ path: join(screenshots, `before-${width}.png`) });
+      continue;
+    }
+    const scroll = () => host.evaluate((e) => [e.scrollLeft, e.scrollTop, scrollX, scrollY]);
+    for (const [kind, years, inspector] of [["node", 16, true], ["group", null, true], ["edge", 2, true],
+      ["group", null, false]]) {
+      if (!inspector) {
+        await mount(page, false);
+        if (!touch) await host.evaluate((node) => { node.style.transform = "translateY(48px)"; });
+      }
+      await page.evaluate(async ({ kind, years }) => {
+        window.selectionProbe.setOrientation(kind === "group" ? "horizontal" : "vertical");
+        if (years === null) return window.selectionProbe.fit();
+        const { observatoryDomain } = await import("/demo/production-timeline.mjs");
+        window.selectionProbe.setView({ ...window.selectionProbe.getView(), domain: observatoryDomain(years) });
+      }, { kind, years });
+      await nextFrame(page);
+      const selector = `.gt-viewport button[data-gt-action^='["${kind}"']`;
+      const control = host.locator(selector).filter({ visible: true }).and(host.locator("button:not([tabindex='-1'])"));
+      const findVisible = () => control.evaluateAll((buttons) => buttons.findIndex((button) => {
+        const r = button.getBoundingClientRect();
+        const v = button.closest(".gt-viewport").getBoundingClientRect();
+        const x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
+        return r.width > 0 && r.height > 0 && x > v.left && x < v.right && y > v.top && y < v.bottom &&
+          document.elementFromPoint(x, y)?.closest("button") === button;
+      }));
+      let index = await findVisible();
+      if (index < 0) {
+        const plot = host.locator(".gt-viewport");
+        const offsets = await control.evaluateAll((buttons) => buttons.map((button) => {
+          const v = button.closest(".gt-viewport");
+          const r = button.getBoundingClientRect(), b = v.getBoundingClientRect();
+          return [v.scrollLeft + r.left + r.width / 2 - b.left - v.clientWidth / 2,
+            v.scrollTop + r.top + r.height / 2 - b.top - v.clientHeight / 2];
+        }));
+        for (const offset of offsets) {
+          await plot.evaluate((v, [x, y]) => { v.scrollTo(x, y); }, offset);
+          await nextFrame(page);
+          index = await findVisible();
+          if (index >= 0) break;
+        }
+      }
+      assert.notEqual(index, -1, `${width}px ${selector} has no hit-testable control`);
+      const mark = control.nth(index);
+      const key = await mark.getAttribute("data-gt-action");
+      if (touch && !inspector) {
+        await mark.evaluate((button) => {
+          const mark = button.getBoundingClientRect();
+          button.closest("main").style.marginTop = `${Math.max(0, innerHeight - 55 - mark.bottom)}px`;
+        });
+        await nextFrame(page);
+      }
+      const before = await scroll();
+      const markBox = await mark.boundingBox();
+      if (touch) await page.touchscreen.tap(markBox.x + markBox.width / 2, markBox.y + markBox.height / 2);
+      else await page.mouse.click(markBox.x + markBox.width / 2, markBox.y + markBox.height / 2);
+      await nextFrame(page);
+      assert.deepEqual(await scroll(), before);
+      const selected = host.locator("button[aria-pressed=true]").filter({ visible: true });
+      assert.ok(await selected.evaluateAll((buttons, key) => buttons.some((button) => {
+        if (button.dataset.gtAction !== key || button !== document.activeElement) return false;
+        const r = button.getBoundingClientRect();
+        return document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2)?.closest("button") === button;
+      }), key), `${width}px ${kind}, inspector ${inspector}: ${JSON.stringify(await host.evaluate((h) => ({
+        active: document.activeElement?.outerHTML.slice(0, 400),
+        status: h.querySelector(".gt-selection-status").textContent,
+        preview: h.querySelector(".gt-preview").getBoundingClientRect(),
+      })))}`);
+      const status = host.getByRole("status").filter({ hasText: /^Selected: / });
+      assert.equal(await status.getAttribute("aria-live"), "polite");
+      const details = host.locator(kind === "group" && (touch || !inspector) ? ".gt-preview" : ".gt-inspector");
+      if (!inspector) {
+        assert.equal(await host.locator(".gt-inspector").count(), 0);
+        assert.equal(await details.getByRole("button", { name: "Open group in place" }).count(), 0);
+        assert.equal(await details.getByRole("button", { name: /^Zoom to / }).count(), 1);
+      }
+      const bounds = await details.boundingBox();
+      assert.ok(bounds && bounds.x >= 0 && bounds.y >= 0 &&
+        bounds.x + bounds.width <= width + 1 && bounds.y + bounds.height <= height + 1, JSON.stringify(bounds));
+      if (touch && !inspector) assert.ok(bounds.y + bounds.height < markBox.y, "The phone preview opens above a low mark");
+      const close = await details.getByRole("button", { name: /^Close/ }).boundingBox();
+      assert.ok(close && close.y >= bounds.y && close.y + close.height <= bounds.y + bounds.height);
+      if (screenshots && kind === "node") await page.screenshot({ path: join(screenshots, `after-${width}.png`) });
+      if (!inspector) {
+        await page.evaluate(() => window.selectionProbe.resize());
+        await nextFrame(page);
+        if (!touch) {
+          const other = control.filter({ visible: true }).and(
+            host.locator(`button:not([data-gt-action=${JSON.stringify(key)}])`));
+          assert.ok(await other.count() > 0);
+          await other.first().dispatchEvent("pointerover", { pointerType: "mouse", bubbles: true });
+        }
+      }
+      if (kind === "group") {
+        await details.evaluate((card) => { card.scrollTop = card.scrollHeight; });
+        assert.ok(await details.evaluate((card) => card.scrollTop > 0));
+      }
+      await page.keyboard.press("F2");
+      assert.equal(await details.evaluate((card) => card.contains(document.activeElement)), true);
+      if (kind === "group") {
+        assert.ok(await details.evaluate((card) => {
+          const target = document.activeElement.getBoundingClientRect();
+          const top = card.getBoundingClientRect().top + card.clientTop;
+          return target.top >= top - 1 && target.bottom <= top + card.clientHeight + 1;
+        }));
+      }
+      if (!inspector) {
+        assert.ok(await details.evaluate((card) => {
+          const member = document.activeElement;
+          if (!card.matches(":popover-open") || !member?.matches("li button")) return false;
+          const { left, top, width, height } = member.getBoundingClientRect();
+          return document.elementFromPoint(left + width / 2, top + height / 2)?.closest("button") === member;
+        }));
+      }
+      await page.keyboard.press("Escape");
+      assert.equal(await details.isHidden(), true);
+      assert.equal(await page.evaluate(() => document.activeElement.dataset.gtAction), key);
+      assert.deepEqual(await scroll(), before);
+      if (kind === "group") {
+        await page.evaluate(() => window.selectionProbe.resize());
+        await nextFrame(page);
+        assert.ok(await page.evaluate(() => document.activeElement.getAttribute("aria-pressed") !== "true" &&
+          !document.activeElement.getAttribute("aria-keyshortcuts")?.split(" ").includes("F2")));
+      }
+      if (!touch && !inspector) {
+        await page.keyboard.press("Enter");
+        assert.ok(await details.isVisible());
+        await page.evaluate(() => {
+          const end = Date.UTC(2025, 0, 1) / 86400000;
+          window.selectionProbe.setView({ ...window.selectionProbe.getView(), domain: { start: end - 365, end } });
+        });
+        await nextFrame(page);
+        assert.equal(await status.count(), 0);
+        await page.evaluate(() => window.selectionProbe.fit());
+        await nextFrame(page);
+        assert.ok(await control.evaluateAll((buttons, key) => {
+          const group = buttons.find((button) => button.dataset.gtAction === key);
+          return !!group && group.getAttribute("aria-pressed") !== "true" &&
+            !group.getAttribute("aria-keyshortcuts")?.split(" ").includes("F2");
+        }, key));
+      }
+    }
+    await mount(page, false);
+    assert.equal(await host.locator(".gt-inspector").count(), 0);
+    const node = host.locator(".gt-viewport button[data-gt-action^='[\"node\"']:not([tabindex='-1'])").first();
+    await node.evaluate((button) => { button.focus({ preventScroll: true }); });
+    const disabledBefore = await scroll();
+    await page.keyboard.press("Enter");
+    await nextFrame(page);
+    assert.equal(await host.locator(".gt-inspector").count(), 0);
+    assert.match(await host.getByRole("status").filter({ hasText: /^Selected: / }).textContent(), /^Selected: /);
+    assert.deepEqual(await scroll(), disabledBefore);
+    const indexShape = () => page.locator("aside .gt-stubs").evaluate((list) => ({
+      title: list.querySelector("h3").textContent,
+      groups: [...list.querySelectorAll("h4")].map((h) => h.textContent),
+      dates: [...list.querySelectorAll("time[data-day]")].map((date) => Number(date.dataset.day)),
+      columns: new Set([...list.querySelectorAll("li")].map((row) => row.getBoundingClientRect().left)).size,
+    }));
+    const shape = await indexShape();
+    assert.match(shape.title, /Relationships.+\d{4}.+\d{4}/);
+    assert.match(shape.groups[0], /Dated relationships/);
+    assert.equal(shape.columns, 1);
+    assert.ok(shape.dates.length > 50 && shape.dates.every((d, i) => !i || d >= shape.dates[i - 1]));
+    await page.evaluate(() => window.selectionProbe.fit());
+    await nextFrame(page);
+    assert.deepEqual(await indexShape(), shape);
+  }
+});
+
+test("phone overview omits Show on chart for a visible endpoint", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const root = page.locator("#states");
+  const row = root.locator(`.gt-phone-row[data-gt-action='["node","de-empire"]']`);
+  await row.scrollIntoViewIfNeeded();
+  await root.locator(".gt-dated-relationships").evaluate((details) => { details.open = true; });
+  await nextFrame(page);
+  assert.ok(await row.evaluate((node) => {
+    const box = node.getBoundingClientRect();
+    return node.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+  }));
+  const action = root.locator(".gt-stubs .gt-show-endpoint").filter({ hasText: "German Empire" });
+  assert.ok(await action.count());
+  assert.equal(await action.filter({ visible: true }).count(), 0);
+});
+
+test("phone index endpoint enters visible details while the chart is below the fold", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await page.evaluate(async () => {
+    const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const at = (year) => ({ kind: "point", date: { value: `${year}-01-01` } });
+    const build = () => createTimeline({ nodes: [
+      { id: "a", kind: "station", at: at(1950) }, { id: "b", kind: "station", at: at(2000) },
+    ], edges: [1989, 1990].map((year) => ({ id: `edge-${year}`, kind: "linked", source: "a", target: "b",
+      at: at(year) })) }, {
+      placementOf: (n) => n.at, edgePlacementOf: (e) => e.at, isStructural: () => false,
+    });
+    const result = build();
+    if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+    const list = document.createElement("aside");
+    list.style.minHeight = "1100px";
+    const host = Object.assign(document.createElement("div"), { id: "below-fold-chart" });
+    host.style.cssText = "height: 400px; overflow: auto";
+    const wrapper = document.createElement("div");
+    wrapper.append(host);
+    document.body.replaceChildren(list, wrapper);
+    window.selectionProbe = mountTimeline(host, result.value, { nodeLabel: (n) => n.id, relationshipListHost: list,
+      initialView: { ...resetTimelineView(result.value), orientation: "vertical",
+        domain: { start: Date.UTC(1949, 0, 1) / 86400000, end: Date.UTC(1952, 0, 1) / 86400000 } },
+    });
+    window.replaceSelectionModel = () => {
+      const replacement = build();
+      if (!replacement.ok) throw new Error(JSON.stringify(replacement.diagnostics));
+      window.selectionProbe.update(replacement.value);
+    };
+  });
+  const endpoints = page.getByRole("button", { name: "Show b on chart", exact: true });
+  const endpoint = endpoints.first();
+  await endpoint.focus();
+  const before = await page.evaluate(() => scrollY);
+  await page.keyboard.press("Enter");
+  await nextFrame(page);
+  assert.ok(await endpoint.evaluate((button) => button === document.activeElement));
+  const inspector = page.getByRole("region", { name: "Timeline selection details" });
+  const bounds = await inspector.boundingBox();
+  assert.ok(bounds && bounds.y >= 0 && bounds.y + bounds.height <= 844 && bounds.height > 32);
+  await page.keyboard.press("F2");
+  assert.ok(await inspector.getByRole("heading", { name: "b", exact: true }).evaluate((node) =>
+    node === document.activeElement));
+  await page.setViewportSize({ width: 400, height: 844 });
+  await nextFrame(page);
+  assert.ok(await endpoint.isVisible());
+  const maxHeight = await inspector.evaluate((node) => node.style.maxHeight);
+  const mark = page.locator(`.gt-node-label[data-gt-action='["node","b"]']`);
+  await mark.evaluate((node) => {
+    const wrapper = document.querySelector("#below-fold-chart").parentElement;
+    const offset = node.getBoundingClientRect().top - wrapper.getBoundingClientRect().top;
+    wrapper.style.cssText = `position: absolute; top: ${600 - offset}px; width: 100%; height: 1px; overflow: hidden`;
+    window.selectionProbe.resize();
+  });
+  await nextFrame(page);
+  assert.ok(await mark.evaluate((node) => {
+    const top = node.getBoundingClientRect().top;
+    const clip = document.querySelector("#below-fold-chart").parentElement.getBoundingClientRect();
+    return top > clip.bottom && top > 550 && top < 750;
+  }));
+  assert.equal(await inspector.evaluate((node) => node.style.maxHeight), maxHeight);
+  assert.equal(await endpoints.count(), 2);
+  const original = await endpoint.elementHandle();
+  await page.evaluate(() => window.replaceSelectionModel());
+  await nextFrame(page);
+  assert.equal(await original.evaluate((button) => button.isConnected), false);
+  assert.ok(await inspector.getByRole("heading", { name: "b", exact: true }).evaluate((node) =>
+    node === document.activeElement));
+  await page.keyboard.press("Escape");
+  assert.ok(await endpoint.evaluate((button) => button === document.activeElement));
+  assert.equal(await page.evaluate(() => scrollY), before);
+});
+
+test("vertical endpoint reveal clears the pinned axis without scrolling the host", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1100, height: 900 } });
+  await page.evaluate(async () => {
+    const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const nodes = Array.from({ length: 20 }, (_, i) => ({
+      id: `s${i}`, kind: "station", lane: `l${i}`,
+      at: { kind: "point", date: { value: `1950-01-${String(i + 1).padStart(2, "0")}` } },
+    }));
+    const edges = nodes.slice(1).map(({ id }) => ({ id, kind: "linked", source: "s0", target: id }));
+    const build = () => createTimeline({ nodes, edges }, {
+      placementOf: (n) => n.at, isStructural: () => false,
+      lanes: { order: nodes.map((n) => n.lane), of: (n) => n.lane },
+    });
+    const result = build();
+    if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+    const host = Object.assign(document.createElement("div"), { id: "selection-host" });
+    host.style.cssText = "width: 440px; height: 500px; overflow: auto";
+    const list = document.createElement("aside");
+    document.body.replaceChildren(host, list);
+    window.selectionProbe = mountTimeline(host, result.value, {
+      inspector: false, rotateLabels: true, relationshipListHost: list, nodeLabel: (n) => n.id,
+      initialView: { ...resetTimelineView(result.value), orientation: "vertical" },
+    });
+    window.replaceSelectionModel = () => {
+      const replacement = build();
+      if (!replacement.ok) throw new Error(JSON.stringify(replacement.diagnostics));
+      window.selectionProbe.update(replacement.value);
+    };
+  });
+  await nextFrame(page);
+  const host = page.locator("#selection-host");
+  const id = await host.evaluate((node) => {
+    const plot = node.querySelector(".gt-viewport");
+    const axis = node.querySelector(".gt-axis").getBoundingClientRect();
+    const index = document.querySelector("aside");
+    const endpoints = new Set([...index.querySelectorAll(".gt-show-endpoint")]
+      .map((button) => JSON.parse(button.dataset.gtListKey)[1]));
+    for (const card of plot.querySelectorAll(".gt-node-label[data-gt-action]")) {
+      const [, id] = JSON.parse(card.dataset.gtAction);
+      if (!endpoints.has(id)) continue;
+      const rect = card.getBoundingClientRect();
+      const offset = plot.scrollLeft + rect.right - axis.right + 4;
+      if (rect.height && rect.width < axis.width - 8 && offset > 0 && offset <= plot.scrollWidth - plot.clientWidth) {
+        plot.scrollLeft = offset;
+        return id;
+      }
+    }
+    throw new Error("No indexed endpoint can be hidden behind the axis");
+  });
+  const mark = host.locator(`.gt-node-label[data-gt-action='${JSON.stringify(["node", id])}']`);
+  const geometry = () => mark.evaluate((node) => {
+    const host = node.closest("#selection-host");
+    return { mark: node.getBoundingClientRect().toJSON(),
+      axis: host.querySelector(".gt-axis").getBoundingClientRect().right,
+      scroll: [host.scrollTop, scrollY], lane: host.querySelector(".gt-viewport").scrollLeft };
+  });
+  await nextFrame(page);
+  const before = await geometry();
+  assert.ok(before.mark.right <= before.axis);
+  const endpoint = page.getByRole("button", { name: `Show ${id} on chart`, exact: true }).first();
+  await endpoint.evaluate((button) => button.focus({ preventScroll: true }));
+  await page.keyboard.press("Enter");
+  await nextFrame(page);
+  const after = await geometry();
+  assert.ok(after.mark.left >= after.axis - 1);
+  assert.ok(after.lane < before.lane);
+  assert.deepEqual(after.scroll, before.scroll);
+  const original = await endpoint.elementHandle();
+  await page.evaluate(() => window.replaceSelectionModel());
+  await nextFrame(page);
+  assert.equal(await original.evaluate((button) => button.isConnected), false);
+  assert.ok(await endpoint.evaluate((button) => button === document.activeElement));
+  assert.deepEqual((await geometry()).scroll, before.scroll);
+  const hidden = await endpoint.evaluate(async (button) => {
+    button.closest("li").querySelector("button[data-gt-action]").focus({ preventScroll: true });
+    await Promise.resolve();
+    return button.hidden;
+  });
+  assert.equal(hidden, true, "The revealed endpoint action stops being a tab stop after focus leaves");
+});
+
+test("endpoint reveal scrolls a clipped lane into the visible plot", (t) => assertClippedLaneReveal(t, 1));
+test("endpoint reveal scrolls a scaled clipped lane into the visible plot", (t) => assertClippedLaneReveal(t, 0.5));
+
+async function assertClippedLaneReveal(t, scale) {
+  const page = await pageFor(t, { viewport: { width: 1100, height: 650 } });
+  const id = await page.evaluate(async (scale) => {
+    const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const nodes = Array.from({ length: 28 }, (_, i) => ({ id: `s${i}`, kind: "station",
+      at: { kind: "point", date: { value: "1950-01-01" } } }));
+    const result = createTimeline({ nodes, edges: nodes.slice(1).map(({ id }) =>
+      ({ id, kind: "linked", source: "s0", target: id })) }, {
+      placementOf: (n) => n.at, isStructural: () => false, lanes: { order: nodes.map((n) => n.id), of: (n) => n.id },
+    });
+    if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+    const clip = document.createElement("div");
+    clip.style.cssText = `height: 260px; overflow: hidden; transform: scale(${scale}); transform-origin: top left`;
+    const host = Object.assign(document.createElement("div"), { id: "selection-host" });
+    host.style.cssText = "height: 600px; overflow: auto";
+    const list = document.createElement("aside");
+    list.style.cssText = "height: 170px; overflow: auto";
+    clip.append(host);
+    document.body.replaceChildren(list, clip);
+    mountTimeline(host, result.value, { inspector: false, relationshipListHost: list,
+      nodeLabel: (n) => n.id, initialView: resetTimelineView(result.value, undefined, "horizontal") });
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const plot = host.querySelector(".gt-viewport");
+    const clipBottom = clip.getBoundingClientRect().bottom;
+    const plotBottom = plot.getBoundingClientRect().bottom;
+    for (const mark of plot.querySelectorAll(".gt-node-label")) {
+      const rect = mark.getBoundingClientRect();
+      if (rect.height && rect.top > clipBottom && rect.bottom < plotBottom &&
+          rect.bottom - clipBottom < (plot.scrollHeight - plot.clientHeight) * scale) {
+        return JSON.parse(mark.dataset.gtAction)[1];
+      }
+    }
+    throw new Error(JSON.stringify({ clipBottom, plotBottom, scrollHeight: plot.scrollHeight,
+      clientHeight: plot.clientHeight, marks: [...plot.querySelectorAll(".gt-node-label")]
+        .slice(0, 10).map((mark) => mark.getBoundingClientRect().top) }));
+  }, scale);
+  const endpoint = page.getByRole("button", { name: `Show ${id} on chart`, exact: true });
+  await endpoint.scrollIntoViewIfNeeded();
+  await endpoint.evaluate((button) => button.focus({ preventScroll: true }));
+  const scroll = () => page.evaluate(() => {
+    const host = document.querySelector("#selection-host");
+    return [scrollY, host.scrollTop, host.parentElement.scrollTop];
+  });
+  const before = await scroll();
+  await page.keyboard.press("Enter");
+  await nextFrame(page);
+  const mark = page.locator(`.gt-node-label[data-gt-action='${JSON.stringify(["node", id])}']`);
+  assert.ok(await mark.evaluate((node) => {
+    const rect = node.getBoundingClientRect();
+    return node.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+  }));
+  assert.ok(await endpoint.evaluate((button) => button === document.activeElement));
+  assert.deepEqual(await scroll(), before);
+}
+
+test("Escape closes a group preview without clearing another selection", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  await mount(page, true);
+  await page.evaluate(() => {
+    const timeline = window.selectionProbe;
+    timeline.setOrientation("horizontal");
+    timeline.fit();
+    timeline.setView({ ...timeline.getView(), selection: { kind: "node", id: "district-0-0" } });
+  });
+  await nextFrame(page);
+  const host = page.locator("#selection-host");
+  assert.ok(await host.locator(".gt-inspector").isVisible());
+  const group = host.locator(`.gt-surface button[data-gt-action^='["group"']:not([tabindex="-1"])`)
+    .filter({ visible: true }).first();
+  await group.focus();
+  const preview = host.locator(".gt-preview");
+  await preview.waitFor();
+  await page.keyboard.press("ArrowDown");
+  assert.ok(await preview.evaluate((card) => card.contains(document.activeElement)));
+  await page.keyboard.press("Escape");
+  assert.ok(await group.evaluate((button) => button === document.activeElement));
+  assert.equal(await preview.isHidden(), true);
+  assert.deepEqual(await page.evaluate(() => window.selectionProbe.getView().selection),
+    { kind: "node", id: "district-0-0" });
+});
+
+for (const inspector of [false, true]) {
+  test(inspector ? "endpoint reveal restores node details after an annotation" :
+    "endpoint reveal restores a hidden lane for an unchanged selection", (t) => assertHiddenLaneReveal(t, inspector));
+}
+
+async function assertHiddenLaneReveal(t, inspector) {
+  const page = await pageFor(t, { viewport: { width: 900, height: 800 } });
+  await page.evaluate(async (inspector) => {
+    const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const nodes = ["a", "b", "c"].map((id) => ({ id, kind: "station",
+      at: { kind: "point", date: { value: "1950-01-01" } } }));
+    const result = createTimeline({ nodes, edges: [{ id: "ab", kind: "linked", source: "a", target: "b" }] }, {
+      placementOf: (n) => n.at, isStructural: () => false, lanes: { order: ["a", "b", "c"], of: (n) => n.id },
+    });
+    if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+    const host = Object.assign(document.createElement("div"), { id: "selection-host" });
+    host.style.cssText = "height: 450px; overflow: auto";
+    const list = document.createElement("aside");
+    document.body.replaceChildren(host, list);
+    const view = resetTimelineView(result.value, undefined, "vertical");
+    window.selectionProbe = mountTimeline(host, result.value, { inspector, density: "compact",
+      relationshipListHost: list, initialView: { ...view, selection: { kind: "node", id: "b" } },
+      presentationData: { events: [{ id: "event", label: "Annotation",
+        placement: { kind: "point", date: { value: "1950-01-01" } } }] },
+      nodeLabel: (n) => n.id });
+  }, inspector);
+  await nextFrame(page);
+  await page.evaluate(() => window.selectionProbe.setVisibleLanes(["a"]));
+  await nextFrame(page);
+  const mark = page.locator(`.gt-node-label[data-gt-action='["node","b"]']`);
+  assert.equal(await mark.count(), 0);
+  if (inspector) {
+    await page.locator(`.gt-event-label[data-gt-action='["event","event"]']`).press("Enter");
+    await page.keyboard.press("Escape");
+    assert.ok(await page.locator(".gt-inspector").isHidden());
+    assert.deepEqual(await page.evaluate(() => window.selectionProbe.getView().selection), { kind: "node", id: "b" });
+  }
+  const endpoint = page.getByRole("button", { name: "Show b on chart", exact: true });
+  await endpoint.evaluate((button) => button.focus({ preventScroll: true }));
+  const scroll = () => page.evaluate(() => [scrollY, document.querySelector("#selection-host").scrollTop]);
+  const before = await scroll();
+  await page.keyboard.press("Enter");
+  await nextFrame(page);
+  assert.deepEqual(await page.evaluate(() => window.selectionProbe.getVisibleLanes()), ["a", "b"]);
+  assert.equal(await mark.count(), 1);
+  assert.ok(await endpoint.evaluate((button) => button === document.activeElement));
+  assert.deepEqual(await scroll(), before);
+  if (inspector) {
+    const state = await endpoint.evaluate(async (button) => {
+      button.closest("li").querySelector("button[data-gt-action]").focus({ preventScroll: true });
+      await Promise.resolve();
+      return { hidden: button.hidden, tabIndex: button.tabIndex };
+    });
+    assert.deepEqual(state, { hidden: false, tabIndex: -1 });
+    await endpoint.evaluate((button) => button.focus({ preventScroll: true }));
+    await page.keyboard.press("F2");
+    const focusedHeading = () => page.locator(".gt-inspector h3").evaluate((heading) =>
+      heading.textContent === "b" && heading === document.activeElement);
+    assert.ok(await focusedHeading());
+    await page.locator(`.gt-event-label[data-gt-action='["event","event"]']`).press("Enter");
+    await page.keyboard.press("Escape");
+    assert.ok(await page.locator(".gt-inspector").isHidden());
+    await mark.evaluate((button) => button.focus({ preventScroll: true }));
+    await page.keyboard.press("F2");
+    assert.ok(await focusedHeading());
+  }
+}
+
+for (const placement of ["inline", "external"]) test(`relationship index reveals a dated sentence and anchors details (${placement})`, async (t) => {
+  const page = await pageFor(t);
+  await page.evaluate(async (placement) => {
+    const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const date = (year, approximate = false) => ({ kind: "point", date: { value: `${year}-06-10`, approximate } });
+    const nodes = [
+      { id: "a", kind: "station", at: date(1950) }, { id: "b", kind: "station", at: date(1970) },
+      { id: "c", kind: "station", at: date(1990) },
+    ];
+    const link = (id, target, at) => ({ id, kind: "founded", source: "a", target, at });
+    const model = createTimeline({ nodes, edges: [
+      link("recent", "b", date(1990)), link("old", "b", date(1970)),
+      link("approximate", "b", date(1965, true)), link("missing", "c", undefined),
+    ] }, { placementOf: (n) => n.at, edgePlacementOf: (e) => e.at, isStructural: () => false });
+    if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+    const host = document.createElement("div");
+    host.id = "index-host";
+    host.style.cssText = "height: 390px; overflow: auto;";
+    const listHost = Object.assign(document.createElement("div"), { id: "index-list" });
+    document.body.replaceChildren(host, listHost, Object.assign(document.createElement("div"), { style: "height: 100vh" }));
+    window.selectionProbe = mountTimeline(host, model.value, {
+      relationshipListHost: placement === "external" ? listHost : undefined,
+      rotateLabels: true, nodeLabel: (n) => `Station ${n.id.toUpperCase()}`,
+      initialView: { ...resetTimelineView(model.value), domain: {
+        start: Date.UTC(1949, 0, 1) / 86400000, end: Date.UTC(1952, 0, 1) / 86400000,
+      } },
+    });
+
+  }, placement);
+  const host = page.locator("#index-host");
+  if (placement === "inline") await host.locator(".gt-dated-relationships summary").click();
+  const scroller = placement === "inline" ? host.locator(".gt-dated-relationships") : page.locator("#index-list");
+  const index = scroller.locator(".gt-stubs");
+  await scroller.evaluate((node) => {
+    node.style.cssText += "; max-height: 205px; overflow-y: auto;";
+    node.querySelector(".gt-stubs").style.paddingBottom = "160px";
+  });
+  await index.getByRole("heading", { name: "Undated or unverified relationships (2)" }).waitFor();
+  assert.deepEqual(await index.locator("ol time").allTextContents(), ["1970-06-10", "1990-06-10"]);
+  assert.equal(await index.locator("ul li").count(), 2);
+  const choice = index.getByRole("button", { name: /^1990-06-10.*Station A.*Station B/ });
+  await choice.focus();
+  const before = await host.evaluate((h) => [h.scrollTop, scrollY, window.selectionProbe.getView().domain]);
+  await page.keyboard.press("Enter");
+  await nextFrame(page);
+  const after = await host.evaluate((h) => [h.scrollTop, scrollY, window.selectionProbe.getView().domain]);
+  assert.deepEqual(after.slice(0, 2), before.slice(0, 2));
+  assert.notDeepEqual(after[2], before[2]);
+  assert.ok(after[2].start <= Date.UTC(1990, 5, 10) / 86400000 && after[2].end > Date.UTC(1990, 5, 10) / 86400000);
+  assert.equal(await choice.getAttribute("aria-pressed"), "true");
+  assert.equal(await choice.evaluate((button) => button === document.activeElement), true);
+  const marker = host.locator(".gt-relationship-marker");
+  await marker.waitFor({ state: "visible" });
+  assert.match(await marker.textContent(), /Selected relationship: Station A.*Station B/);
+  assert.equal(await index.getByRole("button", { name: "Show Station A on chart" }).count() > 0, true);
+  const position = () => choice.evaluate((button) => [
+    button.getBoundingClientRect().top, document.querySelector(".gt-inspector").getBoundingClientRect().top,
+    document.querySelector("#index-host").scrollTop, scrollY, document.activeElement === button,
+  ]);
+  const anchored = await position();
+  await scroller.evaluate((node) => { node.scrollTop += 12; });
+  await nextFrame(page);
+  const shifted = await position();
+  assert.equal(shifted[0], anchored[0] - 12);
+  assert.equal(shifted[1], anchored[1] - 12);
+  assert.deepEqual(shifted.slice(2), anchored.slice(2));
+  await page.keyboard.press("F2");
+  await host.getByRole("button", { name: "Reveal on timeline" }).press("Enter");
+  await nextFrame(page);
+  assert.deepEqual(await host.evaluate((h) => [h.scrollTop, scrollY, window.selectionProbe.getView().domain]), after);
+  assert.ok(await marker.isVisible());
+  if (placement === "external") {
+    const surface = host.locator(".gt-surface");
+    const start = await surface.evaluate((node) => {
+      const rect = node.closest(".gt-viewport").getBoundingClientRect();
+      return { x: rect.left + rect.width * 0.4, y: rect.top + rect.height * 0.5 };
+    });
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    try {
+      const scrollWidth = () => host.evaluate((node) => [document.documentElement.scrollWidth, node.scrollWidth, window.scrollX, node.scrollLeft]);
+      const beforeDrag = await scrollWidth();
+      await page.mouse.move(start.x + 570, start.y, { steps: 4 });
+      await nextFrame(page);
+      const translation = await marker.evaluate((node) => {
+        const frame = node.closest(".gt-frame");
+        const guide = getComputedStyle(frame.querySelector(".gt-relationship-guide"), "::after");
+        return [parseFloat(guide.translate), parseFloat(frame.style.getPropertyValue("--gt-pan")),
+          parseFloat(guide.left), frame.clientWidth];
+      });
+      const [guidePan, plotPan, guideLeft, plotWidth] = translation;
+      assert.ok(plotPan > 50 && guideLeft + plotPan > plotWidth);
+      assert.ok(Math.abs(guidePan - plotPan) < 0.1);
+      assert.deepEqual(await scrollWidth(), beforeDrag);
+    } finally {
+      await page.mouse.up();
+    }
+  }
+});
+
+test("relationship-first opt-out preserves focus and announces same-named entries separately", async (t) => {
+  const page = await pageFor(t);
+  await page.evaluate(async () => {
+    const { createTimeline } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const nodes = [1950, 1960, 1970].map((year, id) => ({
+      id: String(id), kind: "station", at: { kind: "point", date: { value: `${year}-01-01` } },
+    }));
+    const edges = ["1", "2"].map((id) => ({ id, kind: "linked", source: "0", target: id }));
+    const result = createTimeline({ nodes, edges }, { placementOf: (n) => n.at, isStructural: () => false });
+    if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+    const host = Object.assign(document.createElement("div"), { id: "duplicate-labels" });
+    document.body.replaceChildren(host);
+    window.selectionProbe = mountTimeline(host, result.value, {
+      initialPresentation: "relationships", inspector: false, nodeLabel: () => "Central Station",
+    });
+  });
+  const root = page.locator("#duplicate-labels");
+  const status = root.locator(".gt-selection-status");
+  for (const id of ["1", "2"]) {
+    const edge = root.locator(`.gt-relationships button[data-gt-action='["edge","${id}"]']`);
+    await edge.press("Enter");
+    assert.equal(await edge.getAttribute("aria-pressed"), "true");
+    assert.ok(await edge.evaluate((button) => button === document.activeElement));
+  }
+  await status.evaluate((node) => {
+    window.announcements = [];
+    new MutationObserver(() => window.announcements.push(node.textContent)).observe(node, { childList: true });
+  });
+  for (const id of ["1", "2"]) {
+    await page.evaluate((id) => window.selectionProbe.setView({
+      ...window.selectionProbe.getView(), selection: { kind: "node", id },
+    }), id);
+    await nextFrame(page);
+  }
+  assert.deepEqual(await page.evaluate(() => window.announcements), [
+    "Selected: Central Station. 1960-01-01", "Selected: Central Station. 1970-01-01",
+  ]);
+});
+
+test("details escape a transformed scroll host and return to the outgoing self-link", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1100, height: 800 } });
+  await page.evaluate(async () => {
+    const { createTimeline } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const station = { id: "station", kind: "station" };
+    const build = () => createTimeline({ nodes: [station], edges: [
+      { id: "self", kind: "linked", source: station.id, target: station.id },
+    ] }, {
+      placementOf: () => ({ kind: "point", date: { value: "1950-01-01" } }), isStructural: () => false,
+    });
+    const result = build();
+    if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+    const host = Object.assign(document.createElement("div"), { id: "transformed-host" });
+    host.style.cssText = "height: 420px; overflow: auto; transform: translateY(250px)";
+    document.body.replaceChildren(host);
+    const timeline = mountTimeline(host, result.value, { initialPresentation: "relationships", nodeLabel: () => "Central Station" });
+    window.replaceSelectionModel = () => {
+      const replacement = build();
+      if (!replacement.ok) throw new Error(JSON.stringify(replacement.diagnostics));
+      timeline.update(replacement.value);
+    };
+  });
+  const host = page.locator("#transformed-host");
+  const outgoing = host.locator(`.gt-outgoing button[data-gt-action='["edge","self"]']`);
+  const scroll = () => host.evaluate((node) => [node.scrollTop, scrollY]);
+  await outgoing.focus();
+  const before = await scroll();
+  await page.keyboard.press("Enter");
+  assert.ok(await outgoing.evaluate((button) => button === document.activeElement));
+  await page.evaluate(() => window.replaceSelectionModel());
+  await nextFrame(page);
+  assert.ok(await outgoing.evaluate((button) => button === document.activeElement));
+  await page.keyboard.press("F2");
+  const close = host.getByRole("button", { name: "Close details" });
+  assert.ok(await close.evaluate((button) => {
+    const { left, top, width, height, bottom } = button.getBoundingClientRect();
+    return top >= 0 && bottom <= innerHeight &&
+      document.elementFromPoint(left + width / 2, top + height / 2) === button;
+  }));
+  await page.keyboard.press("Escape");
+  assert.ok(await outgoing.evaluate((button) => button === document.activeElement));
+  assert.deepEqual(await scroll(), before);
+});
