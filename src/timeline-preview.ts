@@ -258,7 +258,7 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
       const target = e.target instanceof Element && e.target.closest<HTMLButtonElement>("button[data-gt-action]");
       if (!target || target.tabIndex === -1 || target === suppressed || element.contains(options.active())) return;
       if (e instanceof PointerEvent) {
-        if (options.previewOnHover(target)) show(target, false, true);
+        if (!selected && options.previewOnHover(target)) show(target, false, true);
       } else if (target.matches(":focus-visible") || (panState === "idle" && target !== trigger)) {
         // A second press without movement must not turn mouse focus into a pinned preview.
         show(target);

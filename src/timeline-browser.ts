@@ -796,7 +796,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     listRoutes = routes;
     return () => {
-      const box = viewport.getBoundingClientRect();
+      const box = visiblePlotBounds();
       const visible = new Set<string>();
       for (const [id, card] of cards) {
         const rect = card.getBoundingClientRect();
@@ -1400,7 +1400,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     return plotLayout;
   }
 
-  function restorePaintFocus(frame: PaintFrame, { phone, axisCross }: ReturnType<typeof layoutPaint>, plotLayout: Layout<N, E>) {
+  function restorePaintFocus(frame: PaintFrame, { phone }: ReturnType<typeof layoutPaint>, plotLayout: Layout<N, E>) {
     const { columns, vertical, showDetailRoutes, focusedAction, priorGroup,
       carry: { previewState, key, remembered } } = frame;
     const groupForNode = (id: string) => plotLayout.groups.find(({ mark }) => mark.entry.kind === "group" &&
@@ -1467,7 +1467,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         if (target && !inspector.hidden) previewController.suppress(target);
         focusControl(target ?? viewport);
       }
-      if (target) revealInViewport(target, axisCross);
+      if (target) revealInViewport(target);
       if (target && detailOrigin?.dataset.gtListKey) revealedOrigin = target;
     }
     if (key && !revealFocused) {
@@ -1528,15 +1528,27 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     previewController.endPaint();
   }
 
-  function revealInViewport(target: HTMLElement, axisCross: number) {
-    const boundary = viewport.getBoundingClientRect();
+  function visiblePlotBounds() {
+    const box = viewport.getBoundingClientRect();
+    const pinned = axis.getBoundingClientRect();
+    const left = box.left + viewport.clientLeft;
+    const top = box.top + viewport.clientTop;
+    return {
+      left: view.orientation === "vertical" ? Math.max(left, pinned.right) : left,
+      top: view.orientation === "horizontal" ? Math.max(top, pinned.bottom) : top,
+      right: left + viewport.clientWidth,
+      bottom: top + viewport.clientHeight,
+    };
+  }
+
+  function revealInViewport(target: HTMLElement) {
+    const boundary = visiblePlotBounds();
     const rect = target.getBoundingClientRect();
-    const dx = rect.left < boundary.left ? rect.left - boundary.left :
-      Math.max(0, rect.right - boundary.left - viewport.clientWidth);
-    const dy = rect.top < boundary.top ? rect.top - boundary.top :
-      Math.max(0, rect.bottom - boundary.top - viewport.clientHeight);
-    if (view.orientation === "vertical") viewport.scrollLeft += dx;
-    else viewport.scrollTop += rect.top < boundary.top + axisCross ? rect.top - boundary.top - axisCross : dy;
+    if (view.orientation === "vertical") {
+      viewport.scrollLeft += rect.left < boundary.left ? rect.left - boundary.left : Math.max(0, rect.right - boundary.right);
+    } else {
+      viewport.scrollTop += rect.top < boundary.top ? rect.top - boundary.top : Math.max(0, rect.bottom - boundary.bottom);
+    }
   }
 
   function paint() {

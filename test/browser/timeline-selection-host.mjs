@@ -125,6 +125,12 @@ test("hosted selection retains focus and scroll; relationship index covers the f
       if (!inspector) {
         await page.evaluate(() => window.selectionProbe.resize());
         await nextFrame(page);
+        if (!touch) {
+          const other = control.filter({ visible: true }).and(
+            host.locator(`button:not([data-gt-action=${JSON.stringify(key)}])`));
+          assert.ok(await other.count() > 0);
+          await other.first().dispatchEvent("pointerover", { pointerType: "mouse", bubbles: true });
+        }
       }
       await page.keyboard.press("F2");
       assert.equal(await details.evaluate((card) => card.contains(document.activeElement)), true);
@@ -166,6 +172,71 @@ test("hosted selection retains focus and scroll; relationship index covers the f
     await nextFrame(page);
     assert.deepEqual(await indexShape(), shape);
   }
+});
+
+test("vertical endpoint reveal clears the pinned axis without scrolling the host", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1100, height: 900 } });
+  await page.evaluate(async () => {
+    const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const nodes = Array.from({ length: 20 }, (_, i) => ({
+      id: `s${i}`, kind: "station", lane: `l${i}`,
+      at: { kind: "point", date: { value: `1950-01-${String(i + 1).padStart(2, "0")}` } },
+    }));
+    const edges = nodes.slice(1).map(({ id }) => ({ id, kind: "linked", source: "s0", target: id }));
+    const result = createTimeline({ nodes, edges }, {
+      placementOf: (n) => n.at, isStructural: () => false,
+      lanes: { order: nodes.map((n) => n.lane), of: (n) => n.lane },
+    });
+    if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+    const host = Object.assign(document.createElement("div"), { id: "selection-host" });
+    host.style.cssText = "width: 440px; height: 500px; overflow: auto";
+    const list = document.createElement("aside");
+    document.body.replaceChildren(host, list);
+    window.selectionProbe = mountTimeline(host, result.value, {
+      inspector: false, rotateLabels: true, relationshipListHost: list, nodeLabel: (n) => n.id,
+      initialView: { ...resetTimelineView(result.value), orientation: "vertical" },
+    });
+  });
+  await nextFrame(page);
+  const host = page.locator("#selection-host");
+  const id = await host.evaluate((node) => {
+    const plot = node.querySelector(".gt-viewport");
+    const axis = node.querySelector(".gt-axis").getBoundingClientRect();
+    const index = document.querySelector("aside");
+    const endpoints = new Set([...index.querySelectorAll(".gt-show-endpoint")]
+      .map((button) => JSON.parse(button.dataset.gtListKey)[1]));
+    for (const card of plot.querySelectorAll(".gt-node-label[data-gt-action]")) {
+      const [, id] = JSON.parse(card.dataset.gtAction);
+      if (!endpoints.has(id)) continue;
+      const rect = card.getBoundingClientRect();
+      const offset = plot.scrollLeft + rect.right - axis.right + 4;
+      if (rect.height && rect.width < axis.width - 8 && offset > 0 && offset <= plot.scrollWidth - plot.clientWidth) {
+        plot.scrollLeft = offset;
+        return id;
+      }
+    }
+    throw new Error("No indexed endpoint can be hidden behind the axis");
+  });
+  const mark = host.locator(`.gt-node-label[data-gt-action='${JSON.stringify(["node", id])}']`);
+  const geometry = () => mark.evaluate((node) => {
+    const host = node.closest("#selection-host");
+    return { mark: node.getBoundingClientRect().toJSON(),
+      axis: host.querySelector(".gt-axis").getBoundingClientRect().right,
+      scroll: [host.scrollTop, scrollY], lane: host.querySelector(".gt-viewport").scrollLeft };
+  });
+  await nextFrame(page);
+  const before = await geometry();
+  assert.ok(before.mark.right <= before.axis);
+  const endpoint = page.locator("aside .gt-show-endpoint").filter({ visible: true });
+  assert.ok(await endpoint.evaluateAll((buttons, id) => buttons.some((button) =>
+    JSON.parse(button.dataset.gtListKey)[1] === id), id));
+  await page.evaluate((id) => window.selectionProbe.reveal({ kind: "node", id }), id);
+  await nextFrame(page);
+  const after = await geometry();
+  assert.ok(after.mark.left >= after.axis - 1);
+  assert.ok(after.lane < before.lane);
+  assert.deepEqual(after.scroll, before.scroll);
 });
 
 test("relationship index separates unverified dates and reveals a dated sentence without outer scrolling", async (t) => {
