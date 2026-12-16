@@ -86,6 +86,10 @@ structural layout. Preserve arbitrary host metadata through typed adapters or
 accessors, including citation locators. Keep generic graph records separate from
 optional temporal descriptions.
 
+The [selected-lineage trace](motion-requirements.md#m2-trace-behavior) follows
+structural ancestry. A tentative link can be shown without turning it into
+a structural predecessor or successor.
+
 **Accept when:** a continuing parent can split, several predecessors can merge,
 and foundation, relationship, ending and origin-context dates remain distinct
 through updates and selection. Unknown endings never imply ongoing existence.

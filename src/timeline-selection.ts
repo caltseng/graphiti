@@ -85,7 +85,8 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
   const setPressed = (scope: HTMLElement) => {
     const key = selectionKey();
     for (const control of scope.querySelectorAll("button[aria-pressed][data-gt-action]")) {
-      control.setAttribute("aria-pressed", String(control.getAttribute("data-gt-action") === key));
+      const pressed = String(control.getAttribute("data-gt-action") === key);
+      if (control.getAttribute("aria-pressed") !== pressed) control.setAttribute("aria-pressed", pressed);
     }
   };
   const list = (controls: readonly HTMLElement[]) => {

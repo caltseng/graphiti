@@ -1,4 +1,6 @@
 import { activeIn, button, el, svgEl } from "./dom.js";
+import { bindLineageTrace, isTentativeLink } from "./lineage-trace.js";
+import type { TraceMark } from "./lineage-trace.js";
 import type { GraphEdge, GraphNode } from "./index.js";
 import { actionKey, memberActionKey, parseActionKey } from "./timeline-action.js";
 import {
@@ -34,7 +36,7 @@ import { selectedStory, storyEmphasis, storySentences } from "./timeline-story.j
 import type { TimelineStory } from "./timeline-story.js";
 import { bindTimelineSelection, kindLabel, sameSelection, timelineButton } from "./timeline-selection.js";
 import type { TimelineSelectionOptions } from "./timeline-selection.js";
-import { describeDateRange, describeMonthDate } from "./timeline-annotations.js";
+import { describeDateRange, describeMonthDate, startDay } from "./timeline-annotations.js";
 import type { NormalizedPlacement } from "./temporal.js";
 
 export type { TimelineLevel, TimelineLevelChange, TimelineTheme } from "./timeline-level.js";
@@ -280,6 +282,30 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let pinching = false;
   let foldedFocus: { key: string; control: HTMLElement } | undefined;
   let destroyed = false;
+  const trace = bindLineageTrace(root, motionSettings,
+    () => presentation === "calendar" && view.selection?.kind === "node" ? view.selection.id : undefined,
+    () => {
+      const starts = new Map(timeline.nodes.map(({ record, bounds }) => [record.id, bounds?.start ?? Infinity]));
+      return timeline.edges.flatMap(({ record, structural, placement }) => {
+        const tentative = isTentativeLink(record.kind);
+        const start = startDay(placement);
+        return structural || tentative ? [{ ...record, tentative,
+          order: start === Infinity ? starts.get(record.target) ?? Infinity : start }] : [];
+      });
+    }, () => {
+      const marks: TraceMark[] = [];
+      for (const element of surface.querySelectorAll<HTMLElement | SVGElement>("[data-gt-mark], [data-gt-action], [data-route-ids]")) {
+        const paths = element.dataset.routeIds === undefined ? undefined : element.matches("path")
+          ? [element as SVGPathElement] : Array.from(element.querySelectorAll<SVGPathElement>("path.gt-route:not(.gt-route-arrow, .gt-route-continuation)"));
+        const action = parseActionKey(element.dataset.gtMark ?? element.dataset.gtAction ??
+          (element.dataset.routeIds === undefined ? undefined : `["route",${element.dataset.routeIds}]`));
+        if (!action) continue;
+        const ids = "members" in action ? action.members : [action.id];
+        if (action.kind === "node" || action.kind === "group") marks.push({ element, kind: "node", ids });
+        if (action.kind === "edge" || action.kind === "route") marks.push({ element, kind: "edge", ids, ...(paths && { paths }) });
+      }
+      return marks;
+    }, win);
   const measured = new Map<string, LabelSize>();
   const findPlotControl = (key: string) => {
     const control = findButton(surface, key);
@@ -313,6 +339,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         next.domain.end === view.domain.end && sameSelection(next.selection, view.selection)) return;
     const changedOrientation = next.orientation !== view.orientation;
     const changedSelection = !sameSelection(next.selection, view.selection);
+    trace.stop();
     if (next.domain.start !== view.domain.start || next.domain.end !== view.domain.end) zoomInput = input;
     if (next.selection?.kind !== "node" || next.selection.id !== wireEndpoint) wireEndpoint = undefined;
     view = next;
@@ -544,6 +571,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     wires.replaceChildren(paths);
   }
   const changePresentation = (next: TimelinePresentation) => {
+    trace.clear();
     presentation = next;
     relationships.hidden = next !== "relationships";
     calendar.hidden = next !== "calendar";
@@ -784,17 +812,17 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const measureBatch = <T>(reads: readonly (() => T)[]): T[] => {
       const pending = new Map<string, HTMLElement>();
       batch = pending;
+      let results: T[];
       try {
-        for (const read of reads) read();
+        results = reads.map((read) => read());
       } finally {
         batch = undefined;
       }
-      if (pending.size) {
-        // Put all missing labels in the DOM before reading any geometry.
-        measure.append(...pending.values());
-        for (const [key, node] of pending) measured.set(key, readSize(node));
-        measure.replaceChildren();
-      }
+      if (!pending.size) return results;
+      // Put all missing labels in the DOM before reading any geometry.
+      measure.append(...pending.values());
+      for (const [key, node] of pending) measured.set(key, readSize(node));
+      measure.replaceChildren();
       return reads.map((read) => read());
     };
     const measureTitleMinimum = (text: string, limit: number, style: string,
@@ -1363,6 +1391,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (!frame) return;
     const plan = layoutPaint(frame);
     const plotLayout = renderPaint(frame, plan);
+    trace.paint(true);
     restorePaintFocus(frame, plan, plotLayout);
     paintedViewport = viewportSize();
     finishPaint(frame, Boolean(plan.phone));
@@ -1656,6 +1685,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       paintedFrame = undefined;
       foldedFocus = undefined;
       motion.stop();
+      trace.stop();
       pendingReveal = undefined;
       measured.clear();
       const previous = view;
@@ -1681,6 +1711,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       gestures.clear();
       abort.abort();
       motion.stop();
+      trace.clear();
       motionSettings.destroy();
       resizeObserver.disconnect();
       if (frame !== null) win.cancelAnimationFrame(frame);

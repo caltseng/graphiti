@@ -69,6 +69,19 @@ for has merged (Graphiti #83, #84).
 | M9 | `stillGoing` | Still-going cue | timeline | Ongoing bodies' end arrows shimmer once on arrival (3 s, then stop); never loops. |
 | M10 | `networkTime` | Network over time | network | A time slider fades relationships in and out by their observed dates; activity bands animate without pulses that imply strength. |
 
+## M2 trace behavior
+
+The M2 trace follows structural predecessors and successors, ordered by edge
+date on the timeline (falling back to target start) and target rank in ordinal
+lineage. `claim`, `claimed` and `disputed` links touching that lineage march as
+dashes; they do not extend structural ancestry. Visible routes take 220 ms per
+hop; long traces group consecutive hops into at most nine beats. A route
+without drawn geometry (for example one listed in overflow) does not acquire
+an invented path. The current selection stays highlighted, and reduced motion
+applies that emphasis instantly. The trace never changes chart selection,
+camera or focus. `trace: false` or `level: "off"` leaves the chart's ordinary
+selection styling and behavior alone.
+
 ## Delivery
 
 M0 first: this document, the option contract on every chart mount, shared motion utilities,

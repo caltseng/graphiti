@@ -126,7 +126,7 @@ export function renderPhoneOverview<N extends GraphNode, E extends GraphEdge>(
       }
       const bars = element("g", { transform: `translate(0 ${-top})` }, svg);
       for (const band of bands) {
-        key.push(drawOverviewBand(element, bars, band));
+        key.push(drawOverviewBand(element, bars, band, true));
         if (!band.inside) continue;
         const text = doc.createElement("span");
         text.className = "gt-phone-band-label gt-overview-label";

@@ -347,6 +347,31 @@ daily points. The current gallery adds bars and lineage, so its navigation
 workload is not comparable to that run. The isolated timeline workloads are
 unchanged. These observations are not pass/fail thresholds or capacity claims.
 
+### Selected-lineage trace budget (M2)
+
+Run `node --test test/browser/lineage-trace.mjs` after building. The benchmark
+uses Chromium 145.0.7632.6, a 1440 × 900 viewport, and four selections per
+chart. The timeline uses the production fixture (18 lanes, 109 records,
+90 relationships, 40 events, 1000–2025) in the 38-year Decades window with zoom
+transitions off. The ordinal lineup uses the largest gallery scope (four cards,
+three relationships).
+
+Local Windows results (AMD Ryzen 9 5900HS), in milliseconds:
+
+| Chart | Trace frames | Trace frame p95 | Longest trace task | Selection-startup frame p95 | Longest startup task |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Timeline horizontal | 64 | 16.7 | None observed | 33.3 | None observed |
+| Timeline vertical | 64 | 16.7 | None observed | 50.1 | 60 |
+| Ordinal lineage | 162 | 16.8 | None observed | — | None observed |
+
+Trace frames and overlapping Long Tasks are measured from the first observed
+overlay through cleanup. Startup is reported separately from input until the
+overlay is observed; it includes existing selection layout, paint, and the wait
+for final route geometry. All three active traces met the <20 ms frame p95
+and ≤50 ms task targets. The full vertical input-to-cleanup window did **not**
+meet the 50 ms target because of a task before the first pulse. This is not a
+pass for end-to-end selection latency or the separate M0 zoom-transition gate.
+
 ### Production timeline motion budget (M0)
 
 The hosted timeline Chromium job runs `node --test test/browser/timeline-motion-budget.mjs`
