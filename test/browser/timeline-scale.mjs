@@ -1,0 +1,183 @@
+import assert from "node:assert/strict";
+import { appendFileSync, writeFileSync } from "node:fs";
+import { cpus, platform, release } from "node:os";
+import { after, test } from "node:test";
+import { geometry, nextFrame, pageFor, span } from "./timeline-helpers.mjs";
+
+const recordsByTier = [109, 1_000, 10_000];
+const viewport = { width: 1440, height: 900 };
+const metrics = [];
+const chartShape = (root) => root.evaluate((host) => {
+  const count = (selector) => host.querySelectorAll(selector).length;
+  return {
+    charts: count(".graphiti-timeline"),
+    axes: count(".gt-axis"),
+    plots: count(".gt-surface > svg"),
+    records: count(".gt-catalogue button[data-gt-action^='[\"node\",']"),
+    relationships: count(".gt-catalogue button[data-gt-action^='[\"edge\",']"),
+    pageOverflow: document.documentElement.scrollWidth > window.innerWidth,
+  };
+});
+async function assertChart(root, records) {
+  assert.deepEqual(await chartShape(root), {
+    charts: 1, axes: 1, plots: 1, records, relationships: records - 109 + 90, pageOverflow: false,
+  });
+}
+
+test("P0-11: the Observatory gallery switches fixtures and zooms one chart", async (t) => {
+  const page = await pageFor(t, { viewport });
+  const root = page.locator("#production-timeline");
+  await root.scrollIntoViewIfNeeded();
+  await root.locator(".gt-axis").waitFor();
+  const plot = root.locator(".gt-viewport");
+  const exhibit = page.locator("#production-timeline-exhibit");
+  const fixture = exhibit.getByLabel("Records");
+  const level = exhibit.getByLabel("Zoom level");
+  await root.getByRole("button", { name: "Switch timeline orientation" }).click();
+  for (const records of [1_000, 10_000, 109]) {
+    await fixture.selectOption(String(records));
+    await assertChart(root, records);
+    assert.equal(await plot.getAttribute("data-orientation"), "vertical");
+    assert.equal(await level.inputValue(), "overview");
+    if (records !== 1_000) continue;
+    await level.selectOption("months");
+    await nextFrame(page);
+    assert.equal(await root.locator(".graphiti-timeline").getAttribute("data-level"), "months");
+    await root.getByRole("button", { name: "Fit timeline" }).click();
+    assert.equal(await level.inputValue(), "overview");
+  }
+});
+
+const view = (page) => page.evaluate(() => window.observatory.chart.getView());
+const time = (page) => page.evaluate(() => performance.now());
+
+async function measureZoom(page, button) {
+  await button.evaluate((button) => {
+    const axis = button.closest(".graphiti-timeline").querySelector(".gt-axis");
+    button.addEventListener("click", ({ timeStamp }) => {
+      window.zoomPaint = null;
+      const observer = new MutationObserver(() => {
+        observer.disconnect();
+        requestAnimationFrame(() => { window.zoomPaint = performance.now() - timeStamp; });
+      });
+      observer.observe(axis, { childList: true });
+    }, { capture: true, once: true });
+  });
+  await button.click({ timeout: 120_000 });
+  await nextFrame(page);
+  const elapsed = await page.evaluate(() => window.zoomPaint);
+  assert.ok(Number.isFinite(elapsed), "the zoom click repainted the date axis");
+  return elapsed;
+}
+
+async function measurePan(page, plot, orientation, level) {
+  await plot.scrollIntoViewIfNeeded();
+  await nextFrame(page);
+  const box = await geometry(plot);
+  // Start on plot background, not a moving card or an open preview left by the previous drag.
+  const point = await page.evaluate(({ x, y, width, height }) => {
+    for (const along of [.4, .25, .55]) {
+      for (const across of [.5, .25, .75, .1, .9]) {
+        const point = { x: x + width * along, y: y + height * across };
+        const target = document.elementFromPoint(point.x, point.y);
+        if (target?.closest(".gt-surface") && !target.closest("button, .gt-preview")) return point;
+      }
+    }
+    return null;
+  }, box);
+  assert.ok(point, "drag starts on the plot background");
+  const { x, y } = point;
+  const before = await view(page);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.evaluate(() => {
+    window.panFrames = [];
+    let last;
+    const sample = (now) => {
+      if (last !== undefined) window.panFrames.push(now - last);
+      last = now;
+      window.panFrame = requestAnimationFrame(sample);
+    };
+    window.panFrame = requestAnimationFrame(sample);
+  });
+  for (let i = 1; i <= 12; i++) {
+    await page.mouse.move(x + (orientation === "horizontal" ? i * 8 : 0), y + (orientation === "vertical" ? i * 8 : 0));
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+  }
+  const frames = await page.evaluate(() => {
+    cancelAnimationFrame(window.panFrame);
+    return window.panFrames;
+  });
+  const released = await time(page);
+  await page.mouse.up();
+  await nextFrame(page);
+  const settleMs = (await time(page)) - released;
+  const after = await view(page);
+  assert.notEqual(after.domain.start, before.domain.start, `${level}: dragging pans the time domain`);
+  assert.deepEqual(after.selection, before.selection, "dragging does not select");
+  assert.ok(frames.length > 0, "drag produced frame intervals");
+  frames.sort((a, b) => a - b);
+  return { panFrameP95Ms: frames[Math.ceil(frames.length * .95) - 1], panFrames: frames.length, panSettleMs: settleMs };
+}
+
+for (const records of recordsByTier) {
+  for (const orientation of ["horizontal", "vertical"]) {
+    test(`P0-11: ${records} records, ${orientation}, all four zoom levels`, async (t) => {
+      const page = await pageFor(t, { viewport, reducedMotion: "no-preference" });
+      const spans = await page.evaluate(async () => {
+        const fixture = await import("/demo/production-timeline.mjs");
+        const host = document.createElement("main");
+        host.id = "scale-probe";
+        document.body.replaceChildren(host);
+        await document.fonts.ready;
+        window.observatory = { ...fixture, host };
+        return fixture.observatorySpans;
+      });
+      await nextFrame(page);
+      const firstRenderMs = await page.evaluate(async ({ records, orientation }) => {
+        const { host, mountProductionTimeline } = window.observatory;
+        const start = performance.now();
+        window.observatory.chart = mountProductionTimeline(host, orientation, { records });
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        return performance.now() - start;
+      }, { records, orientation });
+      const root = page.locator("#scale-probe");
+      const timeline = root.locator(".graphiti-timeline");
+      const plot = root.locator(".gt-viewport");
+      const zoomIn = root.getByRole("button", { name: "Zoom in", exact: true });
+      await assertChart(root, records);
+      assert.equal(await plot.getAttribute("data-orientation"), orientation);
+      assert.equal(await timeline.getAttribute("data-level"), "overview");
+
+      const levels = {};
+      for (const [level, years] of Object.entries(spans)) {
+        // Start at twice the target span so one native zoom step lands in the named level.
+        await page.evaluate((years) => {
+          const { chart, observatoryDomain } = window.observatory;
+          chart.setView({ ...chart.getView(), domain: observatoryDomain(2 * years) });
+        }, years);
+        await nextFrame(page);
+        const before = span((await view(page)).domain);
+        const zoomPaintMs = await measureZoom(page, zoomIn);
+        assert.ok(span((await view(page)).domain) < before, `${level}: zoom reduced the visible span`);
+        assert.equal(await timeline.getAttribute("data-level"), level);
+        levels[level] = { zoomPaintMs, ...await measurePan(page, plot, orientation, level) };
+        assert.equal(await timeline.getAttribute("data-level"), level, "pan preserves the zoom level");
+      }
+      const result = { records, orientation, chromium: page.context().browser().version(), firstRenderMs, levels };
+      metrics.push(result);
+      t.diagnostic(JSON.stringify(result));
+    });
+  }
+}
+
+after(() => {
+  const report = { viewport, density: "compact",
+    environment: { platform: platform(), release: release(), cpu: cpus()[0]?.model, logicalCpus: cpus().length },
+    measurements: metrics };
+  const json = JSON.stringify(report, null, 2);
+  if (process.env.GRAPHITI_TIMELINE_BENCHMARK_OUTPUT) writeFileSync(process.env.GRAPHITI_TIMELINE_BENCHMARK_OUTPUT, `${json}\n`);
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Observatory timeline scale\n\n\`\`\`json\n${json}\n\`\`\`\n`);
+  }
+});

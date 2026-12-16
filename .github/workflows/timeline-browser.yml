@@ -30,6 +30,17 @@ jobs:
       - name: Gate production-scale calendar interactions
         if: ${{ !cancelled() }}
         run: node --test test/browser/timeline-production.mjs
+      - name: Measure Observatory timeline scale
+        if: ${{ !cancelled() }}
+        run: npm run benchmark:timeline
+        env:
+          GRAPHITI_TIMELINE_BENCHMARK_OUTPUT: ${{ runner.temp }}/timeline-scale.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ !cancelled() }}
+        with:
+          name: timeline-scale-evidence
+          path: ${{ runner.temp }}/timeline-scale.json
+          if-no-files-found: warn
       - run: node --test test/browser/spatial.mjs
       - run: node --test test/browser/globe.mjs
       - run: node --test test/browser/gallery-3d.mjs

@@ -254,8 +254,14 @@ During drag, move the current drawing by transform and lay out when the
 gesture settles, or use an equivalent incremental update. Publish timings,
 hardware/runner context, browser, viewport, fixture counts and density in
 [integrated validation](../validation.md). These are regression gates for that
-recorded environment, not universal capacity or latency guarantees. The
-1,000- and 10,000-record tiers are separate follow-on work.
+recorded environment, not universal capacity or latency guarantees.
+
+The 1,000- and 10,000-record stress fixtures add dense date clusters, deep
+chains and branches to the production fixture. Load either in the gallery
+without splitting the chart. Run the [scale benchmark](../validation.md#timeline-scale-benchmark)
+on hosted Chromium at each zoom level in both orientations. Record first
+render, drag frame timing and zoom paint; ineffective interactions fail the
+check, but stress-tier latency is report-only.
 
 ### P0-12: Readable at every zoom
 

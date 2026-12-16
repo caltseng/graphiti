@@ -59,9 +59,12 @@ horizontal scrolling.
 
 The synthetic **Observatory network** scales the same calendar to 18 lanes,
 109 records, 90 relationships and 40 events. Lanes scroll inside one shared plot
-without duplicating its time axis.
+without duplicating its time axis. Choose 1,000 or 10,000 records and jump
+between Overview, Decades, Years and Months near the 1970 cluster.
 
-![Observatory network records and events on a single horizontal time axis.](gallery/timeline-production.png)
+![The Observatory network in Overview, showing the record and zoom-level selectors and one horizontal time axis.](gallery/timeline-production.png)
+
+![The 1,000-record Observatory fixture in Months, with clustered records and dated relationship routes beneath the single time axis.](gallery/timeline-scale-months.png)
 
 The **3D** switch shows the same records on an orbitable stage: time stays on
 one horizontal scale while lanes and overlap rows recede into depth. The
@@ -167,6 +170,8 @@ the **Explore in 3D** guide (`explore-3d`) and the 3D station log at a 390 by
 Pass a capture name to refresh only that exhibit: for example,
 `node demo/capture-gallery.mjs lineage`, `node demo/capture-gallery.mjs globe`,
 or `node demo/capture-gallery.mjs pie-3d` for the two 3D pie images.
+Use `node demo/capture-gallery.mjs timeline-production timeline-scale-months`
+for both Observatory views.
 For the network exhibits run
 `node demo/capture-gallery.mjs network network-frequency-3d network-recency-3d`
 to capture the default SVG view, resting 3D frequency and rotated 3D recency.

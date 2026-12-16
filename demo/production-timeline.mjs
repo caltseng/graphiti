@@ -34,8 +34,51 @@ export const productionScale = {
   start: nodes[0].placement.start.value, end: nodes.at(-1).placement.date.value,
 };
 
-export function mountProductionTimeline(host, orientation = "horizontal") {
-  const model = createTimeline({ nodes, edges }, {
+export const observatorySpans = { overview: 90, decades: 38, years: 12, months: 3 };
+
+export function observatoryDomain(years) {
+  const span = years * 365.2425;
+  const start = Date.UTC(1970, 0, 1) / 86_400_000 - span / 2;
+  return { start, end: start + span };
+}
+
+function observatoryGraph(records) {
+  if (records === productionScale.records) return { nodes, edges };
+  if (records !== 1000 && records !== 10000) throw new RangeError(`Unknown observatory fixture: ${records}`);
+  const additions = records - nodes.length;
+  const extraNodes = [], extraEdges = [];
+  for (let i = 0; i < additions; i++) {
+    const laneIndex = i % lanes.length;
+    const step = Math.floor(i / lanes.length);
+    const steps = Math.ceil((additions - laneIndex) / lanes.length);
+    const early = Math.floor(steps * .55);
+    // Spread records over centuries, then bunch several branches on the same days near 1970.
+    const firstYear = 1020 + laneIndex * 41;
+    const clusters = Math.ceil((steps - early) / 4);
+    const cluster = Math.floor((step - early) / 4);
+    const year = step < early ? firstYear + Math.floor((1875 - firstYear) * step / early) :
+      1970 + Math.trunc((cluster - Math.floor(clusters / 2)) * 36 / clusters);
+    const start = step < early ? date(year) : date(year, 6, 10);
+    const lane = lanes[laneIndex];
+    const id = `annex-${i}`;
+    const end = step % 11 === 0 ? { kind: "unknown" } :
+      { kind: "known", date: date(year + 4 + step % 13) };
+    extraNodes.push({ id, lane, kind: "station", label: `${lane} Survey Annex ${step + 1}`,
+      placement: { kind: "interval", start, end } });
+    // Each 12-record segment extends the main chain, with four siblings branching from its midpoint.
+    const slot = step % 12;
+    const parent = step - (slot === 0 ? 5 : slot >= 8 ? slot - 3 : 1);
+    extraEdges.push({ id: `annex-transfer-${i}`,
+      source: parent < 0 ? `district-${laneIndex}-0` : `annex-${parent * lanes.length + laneIndex}`,
+      target: id, kind: "transfer", phrase: "established", placement: { kind: "point", date: start } });
+  }
+  return { nodes: [...nodes, ...extraNodes], edges: [...edges, ...extraEdges] };
+}
+
+export function mountProductionTimeline(host, orientation = "horizontal", {
+  records = productionScale.records, onLevelChange,
+} = {}) {
+  const model = createTimeline(observatoryGraph(records), {
     placementOf: (record) => record.placement,
     edgePlacementOf: (record) => record.placement,
     isStructural: (edge) => edge.phrase === "established",
@@ -49,6 +92,7 @@ export function mountProductionTimeline(host, orientation = "horizontal") {
     nodeLabel: (record) => record.label,
     laneTitle: (lane) => lane,
     initialView: { ...resetTimelineView(model.value), orientation },
+    onLevelChange,
     presentationData: {
       shortLabel: (record) => record.label.replace(/^Observatory district \d+ /, ""),
       relationshipPhrase: (edge) => edge.phrase,
@@ -66,11 +110,28 @@ export function mountProductionTimeline(host, orientation = "horizontal") {
 
 const exhibit = document.getElementById("production-timeline");
 if (exhibit) {
+  const fixture = document.getElementById("observatory-fixture");
+  const level = document.getElementById("observatory-level");
+  let chart;
   exhibit.style.minHeight = "1px";
   const observer = new IntersectionObserver(([entry]) => {
-    if (!entry.isIntersecting) return;
+    if (entry.isIntersecting && !chart) load();
+  });
+  function load() {
     observer.disconnect();
-    mountProductionTimeline(exhibit);
+    const orientation = chart?.getView().orientation ?? "horizontal";
+    chart?.destroy();
+    chart = mountProductionTimeline(exhibit, orientation, {
+      records: Number(fixture.value),
+      onLevelChange: ({ level: current }) => { level.value = current; },
+    });
+    level.value = chart.getLevel();
+  }
+  fixture.addEventListener("change", load);
+  level.addEventListener("change", () => {
+    const domain = observatoryDomain(observatorySpans[level.value]);
+    if (!chart) load();
+    chart.setView({ ...chart.getView(), domain });
   });
   observer.observe(exhibit);
 }

@@ -7,6 +7,8 @@ import { createDemoServer } from "./server.mjs";
 const output = new URL("../docs/gallery/", import.meta.url);
 const timeline = 'section[aria-labelledby="log-title"]';
 const pie = 'section[aria-labelledby="inventory-title"]';
+const observatory = "#production-timeline-exhibit";
+const observatoryReady = "#production-timeline .gt-surface svg > g";
 const requested = process.argv.slice(2);
 if (requested.length === 0 && process.env.GRAPHITI_CAPTURE) requested.push(process.env.GRAPHITI_CAPTURE);
 const windows = new Map([
@@ -32,7 +34,8 @@ const captures = [
   ["timeline-dense", "#dense-exhibit", "#dense-registry .gt-surface svg > g"],
   ["timeline-lifespan", "#lifespan-exhibit", "#lifespan-registry .gt-surface svg > g"],
   ["timeline-lifespan-vertical", "#lifespan-exhibit", "#lifespan-registry .gt-surface svg > g"],
-  ["timeline-production", "#production-timeline-exhibit", "#production-timeline .gt-surface svg > g"],
+  ["timeline-production", observatory, observatoryReady],
+  ["timeline-scale-months", observatory, observatoryReady],
   ["ww2-states", "#ww2-states", "#states .gt-labels .gt-label"],
   ["ww2-events", "#ww2-events", "#war .gt-labels .gt-label"],
   ...[...windows.keys()].map((name) => [name, "#ww2-states", "#states .gt-labels :is(.gt-label, .gt-phone-row)"]),
@@ -49,7 +52,7 @@ const captures = [
   ["globe", "main", "#globe canvas", "/globe"],
 ].filter(([name]) => requested.length === 0 || requested.includes(name));
 assert.ok(captures.length, "Provide a gallery name: timeline, explore-3d, timeline-3d, timeline-3d-mobile, timeline-dense, timeline-lifespan, "
-  + "timeline-lifespan-vertical, timeline-production, ww2-states, ww2-events, pie, pie-3d, network, "
+  + "timeline-lifespan-vertical, timeline-production, timeline-scale-months, ww2-states, ww2-events, pie, pie-3d, network, "
   + "network-frequency-3d, network-recency-3d, bars, lineage, globe");
 const server = createDemoServer().listen(0, "127.0.0.1");
 let browser;
@@ -91,7 +94,7 @@ try {
       await page.goto(`${origin}${path}`);
       currentRoute = path;
     }
-    if (name === "timeline-production") await page.locator(target).scrollIntoViewIfNeeded();
+    if (target === observatory) await page.locator(target).scrollIntoViewIfNeeded();
     if (name.startsWith("timeline-3d")) {
       await page.getByRole("group", { name: "Station log timeline view" }).getByRole("button", { name: "3D" }).click();
       await page.locator(ready).first().waitFor();
@@ -111,6 +114,15 @@ try {
         .selectOption(JSON.stringify(["node", recency ? "relay-60" : "oro"]));
     } else {
       await page.locator(ready).first().waitFor({ state: "attached" });
+    }
+    if (target === observatory) {
+      const records = name === "timeline-scale-months" ? "1000" : "109";
+      const fixture = page.locator("#observatory-fixture");
+      if (await fixture.inputValue() !== records) await fixture.selectOption(records);
+      if (name === "timeline-scale-months") {
+        await page.locator("#observatory-level").selectOption("months");
+        await page.locator('#production-timeline .graphiti-timeline[data-level="months"]').waitFor();
+      }
     }
     if (windows.has(name)) {
       if (mobile || name.includes("preview")) {

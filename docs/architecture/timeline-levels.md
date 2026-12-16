@@ -9,6 +9,11 @@ same span decision. Panning without a span change, rotating, resizing, and
 changing selection do not by themselves change level. The level is derived, not
 stored in the serialized `TimelineView`.
 
+The [Observatory exhibit](../../demo/production-timeline.mjs) is a host example:
+its level picker requests date windows through `setView`, while `getLevel()`
+and `onLevelChange` reflect the level the calendar actually renders. Changing
+the fixture replaces the mount, retaining orientation in one chart.
+
 Initial spans at or below 4, 20 and 60 mean Gregorian years select months,
 years and decades respectively; wider spans select overview. Zooming in uses
 the same boundaries; zooming out switches only once the corresponding boundary

@@ -46,6 +46,7 @@
     "demo": "npm run build && node demo/server.mjs",
     "test:package": "node test/package-smoke.mjs",
     "benchmark": "node test/browser/gallery-benchmark.mjs",
+    "benchmark:timeline": "node --test test/browser/timeline-scale.mjs",
     "benchmark:3d": "node test/browser/gallery-3d-benchmark.mjs",
     "test:browser": "npm run build && node --test test/browser/timeline.mjs test/browser/timeline-3d.mjs",
     "test:browser:pie": "npm run build && node --test test/browser/pie.mjs test/browser/pie-3d.mjs",

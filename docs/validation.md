@@ -6,7 +6,7 @@ evaluation.
 
 | Contract | Targeted evidence | Unfulfilled or unverified |
 | --- | --- | --- |
-| [Timeline](spec/timeline-library-requirements.md) | Model and Chromium fixtures cover truthful dates and spans, ancestry, compact lanes, grouping and route details, input, resize and teardown. See [production-scale evidence](#production-scale-timeline). | No physical-touch or screen-reader evaluation, cross-engine capacity claim, or measured 1,000-/10,000-record tiers. Rotated vertical labels have no reader-comprehension evaluation. See also [P0-12](#calendar-readability-results). |
+| [Timeline](spec/timeline-library-requirements.md) | Model and Chromium fixtures cover truthful dates and spans, ancestry, compact lanes, grouping and route details, input, resize and teardown. See [production-scale evidence](#production-scale-timeline) and [stress measurements](#timeline-scale-benchmark). | No physical-touch or screen-reader evaluation or cross-engine capacity claim. Rotated vertical labels have no reader-comprehension evaluation. See also [P0-12](#calendar-readability-results). |
 | [Pie/donut](spec/pie-component-requirements.md) | PIE-01 through PIE-07 / PIE-A through PIE-J cover geometry, missing values, drill and focus, label/list access, motion and mount isolation. | No physical-touch or assistive-technology evaluation, cross-engine results or supported scale. |
 | [Network](spec/network-component-requirements.md) | NET-01 through NET-07 / NET-A through NET-H cover identity, typed edge evidence, bands and uncertainty, full cohort access, atomic replacement and input. The package and Chromium checks also cover static SVG and strict CSP. | Live sources, access/ingest and recency/frequency computation are out of scope. No physical-touch or assistive-technology evaluation, cross-engine results or supported scale. |
 | [Globe (G1-G8)](architecture/globe.md#globe-contract-g1-g8) | G1-G4 and G6 cover projection, clipping, holes, hit testing and view bounds; the [globe Chromium fixture](../README.md#globe-browser-check) covers pointer, list and keyboard access, emulated pinch, labels and reduced motion. | No physical-touch, assistive-technology, cross-engine, scale or real boundary-data evidence. Host token overrides are not measured. |
@@ -28,7 +28,7 @@ scope; consumer repositories own their integrations.
 | --- | --- |
 | Graphiti foundation docs | Tracked footprint and links |
 | Graphiti typed core | Build, model fixtures and installed tarball: ESM, CommonJS, declarations, CSS and static reports |
-| Graphiti timeline Chromium | Timeline including production-scale latency gates, globe, spatial foundation, integrated 3D gallery, benchmarks and gallery capture |
+| Graphiti timeline Chromium | Timeline including production-scale latency gates and 109/1,000/10,000-record scale, globe, spatial foundation, integrated 3D gallery, benchmarks and gallery capture |
 | Graphiti pie Chromium | 2D and 3D pie |
 | Graphiti network Chromium | 2D and 3D network, ordinal lineage and static reports |
 | Graphiti bars Chromium | Fixed bars and captures |
@@ -92,6 +92,48 @@ observer found no task of 50 ms or more in the sample.
 |---|---:|---:|---:|---:|---:|
 | Horizontal | 55 | 16.8 / — | 31.1 / 62.7 / 46.1 | — | 47.0 / 146.4 / 41.0 / 80.5 |
 | Vertical | 65 | 16.7 / — | 64.6 / 80.1 / 58.8 | 51 | 58.6 / 102.3 / 57.8 / 67.7 |
+
+## Timeline scale benchmark
+
+Run `npm run benchmark:timeline` after building and installing Chromium.
+The gallery and benchmark share the deterministic [Observatory fixtures](../demo/production-timeline.mjs).
+The 1,000- and 10,000-record variants keep the 18 lanes and 40 events and add
+891 and 9,891 dated relationships, respectively. Added records extend deep
+chains with side branches, overlap across centuries and cluster on the same
+dates near 1970. The benchmark also exercises the actual gallery's selectors
+and checks that changing fixtures keeps one chart.
+
+The hosted `Graphiti timeline Chromium` check records the complete matrix in
+its job summary and the `timeline-scale-evidence` JSON artifact (set
+`GRAPHITI_TIMELINE_BENCHMARK_OUTPUT` for JSON locally). It mounts each size in
+both orientations at 1440x900, compact density and normal motion. First
+render is fixture construction through the second animation frame at fit.
+For each level, a native zoom button moves to a measured window near 1970
+(90, 38, 12 or 3 years). Zoom timing runs from the click to the animation
+frame after axis repaint. Pan timing samples animation-frame intervals during
+an actual pointer drag; pointer release and its layout are timed separately.
+Timings are single samples, not input-to-display or supported-capacity claims.
+The matrix checks for actual render, zoom and pan effects; Scenario N above
+still enforces the production latency budgets separately.
+
+Local baseline: Chromium 145.0.7632.6 on Windows 11 build 26300, AMD Ryzen 9
+5900HS (16 logical CPUs), using the same viewport and workloads described
+above. All times are in milliseconds. Per-level columns show **pan p95 /
+zoom paint**.
+
+| Records | Orientation | First render at fit | Overview | Decades | Years | Months |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 109 | Horizontal | 56.4 | 16.8 / 52.5 | 16.7 / 84.4 | 16.7 / 45.2 | 16.8 / 51.1 |
+| 109 | Vertical | 78.7 | 16.8 / 48.3 | 16.8 / 97.4 | 16.7 / 46.7 | 16.7 / 55.9 |
+| 1,000 | Horizontal | 307.4 | 16.7 / 114.1 | 16.8 / 529.7 | 16.8 / 267.9 | 16.8 / 185.0 |
+| 1,000 | Vertical | 436.2 | 16.8 / 146.0 | 50.0 / 982.2 | 16.8 / 300.6 | 16.7 / 203.4 |
+| 10,000 | Horizontal | 3,077.8 | 16.7 / 606.8 | 133.4 / 9,015.9 | 250.0 / 8,040.7 | 116.7 / 2,080.1 |
+| 10,000 | Vertical | 5,429.3 | 16.8 / 645.8 | 566.6 / 55,101.4 | 250.0 / 8,916.9 | 100.0 / 3,077.2 |
+
+All measured interactions changed the view, but the dense 10,000-record
+vertical Decades window took about 55 seconds to redraw on zoom and 33
+seconds to settle after drag. This is a stress fixture, not a responsive
+10,000-record capacity claim.
 
 ## Calendar readability results
 
@@ -218,10 +260,11 @@ npm install --ignore-scripts --no-package-lock
 npm exec -- playwright install chromium
 npm run build
 npm run benchmark
+npm run benchmark:timeline
 npm run benchmark:3d
 ```
 
-Both benchmarks use the built gallery at 1280x900, device scale 1 and
+The original 2D and 3D benchmarks use the built gallery at 1280x900, device scale 1 and
 reduced motion. Compare only matched environments and workloads. The 2D
 harness measures gallery navigation, button interactions and isolated timeline
 mount/zoom (100, 1,000 and 10,000 daily points, plus 100 points with 99
