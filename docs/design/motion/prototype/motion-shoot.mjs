@@ -1,18 +1,21 @@
 import { createServer } from "node:http";
 import { readFile, rename, mkdir, copyFile } from "node:fs/promises";
-import { extname, join } from "node:path";
+import { extname } from "node:path";
 import { chromium } from "playwright";
 
-const root = process.cwd();
 const out = process.argv[2];
 const only = process.argv[3]?.split(",");
 const types = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
-const pages = new Set(["/motion.html", "/story.html", "/motion-module.mjs"]);
+const pages = new Map([
+  ...["motion.html", "story.html", "motion-module.mjs"].map((name) => [`/${name}`, name]),
+  ["/demo/ww2-fixtures.mjs", "../../../../demo/ww2-fixtures.mjs"],
+  ["/demo/ww2-presentation.mjs", "../../mocks/timeline/ww2-presentation.mjs"],
+]);
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, "http://127.0.0.1");
-  if (!pages.has(url.pathname)) { res.writeHead(404); res.end(); return; }
-  const path = url.pathname.slice(1);
-  try { const body = await readFile(join(root, path)); res.writeHead(200, { "content-type": types[extname(path)] ?? "application/octet-stream" }); res.end(body); }
+  const path = pages.get(url.pathname);
+  if (!path) { res.writeHead(404); res.end(); return; }
+  try { const body = await readFile(new URL(path, import.meta.url)); res.writeHead(200, { "content-type": types[extname(path)] ?? "application/octet-stream" }); res.end(body); }
   catch { res.writeHead(404); res.end(); }
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));

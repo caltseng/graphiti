@@ -25,7 +25,13 @@ export async function sampleTimelineMotion(page, steps) {
           last = now;
           const active = surface.hasAttribute("data-motion");
           sawMotion ||= active;
-          if ((!active && sawMotion) || now - start > 1000) {
+          if (!active && sawMotion) {
+            // Include the task and frame interval that actually painted cleanup.
+            requestAnimationFrame((end) => {
+              frames.push(end - now);
+              resolve({ level, actual: chart.getLevel(), start, end, sawMotion, active, frames });
+            });
+          } else if (now - start > 1000) {
             resolve({ level, actual: chart.getLevel(), start, end: now, sawMotion, active, frames });
           } else requestAnimationFrame(tick);
         }
@@ -45,6 +51,34 @@ export async function sampleTimelineMotion(page, steps) {
     }));
   }, steps);
 }
+
+test("M0: the budget sampler includes a long task on the completion frame", async (t) => {
+  const page = await pageFor(t);
+  await page.evaluate(() => {
+    const host = document.createElement("main");
+    host.id = "motion-budget";
+    const surface = document.createElement("div");
+    surface.className = "gt-surface";
+    host.append(surface);
+    document.body.replaceChildren(host);
+    window.motionBudgetChart = {
+      getView: () => ({}),
+      getLevel: () => "decades",
+      setView() {
+        surface.setAttribute("data-motion", "");
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          surface.removeAttribute("data-motion");
+          const deadline = performance.now() + 65;
+          while (performance.now() < deadline) { /* Simulate expensive transition cleanup. */ }
+        }));
+      },
+    };
+  });
+  const [sample] = await sampleTimelineMotion(page, [["decades", 38]]);
+  assert.ok(sample.sawMotion && !sample.active);
+  assert.ok(sample.maxTask >= 60, `completion task was excluded: ${sample.maxTask} ms`);
+  assert.ok(Math.max(...sample.frames) >= 60);
+});
 
 for (const orientation of ["horizontal", "vertical"]) {
   test(`M0: production timeline motion budget (${orientation})`, async (t) => {
