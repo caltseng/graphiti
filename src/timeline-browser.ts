@@ -302,18 +302,19 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     positionSelectionCard(inspector, anchor ?? frame, Boolean(anchor));
   }
   function visibleTriggerBounds(trigger?: HTMLElement) {
-    if (!win || !trigger?.isConnected) return undefined;
+    if (!trigger?.isConnected) return undefined;
     const rect = trigger.getBoundingClientRect();
-    let left = Math.max(0, rect.left), top = Math.max(0, rect.top);
-    let right = Math.min(doc.documentElement.clientWidth, rect.right), bottom = Math.min(win.innerHeight, rect.bottom);
-    if (surface.contains(trigger)) {
-      const plot = visiblePlotBounds();
-      left = Math.max(left, plot.left);
-      top = Math.max(top, plot.top);
-      right = Math.min(right, plot.right);
-      bottom = Math.min(bottom, plot.bottom);
-    }
-    for (let node: HTMLElement | null = trigger; node && right > left && bottom > top;) {
+    const plot = surface.contains(trigger) ? visiblePlotBounds() : rect;
+    return clippedBounds(trigger, {
+      left: Math.max(rect.left, plot.left), top: Math.max(rect.top, plot.top),
+      right: Math.min(rect.right, plot.right), bottom: Math.min(rect.bottom, plot.bottom),
+    });
+  }
+  function clippedBounds(element: HTMLElement, bounds: Pick<DOMRect, "left" | "top" | "right" | "bottom">) {
+    if (!win) return undefined;
+    let left = Math.max(0, bounds.left), top = Math.max(0, bounds.top);
+    let right = Math.min(doc.documentElement.clientWidth, bounds.right), bottom = Math.min(win.innerHeight, bounds.bottom);
+    for (let node: HTMLElement | null = element; node && right > left && bottom > top;) {
       const tree = node.getRootNode();
       node = node.parentElement ?? (tree instanceof ShadowRoot && tree.host instanceof HTMLElement ? tree.host : null);
       if (!node || node === doc.documentElement || node === doc.body) continue;
@@ -1610,7 +1611,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   }
 
   function revealInViewport(target: HTMLElement) {
-    const boundary = visiblePlotBounds();
+    const plot = visiblePlotBounds();
+    const boundary = clippedBounds(viewport, plot) ?? plot;
     const rect = target.getBoundingClientRect();
     if (view.orientation === "vertical") {
       viewport.scrollLeft += rect.left < boundary.left ? rect.left - boundary.left : Math.max(0, rect.right - boundary.right);
