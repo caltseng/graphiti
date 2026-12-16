@@ -270,7 +270,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const viewportSize = () => ({ width: viewport.clientWidth, height: viewport.clientHeight });
   let zoomInput: ZoomInput = "step";
   let zoomAnchor: { domain: TimeDomain; vertical: boolean; pixel: number; date: number;
-    length: number; inset: number; input: ZoomInput } | undefined;
+    length: number; origin: number; input: ZoomInput } | undefined;
+  const clientOrigin = (vertical: boolean) => {
+    const box = viewport.getBoundingClientRect();
+    return vertical ? box.top + viewport.clientTop : box.left + viewport.clientLeft;
+  };
   let pinching = false;
   let foldedFocus: { key: string; control: HTMLElement } | undefined;
   let destroyed = false;
@@ -1362,9 +1366,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (anchor && anchor.domain === view.domain && anchor.vertical === frame.vertical) {
       const inset = headingInsetFor(level, paintedViewport.width, frame.flowing, frame.vertical);
       const along = (frame.vertical ? paintedViewport.height : paintedViewport.width) - axisInset - inset;
-      if (along > 0 && (anchor.length !== along || anchor.inset !== inset)) {
-        // A lane scrollbar can appear or disappear during zoom. Reproject once against the new client box.
-        const start = anchor.date - span() * (anchor.pixel - inset) / along;
+      const origin = clientOrigin(frame.vertical) + inset;
+      if (along > 0 && (anchor.length !== along || anchor.origin !== origin)) {
+        // The lane picker can move the plot and a lane scrollbar can resize it during zoom.
+        const start = anchor.date - span() * (anchor.pixel - origin) / along;
         apply({ ...view, domain: clampDomain({ start, end: start + span() }, extent()).domain }, false, anchor.input);
       }
     }
@@ -1394,8 +1399,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const destination = anchor + (to + headingInset - nextInset) / nextLength - from / initialLength;
     const start = initial.start + span * anchor - width * destination;
     const domain = clampDomain({ start, end: start + width }, bounds).domain;
-    zoomAnchor = { domain, vertical: view.orientation === "vertical", pixel: to + headingInset,
-      date: initial.start + span * from / initialLength, length: nextLength, inset: nextInset, input };
+    const vertical = view.orientation === "vertical";
+    const origin = clientOrigin(vertical);
+    zoomAnchor = { domain, vertical, pixel: origin + to + headingInset,
+      date: initial.start + span * from / initialLength, length: nextLength, origin: origin + nextInset, input };
     apply({ ...view, domain }, false, input);
   };
   const scrollAxis = () => view.orientation === "vertical" ? "scrollLeft" : "scrollTop";

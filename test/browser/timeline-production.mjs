@@ -119,14 +119,16 @@ test("D / P0-05: wheel anchor survives a classic lane scrollbar appearing and di
       const v = host.querySelector(".gt-viewport");
       const surface = v.querySelector(".gt-surface");
       const length = () => (vertical ? v.clientHeight : v.clientWidth) - 32;
-      const pixel = Math.floor(length() / 2);
-      const date = ({ start, end }) => start + (end - start) * pixel / length();
+      const origin = () => (vertical ? v.getBoundingClientRect().top + v.clientTop :
+        v.getBoundingClientRect().left + v.clientLeft) + 16;
+      const pixel = Math.round(origin() + length() / 2);
+      const date = ({ start, end }) => start + (end - start) * (pixel - origin()) / length();
       const results = [];
       for (const overflow of [true, false]) {
         const before = date(chart.getView().domain), oldLength = length();
         const box = v.getBoundingClientRect();
         surface.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: -100,
-          clientX: box.left + v.clientLeft + 16 + pixel, clientY: box.top + v.clientTop + 16 + pixel }));
+          clientX: vertical ? box.left + 40 : pixel, clientY: vertical ? pixel : box.top + 40 }));
         // Change lane capacity between the gesture and its paint, without resizing the time axis.
         if (vertical) host.style.width = overflow ? "220px" : "1600px";
         else host.style.setProperty("--gt-height", overflow ? "90px" : "1400px");
@@ -138,6 +140,48 @@ test("D / P0-05: wheel anchor survives a classic lane scrollbar appearing and di
       return results;
     }, vertical);
     assert.deepEqual(errors, [[-1, 0], [1, 0]], vertical ? "vertical" : "horizontal");
+  }
+});
+
+test("D / P0-05: vertical zoom keeps the screen date when the lane picker toggles", async t => {
+  const page = await pageFor(t, { hasTouch: true, viewport: { width: 1440, height: 900 } });
+  await page.evaluate(async () => {
+    const { mountProductionTimeline } = await import("/demo/production-timeline.mjs");
+    const host = document.createElement("div");
+    document.body.replaceChildren(host);
+    window.production = mountProductionTimeline(host, "vertical");
+  });
+  const plot = page.locator(".gt-viewport");
+  const picker = page.locator(".gt-lane-picker");
+  const cdp = await page.context().newCDPSession(page);
+  for (const touch of [false, true]) {
+    await setSpan(page, 80);
+    await nextFrame(page);
+    for (const closer of [true, false]) {
+      const box = await plot.boundingBox();
+      const x = Math.round(box.x + 240), y = Math.round(box.y + box.height / 2);
+      const date = () => plot.evaluate((v, y) => {
+        const { start, end } = window.production.getView().domain;
+        const length = v.clientHeight - 32;
+        return { day: start + (end - start) * (y - v.getBoundingClientRect().top - v.clientTop - 16) / length,
+          daysPerPixel: (end - start) / length };
+      }, y);
+      const before = await date();
+      if (touch) {
+        const send = (type, gap) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: gap ?
+          [{ id: 1, x, y: y - gap }, { id: 2, x, y: y + gap }] : [] });
+        await send("touchStart", closer ? 40 : 80);
+        await send("touchMove", closer ? 80 : 40);
+        await send("touchEnd");
+      } else {
+        await page.mouse.move(x, y);
+        await page.mouse.wheel(0, closer ? -120 : 120);
+      }
+      await picker.waitFor({ state: closer ? "visible" : "hidden", timeout: 5000 });
+      await nextFrame(page);
+      const after = await date();
+      assert.ok(Math.abs(after.day - before.day) <= after.daysPerPixel, `${touch} ${closer}`);
+    }
   }
 });
 
