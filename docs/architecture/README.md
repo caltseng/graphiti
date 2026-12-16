@@ -453,8 +453,9 @@ exact fractional bounds are available from `getView`.
 The [local gallery](../../README.md#local-development) shows interval lengths,
 distinct open ends, uncertainty, split/merge relationships, a same-day group,
 and a second independent timeline across centuries. `test/browser/timeline.mjs`
-exercises B–H in Chromium: grouping and relationship inspection, measured
-duration, domain/zoom, pointer drag and CDP touch transitions/cancel, keyboard
+loads the focused timeline suites from the same directory. They share one
+browser harness and exercise B–H in Chromium: grouping and relationship
+inspection, measured duration, domain/zoom, pointer drag and CDP touch transitions/cancel, keyboard
 and focus, three viewport sizes, themes, and independent mounts. This is not
 physical touch-device, assistive-technology, cross-browser or WCAG evidence.
 The renderer still recomputes whole-snapshot layout. Dense wires can share
