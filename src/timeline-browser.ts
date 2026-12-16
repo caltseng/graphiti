@@ -206,8 +206,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const relationshipMarker = el(doc, "span", "gt-relationship-marker");
   relationshipMarker.setAttribute("aria-hidden", "true");
   relationshipMarker.hidden = true;
+  const relationshipGuide = el(doc, "div", "gt-relationship-guide");
+  relationshipGuide.setAttribute("aria-hidden", "true");
   const plotFrame = el(doc, "div", "gt-frame");
-  plotFrame.append(viewport, axis, relationshipMarker);
+  plotFrame.append(viewport, axis, relationshipGuide, relationshipMarker);
   const routeOverflow = el(doc, "details", "gt-route-overflow");
   const routeSummary = el(doc, "summary");
   const routeOverflowList = el(doc, "div");

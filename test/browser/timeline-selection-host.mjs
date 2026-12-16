@@ -615,15 +615,20 @@ for (const placement of ["inline", "external"]) test(`relationship index reveals
     await page.mouse.move(start.x, start.y);
     await page.mouse.down();
     try {
-      await page.mouse.move(start.x + 120, start.y, { steps: 4 });
+      const scrollWidth = () => host.evaluate((node) => [document.documentElement.scrollWidth, node.scrollWidth, window.scrollX, node.scrollLeft]);
+      const beforeDrag = await scrollWidth();
+      await page.mouse.move(start.x + 570, start.y, { steps: 4 });
       await nextFrame(page);
       const translation = await marker.evaluate((node) => {
         const frame = node.closest(".gt-frame");
-        return [parseFloat(getComputedStyle(frame, "::after").translate),
-          parseFloat(frame.style.getPropertyValue("--gt-pan"))];
+        const guide = getComputedStyle(frame.querySelector(".gt-relationship-guide"), "::after");
+        return [parseFloat(guide.translate), parseFloat(frame.style.getPropertyValue("--gt-pan")),
+          parseFloat(guide.left), frame.clientWidth];
       });
-      assert.ok(Math.abs(translation[1]) > 50);
-      assert.ok(Math.abs(translation[0] - translation[1]) < 0.1);
+      const [guidePan, plotPan, guideLeft, plotWidth] = translation;
+      assert.ok(plotPan > 50 && guideLeft + plotPan > plotWidth);
+      assert.ok(Math.abs(guidePan - plotPan) < 0.1);
+      assert.deepEqual(await scrollWidth(), beforeDrag);
     } finally {
       await page.mouse.up();
     }
