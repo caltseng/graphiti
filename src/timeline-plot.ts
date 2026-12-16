@@ -124,6 +124,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     if (title && lane.title) {
       const heading = doc.createElement("h3");
       heading.className = "gt-lane-title";
+      heading.dataset.gtMotionLane = lane.id;
       heading.textContent = title;
       heading.title = title;
       if (captions.story && !captions.story.lane(lane.id)) heading.dataset.story = "quiet";
@@ -135,7 +136,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     }
     lanes.set(lane.id, wrapper);
   }
-  const wires = element("g", {}, group);
+  const wires = element("g", { class: "gt-calendar-wires" }, group);
   const containerOf = new Map<string, HTMLElement>();
   for (const { entry, heading, region } of layout.containers) {
     const motionKey = actionKey("group", entry.id);
@@ -261,6 +262,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   for (const lane of lanes.values()) if (lane.hasChildNodes()) buttons.appendChild(lane);
   svg.replaceChildren(graphics);
   labels.replaceChildren(buttons);
-  mountAxisLabels(axis, axisLabels);
+  // The caller trims the end tick with its other layout reads.
+  mountAxisLabels(axis, axisLabels, false);
   return { ...routes, key, marks };
 }

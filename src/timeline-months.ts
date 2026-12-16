@@ -343,9 +343,13 @@ export function renderTimeAxis(
   return labels;
 }
 
-export function mountAxisLabels(axis: HTMLElement, labels: DocumentFragment): void {
+export function mountAxisLabels(axis: HTMLElement, labels: DocumentFragment, trim = true): void {
   axis.replaceChildren(labels);
-  // An end-aligned final tick reads leftward and can collide with its neighbor.
+  if (trim) trimAxisEnd(axis);
+}
+
+/** An end-aligned final tick reads leftward and can collide with its neighbor. Reads layout. */
+export function trimAxisEnd(axis: HTMLElement): void {
   const endTick = axis.querySelector(".gt-date[data-end]");
   const beforeEnd = endTick?.previousElementSibling;
   if (endTick && beforeEnd && beforeEnd.getBoundingClientRect().right + 8 > endTick.getBoundingClientRect().left) {

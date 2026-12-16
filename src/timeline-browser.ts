@@ -28,8 +28,9 @@ import { checkedMotion, createGlide, createMotion, glideTiming, motionEffect, mo
   type MotionOption } from "./motion.js";
 import { snapCalendarDay } from "./timeline-calendar.js";
 import { bindStillGoing } from "./timeline-still-going.js";
+import { bindDataFlip } from "./data-motion.js";
 import { decorateDatedCard, decorateDetailCard, detailCardContent, detailCardLabel, usesDetailCards } from "./timeline-detail-cards.js";
-import { decorateEventLabel, layoutTimeAnnotations, timeAnnotations, timelineAxis } from "./timeline-months.js";
+import { decorateEventLabel, layoutTimeAnnotations, timeAnnotations, timelineAxis, trimAxisEnd } from "./timeline-months.js";
 import type { DetailRelationships } from "./timeline-detail-routes.js";
 import { layoutOverview, overviewLabel, overviewRouteOverflow } from "./timeline-overview.js";
 import { allowsCalendarPageFlow, isPhoneOverview, renderPhoneOverview } from "./timeline-phone-overview.js";
@@ -212,6 +213,21 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   surface.append(svg, labels);
   viewport.append(surface);
   const motion = bindTimelineMotion(surface, win, motionSettings);
+  const changes = bindDataFlip(motionSettings, function* () {
+    for (const mark of surface.querySelectorAll<HTMLElement>(
+      ".gt-label[data-gt-action]:not(.gt-hit), .gt-phone-row[data-gt-action], [data-gt-motion-lane]",
+    )) {
+      yield [mark.dataset.gtAction ?? `lane:${mark.dataset.gtMotionLane}`, mark] as const;
+    }
+  }, viewport, undefined, { deferStart: true });
+  let dataChanged = false;
+  let levelChanged = false;
+  let changeStart: ReturnType<typeof changes.capture>;
+  // Sample the old marks before the change mutates the DOM, while layout is still clean.
+  const markDataChange = () => {
+    if (!dataChanged && presentation === "calendar") changeStart = changes.capture();
+    dataChanged = true;
+  };
   const stillGoing = bindStillGoing(svg, win, motionSettings);
   const glide = createGlide(win);
   const gliding = () => motionSettings.enabled("glide") && motionSettings.level() === "full";
@@ -500,7 +516,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const snapshot = clone();
     level = timelineLevel(snapshot.domain, previousLevel);
     root.dataset.level = level;
-    if (level !== previousLevel) options.onLevelChange?.({ previousLevel, level, domain: { ...snapshot.domain } });
+    if (level !== previousLevel) {
+      levelChanged = true;
+      options.onLevelChange?.({ previousLevel, level, domain: { ...snapshot.domain } });
+    }
     if (revision === notificationRevision) options.onViewChange?.(snapshot);
   };
   const queue = () => {
@@ -533,6 +552,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     playback.handle.pause();
     const changedOrientation = next.orientation !== view.orientation;
     const changedSelection = !sameSelection(next.selection, view.selection);
+    if (changedOrientation || changedSelection || panned || (timelineLevel(next.domain, level) === level && input !== "step")) {
+      changes.stop();
+    }
     trace.stop();
     if (next.domain.start !== view.domain.start || next.domain.end !== view.domain.end) zoomInput = input;
     if (next.selection?.kind !== "node" || next.selection.id !== wireEndpoint) wireEndpoint = undefined;
@@ -707,6 +729,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         control.dataset.lane = lane;
         control.setAttribute("aria-pressed", "false");
         control.addEventListener("click", () => {
+          markDataChange();
           chosenLanes = toggleColumn(shownLanes, lane, timeline.lanes.length);
           queue();
         });
@@ -1001,8 +1024,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     return inset;
   };
   let laneRevealKey: string | undefined;
+  let ancestorClips: { node: HTMLElement; x: boolean; y: boolean }[] = [];
   const plotLimit = () => options.maxPlotHeight ?? Math.max(800, win.innerHeight * 6);
-  function preparePaint() {
+  function preparePaint(suppressTransition: boolean) {
     if (!win) return;
     const flowing = density === "compact" && !options.rotateLabels &&
       (options.maxPlotHeight !== undefined || !win.getComputedStyle(root).getPropertyValue("--gt-height").trim());
@@ -1011,9 +1035,19 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       : view.orientation;
     const storyPlot = wideStory && flowing && preferred !== "vertical" ? story : undefined;
     const shownLevel = storyPlot && level === "overview" ? "decades" : level;
+    // Read ancestor overflow while styles are clean; rendering never changes it.
+    ancestorClips = [];
+    for (let node: HTMLElement | null = viewport; node;) {
+      const tree = node.getRootNode();
+      node = node.parentElement ?? (tree instanceof ShadowRoot && tree.host instanceof HTMLElement ? tree.host : null);
+      if (node && node !== doc.documentElement) {
+        const style = win.getComputedStyle(node);
+        ancestorClips.push({ node, x: style.overflowX !== "visible", y: style.overflowY !== "visible" });
+      }
+    }
     const pending = pendingCapture;
     pendingCapture = undefined;
-    const source = !capturable() ? undefined :
+    const source = suppressTransition || !capturable() ? undefined :
       pending && pending.frame === paintedFrame && pending.to === shownLevel ? pending.source : motion.capture(paintedFrame!, shownLevel);
     const rebaseGesture = preferred !== view.orientation;
     if (preferred !== view.orientation) {
@@ -1525,14 +1559,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const endpoints = updateEndpointVisibility = paintEndpoints();
     disclosure.hidden = !timeline.edges.length;
     let keyFlags: number | undefined;
-    const clips: HTMLElement[] = [];
-    if (showDetailRoutes) {
-      for (let node: HTMLElement | null = viewport; node;) {
-        const tree = node.getRootNode();
-        node = node.parentElement ?? (tree instanceof ShadowRoot && tree.host instanceof HTMLElement ? tree.host : null);
-        if (node && node !== doc.documentElement && win.getComputedStyle(node)[vertical ? "overflowX" : "overflowY"] !== "visible") clips.push(node);
-      }
-    }
+    const clips = showDetailRoutes ? ancestorClips.filter((clip) => vertical ? clip.x : clip.y).map(({ node }) => node) : [];
     paintLaneContinuations = (scroll, fromScroll) => {
       const focus = active();
       const rect = viewport.getBoundingClientRect();
@@ -1573,6 +1600,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         "Tab follows the list. Down Arrow enters a preview; Escape returns."));
     };
     paintLaneContinuations(viewport[scrollAxis()]);
+    if (!phone) trimAxisEnd(axis);
     if (listKey) (listControl(listKey) ?? viewport).focus({ preventScroll: true });
     else if (disclosureFocused && disclosure.hidden) viewport.focus({ preventScroll: true });
     return { plotLayout, marks: plot.marks };
@@ -1752,7 +1780,17 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   }
 
   function paint() {
-    const frame = preparePaint();
+    const animateChange = presentation === "calendar" &&
+      (dataChanged || levelChanged && !motionSettings.enabled("transitions"));
+    const previous = !animateChange ? undefined : dataChanged ? changeStart : changes.capture();
+    changeStart = undefined;
+    if (animateChange) {
+      changes.stop();
+      motion.stop();
+    }
+    const suppressTransition = dataChanged;
+    dataChanged = levelChanged = false;
+    const frame = preparePaint(suppressTransition);
     if (!frame) return;
     const plan = layoutPaint(frame);
     const { plotLayout, marks } = renderPaint(frame, plan);
@@ -1761,6 +1799,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     restorePaintFocus(frame, plan, plotLayout);
     paintedViewport = viewportSize();
     finishPaint(frame, Boolean(plan.phone));
+    if (previous && changes.play(previous)) {
+      const wires = surface.querySelector(".gt-calendar-wires");
+      if (wires?.childElementCount) changes.animate(wires, [{ opacity: 0 }, { opacity: 0, offset: 0.6 }, { opacity: 1 }]);
+    }
     if (motionSettings.enabled("playback")) playback.refresh(timeline, view.domain, {
       vertical: frame.vertical, length: frame.axisLength, inset: frame.vertical ? axisInset : headingInset, marks,
     }, presentation === "calendar");
@@ -2302,6 +2344,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     getVisibleLanes: () => [...(showingColumns ? shownLanes : timeline.lanes)],
     setVisibleLanes: (lanes) => {
       playback.handle.pause();
+      markDataChange();
       chosenLanes = [...new Set(lanes)].filter((lane) => timeline.lanes.includes(lane));
       queue();
     },
@@ -2323,9 +2366,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const hadDetailFocus = inspector.contains(focused);
       const relationshipOrigin = focused instanceof HTMLElement && context.contains(focused) ? focused : undefined;
       const relationshipKey = relationshipOrigin?.dataset.gtAction;
+      markDataChange();
       entrance.cancel();
       feedback.clear();
-      pendingEntrance = entrance.enabled();
+      pendingEntrance = entrance.enabled() && !changes.enabled();
       timeline = replacement;
       replaceModel(replacement);
       layout = undefined;
@@ -2335,7 +2379,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       dropGlide();
       trace.stop();
       pendingReveal = undefined;
-      measured.clear();
+      if (measured.size > 4096) measured.clear();
       const previous = view;
       view = result.view;
       refreshCatalogue();
@@ -2361,6 +2405,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       gestures.clear();
       abort.abort();
       motion.stop();
+      changes.stop();
       // Discard a held glide first so teardown never commits it and notifies the host.
       dropGlide();
       glideInput(false);

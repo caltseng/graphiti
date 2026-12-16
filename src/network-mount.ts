@@ -2,6 +2,7 @@ import { activeIn, button, el, svgEl } from "./dom.js";
 import { chartEntrance, edgeFeedback, entranceSequence } from "./chart-appearance.js";
 import { createGlide, createMotion, glideTiming, interruptibleAnimation, motionEffect, roundScale, validateMotion,
   type MotionDiagnostic, type MotionHandle, type MotionOption } from "./motion.js";
+import { bindDataFlip } from "./data-motion.js";
 import { layoutNetwork } from "./network.js";
 import type { GraphData, GraphDiagnostic, Result } from "./index.js";
 import type {
@@ -133,6 +134,11 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   map.setAttribute("aria-label", `${options.name} map; arrow keys pan, plus and minus zoom, Home fits`);
   const svg = svgEl(doc, "svg", { "aria-hidden": "true" });
   const scene = svgEl(doc, "g");
+  const changes = bindDataFlip(motion, function* () {
+    for (const node of scene.querySelectorAll<SVGElement>("[data-network-node]")) {
+      yield [node.dataset.networkNode!, node] as const;
+    }
+  }, undefined, scene);
   const mapLabel = svgEl(doc, "text", { class: "gn-label", "text-anchor": "middle" });
   svg.append(scene, mapLabel);
   const empty = el(doc, "p", "gn-empty", "No records for this observation.");
@@ -276,6 +282,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   }
   function zoomAt(from: NetworkPoint, to: NetworkPoint, zoom: number, base = camera) {
     haltGlide();
+    changes.stop();
     fades.finish();
     placeCamera(from, to, zoom, base);
   }
@@ -345,6 +352,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     }
   }
   function select(key: string, from?: HTMLElement) {
+    changes.stop();
     const entry = entries.get(key);
     if (!entry) return false;
     fades.finish();
@@ -727,6 +735,8 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
       const hadSliderFocus = temporal !== undefined && focused === temporal.slider;
       const hadSelection = Boolean(selected);
       haltGlide();
+      const nextIds = spatial?.mode !== "3d" && changes.enabled() ? new Set(result.value.nodes.map(({ node }) => node.id)) : undefined;
+      const previous = nextIds ? changes.capture((id) => !nextIds.has(id)) : undefined;
       entrance.cancel();
       feedback.clear();
       cancelGestures();
@@ -741,13 +751,15 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
       }
       if (!retained) origin = undefined;
       if (focused === picker && picker.disabled) focusList();
-      appear();
+      if (previous) changes.play(previous);
+      else appear();
       status.textContent = hadSelection && !retained ? "Selection cleared: record is not in the new observation." : "Observation updated.";
       return { ok: true, value: undefined };
     },
     destroy() {
       if (!active) return;
       active = false;
+      changes.stop();
       haltGlide();
       glideInput(false);
       entrance.cancel();

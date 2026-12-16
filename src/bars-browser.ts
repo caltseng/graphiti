@@ -1,4 +1,5 @@
 import { el } from "./dom.js";
+import { bindDataFlip } from "./data-motion.js";
 import { chartEntrance, chartFeedback, entranceSequence } from "./chart-appearance.js";
 import { checkedMotion, createMotion, type MotionHandle, type MotionOption } from "./motion.js";
 import type { BarModel, BarRecord } from "./bars.js";
@@ -25,6 +26,13 @@ export function mountBars<R extends BarRecord>(
   const doc = host.ownerDocument;
   const motion = createMotion(doc.defaultView, checkedMotion(options.motion));
   const root = el(doc, "div", "graphiti-bars");
+  const changes = options.textOnly ? undefined : bindDataFlip(motion, function* () {
+    for (const row of root.querySelectorAll<HTMLElement>("[data-bar-id]")) {
+      yield [`row:${row.dataset.barId}`, row] as const;
+      const fill = row.querySelector<HTMLElement>(".gb-fill");
+      if (fill) yield [`fill:${row.dataset.barId}`, fill, true] as const;
+    }
+  });
   const entrance = options.textOnly ? undefined : chartEntrance(root, motion);
   const feedbackRows = () => {
     for (const row of root.querySelectorAll<HTMLTableRowElement>("tr:has(.gb-fill)")) {
@@ -102,16 +110,25 @@ export function mountBars<R extends BarRecord>(
       contents.push(axis);
     }
     contents.push(table);
+    const prior = root.isConnected ? changes?.capture() : undefined;
     root.dataset.orientation = model.orientation;
     // Prepare everything first so a throwing host formatter leaves the previous view intact.
     root.replaceChildren(...contents);
+    changes?.play(prior);
   }
   render(initialModel);
   host.append(root);
   appear();
   return {
     setMotion: motion.setMotion,
-    update(model) { if (!destroyed) { render(model); appear(); } },
-    destroy() { destroyed = true; entrance?.cancel(); motion.destroy(); root.remove(); },
+    update(model) {
+      if (destroyed) return;
+      // An update animates as an M4 data change when it is on; otherwise it replays the entrance.
+      const changing = changes?.enabled() ?? false;
+      if (changing) entrance?.cancel();
+      render(model);
+      if (!changing) appear();
+    },
+    destroy() { destroyed = true; changes?.stop(); entrance?.cancel(); motion.destroy(); root.remove(); },
   };
 }

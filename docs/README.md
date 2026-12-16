@@ -39,6 +39,8 @@ the charts or their controls. Follow the [local development instructions](../REA
 to explore the interactive versions.
 Open **Chart motion settings** on either the Atlas or standalone globe page to
 change the level and the capability switches without remounting any chart.
+Use **Alternate observation** in the pie and bars exhibits or **Show alternate
+districts** in the Observatory network to compare data changes with M4 on and off.
 
 ![Expanded gallery motion settings with the Full level and capability checkboxes.](gallery/motion-settings.png)
 
