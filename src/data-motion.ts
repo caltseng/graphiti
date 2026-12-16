@@ -33,7 +33,8 @@ type Mark = readonly [key: string, node: HTMLElement | SVGElement, scaleOnly?: t
 
 export function bindDataFlip(motion: MotionController, marks: () => Iterable<Mark>, clip?: HTMLElement, scene?: SVGGElement) {
   const effect = bindDataMotion(motion);
-  type Sample = { box: DOMRect; opacity: string; scale: string; ghost?: { label: string | null; className: string };
+  type Sample = { box: DOMRect; opacity: string; scale: string; rest: boolean;
+    ghost?: { label: string | null; className: string };
     svg?: { mark: SVGElement; matrix: DOMMatrix } };
   const view = clip?.ownerDocument.defaultView;
   const visible = (box: DOMRect, bounds: DOMRect | undefined) => !bounds ||
@@ -48,8 +49,10 @@ export function bindDataFlip(motion: MotionController, marks: () => Iterable<Mar
       for (const [key, node, scaleOnly] of marks()) {
         const box = node.getBoundingClientRect();
         if (!visible(box, bounds)) continue;
-        const style = running || scaleOnly ? node.ownerDocument.defaultView!.getComputedStyle(node) : undefined;
-        const sample: Sample = { box, opacity: style?.opacity ?? "1", scale: scaleOnly ? style!.scale : "none" };
+        // Trace-dimmed marks keep their resting opacity in FLIPs and exit copies.
+        const traced = !running && !scaleOnly && node.closest("[data-lineage-trace]") !== null;
+        const style = running || scaleOnly || traced ? node.ownerDocument.defaultView!.getComputedStyle(node) : undefined;
+        const sample: Sample = { box, opacity: style?.opacity ?? "1", scale: scaleOnly ? style!.scale : "none", rest: !running };
         // Playback hides future records; their exit copies must stay hidden too.
         if (!scaleOnly && clip && view && node instanceof view.HTMLElement && prior.size < 60 &&
             !node.closest("[data-gt-playback-future]")) {
@@ -99,7 +102,7 @@ export function bindDataFlip(motion: MotionController, marks: () => Iterable<Mar
             dy /= matrix.d;
           }
         }
-        if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && before.opacity === "1") continue;
+        if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && (before.rest || before.opacity === "1")) continue;
         effect.animate(node, [{ translate: `${dx}px ${dy}px`, opacity: before.opacity }, { translate: "0px 0px" }]);
       }
       if (scene && [...prior.values()].some(({ svg }) => svg)) {

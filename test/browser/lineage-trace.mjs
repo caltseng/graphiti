@@ -184,3 +184,37 @@ for (const chart of ["lineage", "horizontal", "vertical"]) {
     }
   });
 }
+
+test("M2 with M4: data changes keep trace-dimmed records dimmed while they move or leave", async (t) => {
+  const page = await open(t, { reducedMotion: "no-preference" });
+  const report = await page.evaluate(async () => {
+    const { mountLineage } = await import("/dist/lineage-browser.js");
+    const { lineageOverview: fixture } = await import("/demo/lineage-fixtures.mjs");
+    const host = document.createElement("main");
+    document.body.replaceChildren(host);
+    const extra = ["x1", "x2", "x3"].map((id) => ({ ...fixture.nodes[0], id, label: id }));
+    const chart = mountLineage(host, { ...fixture, nodes: [...fixture.nodes, ...extra] }, { name: "Trace" }).value;
+    const root = host.firstElementChild;
+    const card = root.querySelector('[data-lineage-node="coast-family"]');
+    card.focus();
+    card.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: " " }));
+    const settled = performance.now() + 5000;
+    while (root.getAnimations({ subtree: true }).length && performance.now() < settled) {
+      await new Promise((done) => setTimeout(done, 50));
+    }
+    const quiet = () => [...root.querySelectorAll('[data-lineage-trace="quiet"][data-lineage-node]')];
+    const rest = Math.max(...quiet().map((node) => Number(getComputedStyle(node).opacity)));
+    const leaving = quiet().some((node) => node.dataset.lineageNode === "inland-family");
+    chart.update({ ...fixture, nodes: [...fixture.nodes.filter(({ id }) => id !== "inland-family"), ...extra.slice(1)],
+      edges: fixture.edges.filter(({ source, target }) => source !== "inland-family" && target !== "inland-family") });
+    await new Promise((done) => requestAnimationFrame(done));
+    const moving = quiet().filter((node) => node.getAnimations().length);
+    const exits = [...root.querySelectorAll('g[aria-hidden="true"][inert] > *')];
+    return { rest, leaving, moved: moving.length > 0, exited: exits.length > 0,
+      brightest: Math.max(...quiet().map((node) => Number(getComputedStyle(node).opacity)),
+        ...exits.map((node) => Number(node.style.opacity || getComputedStyle(node).opacity))) };
+  });
+  assert.ok(report.rest < 1, JSON.stringify(report));
+  assert.deepEqual({ ...report, brightest: report.brightest <= report.rest + 0.01 },
+    { rest: report.rest, leaving: true, moved: true, exited: true, brightest: true });
+});
