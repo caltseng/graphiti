@@ -213,7 +213,8 @@ visible subset), and nonstructural edges do not participate.
 
 `layoutTimeline` projects the visible elapsed-day domain linearly along x or y,
 including offscreen coordinates. It returns separate glyph, label and hit
-geometry. Both exact interval endpoints determine true duration, even for
+geometry. The foundation and vertical columns share the glyph projection.
+Both exact interval endpoints determine true duration, even for
 zero-day spans. Ongoing/unknown endings have distinct tags and no time-axis end;
 the layout never assumes an observation date. Partial/approximate dates expose
 nominal bounds rather than precise anchors. A mark's origin at a nominal

@@ -7,10 +7,11 @@ import { addQualifier, placementQualifier } from "./timeline-plot.js";
 import {
   buildTimelineScene, defaultTimelinePalette, fitTimelineFocus, parseTimelineMarkId, timelineSceneDepth,
 } from "./timeline-scene.js";
-import type { Bounds, TimelineScene, TimelineScenePalette, Vec3 } from "./timeline-scene.js";
+import type { Bounds, TimelineScene, TimelineScenePalette } from "./timeline-scene.js";
 import { bindSpatialControls, createSpatialRetry, createSpatialStatus, mountSpatialView } from "./spatial-view.js";
 import { bindTimelineSelection, sameSelection } from "./timeline-selection.js";
 import type { TimelineSelectionOptions } from "./timeline-selection.js";
+import { mix, type Vec3 } from "./vec3.js";
 
 export {
   buildTimelineScene, defaultTimelinePalette, fitTimelineFocus, parseTimelineMarkId, timelineMarkId, timelineSceneDepth,
@@ -59,8 +60,6 @@ function parseColor(text: string): Vec3 | undefined {
   if (srgb) return [Number(srgb[1]), Number(srgb[2]), Number(srgb[3])];
   return undefined;
 }
-
-const mix = (a: Vec3, b: Vec3, t: number): Vec3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
 export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
   host: HTMLElement, model: Timeline<N, E>, options: Timeline3DOptions<N, E>,

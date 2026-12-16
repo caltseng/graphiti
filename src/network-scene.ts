@@ -1,7 +1,8 @@
 import type { Result } from "./index.js";
 import type { NetworkDiagnostic, NetworkEdge, NetworkLayout, NetworkNode, NetworkObservation } from "./network.js";
-import type { Bounds, Pose, Vec3 } from "./spatial-camera.js";
+import type { Bounds, Pose } from "./spatial-camera.js";
 import type { Mesh } from "./spatial-renderer.js";
+import { add, cross, dot, norm, scale, shade, sub, unit, weightedMix, type Vec3 } from "./vec3.js";
 
 type Layout = NetworkLayout<NetworkNode, NetworkEdge, NetworkObservation>;
 export type NetworkIdentity = { readonly kind: "node" | "edge"; readonly id: string };
@@ -27,13 +28,6 @@ const nodeColors: Record<NetworkNode["role"], Vec3> = {
 const edgeColors: Record<NetworkEdge["role"], Vec3> = {
   direct: [0.34, 0.57, 0.69], activity: [0.66, 0.57, 0.84], membership: [0.89, 0.58, 0.47],
 };
-const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const times = (a: Vec3, s: number): Vec3 => [a[0] * s, a[1] * s, a[2] * s];
-const unit = (a: Vec3) => times(a, 1 / Math.hypot(...a));
-const cross = (a: Vec3, b: Vec3): Vec3 =>
-  [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const mix = (a: Vec3, b: Vec3, t: number) => add(times(a, 1 - t), times(b, t));
 
 function solid(id: string, at: Vec3, r: number, role: NetworkNode["role"]): Mesh[] {
   const points: Vec3[] = [];
@@ -71,14 +65,14 @@ function solid(id: string, at: Vec3, r: number, role: NetworkNode["role"]): Mesh
     const a = points[triangles[i]!]!, b = points[triangles[i + 1]!]!, c = points[triangles[i + 2]!]!;
     const normal = cross(sub(b, a), sub(c, a));
     const middle = add(add(a, b), c);
-    const outward = normal[0] * middle[0] + normal[1] * middle[1] + normal[2] * middle[2] < 0 ? -1 : 1;
-    const [x, y, z] = unit(times(normal, outward));
+    const outward = dot(normal, middle) < 0 ? -1 : 1;
+    const [x, y, z] = unit(scale(normal, outward));
     const light = -0.3 * x + 0.8 * y - 0.5 * z;
     faces[light > 0.4 ? 2 : light < -0.15 ? 0 : 1]!.push(...triangles.slice(i, i + 3));
   }
   const positions = points.map((point) => add(at, point));
   return faces.flatMap((indices, i) => indices.length
-    ? [{ id, indices, positions, color: times(nodeColors[role], [0.49, 0.74, 1][i]!) }] : []);
+    ? [{ id, indices, positions, color: shade(nodeColors[role], [0.49, 0.74, 1][i]!) }] : []);
 }
 
 function ring(r: number, width: number, dashed: boolean): Mesh {
@@ -103,8 +97,8 @@ function tube(positions: Vec3[], indices: number[], from: Vec3, to: Vec3, start:
   const up = cross(direction, side);
   const base = positions.length;
   for (const [point, width] of [[from, start], [to, end]] as const) {
-    for (const axis of [side, up, times(side, -1), times(up, -1)]) {
-      positions.push(add(point, times(axis, width)));
+    for (const axis of [side, up, scale(side, -1), scale(up, -1)]) {
+      positions.push(add(point, scale(axis, width)));
     }
   }
   for (let i = 0; i < 4; i++) {
@@ -114,12 +108,12 @@ function tube(positions: Vec3[], indices: number[], from: Vec3, to: Vec3, start:
 }
 
 function relationship(id: string, from: Vec3, control: Vec3, to: Vec3, r: number, role: NetworkEdge["role"]) {
-  const start = add(from, times(unit(sub(control, from)), r * 0.87));
-  const tip = add(to, times(unit(sub(control, to)), r * 1.05));
-  const at = (t: number) => mix(mix(start, control, t), mix(control, tip, t), t);
-  const end = 1 - Math.min(0.27, r * 0.86 / Math.hypot(...sub(tip, start)));
+  const start = add(from, scale(unit(sub(control, from)), r * 0.87));
+  const tip = add(to, scale(unit(sub(control, to)), r * 1.05));
+  const at = (t: number) => weightedMix(weightedMix(start, control, t), weightedMix(control, tip, t), t);
+  const end = 1 - Math.min(0.27, r * 0.86 / norm(sub(tip, start)));
   const positions: Vec3[] = [], indices: number[] = [];
-  const steps = role === "direct" ? 16 : Math.max(4, Math.min(36, Math.ceil(Math.hypot(...sub(to, from)) / r)));
+  const steps = role === "direct" ? 16 : Math.max(4, Math.min(36, Math.ceil(norm(sub(to, from)) / r)));
   const duty = role === "direct" ? 1 : role === "activity" ? 0.61 : 0.19;
   for (let i = 0; i < steps; i++) {
     const a = at(end * i / steps), b = at(end * (i + duty) / steps);
@@ -145,7 +139,7 @@ export function buildNetworkScene(layout: Layout): Result<NetworkScene, NetworkD
   function include(mesh: Mesh) {
     elements += mesh.indices.length;
     if (elements > 300_000) return false;
-    for (const point of mesh.positions) radius = Math.max(radius, Math.hypot(...point));
+    for (const point of mesh.positions) radius = Math.max(radius, norm(point));
     meshes.push(mesh);
     return true;
   }
@@ -181,5 +175,5 @@ export function buildNetworkScene(layout: Layout): Result<NetworkScene, NetworkD
 
 export function emphasizeNetwork(scene: NetworkScene, key: string) {
   return key ? { ...scene, meshes: scene.meshes.map((mesh) => mesh.id === key
-    ? { ...mesh, color: mix(mesh.color, selectionColor, 0.76) } : mesh) } : scene;
+    ? { ...mesh, color: weightedMix(mesh.color, selectionColor, 0.76) } : mesh) } : scene;
 }

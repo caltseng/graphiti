@@ -65,7 +65,7 @@ export function projectGlobePoint(point: GeoPoint, view: GeoPoint): GlobePoint |
   return projected.z >= -horizonTolerance ? screen(projected) : null;
 }
 
-function mix(a: Vector, b: Vector, weight: number): Vector {
+function mixOnSphere(a: Vector, b: Vector, weight: number): Vector {
   const x = a.x + (b.x - a.x) * weight;
   const y = a.y + (b.y - a.y) * weight;
   const z = a.z + (b.z - a.z) * weight;
@@ -100,7 +100,7 @@ function visiblePaths(vectors: readonly Vector[]): GlobePoint[][] {
 
     // Clip the great-circle arc at the limb before sampling its visible portion.
     const horizon = firstVisible !== lastVisible
-      ? mix(a, b, Math.max(0, Math.min(1, a.z / (a.z - b.z))))
+      ? mixOnSphere(a, b, Math.max(0, Math.min(1, a.z / (a.z - b.z))))
       : undefined;
     const start = firstVisible ? a : horizon!;
     const end = lastVisible ? b : horizon!;
@@ -114,7 +114,7 @@ function visiblePaths(vectors: readonly Vector[]): GlobePoint[][] {
       const progress = step / steps;
       const weight = Math.sin(progress * visibleAngle);
       const startWeight = Math.sin((1 - progress) * visibleAngle);
-      path.push(screen(visibleAngle < horizonTolerance ? end : mix(start, end, weight / (weight + startWeight))));
+      path.push(screen(visibleAngle < horizonTolerance ? end : mixOnSphere(start, end, weight / (weight + startWeight))));
     }
     if (!lastVisible) path = undefined;
   }

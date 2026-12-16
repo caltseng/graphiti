@@ -52,6 +52,7 @@ export interface TemporalRecord<T> {
 }
 
 const millisecondsPerDay = 86_400_000;
+export { millisecondsPerDay };
 
 function utcDate(year: number, month: number, day: number): Date {
   const date = new Date(0);

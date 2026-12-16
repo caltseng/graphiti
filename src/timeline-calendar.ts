@@ -1,3 +1,4 @@
+import { millisecondsPerDay } from "./temporal.js";
 import type { TimeDomain } from "./timeline-viewport.js";
 
 /** Calendar unit of an axis tick step, chosen from the visible time span and axis length. */
@@ -16,7 +17,6 @@ export interface CalendarTicks {
   readonly ticks: readonly CalendarTick[];
 }
 
-const millisecondsPerDay = 86_400_000;
 const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 const daySteps = [1, 2, 7, 14] as const;
 const monthSteps = [1, 2, 3, 6] as const;
