@@ -23,7 +23,8 @@ import { timelineLevel } from "./timeline-level.js";
 import type { TimelineLevel, TimelineLevelChange, TimelineTheme } from "./timeline-level.js";
 import type { TimelinePresentationData } from "./timeline-presentation.js";
 import { bindTimelinePreview } from "./timeline-preview.js";
-import { checkedMotion, createMotion, type MotionHandle, type MotionOption } from "./motion.js";
+import { chartEntrance, edgeFeedback, entranceSequence } from "./chart-appearance.js";
+import { checkedMotion, createMotion, motionTiming, type MotionHandle, type MotionOption } from "./motion.js";
 import { decorateDatedCard, decorateDetailCard, detailCardContent, detailCardLabel, usesDetailCards } from "./timeline-detail-cards.js";
 import { decorateEventLabel, layoutTimeAnnotations, timeAnnotations, timelineAxis } from "./timeline-months.js";
 import { detailRouteGeometry, type DetailRelationships } from "./timeline-detail-routes.js";
@@ -145,6 +146,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let shownLanes: readonly string[] = model.lanes;
   let showingColumns = false;
   const root = el(doc, "div", "graphiti-timeline gt-calendar-mount");
+  const entrance = chartEntrance(root, motionSettings);
+  let pendingEntrance = entrance.enabled();
+  motionSettings.observe("entrance", () => { if (!entrance.enabled()) pendingEntrance = false; });
   root.setAttribute("role", "region");
   root.setAttribute("aria-label", options.name ?? "Timeline");
   const theme = options.theme ?? "light";
@@ -475,7 +479,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   };
   const extent = () => timeline.extent ?? view.domain;
   const playback = bindTimelinePlayback(win, root, toolbar, surface, svg, motionSettings,
-    edgeName, options.nodeLabel, motion.stop);
+    edgeName, options.nodeLabel, () => { motion.stop(); entrance.cancel(); });
   const span = () => view.domain.end - view.domain.start;
   const length = () => view.orientation === "vertical" ? size.height : size.width;
   let notificationRevision = 0;
@@ -498,6 +502,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const apply = (next: TimelineView, restoreFocus = false, input: ZoomInput = "step") => {
     if (next.orientation === view.orientation && next.domain.start === view.domain.start &&
         next.domain.end === view.domain.end && sameSelection(next.selection, view.selection)) return;
+    entrance.cancel();
+    pendingEntrance = false;
     playback.handle.pause();
     const changedOrientation = next.orientation !== view.orientation;
     const changedSelection = !sameSelection(next.selection, view.selection);
@@ -592,6 +598,23 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     },
   });
   const { element: preview, dismiss, show: showPreview } = previewController;
+  const feedback = edgeFeedback(root, motionSettings, (source) =>
+    source instanceof Element && root.contains(source)
+      ? source.closest<HTMLElement>("[data-gt-action]")?.dataset.gtAction : undefined,
+  (key) => {
+    const action = parseActionKey(key);
+    if (!action || action.kind === "event") return [];
+    const group = action.kind === "group" ? layout?.groups.find(({ mark }) =>
+      mark.entry.kind === "group" && mark.entry.id === action.id)?.mark.entry : undefined;
+    const members = action.kind === "group"
+      ? action.members ?? (group?.kind === "group" ? group.members.map(({ record }) => record.id) : []) : [];
+    const ids = new Set(action.kind === "node" ? incident(action.id).map(({ record }) => record.id)
+      : action.kind === "edge" ? [action.id]
+      : action.kind === "route" ? (action.members ?? detailBundles.get(action.id)?.edges.map(({ record }) => record.id) ?? [])
+      : members.flatMap((id) => incident(id).map(({ record }) => record.id)));
+    return [...surface.querySelectorAll<SVGElement>("[data-route-ids]")].map((wire) =>
+      [wire, (JSON.parse(wire.dataset.routeIds!) as string[]).some((id) => ids.has(id))] as const);
+  });
   root.insertBefore(preview, detailsEnabled ? inspector : catalogue);
   const refreshStory = () => {
     const selection = view.selection;
@@ -1366,6 +1389,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   }
 
   function renderPaint(frame: PaintFrame, plan: ReturnType<typeof layoutPaint>) {
+    feedback.clear();
     const { win, flowing, shownLevel, storyPlot, vertical, columns, plotAction, anchoredDetail, visibleContext,
       showDetailRoutes, limit, width, height, ticks } = frame;
     const { plotLayout, phone, axisCross, annotationLayout, anchorCards, groupedDetail, measureNode, measureBatch } = plan;
@@ -1717,6 +1741,28 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     // Legend wrapping and a newly needed lane scrollbar can change the available time span.
     if (frame.vertical ? frame.height !== paintedViewport.height : frame.width !== paintedViewport.width) queue();
+    else if (pendingEntrance && presentation === "calendar") {
+      pendingEntrance = false;
+      entrance.play(() => {
+        const dates = new Map(timeline.nodes.map(({ record, bounds }) => [record.id, bounds?.start ?? Infinity]));
+        const date = (node: Element) => {
+          const action = parseActionKey(node.getAttribute("data-gt-action") ?? undefined);
+          return action?.kind === "node" ? dates.get(action.id) ?? Infinity : Infinity;
+        };
+        const cards = entranceSequence(labels, ".gt-node-label, .gt-group-label, .gt-phone-row",
+          { translate: "0 6px", opacity: 0 }, 130, 260, 0)
+          .sort((a, b) => date(a.node) - date(b.node));
+        const step = Math.min(motionTiming.stagger, 260 / Math.max(1, cards.length - 1));
+        const scale = frame.vertical ? "1 0" : "0 1";
+        return [
+          { node: axis, from: { scale, opacity: 0 }, delay: 0, duration: 200 },
+          ...entranceSequence(surface, ".gt-lane-title, .gt-grid", { opacity: 0 }, 55, 190, 75),
+          ...cards.map((card, i) => ({ ...card, delay: card.delay + step * i })),
+          ...entranceSequence(svg, ".gt-duration", { scale, opacity: 0 }, 130, 260, 260),
+          ...entranceSequence(surface, "[data-route-ids]", { opacity: 0 }, 430, 200, 80),
+        ];
+      }, true);
+    }
     panned = false;
   }
 
@@ -2083,6 +2129,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const hadDetailFocus = inspector.contains(focused);
       const relationshipOrigin = focused instanceof HTMLElement && context.contains(focused) ? focused : undefined;
       const relationshipKey = relationshipOrigin?.dataset.gtAction;
+      entrance.cancel();
+      feedback.clear();
+      pendingEntrance = entrance.enabled();
       timeline = replacement;
       replaceModel(replacement);
       layout = undefined;
@@ -2117,6 +2166,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       gestures.clear();
       abort.abort();
       motion.stop();
+      entrance.cancel();
+      feedback.destroy();
       trace.clear();
       playback.sync(false);
       motionSettings.destroy();

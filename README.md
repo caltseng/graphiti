@@ -36,6 +36,8 @@ and [integrated gallery evidence](docs/validation.md#integrated-3d-gallery-accep
 
 **Host-configurable motion:** all browser mounts, including the experimental 3D
 mounts, accept a typed `motion` option and expose `setMotion` for live updates.
+The 2D charts support opt-out entrances and pointer/keyboard feedback via
+`motion.entrance` and `motion.feedback`.
 For instance, `{ motion: { transitions: false } }` keeps timeline zoom and pie
 drill interactive but skips their animations. Full motion respects the reader's
 system preference. Timeline and ordinal lineage trace the selected card's

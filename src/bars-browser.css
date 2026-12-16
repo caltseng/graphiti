@@ -21,6 +21,10 @@
 .graphiti-bars .gb-display { display: block; white-space: pre-wrap; font-variant-numeric: tabular-nums; }
 .graphiti-bars .gb-track { display: block; height: .85rem; background: var(--gb-track); border-left: 1px solid currentColor; margin-top: .5rem; }
 .graphiti-bars .gb-fill { display: block; width: calc(var(--gb-fraction) * 100%); height: 100%; background: var(--gb-mark); }
+.graphiti-bars .gb-fill { transform-origin: left bottom; }
+.graphiti-bars[data-graphiti-feedback]:has(tbody tr:is(:hover, :focus-within, :active) .gb-fill)
+  tbody tr:not(:is(:hover, :focus-within, :active)) .gb-fill { opacity: .65; }
+.graphiti-bars[data-graphiti-feedback-full] .gb-fill { transition: opacity 120ms ease-in-out; }
 .graphiti-bars .gb-axis { display: flex; justify-content: space-between; margin-left: 27%; width: 39%; padding: 0 .4rem; font-size: .85rem; font-variant-numeric: tabular-nums; }
 .graphiti-bars .gb-axis > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .graphiti-bars .gb-axis > span:last-child { text-align: right; }

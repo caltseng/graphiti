@@ -1,4 +1,5 @@
 import { el } from "./dom.js";
+import { chartEntrance, chartFeedback, entranceSequence } from "./chart-appearance.js";
 import { checkedMotion, createMotion, type MotionHandle, type MotionOption } from "./motion.js";
 import type { BarModel, BarRecord } from "./bars.js";
 
@@ -24,6 +25,16 @@ export function mountBars<R extends BarRecord>(
   const doc = host.ownerDocument;
   const motion = createMotion(doc.defaultView, checkedMotion(options.motion));
   const root = el(doc, "div", "graphiti-bars");
+  const entrance = options.textOnly ? undefined : chartEntrance(root, motion);
+  const feedbackRows = () => {
+    for (const row of root.querySelectorAll<HTMLTableRowElement>("tr:has(.gb-fill)")) {
+      if (motion.enabled("feedback")) row.tabIndex = 0;
+      else row.removeAttribute("tabindex");
+    }
+  };
+  if (!options.textOnly) chartFeedback(root, motion, feedbackRows);
+  const appear = () => entrance?.play(() => entranceSequence(root, ".gb-fill", { scale: root.dataset.orientation === "vertical"
+    ? "1 0" : "0 1" }));
   let destroyed = false;
   function render(model: BarModel<R>) {
     const format = options.axisLabel ?? String;
@@ -79,6 +90,7 @@ export function mountBars<R extends BarRecord>(
         const metadata = options.describeMetadata?.(record);
         if (metadata) details.append(el(doc, "p", "", metadata));
         tr.append(label, value, details);
+        if (fraction !== null && !options.textOnly && motion.enabled("feedback")) tr.tabIndex = 0;
         body.append(tr);
       }
       table.append(body);
@@ -96,9 +108,10 @@ export function mountBars<R extends BarRecord>(
   }
   render(initialModel);
   host.append(root);
+  appear();
   return {
     setMotion: motion.setMotion,
-    update(model) { if (!destroyed) render(model); },
-    destroy() { destroyed = true; motion.destroy(); root.remove(); },
+    update(model) { if (!destroyed) { render(model); appear(); } },
+    destroy() { destroyed = true; entrance?.cancel(); motion.destroy(); root.remove(); },
   };
 }

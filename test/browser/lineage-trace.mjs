@@ -37,7 +37,7 @@ test("M2: direction, chronology and claimed links do not imply structural ancest
       nodes: [...fixture.nodes, { ...fixture.nodes[0], id: "disputed", label: "Disputed continuation", ordinal: 2000 }],
       edges: [...fixture.edges, { ...fixture.edges[0], id: "claim", kind: "claim", source: "coast-family", target: "disputed" }],
     };
-    const mount = mountLineage(host, data, { name: "Trace", motion: { trace: false } });
+    const mount = mountLineage(host, data, { name: "Trace", motion: { trace: false, entrance: false, feedback: false } });
     if (!mount.ok) throw new Error(JSON.stringify(mount.diagnostics));
     const chart = mount.value;
     const root = host.firstElementChild;
