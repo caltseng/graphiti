@@ -47,7 +47,9 @@ The timeline must preserve proportional elapsed time, variable actual durations,
 ongoing/unknown end distinctions and accessible short items without fake dates.
 Zoom expands/collapses semantic groups; background mouse dragging pans the view.
 Hosts retain control over content, sourcing, routing and details. No hosted
-service or CMS is in scope. ChurchTree has adopted Graphiti in its own repo,
+service or CMS is in scope. Calendar events support optional
+[keyboard-accessible source citations](docs/architecture/timeline-levels.md#host-data).
+ChurchTree has adopted Graphiti in its own repo,
 including [Church History](https://github.com/caltseng/churchtree/pull/267) and
 [U.S. affiliation pies](https://github.com/caltseng/churchtree/pull/234).
 Graphiti does not own consumer integration or hosting; Heartbeat remains a

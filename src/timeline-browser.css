@@ -66,6 +66,15 @@
   outline-offset: -2px;
 }
 
+.graphiti-timeline .gt-source-link {
+  color: var(--gt-accent);
+  text-decoration: underline;
+}
+.graphiti-timeline .gt-source-link:focus-visible {
+  outline: 2px solid var(--gt-focus);
+  outline-offset: 2px;
+}
+
 .graphiti-timeline button {
   box-sizing: border-box;
   min-width: 24px;

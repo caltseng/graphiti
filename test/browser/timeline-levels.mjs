@@ -26,7 +26,18 @@ test("P0-12 Scenario M: months annotations keep precision, separation and keyboa
     const host = document.createElement("div");
     host.id = "months-probe";
     document.querySelector("main").prepend(host);
-    const events = war.nodes.map((node) => ({ id: node.id, label: node.label, placement: node.at }));
+    const events = war.nodes.map((node) => ({
+      id: node.id, label: node.label, placement: node.at,
+      ...(node.id === "dday" && {
+        source: "Legacy D-Day citation",
+        sourceLink: { label: "D-Day archive <catalogue>", href: "#citation-destination" },
+      }),
+      ...(node.id === "paris" && { source: "Paris archive notes" }),
+    }));
+    const destination = document.createElement("h2");
+    destination.id = "citation-destination";
+    destination.textContent = "Citation destination";
+    document.querySelector("main").append(destination);
     events.push({ id: "uncertain", label: "Approximate year",
       placement: { kind: "point", date: { value: "1945", approximate: true } } });
     window.probe = mountTimeline(host, result.value, {
@@ -123,14 +134,32 @@ test("P0-12 Scenario M: months annotations keep precision, separation and keyboa
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.evaluate(() => window.probe.setOrientation("horizontal"));
   await nextFrame(page);
+  await assertEventCitations(page, root);
+});
+
+async function assertEventCitations(page, root) {
+  const citationDestination = new URL("#citation-destination", page.url()).href;
+  const inspector = root.locator(".gt-inspector");
+  await root.locator('.gt-event-label[data-gt-action*="paris"]').press("Enter");
+  assert.equal(await inspector.getByText("Source: Paris archive notes", { exact: true }).count(), 1);
+  assert.equal(await inspector.getByRole("link").count(), 0);
+  await page.keyboard.press("Escape");
   const event = root.locator('.gt-event-label[data-gt-action*="dday"]');
-  await event.focus();
-  await page.keyboard.press("Enter");
-  assert.match(await root.locator(".gt-inspector").textContent(), /1944-06-06/);
+  await event.press("Enter");
+  assert.match(await inspector.textContent(), /1944-06-06/);
+  assert.doesNotMatch(await inspector.textContent(), /Legacy D-Day citation/);
+  const citation = inspector.getByRole("link", { name: "D-Day archive <catalogue>", exact: true });
+  assert.equal(await citation.getAttribute("href"), "#citation-destination");
+  await page.keyboard.press("Tab");
+  assert.ok(await citation.evaluate((link) => link === document.activeElement && link.matches("a:focus-visible")));
   await page.keyboard.press("Escape");
   assert.deepEqual((await viewOf(page)).selection, { kind: "node", id: "nazi" });
   assert.equal(await focusedMark(page, "#months-probe"), '["event","dday"]');
-});
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await page.waitForURL(citationDestination);
+}
 
 test("P0-12: narrow vertical zoom anchors the date under the pointer in the lane block below events", async (t) => {
   for (const touch of [false, true]) {
