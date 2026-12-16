@@ -1,0 +1,16 @@
+.lin-svg { position: absolute; left: 0; top: 0; }
+.colhead { position: absolute; top: 80px; width: 164px; text-align: center; font-size: 12px; color: var(--muted); letter-spacing: .04em; }
+.lane-label { position: absolute; left: 34px; font-size: 12px; font-weight: 600; color: var(--group); letter-spacing: .02em; }
+.lcard {
+  position: absolute; width: 164px; height: 64px; border-radius: 9px; background: #fff;
+  border: 1.5px solid var(--teal2); padding: 9px 12px 0; opacity: 0; will-change: transform, opacity;
+}
+.lcard .shadow { position: absolute; inset: -1.5px; border-radius: 9px; box-shadow: 0 3px 10px rgba(29, 42, 46, .16); opacity: 0; }
+.lcard .lit { position: absolute; inset: -1.5px; border-radius: 9px; background: var(--tint); border: 2px solid var(--teal); opacity: 0; }
+.lcard .sel { position: absolute; inset: -6px; border-radius: 13px; border: 2.5px solid var(--ink); opacity: 0; }
+.lcard .t { position: relative; font-size: 13.5px; font-weight: 600; color: var(--ink); line-height: 1.25; white-space: nowrap; }
+.lcard .m { position: relative; margin-top: 4px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.info { position: absolute; right: 28px; top: 22px; width: 560px; height: 40px; text-align: right; }
+.info span { position: absolute; right: 0; top: 0; white-space: nowrap; opacity: 0; font-size: 13px; color: var(--muted); }
+.info b { color: var(--ink); font-weight: 600; }
+.legend-inline { position: absolute; right: 28px; top: 46px; font-size: 12px; color: var(--muted); }

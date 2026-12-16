@@ -1,6 +1,8 @@
 import { activeIn, button, el, svgEl } from "./dom.js";
 import type { PieDiagnostic, PieModel, PiePanel, PieRadii, PieRecord, PieState } from "./pie.js";
 import type { Result } from "./validation.js";
+import { createMotion, motionEasing, motionTiming, validateMotion,
+  type MotionDiagnostic, type MotionHandle, type MotionOption } from "./motion.js";
 
 export interface PieBrowserOptions<R> {
   readonly name?: string;
@@ -11,7 +13,7 @@ export interface PieBrowserOptions<R> {
   readonly describeMetadata?: (record: R) => string | undefined;
 }
 
-export interface PieBrowser<R extends PieRecord> {
+export interface PieBrowser<R extends PieRecord> extends MotionHandle {
   getState(): PieState;
   setState(state: PieState): Result<PieState, PieDiagnostic>;
   update(model: PieModel<R>, state?: PieState, radii?: PieRadii): Result<PieState, PieDiagnostic>;
@@ -47,11 +49,13 @@ export interface PiePresentation<R extends PieRecord> {
 }
 
 export function mountPieWithPresentation<R extends PieRecord>(
-  host: HTMLElement, model: PieModel<R>, options: PieBrowserOptions<R> = {},
+  host: HTMLElement, model: PieModel<R>, options: PieBrowserOptions<R> & MotionOption = {},
   createPresentation?: (context: {
     root: HTMLElement; plot: HTMLElement; activate: (id: string) => void;
   }) => PiePresentation<R>,
-): Result<PieBrowser<R>, PieDiagnostic> {
+): Result<PieBrowser<R>, PieDiagnostic | MotionDiagnostic> {
+  const config = validateMotion(options.motion);
+  if (!config.ok) return config;
   const doc = host.ownerDocument;
   if (!doc.defaultView) throw new TypeError("Mount the pie in a document with a window.");
   const win = doc.defaultView;
@@ -114,7 +118,7 @@ export function mountPieWithPresentation<R extends PieRecord>(
 
   const abort = new AbortController();
   const { signal } = abort;
-  const motion = win.matchMedia("(prefers-reduced-motion: reduce)");
+  const motion = createMotion(win, config.value);
   let animation: Animation | undefined;
   let disposed = false;
   let elements = new Map<string, Element[]>();
@@ -266,12 +270,12 @@ export function mountPieWithPresentation<R extends PieRecord>(
     highlight();
     presentation?.render(current, radii, highlighted);
     resize();
-    if (direction && !motion.matches && marks.childElementCount) {
+    if (direction && motion.enabled("transitions") && motion.level() === "full" && marks.childElementCount) {
       // Keep the inner edge aligned with the Up hit area throughout the transition.
       animation = marks.animate(!atRoot && radii.inner > 0 ? [{ opacity: 0.25 }, { opacity: 1 }] : [
         { opacity: 0.25, transform: direction === "drill" ? "scale(.78)" : "scale(1.08)" },
         { opacity: 1, transform: "scale(1)" },
-      ], { duration: 210, easing: "ease-out" });
+      ], { duration: motionTiming.drill, easing: motionEasing.legacyTransition });
       animation.onfinish = () => { animation = undefined; };
     }
   }
@@ -371,12 +375,13 @@ export function mountPieWithPresentation<R extends PieRecord>(
     event.preventDefault();
     peers[next]?.focus();
   }, { signal });
-  motion.addEventListener("change", stopMotion, { signal });
+  motion.observe("transitions", stopMotion);
   const observer = new win.ResizeObserver(resize);
   observer.observe(plot);
   render(initial.value);
 
   return { ok: true, value: {
+    setMotion: motion.setMotion,
     getState: () => copyState(state),
     setState: (next) => apply(next),
     update: (nextModel, next = state, nextRadii = radii) => apply(next, nextModel, nextRadii),
@@ -387,6 +392,7 @@ export function mountPieWithPresentation<R extends PieRecord>(
       if (disposed) return;
       disposed = true;
       stopMotion();
+      motion.destroy();
       observer.disconnect();
       abort.abort();
       presentation?.destroy();

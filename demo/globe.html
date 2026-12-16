@@ -6,6 +6,7 @@
   <title>Signal routes | Graphiti gallery</title>
   <link rel="icon" href="/docs/brand/graphiti-favicon.svg" type="image/svg+xml" sizes="any">
   <link rel="stylesheet" href="/src/globe-browser.css">
+  <link rel="stylesheet" href="/demo/motion-panel.css">
   <style>
     :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
     body { margin: 0; background: light-dark(#eff6f6, #0b202e); color: light-dark(#102f43, #edf9f7); }
@@ -26,6 +27,12 @@
     <div id="globe"></div>
     <p id="selection" role="status"></p>
     <button id="return-to-atlas" type="button">Fly to atlas view</button>
+    <details id="motion-panel">
+      <summary>Chart motion settings</summary>
+      <p>Changes apply to the globe. Full respects your system's reduced-motion setting.</p>
+      <label>Motion level <select><option value="full">Full</option><option value="reduced">Reduced</option><option value="off">Off</option></select></label>
+      <fieldset><legend>Motion capabilities</legend></fieldset>
+    </details>
   </main>
 </body>
 </html>

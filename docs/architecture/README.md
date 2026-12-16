@@ -37,6 +37,47 @@ and click suppression. Their adapters retain coordinate projection, camera
 updates and native scroll policies. Globe and spatial views share wheel-unit
 conversion with those adapters but keep their own gesture handling.
 
+## Chart motion
+
+Set `motion: { level: "full", transitions: false }` in a chart's mount options.
+`MotionOptions`, `MotionLevel`, `MotionCapability`, `MotionHandle`, and
+`MotionDiagnostic` are exported from `graphiti`. All timeline, pie, bars, lineage,
+network, globe and experimental 3D mounts accept the same keys; those without a
+corresponding implementation ignore the key after validating it.
+
+| Default | Options |
+| --- | --- |
+| Full | `level`: `"full"`, `"reduced"`, or `"off"` |
+| On | `entrance`, `feedback`, `dataChanges`, `trace`, `glide`, `transitions`, `autoRotate` |
+| Off | `stillGoing`, `playback`, `journeys`, `networkTime`, `stories` |
+
+`setMotion(options)` replaces the current configuration without remounting:
+omit a key to restore its default, or call `setMotion()` to reset all of them.
+Invalid settings return an `invalid-motion` diagnostic with a `motion.*`
+field, without applying any change. Mounts that already return a `Result` return
+these diagnostics on failure; direct-return mounts throw `MotionOptionsError`
+with the same `diagnostics` array before touching the DOM.
+When declaring options separately for a `Result` mount, intersect its options
+type with `MotionOption` from `graphiti` to include `motion`. Calls without
+motion retain their original diagnostic types.
+
+The live operating-system preference can reduce `"full"` to `"reduced"`, never
+the reverse. Reduced motion uses instant changes or an opacity-only crossfade.
+`"off"` skips optional motion but keeps interaction, focus paths, and final
+values. Lineage's legacy `reducedMotion: true` supplies the default level when
+no explicit level is set; `false` cannot override the OS. The globe's legacy
+top-level `autoRotate: true` still requests initial rotation; the nested
+`motion.autoRotate: false` overrides it, removes the control, and disallows
+starting rotation. An explicit nested `true` exposes the control without
+starting rotation. The globe's imperative `flyTo` snaps to the requested view
+in reduced or off mode.
+
+The current effects are timeline level/context transitions and preview feedback,
+pie drill/up, and globe rotation and flight. Other capabilities are reserved for
+the later [M1–M10 stages](../spec/motion-requirements.md). The internal
+`src/motion.ts` policy resolves levels once per mounted chart and owns timing,
+easing, interruptible value sampling, and capability-scoped effect setup/cleanup.
+
 Extract shared primitives from concrete needs, not speculative future graph
 types or a plug-in framework. Implement the core and layouts from scratch. The
 only extraction exception is the provenance-scoped original ChurchTree pie

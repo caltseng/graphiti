@@ -1,0 +1,575 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1280">
+<title>Graphiti · M10 network over time motion prototype</title>
+<style>
+:root {
+  --paper: #fbfaf6;
+  --card: #fff;
+  --ink: #1d2a2e;
+  --muted: #55656a;
+  --hair: #c8d2d2;
+  --teal: #24584d;
+  --teal2: #2f6b5f;
+  --tint: #e2eeea;
+  --group: #3d6b61;
+  --blue: #2c5a84;
+  --ochre: #76561f;
+  --band: rgba(176, 132, 62, .10);
+  --sans: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --serif: Georgia, "Times New Roman", serif;
+  --mono: Consolas, "Cascadia Mono", ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--paper); }
+body {
+  color: var(--ink);
+  font: 14px/1.45 var(--sans);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+.stage { position: relative; width: 1280px; height: 720px; overflow: hidden; background: var(--paper); }
+
+.hd { position: absolute; left: 48px; right: 48px; top: 24px; height: 80px; }
+.eyebrow {
+  display: flex; align-items: center; gap: 8px;
+  font: 600 12px/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--teal);
+}
+.eyebrow .mk { width: 18px; height: 3px; border-radius: 2px; background: var(--teal); }
+.hd h1 { margin: 10px 0 0; font: 400 31px/1.1 var(--serif); color: var(--ink); letter-spacing: -.005em; }
+.hd .lede { position: absolute; right: 0; top: 0; width: 500px; margin: 0; color: var(--muted); font-size: 14px; line-height: 1.45; }
+
+.card {
+  position: absolute; left: 48px; top: 112px; width: 1184px; height: 534px;
+  background: var(--card); border: 1px solid var(--hair); border-radius: 14px; overflow: hidden;
+}
+.card-title { position: absolute; left: 28px; top: 20px; font: 600 16px/1.3 var(--sans); color: var(--ink); }
+.card-sub { position: absolute; left: 28px; top: 44px; font-size: 13px; color: var(--muted); }
+
+.capbar { position: absolute; left: 48px; right: 48px; top: 660px; height: 36px; display: flex; align-items: center; gap: 8px; }
+.pill {
+  position: relative; height: 28px; padding: 0 12px; border: 1px solid var(--hair); border-radius: 999px;
+  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  font: 600 12px/1 var(--sans); color: var(--muted); background: var(--card);
+}
+.pill .on {
+  position: absolute; inset: -1px; border-radius: 999px; background: var(--ink); color: #fff;
+  display: flex; align-items: center; gap: 6px; padding: 0 13px; opacity: 0;
+}
+.pill code { font: 600 12px/1 var(--mono); }
+.capdesc { position: relative; flex: 1; height: 20px; overflow: hidden; margin-left: 10px; color: var(--ink); font-size: 13px; }
+.capdesc span { position: absolute; left: 0; top: 0; white-space: nowrap; opacity: 0; }
+.synth { color: var(--muted); font-size: 12px; white-space: nowrap; }
+
+.gm-cursor { position: absolute; left: 0; top: 0; width: 1px; height: 1px; z-index: 50; pointer-events: none; opacity: 0; }
+.gm-cursor svg.arrow { position: absolute; left: -2px; top: -1px; filter: drop-shadow(0 1px 1.5px rgba(29, 42, 46, .35)); }
+.gm-cursor .ripple {
+  position: absolute; left: -16px; top: -16px; width: 32px; height: 32px; border-radius: 50%;
+  border: 2px solid var(--ink); opacity: 0;
+}
+
+.gm-odo { display: inline-flex; line-height: 1.25em; height: 1.25em; vertical-align: bottom; }
+.gm-odo-col { display: inline-block; width: 1ch; height: 1.25em; overflow: hidden; }
+.gm-odo-strip { display: block; will-change: transform; }
+.gm-odo-strip i { display: block; height: 1.25em; font-style: normal; text-align: center; }
+
+.net-svg { position: absolute; left: 0; top: 0; }
+.panel { position: absolute; left: 640px; top: 84px; width: 520px; }
+.panel .k { font-size: 12px; color: var(--muted); letter-spacing: .06em; }
+.xf { position: relative; }
+.xf > span { position: absolute; left: 0; top: 0; white-space: nowrap; opacity: 0; }
+.period { height: 40px; margin-top: 4px; }
+.period > span { font: 400 30px/40px var(--serif); color: var(--ochre); }
+.psub { height: 18px; margin-top: 2px; }
+.psub > span { font-size: 12px; color: var(--muted); }
+.bands { margin-top: 12px; border-top: 1px solid var(--hair); }
+.brow2 { position: relative; height: 40px; border-bottom: 1px solid rgba(200, 210, 210, .6); }
+.brow2 .bn { position: absolute; left: 0; top: 4px; width: 132px; font-size: 12px; font-weight: 600; color: var(--group); }
+.brow2 .bt { position: absolute; left: 0; top: 20px; width: 132px; font-size: 12px; color: var(--muted); }
+.brow2 .bm { position: absolute; left: 140px; top: 10px; width: 380px; height: 20px; }
+.brow2 .bm > span { position: absolute; left: 0; top: 0; white-space: nowrap; opacity: 0; font-size: 13px; color: var(--ink); }
+.brow2 .bm > span.none { color: var(--muted); }
+.panel .note { margin-top: 12px; font-size: 12px; color: var(--muted); line-height: 1.45; width: 500px; }
+.panel .lg { margin-top: 10px; display: flex; gap: 16px; font-size: 12px; color: var(--muted); align-items: center; }
+.panel .lg i { display: inline-block; vertical-align: middle; margin-right: 6px; }
+
+</style>
+</head>
+<body>
+<div class="stage" id="stage"></div>
+<script>
+/* Graphiti motion prototype runtime (scratch prototype, not library code).
+   Every animated value is a track that writes only transform, opacity or
+   stroke-dashoffset. A virtual clock drives all motion so a clip can autoplay
+   in real time or be stepped frame by frame for capture. */
+(function () {
+  "use strict";
+  const G = (window.GM = {});
+  const query = new URLSearchParams(location.search);
+  G.query = query;
+
+  function cubicBezier(x1, y1, x2, y2) {
+    const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx;
+    const cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by;
+    const sx = (t) => ((ax * t + bx) * t + cx) * t;
+    const sy = (t) => ((ay * t + by) * t + cy) * t;
+    const dsx = (t) => (3 * ax * t + 2 * bx) * t + cx;
+    return (x) => {
+      if (x <= 0) return 0;
+      if (x >= 1) return 1;
+      let t = x;
+      for (let i = 0; i < 8; i++) {
+        const e = sx(t) - x;
+        if (Math.abs(e) < 1e-6) return sy(t);
+        const d = dsx(t);
+        if (Math.abs(d) < 1e-6) break;
+        t -= e / d;
+      }
+      let lo = 0, hi = 1;
+      t = x;
+      for (let i = 0; i < 40; i++) {
+        if (sx(t) < x) lo = t; else hi = t;
+        t = (lo + hi) / 2;
+      }
+      return sy(t);
+    };
+  }
+  G.ease = {
+    enter: cubicBezier(0.2, 0.7, 0.2, 1),
+    move: cubicBezier(0.42, 0, 0.58, 1),
+    out: cubicBezier(0, 0, 0.58, 1),
+    linear: (t) => t,
+  };
+
+  /* Host option contract (M0.1): level + one boolean per capability.
+     prefers-reduced-motion always wins over a host "full". */
+  G.createMotion = function (defaults) {
+    const opts = Object.assign({ level: "full" }, defaults);
+    if (query.has("motion")) opts.level = query.get("motion");
+    for (const key of Object.keys(defaults)) {
+      if (query.has(key)) opts[key] = !/^(0|false|off)$/i.test(query.get(key));
+    }
+    const mq = matchMedia("(prefers-reduced-motion: reduce)");
+    const api = {
+      get level() {
+        if (opts.level === "off") return "off";
+        if (mq.matches || opts.level === "reduced") return "reduced";
+        return "full";
+      },
+      enabled(cap) { return api.level !== "off" && opts[cap] !== false; },
+      setMotion(partial) { Object.assign(opts, partial); },
+      get options() { return Object.assign({}, opts); },
+    };
+    return api;
+  };
+
+  const engine = (G.engine = {
+    now: 0,
+    end: 0,
+    events: [],
+    tracks: new Set(),
+    frames: new Set(),
+    seq: 0,
+    at(ms, fn) {
+      this.events.push({ ms, fn, seq: this.seq++ });
+      this.events.sort((a, b) => a.ms - b.ms || a.seq - b.seq);
+    },
+    step(now) {
+      while (this.events.length && this.events[0].ms <= now) {
+        const ev = this.events.shift();
+        this.now = ev.ms;
+        ev.fn();
+      }
+      this.now = now;
+      for (const t of Array.from(this.tracks)) t._update(now);
+      for (const f of this.frames) f(now);
+    },
+    advanceTo(ms, dt = 1000 / 120) {
+      while (this.now + dt < ms) this.step(this.now + dt);
+      this.step(ms);
+    },
+    play() {
+      const t0 = performance.now() - this.now;
+      const loop = (ts) => {
+        this.step(ts - t0);
+        if (this.now < this.end) requestAnimationFrame(loop);
+        else window.__done = true;
+      };
+      requestAnimationFrame(loop);
+    },
+  });
+
+  const clone = (v) => (Array.isArray(v) ? v.slice() : v);
+  const lerp = (a, b, p) => (Array.isArray(a) ? a.map((x, i) => x + (b[i] - x) * p) : a + (b - a) * p);
+
+  /* A retargetable value (M0.5): go() always starts from the current value. */
+  G.track = function (initial, apply, o = {}) {
+    const kind = o.kind || "move";
+    const tr = { v: clone(initial), from: null, to: null, t0: 0, dur: 1, ease: G.ease.move, kind };
+    tr.set = (v) => {
+      tr.v = clone(v);
+      engine.tracks.delete(tr);
+      apply(tr.v);
+      return tr;
+    };
+    tr.go = (to, g = {}) => {
+      const motion = "motion" in o ? o.motion : G.motion;
+      const cap = g.cap || o.cap;
+      let dur = g.dur == null ? 240 : g.dur;
+      const delay = g.delay || 0;
+      if (motion) {
+        const on = cap ? motion.enabled(cap) : motion.level !== "off";
+        if (!on || (motion.level === "reduced" && kind !== "fade")) {
+          engine.tracks.delete(tr);
+          if (delay) engine.at(engine.now + delay, () => tr.set(to));
+          else tr.set(to);
+          return tr;
+        }
+        if (motion.level === "reduced") dur = Math.min(dur, 100);
+      }
+      tr.from = clone(tr.v);
+      tr.to = clone(to);
+      tr.t0 = engine.now + delay;
+      tr.dur = Math.max(1, dur);
+      tr.ease = g.ease || (kind === "fade" ? G.ease.move : G.ease.move);
+      engine.tracks.add(tr);
+      return tr;
+    };
+    tr._update = (now) => {
+      if (now < tr.t0) return;
+      const p = Math.min(1, (now - tr.t0) / tr.dur);
+      tr.v = lerp(tr.from, tr.to, tr.ease(p));
+      apply(tr.v);
+      if (p >= 1) engine.tracks.delete(tr);
+    };
+    apply(tr.v);
+    return tr;
+  };
+
+  G.fade = (el, initial = 0, o = {}) =>
+    G.track(initial, (v) => { el.style.opacity = v.toFixed(3); }, Object.assign({ kind: "fade" }, o));
+  G.svgFade = (el, initial = 0, o = {}) =>
+    G.track(initial, (v) => { el.setAttribute("opacity", v.toFixed(3)); }, Object.assign({ kind: "fade" }, o));
+
+  G.el = function (tag, cls, parent, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    if (parent) parent.append(e);
+    return e;
+  };
+  const SVGNS = "http://www.w3.org/2000/svg";
+  G.svg = function (tag, attrs, parent) {
+    const e = document.createElementNS(SVGNS, tag);
+    if (attrs) for (const k of Object.keys(attrs)) e.setAttribute(k, attrs[k]);
+    if (parent) parent.append(e);
+    return e;
+  };
+
+  G.frame = function ({ eyebrow, title, lede, steps, note }) {
+    const stage = document.getElementById("stage");
+    const hd = G.el("header", "hd", stage);
+    const eb = G.el("div", "eyebrow", hd);
+    G.el("span", "mk", eb);
+    G.el("span", null, eb, eyebrow);
+    G.el("h1", null, hd, title);
+    G.el("p", "lede", hd, lede);
+    const card = G.el("section", "card", stage);
+    const bar = G.el("footer", "capbar", stage);
+    const pills = steps.map(([id, key]) => {
+      const p = G.el("span", "pill", bar);
+      const fill = (host) => {
+        G.el("b", null, host, id);
+        G.el("span", null, host, "\u00b7");
+        G.el("code", null, host, key);
+      };
+      fill(p);
+      const on = G.el("span", "on", p);
+      fill(on);
+      return G.fade(on, 0, { motion: null });
+    });
+    const desc = G.el("div", "capdesc", bar);
+    const layers = [G.el("span", null, desc), G.el("span", null, desc)].map((s) => ({ s, f: G.fade(s, 0, { motion: null }) }));
+    G.el("div", "synth", bar, note || "Fictional data \u00b7 prototype");
+    let cur = 0;
+    const caption = {
+      step(index, text) {
+        pills.forEach((f, i) => f.go(i === index ? 1 : 0, { dur: 180 }));
+        const next = layers[1 - cur];
+        layers[cur].f.go(0, { dur: 160 });
+        next.s.textContent = text;
+        next.f.go(1, { dur: 200, delay: 80 });
+        cur = 1 - cur;
+      },
+    };
+    return { stage, card, caption };
+  };
+
+  /* Simulated pointer so viewers can see hover and press; not chart motion. */
+  G.cursor = function (stage, x = 0, y = 0) {
+    const el = G.el("div", "gm-cursor", stage);
+    el.innerHTML =
+      '<span class="ripple"></span><svg class="arrow" width="22" height="26" viewBox="0 0 22 26">' +
+      '<path d="M2 1.5 L2 20.5 L7.1 15.9 L10.6 23.6 L14 22.1 L10.6 14.6 L17.4 14.4 Z" fill="#1d2a2e" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+    const ripple = el.querySelector(".ripple");
+    const arrow = el.querySelector(".arrow");
+    const pos = G.track([x, y], (v) => { el.style.transform = `translate(${v[0].toFixed(2)}px, ${v[1].toFixed(2)}px)`; }, { motion: null });
+    const vis = G.fade(el, 0, { motion: null });
+    const rip = G.track(1, (v) => {
+      ripple.style.transform = `scale(${(0.35 + v * 0.85).toFixed(3)})`;
+      ripple.style.opacity = (v >= 1 ? 0 : 0.55 * (1 - v)).toFixed(3);
+    }, { motion: null });
+    const press = G.track(1, (v) => { arrow.style.transform = `scale(${v.toFixed(3)})`; }, { motion: null });
+    return {
+      get pos() { return pos.v; },
+      show(dur = 180) { vis.go(1, { dur }); },
+      hide(dur = 200) { vis.go(0, { dur }); },
+      jump(nx, ny) { pos.set([nx, ny]); },
+      moveTo(nx, ny, dur = 600, ease = G.ease.move) { pos.go([nx, ny], { dur, ease }); },
+      click() {
+        rip.set(0);
+        rip.go(1, { dur: 360, ease: G.ease.out });
+        press.set(0.88);
+        press.go(1, { dur: 140, ease: G.ease.out });
+      },
+    };
+  };
+
+  /* Odometer number: each digit column is a strip moved with translateY,
+     so counting never changes text or layout. */
+  G.odometer = function (host, digits) {
+    host.classList.add("gm-odo");
+    const strips = [];
+    for (let i = 0; i < digits; i++) {
+      const col = G.el("span", "gm-odo-col", host);
+      const strip = G.el("span", "gm-odo-strip", col);
+      G.el("i", null, strip, "\u2007");
+      for (let d = 0; d <= 9; d++) G.el("i", null, strip, String(d));
+      strips.push({ strip, idx: -1 });
+    }
+    return function render(value) {
+      const n = Math.max(0, Math.round(value));
+      const s = String(n);
+      for (let i = 0; i < digits; i++) {
+        const k = i - (digits - s.length);
+        const idx = k < 0 ? 0 : Number(s[k]) + 1;
+        const st = strips[i];
+        if (st.idx !== idx) {
+          st.idx = idx;
+          st.strip.style.transform = `translateY(${-idx * 1.25}em)`;
+        }
+      }
+    };
+  };
+
+  G.center = function (el) {
+    const r = el.getBoundingClientRect();
+    return [r.left + r.width / 2, r.top + r.height / 2];
+  };
+
+  G.ready = function () {
+    window.__ready = true;
+    window.__renderAt = (ms) => engine.advanceTo(ms);
+    if (!query.has("capture")) {
+      setTimeout(() => engine.play(), 350);
+      addEventListener("keydown", (e) => { if (e.key === "r" || e.key === "R") location.reload(); });
+    }
+  };
+})();
+
+</script>
+<script>
+(function () {
+  "use strict";
+  const G = window.GM, E = G.engine, ease = G.ease;
+  const motion = (G.motion = G.createMotion({ networkTime: true, feedback: true }));
+  window.graphitiMotion = motion;
+
+  const { stage, card, caption } = G.frame({
+    eyebrow: "Graphiti motion prototype \u00b7 5 of 5 \u00b7 relationship network",
+    title: "Network: relationships across a moving period",
+    lede: "Dragging the period slider fades relationship lines in and out by their observed dates. Band membership crossfades in place: nodes never glide, and nothing pulses, so motion never suggests closeness or strength.",
+    steps: [["M10", "networkTime"]],
+  });
+  G.el("div", "card-title", card, "Harbor Signal Desk: direct activity by period");
+  G.el("div", "card-sub", card, "Synthetic 2042 ledger with complete coverage \u00b7 bands use the share of days with observed activity");
+
+  const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  const peers = [
+    ["Pier Office", [20, 22, 18, 16, 15, 14, 12, 10, 9, 8, 6, 5]],
+    ["North Buoy", [0, 0, 0, 2, 6, 12, 18, 20, 22, 20, 18, 16]],
+    ["Tide Clerk", [10, 8, 6, 4, 2, 0, 0, 0, 0, 3, 6, 9]],
+    ["Ferry Desk", [3, 3, 2, 2, 3, 2, 2, 3, 2, 2, 3, 2]],
+    ["Pilot Station", [15, 15, 16, 15, 14, 16, 15, 15, 14, 15, 16, 15]],
+    ["Lamp Room", [0, 0, 0, 0, 0, 0, 4, 6, 4, 0, 0, 0]],
+    ["Customs Wharf", [8, 8, 9, 7, 8, 6, 7, 8, 6, 7, 8, 9]],
+    ["Net Loft", [2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3]],
+    ["Breakwater", [0, 0, 5, 9, 12, 16, 15, 9, 5, 2, 0, 0]],
+    ["Chart House", [6, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]],
+    ["Dredge Crew", [0, 0, 0, 0, 0, 0, 0, 0, 3, 8, 12, 15]],
+    ["Signal Mast", [12, 10, 8, 6, 4, 2, 1, 1, 2, 4, 8, 12]],
+  ].map(([name, d]) => ({ name, d }));
+  const BANDS = ["Frequent", "Regular", "Occasional", "No activity"];
+  const BAND_RULE = ["50% of days or more", "20% to under 50%", "above 0, under 20%", "known zero in period"];
+  function bandsFor(s) {
+    const days = DAYS[s] + DAYS[s + 1] + DAYS[s + 2];
+    return peers.map((p) => {
+      const a = p.d[s] + p.d[s + 1] + p.d[s + 2];
+      const share = a / days;
+      return share >= 0.5 ? 0 : share >= 0.2 ? 1 : a > 0 ? 2 : 3;
+    });
+  }
+
+  const CX = 300, CY = 272, RADII = [52, 94, 136, 174];
+  const svg = G.svg("svg", { class: "net-svg", width: 1182, height: 532 }, card);
+  RADII.forEach((r, b) => {
+    G.svg("circle", { cx: CX, cy: CY, r, fill: "none", stroke: "#c8d2d2", "stroke-width": 1, "stroke-dasharray": b === 3 ? "4 4" : "none" }, svg);
+  });
+  const lineLayer = G.svg("g", null, svg);
+  const nodeLayer = G.svg("g", null, svg);
+  RADII.forEach((r, b) => {
+    const t = G.svg("text", { x: CX, y: CY - r - 6, "text-anchor": "middle", "font-size": 12, "font-weight": 600, fill: "#3d6b61", stroke: "#fff", "stroke-width": 3, "paint-order": "stroke" }, svg);
+    t.textContent = BANDS[b];
+  });
+  G.svg("rect", { x: CX - 8, y: CY - 8, width: 16, height: 16, rx: 2, fill: "#24584d" }, svg);
+  const cl = G.svg("text", { x: CX, y: CY + 26, "text-anchor": "middle", "font-size": 12, "font-weight": 600, fill: "#1d2a2e", stroke: "#fff", "stroke-width": 3.5, "paint-order": "stroke" }, svg);
+  cl.textContent = "Harbor Signal Desk";
+
+  // One fixed slot per peer per band; membership changes are opacity crossfades only.
+  peers.forEach((p, i) => {
+    const th = ((-55 + (i * 290) / 11) * Math.PI) / 180;
+    const dx = Math.cos(th), dy = Math.sin(th);
+    p.slots = RADII.map((r, b) => {
+      const x = CX + r * dx, y = CY + r * dy;
+      const lg = G.svg("g", { opacity: 0 }, lineLayer);
+      if (b < 3) G.svg("line", { x1: CX + dx * 10, y1: CY + dy * 10, x2: x - dx * 7, y2: y - dy * 7, stroke: "#2c5a84", "stroke-width": 1.6 }, lg);
+      const ng = G.svg("g", { opacity: 0 }, nodeLayer);
+      G.svg("circle", { cx: x, cy: y, r: b < 3 ? 6 : 5, fill: "#fff", stroke: b < 3 ? "#24584d" : "#9fb0b0", "stroke-width": b < 3 ? 2 : 1.5, "stroke-dasharray": b < 3 ? "none" : "2 2" }, ng);
+      const anchor = dx > 0.25 ? "start" : dx < -0.25 ? "end" : "middle";
+      const tx = G.svg("text", {
+        x: x + dx * 12, y: y + dy * 12 + 4, "text-anchor": anchor, "font-size": 12,
+        fill: b < 3 ? "#1d2a2e" : "#55656a", stroke: "#fff", "stroke-width": 3, "paint-order": "stroke",
+      }, ng);
+      tx.textContent = p.name;
+      const f = G.track(0, (v) => { lg.setAttribute("opacity", v.toFixed(3)); ng.setAttribute("opacity", v.toFixed(3)); }, { kind: "fade", cap: "networkTime" });
+      return f;
+    });
+  });
+
+  // Period slider
+  const SX0 = 40, MW = 1100 / 12, WIN = MW * 3, TY = 496;
+  const sl = G.svg("g", null, svg);
+  const maxAct = Math.max(...MON.map((_, m) => peers.reduce((a, p) => a + p.d[m], 0)));
+  MON.forEach((m, k) => {
+    const act = peers.reduce((a, p) => a + p.d[k], 0);
+    const h = (act / maxAct) * 16;
+    G.svg("rect", { x: SX0 + k * MW + 8, y: TY - 4 - h, width: MW - 16, height: h, rx: 1.5, fill: "#76561f", opacity: 0.28 }, sl);
+    const t = G.svg("text", { x: SX0 + k * MW + MW / 2, y: TY + 24, "text-anchor": "middle", "font-size": 12, fill: "#55656a" }, sl);
+    t.textContent = m;
+  });
+  G.svg("line", { x1: SX0, y1: TY, x2: SX0 + 12 * MW, y2: TY, stroke: "#c8d2d2", "stroke-width": 2, "stroke-linecap": "round" }, sl);
+  for (let k = 0; k <= 12; k++) G.svg("line", { x1: SX0 + k * MW, y1: TY - 3, x2: SX0 + k * MW, y2: TY + 3, stroke: "#c8d2d2", "stroke-width": 1 }, sl);
+  const win = G.svg("g", null, sl);
+  G.svg("rect", { x: SX0, y: TY - 28, width: WIN, height: 38, rx: 6, fill: "rgba(176,132,62,.10)", stroke: "#76561f", "stroke-width": 1.5 }, win);
+  const handle = G.svg("g", null, win);
+  G.svg("circle", { cx: 0, cy: 0, r: 10, fill: "#fff", stroke: "#76561f", "stroke-width": 2.5 }, handle);
+  G.svg("circle", { cx: 0, cy: 0, r: 3.2, fill: "#76561f" }, handle);
+  const winT = G.track(0, (v) => { win.setAttribute("transform", `translate(${(v * MW).toFixed(2)} 0)`); }, { cap: "networkTime" });
+  const press = G.track(1, (v) => { handle.setAttribute("transform", `translate(${SX0 + WIN / 2} ${TY}) scale(${v.toFixed(3)})`); }, { cap: "feedback" });
+
+  // Panel
+  const panel = G.el("div", "panel", card);
+  G.el("div", "k", panel, "SELECTED PERIOD");
+  const xfade = (host, cls) => {
+    const box = G.el("div", "xf " + cls, host);
+    const layers = [G.el("span", null, box), G.el("span", null, box)].map((s) => ({ s, f: G.fade(s, 0, { cap: "networkTime" }) }));
+    return (text, klass) => {
+      const [a, b] = layers[0].f.v <= layers[1].f.v ? [layers[0], layers[1]] : [layers[1], layers[0]];
+      if (b.s.textContent === text && b.f.v > 0.5) return;
+      a.s.textContent = text;
+      a.s.className = klass || "";
+      a.f.go(1, { dur: 160, delay: 50 });
+      b.f.go(0, { dur: 90 });
+    };
+  };
+  const setPeriod = xfade(panel, "period");
+  const setSub = xfade(panel, "psub");
+  const bandsBox = G.el("div", "bands", panel);
+  const setBand = BANDS.map((name, b) => {
+    const row = G.el("div", "brow2", bandsBox);
+    G.el("div", "bn", row, name);
+    G.el("div", "bt", row, BAND_RULE[b]);
+    const bm = G.el("div", "bm", row);
+    const box = { layers: [G.el("span", null, bm), G.el("span", null, bm)] };
+    box.f = box.layers.map((s) => G.fade(s, 0, { cap: "networkTime" }));
+    return (text, klass) => {
+      const ia = box.f[0].v <= box.f[1].v ? 0 : 1, ib = 1 - ia;
+      if (box.layers[ib].textContent === text && box.f[ib].v > 0.5) return;
+      box.layers[ia].textContent = text;
+      box.layers[ia].className = klass || "";
+      box.f[ia].go(1, { dur: 160, delay: 50 });
+      box.f[ib].go(0, { dur: 90 });
+    };
+  });
+  const lg = G.el("div", "lg", panel);
+  lg.innerHTML =
+    '<span><i style="width:11px;height:11px;border-radius:2px;background:#24584d"></i>Center</span>' +
+    '<span><i style="width:11px;height:11px;border-radius:50%;border:2px solid #24584d"></i>Peer</span>' +
+    '<span><i style="width:18px;height:1.6px;background:#2c5a84"></i>Observed direct activity in period</span>';
+  G.el("div", "note", panel, "Lines fade in and out by observed dates (200 ms). A peer that changes band crossfades in place and never glides, so motion never implies closeness or strength.");
+
+  let cur = -1;
+  let current = peers.map(() => -1);
+  function apply(s, instant) {
+    if (s === cur) return;
+    cur = s;
+    (window.__applyLog = window.__applyLog || []).push([s, Math.round(E.now)]);
+    const bands = bandsFor(s);
+    peers.forEach((p, i) => {
+      if (current[i] === bands[i]) return;
+      p.slots.forEach((f, b) => (instant ? f.set(b === bands[i] ? 1 : 0) : f.go(b === bands[i] ? 1 : 0, { dur: 200 })));
+      current[i] = bands[i];
+    });
+    if (instant) winT.set(s); else winT.go(s, { dur: 180, ease: ease.move });
+    const days = DAYS[s] + DAYS[s + 1] + DAYS[s + 2];
+    const active = bands.filter((b) => b < 3).length;
+    setPeriod(`${MON[s]} \u2013 ${MON[s + 2]} 2042`);
+    setSub(`${days} local dates \u00b7 ${active} of 12 peers with observed direct activity`);
+    BANDS.forEach((_, b) => {
+      const names = peers.filter((_, i) => bands[i] === b).map((p) => p.name);
+      const text = names.length ? (names.length > 4 ? names.slice(0, 4).join(", ") + `, +${names.length - 4}` : names.join(", ")) : "None";
+      setBand[b](text, names.length ? "" : "none");
+    });
+  }
+
+  const cursor = G.cursor(stage, 760, 660);
+  const toStage = (x, y) => [49 + x, 113 + y];
+  const handleX = (s) => SX0 + s * MW + WIN / 2;
+  let dragging = false;
+  E.frames.add(() => {
+    if (!dragging) return;
+    const x = cursor.pos[0] - 49;
+    const s = Math.max(0, Math.min(9, Math.round((x - SX0 - WIN / 2) / MW)));
+    apply(s);
+  });
+
+  E.at(0, () => caption.step(0, "The slider sets the period; lines fade by observed dates and band changes crossfade in place \u00b7 200 ms"));
+  E.at(450, () => { cursor.show(); const p = toStage(handleX(0) + 2, TY + 3); cursor.moveTo(p[0], p[1], 650); });
+  E.at(1120, () => { cursor.click(); press.go(1.18, { dur: 100 }); dragging = true; });
+  E.at(1200, () => { const p = toStage(handleX(9) + 2, TY + 3); cursor.moveTo(p[0], p[1], 4200, ease.move); });
+  E.at(5450, () => { dragging = false; press.go(1, { dur: 120 }); });
+  E.at(5800, () => { cursor.click(); press.go(1.18, { dur: 100 }); dragging = true; });
+  E.at(5850, () => { const p = toStage(handleX(4) + 2, TY + 3); cursor.moveTo(p[0], p[1], 950, ease.move); });
+  E.at(6900, () => { dragging = false; press.go(1, { dur: 120 }); });
+  E.at(7150, () => { cursor.moveTo(760, 660, 500); cursor.hide(400); });
+  E.end = 7900;
+  apply(0, true);
+  G.ready();
+})();
+
+</script>
+</body>
+</html>

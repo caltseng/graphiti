@@ -1,0 +1,79 @@
+# Graphiti motion requirements
+
+Owner requests (2026-12-16): "consider more ways to make the graphs and charts in graphiti 'come to
+life', perhaps via motion." The owner chose all ten proposed ideas, asked for short recorded clips
+before implementation, and added: "all of these should be configurable by the integrator / host.
+so should be able to be enable/disabled". After reviewing the 13 clips the owner approved every
+one: "i like all of the animations. approve for all of them". The [design references](../design/motion/README.md) are the
+approved reference for each capability. The urgent one-chart/performance fix this work waited
+for has merged (Graphiti #83, #84).
+
+## M0: Rules for all motion
+
+1. **Host-configurable, per capability.** Every capability below (M1–M10) is individually enabled
+   or disabled by the integrator through a typed, documented option on each chart mount, for
+   example `motion: { level: "full" | "reduced" | "off", entrance: true, feedback: true,
+   dataChanges: true, trace: true, glide: true, stillGoing: false, playback: false,
+   journeys: false, networkTime: false, stories: false }`. Options update at runtime through the
+   handle (`setMotion`) without remounting. `level: "off"` disables all motion; `"reduced"` applies
+   rule 6; the user's `prefers-reduced-motion` always wins over a host's `"full"`.
+   Defaults: feedback, data changes, entrance, trace and glide on; still-going cue, playback,
+   journeys, network over time and stories off until the host enables them (they also need host
+   data or controls). Disabled capabilities add no listeners, timers or DOM.
+   Motion that already ships comes under the same contract with its own key, on by default and
+   unchanged when on: `transitions` for the timeline zoom-level transitions
+   (`src/timeline-motion.ts`) and the pie drill/up transition (`src/pie-mount.ts`), and
+   `autoRotate` for the globe's auto-rotate control (`false` hides the control and never
+   rotates). Both are subject to `prefers-reduced-motion`; the lineage `reducedMotion` option
+   maps onto `level: "reduced"` and stays accepted.
+2. **Motion carries meaning.** Every animation shows order, change, connection or orientation.
+   No decorative loops.
+3. **Performance first.** Animate only `transform` and `opacity` (SVG `stroke-dashoffset` is
+   allowed for drawing lines). Never re-layout, measure text or rebuild DOM per frame. On the
+   production-scale fixture, the P0-11 target remains no main-thread task over 50 ms and p95
+   frame under 20 ms during animation. The M0 timeline check temporarily allows tasks up to
+   75 ms and frame p95 under 34 ms without changing the workload or sampler. Phalanx item
+   `7e769bbd4a8846b5a746cace27053bbf` tracks restoring both original limits after M0 lands.
+4. **Timing.** Feedback (hover, press, focus) ≤ 120 ms; state changes 180–300 ms; orientation and
+   entrances 400–800 ms total with at most 40 ms stagger per item and a 600 ms cap on the whole
+   stagger; easing `cubic-bezier(.2,.7,.2,1)` for entrances, standard ease-in-out for moves.
+   Sequences (trace hops, journey legs) are a series of steps each within these limits; an
+   unprompted sequence totals ≤ 2 s, longer ones run only under host-enabled playback or story
+   controls. Attention pulses (selected marker, arrival) run at most twice and then rest.
+   Changing numbers may count between values but text otherwise changes once per state, not per
+   frame.
+5. **Interruptible.** Any new input cancels or retargets the running animation from its current
+   value; no queued animations; motion never blocks input.
+6. **Reduced motion.** With `prefers-reduced-motion: reduce` or host `level: "reduced"`: no
+   movement; changes are instant or a 100 ms crossfade; playback steps discretely.
+7. **Autoplay limits.** Anything moving longer than 5 s has visible pause, stop and speed controls
+   (WCAG 2.2.2); nothing autoplays unless the host opts in; the still-going cue stops after 3 s.
+8. **Truthful end states.** Temporal anchors, values and membership are exact at rest. Growth
+   animations move toward the true position and never pass through a misleading final state.
+   Network motion never implies closeness or strength.
+9. **Accessible narration.** Playback and stories announce steps through a polite live region and
+   expose the same steps as a list; motion never moves focus.
+
+## Ideas (one capability each; see [clips](../design/motion/README.md))
+
+| ID | Option key | Idea | Charts | Behavior |
+| --- | --- | --- | --- | --- |
+| M1 | `playback` | Play history | timeline | A scrubbable time cursor sweeps the visible span; bodies appear at their start dates and lifespans grow to the cursor; splits branch and mergers converge as their dates pass; each relationship sentence appears briefly. Play/pause, speed 0.5–4x, scrub, keyboard. |
+| M2 | `trace` | Trace a lineage | timeline, lineage | Selecting a body sends a pulse along its structural relationships in chronological order through predecessors to successors; unrelated items dim to 35%; claimed relationships use a marching dash. |
+| M3 | `stories` | Scroll-driven stories | all | Host-defined steps (view, selection, highlights, caption); as the reader scrolls, the chart animates between steps; works backwards; each step reachable by keyboard and list. |
+| M4 | `dataChanges` | Animated data changes | all | Enter/update/exit on data, filter, sort or level change: bars reorder (FLIP), slices sweep to new angles, nodes glide, timeline cards slide when neighbors are filtered. |
+| M5 | `entrance` | First appearance | all | Axis draws, lanes fade in, lifespans grow from start dates; slices sweep from 12 o'clock; bars rise; lineage branches grow; globe areas fill in sequence. ≤ 600 ms total. |
+| M6 | `journeys` | Globe journeys | globe | Great-circle arcs draw between host-supplied places; the selected marker pulses; story mode flies from stop to stop. |
+| M7 | `feedback` | Hover and press feedback | all | Connected edges brighten and others dim; slices lift outward 4 px; cards lift 1 px with shadow; ≤ 120 ms. |
+| M8 | `glide` | Glide and settle | timeline, network, globe | Pan continues with inertia after release and softly bounces at the extent; zoom settles to round calendar units (decade, century) or round scale. |
+| M9 | `stillGoing` | Still-going cue | timeline | Ongoing bodies' end arrows shimmer once on arrival (3 s, then stop); never loops. |
+| M10 | `networkTime` | Network over time | network | A time slider fades relationships in and out by their observed dates; activity bands animate without pulses that imply strength. |
+
+## Delivery
+
+M0 first: this document, the option contract on every chart mount, shared motion utilities,
+gallery toggles and budget checks. Then, in parallel: M5 + M7, M4, M2, M1, M8 + M9, M6, M10;
+M3 last (builds on M1 and M4). Each is a focused PR with a recording beside the approved clip, a
+test that its option disables it (no listeners, timers or DOM), reduced-motion coverage and the
+motion budget check on the production-scale fixture. ChurchTree then adopts the merged Graphiti
+revision in one repin with the production-scale regression check.

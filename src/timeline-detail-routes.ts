@@ -3,7 +3,7 @@ import type { GraphEdge, GraphNode } from "./index.js";
 import { memberActionKey } from "./timeline-action.js";
 import { describePlacement } from "./timeline-annotations.js";
 import type { PlotAction, PlotLabel, PlotMarks } from "./timeline-plot-contract.js";
-import { placeRouteLabel } from "./timeline-route-plot.js";
+import { placeRouteLabel, routeLabelOverlaps } from "./timeline-route-plot.js";
 import { columnCurve } from "./timeline-vertical.js";
 import { timeScale, type LabelSize, type Point, type Timeline, type TimelineEdge,
   type TimelineView, type layoutTimeline } from "./timeline.js";
@@ -30,6 +30,46 @@ export interface DetailRelationships<N extends GraphNode, E extends GraphEdge> {
   columns?: boolean;
   /** Selected-story emphasis by original edge IDs. Members connect across lanes; quiet captions use the overflow list. */
   story?: (ids: readonly string[]) => "member" | "quiet";
+}
+
+const targetList = new Intl.ListFormat("en");
+
+// Lane-axis buckets narrow the search; the exact overlap test still decides placement.
+function captionSpace(initial: readonly Rect[], cross: "x" | "y") {
+  const bins = new Map<number, Rect[]>();
+  const span = cross === "x" ? "width" : "height";
+  const cell = (value: number) => Math.floor(value / 64);
+  const placed: Rect[] = [];
+  const add = (rect: Rect) => {
+    placed.push(rect);
+    for (let i = cell(rect[cross]); i <= cell(rect[cross] + rect[span]); i++) {
+      const bin = bins.get(i);
+      if (bin) bin.push(rect);
+      else bins.set(i, [rect]);
+    }
+  };
+  for (const rect of initial) add(rect);
+  return {
+    add,
+    get length() { return placed.length; },
+    blocked(rect: Rect, gap: number) {
+      for (let i = cell(rect[cross] - gap); i <= cell(rect[cross] + rect[span] + gap); i++) {
+        const bin = bins.get(i);
+        if (bin?.some((other) => routeLabelOverlaps(rect, other, gap))) return true;
+      }
+      return false;
+    },
+    reset(length: number) {
+      while (placed.length > length) {
+        const rect = placed.pop()!;
+        for (let i = cell(rect[cross]); i <= cell(rect[cross] + rect[span]); i++) {
+          const bin = bins.get(i)!;
+          bin.pop();
+          if (!bin.length) bins.delete(i);
+        }
+      }
+    },
+  };
 }
 
 export function renderDetailRelationships<N extends GraphNode, E extends GraphEdge>(
@@ -70,18 +110,20 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
   const overflow: HTMLButtonElement[] = [];
   const terminals = element("g", { class: "gt-detail-terminals" }, frame.group);
   const coords = (p: Point) => `${p.x} ${p.y}`;
-  const put = (button: HTMLButtonElement, text: string, p: Point, path?: SVGPathElement) => {
+  const space = captionSpace(occupied, cross);
+  const onPathBlocked = (rect: Rect) => space.blocked(rect, 2);
+  const put = (button: HTMLButtonElement, text: string, p: Point, curve?: { path: SVGPathElement; length: number }) => {
     const box = measure(text);
-    const onPath = path && placeRouteLabel(path, box, bounds, occupied, size);
+    const onPath = curve && placeRouteLabel(curve.path, box, bounds, onPathBlocked, size, curve.length);
     let rect = onPath;
     // A leader can move the sentence, never the date. Try nearest clear space first.
-    for (let r = 0; !rect && r <= 240; r += 16) {
+    for (let r = 0; !rect && r <= 240 && box.width <= bounds.width && box.height <= bounds.height; r += 16) {
       for (let dx = -r; dx <= r && !rect; dx += 16) for (const dy of [r - Math.abs(dx), Math.abs(dx) - r]) {
         const x = Math.max(bounds.x, Math.min(bounds.x + bounds.width - box.width, p.x + dx - box.width / 2));
         const y = Math.max(bounds.y, Math.min(bounds.y + bounds.height - box.height, p.y + dy - box.height / 2));
-        if (box.width > bounds.width || box.height > bounds.height || occupied.some((b) =>
-          x < b.x + b.width + 3 && x + box.width + 3 > b.x && y < b.y + b.height + 3 && y + box.height + 3 > b.y)) continue;
-        rect = { ...box, x, y };
+        const candidate = { ...box, x, y };
+        if (space.blocked(candidate, 3)) continue;
+        rect = candidate;
         break;
       }
     }
@@ -95,7 +137,7 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
       y: Math.max(rect.y, Math.min(p.y, rect.y + rect.height)) }, "gt-leader", wires) : undefined;
     button.classList.add("gt-edge-label", "gt-edge-label-text");
     fit(button, rect.x, rect.y, rect, labels);
-    occupied.push(rect);
+    space.add(rect);
     return leader;
   };
   type ClipState = "both-visible" | "one-visible" | "neither-visible";
@@ -110,7 +152,7 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
     const first = edges[0]!, { record, placement } = first;
     const date = describePlacement(placement), phrase = detail.phrase(record);
     const names = [...new Set(edges.map((e) => e.record.target))].map(detail.label);
-    const targets = new Intl.ListFormat("en").format(names);
+    const targets = targetList.format(names);
     const type = detail.type(record), description = detail.title(record);
     const relation = phrase || `has a ${type} relationship with`;
     const qualifier = !phrase && description !== type ? ` (${description})` : "";
@@ -167,7 +209,7 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
         } else button.remove();
       };
     };
-    let labelAt: Point | undefined, labelPath: SVGPathElement | undefined;
+    let labelAt: Point | undefined, labelCurve: { path: SVGPathElement; length: number } | undefined;
     for (const edge of edges) {
       const { source, target } = edge.record;
       const s = marks.get(source), t = marks.get(target);
@@ -208,7 +250,11 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
         const bend = Math.max(sa[cross], tb[cross]) + 22;
         const curve = element("g", {}, wire);
         const tips = element("g", {}, ends);
-        const path = stroke(port?.d ?? `M ${coords(sa)} C ${coords(point(sa[along], bend))} ${coords(point(tb[along], bend))} ${coords(tb)}`, curve);
+        const d = port?.d ?? `M ${coords(sa)} C ${coords(point(sa[along], bend))} ${coords(point(tb[along], bend))} ${coords(tb)}`;
+        const paintedPath = stroke(d, curve);
+        // Geometry comes entirely from d; keep vertical reads off the live SVG tree.
+        const path = vertical ? wire.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "path") : paintedPath;
+        if (vertical) path.setAttribute("d", d);
         if (start?.anchorDay != null && placement.kind !== "uncertain") {
           element("circle", { cx: sa.x, cy: sa.y, r: 2.5, class: "gt-route-source" }, tips);
         }
@@ -216,8 +262,8 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
         const tip = path.getPointAtLength(Math.max(0, pathLength - 3));
         element("path", { d: "M -5,-3 L 0,0 L -5,3", class: "gt-route gt-route-arrow",
           transform: `translate(${tb.x} ${tb.y}) rotate(${Math.atan2(tb.y - tip.y, tb.x - tip.x) * 180 / Math.PI})` }, tips);
-        if (!labelPath) {
-          labelPath = path;
+        if (!labelCurve) {
+          labelCurve = { path, length: pathLength };
           labelAt = path.getPointAtLength(pathLength / 2);
         }
         if (sa[cross] !== tb[cross]) {
@@ -236,21 +282,21 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
         overflow.push(badge);
       } else {
         labelTexts.add(caption);
-        captions.push(() => put(badge, caption, anchor, labelPath));
+        captions.push(() => put(badge, caption, anchor, labelCurve));
       }
     }
   }
   measureBatch?.([...labelTexts].map((text) => () => measure(text)));
   for (const caption of captions) caption();
   for (const tip of permanentTips) tip();
-  const fixedRects = occupied.length, fixedOverflow = overflow.length;
+  const fixedRects = space.length, fixedOverflow = overflow.length;
   let prior = "";
   return { overflow, paintLaneContinuations: (scroll: number, near = scroll + axisCross, far = scroll + detail.viewportCross) => {
     const outside = (x: number) => x < near || x > far;
     const mask = scrolling.map(({ a, b }) => Number(outside(a)) + Number(outside(b))).join("");
     if (mask === prior) return;
     prior = mask;
-    occupied.length = fixedRects;
+    space.reset(fixedRects);
     overflow.length = fixedOverflow;
     scrolling.forEach(({ paint }, i) => paint(mask[i] === "1" ? "one-visible" : mask[i] === "2" ? "neither-visible" : "both-visible"));
   } };

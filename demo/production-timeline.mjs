@@ -1,5 +1,6 @@
 import { createTimeline, resetTimelineView } from "/dist/timeline.js";
 import { mountTimeline } from "/dist/timeline-browser.js";
+import { demoMotion, watchDemoMotion } from "./motion-panel.mjs";
 
 const lanes = Array.from({ length: 18 }, (_, i) => `Observatory district ${i + 1}`);
 const names = ["Workshop", "Survey Bureau", "Signal Station", "Archive",
@@ -76,7 +77,7 @@ function observatoryGraph(records) {
 }
 
 export function mountProductionTimeline(host, orientation = "horizontal", {
-  records = productionScale.records, onLevelChange, relationshipListHost,
+  records = productionScale.records, onLevelChange, relationshipListHost, motion,
 } = {}) {
   const model = createTimeline(observatoryGraph(records), {
     placementOf: (record) => record.placement,
@@ -94,6 +95,7 @@ export function mountProductionTimeline(host, orientation = "horizontal", {
     initialView: { ...resetTimelineView(model.value), orientation },
     onLevelChange,
     relationshipListHost,
+    motion,
     presentationData: {
       shortLabel: (record) => record.label.replace(/^Observatory district \d+ /, ""),
       relationshipPhrase: (edge) => edge.phrase,
@@ -114,6 +116,7 @@ if (exhibit) {
   const fixture = document.getElementById("observatory-fixture");
   const level = document.getElementById("observatory-level");
   let chart;
+  watchDemoMotion(() => chart);
   exhibit.style.minHeight = "1px";
   const observer = new IntersectionObserver(([entry]) => {
     if (entry.isIntersecting && !chart) load();
@@ -124,6 +127,7 @@ if (exhibit) {
     chart?.destroy();
     chart = mountProductionTimeline(exhibit, orientation, {
       records: Number(fixture.value),
+      motion: demoMotion,
       onLevelChange: ({ level: current }) => { level.value = current; },
     });
     level.value = chart.getLevel();

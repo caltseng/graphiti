@@ -5,6 +5,8 @@ import {
 } from "./globe.js";
 import type { GeoPoint, GlobeFeature, GlobeHitTarget, GlobePoint, GlobePolygon, GlobeView } from "./globe.js";
 import { wheelDeltaPixels } from "./wheel.js";
+import { checkedMotion, createMotion, interruptibleAnimation, motionEffect, motionTiming,
+  type MotionHandle, type MotionOption } from "./motion.js";
 
 export type GlobeAreaFill = "base" | "highlighted" | "covered" | "selected";
 export interface GlobeAreaFeature {
@@ -20,7 +22,7 @@ export interface GlobePick {
   readonly kind: "marker" | "line" | "area";
 }
 
-export interface GlobeOptions {
+export interface GlobeOptions extends MotionOption {
   readonly features: readonly GlobeBrowserFeature[];
   readonly selection?: string | null;
   readonly view?: GlobeView;
@@ -32,7 +34,7 @@ export interface GlobeOptions {
   readonly labelMinZoom?: number;
 }
 
-export interface GlobeHandle {
+export interface GlobeHandle extends MotionHandle {
   getView(): GlobeView;
   setView(view: GlobeView): void;
   flyTo(view: GlobeView, durationMs?: number): void;
@@ -96,7 +98,7 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
   const win = doc.defaultView;
   if (!win) throw new Error("Globe requires a browser window");
   const browser = win;
-  const reducedMotion = win.matchMedia("(prefers-reduced-motion: reduce)");
+  const motion = createMotion(win, checkedMotion(options.motion));
   const dark = win.matchMedia("(prefers-color-scheme: dark)");
   const labelMinZoom = options.labelMinZoom ?? 1.5;
   if (!Number.isFinite(labelMinZoom) || labelMinZoom < 1) throw new RangeError("Invalid globe label minimum zoom");
@@ -104,7 +106,7 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
   const canvas = doc.createElement("canvas");
   const controls = doc.createElement("div");
   const list = doc.createElement("ul");
-  const rotationButton = createButton(doc, "Auto-rotate");
+  let rotationButton: HTMLButtonElement | undefined;
   const drawingContext = canvas.getContext("2d");
   if (!drawingContext) throw new Error("Globe requires a 2D canvas context");
   const context = drawingContext;
@@ -114,6 +116,7 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
   let rotating = false;
   let frame: number | undefined;
   let finishFlight: (() => void) | undefined;
+  let flight: ReturnType<typeof interruptibleAnimation> | undefined;
   let selection: string | null = null;
   let destroyed = false;
   const listeners = new AbortController();
@@ -258,14 +261,17 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
   function cancelMotion(): void {
     if (frame !== undefined) browser.cancelAnimationFrame(frame);
     frame = undefined;
+    flight?.stop();
+    flight = undefined;
     finishFlight = undefined;
   }
 
   function setAutoRotate(enabled: boolean): void {
-    if (destroyed || enabled === rotating || (enabled && reducedMotion.matches)) return;
+    if (destroyed || enabled === rotating ||
+        (enabled && (!motion.enabled("autoRotate") || motion.level() !== "full"))) return;
     cancelMotion();
     rotating = enabled;
-    rotationButton.setAttribute("aria-pressed", String(rotating));
+    rotationButton?.setAttribute("aria-pressed", String(rotating));
     if (enabled) {
       let previous = browser.performance.now();
       const tick = (now: number) => {
@@ -284,38 +290,30 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     else cancelMotion();
   }
 
-  function flyTo(next: GlobeView, durationMs = 600): void {
+  function flyTo(next: GlobeView, durationMs: number = motionTiming.entrance): void {
     const end = adjustGlobeView(next, 0, 0);
     if (!Number.isFinite(durationMs) || durationMs < 0) throw new RangeError("Invalid globe flight duration");
     pauseMotion();
     if (destroyed) return;
-    if (!durationMs || reducedMotion.matches) {
+    if (!durationMs || motion.level() !== "full") {
       setView(end);
       return;
     }
     const start = view;
     const longitudeDelta = adjustGlobeView(initialGlobeView, end.longitude - start.longitude, 0).longitude;
-    const started = browser.performance.now();
-    const finish = () => {
+    finishFlight = () => {
       cancelMotion();
       setView(end);
     };
-    finishFlight = finish;
-    const tick = (now: number) => {
-      const progress = Math.min(1, Math.max(0, (now - started) / durationMs));
-      if (progress === 1) {
-        finish();
-        return;
-      }
-      const eased = progress * progress * (3 - 2 * progress);
-      frame = browser.requestAnimationFrame(tick);
+    flight = interruptibleAnimation(browser, 0, (eased) => {
+      if (eased === 1) return finishFlight?.();
       setView({
         longitude: start.longitude + longitudeDelta * eased,
         latitude: start.latitude + (end.latitude - start.latitude) * eased,
         zoom: start.zoom + (end.zoom - start.zoom) * eased,
       });
-    };
-    frame = browser.requestAnimationFrame(tick);
+    });
+    flight.to(1, durationMs, (progress) => progress * progress * (3 - 2 * progress));
   }
 
   const actions: readonly [key: string, label: string, run: () => void][] = [
@@ -334,16 +332,29 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     }, signal);
     controls.append(button);
   }
-  rotationButton.setAttribute("aria-pressed", "false");
-  rotationButton.disabled = reducedMotion.matches;
-  rotationButton.addEventListener("click", () => setAutoRotate(!rotating), { signal });
-  if (options.autoRotate !== undefined) controls.append(rotationButton);
-  reducedMotion.addEventListener("change", () => {
-    rotationButton.disabled = reducedMotion.matches;
-    if (!reducedMotion.matches) return;
-    if (rotating) setAutoRotate(false);
-    else finishFlight?.();
-  }, { signal });
+  const showRotation = motionEffect(() => {
+    const control = createButton(doc, "Auto-rotate");
+    const toggle = () => setAutoRotate(!rotating);
+    control.addEventListener("click", toggle);
+    control.setAttribute("aria-pressed", String(rotating));
+    rotationButton = control;
+    controls.append(control);
+    return () => {
+      if (doc.activeElement === control) canvas.focus();
+      control.removeEventListener("click", toggle);
+      control.remove();
+      rotationButton = undefined;
+    };
+  });
+  motion.observe(undefined, () => {
+    const enabled = motion.enabled("autoRotate");
+    const full = motion.level() === "full";
+    if (rotating && (!enabled || !full)) setAutoRotate(false);
+    if (!full) finishFlight?.();
+    if (destroyed) return;
+    showRotation(enabled && (options.autoRotate !== undefined || motion.configured("autoRotate") === true));
+    if (rotationButton) rotationButton.disabled = !full;
+  });
   dark.addEventListener("change", draw, { signal });
   canvas.addEventListener("keydown", (event) => {
     const action = actions.find(([key]) => key === event.key);
@@ -409,7 +420,7 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     if (!dragged && origin && Math.hypot(next.x - origin.x, next.y - origin.y) < 5) return;
     dragged = true;
     const other = [...pointers.entries()].find(([id]) => id !== event.pointerId)?.[1];
-    if (frame !== undefined) {
+    if (rotating || flight) {
       pauseMotion();
       if (destroyed) return;
       if (other) {
@@ -498,6 +509,7 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
   if (options.autoRotate) setAutoRotate(true);
   return {
     getView: () => ({ ...view }),
+    setMotion: motion.setMotion,
     setView: (next) => {
       if (destroyed) return;
       const normalized = adjustGlobeView(next, 0, 0);
@@ -512,6 +524,8 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
       if (destroyed) return;
       destroyed = true;
       cancelMotion();
+      motion.destroy();
+      showRotation(false);
       listeners.abort();
       observer.disconnect();
       pointers.clear();

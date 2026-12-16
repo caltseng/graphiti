@@ -1,5 +1,6 @@
 import { createPieModel } from "/dist/pie.js";
 import { mountPie3D } from "/dist/pie-3d.js";
+import { demoMotion, watchDemoMotion } from "./motion-panel.mjs";
 import { sampleInventory } from "./pie-fixtures.mjs";
 
 function unwrap(result) {
@@ -16,6 +17,7 @@ const mode3d = document.getElementById("sample-3d");
 const labels = new Map(sampleInventory.records.map(({ id, label }) => [id, label]));
 const model = unwrap(createPieModel(sampleInventory));
 const browser = unwrap(mountPie3D(host, model, {
+  motion: demoMotion,
   name: "Coastal sample breakdown",
   initialMode: "2d",
   onModeChange: showMode,
@@ -31,6 +33,7 @@ function showMode(mode) {
   mode3d.setAttribute("aria-pressed", String(mode === "3d"));
 }
 window.graphitiPie = browser;
+watchDemoMotion(browser);
 mode2d.addEventListener("click", () => browser.setMode("2d"));
 mode3d.addEventListener("click", () => browser.setMode("3d"));
 showMode(browser.getMode());

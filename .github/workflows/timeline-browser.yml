@@ -62,3 +62,6 @@ jobs:
             docs/gallery/*.png
             ${{ runner.temp }}/relationship-timeline/*.png
           if-no-files-found: warn
+      - name: Gate production-scale timeline motion
+        if: ${{ !cancelled() }}
+        run: node --test test/browser/timeline-motion-budget.mjs

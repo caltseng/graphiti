@@ -1,5 +1,6 @@
 import { createBarModel } from "/dist/bars.js";
 import { mountBars } from "/dist/bars-browser.js";
+import { demoMotion, watchDemoMotion } from "./motion-panel.mjs";
 
 export const barInput = {
   groups: [{ id: "north", label: "Northern stations" }, { id: "south", label: "Southern stations" }],
@@ -15,10 +16,12 @@ export const barInput = {
 const result = createBarModel(barInput);
 if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
 const bars = mountBars(document.querySelector("#observation-bars"), result.value, {
+  motion: demoMotion,
   caption: "Observation-day coverage by station",
   axisLabel: (value) => `${value}%`,
   describeMetadata: (record) => record.metadata,
 });
+watchDemoMotion(bars);
 document.querySelector("#bar-orientation").addEventListener("change", (event) => {
   const next = createBarModel({ ...barInput, orientation: event.target.value });
   if (!next.ok) throw new Error(JSON.stringify(next.diagnostics));

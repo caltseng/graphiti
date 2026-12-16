@@ -20,6 +20,7 @@ import { timelineLevel } from "./timeline-level.js";
 import type { TimelineLevel, TimelineLevelChange, TimelineTheme } from "./timeline-level.js";
 import type { TimelinePresentationData } from "./timeline-presentation.js";
 import { bindTimelinePreview } from "./timeline-preview.js";
+import { checkedMotion, createMotion, type MotionHandle, type MotionOption } from "./motion.js";
 import { decorateDatedCard, decorateDetailCard, detailCardContent, detailCardLabel, usesDetailCards } from "./timeline-detail-cards.js";
 import { decorateEventLabel, layoutTimeAnnotations, timeAnnotations, timelineAxis } from "./timeline-months.js";
 import type { DetailRelationships } from "./timeline-detail-routes.js";
@@ -57,7 +58,7 @@ function styleMeasurement(node: HTMLElement, maxInline: number, maxContent = fal
 
 export type TimelinePresentation = "relationships" | "calendar";
 
-export interface TimelineBrowserOptions<N, E extends GraphEdge = GraphEdge> extends TimelineSelectionOptions<N, E> {
+export interface TimelineBrowserOptions<N, E extends GraphEdge = GraphEdge> extends TimelineSelectionOptions<N, E>, MotionOption {
   readonly name?: string;
   /** Summary for a combined calendar route. Dates are added separately. */
   readonly edgeGroupTitle?: (edges: readonly E[]) => string | undefined;
@@ -98,7 +99,7 @@ export interface TimelineBrowserOptions<N, E extends GraphEdge = GraphEdge> exte
   readonly lanePickerLabel?: string;
 }
 
-export interface TimelineBrowser {
+export interface TimelineBrowser extends MotionHandle {
   presentation(): TimelinePresentation;
   getView(): TimelineView;
   getLevel(): TimelineLevel;
@@ -121,6 +122,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const doc = host.ownerDocument;
   const win = doc.defaultView;
   if (!win) throw new TypeError("Mount the timeline in a document with a window.");
+  const motionSettings = createMotion(win, checkedMotion(options.motion));
   const coarsePointer = win.matchMedia("(pointer: coarse)");
   const abort = new AbortController();
   const { signal } = abort;
@@ -195,7 +197,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const labels = el(doc, "div", "gt-labels");
   surface.append(svg, labels);
   viewport.append(surface);
-  const motion = bindTimelineMotion(surface, win, signal);
+  const motion = bindTimelineMotion(surface, win, motionSettings);
   // The axis overlays the scrolling plot without scrolling with it, so dates stay visible across lanes.
   const axis = el(doc, "div", "gt-axis");
   axis.setAttribute("aria-hidden", "true");
@@ -355,7 +357,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const memberButton = ({ record, placement }: TimelineNode<N>) =>
     action("node", record.id, `${options.nodeLabel(record)}. ${describePlacement(placement)}`);
   const isPhoneRow = (trigger: HTMLButtonElement) => trigger.classList.contains("gt-phone-row");
-  const previewController = bindTimelinePreview(root, [surface, routeOverflowList], signal, {
+  const previewController = bindTimelinePreview(root, [surface, routeOverflowList], signal, motionSettings, {
     active, memberButton, edgeButton, nodeLabel: labelOf,
     useNaturalTabOrder: isPhoneRow,
     previewOnHover: (trigger) => inspector.hidden || !isPhoneRow(trigger),
@@ -654,10 +656,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         })];
       for (const heading of headings) {
         styleMeasurement(heading, 180);
-        measure.append(heading);
-        inset = Math.max(inset, Math.ceil(heading.getBoundingClientRect().width) + 8);
-        heading.remove();
       }
+      measure.append(...headings);
+      for (const heading of headings) {
+        inset = Math.max(inset, Math.ceil(heading.getBoundingClientRect().width) + 8);
+      }
+      measure.replaceChildren();
     }
     return inset;
   };
@@ -675,7 +679,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const shownLevel = storyPlot && level === "overview" ? "decades" : level;
     const source = !panned && presentation === "calendar" && paintedFrame &&
       (paintedFrame.domain.start !== view.domain.start || paintedFrame.domain.end !== view.domain.end)
-      ? motion.capture(paintedFrame, paintedFrame.level !== shownLevel) : undefined;
+      ? motion.capture(paintedFrame, shownLevel) : undefined;
     const rebaseGesture = preferred !== view.orientation;
     root.toggleAttribute("data-story-wide", wideStory);
     if (preferred !== view.orientation) {
@@ -698,7 +702,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     // Compact label and title styles, including those of measurement nodes, depend on orientation.
     root.dataset.orientation = view.orientation;
     axis.dataset.orientation = view.orientation;
-    if (orientationButton) orientationButton.textContent = vertical ? "Horizontal" : "Vertical";
+    const orientationLabel = vertical ? "Horizontal" : "Vertical";
+    if (orientationButton && orientationButton.textContent !== orientationLabel) orientationButton.textContent = orientationLabel;
     root.toggleAttribute("data-flow", flowing);
     const columns = usesVerticalColumns(level, vertical, flowing, Boolean(options.rotateLabels));
     showingColumns = columns;
@@ -858,7 +863,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }).width);
     // Vertical ticks overlay the start of the cross axis, so the first lane begins after the widest label.
     const axisCross = vertical
-      ? Math.max(0, ...(uprightCompact ? measureBatch(tickReads) : tickReads.map((read) => read()))) + 10
+      ? Math.max(0, ...measureBatch(tickReads)) + 10
       : axisBand;
     // V columns keep one event label column beside at least one two-track lane column.
     const eventInline = Math.max(40, Math.min(200, width - axisCross - columnLaneMinimum - 20));
@@ -1359,8 +1364,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const plan = layoutPaint(frame);
     const plotLayout = renderPaint(frame, plan);
     restorePaintFocus(frame, plan, plotLayout);
-    finishPaint(frame, Boolean(plan.phone));
     paintedViewport = viewportSize();
+    finishPaint(frame, Boolean(plan.phone));
     const anchor = zoomAnchor;
     zoomAnchor = undefined;
     if (anchor && anchor.domain === view.domain && anchor.vertical === frame.vertical) {
@@ -1613,6 +1618,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   paint();
   return {
     presentation: () => presentation,
+    setMotion: motionSettings.setMotion,
     getView: clone,
     getLevel: () => level,
     setView: (next) => {
@@ -1674,6 +1680,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }
       gestures.clear();
       abort.abort();
+      motion.stop();
+      motionSettings.destroy();
       resizeObserver.disconnect();
       if (frame !== null) win.cancelAnimationFrame(frame);
       root.remove();

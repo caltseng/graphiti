@@ -7,6 +7,43 @@ const openPage = useBrowser({
   pageOptions: { viewport: undefined, reducedMotion: "no-preference" },
 });
 
+test("M0: the globe toggle removes live auto-rotation and off snaps to the flight target", async (t) => {
+  const page = await openPage(t);
+  const panel = page.locator("#motion-panel");
+  await panel.getByText("Chart motion settings").click();
+  await panel.getByRole("checkbox", { name: "autoRotate" }).uncheck();
+  assert.equal(await page.getByRole("button", { name: "Auto-rotate", exact: true }).count(), 0);
+  await panel.getByRole("checkbox", { name: "autoRotate" }).check();
+  assert.equal(await page.getByRole("button", { name: "Auto-rotate", exact: true }).count(), 1);
+
+  const state = await page.evaluate(async () => {
+    const { mountGlobe } = await import("/dist/globe-browser.js");
+    const host = document.createElement("div");
+    document.querySelector("main").append(host);
+    const chart = mountGlobe(host, { features: [], autoRotate: true, motion: { autoRotate: false } });
+    const tick = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const rotation = () => [...host.querySelectorAll("button")].find((node) => node.textContent === "Auto-rotate");
+    const blockedAtMount = !rotation();
+    const initial = chart.getView();
+    chart.setAutoRotate(true);
+    await tick();
+    const neverRotated = chart.getView().longitude === initial.longitude;
+    chart.setMotion({ autoRotate: true });
+    rotation().click();
+    await tick();
+    const rotated = chart.getView().longitude !== initial.longitude;
+    chart.setMotion({ autoRotate: false });
+    const last = chart.getView();
+    await tick();
+    const stopped = !rotation() && chart.getView().longitude === last.longitude;
+    chart.setMotion({ level: "off" });
+    chart.flyTo({ longitude: -30, latitude: 15, zoom: 2 });
+    return { blockedAtMount, neverRotated, rotated, stopped, view: chart.getView() };
+  });
+  assert.deepEqual(state, { blockedAtMount: true, neverRotated: true, rotated: true, stopped: true,
+    view: { longitude: -30, latitude: 15, zoom: 2 } });
+});
+
 test("G3-G5: the standalone globe supports canvas, keyboard and list interaction", async (t) => {
   const page = await openPage(t, { viewport: { width: 1100, height: 900 } });
   const canvas = page.locator("#globe canvas");
@@ -250,7 +287,7 @@ test("G3-G8: area paint and typed picks, collision-aware labels, wheel and camer
   await page.clock.runFor(400);
   assert.deepEqual(await view(), { longitude: -170, latitude: 20, zoom: 3 });
 
-  const auto = page.getByRole("button", { name: "Auto-rotate" });
+  const auto = page.locator("#globe-probe").getByRole("button", { name: "Auto-rotate" });
   await auto.click();
   await page.clock.runFor(250);
   assert.ok((await view()).longitude > -170);

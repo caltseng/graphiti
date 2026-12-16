@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Scroll-driven story prototype</title>
+<style>
+  :root { --ink:#1d2a2e; --muted:#55656a; --paper:#fbfaf6; --rel:#2c5a84; --time:#76561f; --hair:#c8d2d2; }
+  body { margin:0; background:var(--paper); color:var(--ink); font:16px/1.55 "Segoe UI", system-ui, sans-serif; }
+  .layout { display:grid; grid-template-columns: 340px 1fr; }
+  .steps { padding:0 28px 60vh 32px; }
+  .steps h1 { font:600 26px/1.2 Georgia, serif; margin:32px 0 6px; }
+  .steps .lead { color:var(--muted); margin:0 0 30vh; font-size:14px; }
+  .step { min-height:62vh; opacity:.35; transition:opacity 200ms; }
+  .step.on { opacity:1; }
+  .step .year { font:700 13px/1 "Segoe UI"; letter-spacing:.06em; color:var(--time); text-transform:uppercase; }
+  .step h2 { font:600 21px/1.25 Georgia, serif; margin:6px 0 8px; }
+  .step p { margin:0; color:#33464b; font-size:15px; }
+  .chart { position:sticky; top:0; height:100vh; border-left:1px solid var(--hair); }
+  iframe { width:100%; height:100%; border:0; }
+  .steplist { position:fixed; left:32px; bottom:18px; display:flex; gap:6px; }
+  .steplist i { width:22px; height:4px; border-radius:2px; background:var(--hair); }
+  .steplist i.on { background:var(--time); }
+</style>
+</head>
+<body>
+<div class="layout">
+  <div class="steps">
+    <h1>Germany, 1918–1949</h1>
+    <p class="lead">Scroll to step through the story; the timeline follows.</p>
+    <section class="step" data-units=""><div class="year">1918–1939</div><h2>Republics replace empires</h2><p>After the First World War, new republics form across Central Europe.</p></section>
+    <section class="step" data-units="weimar nazi"><div class="year">1933</div><h2>The Weimar Republic becomes Nazi Germany</h2><p>Hitler is appointed Chancellor on 30 January 1933.</p></section>
+    <section class="step" data-units="at-federal cs-first nazi"><div class="year">1938</div><h2>Austria annexed, the Sudetenland ceded</h2><p>The Anschluss in March and the Munich Agreement in September.</p></section>
+    <section class="step" data-units="g-de-occupation nazi"><div class="year">1945</div><h2>Four occupation zones</h2><p>The Allies divide Germany into American, British, French and Soviet zones.</p></section>
+    <section class="step" data-units="frg gdr g-de-occupation"><div class="year">1949</div><h2>Two German states</h2><p>The Federal Republic and the German Democratic Republic are founded.</p></section>
+  </div>
+  <div class="chart"><iframe id="chart" title="Timeline following the story" src="/motion.html?level=decades&embed=1"></iframe></div>
+</div>
+<div class="steplist" aria-hidden="true"></div>
+<div id="live" class="sr-only" aria-live="polite" style="position:absolute;left:-9999px"></div>
+<script>
+  const steps = [...document.querySelectorAll(".step")];
+  const list = document.querySelector(".steplist");
+  steps.forEach(() => list.append(document.createElement("i")));
+  let current = -1;
+  const frame = document.getElementById("chart");
+  function go(i) {
+    if (i === current) return;
+    current = i;
+    steps.forEach((s, k) => s.classList.toggle("on", k === i));
+    [...list.children].forEach((d, k) => d.classList.toggle("on", k === i));
+    const ids = steps[i].dataset.units.split(" ").filter(Boolean);
+    frame.contentWindow.motion?.camera(ids);
+    document.getElementById("live").textContent = steps[i].querySelector("h2").textContent;
+  }
+  new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) go(steps.indexOf(e.target));
+  }, { rootMargin: "-45% 0px -45% 0px" }).observe(steps[0]);
+  const io = new IntersectionObserver((entries) => { for (const e of entries) if (e.isIntersecting) go(steps.indexOf(e.target)); }, { rootMargin: "-45% 0px -45% 0px" });
+  steps.forEach((s) => io.observe(s));
+  window.storyReady = new Promise((r) => frame.addEventListener("load", () => { const t = setInterval(() => { if (frame.contentWindow.motionReady) { clearInterval(t); r(); } }, 50); }));
+</script>
+</body>
+</html>

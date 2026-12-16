@@ -3,6 +3,7 @@ import { mountTimeline } from "/dist/timeline-browser.js";
 import { mountTimeline3D } from "/dist/timeline-3d.js";
 import { longView, stationLog, timelineOptions } from "./fixtures.mjs";
 import "./network-gallery.mjs";
+import { demoMotion, watchDemoMotion } from "./motion-panel.mjs";
 
 const laneNames = { stations: "Stations", "field-notes": "Field notes" };
 const exhibits = [];
@@ -19,7 +20,8 @@ for (const [id, name, data] of [
   }
   const model = result.value;
   const nodeLabel = (node) => node.label;
-  const flat = mountTimeline(host, model, { name, nodeLabel });
+  const flat = mountTimeline(host, model, { name, nodeLabel, motion: demoMotion });
+  watchDemoMotion(flat);
   const bar = document.createElement("div");
   bar.className = "mode-bar";
   const group = document.createElement("div");
@@ -44,6 +46,7 @@ for (const [id, name, data] of [
   spatialHost.hidden = true;
   host.after(spatialHost);
   let spatial;
+  watchDemoMotion(() => spatial);
   let mode = "2D";
   // Continuity: selection carries both ways. Entering 3D frames the 2D time
   // domain when it changed since 3D was last shown; otherwise the 3D camera is
@@ -57,6 +60,7 @@ for (const [id, name, data] of [
       spatialHost.hidden = false;
       if (!spatial) {
         spatial = mountTimeline3D(spatialHost, model, {
+          motion: demoMotion,
           name: `${name} in 3D`, nodeLabel, laneLabel: (lane) => laneNames[lane] ?? lane, initialView: view,
           onFallback: () => {
             note.textContent = "3D is unavailable here. The list in this panel and the 2D view keep every entry.";

@@ -1,0 +1,589 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1280">
+<title>Graphiti · M5 · M7 · M4 donut motion prototype</title>
+<style>
+:root {
+  --paper: #fbfaf6;
+  --card: #fff;
+  --ink: #1d2a2e;
+  --muted: #55656a;
+  --hair: #c8d2d2;
+  --teal: #24584d;
+  --teal2: #2f6b5f;
+  --tint: #e2eeea;
+  --group: #3d6b61;
+  --blue: #2c5a84;
+  --ochre: #76561f;
+  --band: rgba(176, 132, 62, .10);
+  --sans: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --serif: Georgia, "Times New Roman", serif;
+  --mono: Consolas, "Cascadia Mono", ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--paper); }
+body {
+  color: var(--ink);
+  font: 14px/1.45 var(--sans);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+.stage { position: relative; width: 1280px; height: 720px; overflow: hidden; background: var(--paper); }
+
+.hd { position: absolute; left: 48px; right: 48px; top: 24px; height: 80px; }
+.eyebrow {
+  display: flex; align-items: center; gap: 8px;
+  font: 600 12px/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--teal);
+}
+.eyebrow .mk { width: 18px; height: 3px; border-radius: 2px; background: var(--teal); }
+.hd h1 { margin: 10px 0 0; font: 400 31px/1.1 var(--serif); color: var(--ink); letter-spacing: -.005em; }
+.hd .lede { position: absolute; right: 0; top: 0; width: 500px; margin: 0; color: var(--muted); font-size: 14px; line-height: 1.45; }
+
+.card {
+  position: absolute; left: 48px; top: 112px; width: 1184px; height: 534px;
+  background: var(--card); border: 1px solid var(--hair); border-radius: 14px; overflow: hidden;
+}
+.card-title { position: absolute; left: 28px; top: 20px; font: 600 16px/1.3 var(--sans); color: var(--ink); }
+.card-sub { position: absolute; left: 28px; top: 44px; font-size: 13px; color: var(--muted); }
+
+.capbar { position: absolute; left: 48px; right: 48px; top: 660px; height: 36px; display: flex; align-items: center; gap: 8px; }
+.pill {
+  position: relative; height: 28px; padding: 0 12px; border: 1px solid var(--hair); border-radius: 999px;
+  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  font: 600 12px/1 var(--sans); color: var(--muted); background: var(--card);
+}
+.pill .on {
+  position: absolute; inset: -1px; border-radius: 999px; background: var(--ink); color: #fff;
+  display: flex; align-items: center; gap: 6px; padding: 0 13px; opacity: 0;
+}
+.pill code { font: 600 12px/1 var(--mono); }
+.capdesc { position: relative; flex: 1; height: 20px; overflow: hidden; margin-left: 10px; color: var(--ink); font-size: 13px; }
+.capdesc span { position: absolute; left: 0; top: 0; white-space: nowrap; opacity: 0; }
+.synth { color: var(--muted); font-size: 12px; white-space: nowrap; }
+
+.gm-cursor { position: absolute; left: 0; top: 0; width: 1px; height: 1px; z-index: 50; pointer-events: none; opacity: 0; }
+.gm-cursor svg.arrow { position: absolute; left: -2px; top: -1px; filter: drop-shadow(0 1px 1.5px rgba(29, 42, 46, .35)); }
+.gm-cursor .ripple {
+  position: absolute; left: -16px; top: -16px; width: 32px; height: 32px; border-radius: 50%;
+  border: 2px solid var(--ink); opacity: 0;
+}
+
+.gm-odo { display: inline-flex; line-height: 1.25em; height: 1.25em; vertical-align: bottom; }
+.gm-odo-col { display: inline-block; width: 1ch; height: 1.25em; overflow: hidden; }
+.gm-odo-strip { display: block; will-change: transform; }
+.gm-odo-strip i { display: block; height: 1.25em; font-style: normal; text-align: center; }
+
+.seg { position: absolute; right: 28px; top: 22px; display: flex; align-items: center; gap: 10px; }
+.seg .lbl { font-size: 12px; color: var(--muted); }
+.seg .grp { display: flex; }
+.seg button {
+  position: relative; width: 66px; height: 32px; border: 1px solid var(--hair); background: var(--card);
+  font: 600 13px/1 var(--sans); color: var(--ink); font-variant-numeric: tabular-nums; padding: 0; margin-left: -1px;
+}
+.seg button:first-child { border-radius: 8px 0 0 8px; margin-left: 0; }
+.seg button:last-child { border-radius: 0 8px 8px 0; }
+.seg button .hv { position: absolute; inset: 0; background: var(--tint); opacity: 0; border-radius: inherit; }
+.seg button .tx { position: relative; }
+.seg button .on {
+  position: absolute; inset: -1px; background: var(--ink); color: #fff; border-radius: inherit;
+  display: flex; align-items: center; justify-content: center; opacity: 0;
+}
+.legend-head { position: absolute; left: 650px; top: 110px; width: 500px; font-size: 12px; color: var(--muted); letter-spacing: .04em; }
+.legend-head span { position: absolute; top: 0; }
+.lrow { position: absolute; left: 650px; width: 500px; height: 50px; opacity: 0; }
+.lrow .hl { position: absolute; inset: 0 -12px; background: var(--tint); border-radius: 8px; opacity: 0; }
+.lrow .sw { position: absolute; left: 0; top: 18px; width: 14px; height: 14px; border-radius: 3px; }
+.lrow .nm { position: absolute; left: 26px; top: 14px; font-size: 15px; color: var(--ink); }
+.lrow .ct { position: absolute; right: 150px; top: 13px; font-size: 16px; color: var(--ink); }
+.lrow .sh { position: absolute; right: 18px; top: 13px; font-size: 16px; color: var(--ink); font-weight: 600; }
+.lrow .rule { position: absolute; left: 0; right: 0; bottom: -4px; height: 1px; background: var(--hair); opacity: .6; }
+.legend-note { position: absolute; left: 650px; top: 452px; width: 500px; font-size: 12px; color: var(--muted); }
+.center { position: absolute; left: 230px; top: 226px; width: 200px; height: 140px; text-align: center; }
+.center .layer { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.center .k { font-size: 12px; color: var(--muted); letter-spacing: .04em; }
+.center .yr { position: relative; height: 46px; width: 120px; margin: 2px 0; }
+.center .yr span { position: absolute; inset: 0; font: 400 42px/46px var(--serif); color: var(--ochre); opacity: 0; }
+.center .tot { font-size: 13px; color: var(--muted); }
+.center .hn { font: 600 16px/1.3 var(--sans); color: var(--ink); }
+.center .hv { font: 400 34px/1.2 var(--serif); color: var(--ink); }
+.center .hs { font-size: 13px; color: var(--muted); }
+
+</style>
+</head>
+<body>
+<div class="stage" id="stage"></div>
+<script>
+/* Graphiti motion prototype runtime (scratch prototype, not library code).
+   Every animated value is a track that writes only transform, opacity or
+   stroke-dashoffset. A virtual clock drives all motion so a clip can autoplay
+   in real time or be stepped frame by frame for capture. */
+(function () {
+  "use strict";
+  const G = (window.GM = {});
+  const query = new URLSearchParams(location.search);
+  G.query = query;
+
+  function cubicBezier(x1, y1, x2, y2) {
+    const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx;
+    const cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by;
+    const sx = (t) => ((ax * t + bx) * t + cx) * t;
+    const sy = (t) => ((ay * t + by) * t + cy) * t;
+    const dsx = (t) => (3 * ax * t + 2 * bx) * t + cx;
+    return (x) => {
+      if (x <= 0) return 0;
+      if (x >= 1) return 1;
+      let t = x;
+      for (let i = 0; i < 8; i++) {
+        const e = sx(t) - x;
+        if (Math.abs(e) < 1e-6) return sy(t);
+        const d = dsx(t);
+        if (Math.abs(d) < 1e-6) break;
+        t -= e / d;
+      }
+      let lo = 0, hi = 1;
+      t = x;
+      for (let i = 0; i < 40; i++) {
+        if (sx(t) < x) lo = t; else hi = t;
+        t = (lo + hi) / 2;
+      }
+      return sy(t);
+    };
+  }
+  G.ease = {
+    enter: cubicBezier(0.2, 0.7, 0.2, 1),
+    move: cubicBezier(0.42, 0, 0.58, 1),
+    out: cubicBezier(0, 0, 0.58, 1),
+    linear: (t) => t,
+  };
+
+  /* Host option contract (M0.1): level + one boolean per capability.
+     prefers-reduced-motion always wins over a host "full". */
+  G.createMotion = function (defaults) {
+    const opts = Object.assign({ level: "full" }, defaults);
+    if (query.has("motion")) opts.level = query.get("motion");
+    for (const key of Object.keys(defaults)) {
+      if (query.has(key)) opts[key] = !/^(0|false|off)$/i.test(query.get(key));
+    }
+    const mq = matchMedia("(prefers-reduced-motion: reduce)");
+    const api = {
+      get level() {
+        if (opts.level === "off") return "off";
+        if (mq.matches || opts.level === "reduced") return "reduced";
+        return "full";
+      },
+      enabled(cap) { return api.level !== "off" && opts[cap] !== false; },
+      setMotion(partial) { Object.assign(opts, partial); },
+      get options() { return Object.assign({}, opts); },
+    };
+    return api;
+  };
+
+  const engine = (G.engine = {
+    now: 0,
+    end: 0,
+    events: [],
+    tracks: new Set(),
+    frames: new Set(),
+    seq: 0,
+    at(ms, fn) {
+      this.events.push({ ms, fn, seq: this.seq++ });
+      this.events.sort((a, b) => a.ms - b.ms || a.seq - b.seq);
+    },
+    step(now) {
+      while (this.events.length && this.events[0].ms <= now) {
+        const ev = this.events.shift();
+        this.now = ev.ms;
+        ev.fn();
+      }
+      this.now = now;
+      for (const t of Array.from(this.tracks)) t._update(now);
+      for (const f of this.frames) f(now);
+    },
+    advanceTo(ms, dt = 1000 / 120) {
+      while (this.now + dt < ms) this.step(this.now + dt);
+      this.step(ms);
+    },
+    play() {
+      const t0 = performance.now() - this.now;
+      const loop = (ts) => {
+        this.step(ts - t0);
+        if (this.now < this.end) requestAnimationFrame(loop);
+        else window.__done = true;
+      };
+      requestAnimationFrame(loop);
+    },
+  });
+
+  const clone = (v) => (Array.isArray(v) ? v.slice() : v);
+  const lerp = (a, b, p) => (Array.isArray(a) ? a.map((x, i) => x + (b[i] - x) * p) : a + (b - a) * p);
+
+  /* A retargetable value (M0.5): go() always starts from the current value. */
+  G.track = function (initial, apply, o = {}) {
+    const kind = o.kind || "move";
+    const tr = { v: clone(initial), from: null, to: null, t0: 0, dur: 1, ease: G.ease.move, kind };
+    tr.set = (v) => {
+      tr.v = clone(v);
+      engine.tracks.delete(tr);
+      apply(tr.v);
+      return tr;
+    };
+    tr.go = (to, g = {}) => {
+      const motion = "motion" in o ? o.motion : G.motion;
+      const cap = g.cap || o.cap;
+      let dur = g.dur == null ? 240 : g.dur;
+      const delay = g.delay || 0;
+      if (motion) {
+        const on = cap ? motion.enabled(cap) : motion.level !== "off";
+        if (!on || (motion.level === "reduced" && kind !== "fade")) {
+          engine.tracks.delete(tr);
+          if (delay) engine.at(engine.now + delay, () => tr.set(to));
+          else tr.set(to);
+          return tr;
+        }
+        if (motion.level === "reduced") dur = Math.min(dur, 100);
+      }
+      tr.from = clone(tr.v);
+      tr.to = clone(to);
+      tr.t0 = engine.now + delay;
+      tr.dur = Math.max(1, dur);
+      tr.ease = g.ease || (kind === "fade" ? G.ease.move : G.ease.move);
+      engine.tracks.add(tr);
+      return tr;
+    };
+    tr._update = (now) => {
+      if (now < tr.t0) return;
+      const p = Math.min(1, (now - tr.t0) / tr.dur);
+      tr.v = lerp(tr.from, tr.to, tr.ease(p));
+      apply(tr.v);
+      if (p >= 1) engine.tracks.delete(tr);
+    };
+    apply(tr.v);
+    return tr;
+  };
+
+  G.fade = (el, initial = 0, o = {}) =>
+    G.track(initial, (v) => { el.style.opacity = v.toFixed(3); }, Object.assign({ kind: "fade" }, o));
+  G.svgFade = (el, initial = 0, o = {}) =>
+    G.track(initial, (v) => { el.setAttribute("opacity", v.toFixed(3)); }, Object.assign({ kind: "fade" }, o));
+
+  G.el = function (tag, cls, parent, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    if (parent) parent.append(e);
+    return e;
+  };
+  const SVGNS = "http://www.w3.org/2000/svg";
+  G.svg = function (tag, attrs, parent) {
+    const e = document.createElementNS(SVGNS, tag);
+    if (attrs) for (const k of Object.keys(attrs)) e.setAttribute(k, attrs[k]);
+    if (parent) parent.append(e);
+    return e;
+  };
+
+  G.frame = function ({ eyebrow, title, lede, steps, note }) {
+    const stage = document.getElementById("stage");
+    const hd = G.el("header", "hd", stage);
+    const eb = G.el("div", "eyebrow", hd);
+    G.el("span", "mk", eb);
+    G.el("span", null, eb, eyebrow);
+    G.el("h1", null, hd, title);
+    G.el("p", "lede", hd, lede);
+    const card = G.el("section", "card", stage);
+    const bar = G.el("footer", "capbar", stage);
+    const pills = steps.map(([id, key]) => {
+      const p = G.el("span", "pill", bar);
+      const fill = (host) => {
+        G.el("b", null, host, id);
+        G.el("span", null, host, "\u00b7");
+        G.el("code", null, host, key);
+      };
+      fill(p);
+      const on = G.el("span", "on", p);
+      fill(on);
+      return G.fade(on, 0, { motion: null });
+    });
+    const desc = G.el("div", "capdesc", bar);
+    const layers = [G.el("span", null, desc), G.el("span", null, desc)].map((s) => ({ s, f: G.fade(s, 0, { motion: null }) }));
+    G.el("div", "synth", bar, note || "Fictional data \u00b7 prototype");
+    let cur = 0;
+    const caption = {
+      step(index, text) {
+        pills.forEach((f, i) => f.go(i === index ? 1 : 0, { dur: 180 }));
+        const next = layers[1 - cur];
+        layers[cur].f.go(0, { dur: 160 });
+        next.s.textContent = text;
+        next.f.go(1, { dur: 200, delay: 80 });
+        cur = 1 - cur;
+      },
+    };
+    return { stage, card, caption };
+  };
+
+  /* Simulated pointer so viewers can see hover and press; not chart motion. */
+  G.cursor = function (stage, x = 0, y = 0) {
+    const el = G.el("div", "gm-cursor", stage);
+    el.innerHTML =
+      '<span class="ripple"></span><svg class="arrow" width="22" height="26" viewBox="0 0 22 26">' +
+      '<path d="M2 1.5 L2 20.5 L7.1 15.9 L10.6 23.6 L14 22.1 L10.6 14.6 L17.4 14.4 Z" fill="#1d2a2e" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+    const ripple = el.querySelector(".ripple");
+    const arrow = el.querySelector(".arrow");
+    const pos = G.track([x, y], (v) => { el.style.transform = `translate(${v[0].toFixed(2)}px, ${v[1].toFixed(2)}px)`; }, { motion: null });
+    const vis = G.fade(el, 0, { motion: null });
+    const rip = G.track(1, (v) => {
+      ripple.style.transform = `scale(${(0.35 + v * 0.85).toFixed(3)})`;
+      ripple.style.opacity = (v >= 1 ? 0 : 0.55 * (1 - v)).toFixed(3);
+    }, { motion: null });
+    const press = G.track(1, (v) => { arrow.style.transform = `scale(${v.toFixed(3)})`; }, { motion: null });
+    return {
+      get pos() { return pos.v; },
+      show(dur = 180) { vis.go(1, { dur }); },
+      hide(dur = 200) { vis.go(0, { dur }); },
+      jump(nx, ny) { pos.set([nx, ny]); },
+      moveTo(nx, ny, dur = 600, ease = G.ease.move) { pos.go([nx, ny], { dur, ease }); },
+      click() {
+        rip.set(0);
+        rip.go(1, { dur: 360, ease: G.ease.out });
+        press.set(0.88);
+        press.go(1, { dur: 140, ease: G.ease.out });
+      },
+    };
+  };
+
+  /* Odometer number: each digit column is a strip moved with translateY,
+     so counting never changes text or layout. */
+  G.odometer = function (host, digits) {
+    host.classList.add("gm-odo");
+    const strips = [];
+    for (let i = 0; i < digits; i++) {
+      const col = G.el("span", "gm-odo-col", host);
+      const strip = G.el("span", "gm-odo-strip", col);
+      G.el("i", null, strip, "\u2007");
+      for (let d = 0; d <= 9; d++) G.el("i", null, strip, String(d));
+      strips.push({ strip, idx: -1 });
+    }
+    return function render(value) {
+      const n = Math.max(0, Math.round(value));
+      const s = String(n);
+      for (let i = 0; i < digits; i++) {
+        const k = i - (digits - s.length);
+        const idx = k < 0 ? 0 : Number(s[k]) + 1;
+        const st = strips[i];
+        if (st.idx !== idx) {
+          st.idx = idx;
+          st.strip.style.transform = `translateY(${-idx * 1.25}em)`;
+        }
+      }
+    };
+  };
+
+  G.center = function (el) {
+    const r = el.getBoundingClientRect();
+    return [r.left + r.width / 2, r.top + r.height / 2];
+  };
+
+  G.ready = function () {
+    window.__ready = true;
+    window.__renderAt = (ms) => engine.advanceTo(ms);
+    if (!query.has("capture")) {
+      setTimeout(() => engine.play(), 350);
+      addEventListener("keydown", (e) => { if (e.key === "r" || e.key === "R") location.reload(); });
+    }
+  };
+})();
+
+</script>
+<script>
+(function () {
+  "use strict";
+  const G = window.GM, E = G.engine, ease = G.ease;
+  const motion = (G.motion = G.createMotion({ entrance: true, feedback: true, dataChanges: true }));
+  window.graphitiMotion = motion;
+
+  const { stage, card, caption } = G.frame({
+    eyebrow: "Graphiti motion prototype \u00b7 1 of 5 \u00b7 pie / donut",
+    title: "Donut: sweep in, lift on hover, sweep to new data",
+    lede: "Slices sweep clockwise from 12 o\u2019clock, a hovered slice lifts 4 px outward, then the panel year changes and every slice sweeps to its new angle while the values count.",
+    steps: [["M5", "entrance"], ["M7", "feedback"], ["M4", "dataChanges"]],
+  });
+
+  const regions = ["Northern coast", "River valley", "Highlands", "Eastern plains", "Island districts"];
+  const colors = ["#1f4d43", "#2f6b5f", "#4f8a7c", "#7fae9f", "#b3d0c6"];
+  const years = ["2041", "2046", "2051"];
+  const counts = [
+    [384, 300, 216, 180, 120],
+    [312, 336, 168, 228, 156],
+    [264, 372, 144, 252, 168],
+  ];
+  const TOTAL = 1200;
+  const shares = counts.map((row) => row.map((c) => Math.round((c / TOTAL) * 100)));
+
+  G.el("div", "card-title", card, "Survey respondents by region");
+  G.el("div", "card-sub", card, "Fictional panel of 1,200 respondents \u00b7 synthetic data, not a real survey");
+
+  // Year control
+  const seg = G.el("div", "seg", card);
+  G.el("span", "lbl", seg, "Panel year");
+  const grp = G.el("div", "grp", seg);
+  const segs = years.map((y, i) => {
+    const b = G.el("button", null, grp);
+    b.type = "button";
+    const hv = G.el("span", "hv", b);
+    G.el("span", "tx", b, y);
+    const on = G.el("span", "on", b, y);
+    return { b, hover: G.fade(hv, 0, { cap: "feedback" }), on: G.fade(on, i === 0 ? 1 : 0) };
+  });
+
+  // Donut drawn as dashed circle strokes: rotate = start angle, dashoffset = length.
+  const CX = 330, CY = 296, RMID = 161, RW = 78, C = 2 * Math.PI * RMID, GAP = 0.9;
+  const svg = G.svg("svg", { width: 1182, height: 532, style: "position:absolute;left:0;top:0" }, card);
+  G.svg("circle", { cx: CX, cy: CY, r: RMID, fill: "none", stroke: "#f1f4f2", "stroke-width": RW }, svg);
+  const slices = regions.map((_, i) => {
+    const g = G.svg("g", null, svg);
+    const c = G.svg("circle", {
+      cx: CX, cy: CY, r: RMID, fill: "none", stroke: colors[i], "stroke-width": RW,
+      "stroke-dasharray": `${C} ${C}`, "stroke-dashoffset": C,
+    }, g);
+    return { g, c, lift: 0 };
+  });
+
+  const geomOf = (k) => {
+    const spans = counts[k].map((c) => (c / TOTAL) * 360);
+    const starts = spans.map((_, i) => spans.slice(0, i).reduce((a, b) => a + b, 0));
+    return starts.concat(spans);
+  };
+  const state = { theta: 0, geo: geomOf(0), dirty: true };
+  const N = regions.length;
+  function draw() {
+    for (let i = 0; i < N; i++) {
+      const start = state.geo[i], span = state.geo[N + i];
+      const vis = Math.max(0, Math.min(span, state.theta - start));
+      const len = Math.max(0, vis - GAP) * (C / 360);
+      const s = slices[i];
+      s.c.setAttribute("transform", `rotate(${(start + GAP / 2 - 90).toFixed(3)} ${CX} ${CY})`);
+      s.c.setAttribute("stroke-dashoffset", (C - len).toFixed(3));
+      s.c.setAttribute("stroke-opacity", len > 0.05 ? 1 : 0);
+      const mid = ((start + span / 2) * Math.PI) / 180;
+      s.g.setAttribute("transform", `translate(${(Math.sin(mid) * s.lift).toFixed(3)} ${(-Math.cos(mid) * s.lift).toFixed(3)})`);
+    }
+    state.dirty = false;
+  }
+  E.frames.add(() => { if (state.dirty) draw(); });
+  const sweep = G.track(0, (v) => { state.theta = v; state.dirty = true; }, { cap: "entrance" });
+  const geo = G.track(state.geo, (v) => { state.geo = v; state.dirty = true; }, { cap: "dataChanges" });
+  const lifts = slices.map((s) => G.track(0, (v) => { s.lift = v; state.dirty = true; }, { cap: "feedback" }));
+
+  // Centre label
+  const center = G.el("div", "center", card);
+  const yearLayer = G.el("div", "layer", center);
+  G.el("div", "k", yearLayer, "Panel year");
+  const yr = G.el("div", "yr", yearLayer);
+  const yearFades = years.map((y, i) => G.fade(G.el("span", null, yr, y), i === 0 ? 1 : 0, { cap: "dataChanges" }));
+  G.el("div", "tot", yearLayer, "1,200 respondents");
+  const hoverLayer = G.el("div", "layer", center);
+  const hn = G.el("div", "hn", hoverLayer);
+  const hvEl = G.el("div", "hv", hoverLayer);
+  const hs = G.el("div", "hs", hoverLayer);
+  const yearLayerFade = G.fade(yearLayer, 0);
+  const hoverLayerFade = G.fade(hoverLayer, 0, { cap: "feedback" });
+
+  // Legend with odometer values
+  const head = G.el("div", "legend-head", card);
+  G.el("span", null, head, "REGION").style.left = "26px";
+  G.el("span", null, head, "RESPONDENTS").style.right = "150px";
+  G.el("span", null, head, "SHARE").style.right = "18px";
+  const rows = regions.map((name, i) => {
+    const row = G.el("div", "lrow", card);
+    row.style.top = `${140 + i * 60}px`;
+    const hl = G.el("span", "hl", row);
+    G.el("span", "sw", row).style.background = colors[i];
+    G.el("span", "nm", row, name);
+    const ct = G.el("span", "ct", row);
+    const sh = G.el("span", "sh", row);
+    const ctR = G.odometer(ct, 3);
+    const shR = G.odometer(G.el("span", null, sh), 2);
+    G.el("span", null, sh, "%");
+    G.el("span", "rule", row);
+    const appear = G.track([0, 6], (v) => { row.style.opacity = v[0].toFixed(3); row.style.transform = `translateY(${v[1].toFixed(2)}px)`; }, { cap: "entrance" });
+    return {
+      row, hl: G.fade(hl, 0, { cap: "feedback" }), appear,
+      dim: G.track(1, (v) => { row.querySelector(".nm").style.opacity = v; ct.style.opacity = v; sh.style.opacity = v; }, { kind: "fade", cap: "feedback" }),
+      ct: G.track(counts[0][i], ctR, { cap: "dataChanges" }),
+      sh: G.track(shares[0][i], shR, { cap: "dataChanges" }),
+    };
+  });
+  G.el("div", "legend-note", card, "Shares of one fixed panel. Every slice, count and share is exact at rest; slices stay contiguous while they move.");
+
+  let year = 0;
+  function setYear(k) {
+    segs[year].on.go(0, { dur: 180 });
+    segs[k].on.go(1, { dur: 180 });
+    yearFades[year].go(0, { dur: 180 });
+    yearFades[k].go(1, { dur: 180 });
+    geo.go(geomOf(k), { dur: 300, ease: ease.move });
+    rows.forEach((r, i) => {
+      r.ct.go(counts[k][i], { dur: 300, ease: ease.move });
+      r.sh.go(shares[k][i], { dur: 300, ease: ease.move });
+    });
+    year = k;
+  }
+  function hover(i, on) {
+    lifts[i].go(on ? 4 : 0, { dur: on ? 120 : 120, ease: ease.out });
+    if (on) {
+      hn.textContent = regions[i];
+      hvEl.textContent = `${shares[year][i]}%`;
+      hs.textContent = `${counts[year][i]} of 1,200 respondents`;
+    }
+    hoverLayerFade.go(on ? 1 : 0, { dur: 120 });
+    yearLayerFade.go(on ? 0 : 1, { dur: 120 });
+    rows.forEach((r, j) => {
+      r.hl.go(on && j === i ? 1 : 0, { dur: 120 });
+      r.dim.go(on && j !== i ? 0.45 : 1, { dur: 120 });
+    });
+  }
+
+  const cursor = G.cursor(stage, 820, 640);
+  const toStage = (x, y) => [49 + x, 113 + y];
+  function slicePoint(i, k) {
+    const g = geomOf(k);
+    const mid = ((g[i] + g[N + i] / 2) * Math.PI) / 180;
+    return toStage(CX + Math.sin(mid) * (RMID + 6), CY - Math.cos(mid) * (RMID + 6));
+  }
+  const segPt = (i) => {
+    const r = segs[i].b.getBoundingClientRect();
+    return [r.left + r.width / 2 + 6, r.top + r.height / 2 + 4];
+  };
+
+  // Script
+  E.at(0, () => caption.step(0, "Slices sweep clockwise from 12 o\u2019clock to their exact angles \u00b7 600 ms \u00b7 entrance easing"));
+  E.at(300, () => {
+    sweep.go(360, { dur: 600, ease: ease.enter });
+    rows.forEach((r, i) => r.appear.go([1, 0], { dur: 240, delay: 60 + i * 40, ease: ease.enter }));
+    yearLayerFade.go(1, { dur: 300, delay: 200 });
+  });
+  E.at(1400, () => {
+    caption.step(1, "Hover lifts the slice 4 px outward and emphasises its row and centre label \u00b7 120 ms");
+    cursor.show();
+    const p = slicePoint(1, 0);
+    cursor.moveTo(p[0], p[1], 760);
+  });
+  E.at(2200, () => hover(1, true));
+  E.at(3300, () => { const p = segPt(1); cursor.moveTo(p[0], p[1], 640); });
+  E.at(3380, () => hover(1, false));
+  E.at(3880, () => segs[1].hover.go(1, { dur: 120 }));
+  E.at(3900, () => caption.step(2, "Slices sweep to their new angles while values count \u00b7 300 ms ease-in-out \u00b7 interruptible"));
+  E.at(4060, () => { cursor.click(); setYear(1); });
+  E.at(4900, () => { const p = segPt(2); cursor.moveTo(p[0], p[1], 380); segs[1].hover.go(0, { dur: 120 }); });
+  E.at(5240, () => segs[2].hover.go(1, { dur: 120 }));
+  E.at(5400, () => { cursor.click(); setYear(2); });
+  E.at(6500, () => { segs[2].hover.go(0, { dur: 120 }); cursor.moveTo(900, 620, 500); cursor.hide(400); });
+  E.end = 7400;
+  draw();
+  G.ready();
+})();
+
+</script>
+</body>
+</html>
