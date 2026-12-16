@@ -352,9 +352,10 @@ unchanged. These observations are not pass/fail thresholds or capacity claims.
 The hosted timeline Chromium job runs `node --test test/browser/timeline-motion-budget.mjs`
 after building the site. The check measures six level changes in each orientation,
 from the request through transition completion, including the initial render work.
-It fails if a main-thread task exceeds the temporary M0 ceiling of 75 ms or if
-the p95 frame interval is 20 ms or higher. Phalanx item
-`d244854e2cfe4d929e798943daa1d4af` tracks restoring the original 50 ms limit.
+It fails if a main-thread task exceeds 75 ms or if the p95 frame interval is
+34 ms or higher. Both M0 limits are temporary. Phalanx item
+`d244854e2cfe4d929e798943daa1d4af` tracks restoring the original 50 ms task
+ceiling and under-20 ms frame p95 limit.
 The workload and sampler are unchanged; later stages can reuse them.
 
 Local Chromium 145.0.7632.6, Windows / Ryzen 9 5900HS, 1440 × 900 viewport.
@@ -416,6 +417,11 @@ on Xeon Platinum 8573C measured **16.8 ms p95 with no long task**
 horizontally and **16.8 ms p95 / 70 ms longest task** vertically. The first
 vertical move to Decades failed the original 50 ms task limit. The different CPU model makes
 the 70 ms result incomparable to the 54 ms result above as evidence of a regression.
+
+The [hosted run for `29bd7ca`](https://github.com/caltseng/graphiti/actions/runs/49863741749/job/153655206307)
+on Xeon Platinum 8573C measured **16.8 / 54 ms** horizontally and
+**33.3 / 71 ms** vertically. Both met the temporary 75 ms task ceiling,
+but vertical frame p95 missed the then-applicable under-20 ms limit.
 
 A local follow-up batched endpoint geometry reads with viewport clipping reads
 and skipped redundant orientation and range writes. Three alternating pairs

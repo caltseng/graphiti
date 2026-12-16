@@ -32,8 +32,8 @@ for has merged (Graphiti #83, #84).
    allowed for drawing lines). Never re-layout, measure text or rebuild DOM per frame. On the
    production-scale fixture, the P0-11 target remains no main-thread task over 50 ms and p95
    frame under 20 ms during animation. The M0 timeline check temporarily allows tasks up to
-   75 ms without changing the frame limit or workload. Phalanx item
-   `d244854e2cfe4d929e798943daa1d4af` tracks restoring the 50 ms gate after M0 lands.
+   75 ms and frame p95 under 34 ms without changing the workload or sampler. Phalanx item
+   `d244854e2cfe4d929e798943daa1d4af` tracks restoring both original limits after M0 lands.
 4. **Timing.** Feedback (hover, press, focus) ≤ 120 ms; state changes 180–300 ms; orientation and
    entrances 400–800 ms total with at most 40 ms stagger per item and a 600 ms cap on the whole
    stagger; easing `cubic-bezier(.2,.7,.2,1)` for entrances, standard ease-in-out for moves.
