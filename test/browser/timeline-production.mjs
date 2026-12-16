@@ -13,7 +13,7 @@ const duration = ({ domain }) => domain.end - domain.start;
 const p95 = (values) => [...values].sort((a, b) => a - b)[Math.ceil(values.length * .95) - 1];
 const max = (values) => Math.max(0, ...values);
 
-test("N: the flowing phone overview measures independent probes together", async (t) => {
+test("N: the flowing vertical calendar measures independent probes together", async (t) => {
   const page = await pageFor(t, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const result = await page.evaluate(async () => {
     const { mountProductionTimeline } = await import("/demo/production-timeline.mjs");
@@ -32,16 +32,26 @@ test("N: the flowing phone overview measures independent probes together", async
       return read.call(this);
     };
     try {
-      mountProductionTimeline(host, "vertical");
+      const chart = mountProductionTimeline(host, "vertical");
       const root = host.querySelector(".graphiti-timeline");
-      return { flowing: root.hasAttribute("data-flow"), columns: root.hasAttribute("data-columns"),
-        level: root.dataset.level, batched: [...batched].sort() };
+      const snapshot = () => ({ flowing: root.hasAttribute("data-flow"), columns: root.hasAttribute("data-columns"),
+        level: root.dataset.level, batched: [...batched].sort() });
+      const overview = snapshot();
+      batched.clear();
+      const view = chart.getView();
+      chart.setView({ ...view, domain: { start: view.domain.end - 14 * 365.2425, end: view.domain.end } });
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return { overview, detail: snapshot() };
     } finally {
       Element.prototype.getBoundingClientRect = read;
     }
   });
-  assert.deepEqual(result, { flowing: true, columns: false, level: "overview",
+  assert.deepEqual(result.overview, { flowing: true, columns: false, level: "overview",
     batched: [".gt-date", ".gt-edge-label", ".gt-lane-title", ".gt-node-label"] });
+  assert.equal(result.detail.flowing, true);
+  assert.equal(result.detail.columns, true);
+  assert.equal(result.detail.level, "years");
+  assert.ok(result.detail.batched.includes(".gt-date"), "shared-column ticks are measured together");
 });
 
 async function armPaint(page, type) {

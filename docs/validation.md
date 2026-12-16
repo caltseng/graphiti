@@ -172,6 +172,16 @@ With the same archived data and viewport but a fixed 420px plot height in
 place of `maxPlotHeight`, two pairs also matched geometry. Layout counts
 went from 175 to 44 at mount and 21 to 15 on button zoom in both pairs.
 
+The first phone-only batching revision missed the unchanged 100 ms hosted
+vertical wheel budget twice (102.5 and 100.2 ms). The 1440x900 Scenario N
+wheel step stays in Years with shared card columns. In two alternating
+local pairs on the same Chromium setup, batching those ticks kept four
+measurement reads but reduced the layouts attributed to them from four to
+one, and all traced layouts from ten to seven in both pairs. Time in the
+tick reads fell from 10.3-19.6 ms to 3.6-6.3 ms. Axis text and geometry
+matched and there was still one plot. The wheel-to-frame results varied
+(63.4-96.9 ms before, 54.3-70.3 ms after); the hosted budget was not changed.
+
 ## Calendar readability results
 
 **P0-12 remains open.** The [WWII readability requirements](spec/timeline-library-requirements.md)

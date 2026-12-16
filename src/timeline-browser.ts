@@ -880,7 +880,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }).width);
     // Vertical ticks overlay the start of the cross axis, so the first lane begins after the widest label.
     const axisCross = vertical
-      ? Math.max(0, ...(uprightCompact && !columns ? measureBatch(tickReads) : tickReads.map((read) => read()))) + 10
+      ? Math.max(0, ...(uprightCompact ? measureBatch(tickReads) : tickReads.map((read) => read()))) + 10
       : axisBand;
     // V columns keep one event label column beside at least one two-track lane column.
     const eventInline = Math.max(40, Math.min(200, width - axisCross - columnLaneMinimum - 20));

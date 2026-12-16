@@ -418,9 +418,10 @@ the reader or host chooses an orientation (toolbar, `setOrientation`, a
 Overflowing lanes stay in the plot's scroll area. The date axis stays in the
 chart frame and lane headers stay at their time-axis origin through time scrolling.
 
-Upright compact vertical views without shared card columns size ticks together
-and batch node labels and lane titles before placement. Intrinsic title width,
-any word fallback and final wrapping are separate passes. Group dimensions
+Upright compact vertical views size ticks together, including shared card
+columns. Views without shared columns also batch node labels and lane titles
+before placement. Intrinsic title width, any word fallback and final wrapping
+are separate passes. Group dimensions
 still depend on which members fit together. Overview route captions and their
 fallback labels are measured together, but each route still claims space in
 the original order. See [the phone layout measurements](../validation.md#compact-vertical-phone-layout).
