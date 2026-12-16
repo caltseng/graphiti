@@ -5,6 +5,12 @@ including timing and accessibility where the prototypes differ. These are design
 only: neither the recordings nor the prototype sources under `prototype/` are gallery or
 package runtime dependencies. The [recording index](gallery.html) can be opened locally.
 
+On Windows, the [chart recorder](prototype/charts/record.mjs) uses the project's
+pinned Playwright Chromium and its bundled FFmpeg. From the repository root,
+run `node docs/design/motion/prototype/charts/record.mjs pie-entrance-and-update`
+to write a new clip and still to `prototype/charts/out/` without replacing the
+approved media. Set `PW_CHROME` only to use a custom Chromium executable.
+
 | Reference | Still | Video |
 | --- | --- | --- |
 | Timeline entrance | [PNG](clips/timeline-entrance.png) | [WebM](clips/timeline-entrance.webm) |

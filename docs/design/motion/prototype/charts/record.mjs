@@ -1,6 +1,6 @@
 // Capture each prototype frame by frame from its virtual clock (30 fps), encode
-// VP9 WebM with Playwright's bundled ffmpeg, and save one mid-motion PNG still.
-// Usage: node motion-proto/record.mjs [clip-name ...] [--perf]
+// VP8 WebM with Playwright's bundled ffmpeg, and save one mid-motion PNG still.
+// Usage: node docs/design/motion/prototype/charts/record.mjs [clip-name ...] [--perf]
 import { chromium } from "playwright";
 import { spawn, execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const outDir = path.join(here, "out");
 fs.mkdirSync(outDir, { recursive: true });
-const pw = path.join(process.env.LOCALAPPDATA, "ms-playwright");
+const pw = process.env.PLAYWRIGHT_BROWSERS_PATH || path.join(process.env.LOCALAPPDATA, "ms-playwright");
 const findExe = (dir, name) => {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
@@ -19,9 +19,6 @@ const findExe = (dir, name) => {
   }
   return null;
 };
-const chrome = findExe(path.join(pw, "chromium-1255"), "chrome.exe");
-const ffmpeg = findExe(pw, "ffmpeg-win64.exe");
-
 const STILLS = {
   "pie-entrance-and-update": 4230,
   "bars-race": 4040,
@@ -31,11 +28,17 @@ const STILLS = {
 };
 const args = process.argv.slice(2);
 const perf = args.includes("--perf");
+const peekArg = args.find((a) => a.startsWith("--peek="));
 const names = args.filter((a) => !a.startsWith("--"));
 const clips = Object.keys(STILLS).filter((n) => !names.length || names.includes(n));
 const FPS = 30;
+const ffmpeg = !peekArg && !perf ? findExe(pw, "ffmpeg-win64.exe") : null;
+if (!peekArg && !perf && !ffmpeg) throw new Error(`Playwright ffmpeg-win64.exe not found in ${pw}`);
 
-const browser = await chromium.launch({ executablePath: chrome, args: ["--force-color-profile=srgb"] });
+const browser = await chromium.launch({
+  executablePath: process.env.PW_CHROME || undefined,
+  args: ["--force-color-profile=srgb"],
+});
 
 async function capture(name) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
@@ -50,8 +53,8 @@ async function capture(name) {
   const webm = path.join(outDir, name + ".webm");
   const ff = spawn(ffmpeg, [
     "-y", "-loglevel", "error", "-f", "image2pipe", "-c:v", "mjpeg", "-framerate", String(FPS), "-i", "pipe:0",
-    "-c:v", "libvpx-vp9", "-b:v", "0", "-crf", "22", "-pix_fmt", "yuv420p", "-deadline", "good", "-cpu-used", "2",
-    "-row-mt", "1", "-g", "60", webm,
+    "-c:v", "libvpx", "-b:v", "2M", "-crf", "22", "-pix_fmt", "yuv420p", "-deadline", "good", "-cpu-used", "2",
+    "-g", "60", webm,
   ], { stdio: ["pipe", "inherit", "inherit"] });
   const done = new Promise((res, rej) => ff.on("exit", (c) => (c === 0 ? res() : rej(new Error("ffmpeg " + c)))));
   const stillAt = STILLS[name];
@@ -127,7 +130,6 @@ async function peek(name, times) {
   await ctx.close();
 }
 
-const peekArg = args.find((a) => a.startsWith("--peek="));
 for (const name of clips) {
   if (peekArg) await peek(name, peekArg.slice(7).split(",").map(Number));
   else if (perf) await measure(name);
