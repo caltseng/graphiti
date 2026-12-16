@@ -23,7 +23,7 @@ import { bindTimelinePreview } from "./timeline-preview.js";
 import { checkedMotion, createMotion, type MotionHandle, type MotionOption } from "./motion.js";
 import { bindDataFlip } from "./data-motion.js";
 import { decorateDatedCard, decorateDetailCard, detailCardContent, detailCardLabel, usesDetailCards } from "./timeline-detail-cards.js";
-import { decorateEventLabel, layoutTimeAnnotations, timeAnnotations, timelineAxis } from "./timeline-months.js";
+import { decorateEventLabel, layoutTimeAnnotations, timeAnnotations, timelineAxis, trimAxisEnd } from "./timeline-months.js";
 import type { DetailRelationships } from "./timeline-detail-routes.js";
 import { layoutOverview, overviewLabel, overviewRouteOverflow } from "./timeline-overview.js";
 import { allowsCalendarPageFlow, isPhoneOverview, renderPhoneOverview } from "./timeline-phone-overview.js";
@@ -208,6 +208,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   }, viewport);
   let dataChanged = false;
   let levelChanged = false;
+  let changeStart: ReturnType<typeof changes.capture>;
+  // Sample the old marks before the change mutates the DOM, while layout is still clean.
+  const markDataChange = () => {
+    if (!dataChanged && presentation === "calendar") changeStart = changes.capture();
+    dataChanged = true;
+  };
   // The axis overlays the scrolling plot without scrolling with it, so dates stay visible across lanes.
   const axis = el(doc, "div", "gt-axis");
   axis.setAttribute("aria-hidden", "true");
@@ -460,8 +466,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         control.dataset.lane = lane;
         control.setAttribute("aria-pressed", "false");
         control.addEventListener("click", () => {
+          markDataChange();
           chosenLanes = toggleColumn(shownLanes, lane, timeline.lanes.length);
-          dataChanged = true;
           queue();
         });
         return control;
@@ -683,6 +689,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     return inset;
   };
   let laneRevealKey: string | undefined;
+  let ancestorClips: { node: HTMLElement; x: boolean; y: boolean }[] = [];
   const plotLimit = () => options.maxPlotHeight ?? Math.max(800, win.innerHeight * 6);
   function preparePaint(suppressTransition: boolean) {
     if (!win) return;
@@ -694,6 +701,16 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       : view.orientation;
     const storyPlot = wideStory && flowing && preferred !== "vertical" ? story : undefined;
     const shownLevel = storyPlot && level === "overview" ? "decades" : level;
+    // Read ancestor overflow while styles are clean; rendering never changes it.
+    ancestorClips = [];
+    for (let node: HTMLElement | null = viewport; node;) {
+      const tree = node.getRootNode();
+      node = node.parentElement ?? (tree instanceof ShadowRoot && tree.host instanceof HTMLElement ? tree.host : null);
+      if (node && node !== doc.documentElement) {
+        const style = win.getComputedStyle(node);
+        ancestorClips.push({ node, x: style.overflowX !== "visible", y: style.overflowY !== "visible" });
+      }
+    }
     const source = !suppressTransition && !panned && presentation === "calendar" && paintedFrame &&
       (paintedFrame.domain.start !== view.domain.start || paintedFrame.domain.end !== view.domain.end)
       ? motion.capture(paintedFrame, shownLevel) : undefined;
@@ -1201,14 +1218,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const endpoints = phone ? undefined : paintEndpoints(flowing);
     disclosure.hidden = !stubs.childElementCount;
     let keyFlags: number | undefined;
-    const clips: HTMLElement[] = [];
-    if (showDetailRoutes) {
-      for (let node: HTMLElement | null = viewport; node;) {
-        const tree = node.getRootNode();
-        node = node.parentElement ?? (tree instanceof ShadowRoot && tree.host instanceof HTMLElement ? tree.host : null);
-        if (node && node !== doc.documentElement && win.getComputedStyle(node)[vertical ? "overflowX" : "overflowY"] !== "visible") clips.push(node);
-      }
-    }
+    const clips = showDetailRoutes ? ancestorClips.filter((clip) => vertical ? clip.x : clip.y).map(({ node }) => node) : [];
     paintLaneContinuations = (scroll) => {
       const focus = active();
       const rect = viewport.getBoundingClientRect();
@@ -1248,6 +1258,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         "Tab follows the list. Down Arrow enters a preview; Escape returns."));
     };
     paintLaneContinuations(viewport[scrollAxis()]);
+    if (!phone) trimAxisEnd(axis);
     if (listKey) (listControl(listKey) ?? viewport).focus({ preventScroll: true });
     else if (disclosureFocused && disclosure.hidden) viewport.focus({ preventScroll: true });
     return plotLayout;
@@ -1378,7 +1389,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   function paint() {
     const animateChange = presentation === "calendar" &&
       (dataChanged || levelChanged && !motionSettings.enabled("transitions"));
-    const previous = animateChange ? changes.capture() : undefined;
+    const previous = !animateChange ? undefined : dataChanged ? changeStart : changes.capture();
+    changeStart = undefined;
     if (animateChange) {
       changes.stop();
       motion.stop();
@@ -1662,8 +1674,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     },
     getVisibleLanes: () => [...(showingColumns ? shownLanes : timeline.lanes)],
     setVisibleLanes: (lanes) => {
+      markDataChange();
       chosenLanes = [...new Set(lanes)].filter((lane) => timeline.lanes.includes(lane));
-      dataChanged = true;
       queue();
     },
     reveal,
@@ -1681,8 +1693,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const result = updateTimelineView(view, replacement);
       const hadDetailFocus = inspector.contains(active());
       const hadRelationshipFocus = context.contains(active());
+      markDataChange();
       timeline = replacement;
-      dataChanged = true;
       replaceModel(replacement);
       layout = undefined;
       paintedFrame = undefined;

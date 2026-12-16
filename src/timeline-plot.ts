@@ -232,6 +232,6 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   for (const lane of lanes.values()) if (lane.hasChildNodes()) buttons.appendChild(lane);
   svg.replaceChildren(graphics);
   labels.replaceChildren(buttons);
-  mountAxisLabels(axis, axisLabels);
+  mountAxisLabels(axis, axisLabels, false);
   return { ...routes, key };
 }

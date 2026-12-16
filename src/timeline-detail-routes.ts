@@ -117,14 +117,19 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
     const onPath = curve && placeRouteLabel(curve.path, box, bounds, onPathBlocked, size, curve.length);
     let rect = onPath;
     // A leader can move the sentence, never the date. Try nearest clear space first.
+    const candidate = { ...box, x: 0, y: 0 };
+    const maxX = bounds.x + bounds.width - box.width, maxY = bounds.y + bounds.height - box.height;
     for (let r = 0; !rect && r <= 240 && box.width <= bounds.width && box.height <= bounds.height; r += 16) {
-      for (let dx = -r; dx <= r && !rect; dx += 16) for (const dy of [r - Math.abs(dx), Math.abs(dx) - r]) {
-        const x = Math.max(bounds.x, Math.min(bounds.x + bounds.width - box.width, p.x + dx - box.width / 2));
-        const y = Math.max(bounds.y, Math.min(bounds.y + bounds.height - box.height, p.y + dy - box.height / 2));
-        const candidate = { ...box, x, y };
-        if (space.blocked(candidate, 3)) continue;
-        rect = candidate;
-        break;
+      for (let dx = -r; dx <= r && !rect; dx += 16) {
+        const x = Math.max(bounds.x, Math.min(maxX, p.x + dx - box.width / 2));
+        const upper = r - Math.abs(dx);
+        for (const dy of upper ? [upper, -upper] : [0]) {
+          candidate.x = x;
+          candidate.y = Math.max(bounds.y, Math.min(maxY, p.y + dy - box.height / 2));
+          if (space.blocked(candidate, 3)) continue;
+          rect = { ...candidate };
+          break;
+        }
       }
     }
     if (!rect) {

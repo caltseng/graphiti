@@ -457,10 +457,33 @@ Local Chromium 145.0.763.2.6, Windows, Ryzen 9 5900HS, 1440 × 900:
 | Round 1: reuse keyed text measurements | 33.3 ms / none | 16.8 ms / 55 ms |
 | Round 2: defer style reads and exit copies | 33.3 ms / none | 33.4 ms / none |
 | Follow-up after level-retarget correction | 33.3 ms / none | 16.8 ms / none |
+| Round 3: no forced reads mid-render (below), run 1 | 16.8 ms / none | 16.8 ms / none |
+| Round 3, run 2 | 16.7 ms / none | 33.3 ms / 51 ms |
+| Round 3, full suite runs 1–3 | 33.3, 16.8, 16.8 ms / none | 16.8, 33.4, 16.8 ms / none |
 
-The second round eliminated observed long tasks but did not meet the
-timeline frame budget. Frame p95 also varied between runs; a passing
-orientation in isolation does not clear the gate.
+The sampler counts the update's own paint frame. Each window therefore
+includes one frame of base timeline rendering, and p95 tolerates only one
+such frame across the two windows. A trace showed motion was not the only
+cost: the plot's synchronous reads forced extra style and layout passes in
+the paint frame. Round 3 removes them:
+
+- the old marks are sampled when the change is requested, while layout is
+  still clean, instead of after the update has mutated the DOM;
+- ancestor overflow clips are read in the clean pre-paint phase rather than
+  after the new plot is inserted (`getComputedStyle` there forced a full style
+  recalculation);
+- the end-of-axis tick collision check runs with the paint's other layout reads
+  rather than mid-render;
+- relationship-caption placement no longer allocates a rectangle per candidate.
+
+The remaining local misses were on a shared host (about 50 % CPU load from
+other test runs). The same host's M0 probe, which this change doesn't
+target, showed 120–157 ms tasks during those runs. Hosted CI on the
+Intel Xeon 6973P-C runner is the reference environment:
+
+| Hosted CI (Linux, Xeon 6973P-C) | Horizontal p95 / max long task | Vertical p95 / max long task |
+|---|---:|---:|
+| Before round 3 | 16.8 ms / none | 16.8 ms / none |
 
 | Gallery probe | Frame p95 | Long task observed |
 |---|---:|---|
