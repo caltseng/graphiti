@@ -121,7 +121,7 @@ for unverified claims.
 `npm run test:browser` and the pure timeline fixtures check true elapsed-time
 placement, typed routes, grouping, camera controls, selection continuity and
 fallback. Very short spans remain true-scale and can be read in details, the
-list or 2D. Driver-wall-clock diagnostics are not input-to-pixel measurements.
+list or 2D.
 
 ## 3D pie evidence
 
@@ -145,7 +145,7 @@ capacity. See the integrated benchmark for gallery timings.
 selection across modes, responsive layout in both themes, emulated touch,
 WebGL2-unavailable and context-loss fallback, explicit retry and teardown.
 `npm run test:browser:spatial` separately exercises the private WebGL2
-foundation; its driver-wall-clock samples do not measure real-display
+foundation; it does not measure real-display
 latency, continuous frame pacing or chart capacity. The private harness
 does not establish 3D-06 gallery acceptance.
 
@@ -183,6 +183,9 @@ and two networks. It reports click-to-first-draw cold switches, continuous
 orbit frame intervals (with matched 2D pan where applicable), canvas picks
 and matched 2D selection, and anchor occlusion at two poses. It fails only
 when a measured interaction has no effect; missed targets are reported.
+Pull requests run it with `GRAPHITI_BENCHMARK=quick` (one 1 s sample per
+interaction, same effect checks); the full 3 x 10 s measurement runs on the
+weekly schedule or `workflow_dispatch` and uploads the same JSON artifact.
 
 | Metric | Target | Worst across workloads in the hosted run |
 | --- | --- | --- |

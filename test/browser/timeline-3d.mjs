@@ -32,8 +32,6 @@ async function pageFor(t) {
   return page;
 }
 
-const percentile = (values, p) => [...values].sort((a, b) => a - b)[Math.min(values.length - 1, Math.floor(values.length * p))];
-const summary = (values) => `n=${values.length}, median=${percentile(values, 0.5).toFixed(1)} ms, p95=${percentile(values, 0.95).toFixed(1)} ms`;
 const frames = (page) => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 
 // Hides overlay labels so a click reaches the canvas pick buffer at a record's own mark.
@@ -58,17 +56,14 @@ test("3D-T/01/03/06: gallery 2D to 3D and back keeps selection and domain; canva
   await page.locator("#station-log .gt-inspector h3", { hasText: "Atlas Field Program" }).waitFor();
   const flatView = await page.evaluate(() => window.graphitiTimelines[0].flat.getView());
   const modes = page.getByRole("group", { name: "Station log timeline view" });
-  const switchMs = await page.evaluate(async () => {
-    const start = performance.now();
+  await page.evaluate(async () => {
     const button = [...document.querySelectorAll("#station-log ~ * .mode-switch button, .mode-switch button")]
       .find((b) => b.textContent === "3D");
     button.click();
     while (!document.querySelector("#station-log-3d .gt3d-overlay .gt-node-label:not([hidden])")) {
       await new Promise((resolve) => requestAnimationFrame(resolve));
     }
-    return performance.now() - start;
   });
-  t.diagnostic(`Cold 2D-to-3D switch to first labelled frame, Chromium ${browser.version()} SwiftShader: ${switchMs.toFixed(1)} ms`);
   const region = page.getByRole("region", { name: "Station log timeline in 3D" });
   assert.equal(await page.locator("#station-log").isHidden(), true);
   assert.equal(await modes.getByRole("button", { name: "3D" }).getAttribute("aria-pressed"), "true");
@@ -82,7 +77,6 @@ test("3D-T/01/03/06: gallery 2D to 3D and back keeps selection and domain; canva
   const canvas = "#station-log-3d canvas";
   await page.locator(canvas).scrollIntoViewIfNeeded();
   await frames(page);
-  const times = [];
   const shoal = await canvasOnly(page, async () => {
     for (const [id, name, dates] of [
       ["buoy", "Overnight buoy calibration", "1958-08-10 to 1958-08-11"],
@@ -95,14 +89,6 @@ test("3D-T/01/03/06: gallery 2D to 3D and back keeps selection and domain; canva
       assert.equal(await region.locator(".gt-inspector h3").textContent(), name);
       await region.locator(".gt-inspector").getByText(dates, { exact: true }).waitFor();
     }
-    for (let i = 0; i < 20; i++) {
-      const id = i % 2 ? "shoal" : "buoy";
-      const at = await markAt(page, view, canvas, { kind: "node", id });
-      const start = performance.now();
-      await page.mouse.click(at.x, at.y);
-      await page.waitForFunction((id) => window.graphitiTimelines[0].spatial.getView().selection?.id === id, id);
-      times.push(performance.now() - start);
-    }
     const shoal = await markAt(page, view, canvas, { kind: "node", id: "shoal" });
     const box = await page.locator(canvas).boundingBox();
     await page.mouse.move(box.x + 12, box.y + 12);
@@ -112,7 +98,6 @@ test("3D-T/01/03/06: gallery 2D to 3D and back keeps selection and domain; canva
     await frames(page);
     return shoal;
   });
-  t.diagnostic(`3D canvas click to selection state (driver wall clock), station log: ${summary(times)}`);
   const moved = await markAt(page, view, canvas, { kind: "node", id: "shoal" });
   assert.ok(!moved || Math.hypot(moved.x - shoal.x, moved.y - shoal.y) > 1, "drag orbits the camera");
   assert.equal(await page.evaluate(() => window.graphitiTimelines[0].spatial.getView().selection.id), "shoal",
@@ -132,15 +117,11 @@ test("3D-T/01/03/06: gallery 2D to 3D and back keeps selection and domain; canva
   await page.locator("#station-log .gt-inspector h3", { hasText: "Overnight buoy calibration" }).waitFor();
 
   const labels = page.locator("#station-log .gt-labels .gt-node-label:visible");
-  const flatTimes = [];
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < 2; i++) {
     const before = await page.evaluate(() => window.graphitiTimelines[0].flat.getView().selection?.id);
-    const start = performance.now();
-    await labels.nth(i % 2).click();
+    await labels.nth(i).click();
     await page.waitForFunction((before) => window.graphitiTimelines[0].flat.getView().selection?.id !== before, before);
-    flatTimes.push(performance.now() - start);
   }
-  t.diagnostic(`Matched 2D label click to selection state (driver wall clock), station log: ${summary(flatTimes)}`);
   const flatTitle = await page.locator("#station-log .gt-inspector h3").textContent();
   await page.locator("#theme").click();
   await modes.getByRole("button", { name: "3D" }).click();
