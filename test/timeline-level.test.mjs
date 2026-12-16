@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { timelineLevel } from "../dist/timeline-level.js";
 import { curatedGroupTitle, detailMembership } from "../dist/timeline-groups.js";
 import { layoutTimeAnnotations, timeAnnotations } from "../dist/timeline-months.js";
-import { describeMonthDate } from "../dist/timeline-annotations.js";
+import { describeDateRange, describeMonthDate } from "../dist/timeline-annotations.js";
 import { calendarTicks } from "../dist/timeline-calendar.js";
 import { layoutOverview } from "../dist/timeline-overview.js";
 import { chooseColumns, layoutVerticalColumns, narrowDetailOrientation, toggleColumn } from "../dist/timeline-vertical.js";
@@ -108,6 +108,15 @@ test("P0-12 Scenario M: event tracks retain source precision and reserve labels 
   assert.throws(() => timeAnnotations([], [], "  "), /heading must not be blank/);
   assert.throws(() => timeAnnotations([{ label: "Bad", start: date("1945-02-31"), end: date("1945") }]),
     /Invalid timeline annotation/);
+});
+
+test("L: an aggregated route caption ranges mixed-precision dates chronologically and skips unplaced edges", () => {
+  const point = (id, value, firstDay, approximate = false) =>
+    ({ record: { id }, placement: { kind: "point", date: { firstDay, original: { value, approximate } } } });
+  const unplaced = { record: { id: "a" }, placement: { kind: "unplaced" } };
+  assert.equal(describeDateRange([point("b", "1950", 7305), unplaced, point("c", "1940", 3652, true)]),
+    "About 1940 \u2013 1950");
+  assert.equal(describeDateRange([unplaced, point("b", "1950", 7305)]), "1950");
 });
 
 test("P0-12 Scenario M: structured event citations reject invalid names and destinations with the event ID", () => {
