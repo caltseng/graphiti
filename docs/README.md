@@ -62,7 +62,7 @@ one horizontal scale while lanes and overlap rows recede into depth. The
 gallery's **Explore in 3D** guide summarizes the gestures shared by every 3D
 exhibit.
 
-![The Explore in 3D guide lists orbit, pan, zoom, reset and select gestures, and notes that depth, height and thickness are presentation only.](gallery/explore-3d.png)
+![The Explore in 3D guide names the five exhibits with an experimental 2D / 3D switch, notes the dense and World War II timelines are 2D only, lists orbit, pan, zoom, reset and select gestures, and notes that depth, height and thickness are presentation only.](gallery/explore-3d.png)
 
 ![The same station histories as raised bars and posts on a tilted floor with year ticks, dashed uncertain windows, arched relationship routes and grouped labels.](gallery/timeline-3d.png)
 
