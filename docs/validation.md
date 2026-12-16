@@ -629,6 +629,12 @@ busy) could not separate the first vertical Decades task (base 132, 82, 135,
 100, 92 ms; patch 118, 88, 107, 115, 97 ms). The patch build had no long
 task in most later transitions.
 
+The [hosted run for `8d5061a`](https://github.com/caltseng/graphiti/actions/runs/49892587116/job/153757235541)
+on Xeon 6975P-C, with the restored limits, measured **16.8 ms p95 with no long
+task** horizontally and **16.7 ms p95 with no long task** vertically, across
+all six transitions. On the same CPU model, the integrated baseline above had
+measured 33.2 / 62 ms vertically. Both orientations met the original limits.
+
 ### Chart entrance and feedback (M5/M7)
 
 Run `node --test test/browser/chart-appearance.mjs` after building the site.
