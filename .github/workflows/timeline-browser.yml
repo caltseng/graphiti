@@ -66,3 +66,6 @@ jobs:
         run: |
           node --test test/browser/timeline-motion-budget.mjs
           node --test test/browser/chart-appearance.mjs
+      - name: Gate timeline and lineage trace motion
+        if: ${{ !cancelled() }}
+        run: node --test test/browser/lineage-trace.mjs

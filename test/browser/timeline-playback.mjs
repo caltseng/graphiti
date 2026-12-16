@@ -61,7 +61,8 @@ test("M1: off and false add no resources; runtime disable restores the original 
     window.probe.destroy();
     const off = mount({ playback: true, level: "off" });
     window.probe.destroy();
-    const disabled = mount({ playback: false, level: "full", transitions: false, feedback: false, entrance: false });
+    const disabled = mount({ playback: false, level: "full", transitions: false, feedback: false, trace: false,
+      entrance: false });
     return { baseline, off, disabled };
   });
   const { listeners, ...baseline } = report.baseline;

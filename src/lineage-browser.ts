@@ -1,5 +1,7 @@
 import { activeIn, button, svgEl } from "./dom.js";
 import { layoutLineage } from "./lineage.js";
+import { bindLineageTrace, isTentativeLink } from "./lineage-trace.js";
+import type { TraceMark } from "./lineage-trace.js";
 import type { LineageData, LineageEdge, LineageLayout, LineageNode, LineageOptions, LineageProblem } from "./lineage.js";
 import type { Result } from "./index.js";
 import { bindNetworkGestures } from "./network-gestures.js";
@@ -124,6 +126,17 @@ export function mountLineage<N extends LineageNode, E extends LineageEdge>(
   status.className = "gl-status";
   status.setAttribute("role", "status");
   root.append(controls, help, surface, status);
+  const trace = bindLineageTrace(root, motion, () => selection?.type === "node" ? selection.record.id : undefined,
+    () => layout.edges.map(({ edge, target }) => ({
+      id: edge.id, source: edge.source, target: edge.target, order: target.rank, tentative: isTentativeLink(edge.kind),
+    })),
+    () => Array.from(elements.values(), (element): TraceMark => {
+      const id = element.dataset.lineageNode;
+      return id !== undefined ? { element, kind: "node", ids: [id] } : {
+        element, kind: "edge", ids: [element.dataset.lineageEdge!],
+        paths: Array.from(element.querySelectorAll<SVGPathElement>(".gl-edge-line")),
+      };
+    }));
   const elements = new Map<string, SVGElement>();
   let zoom = 1, cx = layout.bounds.width / 2, cy = layout.bounds.height / 2;
   const size = () => ({ width: Math.max(1, surface.clientWidth), height: Math.max(1, surface.clientHeight) });
@@ -184,6 +197,7 @@ export function mountLineage<N extends LineageNode, E extends LineageEdge>(
     picker.value = keyOf(type, id);
     status.textContent = `Selected ${elements.get(picker.value)!.getAttribute("aria-label")}.`;
     reveal(type, id);
+    trace.paint(true);
     const selected = selection;
     options.onSelect?.(selected);
     if (!destroyed && drill && selected.type === "node" && selected.record.aggregate) options.onDrill?.(selected.record);
@@ -201,6 +215,7 @@ export function mountLineage<N extends LineageNode, E extends LineageEdge>(
       element.classList.remove("gl-selected"); element.setAttribute("aria-pressed", "false");
     }
     status.textContent = "Selection cleared.";
+    trace.paint(false);
     if (old) focus(old.type, old.record.id);
     options.onSelect?.(null);
   });
@@ -414,7 +429,7 @@ export function mountLineage<N extends LineageNode, E extends LineageEdge>(
         const record = data.edges.find((edge) => edge.id === selection!.record.id);
         selection = record ? { type: "edge", record } : null;
       }
-      entrance.cancel(); feedback.clear(); cancelGestures(); render();
+      entrance.cancel(); feedback.clear(); cancelGestures(); render(); trace.paint(false);
       if (scopeChanged) fit(true); else paintCamera();
       if (oldNode !== undefined || oldEdge !== undefined) {
         const type = oldNode !== undefined ? "node" : "edge", id = oldNode ?? oldEdge!;
@@ -430,7 +445,7 @@ export function mountLineage<N extends LineageNode, E extends LineageEdge>(
     },
     destroy() {
       if (destroyed) return;
-      destroyed = true; entrance.cancel(); feedback.destroy(); motion.destroy(); cancelGestures();
+      destroyed = true; entrance.cancel(); feedback.destroy(); trace.clear(); motion.destroy(); cancelGestures();
       abort.abort(); resize.disconnect(); root.remove();
     },
   } };
