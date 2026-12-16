@@ -403,21 +403,20 @@ to label-collision grouping, and further zooming separates every label.
 Comfortable density still groups only points. The compact span-collapse policy
 above applies to fixed `--gt-height` hosts and explicit `rotateLabels: true`
 (vertical writing for narrow tracks). Otherwise compact calendars use measured
-rows, upright names and content height. `maxPlotHeight` (finite CSS pixels,
-at least 64) overrides the fixed height for upright compact plots; by default
-the cap is six viewport heights or 800px, whichever is larger. Narrow vertical
-overview plots repeat the same time axis for successive sets of lanes. At
+rows and upright names. `maxPlotHeight` (finite CSS pixels, at least 64) caps
+the plot; the browser also bounds its height to keep lane overflow inside the
+chart. In both orientations one continuous plot shares one time axis. At
 decades, years and months, upright vertical calendars read time downward at one
 proportional scale: each chosen lane is a column of thin lifespan tracks with
 one shared card column, and leaders join each card to its true start. A
-`lanePickerLabel` group (default `Lanes`) chooses the columns that fit;
+`lanePickerLabel` group (default `Lanes`) optionally filters the columns;
 `initialLanes`, `getVisibleLanes` and `setVisibleLanes` expose the same choice,
 and selecting an entry in a hidden lane shows that lane. Below 600px plot width
 these detail levels default to vertical and the overview to horizontal until
 the reader or host chooses an orientation (toolbar, `setOrientation`, a
 `setView` orientation change or a vertical `initialView`).
-On tall plots,
-ordinary wheel gestures scroll the page; use Ctrl+wheel or focus a mark to zoom.
+Overflowing lanes stay in the plot's scroll area. The date axis stays in the
+chart frame and lane headers stay at their time-axis origin through time scrolling.
 
 In upright detail calendars, `presentationData.relationshipPhrase` reads
 between the original endpoint names. Without a phrase the caption names the
@@ -425,8 +424,8 @@ type and preserves the recorded title; dates retain their original precision.
 Exact point dates position the source on the time scale, even when a recorded
 transition falls after the source lifespan. This does not lengthen that lifespan.
 Same-source, same-phrase, same-type, same-date fan-outs to one lane share a
-caption and preview, not a fictional target. Distant lanes and independent
-vertical panels have named reveal buttons at the wire ends. Crowded captions
+caption and preview, not a fictional target. Distant lanes have named reveal
+buttons at the wire ends. Crowded captions
 use a leader or the relationship overflow list, never a shortened type/count.
 
 Other calendar badges prefer `edgeLabel`, then `edgeTypeLabel` or the kind.
@@ -443,11 +442,12 @@ changes only the date window. **Show all endpoints** lists distinct original
 endpoints without adding links, and **Copy as text** copies the displayed
 relationship sentences and dates using the browser clipboard when permitted.
 The transition list provides named reveal controls
-for hidden endpoints and includes cross-panel transitions without drawing
-a false connection between independent axes.
+for hidden endpoints without inventing relationships.
 
-Drag along the plot's time axis to pan, and roll the wheel/trackpad to zoom
-at the pointer. One finger pans; a second finger pinches and leaving one down
+Drag along the plot's time axis to pan, including when starting on a card or
+group, and roll the wheel/trackpad to zoom at the pointer. The drag threshold
+separates release activation from a pan; the drawing translates before the
+layout catches up at settle. One finger pans; a second finger pinches and leaving one down
 continues panning from its last position. Drag across the plot to scroll tracks.
 Outside the plot the page keeps native gestures; Shift+wheel is not intercepted.
 Use the toolbar or focus the plot and press its time-axis arrows, `+`/`-`, or

@@ -199,7 +199,7 @@ test("L: a simple succession preserves its dated action when its decades caption
   }
 });
 
-test("L: repeated vertical panels preserve wheel anchors, drag distance and unfocused reveal", async (t) => {
+test("L: a wide vertical plot preserves wheel anchors, drag distance and unfocused reveal", async (t) => {
   const page = await pageFor(t);
   await page.evaluate(async () => {
     const { createTimeline } = await import("/dist/timeline.js");
@@ -220,8 +220,9 @@ test("L: repeated vertical panels preserve wheel anchors, drag distance and unfo
   await nextFrame(page);
   await plot.evaluate((node) => {
     node.scrollIntoView({ block: "start" });
-    node.scrollTop = 320;
   });
+  assert.equal(await page.locator("#probe .gt-axis").count(), 1);
+  assert.ok(await plot.evaluate((node) => node.scrollWidth > node.clientWidth));
   const before = await viewOf(page);
   const { x, y } = await geometry(plot);
   await plot.locator(".gt-surface").dispatchEvent("wheel", {
@@ -230,7 +231,7 @@ test("L: repeated vertical panels preserve wheel anchors, drag distance and unfo
   await nextFrame(page);
   const zoom = await viewOf(page);
   assert.ok(span(zoom.domain) < span(before.domain));
-  const anchor = (320 + 80 - 16) / (640 - 32);
+  const anchor = (80 - 16) / (640 - 32);
   assert.ok(Math.abs(dayAt(before.domain, anchor) - dayAt(zoom.domain, anchor)) < span(before.domain) / 608);
   await page.mouse.move(x + 35, y + 310);
   await page.mouse.down();
@@ -241,14 +242,15 @@ test("L: repeated vertical panels preserve wheel anchors, drag distance and unfo
   assert.ok(Math.abs((zoom.domain.start - drag.domain.start) / span(zoom.domain) - 20 / 608) < .002);
   await page.evaluate(() => window.probe.fit());
   await nextFrame(page);
-  const last = plot.locator(".gt-panel .gt-node-label").last();
+  const last = plot.locator(".gt-node-label").last();
   await last.evaluate((button) => window.probe.reveal({ kind: "node", id: JSON.parse(button.dataset.gtAction)[1] }));
   await nextFrame(page);
   assert.ok(await plot.evaluate((node) => {
     const box = node.getBoundingClientRect();
     const selected = node.querySelector('.gt-node-label[aria-pressed="true"]');
     const rect = selected.getBoundingClientRect();
-    return node.scrollTop > 320 && rect.top >= box.top && rect.bottom <= box.bottom && selected !== document.activeElement;
+    return node.scrollLeft > 0 && rect.left >= box.left && rect.right <= box.right &&
+      rect.top >= box.top && rect.bottom <= box.bottom && selected !== document.activeElement;
   }));
 });
 

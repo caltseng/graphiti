@@ -29,6 +29,8 @@ test("D/E/H: anchored wheel, label drag without selection, resize/orientation, a
   await page.mouse.move(dragX - 34, background.y + 8, { steps: 4 });
   await page.mouse.up();
   assert.ok((await viewOf(page)).domain.start > zoomed.domain.start);
+  const backgroundPanned = await viewOf(page);
+  await nextFrame(page);
   const label = root.locator(".gt-node-label").first();
   await label.scrollIntoViewIfNeeded();
   const mark = await label.boundingBox();
@@ -39,7 +41,7 @@ test("D/E/H: anchored wheel, label drag without selection, resize/orientation, a
   await page.mouse.up();
   const moved = await viewOf(page);
   assert.equal(moved.selection, null);
-  assert.ok(moved.domain.start > zoomed.domain.start);
+  assert.ok(moved.domain.start > backgroundPanned.domain.start);
   assert.equal(await root.locator(".gt-inspector").isVisible(), false);
 
   await page.evaluate(() => {
@@ -186,7 +188,9 @@ test("E: Chromium touch pinch, one-finger continuation, cancellation and fresh t
   await send("touchEnd", finger(2, cx + 60));
   assert.deepEqual((await viewOf(page)).domain, pinched);
   await send("touchMove", finger(1, cx - 78));
-  await page.waitForFunction((start) => window.probe.getView().domain.start > start, pinched.start);
+  await page.waitForFunction(() =>
+    Number.parseFloat(document.querySelector("#probe .gt-frame").style.getPropertyValue("--gt-pan")) < 0);
+  assert.deepEqual((await viewOf(page)).domain, pinched, "the one-finger continuation does not relayout mid-drag");
   await send("touchCancel");
   const canceled = await viewOf(page);
   assert.equal(canceled.selection, null);
@@ -307,24 +311,26 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
             return (!columns || shown.includes(laneOf(node))) && (!period || first < end && (last >= start ||
               (columns || id === "states" && orientation === "horizontal") && at.end?.kind === "ongoing"));
           });
+          await plot.evaluate((node) => node.scrollTo(0, 0));
+          await nextFrame(page);
           const result = await plot.evaluate((node) => {
             const all = (selector) => [...node.querySelectorAll(selector)];
             const phone = node.closest("[data-phone-overview]") !== null;
             const timeScroll = node.hasAttribute("data-time-scroll");
             const cards = phone ? all(".gt-phone-row") : all(".gt-label, .gt-edge-label, .gt-lane-title");
             const frame = node.getBoundingClientRect();
-            const surface = timeScroll ? node.querySelector(".gt-surface").getBoundingClientRect() : frame;
+            const surface = node.querySelector(".gt-surface").getBoundingClientRect();
             return {
               orientation: node.dataset.orientation,
               phone,
               timeScroll,
               lanes: all(".gt-lane-title, .gt-phone-title").length,
               overflow: document.documentElement.scrollWidth > innerWidth ||
-                (node.scrollWidth > node.clientWidth + 1) !== timeScroll || node.scrollHeight > node.clientHeight + 1,
+                (!timeScroll && node.dataset.orientation === "horizontal" && node.scrollWidth > node.clientWidth + 1),
               clipped: cards.filter((e) => {
                 const rect = e.getBoundingClientRect();
                 return !rect.width || !rect.height || rect.left < surface.left || rect.right > surface.right ||
-                  rect.top < frame.top || rect.bottom > frame.bottom || e.scrollWidth > e.clientWidth + 1 ||
+                  rect.top < Math.min(frame.top, surface.top) || rect.bottom > surface.bottom || e.scrollWidth > e.clientWidth + 1 ||
                   e.scrollHeight > e.clientHeight + 1 || getComputedStyle(e).writingMode !== "horizontal-tb";
               }).map((e) => e.innerText),
               entries: all(phone ? ".gt-phone-row:not([data-kind='edge'])" : ".gt-label")
@@ -449,7 +455,6 @@ test("V: explicit phone detail scrolls a proportional calendar at 390 and 320px"
           length: Number(surface.querySelector("svg").getAttribute("width")) - 32,
           client: node.clientWidth,
           scrollbar: node.offsetHeight - node.clientHeight - 2 * node.clientTop,
-          laneOverflow: node.scrollHeight - node.clientHeight,
           page: document.documentElement.scrollWidth,
           dates: dates.map(e => [e.textContent, parseFloat(e.style.left) - 16]),
           small: [...labels, ...dates].filter(e => parseFloat(getComputedStyle(e).fontSize) < 12).length,
@@ -463,7 +468,6 @@ test("V: explicit phone detail scrolls a proportional calendar at 390 and 320px"
       assert.equal(result.level, expected);
       assert.equal(result.page, width);
       assert.ok(result.scrollbar >= 14, "exercise a classic scrollbar that consumes plot space");
-      assert.ok(result.laneOverflow <= 1, "bottom lanes stay visible above the scrollbar");
       assert.ok(result.length > result.client && result.length / ((end - start) / 31_556_952_000) >= minimum);
       assert.equal(result.small, 0);
       assert.deepEqual(result.clipped, []);

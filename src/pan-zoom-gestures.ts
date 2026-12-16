@@ -9,6 +9,7 @@ interface GestureOptions<Sample> {
   sample(event: PointerEvent): Sample;
   project(sample: Sample): Point;
   move(from: Point, to: Point): void;
+  endDrag?(commit: boolean): void;
   startPinch(at: Point): (to: Point, factor: number) => void;
   endPinch?(): void;
   zoom(event: WheelEvent, factor: number): void;
@@ -58,7 +59,9 @@ export function bindPanZoomGestures<Sample extends object>(
     if (ids.length && options.suppressOnCancel) suppressClick = true;
     pointers.clear();
     endPinch();
+    const wasDragging = dragging;
     stopDrag();
+    if (wasDragging) options.endDrag?.(false);
     for (const id of ids) {
       if (surface.hasPointerCapture(id)) surface.releasePointerCapture(id);
     }
@@ -106,7 +109,11 @@ export function bindPanZoomGestures<Sample extends object>(
     if (!pointers.delete(event.pointerId)) return;
     if (event.type !== "pointerup" && options.suppressOnCancel) suppressClick = true;
     endPinch();
-    if (!pointers.size) stopDrag();
+    if (!pointers.size) {
+      const wasDragging = dragging;
+      stopDrag();
+      if (wasDragging) options.endDrag?.(event.type === "pointerup");
+    }
   }
   for (const type of ["pointerup", "pointercancel", "lostpointercapture"] as const) {
     surface.addEventListener(type, end, { signal });

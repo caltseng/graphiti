@@ -23,21 +23,11 @@ const leaderGap = 8;
 const laneGap = 16;
 const cardGap = 8;
 const minCard = 120;
-const laneBudget = 232;
 /** Cross-axis width of one lane column with two lifespan tracks and the narrowest card, including its gap. */
 export const columnLaneMinimum = 4 + 2 * columnTrack + trackInset + leaderGap + minCard + laneGap;
 const pixelsPerYear: Readonly<Record<Exclude<TimelineLevel, "overview">, number>> = { decades: 34, years: 110, months: 420 };
 
-export function verticalPanelHeight(flowing: boolean, vertical: boolean, limit: number, windowHeight: number): number {
-  return flowing && vertical ? Math.min(limit, Math.max(640, windowHeight - 130)) : 0;
-}
-
-export function verticalPanelSize(enabled: boolean, width: number, axisCross: number, laneCount: number, zoomed: boolean): number {
-  const columnBudget = zoomed && width >= 600 ? 170 : 100;
-  return enabled ? Math.min(laneCount, Math.max(1, Math.floor((width - axisCross - 6) / columnBudget))) : laneCount;
-}
-
-/** Vertical page-flow detail levels use shared card columns; other vertical plots keep the foundation. */
+/** Vertical detail levels use shared card columns; other vertical plots keep the foundation. */
 export function usesVerticalColumns(level: TimelineLevel, vertical: boolean, flowing: boolean, rotated: boolean): boolean {
   return vertical && flowing && !rotated && level !== "overview";
 }
@@ -57,10 +47,6 @@ export function narrowDetailOrientation(
 export function columnTimeLength(level: TimelineLevel, spanDays: number, narrow: boolean, limit: number, minimum: number): number {
   const perYear = pixelsPerYear[level === "overview" ? "decades" : level] * (narrow ? 1.9 : 1);
   return Math.round(Math.max(Math.min(minimum, limit), Math.min(limit, spanDays / 365.2425 * perYear)));
-}
-
-export function columnCapacity(width: number, crossStart: number): number {
-  return width < narrowPlotWidth ? 1 : Math.max(1, Math.floor((width - crossStart - 4) / laneBudget));
 }
 
 /**
@@ -98,6 +84,7 @@ export interface VerticalColumnOptions<N> {
   /** Exact editorial sets (`detailMembership`); a set is stacked only when every member is in view. */
   readonly membership?: ReadonlyMap<string, string>;
   readonly groupTitle: (members: readonly TimelineNode<N>[]) => string;
+  readonly measureBatch?: <T>(reads: readonly (() => T)[]) => T[];
   readonly measureTitleMinimum?: (entry: TimelineEntry<N>, available: number) => number;
   readonly measureCard: (node: TimelineNode<N>, width: number) => LabelSize;
   readonly measureGroup: (title: string, members: readonly TimelineNode<N>[], bounds: { start: number; end: number },
@@ -131,6 +118,8 @@ export function layoutVerticalColumns<N extends GraphNode, E extends GraphEdge>(
   const marks: TimelineMark<N>[] = [];
   const groups: { mark: TimelineMark<N>; internalEdges: TimelineEdge<E>[] }[] = [];
   const laneBands: TimelineLaneBand[] = [];
+  const placeLanes: ((sizes: readonly (LabelSize | undefined)[]) => void)[] = [];
+  const reads: (() => LabelSize | undefined)[] = [];
   const allot = Math.floor((options.width - options.crossStart - 4) / Math.max(1, options.lanes.length));
   let x = options.crossStart + 4;
   let fits = true;
@@ -187,33 +176,40 @@ export function layoutVerticalColumns<N extends GraphNode, E extends GraphEdge>(
       fits = false;
       cardWidth = minCard;
     }
-    const cardX = x + lineArea + leaderGap;
-    const titleSize = options.measureLaneTitle(lane, cardWidth);
-    // Titles head the shared card column, leaving the lifespan tracks clear from the first day in view.
-    const title = titleSize ? { ...titleSize, x: cardX, y: 2 - options.header } : null;
-    let last = title ? title.y + title.height + 4 : -Infinity;
-    for (const [index, { entry, glyph, top }] of items.entries()) {
-      const size = entry.kind === "group"
-        ? options.measureGroup(entry.title, entry.members, entry.bounds, cardWidth)
-        : options.measureCard(entry.node, cardWidth);
-      const cardY = Math.max(top - 8, last + cardGap);
-      const trackX = x + trackInset + trackOf[index]! * columnTrack;
-      const label = { x: cardX, y: cardY, width: cardWidth, height: size.height };
-      last = cardY + size.height;
-      alongExtent = Math.max(alongExtent, last);
-      const hitX = Math.max(x, trackX - 12);
-      const mark = { entry, glyph, origin: { x: trackX, y: glyph.start }, label,
-        hit: { x: hitX, y: top - 12, width: Math.min(24, cardX - hitX), height: 24 } };
-      marks.push(mark);
-      if (entry.kind === "group") {
-        const ids = new Set(entry.members.map(({ record }) => record.id));
-        groups.push({ mark, internalEdges: timeline.edges.filter(({ record }) => ids.has(record.source) && ids.has(record.target)) });
-      }
-    }
+    const laneX = x;
+    const cardX = laneX + lineArea + leaderGap;
     const end = cardX + cardWidth;
-    laneBands.push({ id: lane, cross: [x, end + laneGap / 2], title });
+    const offset = reads.length;
+    reads.push(() => options.measureLaneTitle(lane, cardWidth), ...items.map(({ entry }) => () =>
+      entry.kind === "group" ? options.measureGroup(entry.title, entry.members, entry.bounds, cardWidth) :
+        options.measureCard(entry.node, cardWidth)));
+    placeLanes.push((sizes) => {
+      const titleSize = sizes[offset];
+      // Titles head the shared card column, leaving the lifespan tracks clear from the first day in view.
+      const title = titleSize ? { ...titleSize, x: cardX, y: 2 - options.header } : null;
+      let last = title ? title.y + title.height + 4 : -Infinity;
+      for (const [index, { entry, glyph, top }] of items.entries()) {
+        const size = sizes[offset + index + 1]!;
+        const cardY = Math.max(top - 8, last + cardGap);
+        const trackX = laneX + trackInset + trackOf[index]! * columnTrack;
+        const label = { x: cardX, y: cardY, width: cardWidth, height: size.height };
+        last = cardY + size.height;
+        alongExtent = Math.max(alongExtent, last);
+        const hitX = Math.max(laneX, trackX - 12);
+        const mark = { entry, glyph, origin: { x: trackX, y: glyph.start }, label,
+          hit: { x: hitX, y: top - 12, width: Math.min(24, cardX - hitX), height: 24 } };
+        marks.push(mark);
+        if (entry.kind === "group") {
+          const ids = new Set(entry.members.map(({ record }) => record.id));
+          groups.push({ mark, internalEdges: timeline.edges.filter(({ record }) => ids.has(record.source) && ids.has(record.target)) });
+        }
+      }
+      laneBands.push({ id: lane, cross: [laneX, end + laneGap / 2], title });
+    });
     x = end + laneGap;
   }
+  const sizes = options.measureBatch ? options.measureBatch(reads) : reads.map((read) => read());
+  placeLanes.forEach((place) => place(sizes));
   const crossExtent = x - laneGap / 2;
   if (crossExtent > options.width) fits = false;
   return { marks, groups, containers: [], routes: [], omitted: [],

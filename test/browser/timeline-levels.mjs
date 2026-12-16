@@ -82,8 +82,10 @@ test("P0-12 Scenario M: months annotations keep precision, separation and keyboa
       await page.evaluate(() => window.probe.setOrientation("vertical"));
       await nextFrame(page);
       assert.match(await root.locator(".gt-key-period").textContent(), /Second World War/);
-      assert.ok(await root.locator(".gt-viewport").evaluate((plot) => plot.scrollWidth <= plot.clientWidth + 1),
-        "vertical event columns and body lanes fit the viewport");
+      assert.equal(await root.locator(".gt-axis").count(), 1);
+      assert.ok(await root.locator(".gt-viewport").evaluate((plot) =>
+        plot.getBoundingClientRect().right <= innerWidth && document.documentElement.scrollWidth <= innerWidth),
+      "vertical events and records share a plot that contains any lane overflow");
     }
     const collisions = await root.evaluate((element) => {
       const buttons = [...element.querySelectorAll(".gt-event-label")];
@@ -112,10 +114,10 @@ test("P0-12 Scenario M: months annotations keep precision, separation and keyboa
   // A 390px host inside the wide window, then a real phone window.
   for (const phoneWindow of [false, true]) {
     if (phoneWindow) await page.setViewportSize({ width: 390, height: 844 });
-    await root.evaluate((host) => { host.style.width = "390px"; });
+    await root.evaluate((host) => { host.style.width = "min(390px, 100%)"; });
     await nextFrame(page);
     assert.ok(await root.locator(".gt-viewport").evaluate((plot) =>
-      plot.scrollWidth <= plot.clientWidth + 1 && plot.scrollHeight <= plot.clientHeight + 1));
+      plot.getBoundingClientRect().right <= innerWidth && document.documentElement.scrollWidth <= innerWidth));
     assert.deepEqual(await root.locator(".gt-event-label").evaluateAll((buttons) =>
       buttons.map((button) => JSON.parse(button.dataset.gtAction)[1]).sort()), eventIds);
     assert.ok(await root.locator(".gt-event-label").evaluateAll((buttons) =>
@@ -169,12 +171,12 @@ async function assertEventCitations(page, root) {
   await page.waitForURL(citationDestination);
 }
 
-test("P0-12: narrow vertical zoom anchors the date under the pointer in the lane block below events", async (t) => {
+test("P0-12: narrow vertical zoom anchors the date under the pointer in the shared plot", async (t) => {
   for (const touch of [false, true]) {
     const page = await pageFor(t, touch
       ? { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } }
       : { viewport: { width: 1440, height: 900 } });
-    // Both gestures start at years, where events share the single lane block, then cross into months.
+    // Both gestures start at years, then cross into months and reveal event tracks.
     await page.evaluate(async (from) => {
       const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
       const { mountTimeline } = await import("/dist/timeline-browser.js");
@@ -198,23 +200,27 @@ test("P0-12: narrow vertical zoom anchors the date under the pointer in the lane
     assert.ok(await root.locator(".graphiti-timeline").evaluate((plot) => plot.hasAttribute("data-columns")));
     const bands = root.locator(".gt-period-band");
     assert.equal(await bands.count(), 1);
-    // At months the events take their own block above the lane column; each block shades the period.
     const laneBand = bands.last();
-    // The period ends on 1945-09-02, so the bottom edge of its band in the lane block is drawn at that date.
+    const plot = root.locator(".gt-viewport");
+    // The period ends on 1945-09-02, so the bottom edge is drawn at that date.
     const edge = async () => {
       const box = await laneBand.boundingBox();
       return { x: Math.round(box.x + 20), y: box.y + box.height };
+    };
+    const positionBand = async () => {
+      await plot.evaluate((node) => {
+        node.closest(".graphiti-timeline").scrollIntoView({ block: "start" });
+        const band = node.querySelector(".gt-period-band").getBoundingClientRect();
+        node.scrollTop += band.bottom - node.getBoundingClientRect().top - node.clientHeight * .65;
+      });
+      await nextFrame(page);
     };
     // The last pinch returns to its starting separation without lifting: its final sample has
     // factor 1 after repainting into months and must still zoom about the captured date.
     const gestures = touch ? [[20, 35, 50, 65], [65, 50, 35, 20], [20, 35, 50, 65, 20]] : [[-120, 120]];
     const levels = [];
     for (const gesture of gestures) {
-      await laneBand.evaluate((band) => {
-        band.scrollIntoView({ block: "end" });
-        window.scrollBy(0, 200);
-      });
-      await nextFrame(page);
+      await positionBand();
       const { x, y: bottom } = await edge();
       const y = Math.round(bottom - 1);
       const cdp = touch ? await page.context().newCDPSession(page) : undefined;
@@ -232,12 +238,12 @@ test("P0-12: narrow vertical zoom anchors the date under the pointer in the lane
             bubbles: true, cancelable: true, ctrlKey: true, deltaY: step, clientX: x, clientY: y,
           });
         }
-        // Each sample repaints the resized column blocks before the next one arrives.
+        // Each sample repaints the resized scale before the next one arrives.
         await nextFrame(page);
         assert.notEqual(span((await viewOf(page)).domain), before);
         const level = await page.evaluate(() => window.probe.getLevel());
         if (!touch) assert.equal(level, step < 0 ? "months" : "years");
-        assert.equal(await bands.count(), level === "months" ? 2 : 1);
+        assert.equal(await bands.count(), 1);
         levels.push(level);
         const after = await edge();
         // A pixel at the years scale spans more days than a pixel at months.
@@ -249,17 +255,12 @@ test("P0-12: narrow vertical zoom anchors the date under the pointer in the lane
         if (gesture[0] === gesture.at(-1)) assert.equal(levels.at(-2), "months");
       }
     }
-    // Each gesture crossed between one shared block and the separate events block.
     assert.deepEqual([...new Set(levels)].sort(), ["months", "years"]);
     if (touch) continue;
     // A plain mouse drag still pans along the columns, carrying its date with the pointer.
     for (const level of ["years", "months"]) {
       for (const direction of [-1, 1]) {
-        await laneBand.evaluate((band) => {
-          band.scrollIntoView({ block: "end" });
-          window.scrollBy(0, 200);
-        });
-        await nextFrame(page);
+        await positionBand();
         let { x, y } = await edge();
         y = Math.round(y - 1);
         if (level === "months" && direction < 0) {
@@ -273,16 +274,17 @@ test("P0-12: narrow vertical zoom anchors the date under the pointer in the lane
         assert.equal(await page.evaluate(() => window.probe.getLevel()), level);
         await page.mouse.move(x, y);
         await page.mouse.down();
+        const before = (await viewOf(page)).domain;
         for (let step = 0; step < 3; step++) {
-          const before = (await viewOf(page)).domain;
           y += direction * 40;
           await page.mouse.move(x, y, { steps: 2 });
           await nextFrame(page);
-          assert.notDeepEqual((await viewOf(page)).domain, before);
+          assert.deepEqual((await viewOf(page)).domain, before, "the domain is committed once, after release");
           const after = await edge();
           assert.ok(Math.abs(after.y - 1 - y) < 4, `drag ${level} ${direction} ${step}: ${after.y - 1 - y}px`);
         }
         await page.mouse.up();
+        assert.notDeepEqual((await viewOf(page)).domain, before);
       }
     }
   }
@@ -335,7 +337,7 @@ test("P0-12: vertical card titles keep whole words where space permits", async (
   }
 });
 
-test("P0-12: vertical height-cap retry preserves focused preview", async (t) => {
+test("P0-12: narrow vertical lane overflow preserves focused preview", async (t) => {
   const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
   await page.evaluate(async () => {
     const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
@@ -363,9 +365,9 @@ test("P0-12: vertical height-cap retry preserves focused preview", async (t) => 
   });
   await nextFrame(page);
   const root = page.locator("#retry-probe");
-  assert.ok(await root.locator(".gt-panel").count() > 0);
-  assert.ok(Number(await root.locator(".gt-surface > svg").getAttribute("height")) < 770,
-    "the panel height was reduced from its initial 770px");
+  assert.equal(await root.locator(".gt-axis").count(), 1);
+  assert.equal(await root.locator(".gt-panel").count(), 0);
+  assert.ok(await root.locator(".gt-viewport").evaluate((plot) => plot.scrollWidth > plot.clientWidth));
   const node = root.locator('.gt-node-label[data-gt-action=\'["node","n1"]\']');
   await node.scrollIntoViewIfNeeded();
   await node.hover();

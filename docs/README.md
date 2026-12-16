@@ -57,6 +57,12 @@ horizontal scrolling.
 
 ![Sixteen vertical guild lanes with rotated headings, early house names and dashed member summaries against century ticks.](gallery/timeline-lifespan-vertical.png)
 
+The synthetic **Observatory network** scales the same calendar to 18 lanes,
+109 records, 90 relationships and 40 events. Lanes scroll inside one shared plot
+without duplicating its time axis.
+
+![Observatory network records and events on a single horizontal time axis.](gallery/timeline-production.png)
+
 The **3D** switch shows the same records on an orbitable stage: time stays on
 one horizontal scale while lanes and overlap rows recede into depth. The
 gallery's **Explore in 3D** guide summarizes the gestures shared by every 3D

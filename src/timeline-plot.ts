@@ -31,6 +31,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   ticks: CalendarTicks | null,
   laneTitle: (lane: string) => string | undefined,
   captions: RouteCaptions<E> & {
+    measureBatch?: <T>(reads: readonly (() => T)[]) => T[];
     level?: TimelineLevel;
     cardLabel?: (node: N) => string;
     anchoredDetail?: boolean;
@@ -219,7 +220,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   }
   const routes = captions.relationships
     ? renderDetailRelationships(frame, view, size, layout, wires, routeLabels, [...occupied, ...hits],
-      action, fitLabel, captions.measureRoute, captions.relationships, captions.axisCross)
+      action, fitLabel, captions.measureRoute, captions.relationships, captions.axisCross, captions.measureBatch)
     : renderTimelineRoutes(frame, view, size, layout.crossExtent, layout.overviewBands ? [] : layout.routes,
       wires, occupied, hits, action, fitLabel, captions);
   if (layout.overviewBands) {

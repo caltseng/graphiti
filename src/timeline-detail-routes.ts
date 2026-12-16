@@ -36,6 +36,7 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
   frame: PlotMarks, view: TimelineView, size: LabelSize, layout: ReturnType<typeof layoutTimeline<N, E>>,
   wires: SVGGElement, labels: HTMLElement, occupied: Rect[], action: PlotAction, fit: PlotLabel, measure: (text: string) => LabelSize,
   detail: DetailRelationships<N, E>, axisCross: number,
+  measureBatch?: <T>(reads: readonly (() => T)[]) => T[],
 ) {
   const { element, vertical, point, length, within } = frame;
   const along = vertical ? "y" : "x", cross = vertical ? "x" : "y";
@@ -101,6 +102,7 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
   const scrolling: { a: number; b: number; paint: (state: ClipState) => void }[] = [];
   const captions: (() => void)[] = [];
   const permanentTips: (() => void)[] = [];
+  const labelTexts = new Set<string>();
   const isSelected = (edges: readonly TimelineEdge<E>[]) => edges.some(({ record }) =>
     view.selection?.kind === "edge" && record.id === view.selection.id);
   const branches = [...bundles.values()].sort((a, b) => Number(isSelected(b)) - Number(isSelected(a)) || b.length - a.length);
@@ -130,7 +132,7 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
       for (const part of [wire, ends]) part.toggleAttribute("data-active", selected || badge.matches(":hover, :focus-visible"));
     };
     for (const e of ["focus", "blur", "mouseenter", "mouseleave"]) badge.addEventListener(e, emphasize);
-    emphasize();
+    if (selected) for (const part of [wire, ends]) part.setAttribute("data-active", "");
     const stroke = (d: string, parent = wire) => {
       element("path", { d, class: "gt-route-gap" }, parent);
       return element("path", { d, class: `gt-route ${first.structural ? "gt-structural" : "gt-reference"}` }, parent);
@@ -140,6 +142,7 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
       const segment = element("g", {}, wire);
       stroke(`M ${coords(at)} L ${coords(tip)}`, segment);
       const text = `${prefix} ${detail.label(other)}`;
+      if (emphasis !== "quiet") labelTexts.add(text);
       const button = createButton(wire.ownerDocument, text);
       button.setAttribute("aria-label", `Reveal ${detail.label(other)}. ${title}`);
       button.className = "gt-wire-stub";
@@ -230,9 +233,13 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
       if (emphasis === "quiet" ||
           detail.decades && edges.length === 1 && record.kind === "succession" && phrase === "became") {
         overflow.push(badge);
-      } else captions.push(() => put(badge, caption, anchor, labelPath));
+      } else {
+        labelTexts.add(caption);
+        captions.push(() => put(badge, caption, anchor, labelPath));
+      }
     }
   }
+  measureBatch?.([...labelTexts].map((text) => () => measure(text)));
   for (const caption of captions) caption();
   for (const tip of permanentTips) tip();
   const fixedRects = occupied.length, fixedOverflow = overflow.length;

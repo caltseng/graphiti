@@ -149,6 +149,23 @@
 
 .graphiti-timeline .gt-surface.is-panning,
 .graphiti-timeline .gt-surface.is-panning button { cursor: grabbing; }
+.graphiti-timeline .gt-viewport[data-orientation="horizontal"] .is-panning > :is(svg, .gt-labels) {
+  translate: var(--gt-pan, 0px) 0;
+}
+.graphiti-timeline .gt-viewport[data-orientation="vertical"] .is-panning > :is(svg, .gt-labels) {
+  translate: 0 var(--gt-pan, 0px);
+}
+.graphiti-timeline .gt-frame:has(.is-panning) .gt-axis { --gt-axis-pan: var(--gt-pan, 0px); }
+.graphiti-timeline .gt-viewport:has(.is-panning) .gt-lane-title { --gt-title-pan: var(--gt-pan, 0px); }
+.graphiti-timeline .gt-viewport[data-time-scroll] .gt-lane-title,
+.graphiti-timeline .gt-viewport[data-orientation="horizontal"] .is-panning .gt-lane-title {
+  translate: calc(var(--gt-along-scroll, 0px) - var(--gt-title-pan, 0px)) 0;
+  z-index: 3;
+}
+.graphiti-timeline .gt-viewport[data-orientation="vertical"] .gt-lane-title {
+  translate: 0 calc(var(--gt-along-scroll, 0px) - var(--gt-title-pan, 0px));
+  z-index: 3;
+}
 .graphiti-timeline .gt-surface[data-page-scroll] { touch-action: pan-y; }
 .graphiti-timeline .gt-surface svg { display: block; pointer-events: none; }
 .graphiti-timeline .gt-labels { position: absolute; inset: 0; pointer-events: none; }
@@ -305,6 +322,7 @@
 .graphiti-timeline .gt-frame { position: relative; }
 .graphiti-timeline .gt-axis {
   position: absolute;
+  z-index: 4;
   box-sizing: border-box;
   overflow: hidden;
   pointer-events: none;
@@ -326,7 +344,11 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.graphiti-timeline .gt-axis[data-orientation="horizontal"] .gt-date { top: 3px; padding-inline-start: 4px; }
+.graphiti-timeline .gt-axis[data-orientation="horizontal"] .gt-date {
+  top: 3px;
+  padding-inline-start: 4px;
+  translate: var(--gt-axis-pan, 0px) 0;
+}
 .graphiti-timeline .gt-axis[data-orientation="horizontal"] .gt-date[data-end] {
   transform: translateX(-100%);
   padding-inline: 0 4px;
@@ -335,6 +357,7 @@
   left: 5px;
   transform: translateY(-100%);
   padding-bottom: 1px;
+  translate: 0 calc(var(--gt-axis-pan, 0px) - var(--gt-along-scroll, 0px));
 }
 .graphiti-timeline .gt-lane-title {
   position: absolute;
@@ -382,7 +405,6 @@
 .graphiti-timeline[data-flow] .gt-edge-label { border-radius: 1.5rem; }
 .graphiti-timeline[data-flow] .gt-viewport[data-orientation="vertical"] {
   overflow: auto;
-  /* Repainting repeated panels restores scrollTop explicitly. */
   overflow-anchor: none;
 }
 .graphiti-timeline .gt-viewport[data-time-scroll] {
@@ -401,7 +423,6 @@
   width: var(--gt-time-width);
   height: 1px;
 }
-.graphiti-timeline .gt-panel { position: relative; box-shadow: inset 0 1px var(--gt-border); }
 .graphiti-timeline[data-flow] .gt-label .gt-qualifier { display: block; color: var(--gt-muted); }
 .graphiti-timeline[data-flow] .gt-hit { z-index: 0; }
 .graphiti-timeline[data-flow] .gt-labels .gt-label { z-index: 1; }
@@ -541,8 +562,12 @@
   .graphiti-timeline .gt-date, .graphiti-timeline .gt-lane-title { color: CanvasText; }
 }
 .graphiti-timeline .gt-measure {
+  contain: strict;
   position: absolute;
   inset: 0 auto auto 0;
+  width: 100%;
+  height: 0;
+  overflow: clip;
   visibility: hidden;
   pointer-events: none;
 }
