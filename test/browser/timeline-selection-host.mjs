@@ -292,10 +292,11 @@ test("vertical endpoint reveal clears the pinned axis without scrolling the host
       at: { kind: "point", date: { value: `1950-01-${String(i + 1).padStart(2, "0")}` } },
     }));
     const edges = nodes.slice(1).map(({ id }) => ({ id, kind: "linked", source: "s0", target: id }));
-    const result = createTimeline({ nodes, edges }, {
+    const build = () => createTimeline({ nodes, edges }, {
       placementOf: (n) => n.at, isStructural: () => false,
       lanes: { order: nodes.map((n) => n.lane), of: (n) => n.lane },
     });
+    const result = build();
     if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
     const host = Object.assign(document.createElement("div"), { id: "selection-host" });
     host.style.cssText = "width: 440px; height: 500px; overflow: auto";
@@ -305,6 +306,11 @@ test("vertical endpoint reveal clears the pinned axis without scrolling the host
       inspector: false, rotateLabels: true, relationshipListHost: list, nodeLabel: (n) => n.id,
       initialView: { ...resetTimelineView(result.value), orientation: "vertical" },
     });
+    window.replaceSelectionModel = () => {
+      const replacement = build();
+      if (!replacement.ok) throw new Error(JSON.stringify(replacement.diagnostics));
+      window.selectionProbe.update(replacement.value);
+    };
   });
   await nextFrame(page);
   const host = page.locator("#selection-host");
@@ -336,15 +342,20 @@ test("vertical endpoint reveal clears the pinned axis without scrolling the host
   await nextFrame(page);
   const before = await geometry();
   assert.ok(before.mark.right <= before.axis);
-  const endpoint = page.locator("aside .gt-show-endpoint").filter({ visible: true });
-  assert.ok(await endpoint.evaluateAll((buttons, id) => buttons.some((button) =>
-    JSON.parse(button.dataset.gtListKey)[1] === id), id));
-  await page.evaluate((id) => window.selectionProbe.reveal({ kind: "node", id }), id);
+  const endpoint = page.getByRole("button", { name: `Show ${id} on chart`, exact: true }).first();
+  await endpoint.evaluate((button) => button.focus({ preventScroll: true }));
+  await page.keyboard.press("Enter");
   await nextFrame(page);
   const after = await geometry();
   assert.ok(after.mark.left >= after.axis - 1);
   assert.ok(after.lane < before.lane);
   assert.deepEqual(after.scroll, before.scroll);
+  const original = await endpoint.elementHandle();
+  await page.evaluate(() => window.replaceSelectionModel());
+  await nextFrame(page);
+  assert.equal(await original.evaluate((button) => button.isConnected), false);
+  assert.ok(await endpoint.evaluate((button) => button === document.activeElement));
+  assert.deepEqual((await geometry()).scroll, before.scroll);
 });
 
 test("relationship index separates unverified dates and reveals a dated sentence without outer scrolling", async (t) => {

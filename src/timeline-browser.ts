@@ -852,14 +852,15 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }
     }
     listRoutes = routes;
-    return () => {
+    return (restoringListKey?: string) => {
       const visible = new Set<string>();
       for (const [id, card] of cards) {
         if (visibleTriggerBounds(card)) visible.add(id);
       }
       const focused = activeIn(stubs);
       for (const { id, control } of endpointActions) {
-        const returning = !inspector.hidden && detailOrigin?.dataset.gtListKey === control.dataset.gtListKey;
+        const key = control.dataset.gtListKey;
+        const returning = key === restoringListKey || (!inspector.hidden && detailOrigin?.dataset.gtListKey === key);
         const hidden = visible.has(id) && focused !== control && !returning;
         if (control.hidden !== hidden) control.hidden = hidden;
       }
@@ -1400,6 +1401,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const focused = activeIn(stubs);
     const disclosureFocused = disclosure.contains(focused);
     const listKey = focused instanceof HTMLElement && stubs.contains(focused) ? focused.dataset.gtListKey : undefined;
+    let restoringListKey = listKey;
     const endpoints = updateEndpointVisibility = paintEndpoints();
     disclosure.hidden = !timeline.edges.length;
     let keyFlags: number | undefined;
@@ -1435,7 +1437,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           (surface.contains(focus) || routeOverflowList.contains(focus))) {
         (routeOverflowList.contains(focus) && !routeOverflow.open ? routeSummary : focus).focus({ preventScroll: true });
       }
-      endpoints();
+      endpoints(restoringListKey);
+      restoringListKey = undefined;
       positionDetails();
       const continued = Boolean(surface.querySelector(".gt-route-continuation"));
       const flags = Number(continued);
