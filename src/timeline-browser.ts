@@ -201,8 +201,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   // The axis overlays the scrolling plot without scrolling with it, so dates stay visible across lanes.
   const axis = el(doc, "div", "gt-axis");
   axis.setAttribute("aria-hidden", "true");
+  const relationshipMarker = el(doc, "span", "gt-relationship-marker");
+  relationshipMarker.setAttribute("aria-hidden", "true");
+  relationshipMarker.hidden = true;
   const plotFrame = el(doc, "div", "gt-frame");
-  plotFrame.append(viewport, axis);
+  plotFrame.append(viewport, axis, relationshipMarker);
   const routeOverflow = el(doc, "details", "gt-route-overflow");
   const routeSummary = el(doc, "summary");
   const routeOverflowList = el(doc, "div");
@@ -277,6 +280,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   function setOrigin(control: HTMLElement | undefined) {
     detailOrigin = control;
     revealedOrigin = undefined;
+    relationshipMarker.hidden = true;
     rememberOrigin(control);
   }
   function positionDetails() {
@@ -286,29 +290,35 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       ? detailOrigin : key ? findButton(surface, key) : undefined;
     const frame = viewport.getBoundingClientRect();
     const anchor = trigger?.getBoundingClientRect() ?? frame;
+    positionSelectionCard(inspector, anchor, Boolean(trigger));
+  }
+  function positionSelectionCard(card: HTMLElement, anchor: DOMRect, anchored: boolean) {
+    if (!win) return;
     const gap = 8;
     const minX = gap, minY = gap;
     const maxX = doc.documentElement.clientWidth - gap, maxY = win.innerHeight - gap;
-    inspector.style.maxHeight = "";
-    inspector.style.removeProperty("--gt-sheet-bottom");
-    if (win.innerWidth < 600 && trigger) {
-      const below = maxY - anchor.bottom;
-      if (below < 104 && anchor.top > below) {
-        inspector.style.setProperty("--gt-sheet-bottom", `${win.innerHeight - anchor.top + gap}px`);
-        inspector.style.maxHeight = `min(50dvh, ${Math.max(1, anchor.top - 2 * gap)}px)`;
-      } else {
-        inspector.style.maxHeight = `min(50dvh, ${Math.max(1, below)}px)`;
-      }
+    card.style.maxHeight = "";
+    card.style.removeProperty("--gt-sheet-bottom");
+    const above = anchor.top - minY - gap, below = maxY - anchor.bottom - gap;
+    if (win.innerWidth < 600) {
+      if (!anchored) return;
+      const useAbove = below < 104 && above > below;
+      if (useAbove) card.style.setProperty("--gt-sheet-bottom", `${win.innerHeight - anchor.top + gap}px`);
+      card.style.maxHeight = `min(50dvh, ${Math.max(1, useAbove ? above : below)}px)`;
       return;
     }
-    const width = inspector.offsetWidth, height = inspector.offsetHeight;
+    const width = card.offsetWidth;
     const left = anchor.left - width - gap, right = anchor.right + gap;
-    const above = anchor.top - height - gap, below = anchor.bottom + gap;
-    const side = trigger && (right + width <= maxX ? right : left >= minX ? left : undefined);
+    const side = anchored ? (right + width <= maxX ? right : left >= minX ? left : undefined) : undefined;
+    const useAbove = anchored && side === undefined && card.offsetHeight > below && above > below;
+    if (anchored && side === undefined) {
+      card.style.maxHeight = `min(50dvh, 28rem, ${Math.max(1, useAbove ? above : below)}px)`;
+    }
+    const height = card.offsetHeight;
     const x = side ?? anchor.left;
-    const y = side !== undefined ? anchor.top : below + height <= maxY || above < minY ? below : above;
-    inspector.style.left = `${Math.max(minX, Math.min(maxX - width, x))}px`;
-    inspector.style.top = `${Math.max(minY, Math.min(maxY - height, y))}px`;
+    const y = side !== undefined ? anchor.top : useAbove ? anchor.top - height - gap : anchor.bottom + gap;
+    card.style.left = `${Math.max(minX, Math.min(maxX - width, x))}px`;
+    card.style.top = `${Math.max(minY, Math.min(maxY - height, y))}px`;
   }
   function showSelection(focus: boolean) {
     const { selection } = view;
@@ -426,6 +436,14 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const b = nodeById(edge.target)?.bounds;
     return a && b ? { start: Math.min(a.start, b.start), end: Math.max(a.end, b.end) } : null;
   };
+  const edgeDateBounds = (id: string) => {
+    const placement = timeline.edges.find(({ record }) => record.id === id)?.placement;
+    if (placement?.kind === "uncertain") return {
+      start: placement.window.firstDay, end: placement.window.afterLastDay,
+    };
+    const date = placement?.kind === "point" ? placement.date : placement?.kind === "interval" ? placement.start : undefined;
+    return date && { start: date.firstDay, end: date.afterLastDay };
+  };
   const memberButton = ({ record, placement }: TimelineNode<N>) =>
     action("node", record.id, `${options.nodeLabel(record)}. ${describePlacement(placement)}`);
   const isPhoneRow = (trigger: HTMLButtonElement) => trigger.classList.contains("gt-phone-row");
@@ -435,6 +453,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     previewOnHover: (trigger) => inspector.hidden || !isPhoneRow(trigger),
     endpointButton: (id) => action("node", id, labelOf(id)),
     edgePhrase: edgeTitle,
+    positionSelection: (card, trigger) => positionSelectionCard(card, trigger.getBoundingClientRect(), true),
     openGroup: (trigger) => trigger.click(),
     zoomTo: (bounds) => apply({ ...view, domain: clampDomain(bounds, extent()).domain }),
     resolve(key) {
@@ -482,10 +501,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (selection.kind === "edge") {
       const edge = timeline.graph.edge(selection.id);
       if (!edge) throw new RangeError(`Unknown timeline edge ${JSON.stringify(selection.id)}.`);
-      const placement = preferDate ? timeline.edges.find(({ record }) => record === edge)?.placement : undefined;
-      const bounds = placement?.kind === "point" ? { start: placement.date.firstDay, end: placement.date.afterLastDay } :
-        placement?.kind === "interval" ? { start: placement.start.firstDay, end: placement.start.afterLastDay } :
-        placement?.kind === "uncertain" ? { start: placement.window.firstDay, end: placement.window.afterLastDay } : edgeBounds(edge);
+      const bounds = (preferDate ? edgeDateBounds(edge.id) : undefined) ?? edgeBounds(edge);
       revealed = bounds !== null;
       next = { ...view, selection, domain: bounds ? revealDomain(view.domain, bounds, extent()).domain : view.domain };
     } else {
@@ -1393,6 +1409,18 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       return candidates.length === 1 && candidates[0] ? findPlotControl(candidates[0]) : undefined;
     };
     if (pendingReveal && !sameSelection(view.selection, pendingReveal.selection)) pendingReveal = undefined;
+    const listEdge = view.selection?.kind === "edge" && detailOrigin?.dataset.gtListKey === view.selection.id
+      ? view.selection.id : undefined;
+    const date = listEdge && edgeDateBounds(listEdge);
+    const along = date ? (Math.max(date.start, view.domain.start) - view.domain.start) / span() : -1;
+    const hasPlottedControl = listEdge && findButton(surface, actionKey("edge", listEdge));
+    relationshipMarker.hidden = !date || date.end <= view.domain.start || along >= 1 || !!hasPlottedControl;
+    if (!relationshipMarker.hidden && listEdge) {
+      const edge = timeline.graph.edge(listEdge);
+      if (edge) relationshipMarker.textContent = `Selected relationship: ${edgeName(edge)}`;
+      const pixel = (vertical ? axisInset : headingInset) + along * frame.axisLength;
+      plotFrame.style.setProperty("--gt-marker-time", `${pixel}px`);
+    }
     const revealFocused = pendingReveal?.focus;
     if (pendingReveal) {
       const { selection, focus } = pendingReveal;
@@ -1700,11 +1728,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       origin?.setAttribute("aria-pressed", "true");
       const title = group?.mark.entry.kind === "group" ? group.mark.entry.title : detail?.title ?? routeName(route!);
       announceSelection(title);
-      if (!detailsEnabled) return;
-      if (event.pointerType === "touch" && origin instanceof HTMLButtonElement) {
+      if ((event.pointerType === "touch" || !detailsEnabled) && origin instanceof HTMLButtonElement) {
         closeDetails(false);
         setOrigin(origin);
-        showPreview(origin);
+        showPreview(origin, false, false, true);
+        if (!preview.hidden) origin.setAttribute("aria-keyshortcuts", isPhoneRow(origin) ? "F2 ArrowDown" : "F2");
         return;
       }
       if (group?.mark.entry.kind === "group") {

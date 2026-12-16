@@ -43,7 +43,9 @@ test("hosted selection retains focus and scroll; relationship index covers the f
       continue;
     }
     const scroll = () => host.evaluate((e) => [e.scrollLeft, e.scrollTop, scrollX, scrollY]);
-    for (const [kind, years] of [["node", 16], ["group", null], ["edge", 2]]) {
+    for (const [kind, years, inspector] of [["node", 16, true], ["group", null, true], ["edge", 2, true],
+      ...(touch ? [["group", null, false]] : [])]) {
+      if (!inspector) await mount(page, false);
       await page.evaluate(async ({ kind, years }) => {
         window.selectionProbe.setOrientation(kind === "group" ? "horizontal" : "vertical");
         if (years === null) return window.selectionProbe.fit();
@@ -77,9 +79,16 @@ test("hosted selection retains focus and scroll; relationship index covers the f
         }
       }
       assert.notEqual(index, -1, `${width}px ${selector} has no hit-testable control`);
-      const before = await scroll();
       const mark = control.nth(index);
       const key = await mark.getAttribute("data-gt-action");
+      if (touch && !inspector) {
+        await mark.evaluate((button) => {
+          const mark = button.getBoundingClientRect();
+          button.closest("main").style.marginTop = `${Math.max(0, innerHeight - 55 - mark.bottom)}px`;
+        });
+        await nextFrame(page);
+      }
+      const before = await scroll();
       const markBox = await mark.boundingBox();
       if (touch) await page.touchscreen.tap(markBox.x + markBox.width / 2, markBox.y + markBox.height / 2);
       else await page.mouse.click(markBox.x + markBox.width / 2, markBox.y + markBox.height / 2);
@@ -90,13 +99,19 @@ test("hosted selection retains focus and scroll; relationship index covers the f
         if (button.dataset.gtAction !== key || button !== document.activeElement) return false;
         const r = button.getBoundingClientRect();
         return document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2)?.closest("button") === button;
-      }), key), key);
+      }), key), `${width}px ${kind}, inspector ${inspector}: ${JSON.stringify(await host.evaluate((h) => ({
+        active: document.activeElement?.outerHTML.slice(0, 400),
+        status: h.querySelector(".gt-selection-status").textContent,
+        preview: h.querySelector(".gt-preview").getBoundingClientRect(),
+      })))}`);
       const status = host.getByRole("status").filter({ hasText: /^Selected: / });
       assert.equal(await status.getAttribute("aria-live"), "polite");
       const details = host.locator(touch && kind === "group" ? ".gt-preview" : ".gt-inspector");
+      if (!inspector) assert.equal(await host.locator(".gt-inspector").count(), 0);
       const bounds = await details.boundingBox();
       assert.ok(bounds && bounds.x >= 0 && bounds.y >= 0 &&
         bounds.x + bounds.width <= width + 1 && bounds.y + bounds.height <= height + 1, JSON.stringify(bounds));
+      if (touch && !inspector) assert.ok(bounds.y + bounds.height < markBox.y, "The phone preview opens above a low mark");
       const close = await details.getByRole("button", { name: /^Close/ }).boundingBox();
       assert.ok(close && close.y >= bounds.y && close.y + close.height <= bounds.y + bounds.height);
       if (screenshots && kind === "node") await page.screenshot({ path: join(screenshots, `after-${width}.png`) });
@@ -146,7 +161,7 @@ test("relationship index separates unverified dates and reveals a dated sentence
     ];
     const link = (id, target, at) => ({ id, kind: "founded", source: "a", target, at });
     const model = createTimeline({ nodes, edges: [
-      link("recent", "c", date(1990)), link("old", "b", date(1970)),
+      link("recent", "b", date(1990)), link("old", "b", date(1970)),
       link("approximate", "b", date(1965, true)), link("missing", "c", undefined),
     ] }, { placementOf: (n) => n.at, edgePlacementOf: (e) => e.at, isStructural: () => false });
     if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
@@ -155,7 +170,7 @@ test("relationship index separates unverified dates and reveals a dated sentence
     host.style.cssText = "height: 620px; overflow: auto;";
     document.body.replaceChildren(host, Object.assign(document.createElement("div"), { style: "height: 100vh" }));
     window.selectionProbe = mountTimeline(host, model.value, {
-      inspector: false, nodeLabel: (n) => `Station ${n.id.toUpperCase()}`,
+      inspector: false, rotateLabels: true, nodeLabel: (n) => `Station ${n.id.toUpperCase()}`,
       initialView: { ...resetTimelineView(model.value), domain: {
         start: Date.UTC(1949, 0, 1) / 86400000, end: Date.UTC(1952, 0, 1) / 86400000,
       } },
@@ -167,7 +182,7 @@ test("relationship index separates unverified dates and reveals a dated sentence
   await index.getByRole("heading", { name: "Undated or unverified relationships (2)" }).waitFor();
   assert.deepEqual(await index.locator("ol time").allTextContents(), ["1970-06-10", "1990-06-10"]);
   assert.equal(await index.locator("ul li").count(), 2);
-  const choice = index.getByRole("button", { name: /^1990-06-10.*Station A.*Station C/ });
+  const choice = index.getByRole("button", { name: /^1990-06-10.*Station A.*Station B/ });
   await choice.focus();
   const before = await host.evaluate((h) => [h.scrollTop, scrollY, window.selectionProbe.getView().domain]);
   await page.keyboard.press("Enter");
@@ -178,5 +193,8 @@ test("relationship index separates unverified dates and reveals a dated sentence
   assert.ok(after[2].start <= Date.UTC(1990, 5, 10) / 86400000 && after[2].end > Date.UTC(1990, 5, 10) / 86400000);
   assert.equal(await choice.getAttribute("aria-pressed"), "true");
   assert.equal(await choice.evaluate((button) => button === document.activeElement), true);
+  const marker = host.locator(".gt-relationship-marker");
+  await marker.waitFor({ state: "visible" });
+  assert.match(await marker.textContent(), /Selected relationship: Station A.*Station B/);
   assert.equal(await index.getByRole("button", { name: "Show Station A on chart" }).count() > 0, true);
 });

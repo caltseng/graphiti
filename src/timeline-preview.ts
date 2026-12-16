@@ -32,6 +32,7 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
     readonly edgePhrase: (edge: E) => string;
     readonly openGroup: (trigger: HTMLButtonElement) => void;
     readonly zoomTo: (bounds: TimeDomain) => void;
+    readonly positionSelection: (card: HTMLElement, trigger: HTMLElement) => void;
   },
 ) {
   const doc = root.ownerDocument;
@@ -42,6 +43,7 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
   element.setAttribute("role", "region");
   let trigger: HTMLButtonElement | undefined;
   let hovering = false;
+  let selected = false;
   let panState: "idle" | "dragging" | "released" = "idle";
   let leaveTimer: number | undefined;
   const cancelLeave = () => {
@@ -58,6 +60,7 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
     if (!origin) return;
     cancelLeave();
     hovering = false;
+    selected = false;
     // Removing a focused control can synchronously re-enter dismiss via focusout.
     trigger = undefined;
     opening?.cancel();
@@ -78,6 +81,10 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
   };
   const position = () => {
     if (!trigger) return;
+    if (selected || win.innerWidth < 600) {
+      options.positionSelection(element, trigger);
+      return;
+    }
     const box = trigger.getBoundingClientRect(), frame = root.getBoundingClientRect();
     const height = element.offsetHeight;
     const below = win.innerHeight - box.bottom;
@@ -86,7 +93,7 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
     element.style.left = `${Math.max(0, Math.min(root.clientWidth - element.offsetWidth, box.left - frame.left - root.clientLeft))}px`;
     element.style.top = `${Math.max(0, Math.min(win.innerHeight - height, y)) - frame.top - root.clientTop}px`;
   };
-  const show = (target: HTMLButtonElement, showEndpoints = false, hover = false) => {
+  const show = (target: HTMLButtonElement, showEndpoints = false, hover = false, selection = false) => {
     if (target === trigger) {
       cancelLeave();
       if (!hover) hovering = false;
@@ -110,9 +117,15 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
     if (!rows.length) return;
     trigger = target;
     hovering = hover;
+    selected = selection;
+    element.classList.toggle("gt-selection-card", selected);
+    if (!selected) {
+      element.style.maxHeight = "";
+      element.style.removeProperty("--gt-sheet-bottom");
+    }
     suppressed = undefined;
     target.setAttribute("aria-expanded", "true");
-    if (options.useNaturalTabOrder(target)) target.setAttribute("aria-keyshortcuts", "ArrowDown");
+    if (options.useNaturalTabOrder(target)) target.setAttribute("aria-keyshortcuts", selection ? "F2 ArrowDown" : "ArrowDown");
     const title = data.kind === "group" ? data.group.title : data.title;
     element.setAttribute("aria-label", `Timeline preview: ${title}`);
     const header = doc.createElement("header");
@@ -206,7 +219,7 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
     const current = options.active();
     const focused = current instanceof HTMLButtonElement && element.contains(current);
     return { key: hovering && leaveTimer !== undefined ? undefined : trigger?.dataset.gtAction,
-      focused, hovering, action: focused ? current.dataset.gtAction : undefined,
+      focused, hovering, selected, action: focused ? current.dataset.gtAction : undefined,
       control: focused ? current.dataset.gtPreviewKey : undefined, endpointsOpen,
       dismissedKey: suppressed?.dataset.gtAction };
   };
@@ -216,7 +229,7 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
   };
   const restore = (target: HTMLButtonElement, state: ReturnType<typeof snapshot>) => {
     if (state.hovering && panState !== "idle") return;
-    show(target, state.endpointsOpen, state.hovering);
+    show(target, state.endpointsOpen, state.hovering, state.selected);
     if (state.focused) {
       const replacement = Array.from(element.querySelectorAll("button")).find((control) =>
         state.action ? control.dataset.gtAction === state.action : control.dataset.gtPreviewKey === state.control);

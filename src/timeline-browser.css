@@ -341,6 +341,32 @@
   .graphiti-timeline :is(.gt-edge-label, .gt-presentation-switch) { min-width: 44px; }
 }
 .graphiti-timeline .gt-frame { position: relative; }
+.graphiti-timeline .gt-relationship-marker:not([hidden]) {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  max-inline-size: calc(100% - 1.3rem);
+  translate: -50% -50%;
+  padding: .2rem .45rem;
+  border: 2px solid var(--gt-focus);
+  border-radius: .35rem;
+  background: var(--gt-paper);
+  font-size: .75rem;
+  pointer-events: none;
+  z-index: 3;
+}
+.graphiti-timeline .gt-frame:has(> .gt-relationship-marker:not([hidden]))::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 var(--gt-marker-time);
+  border-inline-start: 2px dotted var(--gt-focus);
+  pointer-events: none;
+  z-index: 2;
+}
+.graphiti-timeline[data-orientation="vertical"] .gt-frame:has(> .gt-relationship-marker:not([hidden]))::after {
+  inset: var(--gt-marker-time) 0 auto;
+  border-inline-start: 0;
+  border-block-start: 2px dotted var(--gt-focus);
+}
 .graphiti-timeline .gt-axis {
   position: absolute;
   z-index: 4;

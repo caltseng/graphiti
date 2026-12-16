@@ -51,6 +51,7 @@ definite-height host. Only overflowing lanes scroll; pan and zoom move time.
 Use `relationshipListHost` for a separate relationship index or keep the compact disclosure.
 Selection stays on the chart; press `F2` to enter its details and `Escape` to return.
 Use `inspector: false` when rendering host-owned details from `onViewChange`.
+Group and combined-route previews still let readers select an individual member.
 
 The timeline must preserve proportional elapsed time, variable actual durations,
 ongoing/unknown end distinctions and accessible short items without fake dates.
