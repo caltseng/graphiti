@@ -358,12 +358,14 @@
   content: "";
   position: absolute;
   inset: 0 auto 0 var(--gt-marker-time);
+  translate: var(--gt-pan, 0px) 0;
   border-inline-start: 2px dotted var(--gt-focus);
   pointer-events: none;
   z-index: 2;
 }
 .graphiti-timeline[data-orientation="vertical"] .gt-frame:has(> .gt-relationship-marker:not([hidden]))::after {
   inset: var(--gt-marker-time) 0 auto;
+  translate: 0 var(--gt-pan, 0px);
   border-inline-start: 0;
   border-block-start: 2px dotted var(--gt-focus);
 }

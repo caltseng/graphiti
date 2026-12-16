@@ -1714,7 +1714,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const outerScroll = (event: Event) => {
     const target = event.target;
     if (target !== win && target !== doc && !(target instanceof Element && target !== viewport &&
-        (target.contains(viewport) || target.contains(host)))) return;
+        (target.contains(viewport) || target.contains(host)))) {
+      if (target instanceof Element && target.contains(stubs)) positionDetails();
+      return;
+    }
     if (level !== "overview" && !options.rotateLabels && !surface.classList.contains("is-panning")) {
       paintLaneContinuations?.(viewport[scrollAxis()]);
     } else {
@@ -1725,6 +1728,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   win.addEventListener("scroll", outerScroll, { signal, passive: true, capture: true });
   const tree = host.getRootNode();
   if (tree instanceof ShadowRoot) tree.addEventListener("scroll", outerScroll, { signal, passive: true, capture: true });
+  const listTree = listRoot?.getRootNode();
+  if (listTree instanceof ShadowRoot && listTree !== tree) {
+    listTree.addEventListener("scroll", outerScroll, { signal, passive: true, capture: true });
+  }
   const gestures = bindTimelineGestures(surface, {
     position(event) {
       const bounds = viewport.getBoundingClientRect();

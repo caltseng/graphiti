@@ -534,9 +534,9 @@ async function assertHiddenLaneReveal(t, inspector) {
   }
 }
 
-test("relationship index separates unverified dates and reveals a dated sentence without outer scrolling", async (t) => {
+for (const placement of ["inline", "external"]) test(`relationship index reveals a dated sentence and anchors details (${placement})`, async (t) => {
   const page = await pageFor(t);
-  await page.evaluate(async () => {
+  await page.evaluate(async (placement) => {
     const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
     const { mountTimeline } = await import("/dist/timeline-browser.js");
     const date = (year, approximate = false) => ({ kind: "point", date: { value: `${year}-06-10`, approximate } });
@@ -552,19 +552,26 @@ test("relationship index separates unverified dates and reveals a dated sentence
     if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
     const host = document.createElement("div");
     host.id = "index-host";
-    host.style.cssText = "height: 620px; overflow: auto;";
-    document.body.replaceChildren(host, Object.assign(document.createElement("div"), { style: "height: 100vh" }));
+    host.style.cssText = "height: 390px; overflow: auto;";
+    const listHost = Object.assign(document.createElement("div"), { id: "index-list" });
+    document.body.replaceChildren(host, listHost, Object.assign(document.createElement("div"), { style: "height: 100vh" }));
     window.selectionProbe = mountTimeline(host, model.value, {
+      relationshipListHost: placement === "external" ? listHost : undefined,
       rotateLabels: true, nodeLabel: (n) => `Station ${n.id.toUpperCase()}`,
       initialView: { ...resetTimelineView(model.value), domain: {
         start: Date.UTC(1949, 0, 1) / 86400000, end: Date.UTC(1952, 0, 1) / 86400000,
       } },
     });
 
-  });
+  }, placement);
   const host = page.locator("#index-host");
-  await host.locator(".gt-dated-relationships summary").click();
-  const index = host.locator(".gt-stubs");
+  if (placement === "inline") await host.locator(".gt-dated-relationships summary").click();
+  const scroller = placement === "inline" ? host.locator(".gt-dated-relationships") : page.locator("#index-list");
+  const index = scroller.locator(".gt-stubs");
+  await scroller.evaluate((node) => {
+    node.style.cssText += "; max-height: 205px; overflow-y: auto;";
+    node.querySelector(".gt-stubs").style.paddingBottom = "160px";
+  });
   await index.getByRole("heading", { name: "Undated or unverified relationships (2)" }).waitFor();
   assert.deepEqual(await index.locator("ol time").allTextContents(), ["1970-06-10", "1990-06-10"]);
   assert.equal(await index.locator("ul li").count(), 2);
@@ -583,11 +590,44 @@ test("relationship index separates unverified dates and reveals a dated sentence
   await marker.waitFor({ state: "visible" });
   assert.match(await marker.textContent(), /Selected relationship: Station A.*Station B/);
   assert.equal(await index.getByRole("button", { name: "Show Station A on chart" }).count() > 0, true);
+  const position = () => choice.evaluate((button) => [
+    button.getBoundingClientRect().top, document.querySelector(".gt-inspector").getBoundingClientRect().top,
+    document.querySelector("#index-host").scrollTop, scrollY, document.activeElement === button,
+  ]);
+  const anchored = await position();
+  await scroller.evaluate((node) => { node.scrollTop += 12; });
+  await nextFrame(page);
+  const shifted = await position();
+  assert.equal(shifted[0], anchored[0] - 12);
+  assert.equal(shifted[1], anchored[1] - 12);
+  assert.deepEqual(shifted.slice(2), anchored.slice(2));
   await page.keyboard.press("F2");
   await host.getByRole("button", { name: "Reveal on timeline" }).press("Enter");
   await nextFrame(page);
   assert.deepEqual(await host.evaluate((h) => [h.scrollTop, scrollY, window.selectionProbe.getView().domain]), after);
   assert.ok(await marker.isVisible());
+  if (placement === "external") {
+    const surface = host.locator(".gt-surface");
+    const start = await surface.evaluate((node) => {
+      const rect = node.closest(".gt-viewport").getBoundingClientRect();
+      return { x: rect.left + rect.width * 0.4, y: rect.top + rect.height * 0.5 };
+    });
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    try {
+      await page.mouse.move(start.x + 120, start.y, { steps: 4 });
+      await nextFrame(page);
+      const translation = await marker.evaluate((node) => {
+        const frame = node.closest(".gt-frame");
+        return [parseFloat(getComputedStyle(frame, "::after").translate),
+          parseFloat(frame.style.getPropertyValue("--gt-pan"))];
+      });
+      assert.ok(Math.abs(translation[1]) > 50);
+      assert.ok(Math.abs(translation[0] - translation[1]) < 0.1);
+    } finally {
+      await page.mouse.up();
+    }
+  }
 });
 
 test("relationship-first opt-out preserves focus and announces same-named entries separately", async (t) => {
