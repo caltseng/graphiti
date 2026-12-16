@@ -10,7 +10,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const outDir = path.join(here, "out");
 fs.mkdirSync(outDir, { recursive: true });
-const pw = process.env.PLAYWRIGHT_BROWSERS_PATH || path.join(process.env.LOCALAPPDATA, "ms-playwright");
+// Windows Chromium lives at <cache>/chromium-<revision>/chrome-win64/chrome.exe.
+const pw = path.resolve(path.dirname(chromium.executablePath()), "..", "..");
 const findExe = (dir, name) => {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
