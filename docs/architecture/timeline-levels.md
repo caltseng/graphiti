@@ -46,7 +46,42 @@ reader is still on the replacement. Selection is unchanged.
 
 ## Host data
 
-Import `TimelinePresentationData<N, E>` from `graphiti/timeline-browser`.
+Import `TimelinePresentationData<N, E>` from `graphiti/timeline-browser`; the
+canonical typed contract is [`src/timeline-presentation.ts`](../../src/timeline-presentation.ts).
+Every field is optional; curated-group members and headline `edgeId`s refer to
+existing record IDs, while periods and events are standalone annotations:
+
+```ts
+import type { TimelinePresentationData } from "graphiti/timeline-browser";
+
+type Body = { id: string; kind: string; label: string; shortName?: string };
+type Change = { id: string; kind: string; source: string; target: string; phrase?: string };
+
+const presentationData: TimelinePresentationData<Body, Change> = {
+  shortLabel: (body) => body.shortName,
+  relationshipPhrase: (change) => change.phrase,
+  // edgeId names an existing edge record; name is the overview landmark label.
+  headlineRelationships: [{ edgeId: "at-federal>nazi", name: "Anschluss" }],
+  contextPeriods: [{
+    label: "Second World War",
+    start: { value: "1939-09-01" },
+    end: { value: "1945-09-02" },
+    source: "Host-authored period note",
+  }],
+  // Events are their own records, not graph nodes or edges.
+  eventHeading: "Wartime events",
+  events: [{
+    id: "munich",
+    label: "Munich Agreement",
+    placement: { kind: "point", date: { value: "1938-09-30" } },
+    source: "Plain-text note used when no sourceLink is supplied",
+    sourceLink: { label: "Munich Agreement (host source page)", href: "sources/munich" },
+  }],
+};
+```
+
+Pass it as the `presentationData` mount option. The
+[WWII gallery](../../demo/ww2-fixtures.mjs) supplies the same headline shape.
 The required `nodeLabel` supplies the full name. A supplied `shortLabel(node)`
 is the plotted card's display name and leads its accessible name, followed by
 the full name and placement. A
@@ -61,8 +96,10 @@ Without a host set, only starts sharing a day and lane beyond the available row
 budget group together. This does not imply ancestry or replace edge identities.
 Other presentations use curated titles only for exact measured sets.
 When no curated label matches, the existing `groupTitle` callback and
-member-name summary still apply. `role(node)`, `headlineRelationships`
-(`edgeId`, `name`) are available to their owning layers. In the detail cards, a nonblank
+member-name summary still apply. `role(node)` and `headlineRelationships`
+are read by their owning layers. Each headline pairs an original `edgeId`
+with a landmark `name`; the overview layers below draw or list only dated
+headline edges and keep the edge's own identity, endpoints and date. In the detail cards, a nonblank
 role names a parallel body (such as a government in exile) and gives an interval
 a hollow lifespan instead of a filled one.
 `start`/`end` use the same `CalendarDate` shape as the graph, preserving
@@ -71,7 +108,7 @@ roles, named periods and source evidence; omit metadata rather than
 inventing dates, relationships or names.
 
 `contextPeriods` takes named, bounded `start`/`end` dates and an optional
-`source`. Periods shade the plot behind its marks; labels are backed by paper
+plain-text `source`, included in period titles, accessible names and the vertical key; periods have no link field. Periods shade the plot behind its marks; labels are backed by paper
 for contrast even when bands overlap. Horizontal labels sit at the band;
 vertical views name the periods and their original dates in the key, avoiding
 an extra wide column that would crowd lanes. `events` takes unique nonempty
@@ -147,10 +184,40 @@ and Right inside the plot; zoom uses the time at the scrolled pointer rather
 than treating the visible slice as the whole domain. This does not change
 the overview, data or the serialized view.
 
-## Ownership in later PRs
+## Rendering ownership
 
+These modules are private implementation seams, not package exports.
 The browser mount owns viewport state, activation, focus restoration, and
-panel composition. The plot supplies projected marks, separate occupied card
+panel composition. Three seams are shared across rendering layers:
+
+- **Actions.** `timeline-action.ts` is the one key codec for DOM controls,
+  focus restoration, motion and 3D mark identity. A record key carries one
+  node, edge or event ID; group, route and stub keys carry their member IDs
+  directly as an array. Model and selection IDs are unchanged.
+- **Selection.** `timeline-selection.ts` (`bindTimelineSelection`) owns the
+  inspector, catalogue, relationship naming and close-focus restoration for both
+  `mountTimeline` and `mountTimeline3D`. Each mount supplies its own Reveal,
+  fallback focus and revealable-edge test.
+- **Paint.** `timeline-browser.ts` paints in phases: `preparePaint` snapshots
+  the viewport, focus and motion; `measurePaint` and `layoutPaint` measure and
+  lay out panels; when repeated vertical panels exceed the height limit, layout
+  repeats with a shorter panel and the same snapshots; `renderPaint` draws only the final
+  layout; then `restorePaintFocus` and `finishPaint` restore focus and hand
+  the painted frame to motion.
+
+The [shared architecture](README.md) places selection identity and focus/list
+equivalents in shared browser primitives. At runtime the following exceptions apply:
+
+- The selection controller and action codec are timeline-specific; other
+  charts keep their own controllers (for example `pie-mount` and `network-mount`).
+- The 3D mount reuses selection and action keys, but draws its own scene
+  through the `spatial-view` camera and controls shared with the pie and
+  network 3D mounts, not the 2D paint phases, calendar levels or motion. Its
+  `presentationData` accepts only `relationshipPhrase`.
+- Motion runs only for the calendar presentation; the relationships
+  presentation stops it.
+
+The plot supplies projected marks, separate occupied card
 rectangles and hit rectangles, original identities, and `PlotMarks` drawing
 primitives. `MarkRenderer` supplies the projected mark, level, known role,
 stable action builder and card placement; `renderFoundation` is the current
@@ -218,8 +285,8 @@ bundles, curves and named wire tips; month axes remain D4.
 relationship blue and time ochre are distinct from ink focus and leader lines.
 Group outlines are solid; dotted relationship lines distinguish non-structural
 edges without using the uncertainty dash. Grid and hairlines are decorative.
-Preserve the minimum 12px rendered type. For a future overview band using the
-specified dark alternate #2a6e5f, use `--gt-body-outline` against paper: the
+Preserve the minimum 12px rendered type. Dark overview alternate bands
+(#2a6e5f) draw a `--gt-body-outline` stroke against paper: the
 fill alone measures 2.96:1 against dark paper, even though its white text
 passes. The CSS contrast check verifies text at 4.5:1 and meaningful boundaries
 at 3:1, including the composited time band.
