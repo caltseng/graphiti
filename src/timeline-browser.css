@@ -172,6 +172,10 @@
   font-weight: 650;
   text-align: start;
 }
+.graphiti-timeline button:is(.gt-label, .gt-overview-label, .gt-phone-row) {
+  word-break: normal;
+  overflow-wrap: break-word;
+}
 .graphiti-timeline .gt-group-label {
   color: var(--gt-accent);
   border-style: dashed;

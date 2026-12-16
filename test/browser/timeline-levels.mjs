@@ -279,6 +279,54 @@ test("P0-12: narrow vertical zoom anchors the date under the pointer in the lane
     }
   }
 });
+test("P0-12: vertical card titles keep whole words where space permits", async (t) => {
+  for (const [width, height] of [[390, 844], [1280, 800]]) {
+    const page = await pageFor(t, { viewport: { width, height }, hasTouch: width === 390, isMobile: width === 390 });
+    const word = "ElectroencephalographicIndex";
+    await page.evaluate(async (word) => {
+      const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
+      const { mountTimeline } = await import("/dist/timeline-browser.js");
+      const model = createTimeline({ nodes: [
+        { id: "whole", kind: "station", label: `${word} ${"W".repeat(256)}`, date: "1944-05-01" },
+        { id: "end", kind: "station", label: "End of fixture", date: "1945-08-01" },
+      ], edges: [] }, {
+        placementOf: (node) => ({ kind: "point", date: { value: node.date } }),
+        isStructural: () => false,
+        lanes: { order: ["stations"], of: () => "stations" },
+      });
+      if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+      const host = document.createElement("section");
+      host.id = "wrap-probe";
+      const style = document.createElement("style");
+      style.textContent = "#wrap-probe .gt-dated-card { font: 600 12px/1.2 monospace; }";
+      document.head.append(style);
+      document.body.prepend(host);
+      mountTimeline(host, model.value, {
+        name: "Wrapping probe", density: "compact", nodeLabel: (node) => node.label,
+        initialView: { ...resetTimelineView(model.value), orientation: "vertical" },
+      });
+    }, word);
+    await nextFrame(page);
+    const root = page.locator("#wrap-probe [data-columns]");
+    const metrics = (id) => root.locator(`.gt-node-label[data-gt-action='["node","${id}"]']`).evaluate((card) => {
+      const title = card.firstChild;
+      const fragments = [];
+      const range = document.createRange();
+      for (const match of title.textContent.matchAll(/\S+/g)) {
+        range.setStart(title, match.index);
+        range.setEnd(title, match.index + match[0].length);
+        fragments.push(range.getClientRects().length);
+      }
+      return { fragments, client: card.clientWidth, scroll: card.scrollWidth };
+    });
+    const whole = await metrics("whole");
+    assert.equal(whole.fragments[0], 1, "the first word fits on one line");
+    assert.ok(whole.fragments[1] > 1, "the oversized word in the same title wraps");
+    assert.equal(whole.scroll, whole.client);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth === document.documentElement.clientWidth));
+  }
+});
+
 test("P0-12: vertical height-cap retry preserves focused preview", async (t) => {
   const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
   await page.evaluate(async () => {
