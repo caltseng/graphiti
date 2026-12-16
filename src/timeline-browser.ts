@@ -866,6 +866,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         const returning = key === restoringListKey || (!inspector.hidden && detailOrigin?.dataset.gtListKey === key);
         const hidden = visible.has(id) && focused !== control && !returning;
         if (control.hidden !== hidden) control.hidden = hidden;
+        const tabIndex = returning && visible.has(id) && focused !== control ? -1 : 0;
+        if (control.tabIndex !== tabIndex) control.tabIndex = tabIndex;
       }
     };
   };
@@ -1907,21 +1909,26 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     card.scrollTop += rect.top < top ? rect.top - top : Math.max(0, rect.bottom - top - card.clientHeight);
   };
   const detailsKey = (event: KeyboardEvent) => {
-    if (inspector.hidden || !(event.target instanceof HTMLElement)) return false;
+    if (!(event.target instanceof HTMLElement)) return false;
     const target = event.target;
-    const selectionKey = !aggregateKey && inspector.dataset.eventDetail === undefined && view.selection
-      ? actionKey(view.selection.kind, view.selection.id) : undefined;
-    const matchesOrigin = target === detailOrigin || (detailOrigin?.dataset.gtListKey
-      ? target.dataset.gtListKey === detailOrigin.dataset.gtListKey
-      : !!detailOrigin?.dataset.gtAction && target.dataset.gtAction === detailOrigin.dataset.gtAction);
-    if (event.key === "F2" && !event.altKey && !event.ctrlKey && !event.metaKey &&
-        ((matchesOrigin && detailOriginSelection === (selectionKey || undefined)) ||
-         (selectionKey && target.dataset.gtAction === selectionKey))) {
+    if (event.key === "F2" && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      const current = detailsEnabled && view.selection ? actionKey(view.selection.kind, view.selection.id) : undefined;
+      if (inspector.hidden && current !== undefined && target.dataset.gtAction === current) {
+        setOrigin(target, current);
+        showSelection(false);
+      }
+      if (inspector.hidden) return false;
+      const selectionKey = !aggregateKey && inspector.dataset.eventDetail === undefined ? current : undefined;
+      const matchesOrigin = target === detailOrigin || (detailOrigin?.dataset.gtListKey
+        ? target.dataset.gtListKey === detailOrigin.dataset.gtListKey
+        : !!detailOrigin?.dataset.gtAction && target.dataset.gtAction === detailOrigin.dataset.gtAction);
+      const matchesSelection = selectionKey !== undefined && target.dataset.gtAction === selectionKey;
+      if (!matchesSelection && !(matchesOrigin && detailOriginSelection === selectionKey)) return false;
       detailOrigin = target;
-      detailOriginSelection = selectionKey || undefined;
+      detailOriginSelection = selectionKey;
       rememberOrigin(target);
       focusInCard(inspector, inspector.querySelector("h3"));
-    } else if (event.key === "Escape") closeSelectionDetails();
+    } else if (event.key === "Escape" && !inspector.hidden) closeSelectionDetails();
     else return false;
     event.preventDefault();
     return true;

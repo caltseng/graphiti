@@ -514,9 +514,23 @@ async function assertHiddenLaneReveal(t, inspector) {
   assert.ok(await endpoint.evaluate((button) => button === document.activeElement));
   assert.deepEqual(await scroll(), before);
   if (inspector) {
+    const state = await endpoint.evaluate(async (button) => {
+      button.closest("li").querySelector("button[data-gt-action]").focus({ preventScroll: true });
+      await Promise.resolve();
+      return { hidden: button.hidden, tabIndex: button.tabIndex };
+    });
+    assert.deepEqual(state, { hidden: false, tabIndex: -1 });
+    await endpoint.evaluate((button) => button.focus({ preventScroll: true }));
     await page.keyboard.press("F2");
-    assert.ok(await page.locator(".gt-inspector h3").evaluate((heading) =>
-      heading.textContent === "b" && heading === document.activeElement));
+    const focusedHeading = () => page.locator(".gt-inspector h3").evaluate((heading) =>
+      heading.textContent === "b" && heading === document.activeElement);
+    assert.ok(await focusedHeading());
+    await page.locator(`.gt-event-label[data-gt-action='["event","event"]']`).press("Enter");
+    await page.keyboard.press("Escape");
+    assert.ok(await page.locator(".gt-inspector").isHidden());
+    await mark.evaluate((button) => button.focus({ preventScroll: true }));
+    await page.keyboard.press("F2");
+    assert.ok(await focusedHeading());
   }
 }
 
