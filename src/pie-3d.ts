@@ -2,7 +2,7 @@ import { mountPieWithPresentation } from "./pie-mount.js";
 import type { PieBrowser, PieBrowserOptions } from "./pie-browser.js";
 import type { PieDiagnostic, PieModel, PiePanel, PieRecord } from "./pie.js";
 import { buildPieScene, type PieScene } from "./pie-scene.js";
-import { mountSpatialView } from "./spatial-view.js";
+import { bindSpatialControls, createSpatialRetry, createSpatialStatus, mountSpatialView } from "./spatial-view.js";
 import type { Result } from "./validation.js";
 
 export { buildPieScene, pieSceneThickness, pieSceneSegmentLimit } from "./pie-scene.js";
@@ -67,25 +67,23 @@ export function mountPie3D<R extends PieRecord>(
     const canvas = el("canvas");
     canvas.setAttribute("aria-hidden", "true");
     stage.append(canvas);
-    const status = el("p", "gp3d-status");
-    status.setAttribute("role", "status");
-    status.hidden = true;
+    const status = createSpatialStatus(doc, "gp3d-status");
     const exact = el("p", "gp3d-exact", "Exact labels and values for every category are in the list below.");
     exact.setAttribute("aria-live", "polite");
-    const retry = button("Retry 3D", () => {
+    const retry = createSpatialRetry(doc, () => {
       if (!spatial || destroyed) return;
       available = true;
       spatial.retry();
       if (available) {
-        status.hidden = retry.hidden = true;
+        status.hide();
+        retry.hidden = true;
         mode = "3d";
         displayMode();
         stage.focus({ preventScroll: true });
         options.onModeChange?.(mode);
       }
-    });
-    retry.hidden = true;
-    plot.before(help, truth, controls, stage, status, retry, exact);
+    }, abort.signal);
+    plot.before(help, truth, controls, stage, status.element, retry, exact);
     root.classList.add("gp3d");
     let panel: PiePanel<R> | undefined;
     let radii = options.radii ?? { outer: 1, inner: .58 };
@@ -117,10 +115,7 @@ export function mountPie3D<R extends PieRecord>(
       const restore = stage.contains(active) || controls.contains(active) || active === retry || active === up;
       available = false;
       mode = "2d";
-      status.hidden = false;
-      if (failureMessage !== error.message) {
-        status.textContent = `3D view unavailable: ${error.message} The same breakdown remains in 2D and the exact-value list.`;
-      }
+      status.show(`3D view unavailable: ${error.message} The same breakdown remains in 2D and the exact-value list.`);
       displayMode();
       if (restore) focusList();
       if (failureMessage !== error.message) {
@@ -141,7 +136,7 @@ export function mountPie3D<R extends PieRecord>(
           spatial.update(scene, highlightOnly);
           if (spatial.available && !available) {
             available = true;
-            status.hidden = true;
+            status.hide();
           }
         }
         else {
@@ -159,33 +154,14 @@ export function mountPie3D<R extends PieRecord>(
       displayMode();
     }
     refresh = () => draw();
-    const cameraButtons: [string, () => void][] = [
-      ["Orbit left", () => spatial?.orbit(-.2, 0)], ["Orbit right", () => spatial?.orbit(.2, 0)],
-      ["Orbit up", () => spatial?.orbit(0, .15)], ["Orbit down", () => spatial?.orbit(0, -.15)],
-      ["Pan left", () => spatial?.pan(-35, 0)], ["Pan right", () => spatial?.pan(35, 0)],
-      ["Pan up", () => spatial?.pan(0, -35)], ["Pan down", () => spatial?.pan(0, 35)],
-      ["Zoom in", () => spatial?.zoom(.8)], ["Zoom out", () => spatial?.zoom(1.25)],
-      ["Reset camera", () => spatial?.reset()],
-    ];
-    for (const [label, action] of cameraButtons) controls.append(button(label, action));
+    bindSpatialControls(() => spatial, controls, stage, abort.signal, {
+      home: { label: "Reset camera", run: () => spatial?.reset() },
+    });
     const up = button("Up one level", () => {
       const back = result.ok ? result.value.back() : undefined;
       if (back && !back.ok) throw new Error(JSON.stringify(back.diagnostics));
     });
     root.querySelector(".gp-controls")?.append(up);
-    stage.addEventListener("keydown", (event) => {
-      const x = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
-      const y = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
-      if (event.altKey || event.ctrlKey || event.metaKey) return;
-      if (x || y) {
-        if (event.shiftKey) spatial?.pan(x * 35, y * 35);
-        else spatial?.orbit(x * .2, -y * .15);
-      } else if (event.key === "+" || event.key === "=") spatial?.zoom(.8);
-      else if (event.key === "-") spatial?.zoom(1.25);
-      else if (event.key === "Home") spatial?.reset();
-      else return;
-      event.preventDefault();
-    }, { signal: abort.signal });
     return {
       render(next, nextRadii, id) {
         panel = next;

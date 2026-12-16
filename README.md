@@ -28,7 +28,9 @@ selection and list access; 2D stays the default. The sample inventory also offer
 `graphiti/pie-3d`: solid or open-hole extruded sectors with the same drill path,
 exact values and 2D/list access. Both network exhibits offer `graphiti/network-3d`:
 orbit the frequency ledger or dense recency snapshot without changing rings,
-directed relationships or evidence. See the [3D requirements](docs/spec/interactive-3d-requirements.md)
+directed relationships or evidence. All three charts share
+[camera shortcuts and button steps](docs/architecture/interactive-3d.md#input-ownership-state-and-failure).
+See the [3D requirements](docs/spec/interactive-3d-requirements.md)
 and [integrated gallery evidence](docs/validation.md#integrated-3d-gallery-acceptance).
 
 Graphiti implements its own models, layouts and browser rendering with native
