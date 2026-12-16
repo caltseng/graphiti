@@ -136,6 +136,42 @@ vertical Decades window took about 46 seconds to redraw on zoom and 43
 seconds to settle after drag. This is a stress fixture, not a responsive
 10,000-record capacity claim.
 
+## Compact vertical phone layout
+
+The public [ChurchTree #296](https://github.com/caltseng/churchtree/pull/296)
+snapshot (`7ad8273f34e910278311dcbd2f78093a6c2199ec`) was built and served locally.
+Only the flattened Graphiti JS and browser CSS were swapped between Graphiti
+main (`12df2132e1e7eadb993ca05bf140ec0335cde197`) and the batching change. The
+page mounted one compact, upright, **flowing** vertical overview (92 catalogue
+records, no shared card columns) and used the host's first **Zoom in** button,
+which stayed in Overview. Five runs per revision alternated execution order,
+each in a fresh touch-enabled 390x844 Chromium 145.0.7632.6 context on Windows
+with an AMD Ryzen 9 5900HS.
+
+| Metric (median) | Mount before | Mount after | Button zoom before | Button zoom after |
+|---|---:|---:|---:|---:|
+| `.gt-measure` geometry reads | 291 | 291 | 8 | 8 |
+| Time in those reads (ms) | 151.2 | 41.3 | 37.0 | 13.0 |
+| Page layouts (CDP `LayoutCount` delta) | 314 | 53 | 17 | 11 |
+| Forced layout time in a separate traced run (ms) | 111.9 | 58.6 | 43.0 | 24.9 |
+| Longest task through mount / click to updated paint (ms) | 293 | 189 | 115.1 | 96.3 |
+
+Geometry read time wraps `getBoundingClientRect` on measurement probes and
+includes any synchronous style work. The separate paired CDP trace (three runs
+per revision) sums `Layout` events with a synchronous JS stack, from entry to
+exit of `mountTimeline` and from click capture to the first animation frame
+after both plot and axis repaint. SVG geometry calls are not included in the
+measurement-probe totals and were unchanged in this comparison. Both phases
+matched rendered label text, positions and dimensions, SVG routes, overflow
+buttons, viewport geometry and chart/axis counts. The candidate's button
+paint ranged from 76.3 to 108.0 ms in the five matched samples. This is local
+Graphiti evidence, not a pass against live ChurchTree's release thresholds or
+a replacement for the production and scale guards above.
+
+With the same archived data and viewport but a fixed 420px plot height in
+place of `maxPlotHeight`, two pairs also matched geometry. Layout counts
+went from 175 to 44 at mount and 21 to 15 on button zoom in both pairs.
+
 ## Calendar readability results
 
 **P0-12 remains open.** The [WWII readability requirements](spec/timeline-library-requirements.md)

@@ -97,6 +97,7 @@ export interface RouteCaptions<E> {
   readonly routeCaption?: (route: TimelineRoute<E>) => string;
   readonly routeName: (route: TimelineRoute<E>) => string;
   readonly measureRoute: (text: string) => LabelSize;
+  readonly measureRouteBatch?: (texts: readonly string[]) => void;
 }
 
 export function renderTimelineRoutes<E extends GraphEdge>(
@@ -121,6 +122,8 @@ export function renderTimelineRoutes<E extends GraphEdge>(
     Number(b.edges.some(({ record }) => view.selection?.kind === "edge" && record.id === view.selection.id)) -
     Number(a.edges.some(({ record }) => view.selection?.kind === "edge" && record.id === view.selection.id)));
   let selectedGraphics: { wire: SVGGElement; ends: SVGGElement } | undefined;
+  const captionTexts = new Set<string>();
+  const pendingCaptions: (() => void)[] = [];
   for (const route of orderedRoutes) {
     const runs = visibleRoute(route.points, dateAxis, length);
     const edge = route.edges[0];
@@ -166,28 +169,39 @@ export function renderTimelineRoutes<E extends GraphEdge>(
     ].join(" ");
     const type = captions.routeType(route);
     const aggregated = ids.length > 1;
-    let text = captions.routeCaption?.(route) ?? type;
-    let label = placeRouteLabel(stroke, captions.measureRoute(text), bounds, occupied, size);
-    if (!label && !aggregated && text !== type) {
-      text = type;
-      label = placeRouteLabel(stroke, captions.measureRoute(text), bounds, occupied, size);
-    }
-    const button = action(aggregated ? "route" : "edge", aggregated ? JSON.stringify(ids) : edge.record.id,
-      name, label || aggregated ? text : name);
-    button.title = name;
-    const emphasize = (active: boolean) => {
-      for (const g of [wire, ends]) g.toggleAttribute("data-active", active || selected);
+    const caption = captions.routeCaption?.(route) ?? type;
+    const placeCaption = () => {
+      let text = caption;
+      let label = placeRouteLabel(stroke, captions.measureRoute(text), bounds, occupied, size);
+      if (!label && !aggregated && text !== type) {
+        text = type;
+        label = placeRouteLabel(stroke, captions.measureRoute(text), bounds, occupied, size);
+      }
+      const button = action(aggregated ? "route" : "edge", aggregated ? JSON.stringify(ids) : edge.record.id,
+        name, label || aggregated ? text : name);
+      button.title = name;
+      const emphasize = (active: boolean) => {
+        for (const g of [wire, ends]) g.toggleAttribute("data-active", active || selected);
+      };
+      const sync = () => emphasize(button.matches(":focus-visible, :hover"));
+      for (const event of ["focus", "blur", "mouseenter", "mouseleave"]) button.addEventListener(event, sync);
+      emphasize(false);
+      if (selected) selectedGraphics = { wire, ends };
+      if (label) {
+        button.classList.add("gt-edge-label", "gt-edge-label-text");
+        fitLabel(button, label.x, label.y, label);
+        occupied.push(label);
+      } else overflow.push(button);
     };
-    const sync = () => emphasize(button.matches(":focus-visible, :hover"));
-    for (const event of ["focus", "blur", "mouseenter", "mouseleave"]) button.addEventListener(event, sync);
-    emphasize(false);
-    if (selected) selectedGraphics = { wire, ends };
-    if (label) {
-      button.classList.add("gt-edge-label", "gt-edge-label-text");
-      fitLabel(button, label.x, label.y, label);
-      occupied.push(label);
-    } else overflow.push(button);
+    if (captions.measureRouteBatch) {
+      captionTexts.add(caption);
+      if (!aggregated) captionTexts.add(type);
+      pendingCaptions.push(placeCaption);
+    } else placeCaption();
   }
+  captions.measureRouteBatch?.([...captionTexts]);
+  // Only sizing is independent. A label still claims its space before the next route is placed.
+  for (const placeCaption of pendingCaptions) placeCaption();
   if (selectedGraphics) {
     wires.append(selectedGraphics.wire);
     terminals.append(selectedGraphics.ends);

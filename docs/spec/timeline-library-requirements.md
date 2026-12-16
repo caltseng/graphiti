@@ -255,6 +255,8 @@ gesture settles, or use an equivalent incremental update. Publish timings,
 hardware/runner context, browser, viewport, fixture counts and density in
 [integrated validation](../validation.md). These are regression gates for that
 recorded environment, not universal capacity or latency guarantees.
+The [compact vertical phone comparison](../validation.md#compact-vertical-phone-layout)
+isolates browser layout work without changing these gates.
 
 The 1,000- and 10,000-record stress fixtures add dense date clusters, deep
 chains and branches to the production fixture. Load either in the gallery

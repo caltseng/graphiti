@@ -13,6 +13,37 @@ const duration = ({ domain }) => domain.end - domain.start;
 const p95 = (values) => [...values].sort((a, b) => a - b)[Math.ceil(values.length * .95) - 1];
 const max = (values) => Math.max(0, ...values);
 
+test("N: the flowing phone overview measures independent probes together", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const result = await page.evaluate(async () => {
+    const { mountProductionTimeline } = await import("/demo/production-timeline.mjs");
+    const host = document.createElement("main");
+    document.body.replaceChildren(host);
+    const read = Element.prototype.getBoundingClientRect;
+    const selectors = [".gt-date", ".gt-lane-title", ".gt-node-label", ".gt-edge-label"];
+    const batched = new Set();
+    Element.prototype.getBoundingClientRect = function () {
+      const parent = this.parentElement;
+      if (parent?.classList.contains("gt-measure")) {
+        for (const selector of selectors) {
+          if (this.matches(selector) && parent.querySelectorAll(selector).length > 1) batched.add(selector);
+        }
+      }
+      return read.call(this);
+    };
+    try {
+      mountProductionTimeline(host, "vertical");
+      const root = host.querySelector(".graphiti-timeline");
+      return { flowing: root.hasAttribute("data-flow"), columns: root.hasAttribute("data-columns"),
+        level: root.dataset.level, batched: [...batched].sort() };
+    } finally {
+      Element.prototype.getBoundingClientRect = read;
+    }
+  });
+  assert.deepEqual(result, { flowing: true, columns: false, level: "overview",
+    batched: [".gt-date", ".gt-edge-label", ".gt-lane-title", ".gt-node-label"] });
+});
+
 async function armPaint(page, type) {
   await page.evaluate((type) => {
     const axis = document.querySelector("#scale-probe .gt-axis");
