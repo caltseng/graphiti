@@ -1,35 +1,11 @@
 import assert from "node:assert/strict";
-import { once } from "node:events";
-import { after, before, test } from "node:test";
-import { chromium } from "playwright";
-import { createDemoServer } from "../../demo/server.mjs";
+import { test } from "node:test";
+import { useBrowser } from "./harness.mjs";
 
-let browser;
-let server;
-let url;
-before(async () => {
-  server = createDemoServer().listen(0, "127.0.0.1");
-  await once(server, "listening");
-  url = `http://127.0.0.1:${server.address().port}`;
-  browser = await chromium.launch({ args: ["--disable-features=SyntheticPointerActions", "--enable-unsafe-swiftshader"] });
+const open = useBrowser({
+  launchOptions: { args: ["--disable-features=SyntheticPointerActions", "--enable-unsafe-swiftshader"] },
+  ready: (page) => page.locator("#frequency-map .gn-map svg").waitFor(),
 });
-after(async () => {
-  await browser?.close();
-  if (server) await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
-});
-
-async function open(t, options = {}) {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce", ...options });
-  const errors = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  t.after(async () => {
-    await page.context().close();
-    assert.deepEqual(errors, []);
-  });
-  await page.goto(url);
-  await page.locator("#frequency-map .gn-map svg").waitFor();
-  return page;
-}
 
 const pickerFor = (root) => root.getByLabel("Find a node or relationship");
 const key = (kind, id) => JSON.stringify([kind, id]);

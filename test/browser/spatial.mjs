@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { after, before, test } from "node:test";
-import { chromium } from "playwright";
+import { test } from "node:test";
+import { useBrowser } from "./harness.mjs";
 
 const origin = "http://spatial.test";
 const files = new Set(["dom.js", "spatial-view.js", "spatial-camera.js", "spatial-renderer.js"]);
@@ -61,25 +61,19 @@ for (let i=0; i<2; i++) {
 window.instances = instances;
 </script>`;
 
-let browser;
-before(async () => { browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] }); });
-after(async () => browser?.close());
-
-async function open(t) {
-  const page = await browser.newPage({ deviceScaleFactor: 2, hasTouch: true, reducedMotion: "reduce" });
-  const errors = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  t.after(async () => { await page.context().close(); assert.deepEqual(errors, []); });
-  await page.route(`${origin}/**`, async (route) => {
+const open = useBrowser({
+  serve: false,
+  path: origin,
+  launchOptions: { args: ["--enable-unsafe-swiftshader"] },
+  pageOptions: { viewport: undefined, deviceScaleFactor: 2, hasTouch: true },
+  ready: (page) => page.waitForFunction(() => window.instances?.every(({ canvas }) => canvas.width === 720)),
+  beforeNavigate: (page) => page.route(`${origin}/**`, async (route) => {
     const name = new URL(route.request().url()).pathname.slice(1);
     if (!name) return route.fulfill({ contentType: "text/html", body: html });
     if (!files.has(name)) return route.abort();
     return route.fulfill({ path: fileURLToPath(new URL(`../../dist/${name}`, import.meta.url)), contentType: "text/javascript" });
-  });
-  await page.goto(origin);
-  await page.waitForFunction(() => window.instances?.every(({ canvas }) => canvas.width === 720));
-  return page;
-}
+  }),
+});
 
 const point = (page, world = [0, 0, .35], i = 0) => page.evaluate(({ p, index }) => {
   const { canvas, view } = instances[index];

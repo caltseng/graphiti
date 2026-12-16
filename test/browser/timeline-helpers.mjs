@@ -1,44 +1,10 @@
-import assert from "node:assert/strict";
-import { once } from "node:events";
-import { after, before } from "node:test";
-import { chromium } from "playwright";
-import { createDemoServer } from "../../demo/server.mjs";
+import { useBrowser } from "./harness.mjs";
 
-let browser;
-let server;
-let url;
-before(async () => {
-  server = createDemoServer();
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  url = `http://127.0.0.1:${server.address().port}`;
+export const pageFor = useBrowser({
   // The CDP WebTouchEvent injector supports explicit partial releases.
-  browser = await chromium.launch({ args: ["--disable-features=SyntheticPointerActions"] });
+  launchOptions: { args: ["--disable-features=SyntheticPointerActions"] },
+  ready: (page) => page.locator("#station-log .gt-surface svg > g").waitFor({ state: "attached" }),
 });
-after(async () => {
-  await browser?.close();
-  if (server) await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
-});
-
-export async function pageFor(t, options = {}, { showScrollbars = false, manualClock = false } = {}) {
-  const instance = showScrollbars ? await chromium.launch({
-    args: ["--disable-features=SyntheticPointerActions"],
-    ignoreDefaultArgs: ["--hide-scrollbars"],
-  }) : browser;
-  if (showScrollbars) t.after(() => instance.close());
-  const page = await instance.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce", ...options });
-  const errors = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  t.after(async () => {
-    if (!showScrollbars) await page.context().close();
-    assert.deepEqual(errors, []);
-  });
-  if (manualClock) await page.clock.install({ time: new Date(0) });
-  await page.goto(url);
-  await page.locator("#station-log .gt-surface svg > g").waitFor({ state: "attached" });
-  if (manualClock) await page.clock.pauseAt(new Date(3_600_000));
-  return page;
-}
 
 export async function mountProbe(page) {
   await page.evaluate(async () => {
