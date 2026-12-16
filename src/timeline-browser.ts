@@ -1242,8 +1242,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const selectedLane = selected === undefined ? undefined : nodeById(selected)?.lane;
       const selectionKey = view.selection ? actionKey(view.selection.kind, view.selection.id) : undefined;
       const current = chosenLanes.length ? timeline.lanes.filter((lane) => chosenLanes.includes(lane)) : timeline.lanes;
-      if (selectedLane !== undefined && selectionKey !== laneRevealKey && !current.includes(selectedLane)) {
-        // A new selection in a hidden lane brings that lane into view; the reader can hide it again.
+      if (selectedLane !== undefined && !current.includes(selectedLane) &&
+          (selectionKey !== laneRevealKey || (pendingReveal && sameSelection(view.selection, pendingReveal.selection)))) {
+        // Bring back the target lane for a new selection or an explicit reveal, not for an ordinary repaint.
         chosenLanes = [...current, selectedLane];
       }
       laneRevealKey = selectionKey;
@@ -1835,7 +1836,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         const title = context.querySelector("h3");
         if (title) {
           focusControl(title);
-          title.scrollIntoView({ block: "nearest", inline: "nearest" });
+          title.scrollIntoView({ behavior: "instant", block: "nearest", inline: "nearest" });
         }
       } else if (inRelationshipPanel && !target.isConnected) {
         focusControl(relationshipControl(key, target) ?? picker);

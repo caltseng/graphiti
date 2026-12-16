@@ -545,10 +545,12 @@ test("K: dense relationship-first cards retain endpoints, types and dates across
   assert.ok(await relationships.getByRole("heading", { name: records.center, exact: true })
     .evaluate((node) => node.getBoundingClientRect().bottom < 0));
   await page.keyboard.press("Enter");
-  assert.ok(await relationships.getByRole("heading", { name: "Unrecorded Station" }).evaluate((node) => {
-    const box = node.getBoundingClientRect();
-    return node === document.activeElement && box.top >= 0 && box.bottom <= innerHeight;
-  }));
+  const destination = relationships.getByRole("heading", { name: "Unrecorded Station" });
+  assert.ok(await destination.evaluate((node) => node === document.activeElement));
+  await nextFrame(page);
+  const box = await destination.boundingBox();
+  assert.ok(box && box.y >= -1 && box.y + box.height <= page.viewportSize().height + 1,
+    `Explore destination is outside the viewport: ${JSON.stringify(box)}`);
   await space.evaluate((node) => node.remove());
   await relationships.getByRole("button", { name: new RegExp(`Explore ${records.center}`) }).click();
   const before = await viewOf(page);

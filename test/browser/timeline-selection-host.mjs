@@ -358,6 +358,43 @@ test("vertical endpoint reveal clears the pinned axis without scrolling the host
   assert.deepEqual((await geometry()).scroll, before.scroll);
 });
 
+test("endpoint reveal restores a hidden lane for an unchanged selection", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 900, height: 800 } });
+  await page.evaluate(async () => {
+    const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const nodes = ["a", "b", "c"].map((id) => ({ id, kind: "station",
+      at: { kind: "point", date: { value: "1950-01-01" } } }));
+    const result = createTimeline({ nodes, edges: [{ id: "ab", kind: "linked", source: "a", target: "b" }] }, {
+      placementOf: (n) => n.at, isStructural: () => false, lanes: { order: ["a", "b", "c"], of: (n) => n.id },
+    });
+    if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+    const host = Object.assign(document.createElement("div"), { id: "selection-host" });
+    host.style.cssText = "height: 450px; overflow: auto";
+    const list = document.createElement("aside");
+    document.body.replaceChildren(host, list);
+    const view = resetTimelineView(result.value, undefined, "vertical");
+    window.selectionProbe = mountTimeline(host, result.value, { inspector: false, density: "compact",
+      relationshipListHost: list, initialView: { ...view, selection: { kind: "node", id: "b" } },
+      nodeLabel: (n) => n.id });
+  });
+  await nextFrame(page);
+  await page.evaluate(() => window.selectionProbe.setVisibleLanes(["a"]));
+  await nextFrame(page);
+  const mark = page.locator(`.gt-node-label[data-gt-action='["node","b"]']`);
+  assert.equal(await mark.count(), 0);
+  const endpoint = page.getByRole("button", { name: "Show b on chart", exact: true });
+  await endpoint.evaluate((button) => button.focus({ preventScroll: true }));
+  const scroll = () => page.evaluate(() => [scrollY, document.querySelector("#selection-host").scrollTop]);
+  const before = await scroll();
+  await page.keyboard.press("Enter");
+  await nextFrame(page);
+  assert.deepEqual(await page.evaluate(() => window.selectionProbe.getVisibleLanes()), ["a", "b"]);
+  assert.equal(await mark.count(), 1);
+  assert.ok(await endpoint.evaluate((button) => button === document.activeElement));
+  assert.deepEqual(await scroll(), before);
+});
+
 test("relationship index separates unverified dates and reveals a dated sentence without outer scrolling", async (t) => {
   const page = await pageFor(t);
   await page.evaluate(async () => {
