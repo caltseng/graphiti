@@ -101,6 +101,17 @@ passed after the fix, including a stationary second press and repeated drag
 (16.7 ms pan p95). Vertical wheel paint exceeded the 100 ms budget on intermediate
 builds (110.5 and 107.9 ms) and measured 91.1 ms on the final run.
 
+The hosted WWII calendar check at 1440x900 intermittently lost the focused
+American occupation zone card's preview. The test's earlier clicks left the
+cursor resting over the plot. When a repaint or the focus scroll moved another
+card under that cursor, Chromium sent `pointerover` without pointer movement, and
+that card's hover preview replaced the focused card's. Before the assertion
+was made strict, hosted failures showed a preview without the zone's name; locally
+the card under the cursor was the focused card itself, so the check passed.
+Such a stationary `pointerover` now leaves the focused card's preview open, while
+real pointer movement still opens hover previews. A focused regression test
+failed with the preview replaced before the fix and passes after it.
+
 The [first hosted run](https://github.com/caltseng/graphiti/actions/runs/49806151646)
 at `34ec369` used Chromium 145.0.7632.6 on Ubuntu 24.04 (AMD EPYC 9V74, 4
 vCPUs). Horizontal passed every budget. Vertical wheel paint took **102.3 ms**
