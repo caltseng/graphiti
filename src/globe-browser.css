@@ -60,6 +60,31 @@
   cursor: default;
 }
 
+.graphiti-globe-journey > :is(button, select) {
+  margin-inline-end: 0.5rem;
+  margin-block-end: 0.5rem;
+}
+
+.graphiti-globe-journey ol {
+  display: grid;
+  gap: 0.35rem;
+  padding-inline-start: 2rem;
+}
+
+.graphiti-globe-journey button[aria-current="step"] {
+  box-shadow: inset 0 0 0 1px currentColor;
+  text-decoration: underline;
+}
+
+.graphiti-globe-journey button[data-en-route] {
+  border-style: dashed;
+}
+
+.graphiti-globe-journey button[aria-disabled="true"] {
+  opacity: 0.65;
+  cursor: default;
+}
+
 .graphiti-globe :focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 3px;
