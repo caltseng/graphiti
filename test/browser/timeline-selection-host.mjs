@@ -179,6 +179,7 @@ test("relationship index separates unverified dates and reveals a dated sentence
         start: Date.UTC(1949, 0, 1) / 86400000, end: Date.UTC(1952, 0, 1) / 86400000,
       } },
     });
+
   });
   const host = page.locator("#index-host");
   await host.locator(".gt-dated-relationships summary").click();
@@ -206,4 +207,44 @@ test("relationship index separates unverified dates and reveals a dated sentence
   await nextFrame(page);
   assert.deepEqual(await host.evaluate((h) => [h.scrollTop, scrollY, window.selectionProbe.getView().domain]), after);
   assert.ok(await marker.isVisible());
+});
+
+test("relationship-first opt-out preserves focus and announces same-named entries separately", async (t) => {
+  const page = await pageFor(t);
+  await page.evaluate(async () => {
+    const { createTimeline } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const nodes = [1950, 1960, 1970].map((year, id) => ({
+      id: String(id), kind: "station", at: { kind: "point", date: { value: `${year}-01-01` } },
+    }));
+    const edges = ["1", "2"].map((id) => ({ id, kind: "linked", source: "0", target: id }));
+    const result = createTimeline({ nodes, edges }, { placementOf: (n) => n.at, isStructural: () => false });
+    if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+    const host = Object.assign(document.createElement("div"), { id: "duplicate-labels" });
+    document.body.replaceChildren(host);
+    window.selectionProbe = mountTimeline(host, result.value, {
+      initialPresentation: "relationships", inspector: false, nodeLabel: () => "Central Station",
+    });
+  });
+  const root = page.locator("#duplicate-labels");
+  const status = root.locator(".gt-selection-status");
+  for (const id of ["1", "2"]) {
+    const edge = root.locator(`.gt-relationships button[data-gt-action='["edge","${id}"]']`);
+    await edge.press("Enter");
+    assert.equal(await edge.getAttribute("aria-pressed"), "true");
+    assert.ok(await edge.evaluate((button) => button === document.activeElement));
+  }
+  await status.evaluate((node) => {
+    window.announcements = [];
+    new MutationObserver(() => window.announcements.push(node.textContent)).observe(node, { childList: true });
+  });
+  for (const id of ["1", "2"]) {
+    await page.evaluate((id) => window.selectionProbe.setView({
+      ...window.selectionProbe.getView(), selection: { kind: "node", id },
+    }), id);
+    await nextFrame(page);
+  }
+  assert.deepEqual(await page.evaluate(() => window.announcements), [
+    "Selected: Central Station. 1960-01-01", "Selected: Central Station. 1970-01-01",
+  ]);
 });

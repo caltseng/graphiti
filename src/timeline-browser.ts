@@ -327,9 +327,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     const { selection } = view;
     aggregateKey = undefined;
-    const label = selection?.kind === "node" ? labelOf(selection.id) :
-      selection && timeline.graph.edge(selection.id);
-    announceSelection(typeof label === "string" ? label : label ? edgeName(label) : "");
+    const node = selection?.kind === "node" ? nodeById(selection.id) : undefined;
+    const edge = selection?.kind === "edge" ? timeline.edges.find(({ record }) => record.id === selection.id) : undefined;
+    announceSelection(selection ? actionKey(selection.kind, selection.id) : null,
+      node ? `${labelOf(node.record.id)}. ${describePlacement(node.placement)}` :
+      edge ? `${edgeName(edge.record)}. ${describePlacement(edge.placement)}` : "");
     const nextButton = selection?.kind === "edge"
       ? relationshipControls.get(selection.id) : undefined;
     if (listSelection && (selection?.kind !== "edge" || listSelection !== selection.id)) {
@@ -339,9 +341,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     listSelection = selection?.kind === "edge" ? selection.id : undefined;
     renderSelection(focus);
   }
-  function announceSelection(label: string) {
+  let announcedKey: string | null | undefined;
+  function announceSelection(key: string | null, label: string) {
     const message = label ? `Selected: ${label}` : "";
-    if (selectionStatus.textContent !== message) selectionStatus.textContent = message;
+    if (announcedKey !== key || selectionStatus.textContent !== message) {
+      selectionStatus.textContent = message;
+      announcedKey = key;
+    }
   }
 
   let layout: Layout<N, E> | undefined;
@@ -1722,11 +1728,14 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         view = { ...view, selection };
         queue();
       }
-      const navigate = kind === "node" && presentation === "relationships" && context.contains(target);
+      const inRelationshipPanel = presentation === "relationships" && context.contains(target);
+      const navigate = kind === "node" && inRelationshipPanel;
       showSelection(inspector.contains(target) || (presentation === "relationships" && !navigate));
       if (navigate) {
         const title = context.querySelector("h3");
         if (title) focusControl(title);
+      } else if (!detailsEnabled && inRelationshipPanel && !target.isConnected) {
+        focusControl(findButton(context, key) ?? picker);
       }
       if (changed) notify();
     } else {
@@ -1741,7 +1750,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       aggregateKey = key;
       origin?.setAttribute("aria-pressed", "true");
       const title = group?.mark.entry.kind === "group" ? group.mark.entry.title : detail?.title ?? routeName(route!);
-      announceSelection(title);
+      announceSelection(key, title);
       if ((event.pointerType === "touch" || !detailsEnabled) && origin instanceof HTMLButtonElement) {
         closeDetails(false);
         setOrigin(origin);

@@ -399,7 +399,9 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
             const card = plot.locator('.gt-node-label[data-gt-action*="zone-us"]');
             await plot.focus();
             await card.focus();
-            const preview = await root.locator(".gt-preview").innerText();
+            const previewCard = root.getByRole("region", { name: /Timeline preview: American occupation zone/ });
+            await previewCard.waitFor();
+            const preview = await previewCard.innerText();
             for (const text of ["Nazi Germany", "American occupation zone", "occupied as", "1945-06-05"]) {
               assert.ok(preview.includes(text), `${label}: ${text}`);
             }
