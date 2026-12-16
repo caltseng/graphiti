@@ -77,8 +77,21 @@ frame and lane titles stay pinned clear of cards as their lanes scroll into view
 At every level the frame fits time after borders and scrollbar space. Only
 overflowing lanes get a scrollbar; time moves by pan and zoom. Never nest
 vertical scrollers around the chart. In a definite-height host the frame
-shrinks to leave room for controls, range and key. Dated relationships go to
-`relationshipListHost` or a closed disclosure, not a grid beneath the chart.
+shrinks to leave room for controls, range and key. The relationship index goes
+to `relationshipListHost` or a closed disclosure, not a grid beneath the chart.
+At every zoom, it starts with **Relationships · [date span]**, then dated
+sentences in one column and a separate **Undated or unverified relationships**
+group. Each sentence starts with the date, then subject, phrase and object.
+Both names use the same emphasis, and offscreen endpoints have labeled
+**Show … on chart** actions. Rows wrap naturally on phones. Totals refer to
+the full timeline; only plot overflow counts change with zoom and lane position.
+
+**Selection and details.** Activation keeps the mark highlighted and focused
+without scrolling the page or host. Open details in the existing card beside
+the mark on desktop or in the bottom sheet on phones, without reflowing the
+plot. A long story scrolls within the card. `F2` explicitly moves focus into
+details; `Escape` or **Close details** returns it to the mark. Host-owned
+details can replace the built-in card.
 The vertical mocks illustrate a visible slice, not a limit on lane count;
 the picker is an optional filter. Earlier fit-without-scroll guidance is superseded.
 While a card or label is dragged, the drawing and date labels move together;
