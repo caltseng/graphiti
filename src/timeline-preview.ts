@@ -59,6 +59,9 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
   let opening: Animation | undefined;
   motion.observe("feedback", () => opening?.cancel());
   let swipe: { id: number; x: number; y: number } | undefined;
+  // Layout and scrolling under a resting cursor deliver pointerover without the pointer moving.
+  let pointer: { x: number; y: number } | undefined;
+  let swept: HTMLButtonElement | undefined;
   const dismiss = (restore = false) => {
     const origin = trigger;
     if (!origin) return;
@@ -258,14 +261,21 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
         if (panState === "dragging" || e.pointerType === "touch") return;
         // Capture release and layout can synthesize pointerover under a stationary cursor.
         if (e.type === "pointermove") {
-          if (panState !== "released") return;
-          panState = "idle";
+          if (panState === "released") panState = "idle";
+          else if (!(swept && e.target instanceof Node && swept.contains(e.target))) return;
         } else if (panState === "released") return;
       } else if (repainting && panState !== "idle") return;
       const target = e.target instanceof Element && e.target.closest<HTMLButtonElement>("button[data-gt-action]");
       if (!target || target.tabIndex === -1 || target === suppressed || element.contains(options.active())) return;
       if (e instanceof PointerEvent) {
-        if (!selected && options.previewOnHover(target)) show(target, false, true);
+        if (selected || !options.previewOnHover(target)) return;
+        // A card swept under a resting cursor must not replace the focused card's preview until the pointer moves.
+        if (pointer?.x === e.clientX && pointer.y === e.clientY && trigger && options.active() === trigger) {
+          swept = target;
+          return;
+        }
+        swept = undefined;
+        show(target, false, true);
       } else if (target.matches(":focus-visible") || (panState === "idle" && target !== trigger)) {
         // A second press without movement must not turn mouse focus into a pinned preview.
         show(target);
@@ -281,6 +291,10 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
     }, { signal });
   }
   element.addEventListener("focusin", () => { hovering = false; }, { signal });
+  // Bubbling to the document runs after the scope listeners compare against the previous position.
+  for (const event of ["pointerover", "pointermove", "pointerdown", "pointerup"] as const) {
+    doc.addEventListener(event, ({ clientX: x, clientY: y }) => { pointer = { x, y }; }, { signal });
+  }
   element.addEventListener("pointerenter", cancelLeave, { signal });
   root.addEventListener("pointerout", ({ target, relatedTarget }) => {
     if (!hovering || !trigger || !(target instanceof Node) ||

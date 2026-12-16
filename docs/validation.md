@@ -101,6 +101,17 @@ passed after the fix, including a stationary second press and repeated drag
 (16.7 ms pan p95). Vertical wheel paint exceeded the 100 ms budget on intermediate
 builds (110.5 and 107.9 ms) and measured 91.1 ms on the final run.
 
+The hosted WWII calendar check at 1440x900 intermittently lost the focused
+American occupation zone card's preview. The test's earlier clicks left the
+cursor resting over the plot. When a repaint or the focus scroll moved another
+card under that cursor, Chromium sent `pointerover` without pointer movement, and
+that card's hover preview replaced the focused card's. Before the assertion
+was made strict, hosted failures showed a preview without the zone's name; locally
+the card under the cursor was the focused card itself, so the check passed.
+Such a stationary `pointerover` now leaves the focused card's preview open, while
+real pointer movement still opens hover previews. A focused regression test
+failed with the preview replaced before the fix and passes after it.
+
 The [first hosted run](https://github.com/caltseng/graphiti/actions/runs/49806151646)
 at `34ec369` used Chromium 145.0.7632.6 on Ubuntu 24.04 (AMD EPYC 9V74, 4
 vCPUs). Horizontal passed every budget. Vertical wheel paint took **102.3 ms**
@@ -446,7 +457,34 @@ keep `opacity`. After the change, the same control measured a worst task per
 selection of 0–109 ms (median 75.5) with the trace on and 0–107 ms (median 74)
 off. With old and new CSS alternated on the same build, the worst startup task
 was 83 and 92 vs 66 and 82 ms horizontally and 110 and 107 vs 110 and 83 ms
-vertically. The remaining repaint task is tracked as separate P0-11 work.
+vertically. The separate P0-11 selection repaint gate below isolates this cost
+from the trace animation.
+
+### Production timeline selection repaint (P0-11)
+
+The hosted timeline Chromium motion-budget test samples from selection input
+through 12 animation frames and rejects any overlapping main-thread task
+over 50 ms. Trace and transitions are disabled to isolate selection repaint.
+The unchanged Observatory fixture (109 records, 18 lanes, 90 relationships,
+40 events) uses the 38-year Decades window at 1440 × 900. Each orientation
+alternates six node and six relationship selections by clicking the rendered
+controls, including relationship overflow controls when needed. The default fixture has
+no selectable Decades stacks; a separate sample uses the same records with
+one editorial group and activates its real group control.
+
+Matched on Windows / Ryzen 9 5900HS / headless Chromium 145.0.7632.6, using
+the same fixture, inputs and sampler on baseline `8cd4469` and the final change:
+
+| Orientation | Baseline longest task (over 50 ms) | Final longest task (over 50 ms) | Group baseline → final |
+| --- | ---: | ---: | ---: |
+| Horizontal | 55 ms (1/12) | None observed (0/12) | None observed → none observed |
+| Vertical | 65 ms (7/12) | None observed (0/12) | None observed → none observed |
+
+The vertical-only geometry cache still left one 53 ms horizontal selection
+task in the rendered-control sampler. The final change caches exact route
+geometry in both orientations and skips redundant DOM writes and positioning.
+“None observed” means the Long Tasks API reported no task in the sampled
+windows, not zero render time or a latency guarantee.
 
 ### Production timeline motion budget (M0)
 
