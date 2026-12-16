@@ -1,26 +1,10 @@
 import assert from "node:assert/strict";
-import { once } from "node:events";
-import { after, before, test } from "node:test";
-import { chromium } from "playwright";
-import { createDemoServer } from "../../demo/server.mjs";
+import { test } from "node:test";
+import { useBrowser } from "./harness.mjs";
 
-let browser, server, url;
-before(async () => {
-  server = createDemoServer().listen(0, "127.0.0.1");
-  await once(server, "listening");
-  url = `http://127.0.0.1:${server.address().port}`;
-  browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
-});
-after(async () => {
-  await browser?.close();
-  if (server) await new Promise((resolve) => server.close(resolve));
-});
-async function setup(t, viewport = { width: 1280, height: 900 }) {
-  const page = await browser.newPage({ viewport, reducedMotion: "reduce" });
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(e.message));
-  t.after(async () => { await page.context().close(); assert.deepEqual(errors, []); });
-  await page.goto(url);
+const openPage = useBrowser({ launchOptions: { args: ["--enable-unsafe-swiftshader"] } });
+async function setup(t, viewport) {
+  const page = await openPage(t, viewport && { viewport });
   await page.locator("#sample-3d").click();
   await page.locator("#sample-inventory .gp3d-stage").waitFor();
   await page.evaluate(async () => {

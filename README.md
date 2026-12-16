@@ -137,6 +137,8 @@ Run `npm run test:browser:bars` for the 360/768/1280px bar browser suite.
 Run `npm run test:browser:spatial` for the private WebGL2 foundation harness.
 Run `npm run test:browser:gallery-3d` for the integrated suite across every
 3D gallery exhibit.
+Browser suites use `test/browser/harness.mjs` for server and Chromium lifecycle,
+isolated pages, and failure on uncaught page errors. Benchmarks manage their own lifecycle.
 After a build and Chromium installation, use `npm run benchmark` to reproduce
 the [gallery and timeline measurements](docs/validation.md#reproduce-the-benchmark),
 and `npm run benchmark:3d` for the matched 2D/3D

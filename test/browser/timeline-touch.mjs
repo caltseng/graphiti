@@ -412,7 +412,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
 
 test("V: explicit phone detail scrolls a proportional calendar at 390 and 320px", async (t) => {
   const page = await pageFor(t, { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } },
-    { showScrollbars: true });
+    { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
   await page.addStyleTag({ content: ".gt-viewport[data-time-scroll]::-webkit-scrollbar { width: 14px; height: 14px; }" });
   const root = page.locator("#states");
   const plot = root.locator(".gt-viewport");

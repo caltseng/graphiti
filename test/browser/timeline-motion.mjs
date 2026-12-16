@@ -41,7 +41,8 @@ async function mountMotionProbe(page, years) {
 
 test("T: wheel scrubs each level both ways without flicker and returns focus to the exact member", async (t) => {
   const page = await pageFor(t, { viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" },
-    { manualClock: true });
+    { beforeNavigate: (page) => page.clock.install({ time: new Date(0) }) });
+  await page.clock.pauseAt(new Date(3_600_000));
   const plot = await mountMotionProbe(page, 18);
   await page.clock.runFor(32);
   await plot.locator(`button.gt-dated-card[data-gt-action='${transitionMember}']`).focus();

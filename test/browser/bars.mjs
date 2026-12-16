@@ -1,32 +1,16 @@
 import assert from "node:assert/strict";
-import { once } from "node:events";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { after, before, test } from "node:test";
-import { chromium } from "playwright";
-import { createDemoServer } from "../../demo/server.mjs";
+import { test } from "node:test";
+import { useBrowser } from "./harness.mjs";
 
-let browser, server, url;
-before(async () => {
-  server = createDemoServer().listen(0, "127.0.0.1");
-  await once(server, "listening");
-  url = `http://127.0.0.1:${server.address().port}`;
-  browser = await chromium.launch();
-});
-after(async () => {
-  await browser?.close();
-  if (server) await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
-});
+const openPage = useBrowser({ pageOptions: { viewport: undefined, reducedMotion: "no-preference" } });
 const output = process.env.GRAPHITI_BAR_SCREENSHOTS ?? join(tmpdir(), "graphiti-bars-screenshots");
 
 for (const width of [360, 768, 1280]) {
   test(`BAR-E/F: ${width}px layout, table accessibility, fixed geometry and screenshots in both orientations`, async (t) => {
-    const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
-    t.after(() => page.context().close());
-    const errors = [];
-    page.on("pageerror", (error) => errors.push(error.message));
-    await page.goto(url);
+    const page = await openPage(t, { viewport: { width, height: 900 }, reducedMotion: "reduce" });
     const chart = page.locator("#observation-bars");
     const table = chart.getByRole("table", { name: "Observation-day coverage by station" });
     await table.waitFor();
@@ -64,14 +48,11 @@ for (const width of [360, 768, 1280]) {
     }
     await page.emulateMedia({ forcedColors: "active" });
     assert.notEqual(await chart.locator(".gb-fill").first().evaluate((node) => getComputedStyle(node).backgroundColor), "rgba(0, 0, 0, 0)");
-    assert.deepEqual(errors, []);
   });
 }
 
 test("BAR-G: safe text, custom domain, independent update/destroy and text-only rendering", async (t) => {
-  const page = await browser.newPage();
-  t.after(() => page.context().close());
-  await page.goto(url);
+  const page = await openPage(t);
   const outcome = await page.evaluate(async () => {
     const { createBarModel } = await import("/dist/bars.js");
     const { mountBars } = await import("/dist/bars-browser.js");
@@ -112,17 +93,13 @@ test("BAR-G: safe text, custom domain, independent update/destroy and text-only 
 });
 
 test("BAR-H: gallery has readable no-JavaScript fallback", async (t) => {
-  const page = await browser.newPage({ javaScriptEnabled: false });
-  t.after(() => page.context().close());
-  await page.goto(url);
+  const page = await openPage(t, { javaScriptEnabled: false });
   assert.match(await page.locator("#bars-exhibit noscript").innerText(), /Clifftop lookout 45%.*below reporting threshold.*Withheld.*incomplete log/);
   assert.equal(await page.locator("#observation-bars .gb-track").count(), 0);
 });
 
 test("BAR-E: long unbroken axis labels wrap within a narrow chart", async (t) => {
-  const page = await browser.newPage({ viewport: { width: 360, height: 900 } });
-  t.after(() => page.context().close());
-  await page.goto(url);
+  const page = await openPage(t, { viewport: { width: 360, height: 900 } });
   const outcome = await page.evaluate(async () => {
     const { createBarModel } = await import("/dist/bars.js");
     const { mountBars } = await import("/dist/bars-browser.js");

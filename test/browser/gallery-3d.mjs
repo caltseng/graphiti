@@ -1,23 +1,11 @@
 import assert from "node:assert/strict";
-import { once } from "node:events";
-import { after, before, test } from "node:test";
-import { chromium } from "playwright";
-import { createDemoServer } from "../../demo/server.mjs";
+import { test } from "node:test";
+import { useBrowser } from "./harness.mjs";
 
 // Integrated 3D acceptance across every gallery chart family: both timelines,
 // the sample register and both relationship networks, all live on one page.
-let browser;
-let server;
-let url;
-before(async () => {
-  server = createDemoServer().listen(0, "127.0.0.1");
-  await once(server, "listening");
-  url = `http://127.0.0.1:${server.address().port}`;
-  browser = await chromium.launch({ args: ["--disable-features=SyntheticPointerActions", "--enable-unsafe-swiftshader"] });
-});
-after(async () => {
-  await browser?.close();
-  if (server) await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+const openPage = useBrowser({
+  launchOptions: { args: ["--disable-features=SyntheticPointerActions", "--enable-unsafe-swiftshader"] },
 });
 
 const exhibits = [
@@ -71,15 +59,9 @@ const cameraControls = ["Orbit left", "Orbit right", "Orbit up", "Orbit down",
   "Pan left", "Pan right", "Pan up", "Pan down", "Zoom in", "Zoom out"];
 
 async function open(t, options = {}, init) {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce", ...options });
-  const errors = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  t.after(async () => {
-    await page.context().close();
-    assert.deepEqual(errors, []);
+  const page = await openPage(t, options, {
+    beforeNavigate: init && ((page) => page.addInitScript(init)),
   });
-  if (init) await page.addInitScript(init);
-  await page.goto(url);
   await page.locator("#station-log .gt-surface svg > g").waitFor({ state: "attached" });
   await page.locator("#recency-map .gn-map svg").waitFor();
   await page.evaluate(async () => {

@@ -1,19 +1,14 @@
 import assert from "node:assert/strict";
-import { once } from "node:events";
 import test from "node:test";
-import { chromium } from "playwright";
-import { createDemoServer } from "../../demo/server.mjs";
+import { useBrowser } from "./harness.mjs";
+
+const openPage = useBrowser({
+  path: "/globe",
+  pageOptions: { viewport: undefined, reducedMotion: "no-preference" },
+});
 
 test("G3-G5: the standalone globe supports canvas, keyboard and list interaction", async (t) => {
-  const server = createDemoServer().listen(0, "127.0.0.1");
-  t.after(() => server.close());
-  await once(server, "listening");
-  const browser = await chromium.launch();
-  t.after(() => browser.close());
-  const page = await browser.newPage({ viewport: { width: 1100, height: 900 } });
-  const errors = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto(`http://127.0.0.1:${server.address().port}/globe`);
+  const page = await openPage(t, { viewport: { width: 1100, height: 900 } });
   const canvas = page.locator("#globe canvas");
   const box = await canvas.boundingBox();
   const radius = Math.min(box.width, box.height) * 0.46;
@@ -131,7 +126,6 @@ test("G3-G5: the standalone globe supports canvas, keyboard and list interaction
     });
     await session.detach();
   }
-  assert.deepEqual(errors, []);
 });
 
 async function mountAreaProbe() {
@@ -185,14 +179,9 @@ async function mountAreaProbe() {
 }
 
 test("G3-G8: area paint and typed picks, collision-aware labels, wheel and camera motion", async (t) => {
-  const server = createDemoServer().listen(0, "127.0.0.1");
-  t.after(() => server.close());
-  await once(server, "listening");
-  const browser = await chromium.launch();
-  t.after(() => browser.close());
-  const page = await browser.newPage({ colorScheme: "light", deviceScaleFactor: 3 });
-  await page.clock.install();
-  await page.goto(`http://127.0.0.1:${server.address().port}/globe`);
+  const page = await openPage(t, { colorScheme: "light", deviceScaleFactor: 3 }, {
+    beforeNavigate: (page) => page.clock.install(),
+  });
   await page.evaluate(mountAreaProbe);
   const canvas = page.locator("#globe-probe canvas");
   const click = async (longitude, latitude) => {
