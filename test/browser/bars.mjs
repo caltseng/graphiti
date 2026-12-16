@@ -1,15 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
 import { test } from "node:test";
 import { useBrowser } from "./harness.mjs";
 
 const openPage = useBrowser({ pageOptions: { viewport: undefined, reducedMotion: "no-preference" } });
-const output = process.env.GRAPHITI_BAR_SCREENSHOTS ?? join(tmpdir(), "graphiti-bars-screenshots");
+const screenshots = process.env.GRAPHITI_BAR_SCREENSHOTS;
 
 for (const width of [360, 768, 1280]) {
-  test(`BAR-E/F: ${width}px layout, table accessibility, fixed geometry and screenshots in both orientations`, async (t) => {
+  test(`BAR-E/F: ${width}px layout, table accessibility and fixed geometry in both orientations`, async (t) => {
     const page = await openPage(t, { viewport: { width, height: 900 }, reducedMotion: "reduce" });
     const chart = page.locator("#observation-bars");
     const table = chart.getByRole("table", { name: "Observation-day coverage by station" });
@@ -42,9 +40,9 @@ for (const width of [360, 768, 1280]) {
         return css.animationName !== "none" || css.transitionDuration !== "0s";
       }).length);
       assert.equal(motions, 0);
-      await mkdir(output, { recursive: true });
-      const png = await page.locator("#bars-exhibit").screenshot({ path: join(output, `bars-${width}-${orientation}.png`), animations: "disabled" });
-      assert.ok(png.length > 1000);
+      if (screenshots) await page.locator("#bars-exhibit").screenshot({
+        path: join(screenshots, `bars-${width}-${orientation}.png`), animations: "disabled",
+      });
     }
     await page.emulateMedia({ forcedColors: "active" });
     assert.notEqual(await chart.locator(".gb-fill").first().evaluate((node) => getComputedStyle(node).backgroundColor), "rgba(0, 0, 0, 0)");

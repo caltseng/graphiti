@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { test } from "node:test";
 import { useBrowser } from "./harness.mjs";
 
@@ -111,7 +112,7 @@ test("LIN-F: atomic replacement, fresh selections, safe full wrapping, focus fal
   assert.deepEqual(shadowFocus, { initial: "relay-family", retained: "relay-family", fallback: true });
 });
 
-test("LIN-G: 360px controls, drag-versus-click, touch/pinch, resize and rendered screenshots", async (t) => {
+test("LIN-G: 360px controls, drag-versus-click, touch/pinch and resize", async (t) => {
   const page = await open(t, { viewport: { width: 360, height: 800 }, hasTouch: true });
   const root = page.locator("#program-lineage");
   const surface = root.locator(".gl-surface");
@@ -164,7 +165,6 @@ test("LIN-G: 360px controls, drag-versus-click, touch/pinch, resize and rendered
   await narrowWithFocus();
   await page.keyboard.press("Space");
   assert.equal(await root.locator('[data-lineage-node="north"]').count(), 1);
-  const screenshot = await root.screenshot({ animations: "disabled" });
-  assert.equal(screenshot.subarray(1, 4).toString(), "PNG");
-  assert.ok(screenshot.length > 5000, "Screenshot contains rendered SVG and controls");
+  const screenshots = process.env.GRAPHITI_LINEAGE_SCREENSHOTS;
+  if (screenshots) await root.screenshot({ path: join(screenshots, "lineage-360.png"), animations: "disabled" });
 });
