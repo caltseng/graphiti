@@ -196,9 +196,14 @@ Evidence: user scenarios and country text-view precedent.
 
 Prioritize the graph at 320px portrait and short landscape while supporting
 desktop split resizing. Render one continuous chart with one shared time axis.
-When lanes overflow across time, scroll along the lane axis inside the chart
-with lane titles and the time axis pinned, not by widening the page or splitting
-the plot. A host filter may narrow the visible lane set. Wrap/truncate labels
+Fit the visible time span inside the viewport after borders and native scrollbar
+space. Only pan and zoom change time. Show one native scrollbar for overflowing
+lanes (down for horizontal time, sideways for vertical time), none when lanes fit.
+Never nest vertical scrolling around the chart. Keep lane titles pinned clear of
+cards. A definite-height host must fit controls, range, frame and legend at rest
+even with `overflow: auto`. Render dated relationships in `relationshipListHost`
+or behind a compact disclosure, never as a long list below the plot.
+A host filter may narrow the visible lane set. Wrap/truncate labels
 without losing reachable full accessible text.
 Use semantic theme tokens and non-color relationship cues.
 
@@ -339,9 +344,9 @@ and when zoomed in, in both orientations. This adds obligations; it does not rel
    Use no encoding that is not in the key; minimize the number of encodings.
 8. **One continuous plot.** Show every lane on one shared time axis unless narrowed by
    a host or reader lane filter. Never stack separate lane or event panels or repeat
-   the axis. Overflowing lanes scroll inside the chart with pinned lane titles and
-   date axis, not page-wide overflow. Lane heights follow their visible rows.
-   The former fit-without-nested-scroll wording caused stacked panels and is superseded.
+   the axis. Only overflowing lanes scroll, with pinned lane titles clear of cards
+   and a pinned date axis. Apply P0-08's one-scrollbar and definite-height rules
+   at every zoom level, including phones and the dated-list disclosure.
 9. **Upright text.** Entry names in vertical orientation remain horizontal by default; rotated
    labels are an explicit opt-in.
 10. **Read through a zoom transition.** Keep true date anchors and selection fixed in the
@@ -394,7 +399,7 @@ Run graph scenarios in both orientations unless inherently nonvisual.
 | K: Relationship-first exploration | In the opt-in presentation, find a named dated or undated entry and explore explicitly directed incident edges without interpreting geometric distance or crossings. Retain all original edge identities, endpoint names, date qualifiers, selection, and the calendar domain when switching presentations. | P0-04, 07, 08, 10 |
 | L: Readable proportional calendar | Summarize group members and combined relationship routes, with in-place previews reachable without hover. At desktop and narrow widths, fit labels in either orientation, mark crossings and continuations beyond visible dates or lanes, and provide keyboard-accessible fallback for badges that cannot fit. Keep dated anchors, group membership and original directed edges. Meet the WWII succession criteria below. | P0-02, 03, 04, 07, 08, 10, 12 |
 | M: Dense dated events | Distinguish concurrent campaigns and nearby point events at fit and in the final months of WWII. | P0-02, 04, 12 |
-| N: Production-scale exploration | At 1440x900 on hosted Chromium, explore the scale fixture in both orientations: scroll its lanes under a pinned date axis, drag from cards and labels, zoom through all four levels with button, wheel and pinch coverage, select without dragging, and open an in-place preview. Meet the P0-11 budgets without splitting the chart or widening the page. | P0-02, 04, 06, 07, 08, 11, 12 |
+| N: Production-scale exploration | At 1440x900 on hosted Chromium, explore the scale fixture in both orientations: scroll its lanes under a pinned date axis, drag from cards and labels, zoom through all four levels with button, wheel and pinch coverage, select without dragging, and open an in-place preview. Meet P0-11. With classic scrollbars at 1280x720, 1440x900, 1920x1080 and 1227x870 (1.5 device scale), verify both orientations in a definite-height auto-overflow host: only lanes scroll, no time or host overflow, no title/card overlap before or after scrolling. Exercise the external dated list and compact fallback. | P0-02, 04, 06, 07, 08, 11, 12 |
 
 For L and M use the [gallery fixtures](../../demo/ww2-fixtures.mjs) in compact
 calendar mode. Count only individually drawn entry names, not a member mentioned

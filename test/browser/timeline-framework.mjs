@@ -291,6 +291,7 @@ async function assertFrameworkInteractions(page, root, key, mock) {
   }
 
   if (mock === "m1") {
+    await root.locator(".gt-dated-relationships summary").click();
     const ordinary = root.locator('.gt-transition button[data-gt-action*="weimar>nazi"]');
     await ordinary.focus();
     await page.keyboard.press("Enter");
@@ -377,7 +378,9 @@ for (const [mock, theme, width, height, start, end, orientation, expected] of [
       const card = root.locator('.gt-node-label[data-gt-action*="gdr"]');
       assert.match(await card.textContent(), /^East Germany/);
       assert.match(await card.getAttribute("aria-label"), /^East Germany \(German Democratic Republic\)\. 1949-10-07/);
+      await root.locator(".gt-dated-relationships summary").click();
       await root.locator(".gt-transition").filter({ hasText: "occupied as" }).first().waitFor();
+      await root.locator(".gt-dated-relationships summary").click();
       // V: one shared card column, thin tracks, upright text and leaders from true start dates at one scale.
       assert.equal(await root.getAttribute("data-columns"), "");
       assert.deepEqual((await labelOverlaps(root)).overlaps, []);

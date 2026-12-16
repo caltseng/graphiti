@@ -25,7 +25,6 @@ const cardGap = 8;
 const minCard = 120;
 /** Cross-axis width of one lane column with two lifespan tracks and the narrowest card, including its gap. */
 export const columnLaneMinimum = 4 + 2 * columnTrack + trackInset + leaderGap + minCard + laneGap;
-const pixelsPerYear: Readonly<Record<Exclude<TimelineLevel, "overview">, number>> = { decades: 34, years: 110, months: 420 };
 
 /** Vertical detail levels use shared card columns; other vertical plots keep the foundation. */
 export function usesVerticalColumns(level: TimelineLevel, vertical: boolean, flowing: boolean, rotated: boolean): boolean {
@@ -43,10 +42,38 @@ export function narrowDetailOrientation(
   return level === "overview" ? "horizontal" : "vertical";
 }
 
-/** Proportional time-axis length: one constant pixels-per-day for the whole visible domain. */
-export function columnTimeLength(level: TimelineLevel, spanDays: number, narrow: boolean, limit: number, minimum: number): number {
-  const perYear = pixelsPerYear[level === "overview" ? "decades" : level] * (narrow ? 1.9 : 1);
-  return Math.round(Math.max(Math.min(minimum, limit), Math.min(limit, spanDays / 365.2425 * perYear)));
+/** Reserve space for later labels before placing each one near its date. Grow sideways, never down. */
+export function packVerticalLabels(items: readonly { start: number; height: number }[], length: number,
+  first: number, gap: number, inset = 0) {
+  const positions = [];
+  let column = 0;
+  for (let i = 0; i < items.length; column++) {
+    // A single tall label gets a separate column, including the plot's end padding.
+    if (first + items[i]!.height > length) {
+      if (!column && first > 0) column++;
+      const height = Math.min(items[i]!.height, length + 2 * inset);
+      positions.push({ column, y: (length - height) / 2, height });
+      i++;
+      continue;
+    }
+    let end = i;
+    let remaining = 0;
+    while (end < items.length) {
+      const needed = items[end]!.height + (end === i ? 0 : gap);
+      if (end > i && first + remaining + needed > length) break;
+      remaining += needed;
+      end++;
+    }
+    let top = first;
+    for (; i < end; i++) {
+      const { start, height } = items[i]!;
+      const y = Math.max(top, Math.min(start - 8, length - remaining));
+      positions.push({ column, y, height });
+      top = y + height + gap;
+      remaining -= height + gap;
+    }
+  }
+  return positions;
 }
 
 /**
@@ -74,6 +101,7 @@ export interface VerticalColumnOptions<N> {
   readonly lanes: readonly string[];
   /** Time-axis length in CSS pixels. */
   readonly length: number;
+  readonly inset?: number;
   /** Cross-axis start after the pinned date labels. */
   readonly crossStart: number;
   /** Available cross-axis width. */
@@ -93,16 +121,13 @@ export interface VerticalColumnOptions<N> {
 }
 
 export type VerticalColumnLayout<N extends GraphNode, E extends GraphEdge> = ReturnType<typeof layoutTimeline<N, E>> & {
-  /** Bottom of the lowest card; at least the time-axis length. */
-  readonly alongExtent: number;
   /** False when the requested columns need more than the available width. */
   readonly fits: boolean;
 };
 
 /**
  * Time runs down at one proportional scale. Each lane is a column of thin lifespan tracks (a body reuses the
- * first track whose previous lifespan ended) and one shared card column. A card starts level with its true
- * start date and moves down only when the card above it needs the space; anchors never move.
+ * first track whose previous lifespan ended) and shared card columns. Cards move, anchors never do.
  */
 export function layoutVerticalColumns<N extends GraphNode, E extends GraphEdge>(
   timeline: Timeline<N, E>, view: TimelineView, options: VerticalColumnOptions<N>,
@@ -123,7 +148,6 @@ export function layoutVerticalColumns<N extends GraphNode, E extends GraphEdge>(
   const allot = Math.floor((options.width - options.crossStart - 4) / Math.max(1, options.lanes.length));
   let x = options.crossStart + 4;
   let fits = true;
-  let alongExtent = length;
   for (const lane of options.lanes) {
     const nodes = placed.filter((node) => node.lane === lane && inView(node));
     const sets = new Map<string, Placed<N>[]>();
@@ -176,25 +200,26 @@ export function layoutVerticalColumns<N extends GraphNode, E extends GraphEdge>(
       fits = false;
       cardWidth = minCard;
     }
-    const laneX = x;
-    const cardX = laneX + lineArea + leaderGap;
-    const end = cardX + cardWidth;
     const offset = reads.length;
     reads.push(() => options.measureLaneTitle(lane, cardWidth), ...items.map(({ entry }) => () =>
       entry.kind === "group" ? options.measureGroup(entry.title, entry.members, entry.bounds, cardWidth) :
         options.measureCard(entry.node, cardWidth)));
     placeLanes.push((sizes) => {
+      const laneX = x;
+      const cardX = laneX + lineArea + leaderGap;
       const titleSize = sizes[offset];
       // Titles head the shared card column, leaving the lifespan tracks clear from the first day in view.
-      const title = titleSize ? { ...titleSize, x: cardX, y: 2 - options.header } : null;
-      let last = title ? title.y + title.height + 4 : -Infinity;
+      const title = titleSize ? { width: titleSize.width, height: Math.min(titleSize.height, length + (options.inset ?? 0) - 2),
+        x: cardX, y: 2 - options.header } : null;
+      const positions = packVerticalLabels(items.map(({ top }, index) =>
+        ({ start: top, height: sizes[offset + index + 1]!.height })), length,
+        title ? title.y + title.height + 4 + cardGap : 0, cardGap, options.inset);
+      let end = cardX + cardWidth;
       for (const [index, { entry, glyph, top }] of items.entries()) {
-        const size = sizes[offset + index + 1]!;
-        const cardY = Math.max(top - 8, last + cardGap);
+        const { column, y, height } = positions[index]!;
         const trackX = laneX + trackInset + trackOf[index]! * columnTrack;
-        const label = { x: cardX, y: cardY, width: cardWidth, height: size.height };
-        last = cardY + size.height;
-        alongExtent = Math.max(alongExtent, last);
+        const label = { x: cardX + column * (cardWidth + cardGap), y, width: cardWidth, height };
+        end = label.x + cardWidth;
         const hitX = Math.max(laneX, trackX - 12);
         const mark = { entry, glyph, origin: { x: trackX, y: glyph.start }, label,
           hit: { x: hitX, y: top - 12, width: Math.min(24, cardX - hitX), height: 24 } };
@@ -205,15 +230,15 @@ export function layoutVerticalColumns<N extends GraphNode, E extends GraphEdge>(
         }
       }
       laneBands.push({ id: lane, cross: [laneX, end + laneGap / 2], title });
+      x = end + laneGap;
     });
-    x = end + laneGap;
   }
   const sizes = options.measureBatch ? options.measureBatch(reads) : reads.map((read) => read());
   placeLanes.forEach((place) => place(sizes));
   const crossExtent = x - laneGap / 2;
   if (crossExtent > options.width) fits = false;
   return { marks, groups, containers: [], routes: [], omitted: [],
-    unplaced: timeline.nodes.filter(({ bounds }) => bounds === null), laneBands, crossExtent, alongExtent, fits };
+    unplaced: timeline.nodes.filter(({ bounds }) => bounds === null), laneBands, crossExtent, fits };
 }
 
 /** Draws a body or stacked group as a lifespan track and a card in its column's shared card column. */

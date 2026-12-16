@@ -25,7 +25,7 @@ export const axisInset = 16;
 
 export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   svg: SVGSVGElement, labels: HTMLElement, axis: HTMLElement, size: LabelSize, view: TimelineView,
-  layout: ReturnType<typeof layoutTimeline<N, E>> & { readonly overviewBands?: OverviewBands; readonly alongExtent?: number },
+  layout: ReturnType<typeof layoutTimeline<N, E>> & { readonly overviewBands?: OverviewBands },
   nodeLabel: (node: N) => string,
   action: PlotAction,
   ticks: CalendarTicks | null,
@@ -54,7 +54,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   const inset = vertical ? axisInset : captions.headingInset ?? axisInset;
   const length = vertical ? size.height : size.width;
   const width = vertical ? layout.crossExtent : size.width + inset + axisInset;
-  const height = vertical ? Math.max(size.height, layout.alongExtent ?? 0) + axisInset * 2 : layout.crossExtent;
+  const height = vertical ? size.height + axisInset * 2 : layout.crossExtent;
   svg.setAttribute("width", String(width));
   svg.setAttribute("height", String(height));
   const graphics = doc.createDocumentFragment();
@@ -104,6 +104,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
       const heading = doc.createElement("h3");
       heading.className = "gt-lane-title";
       heading.textContent = title;
+      heading.title = title;
       if (captions.story && !captions.story.lane(lane.id)) heading.dataset.story = "quiet";
       fitLabel(heading, lane.title.x, lane.title.y, lane.title, wrapper);
       if (inset > axisInset && !vertical) {

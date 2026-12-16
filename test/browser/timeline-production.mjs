@@ -13,6 +13,258 @@ const duration = ({ domain }) => domain.end - domain.start;
 const p95 = (values) => [...values].sort((a, b) => a - b)[Math.ceil(values.length * .95) - 1];
 const max = (values) => Math.max(0, ...values);
 
+test("N / P0-08: a fixed host scrolls only lanes with classic scrollbars", async (t) => {
+  const page = await pageFor(t, { deviceScaleFactor: 1.5 }, { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+  await page.evaluate(async () => {
+    const { mountProductionTimeline } = await import("/demo/production-timeline.mjs");
+    const host = document.createElement("div");
+    host.id = "scale-probe";
+    host.style.cssText = "width: 75vw; height: calc(100vh - 138px); overflow: auto";
+    const list = document.createElement("aside");
+    document.body.replaceChildren(host, list);
+    window.production = mountProductionTimeline(host, "vertical", { relationshipListHost: list });
+  });
+  const host = page.locator("#scale-probe");
+  for (const [width, height] of [[1280, 720], [1440, 900], [1920, 1080], [1227, 870]]) {
+    await page.setViewportSize({ width, height });
+    for (const orientation of ["vertical", "horizontal"]) {
+      await page.evaluate(o => window.production.setOrientation(o), orientation);
+      await nextFrame(page);
+      for (const offset of [0, 320]) {
+        await host.locator(".gt-viewport").evaluate((v, n) => v.scrollTo(n, n), offset);
+        await nextFrame(page);
+        const result = await host.evaluate((host) => {
+          const v = host.querySelector(".gt-viewport");
+          const vertical = v.dataset.orientation === "vertical";
+          const axes = [host, ...host.querySelectorAll("*")].flatMap(e => {
+            const style = getComputedStyle(e);
+            return ["X", "Y"].filter(axis => /auto|scroll/.test(style[`overflow${axis}`]) &&
+              (axis === "X" ? e.scrollWidth > e.clientWidth : e.scrollHeight > e.clientHeight))
+              .map(axis => `${e.className}:${axis}`);
+          });
+          const titles = [...v.querySelectorAll(".gt-lane-title")].map(e => e.getBoundingClientRect());
+          const cards = [...v.querySelectorAll(".gt-label")].map(e => e.getBoundingClientRect());
+          return {
+            axes, hostX: host.scrollWidth - host.clientWidth, hostY: host.scrollHeight - host.clientHeight,
+            time: vertical ? v.scrollHeight - v.clientHeight : v.scrollWidth - v.clientWidth,
+            classic: vertical ? v.offsetHeight - v.clientHeight > 2 : v.offsetWidth - v.clientWidth > 2,
+            scrolled: (vertical ? v.scrollLeft : v.scrollTop) > 0,
+            titles: titles.length, cards: cards.length > 0,
+            overlap: titles.some(a => cards.some(b => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top)),
+          };
+        });
+        assert.deepEqual(result, { axes: [`gt-viewport:${orientation === "vertical" ? "X" : "Y"}`],
+          hostX: 0, hostY: 0, time: 0, classic: true, scrolled: offset > 0, titles: 18, cards: true, overlap: false },
+        `${width}x${height} ${orientation} ${offset}`);
+      }
+    }
+  }
+  assert.equal(await host.locator(".gt-stubs").count(), 0);
+  const checkListFocus = async scope => {
+    const row = scope.locator(".gt-transition:visible").first();
+    for (const control of [row.locator("button").first(), row.locator("button").last(), row.locator("[data-gt-action]")]) {
+      await control.focus();
+      await page.evaluate(() => window.production.resize());
+      await nextFrame(page);
+      assert.ok(await control.evaluate(e => e === document.activeElement));
+    }
+    await page.keyboard.press("Enter");
+    await nextFrame(page);
+    assert.equal((await state(page)).selection.kind, "edge");
+    await page.keyboard.press("Escape");
+    await nextFrame(page);
+    assert.ok(await row.locator("[data-gt-action]").evaluate(e => e === document.activeElement));
+  };
+  await checkListFocus(page.locator("aside"));
+  await page.evaluate(() => window.production.destroy());
+  assert.equal(await page.locator("aside > *").count(), 0);
+  await host.evaluate(async host => {
+    const { mountProductionTimeline } = await import("/demo/production-timeline.mjs");
+    window.production = mountProductionTimeline(host);
+  });
+  const summary = host.locator(".gt-dated-relationships summary");
+  assert.ok(await host.locator(".gt-stubs").isHidden());
+  await summary.click();
+  await nextFrame(page);
+  assert.ok(await host.locator(".gt-stubs").isVisible());
+  assert.equal(await host.evaluate(h => h.scrollHeight - h.clientHeight), 0);
+  await checkListFocus(host);
+  await summary.click();
+  await setSpan(page, 16);
+  await page.evaluate(() => {
+    window.production.setOrientation("vertical");
+    window.production.setVisibleLanes([window.production.getVisibleLanes()[0]]);
+  });
+
+  await nextFrame(page);
+  const plot = host.locator(".gt-viewport");
+  assert.equal(await plot.locator(".gt-lane-title").count(), 1);
+  assert.deepEqual(await plot.evaluate(v => [v.scrollWidth - v.clientWidth, v.scrollHeight - v.clientHeight]), [0, 0]);
+});
+
+test("D / P0-05: wheel anchor survives a classic lane scrollbar appearing and disappearing", async t => {
+  const page = await pageFor(t, {}, { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+  for (const vertical of [false, true]) {
+    const errors = await page.evaluate(async vertical => {
+      const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
+      const { mountTimeline } = await import("/dist/timeline-browser.js");
+      const { stationLog, timelineOptions } = await import("/demo/fixtures.mjs");
+      const model = createTimeline(stationLog, timelineOptions);
+      if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+      const host = document.createElement("div");
+      host.style.cssText = "width: 1600px; --gt-height: 1400px";
+      document.body.replaceChildren(host);
+      const chart = mountTimeline(host, model.value, { nodeLabel: n => n.label,
+        initialView: { ...resetTimelineView(model.value), orientation: vertical ? "vertical" : "horizontal" } });
+      const v = host.querySelector(".gt-viewport");
+      const surface = v.querySelector(".gt-surface");
+      const length = () => (vertical ? v.clientHeight : v.clientWidth) - 32;
+      const origin = () => (vertical ? v.getBoundingClientRect().top + v.clientTop :
+        v.getBoundingClientRect().left + v.clientLeft) + 16;
+      const pixel = Math.round(origin() + length() / 2);
+      const date = ({ start, end }) => start + (end - start) * (pixel - origin()) / length();
+      const results = [];
+      for (const overflow of [true, false]) {
+        const before = date(chart.getView().domain), oldLength = length();
+        const box = v.getBoundingClientRect();
+        surface.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: -100,
+          clientX: vertical ? box.left + 40 : pixel, clientY: vertical ? pixel : box.top + 40 }));
+        // Change lane capacity between the gesture and its paint, without resizing the time axis.
+        if (vertical) host.style.width = overflow ? "220px" : "1600px";
+        else host.style.setProperty("--gt-height", overflow ? "90px" : "1400px");
+        for (let i = 0; i < 5; i++) await new Promise(requestAnimationFrame);
+        const domain = chart.getView().domain;
+        results.push([Math.sign(length() - oldLength), Math.round(Math.abs(date(domain) - before) * length() / (domain.end - domain.start))]);
+      }
+      chart.destroy();
+      return results;
+    }, vertical);
+    assert.deepEqual(errors, [[-1, 0], [1, 0]], vertical ? "vertical" : "horizontal");
+  }
+});
+
+test("D / P0-05: vertical zoom keeps the screen date when the lane picker toggles", async t => {
+  const page = await pageFor(t, { hasTouch: true, viewport: { width: 1440, height: 900 } });
+  await page.evaluate(async () => {
+    const { mountProductionTimeline } = await import("/demo/production-timeline.mjs");
+    const host = document.createElement("div");
+    document.body.replaceChildren(host);
+    window.production = mountProductionTimeline(host, "vertical");
+  });
+  const plot = page.locator(".gt-viewport");
+  const picker = page.locator(".gt-lane-picker");
+  const cdp = await page.context().newCDPSession(page);
+  for (const touch of [false, true]) {
+    await setSpan(page, 80);
+    await nextFrame(page);
+    for (const closer of [true, false]) {
+      const box = await plot.boundingBox();
+      const x = Math.round(box.x + 240), y = Math.round(box.y + box.height / 2);
+      const date = () => plot.evaluate((v, y) => {
+        const { start, end } = window.production.getView().domain;
+        const length = v.clientHeight - 32;
+        return { day: start + (end - start) * (y - v.getBoundingClientRect().top - v.clientTop - 16) / length,
+          daysPerPixel: (end - start) / length };
+      }, y);
+      const before = await date();
+      if (touch) {
+        const send = (type, gap) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: gap ?
+          [{ id: 1, x, y: y - gap }, { id: 2, x, y: y + gap }] : [] });
+        await send("touchStart", closer ? 40 : 80);
+        await send("touchMove", closer ? 80 : 40);
+        await send("touchEnd");
+      } else {
+        await page.mouse.move(x, y);
+        await page.mouse.wheel(0, closer ? -120 : 120);
+      }
+      await picker.waitFor({ state: closer ? "visible" : "hidden", timeout: 5000 });
+      await nextFrame(page);
+      const after = await date();
+      assert.ok(Math.abs(after.day - before.day) <= after.daysPerPixel, `${touch} ${closer}`);
+    }
+  }
+});
+
+test("N: narrow fallback overview settles with a classic lane scrollbar", async t => {
+  const page = await pageFor(t, { viewport: { width: 480, height: 870 } },
+    { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+  await page.evaluate(async () => {
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const { createTimeline } = await import("/dist/timeline.js");
+    const { states, statesOptions } = await import("/demo/ww2-fixtures.mjs");
+    const model = createTimeline(states, statesOptions);
+    if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+    const host = document.createElement("div");
+    document.body.replaceChildren(host);
+    mountTimeline(host, model.value, { density: "compact", maxPlotHeight: 160, nodeLabel: n => n.label });
+  });
+  await nextFrame(page);
+  await nextFrame(page);
+  assert.deepEqual(await page.locator(".gt-viewport").evaluate(async v => {
+    const mark = v.querySelector(".gt-surface > svg > g");
+    for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
+    return [v.offsetWidth - v.clientWidth > 2, v.scrollWidth === v.clientWidth, !!mark?.isConnected];
+  }), [true, true, true]);
+});
+
+test("N: phone overview returns focus from either dated list to the viewport", async t => {
+  const page = await pageFor(t);
+  for (const destination of ["external", "inline", "summary"]) {
+    await page.setViewportSize({ width: 1227, height: 870 });
+    await page.evaluate(async external => {
+      const { mountTimeline } = await import("/dist/timeline-browser.js");
+      const { createTimeline } = await import("/dist/timeline.js");
+      const { states, statesOptions } = await import("/demo/ww2-fixtures.mjs");
+      const model = createTimeline(states, statesOptions);
+      if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+      const host = document.createElement("div"), list = document.createElement("aside");
+      document.body.replaceChildren(host, list);
+      window.production = mountTimeline(host, model.value, {
+        density: "compact", maxPlotHeight: 620, nodeLabel: n => n.label,
+        relationshipListHost: external ? list : undefined, presentationData: { curatedGroups: [] },
+      });
+    }, destination === "external");
+    const summary = page.locator(".gt-dated-relationships summary");
+    if (destination === "inline") await summary.click();
+    if (destination === "summary") await summary.focus();
+    else await page.locator(".gt-transition:visible button").first().focus();
+    await page.setViewportSize({ width: 480, height: 870 });
+    await page.locator(".gt-surface[data-phone-overview]").waitFor({ state: "attached", timeout: 5000 });
+    assert.ok(await page.locator(".gt-viewport").evaluate(v => v === document.activeElement));
+    await page.evaluate(() => window.production.destroy());
+  }
+});
+
+test("N: short vertical calendars keep tall labels inside the surface and expose full names", async t => {
+    const page = await pageFor(t);
+    await page.evaluate(async () => {
+      const { mountTimeline } = await import("/dist/timeline-browser.js");
+      const { createTimeline } = await import("/dist/timeline.js");
+      const { states, statesOptions, war } = await import("/demo/ww2-fixtures.mjs");
+      const model = createTimeline(states, statesOptions);
+      if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+      const host = document.createElement("div");
+      document.body.replaceChildren(host);
+      const label = "A very long multiline historical description ".repeat(5);
+      mountTimeline(host, model.value, {
+        density: "compact", maxPlotHeight: 64, nodeLabel: () => label, laneTitle: () => label,
+        initialView: { version: 1, orientation: "vertical", selection: null,
+          domain: { start: Date.UTC(1944, 0, 1) / 86400000, end: Date.UTC(1946, 0, 1) / 86400000 } },
+        presentationData: { events: war.nodes.map(n => ({ id: n.id, label, placement: n.at })) },
+      });
+    });
+    await nextFrame(page);
+    const plot = page.locator(".gt-viewport");
+    for (const selector of [".gt-lane-title", ".gt-event-label", ".gt-node-label"]) {
+      assert.ok(await plot.locator(selector).evaluateAll(elements => elements.length && elements.every(e => {
+        const box = e.getBoundingClientRect(), surface = e.closest(".gt-surface").getBoundingClientRect();
+        return box.height > 0 && box.top >= surface.top && box.bottom <= surface.bottom &&
+          (e.getAttribute("aria-label") ?? e.textContent).includes("historical description");
+      })), selector);
+    }
+    assert.equal(await plot.evaluate(v => v.scrollHeight - v.clientHeight), 0);
+});
+
 test("N: the flowing vertical calendar measures independent probes together", async (t) => {
   const page = await pageFor(t, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const result = await page.evaluate(async () => {

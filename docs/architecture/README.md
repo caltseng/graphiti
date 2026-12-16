@@ -408,15 +408,26 @@ the plot; the browser also bounds its height to keep lane overflow inside the
 chart. In both orientations one continuous plot shares one time axis. At
 decades, years and months, upright vertical calendars read time downward at one
 proportional scale: each chosen lane is a column of thin lifespan tracks with
-one shared card column, and leaders join each card to its true start. A
+shared card columns, and leaders join each card to its true start. A
 `lanePickerLabel` group (default `Lanes`) optionally filters the columns;
 `initialLanes`, `getVisibleLanes` and `setVisibleLanes` expose the same choice,
 and selecting an entry in a hidden lane shows that lane. Below 600px plot width
 these detail levels default to vertical and the overview to horizontal until
 the reader or host chooses an orientation (toolbar, `setOrientation`, a
 `setView` orientation change or a vertical `initialView`).
-Overflowing lanes stay in the plot's scroll area. The date axis stays in the
-chart frame and lane headers stay at their time-axis origin through time scrolling.
+Only overflowing lanes get a native scrollbar (down for horizontal time,
+sideways for vertical time). The pinned date axis fits the viewport's client
+box after borders and any scrollbar; pan and zoom move time. Lane headings
+stay clear of cards. Give the mount a definite height to bound the complete
+calendar, including controls, range and key, even with `overflow: auto`. Allow
+space for those controls and a readable plot; do not add a vertical scroller
+around the chart. With auto height the phone overview follows page flow.
+
+Pass `relationshipListHost: HTMLElement` to `mountTimeline` to place the dated
+relationship list in a separate sibling outside the height budget. The mount
+appends its own themed list, updates it with the chart, hides it in relationship
+mode and removes only that list on `destroy()`. Otherwise **Dated relationships**
+is a closed disclosure with its own bounded content, not an ancestor of the plot.
 
 Upright compact vertical views size ticks together, including shared card
 columns. Views without shared columns also batch node labels and lane titles

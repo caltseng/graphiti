@@ -35,6 +35,12 @@ scope; consumer repositories own their integrations.
 
 ## Production-scale timeline
 
+Scenario N's [classic scrollbar check](../test/browser/timeline-production.mjs)
+ran locally in Chromium 145 on Windows at 1.5 device scale (1280x720,
+1440x900, 1920x1080 and 1227x870). In both orientations the definite-height
+host had no overflow, the viewport scrolled only across lanes, and no title
+intersected a card at rest or after 320 CSS pixels of lane scrolling.
+
 The public [Church History explorer](https://main-branch.com/church-history/)
 rendered 18 lane columns. Its [published graph payload](https://main-branch.com/data/data.js)
 contained 92 records, 78 relationships and 37 presentation events, with record
@@ -142,6 +148,13 @@ All measured interactions changed the view, but the dense 10,000-record
 vertical Decades window took about 46 seconds to redraw on zoom and 43
 seconds to settle after drag. This is a stress fixture, not a responsive
 10,000-record capacity claim.
+
+During P0-08 host integration, the hosted horizontal 10,000-record zoom click
+timed out at 120 seconds. With horizontal detail probes batched, the same
+four-level case on Windows Chromium 145.0.7632.6 (1440x900) took 215.1 s
+with a `:has(> .gt-calendar)` mount selector and 58.1 s with a direct mount
+class. Months zoom paint fell from 67.7 s to 1.6 s. These are single local
+runs, not a comparison against the hosted runner. The click limit is unchanged.
 
 ## Compact vertical phone layout
 
@@ -261,8 +274,8 @@ landmarks and emulated 44px touch targets. See the
 
 #### Explicit horizontal phone detail
 
-Choose **Horizontal** in the phone detail view to scroll dates within the
-plot, not the page. See the [months](gallery/ww2-phone-horizontal-months.png),
+Choose **Horizontal** in the phone detail view to pan dates and scroll only
+lanes. See the [months](gallery/ww2-phone-horizontal-months.png),
 [years](gallery/ww2-phone-horizontal-years.png) and
 [decades](gallery/ww2-phone-horizontal-decades.png) captures.
 
