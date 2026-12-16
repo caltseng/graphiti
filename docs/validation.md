@@ -583,6 +583,114 @@ Decades task was longer in every pair (64 to 68, 52 to 62, and 55 to 82 ms).
 Neither orientation passed the full gate in any pair. The rendering patch was
 not published.
 
+### Data-change motion budget (M4)
+
+Run `node --test test/browser/data-motion.mjs` after the production build.
+The gate requires frame p95 below 20 ms and no main-thread task over 50 ms.
+The timeline probe filters and restores the 109-record, 18-lane,
+90-relationship, 40-event production fixture near 1970 at the Years level,
+in each orientation. The other probes run data or scope changes in the gallery.
+
+Local Chromium 145.0.763.2.6, Windows, Ryzen 9 5900HS, 1440 × 900:
+
+| Timeline filter/restore | Horizontal p95 / max long task | Vertical p95 / max long task |
+|---|---:|---:|
+| Initial | 16.8 ms / none | 33.4 ms / 56 ms |
+| Round 1: reuse keyed text measurements | 33.3 ms / none | 16.8 ms / 55 ms |
+| Round 2: defer style reads and exit copies | 33.3 ms / none | 33.4 ms / none |
+| Follow-up after level-retarget correction | 33.3 ms / none | 16.8 ms / none |
+| Round 3: no forced reads mid-render (below), run 1 | 16.8 ms / none | 16.8 ms / none |
+| Round 3, run 2 | 16.7 ms / none | 33.3 ms / 51 ms |
+| Round 3, full suite runs 1–3 | 33.3, 16.8, 16.8 ms / none | 16.8, 33.4, 16.8 ms / none |
+| Round 3 merged with main, shared host at about 40 % load | 16.8 ms / none | 33.3 ms / none |
+
+The sampler counts the update's own paint frame. Each window therefore
+includes one frame of base timeline rendering, and p95 tolerates only one
+such frame across the two windows. A trace showed motion was not the only
+cost: the plot's synchronous reads forced extra style and layout passes in
+the paint frame. Round 3 removes them:
+
+- the old marks are sampled when the change is requested, while layout is
+  still clean, instead of after the update has mutated the DOM;
+- ancestor overflow clips are read in the clean pre-paint phase rather than
+  after the new plot is inserted (`getComputedStyle` there forced a full style
+  recalculation);
+- the end-of-axis tick collision check runs with the paint's other layout reads
+  rather than mid-render;
+- relationship-caption placement no longer allocates a rectangle per candidate.
+
+Round 4 targets the restore step, which hosted CI showed was the remaining
+margin risk in the vertical orientation. The timeline now writes each moving or
+entering mark's first keyframe inline in the update frame and starts the Web
+Animations on the next frame, so animation setup and layer creation leave the
+frame that renders the change. Exit copies are still created in the update
+frame. A pending start counts as running: new input samples the held values,
+and disabling `dataChanges` restores the marks' own inline styles. Matched,
+interleaved traces of the vertical update frame on the shared local host (median
+of 12, `dataChanges` off as the control in the same session):
+
+| Update frame task | Filter | Restore |
+|---|---:|---:|
+| Before round 4, motion on | 11.2 ms | 20.0 ms |
+| Before round 4, `dataChanges` off | 8.2 ms | 15.9 ms |
+| Round 4, motion on | 12.0 ms | 19.7 ms |
+| Round 4, `dataChanges` off | 9.2 ms | 18.6 ms |
+
+Restore overhead from motion fell from about 4 ms to about 1 ms. Filter still
+pays about 3 ms for the exit copies. Across 16 sampled windows per mode, deferral
+added no slow frame at the start frame.
+
+The remaining local misses were on a shared host (about 50 % CPU load from
+other test runs). The same host's M0 probe, which this change doesn't
+target, showed 120–157 ms tasks during those runs. Hosted CI on Linux
+Chromium 145.0.7632.6 is the reference environment:
+
+| Hosted CI timeline filter/restore | Runner CPU | Horizontal p95 / max long task | Vertical p95 / max long task |
+|---|---|---:|---:|
+| Before round 3 | Xeon 6973P-C | 16.8 ms / none | 16.8 ms / none |
+| Round 3, merged with main (`3e02452`) | Xeon Platinum 8573C | 16.7 ms / none | 16.7 ms / none |
+| Round 3 (`bbf8228`) | Hosted Linux | 16.8 ms / none | 16.7 ms / none |
+| Round 3 plus playback-mask fix (`e33587a`) | Hosted Linux | 16.7 ms / none | 16.7 ms / none |
+| Merged with main's traces (`df91648`) | Hosted Linux | 16.7 ms / none | 16.8 ms / none |
+| Trace-dimming fix (`01612b1`), attempt 1 | Hosted Linux | 16.8 ms / none | 33.3 ms / none (failed) |
+| Trace-dimming fix (`01612b1`), attempt 2 | Hosted Linux | 16.8 ms / none | 33.3 ms / none (failed) |
+| Round 4, merged with main's entrance and feedback (`b3a7f38`) | EPYC 9V74 | 16.8 ms / none | 16.7 ms / none |
+| Merged with main's restored limits (`400f959`) | EPYC 7763 | 16.8 ms / none | 33.3 ms / none (failed) |
+
+| Gallery probe | Local frame p95 | Hosted CI at `3e02452` | Long task observed |
+|---|---:|---:|---|
+| Pie | 16.7 ms | 16.8 ms | None |
+| Bars | 16.7 ms | 16.8 ms | None |
+| Network | 16.7 ms | 16.8 ms | None |
+| Lineage | 16.8 ms | 16.7 ms | None |
+| Globe | 16.7 ms | 16.7 ms | None |
+
+On the slower EPYC 7763 runner at `400f959`, two frames of the vertical filter
+window missed vsync. Main's unchanged M0 production gate also failed on that run
+(a 59 ms vertical Decades task; M4 does no work on level changes while
+`transitions` is on). The gate report now lists each slow frame's index and
+duration. Locally, index 1 (the frame that renders the change) is the slow one.
+
+#### Round 5: contained exit ghosts
+
+Inside the paint frame, M4 adds about 0.8 ms in `play()` and about 2 ms of
+style and layout afterwards. That style and layout is nearly all exit ghosts:
+removing them leaves 0.7 ms. Each ghost has a fixed box, so the overlay and
+every ghost now use `contain: strict`. Median of 11 interleaved local runs,
+production vertical filter, 1440 × 900:
+
+| Variant | `play()` | Style and layout after paint |
+|---|---:|---:|
+| Before | 0.8 ms | 2.0 ms |
+| Contained overlay and ghosts | 0.7 ms | 1.4 ms |
+| No ghosts (reference only) | 0.5 ms | 0.8 ms |
+
+The host was 41–75 % loaded by other runs, so these are relative numbers only.
+Hosted CI is the reference.
+
+“None” means the Long Tasks observer reported no entry. Experimental 3D
+renderer updates remain instant and are not covered by this M4 budget.
+
 #### Restoring the original limits
 
 A Chromium trace of the first vertical Decades task showed about ten forced

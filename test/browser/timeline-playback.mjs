@@ -63,7 +63,7 @@ test("M1: off and false add no resources; runtime disable restores the original 
     window.probe.destroy();
     // Glide (M8) is on by default and has its own resource test; hold it off so only playback varies.
     const disabled = mount({ playback: false, level: "full", transitions: false, feedback: false, trace: false,
-      entrance: false, glide: false });
+      entrance: false, glide: false, dataChanges: false });
     return { baseline, off, disabled };
   });
   const { listeners, ...baseline } = report.baseline;
@@ -174,3 +174,33 @@ for (const preference of ["system", "host"]) {
     assert.equal(await root.evaluate((node) => node.getAnimations({ subtree: true }).length), 0);
   });
 }
+
+test("M1 with M4: hiding a lane while paused never shows masked future labels", async (t) => {
+  const page = await pageFor(t);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const report = await page.evaluate(async () => {
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const { createTimeline } = await import("/dist/timeline.js");
+    const body = (id, lane, year) => ({ id, label: id, lane, kind: "body",
+      placement: { kind: "interval", start: { value: `${year}-01-01` }, end: { kind: "ongoing" } } });
+    const data = createTimeline({ nodes: [body("EarlyA", "A", 1900), body("EarlyB", "B", 1901), body("LateA", "A", 1950),
+      body("LateB", "B", 1951)], edges: [] }, { placementOf: ({ placement }) => placement,
+      edgePlacementOf: ({ placement }) => placement, isStructural: () => true,
+      lanes: { order: ["A", "B"], of: ({ lane }) => lane } });
+    if (!data.ok) throw new Error(JSON.stringify(data.diagnostics));
+    const host = document.createElement("main");
+    document.body.replaceChildren(host);
+    const chart = mountTimeline(host, data.value, { density: "compact", maxPlotHeight: 620, motion: { playback: true },
+      nodeLabel: ({ label }) => label, laneTitle: (lane) => lane });
+    chart.setOrientation("vertical");
+    for (let i = 0; i < 4; i++) await new Promise((done) => requestAnimationFrame(done));
+    const columns = host.querySelector(".graphiti-timeline").hasAttribute("data-columns");
+    const seeked = chart.playback.seek(Date.parse("1925-01-01") / 86_400_000);
+    const masked = [...host.querySelectorAll("[data-gt-playback-future]")].map(({ textContent }) => textContent).join(" ");
+    chart.setVisibleLanes(["A"]);
+    await new Promise((done) => requestAnimationFrame(done));
+    const copies = [...document.body.querySelectorAll("[aria-hidden=true][inert] *")].map(({ textContent }) => textContent).join(" ");
+    return { columns, seeked, masked: /LateB/.test(masked), leaked: /Late/.test(copies), exited: /EarlyB/.test(copies) };
+  });
+  assert.deepEqual(report, { columns: true, seeked: true, masked: true, leaked: false, exited: true });
+});

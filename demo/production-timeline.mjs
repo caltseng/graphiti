@@ -76,23 +76,34 @@ function observatoryGraph(records) {
   return { nodes: [...nodes, ...extraNodes], edges: [...edges, ...extraEdges] };
 }
 
-export function mountProductionTimeline(host, orientation = "horizontal", {
-  records = productionScale.records, onLevelChange, relationshipListHost, inspector, curatedGroups, motion,
-} = {}) {
-  const model = createTimeline(observatoryGraph(records), {
+export function productionTimeline(records = productionScale.records, filtered = false) {
+  const graph = observatoryGraph(records);
+  const visible = new Set(filtered ? lanes.filter((_, index) => index % 2 === 1) : lanes);
+  const selected = filtered ? graph.nodes.filter(({ lane }) => visible.has(lane)) : graph.nodes;
+  const ids = filtered ? new Set(selected.map(({ id }) => id)) : undefined;
+  const model = createTimeline({
+    nodes: selected, edges: ids ? graph.edges.filter(({ source, target }) => ids.has(source) && ids.has(target)) : graph.edges,
+  }, {
     placementOf: (record) => record.placement,
     edgePlacementOf: (record) => record.placement,
     isStructural: (edge) => edge.phrase === "established",
-    lanes: { order: lanes, of: (record) => record.lane },
+    lanes: { order: [...visible], of: (record) => record.lane },
   });
   if (!model.ok) throw new Error(model.diagnostics.map(({ message }) => message).join(" "));
-  return mountTimeline(host, model.value, {
+  return model.value;
+}
+
+export function mountProductionTimeline(host, orientation = "horizontal", {
+  records = productionScale.records, onLevelChange, relationshipListHost, inspector, curatedGroups, motion,
+} = {}) {
+  const model = productionTimeline(records);
+  return mountTimeline(host, model, {
     name: "Observatory network timeline",
     density: "compact",
     maxPlotHeight: 620,
     nodeLabel: (record) => record.label,
     laneTitle: (lane) => lane,
-    initialView: { ...resetTimelineView(model.value), orientation },
+    initialView: { ...resetTimelineView(model), orientation },
     onLevelChange,
     relationshipListHost,
     inspector,
@@ -117,6 +128,7 @@ const exhibit = document.getElementById("production-timeline");
 if (exhibit) {
   const fixture = document.getElementById("observatory-fixture");
   const level = document.getElementById("observatory-level");
+  const filter = document.getElementById("observatory-filter");
   let chart;
   watchDemoMotion(() => chart);
   exhibit.style.minHeight = "1px";
@@ -133,12 +145,19 @@ if (exhibit) {
       onLevelChange: ({ level: current }) => { level.value = current; },
     });
     level.value = chart.getLevel();
+    filter.setAttribute("aria-pressed", "false");
   }
   fixture.addEventListener("change", load);
   document.getElementById("observatory-jump").addEventListener("click", () => {
     const domain = observatoryDomain(observatorySpans[level.value]);
     if (!chart) load();
     chart.setView({ ...chart.getView(), domain });
+  });
+  filter.addEventListener("click", () => {
+    if (!chart) load();
+    const filtered = filter.getAttribute("aria-pressed") !== "true";
+    chart.update(productionTimeline(Number(fixture.value), filtered));
+    filter.setAttribute("aria-pressed", String(filtered));
   });
   observer.observe(exhibit);
 }

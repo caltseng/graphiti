@@ -325,6 +325,7 @@ test("PIE-I/J: interrupted animation, reduced motion, safe text and independent 
     const alt = makeModel([root("Literal text", 1), record("one", "root", "<img src=x onerror=alert(1)>", numeric(1))], "safe");
     const invalid = a.update(alt, alt.initialState, { outer: 1, inner: 2 });
     const beforeUpdate = a.getState();
+    a.setMotion({ dataChanges: false });
     unwrap(a.update(alt, alt.initialState));
     const afterUpdate = marks.getAnimations().length;
     const safe = { text: box.querySelector(".gp-row-action").textContent, images: box.querySelectorAll("img").length };

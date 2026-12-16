@@ -119,9 +119,13 @@ for (const chart of ["timeline-horizontal", "timeline-vertical", "pie", "bars", 
     assert.equal((await read()).animations, 0, "enabling entrance should not replay an existing chart");
     assert.ok(await page.evaluate(() => window.rootIdentity === document.querySelector("#probe").firstElementChild));
     if (chart === "bars") {
-      await page.evaluate(() => window.replaceAppearance());
+      // With dataChanges on, a replacement animates as M4 instead (data-motion.mjs).
+      await page.evaluate(() => {
+        window.appearance.setMotion({ transitions: false, autoRotate: false, dataChanges: false });
+        window.replaceAppearance();
+      });
       assert.ok((await read()).animations > 0, "data replacement should replay the entrance");
-      await page.evaluate(() => window.appearance.setMotion({ entrance: false, feedback: false }));
+      await page.evaluate(() => window.appearance.setMotion({ entrance: false, feedback: false, dataChanges: false }));
       assert.equal((await read()).animations, 0, "disabling during entrance cancels it immediately");
       assert.equal(await page.locator("#probe .graphiti-bars").getAttribute("data-orientation"), "vertical");
       await page.evaluate(() => window.appearance.setMotion({ transitions: false, autoRotate: false }));

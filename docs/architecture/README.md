@@ -72,8 +72,22 @@ starting rotation. An explicit nested `true` exposes the control without
 starting rotation. The globe's imperative `flyTo` snaps to the requested view
 in reduced or off mode.
 
+`dataChanges` animates state changes, not initial paint. Timeline cards and lanes
+move on model or lane-filter updates. Bars move and resize on model updates;
+`textOnly` bars stay instant. Pie sectors sweep on updates, and plain integer
+counts interpolate without changing their accessible values mid-animation.
+Network and lineage nodes move between observations and scopes, respectively.
+Globe feature updates crossfade the old and new projected canvas without rerunning
+projection per frame. The experimental 3D views continue to update instantly.
+M4 uses 220 ms ease-in-out in full motion and snaps for reduced motion. Legacy
+timeline zoom takes precedence when `transitions` is enabled. Pie drill/up
+uses only `transitions`; `dataChanges` does not override its opt-out.
+
 The 2D timeline, pie, bars, lineage, network and globe use `entrance` on mount
-and data replacement, not on camera or layout changes. Toggling it off cancels
+and data replacement, not on camera or layout changes. When `dataChanges` is
+enabled, a data replacement on a chart that already shows marks animates as an
+M4 data change instead of replaying the entrance, so one change never animates
+twice; with `dataChanges` off the replacement replays the entrance. Toggling it off cancels
 an in-flight entrance; toggling it back on applies to the next data replacement.
 `feedback` enables hover, press and keyboard-focus cues without changing the
 selection or chart values. Reduced motion skips entrance and uses stationary
