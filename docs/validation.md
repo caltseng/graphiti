@@ -504,6 +504,7 @@ Local Chromium 145.0.763.2.6, Windows, Ryzen 9 5900HS, 1440 × 900:
 | Round 3: no forced reads mid-render (below), run 1 | 16.8 ms / none | 16.8 ms / none |
 | Round 3, run 2 | 16.7 ms / none | 33.3 ms / 51 ms |
 | Round 3, full suite runs 1–3 | 33.3, 16.8, 16.8 ms / none | 16.8, 33.4, 16.8 ms / none |
+| Round 3 merged with main, shared host at about 40 % load | 16.8 ms / none | 33.3 ms / none |
 
 The sampler counts the update's own paint frame. Each window therefore
 includes one frame of base timeline rendering, and p95 tolerates only one
@@ -522,20 +523,21 @@ the paint frame. Round 3 removes them:
 
 The remaining local misses were on a shared host (about 50 % CPU load from
 other test runs). The same host's M0 probe, which this change doesn't
-target, showed 120–157 ms tasks during those runs. Hosted CI on the
-Intel Xeon 6973P-C runner is the reference environment:
+target, showed 120–157 ms tasks during those runs. Hosted CI on Linux
+Chromium 145.0.7632.6 is the reference environment:
 
-| Hosted CI (Linux, Xeon 6973P-C) | Horizontal p95 / max long task | Vertical p95 / max long task |
-|---|---:|---:|
-| Before round 3 | 16.8 ms / none | 16.8 ms / none |
+| Hosted CI timeline filter/restore | Runner CPU | Horizontal p95 / max long task | Vertical p95 / max long task |
+|---|---|---:|---:|
+| Before round 3 | Xeon 6973P-C | 16.8 ms / none | 16.8 ms / none |
+| Round 3, merged with main (`3e02452`) | Xeon Platinum 8573C | 16.7 ms / none | 16.7 ms / none |
 
-| Gallery probe | Frame p95 | Long task observed |
-|---|---:|---|
-| Pie | 16.7 ms | None |
-| Bars | 16.7 ms | None |
-| Network | 16.7 ms | None |
-| Lineage | 16.8 ms | None |
-| Globe | 16.7 ms | None |
+| Gallery probe | Local frame p95 | Hosted CI at `3e02452` | Long task observed |
+|---|---:|---:|---|
+| Pie | 16.7 ms | 16.8 ms | None |
+| Bars | 16.7 ms | 16.8 ms | None |
+| Network | 16.7 ms | 16.8 ms | None |
+| Lineage | 16.8 ms | 16.7 ms | None |
+| Globe | 16.7 ms | 16.7 ms | None |
 
 “None” means the Long Tasks observer reported no entry. Experimental 3D
 renderer updates remain instant and are not covered by this M4 budget.
