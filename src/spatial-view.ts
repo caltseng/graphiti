@@ -3,6 +3,7 @@ import {
   dolly, fitCamera, frameCamera, orbit, project, type Bounds, type Camera, type Point, type Pose, type Vec3,
 } from "./spatial-camera.js";
 import { createSpatialRenderer, prepareMeshes, type Mesh } from "./spatial-renderer.js";
+import { wheelDeltaPixels } from "./wheel.js";
 
 type Scene = { bounds: Bounds; meshes: readonly Mesh[]; pose?: Pose | undefined; background?: Vec3 | undefined };
 type Options = {
@@ -272,8 +273,7 @@ export function mountSpatialView(canvas: HTMLCanvasElement, scene: Scene, option
     event.preventDefault();
     const point = localPoint(event);
     const size = measure();
-    const units = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? size.height : 1;
-    const factor = Math.exp(Math.max(-1, Math.min(1, event.deltaY * units * 0.002)));
+    const factor = Math.exp(Math.max(-1, Math.min(1, wheelDeltaPixels(event, size.height) * 0.002)));
     const plane = anchor(point);
     if (!renderer) return;
     camera = dolly(camera, size, point, point, factor, plane);

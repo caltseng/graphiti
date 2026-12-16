@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 import { chromium } from "playwright";
 
 const origin = "http://spatial.test";
-const files = new Set(["dom.js", "spatial-view.js", "spatial-camera.js", "spatial-renderer.js"]);
+const files = new Set(["dom.js", "wheel.js", "spatial-view.js", "spatial-camera.js", "spatial-renderer.js"]);
 const html = `<!doctype html>
 <html lang="en"><meta charset="utf-8"><title>Spatial test scene</title>
 <style>canvas{display:block;width:360px;height:240px;touch-action:none}canvas[hidden]{display:none}</style>
