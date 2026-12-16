@@ -41,6 +41,13 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
   element.hidden = true;
   element.setAttribute("role", "region");
   let trigger: HTMLButtonElement | undefined;
+  let hovering = false;
+  let panState: "idle" | "dragging" | "released" = "idle";
+  let leaveTimer: number | undefined;
+  const cancelLeave = () => {
+    win.clearTimeout(leaveTimer);
+    leaveTimer = undefined;
+  };
   let suppressed: HTMLButtonElement | undefined;
   let endpointsOpen = false;
   let repainting = false;
@@ -49,6 +56,8 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
   const dismiss = (restore = false) => {
     const origin = trigger;
     if (!origin) return;
+    cancelLeave();
+    hovering = false;
     // Removing a focused control can synchronously re-enter dismiss via focusout.
     trigger = undefined;
     opening?.cancel();
@@ -77,8 +86,12 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
     element.style.left = `${Math.max(0, Math.min(root.clientWidth - element.offsetWidth, box.left - frame.left - root.clientLeft))}px`;
     element.style.top = `${Math.max(0, Math.min(win.innerHeight - height, y)) - frame.top - root.clientTop}px`;
   };
-  const show = (target: HTMLButtonElement, showEndpoints = false) => {
-    if (target === trigger) return;
+  const show = (target: HTMLButtonElement, showEndpoints = false, hover = false) => {
+    if (target === trigger) {
+      cancelLeave();
+      if (!hover) hovering = false;
+      return;
+    }
     dismiss();
     const key = target.dataset.gtAction;
     const data = key && options.resolve(key);
@@ -96,6 +109,7 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
     }));
     if (!rows.length) return;
     trigger = target;
+    hovering = hover;
     suppressed = undefined;
     target.setAttribute("aria-expanded", "true");
     if (options.useNaturalTabOrder(target)) target.setAttribute("aria-keyshortcuts", "ArrowDown");
@@ -191,7 +205,8 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
   const snapshot = () => {
     const current = options.active();
     const focused = current instanceof HTMLButtonElement && element.contains(current);
-    return { key: trigger?.dataset.gtAction, focused, action: focused ? current.dataset.gtAction : undefined,
+    return { key: hovering && leaveTimer !== undefined ? undefined : trigger?.dataset.gtAction,
+      focused, hovering, action: focused ? current.dataset.gtAction : undefined,
       control: focused ? current.dataset.gtPreviewKey : undefined, endpointsOpen,
       dismissedKey: suppressed?.dataset.gtAction };
   };
@@ -200,7 +215,8 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
     target.setAttribute("aria-expanded", "false");
   };
   const restore = (target: HTMLButtonElement, state: ReturnType<typeof snapshot>) => {
-    show(target, state.endpointsOpen);
+    if (state.hovering && panState !== "idle") return;
+    show(target, state.endpointsOpen, state.hovering);
     if (state.focused) {
       const replacement = Array.from(element.querySelectorAll("button")).find((control) =>
         state.action ? control.dataset.gtAction === state.action : control.dataset.gtPreviewKey === state.control);
@@ -208,11 +224,20 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
     }
   };
   for (const scope of scopes) {
-    for (const event of ["pointerover", "focusin"]) scope.addEventListener(event, (e) => {
+    for (const event of ["pointerover", "pointermove", "focusin"]) scope.addEventListener(event, (e) => {
+      if (e instanceof PointerEvent) {
+        if (panState === "dragging" || e.pointerType === "touch") return;
+        // Capture release and layout can synthesize pointerover under a stationary cursor.
+        if (e.type === "pointermove") {
+          if (panState !== "released") return;
+          panState = "idle";
+        } else if (panState === "released") return;
+      } else if (repainting && panState !== "idle") return;
       const target = e.target instanceof Element && e.target.closest<HTMLButtonElement>("button[data-gt-action]");
       if (!target || target.tabIndex === -1 || target === suppressed || element.contains(options.active())) return;
-      if (e instanceof PointerEvent && (e.pointerType === "touch" || !options.previewOnHover(target))) return;
-      show(target);
+      if (e instanceof PointerEvent) {
+        if (options.previewOnHover(target)) show(target, false, true);
+      } else if (target !== trigger || target.matches(":focus-visible")) show(target);
     }, { signal });
     scope.addEventListener("focusout", (event) => {
       if (event.target === suppressed) suppressed = undefined;
@@ -223,6 +248,17 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
           !(relatedTarget instanceof Node && suppressed.contains(relatedTarget))) suppressed = undefined;
     }, { signal });
   }
+  element.addEventListener("focusin", () => { hovering = false; }, { signal });
+  element.addEventListener("pointerenter", cancelLeave, { signal });
+  root.addEventListener("pointerout", ({ target, relatedTarget }) => {
+    if (!hovering || !trigger || !(target instanceof Node) ||
+        !(trigger.contains(target) || element.contains(target))) return;
+    if (relatedTarget instanceof Node && (trigger.contains(relatedTarget) || element.contains(relatedTarget))) return;
+    // Allow the pointer to cross the gap to the interactive preview.
+    cancelLeave();
+    leaveTimer = win.setTimeout(() => { if (hovering) dismiss(); }, 160);
+  }, { signal });
+  signal.addEventListener("abort", cancelLeave, { once: true });
   root.addEventListener("pointerleave", () => {
     suppressed = undefined;
     if (!element.contains(options.active()) && options.active() !== trigger) dismiss();
@@ -258,6 +294,10 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
   element.addEventListener("pointercancel", () => { swipe = undefined; }, { signal });
   win.addEventListener("scroll", position, { signal, capture: true, passive: true });
   return { element, show, dismiss, snapshot, restore, suppress, onKey,
+    setPanning(active: boolean) {
+      panState = active ? "dragging" : "released";
+      if (active && hovering) dismiss();
+    },
     beginPaint() { repainting = true; dismiss(); },
     endPaint() { repainting = false; },
     get trigger() { return trigger; } };

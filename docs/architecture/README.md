@@ -446,7 +446,11 @@ for hidden endpoints without inventing relationships.
 
 Drag along the plot's time axis to pan, including when starting on a card or
 group, and roll the wheel/trackpad to zoom at the pointer. The drag threshold
-separates release activation from a pan; the drawing translates before the
+separates release activation from a pan. The camera dismisses hover previews
+at that threshold rather than relying on pointer exit during capture. Hover
+resumes on fresh pointer movement, not capture release or focus restoration.
+Moving from a trigger into its preview has a 160 ms grace period.
+The drawing translates before the
 layout catches up at settle. One finger pans; a second finger pinches and leaving one down
 continues panning from its last position. Drag across the plot to scroll tracks.
 Outside the plot the page keeps native gestures; Shift+wheel is not intercepted.
