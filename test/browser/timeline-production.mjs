@@ -142,6 +142,18 @@ for (const orientation of ["horizontal", "vertical"]) {
     assert.ok(await preview.isHidden(), "release and repaint do not restore hover");
     const target = await visibleCard();
     assert.ok(target, "a card remains available for activation");
+    // At the first lane, a cross-axis drag toward the card clamps at scroll zero.
+    await page.mouse.move(target.x - (along === "y" ? 8 : 0), target.y - (along === "x" ? 8 : 0));
+    await page.mouse.down();
+    await page.mouse.move(target.x, target.y);
+    await page.mouse.up();
+    await nextFrame(page);
+    await plot.focus();
+    await page.mouse.down();
+    assert.ok(await preview.isHidden(), "a stationary second press does not reopen hover via focus");
+    await page.mouse.move(target.x + (along === "y" ? 8 : 0), target.y + (along === "x" ? 8 : 0));
+    assert.ok(await preview.isHidden(), "a repeated pan does not pin a preview");
+    await page.mouse.up();
     await page.mouse.move(target.x, target.y);
     await preview.waitFor();
     const axis = await geometry(root.locator(".gt-axis"));

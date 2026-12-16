@@ -237,7 +237,10 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
       if (!target || target.tabIndex === -1 || target === suppressed || element.contains(options.active())) return;
       if (e instanceof PointerEvent) {
         if (options.previewOnHover(target)) show(target, false, true);
-      } else if (target !== trigger || target.matches(":focus-visible")) show(target);
+      } else if (target.matches(":focus-visible") || (panState === "idle" && target !== trigger)) {
+        // A second press without movement must not turn mouse focus into a pinned preview.
+        show(target);
+      }
     }, { signal });
     scope.addEventListener("focusout", (event) => {
       if (event.target === suppressed) suppressed = undefined;
