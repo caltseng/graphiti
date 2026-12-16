@@ -29,7 +29,7 @@ import { snapCalendarDay } from "./timeline-calendar.js";
 import { bindStillGoing } from "./timeline-still-going.js";
 import { decorateDatedCard, decorateDetailCard, detailCardContent, detailCardLabel, usesDetailCards } from "./timeline-detail-cards.js";
 import { decorateEventLabel, layoutTimeAnnotations, timeAnnotations, timelineAxis } from "./timeline-months.js";
-import type { DetailRelationships } from "./timeline-detail-routes.js";
+import { detailRouteGeometry, type DetailRelationships } from "./timeline-detail-routes.js";
 import { layoutOverview, overviewLabel, overviewRouteOverflow } from "./timeline-overview.js";
 import { allowsCalendarPageFlow, isPhoneOverview, renderPhoneOverview } from "./timeline-phone-overview.js";
 import {
@@ -430,6 +430,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   }
 
   let layout: Layout<N, E> | undefined;
+  const nextDetailGeometry = detailRouteGeometry(doc);
   const detailBundles = new Map<string, { edges: Timeline<N, E>["edges"]; type: string; title: string }>();
   let pendingReveal: { selection: Selection; focus: boolean } | undefined;
   let wireEndpoint: string | undefined;
@@ -909,6 +910,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     listRoutes = routes;
     return (restoringListKey?: string) => {
+      if (!endpointActions.length) return;
       const visible = new Set<string>();
       for (const [id, card] of cards) {
         if (visibleTriggerBounds(card)) visible.add(id);
@@ -984,10 +986,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const focusedAction = parseActionKey(key);
     const priorGroup = focusedAction?.kind === "group" ? layout?.groups.find(({ mark }) =>
       mark.entry.kind === "group" && mark.entry.id === focusedAction.id) : undefined;
-    viewport.dataset.orientation = view.orientation;
     // Compact label and title styles, including those of measurement nodes, depend on orientation.
-    root.dataset.orientation = view.orientation;
-    axis.dataset.orientation = view.orientation;
+    if (root.dataset.orientation !== view.orientation || viewport.dataset.orientation !== view.orientation) {
+      viewport.dataset.orientation = root.dataset.orientation = axis.dataset.orientation = view.orientation;
+    }
     const orientationLabel = vertical ? "Horizontal" : "Vertical";
     if (orientationButton && orientationButton.textContent !== orientationLabel) orientationButton.textContent = orientationLabel;
     root.toggleAttribute("data-flow", flowing);
@@ -1021,9 +1023,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const axisLength = sized ? vertical ? nextSize.height : nextSize.width : length();
     const ticks: CalendarTicks | null = timeline.extent
       ? timelineAxis(view.domain, axisLength, shownLevel, options.presentationData?.contextPeriods) : null;
-    range.textContent = ticks
+    const rangeText = ticks
       ? formatCalendarRange(view.domain, ticks.unit)
       : "No dated entries";
+    if (range.textContent !== rangeText) range.textContent = rangeText;
     if (!sized) return;
     size = nextSize;
     return { win, flowing, shownLevel, storyPlot, vertical, columns, plotAction, anchoredDetail, visibleContext,
@@ -1193,8 +1196,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const { axisCross, maxWidth, measureNode, measureBatch, measureLabel, measureLabels, measureTitle, measureTitleMinimum, arrangeAnnotations, setColumn } =
       measurePaint(frame, coarse);
     const annotationLayout = arrangeAnnotations();
-    axis.style.top = `${viewport.clientTop}px`;
-    axis.style.left = `${viewport.clientLeft}px`;
+    const { clientTop, clientLeft } = viewport;
+    axis.style.top = `${clientTop}px`;
+    axis.style.left = `${clientLeft}px`;
     axis.style.width = `${vertical ? axisCross : width}px`;
     axis.style.height = `${vertical ? height : axisCross}px`;
     viewport.style.scrollPaddingTop = vertical ? "" : `${axisCross}px`;
@@ -1385,7 +1389,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (phone) viewport.style.removeProperty("height");
     else if (flowing && !vertical) viewport.style.height = `${plotHeight + 2 * viewport.clientTop}px`;
     for (const control of lanePicker.querySelectorAll<HTMLButtonElement>("button[data-lane]")) {
-      control.setAttribute("aria-pressed", String(columns && shownLanes.includes(control.dataset.lane!)));
+      const pressed = String(columns && shownLanes.includes(control.dataset.lane!));
+      if (control.getAttribute("aria-pressed") !== pressed) control.setAttribute("aria-pressed", pressed);
     }
     root.toggleAttribute("data-phone-overview", Boolean(phone));
     surface.toggleAttribute("data-phone-overview", Boolean(phone));
@@ -1399,6 +1404,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       ...(shownLevel === "months" ? { displayDate: (placement) => describePlacement(placement, describeMonthDate) } : {}),
       anchoredCards: anchorCards || columns,
       ...(columns ? { columns } : {}),
+      geometry: nextDetailGeometry(),
       ...(options.edgeGroupTitle ? { summary: options.edgeGroupTitle } : {}),
       register: (id, edges, title) => detailBundles.set(id, { edges, title, type: edgeType(edges[0]!.record) }),
       ...(storyPlot ? { story: (ids: readonly string[]) => ids.every((id) => storyPlot.edges.has(id)) ? "member" as const : "quiet" as const } : {}),
@@ -1508,7 +1514,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }
       endpoints(restoringListKey);
       restoringListKey = undefined;
-      positionDetails();
+      // The initial paint positions details after focus and reveal have been restored.
+      if (fromScroll) positionDetails();
       const continued = Boolean(surface.querySelector(".gt-route-continuation"));
       const flags = Number(continued);
       if (flags === keyFlags) return;
