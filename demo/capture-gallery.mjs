@@ -42,8 +42,8 @@ const captures = [
   ["pie", pie, "#sample-inventory .gp-chart svg > g > path"],
   ["network", "#frequency-exhibit", "#frequency-map .gn-map svg > g"],
   ["network-frequency-3d", "#frequency-exhibit", "#frequency-map .gn-spatial-stage canvas"],
-  ["network-recency-3d", "#recency-exhibit", "#recency-map .gn-spatial-stage canvas"],
   ["network-time", "#recency-exhibit", "#recency-map .gn-map svg"],
+  ["network-recency-3d", "#recency-exhibit", "#recency-map .gn-spatial-stage canvas"],
   ["bars", "#bars-exhibit", "#observation-bars .gb-track"],
   ["lineage", "#lineage-exhibit", "#program-lineage [data-lineage-node]"],
   ["explore-3d", ".explore-3d", ".explore-3d dl"],
@@ -55,7 +55,7 @@ const captures = [
 ].filter(([name]) => requested.length === 0 || requested.includes(name));
 assert.ok(captures.length, "Provide a gallery name: timeline, explore-3d, timeline-3d, timeline-3d-mobile, timeline-dense, timeline-lifespan, "
   + "timeline-lifespan-vertical, timeline-production, timeline-scale-months, ww2-states, ww2-events, pie, pie-3d, network, "
-  + "network-frequency-3d, network-recency-3d, bars, lineage, globe");
+  + "network-frequency-3d, network-time, network-recency-3d, bars, lineage, globe");
 const server = createDemoServer().listen(0, "127.0.0.1");
 let browser;
 

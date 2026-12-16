@@ -311,11 +311,12 @@ at 20 ms p95 or above, or if a long task exceeds 50 ms.
 | Implementation | p95 frame interval | Longest observed long task | Longest input handler |
 | --- | ---: | ---: | ---: |
 | Initial, independent SVG animations | 33.3 ms | None (0 ms recorded) | 7.5 ms |
-| Shipped, one shared opacity loop (43 intervals) | 16.7 ms | None (0 ms recorded) | 3.4 ms |
+| Shipped, one shared opacity loop (43 intervals) | 16.8 ms | None (0 ms recorded) | 3.0 ms |
 
 This slice does not affect the timeline. The test also checks static
 equivalence while disabled/off, runtime toggling, both sources of reduced
-motion, retargeting from the current opacity and fixed mark geometry.
+motion, retargeting from the current opacity, fixed mark geometry, and
+keyboard focus continuity as periods, data, and 2D/3D modes change.
 
 ## 3D network evidence
 

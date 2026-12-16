@@ -453,9 +453,16 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     temporal.caption.textContent = period.label ?? next;
     temporal.slider.setAttribute("aria-valuetext", period.label ? `${period.label} (${next})` : next);
     const focused = activeIn(root);
+    const hadDetailsFocus = focused !== null && inspector.contains(focused);
+    const hadSelection = Boolean(selected);
     const keptSelection = render(spatialScene, animate);
-    if (focused && !focused.isConnected) (keptSelection ? reveal : picker).focus({ preventScroll: true });
-    status.textContent = `Period: ${period.label ?? next}.`;
+    if (hadDetailsFocus && (!keptSelection || !focused?.isConnected)) {
+      if (keptSelection) reveal.focus({ preventScroll: true });
+      else focusList();
+    }
+    if (!keptSelection) origin = undefined;
+    status.textContent = `Period: ${period.label ?? next}.${hadSelection && !keptSelection
+      ? " Selection cleared: record is not in this period." : ""}`;
   }
   function removeTime() {
     if (!temporal) return;
@@ -468,9 +475,11 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   function syncTime(refresh = false, spatialScene?: NetworkScene) {
     if (mode === "3d" || !motion.enabled("networkTime") || !time?.periods.length) {
       const hadTime = Boolean(temporal);
+      const hadSliderFocus = temporal !== undefined && activeIn(root) === temporal.slider;
       removeTime();
       if (hadTime || refresh) render(spatialScene);
       if (hadTime && !refresh) status.textContent = "";
+      if (hadSliderFocus) focusList();
       return;
     }
     if (temporal) {
@@ -583,6 +592,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
       const nextScene = adapter?.prepare(result.value);
       if (nextScene && !nextScene.ok) return reject(nextScene.diagnostics);
       const focused = activeIn(root);
+      const hadSliderFocus = temporal !== undefined && focused === temporal.slider;
       const hadDetailsFocus = focused !== null && inspector.contains(focused);
       const hadSelection = Boolean(selected);
       cancelGestures();
@@ -591,6 +601,10 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
       time = nextTime?.value;
       syncTime(true, nextScene?.value);
       const retained = Boolean(selected);
+      if (hadSliderFocus) {
+        if (temporal) temporal.slider.focus({ preventScroll: true });
+        else focusList();
+      }
       if (hadDetailsFocus && (!retained || !focused?.isConnected)) {
         if (retained) reveal.focus({ preventScroll: true });
         else focusList();

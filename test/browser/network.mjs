@@ -79,12 +79,33 @@ test("M10: disabled and off match the static mount; runtime enable, disable and 
   assert.deepEqual(behavior, { disabled: false, invalid: "invalid-network-time", undated: true, accepted: true,
     osReduced: 0, hostReduced: 0, focus: true, filtered: true, differentBand: true, unchanged: true, sameMap: true });
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  assert.equal(await page.evaluate(() => {
+  const lifecycle = await page.evaluate(async () => {
+    const { recency } = await import("/demo/network-fixtures.mjs");
     const { view } = window.graphitiNetworks.find(({ id }) => id === "recency-map");
+    const root = document.querySelector("#recency-map");
+    const slider = () => root.querySelector("input[type=range]");
+    const picker = root.querySelector(".gn-info select");
     view.setMotion({ level: "reduced", networkTime: true });
     view.setDate("2042-06-09");
-    return document.querySelectorAll("#recency-map [data-network-fading]").length;
-  }), 0);
+    const animations = root.querySelectorAll("[data-network-fading]").length;
+    picker.value = JSON.stringify(["edge", "relay-36-signal"]);
+    picker.dispatchEvent(new Event("change"));
+    root.querySelector(".gn-inspector button").focus();
+    view.setDate("2042-06-12");
+    const hiddenInspectorFallback = document.activeElement === picker;
+    slider().focus();
+    view.update(recency);
+    const updatedSlider = document.activeElement === slider();
+    view.setMotion({ networkTime: false });
+    const disabledFallback = document.activeElement === picker;
+    view.setMotion({ networkTime: true });
+    slider().focus();
+    const entered3D = view.setMode("3d");
+    return { animations, hiddenInspectorFallback, updatedSlider, disabledFallback, entered3D,
+      spatialFallback: document.activeElement === picker && !slider() };
+  });
+  assert.deepEqual(lifecycle, { animations: 0, hiddenInspectorFallback: true, updatedSlider: true, disabledFallback: true,
+    entered3D: true, spatialFallback: true });
 });
 
 test("M10: rapid scrubbing retargets opacity and stays within the largest network fixture budget", async (t) => {
