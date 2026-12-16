@@ -4,9 +4,8 @@ This is a dependency order, not a date commitment. Land the plan before code.
 Each numbered row is one focused PR to `main` through Phalanx, with the
 repository's required checks and independent exact-head review. Implement a
 row only after its prerequisites merge. Keep the existing five hosted check
-names/provenance; when new files require a footprint allowlist change,
-review the smallest explicit addition in the owning slice. No screenshots
-change in this plan-only PR.
+names/provenance. New files in the standard project directories do not need a
+workflow change. No screenshots change in this plan-only PR.
 
 | Order | Depends on | Boundary and evidence before merge |
 | --- | --- | --- |

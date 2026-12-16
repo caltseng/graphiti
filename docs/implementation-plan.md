@@ -142,12 +142,13 @@ Add the smallest meaningful tests with the behavior they protect, starting in
 stage 2; validation is not postponed wholesale until stage 9. Tie fixtures and
 results to P0/PIE/NET IDs and their acceptance matrices. Stage 1 checks docs
 footprint, relative links, pinned source references, ID traceability and diff
-whitespace; the read-only `Graphiti foundation docs` PR check automates the
-footprint, relative links and whitespace subset without a package install.
+whitespace; the read-only `Graphiti foundation docs` PR check validates required
+documents, the directory-based footprint, relative links in tracked Markdown
+and diff whitespace without a package install.
 Stage 2 adds the `Graphiti typed core` hosted check for type checking, build and
 focused tests selected by P0 requirement/scenario IDs. It retains `Graphiti
-foundation docs` for link checks and explicitly admits the new core files into
-its footprint. Stage 3 adds pure timeline fixtures to that same typed check;
+foundation docs` unchanged when adding files under `src/` and `test/`.
+Stage 3 adds pure timeline fixtures to that same typed check;
 see the [timeline architecture](architecture/README.md#pure-timeline) for coverage
 and limits. Stage 4 adds `Graphiti timeline Chromium` for the separate hosted
 browser suite; see the [browser evidence and limits](architecture/README.md#browser-timeline).

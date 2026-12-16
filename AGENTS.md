@@ -87,6 +87,7 @@ ahead of the owning slice.
 
 ## Validation and claims
 
+- New files under `src/`, `test/`, `demo/`, `docs/`, `scripts/` and `.github/` need no CI edit; if a slice needs a path outside the foundation-docs `$allowedPaths` allowlist, update [the workflow](.github/workflows/foundation-docs.yml) or it fails with `Unexpected non-documentation file`.
 - Tie focused tests and fixtures to changed behavior and the relevant spec's
   requirement and scenario IDs.
   Prefer the smallest relevant checks; do not run excessive unrelated suites.
