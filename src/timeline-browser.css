@@ -311,6 +311,8 @@
 .graphiti-timeline [data-graphiti-edge-feedback="muted"] { opacity: .35; }
 .graphiti-timeline [data-graphiti-edge-feedback="linked"] .gt-route { stroke: var(--gt-accent); }
 .graphiti-timeline[data-graphiti-feedback-full] .gt-node-label { transition: translate 120ms ease-in-out; }
+/* An eased translate would make edge-pinned cards trail the pan and drift back on release. */
+.graphiti-timeline[data-graphiti-feedback-full] .gt-node-label.gt-view-pin { transition: none; }
 .graphiti-timeline[data-graphiti-feedback-full] .gt-node-label:is(:hover, :focus-visible, :active) {
   translate: 0 -1px;
   box-shadow: 0 2px 6px var(--gt-line);

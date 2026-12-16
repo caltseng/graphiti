@@ -571,8 +571,8 @@ for (const orientation of ["horizontal", "vertical"]) {
     for (const [level, elapsed] of Object.entries(levels)) assert.ok(elapsed <= 250, `${level}: ${elapsed}ms paint`);
   });
 
-  test(`N / P0-06: a mouse drag at deep zoom pans continuously without snap-back (${orientation})`, async (t) => {
-    const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  for (const reducedMotion of ["reduce", "no-preference"]) test(`N / P0-06: a mouse drag at deep zoom pans continuously without snap-back (${orientation}, ${reducedMotion} motion)`, async (t) => {
+    const page = await pageFor(t, { viewport: { width: 1440, height: 900 }, reducedMotion });
     await page.evaluate(async (orientation) => {
       const { mountProductionTimeline } = await import("/demo/production-timeline.mjs");
       const host = document.createElement("main");
@@ -583,9 +583,13 @@ for (const orientation of ["horizontal", "vertical"]) {
     const root = page.locator("#scale-probe");
     const plot = root.locator(".gt-viewport");
     const along = orientation === "vertical" ? "y" : "x";
+    const settledMotion = () => page.waitForFunction(() =>
+      !document.querySelector("#scale-probe [data-graphiti-entrance-pending]") &&
+      !document.querySelector("#scale-probe").getAnimations({ subtree: true }).length);
     for (const [level, years] of [["years", 12], ["months", 1]]) {
       await setSpan(page, years);
       await nextFrame(page);
+      await settledMotion();
       assert.equal(await root.locator(".graphiti-timeline").getAttribute("data-level"), level);
       // Entries that began before the view sit at its leading edge; start the drag on one of them.
       const card = await plot.evaluate((node) => {
@@ -622,11 +626,19 @@ for (const orientation of ["horizontal", "vertical"]) {
       assert.ok(revealed, `${level}: the strip revealed by the drag shows off-view drawing`);
       await page.mouse.up();
       await nextFrame(page);
+      if (await plot.evaluate((node) => Boolean(node.querySelector(".is-gliding")))) {
+        assert.ok(Math.abs((await position())[along] - pinned[along]) < 1, `${level}: the context card stays at the edge while gliding`);
+      }
+      await page.waitForFunction(() => !document.querySelector("#scale-probe .is-gliding"));
       await nextFrame(page);
+      await nextFrame(page);
+      await settledMotion();
       const after = await state(page);
       const length = along === "x" ? box.width : box.height;
       const moved = (before.domain.start - after.domain.start) / duration(before) * length;
-      assert.ok(moved > distance * 0.6 && moved < distance * 1.2, `${level}: the visible domain moved ${moved}px for a ${distance}px drag`);
+      // Full motion may coast past the release point and settle on a round unit.
+      assert.ok(moved > distance * 0.6 && (reducedMotion !== "reduce" || moved < distance * 1.2),
+        `${level}: the visible domain moved ${moved}px for a ${distance}px drag`);
       assert.deepEqual(after.selection, before.selection, `${level}: a drag from a card does not select it`);
       const settled = await position();
       assert.ok(settled && Math.abs(settled[along] - pinned[along]) < 2,

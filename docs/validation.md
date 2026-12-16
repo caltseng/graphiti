@@ -114,9 +114,12 @@ spring back. Edge cards and ongoing arrows now counter-translate during a drag o
 glide, clamped to their own dates. The plot also draws one view length of hidden
 off-view axis and drawing that shows only while translated. Scenario N's
 deep-zoom drag test drives a real mouse drag from a context card at Years and
-Months in both orientations. It asserts that the card stays at the edge during
+Months in both orientations, with reduced and full motion (full motion covers
+the glide). It asserts that the card stays at the edge during
 and after the drag, that the revealed strip is drawn and that the domain moved.
-It failed in both orientations before the fix. The production budgets passed
+It failed in both orientations before the fix. Independent review found that the
+cards' full-motion `translate` feedback transition made them trail the pan and
+ease back, so pinned cards drop that transition. The production budgets passed
 locally after it: pan p95 16.8 ms in both orientations, with no long pan task.
 
 The hosted WWII calendar check at 1440x900 intermittently lost the focused
