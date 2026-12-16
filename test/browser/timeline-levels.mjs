@@ -215,7 +215,7 @@ test("P0-12: narrow vertical zoom anchors the date under the pointer in the shar
     await nextFrame(page);
     const root = page.locator("#gesture-probe");
     assert.ok(await root.locator(".graphiti-timeline").evaluate((plot) => plot.hasAttribute("data-columns")));
-    const bands = root.locator(".gt-period-band");
+    const bands = root.locator(".gt-period-band:not(.gt-overscan *)");
     assert.equal(await bands.count(), 1);
     const laneBand = bands.last();
     const plot = root.locator(".gt-viewport");

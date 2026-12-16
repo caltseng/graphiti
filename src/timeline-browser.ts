@@ -1515,7 +1515,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       ["structural", ".gt-route.gt-structural"], ["reference", ".gt-route.gt-reference"],
       ["crossings", ".gt-calendar-route"],
     ] as const) {
-      if (surface.querySelector(selector)) drawn.add(entry);
+      if (surface.querySelector(`:is(${selector}):not(.gt-overscan *)`)) drawn.add(entry);
     }
     const contributions = plot.key;
     const focused = activeIn(stubs);
@@ -1793,9 +1793,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         const scale = frame.vertical ? "1 0" : "0 1";
         return [
           { node: axis, from: { scale, opacity: 0 }, delay: 0, duration: 200 },
-          ...entranceSequence(surface, ".gt-lane-title, .gt-grid", { opacity: 0 }, 55, 190, 75),
+          ...entranceSequence(surface, ":is(.gt-lane-title, .gt-grid):not(.gt-overscan *)", { opacity: 0 }, 55, 190, 75),
           ...cards.map((card, i) => ({ ...card, delay: card.delay + step * i })),
-          ...entranceSequence(svg, ".gt-duration", { scale, opacity: 0 }, 130, 260, 260),
+          ...entranceSequence(svg, ".gt-duration:not(.gt-overscan *)", { scale, opacity: 0 }, 130, 260, 260),
           ...entranceSequence(surface, "[data-route-ids]", { opacity: 0 }, 430, 200, 80),
         ];
       }, true);
@@ -1835,6 +1835,14 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let panOffset = 0;
   // A press during a glide holds the painted offset, even past the extent, until it drags or lifts.
   let caught = false;
+  const setPan = (pixels: string) => {
+    plotFrame.style.setProperty("--gt-pan", pixels);
+    plotFrame.style.setProperty("--gt-overscan", "visible");
+  };
+  const clearPan = () => {
+    plotFrame.style.removeProperty("--gt-pan");
+    plotFrame.style.removeProperty("--gt-overscan");
+  };
   const settleDrag = (commit: boolean) => {
     glide.stop();
     caught = false;
@@ -1842,7 +1850,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const domain = dragDomain;
     dragDomain = undefined;
     panOffset = 0;
-    plotFrame.style.removeProperty("--gt-pan");
+    clearPan();
     if (commit && domain && domain.start !== view.domain.start) {
       panned = true;
       apply({ ...view, domain });
@@ -1859,7 +1867,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const start = startAt(Math.min(max, Math.max(min, offset)));
     panOffset = offset;
     dragDomain = clampDomain({ start, end: start + span() }, extent()).domain;
-    plotFrame.style.setProperty("--gt-pan", `${offset}px`);
+    setPan(`${offset}px`);
   };
   const snapStart = (start: number) => {
     const snapped = snapCalendarDay(start, { start, end: start + span() }, length());
@@ -1894,7 +1902,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     surface.classList.remove("is-gliding");
     dragDomain = undefined;
     panOffset = 0;
-    plotFrame.style.removeProperty("--gt-pan");
+    clearPan();
     previewController.setPanning(false);
   }
   // After a wheel or pinch zoom comes to rest, settle the leading edge on the axis's round unit.
@@ -1988,7 +1996,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }
       const start = (dragDomain ?? view.domain).start - delta * span() / length();
       dragDomain = clampDomain({ start, end: start + span() }, extent()).domain;
-      plotFrame.style.setProperty("--gt-pan", `${(view.domain.start - dragDomain.start) / span() * length()}px`);
+      setPan(`${(view.domain.start - dragDomain.start) / span() * length()}px`);
     },
     endDrag(commit) {
       // A cancelled drag that began by catching a glide still springs back inside the extent.

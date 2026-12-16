@@ -102,6 +102,23 @@ passed after the fix, including a stationary second press and repeated drag
 (16.7 ms pan p95). Vertical wheel paint exceeded the 100 ms budget on intermediate
 builds (110.5 and 107.9 ms) and measured 91.1 ms on the final run.
 
+Mouse drag-panning at Years and Months appeared broken on main-branch.com Church
+History (Graphiti `fe85bc70`) and on the production fixture. Pointer capture, the
+5 px threshold and the domain update all worked, and the domain moved 1:1 with the
+drag in Chromium, Edge and Firefox. The visible failure was in the transform-only
+drag. Deep zoom pins most cards at the leading edge because their entries began
+before the view (30 of 30 visible cards at Months on the live site). Those cards
+slid with the pointer and snapped back to the edge on release, and the revealed
+strip had no ticks, gridlines, shading or lifespans, so the chart appeared to
+spring back. Edge cards and ongoing arrows now counter-translate during a drag or
+glide, clamped to their own dates. The plot also draws one view length of hidden
+off-view axis and drawing that shows only while translated. Scenario N's
+deep-zoom drag test drives a real mouse drag from a context card at Years and
+Months in both orientations. It asserts that the card stays at the edge during
+and after the drag, that the revealed strip is drawn and that the domain moved.
+It failed in both orientations before the fix. The production budgets passed
+locally after it: pan p95 16.8 ms in both orientations, with no long pan task.
+
 The hosted WWII calendar check at 1440x900 intermittently lost the focused
 American occupation zone card's preview. The test's earlier clicks left the
 cursor resting over the plot. When a repaint or the focus scroll moved another

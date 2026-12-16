@@ -23,7 +23,9 @@ export function bindStillGoing(svg: SVGSVGElement, win: Window, motion: MotionCo
       const vertical = svg.closest("[data-orientation]")?.getAttribute("data-orientation") === "vertical";
       const gradientId = `gt-still-going-${++glints}`;
       const group = doc.createElementNS(svgNs, "g");
-      group.setAttribute("class", "gt-still-going");
+      group.setAttribute("class", tip.classList.contains("gt-view-pin") ? "gt-still-going gt-view-pin" : "gt-still-going");
+      const pin = tip.getAttribute("style");
+      if (pin) group.setAttribute("style", pin);
       group.setAttribute("aria-hidden", "true");
       const gradient = doc.createElementNS(svgNs, "linearGradient");
       gradient.id = gradientId;

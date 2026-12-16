@@ -188,6 +188,16 @@
   translate: 0 calc(-1 * var(--gt-title-pan, 0px));
   z-index: 3;
 }
+/* Off-view drawing is shown only while the drawing is translated, so a drag reveals content, not a blank strip. */
+.graphiti-timeline :is(.gt-overscan, .gt-overscan-date) { visibility: var(--gt-overscan, hidden); }
+.graphiti-timeline :is(.is-panning, .is-gliding) > svg { overflow: visible; }
+/* Edge-pinned marks (cards for entries that began before the view) stay at the edge until their own dates arrive. */
+.graphiti-timeline .gt-viewport[data-orientation="horizontal"] :is(.is-panning, .is-gliding) .gt-view-pin {
+  translate: clamp(var(--gt-pin-from, 0px), calc(-1 * var(--gt-pan, 0px)), var(--gt-pin-until, 0px)) 0;
+}
+.graphiti-timeline .gt-viewport[data-orientation="vertical"] :is(.is-panning, .is-gliding) .gt-view-pin {
+  translate: 0 clamp(var(--gt-pin-from, 0px), calc(-1 * var(--gt-pan, 0px)), var(--gt-pin-until, 0px));
+}
 .graphiti-timeline .gt-surface[data-page-scroll] { touch-action: pan-y; }
 .graphiti-timeline .gt-playback:not([hidden]) { flex: none; }
 .graphiti-timeline .gt-playback-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
@@ -446,7 +456,7 @@
   border-right: 1px solid var(--gt-border);
   border-radius: .55rem 0 0 .55rem;
 }
-.graphiti-timeline .gt-date {
+.graphiti-timeline :is(.gt-date, .gt-overscan-date) {
   position: absolute;
   color: var(--gt-muted);
   font-size: 11px;
@@ -454,7 +464,7 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.graphiti-timeline .gt-axis[data-orientation="horizontal"] .gt-date {
+.graphiti-timeline .gt-axis[data-orientation="horizontal"] :is(.gt-date, .gt-overscan-date) {
   top: 3px;
   padding-inline-start: 4px;
   translate: var(--gt-axis-pan, 0px) 0;
@@ -463,7 +473,7 @@
   transform: translateX(-100%);
   padding-inline: 0 4px;
 }
-.graphiti-timeline .gt-axis[data-orientation="vertical"] .gt-date {
+.graphiti-timeline .gt-axis[data-orientation="vertical"] :is(.gt-date, .gt-overscan-date) {
   left: 5px;
   transform: translateY(-100%);
   padding-bottom: 1px;
@@ -818,7 +828,7 @@
   font: 600 13px/1.3 system-ui, sans-serif;
 }
 .graphiti-timeline .gt-group-heading .gt-group-context { display: block; color: var(--gt-muted); }
-.graphiti-timeline[data-theme] :is(.gt-qualifier, .gt-group-context, .gt-date, .gt-transition time) {
+.graphiti-timeline[data-theme] :is(.gt-qualifier, .gt-group-context, .gt-date, .gt-overscan-date, .gt-transition time) {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
