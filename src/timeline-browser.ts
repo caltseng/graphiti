@@ -870,6 +870,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   disclosure.addEventListener("toggle", () => {
     if (disclosure.open) paintEndpoints()();
   }, { signal });
+  stubs.addEventListener("focusout", ({ target }) => {
+    if (target instanceof HTMLButtonElement && target.classList.contains("gt-show-endpoint")) {
+      queueMicrotask(() => { if (!signal.aborted) updateEndpointVisibility?.(); });
+    }
+  }, { signal });
   let panned = false;
   let headingInset = axisInset;
   const headingInsetFor = (nextLevel: TimelineLevel, width: number, flowing: boolean, vertical: boolean) => {

@@ -372,6 +372,12 @@ test("vertical endpoint reveal clears the pinned axis without scrolling the host
   assert.equal(await original.evaluate((button) => button.isConnected), false);
   assert.ok(await endpoint.evaluate((button) => button === document.activeElement));
   assert.deepEqual((await geometry()).scroll, before.scroll);
+  const hidden = await endpoint.evaluate(async (button) => {
+    button.closest("li").querySelector("button[data-gt-action]").focus({ preventScroll: true });
+    await Promise.resolve();
+    return button.hidden;
+  });
+  assert.equal(hidden, true, "The revealed endpoint action stops being a tab stop after focus leaves");
 });
 
 test("endpoint reveal scrolls a clipped lane into the visible plot", (t) => assertClippedLaneReveal(t, 1));
