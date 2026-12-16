@@ -8,8 +8,8 @@ evaluation.
 | --- | --- | --- |
 | [Timeline](spec/timeline-library-requirements.md) | Model and Chromium fixtures cover truthful dates and spans, ancestry, compact lanes, grouping and route details, input, resize and teardown. See [production-scale evidence](#production-scale-timeline) and [stress measurements](#timeline-scale-benchmark). | No physical-touch or screen-reader evaluation or cross-engine capacity claim. Rotated vertical labels have no reader-comprehension evaluation. See also [P0-12](#calendar-readability-results). |
 | [Pie/donut](spec/pie-component-requirements.md) | PIE-01 through PIE-07 / PIE-A through PIE-J cover geometry, missing values, drill and focus, label/list access, motion and mount isolation. | No physical-touch or assistive-technology evaluation, cross-engine results or supported scale. |
-| [Network](spec/network-component-requirements.md) | NET-01 through NET-07 / NET-A through NET-H cover identity, typed edge evidence, bands and uncertainty, full cohort access, atomic replacement and input. The package and Chromium checks also cover static SVG and strict CSP. | Live sources, access/ingest and recency/frequency computation are out of scope. No physical-touch or assistive-technology evaluation, cross-engine results or supported scale. |
-| [Globe (G1-G8)](architecture/globe.md#globe-contract-g1-g8) | G1-G4 and G6 cover projection, clipping, holes, hit testing and view bounds; the [globe Chromium fixture](../README.md#globe-browser-check) covers pointer, list and keyboard access, emulated pinch, labels and reduced motion. | No physical-touch, assistive-technology, cross-engine, scale or real boundary-data evidence. Host token overrides are not measured. |
+| [Network](spec/network-component-requirements.md) | NET-01 through NET-08 / NET-A through NET-I cover identity, typed edge evidence, bands and uncertainty, full cohort access, atomic replacement, input, and dated 2D observations. The package and Chromium checks also cover static SVG and strict CSP. | Live sources, access/ingest and recency/frequency computation are out of scope. No physical-touch or assistive-technology evaluation, cross-engine results or supported scale. |
+| [Globe (G1-G8)](architecture/globe.md#globe-contract-g1-g8) | G1-G4 and G6 cover projection, clipping, holes, hit testing and view bounds; the [globe Chromium fixture](../README.md#globe-browser-check) covers pointer, list and keyboard access, emulated pinch, labels and reduced motion. See [M6 journey motion](#m6-globe-journey-motion). | No physical-touch, assistive-technology, cross-engine, scale or real boundary-data evidence. Host token overrides are not measured. |
 | [Ordinal lineage](architecture/lineage.md) | LIN-A through LIN-G cover ordinal lanes, card-clear routing, hidden hops, scoped drill and focus, atomic updates and narrow layout. | No physical-touch, screen-reader, cross-engine or supported-capacity claim. Side channels may cross other edges and grow with edge count. Hosts compute scope/context, not the library. |
 | [Fixed bars](spec/bars-component-requirements.md) | BAR-A through BAR-H cover fixed scales, unplotted values, exact strings and reasons, both orientations at 360/768/1280px, table access and forced colors. | No screen-reader, physical-device, WCAG-conformance, cross-engine, supported category-count or latency claim. |
 | [Interactive 3D](spec/interactive-3d-requirements.md) | Per-chart 3D-T/P/N suites and the [integrated gallery suite](#integrated-3d-gallery-acceptance) cover 3D-01 through 3D-06. Hosted SwiftShader Chromium met the [3D benchmark targets](#3d-benchmark). | Experimental. No physical-touch, screen-reader, cross-engine, hardware-GPU or real-display evidence. No capacity beyond the measured gallery fixtures. |
@@ -32,6 +32,25 @@ scope; consumer repositories own their integrations.
 | Graphiti pie Chromium | 2D and 3D pie |
 | Graphiti network Chromium | 2D and 3D network, ordinal lineage and static reports |
 | Graphiti bars Chromium | Fixed bars and captures |
+
+## M6 globe journey motion
+
+The [globe Chromium check](../test/browser/globe.mjs) samples the full
+[Signal routes fixture](../demo/globe-gallery.mjs): two filled areas (one
+with a hole), three pre-existing routes and four marker stops, at 1x journey
+speed from Play through the final arrival and cleanup frame. On Windows,
+headless Chromium 145.0.7632.6 at 1440x900 measured **16.7 ms p95 frame interval**
+(436 samples; target <20 ms). The Long Tasks observer reported **no task at
+or above 50 ms** in that window. This does not measure shorter tasks or
+establish a capacity limit for other globe datasets. The timeline is
+unaffected.
+
+The browser also compares disabled mounts with and without journey data for
+listener, timer, animation frame and DOM counts, checks pixel-identical final
+canvases for disabled, reduced and full motion, and exercises retargeting,
+pause/resume, keyboard and captured-drag interruption, focus recovery on
+runtime disable in both regular DOM and a shadow root, re-entrant host
+configuration changes, and the OS preference.
 
 ## Production-scale timeline
 
@@ -306,6 +325,24 @@ list or 2D.
 geometry and values, depth picking, shared drill/focus and fallback to 2D or
 the list. The 4,096-segment limit is a geometry bound, not demonstrated
 capacity. See [the hosted checks in PR #23](https://github.com/caltseng/graphiti/pull/23).
+
+## 2D network date-slider motion (M10)
+
+The largest network gallery fixture, Recency across sixty relays, has 61
+nodes, 48 dated relationships and ten selectable periods. On Windows,
+headless Chromium 145.0.7632.6 at 1440 × 900 ran a forward/backward scrub,
+including an in-flight reversal and the final settle. The browser test fails
+at 20 ms p95 or above, or if a long task exceeds 50 ms.
+
+| Implementation | p95 frame interval | Longest observed long task | Longest input handler |
+| --- | ---: | ---: | ---: |
+| Initial, independent SVG animations | 33.3 ms | None (0 ms recorded) | 7.5 ms |
+| Shipped, one shared opacity loop (43 intervals) | 16.7 ms | None (0 ms recorded) | 3.2 ms |
+
+This slice does not affect the timeline. The test also checks static
+equivalence while disabled/off, runtime toggling, both sources of reduced
+motion, retargeting from the current opacity, fixed mark geometry, and
+keyboard focus continuity as periods, data, and 2D/3D modes change.
 
 ## 3D network evidence
 

@@ -54,4 +54,19 @@ export const recency = {
   nodes: [center, ...cohort],
   edges: cohort.filter(({ bandId }) => bandId !== "unobserved").map(({ id }) =>
     edge(`${id}-signal`, "direct", id, center.id, "Last observed signal", [`registry:${id}`])),
+  periods: Array.from({ length: 10 }, (_, index) => {
+    const day = index + 3;
+    const observedEdgeIds = [];
+    const peerBands = {};
+    for (const [i, { id, bandId }] of cohort.entries()) {
+      if (bandId === "unobserved") continue;
+      const last = i < 36 ? 9 : 2;
+      const dates = [1 + i % last, last];
+      const latest = Math.max(...dates.filter((date) => date <= day));
+      if (day - latest <= 2) observedEdgeIds.push(`${id}-signal`);
+      peerBands[id] = latest === -Infinity ? "unobserved" : day - latest <= 7 ? "newer" : "older";
+    }
+    return { date: `2042-06-${String(day).padStart(2, "0")}`,
+      label: `${day - 2}\u2013${day} June 2042 (three UTC dates)`, observedEdgeIds, peerBands };
+  }),
 };

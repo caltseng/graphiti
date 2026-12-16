@@ -121,6 +121,7 @@ and `graphiti/temporal` expose the [core contracts](docs/architecture/README.md#
 styled by the same stylesheet.
 `graphiti/network` exposes the pure network model; `graphiti/network-browser`
 and `graphiti/network.css` provide its native browser mount and styles.
+The 2D map supports a host-configured [observation date slider](docs/architecture/network.md#network-over-time).
 `graphiti/network-3d` adds the [optional spatial mount and mode switch](docs/architecture/network.md#3d-browser-component)
 with the same stylesheet, evidence callbacks and full-cohort picker.
 `graphiti/lineage`, `graphiti/lineage-browser` and `graphiti/lineage.css` provide
@@ -140,7 +141,9 @@ keyboard-accessible feature list. Drag or use the arrow keys to rotate; pinch,
 scroll or use `+`/`-` to zoom; use the view buttons to rotate, zoom or reset.
 The [standalone synthetic demo](demo/globe.html) at `http://127.0.0.1:4173/globe` includes an
 **Auto-rotate** toggle (off initially) and a demo-owned **Fly to atlas view**
-button. See the [focused globe browser check](#globe-browser-check).
+button. Enable `journeys` in the demo's motion settings to follow the
+[keyboard-operable itinerary](docs/architecture/globe.md#journeys-m6).
+See the [focused globe browser check](#globe-browser-check).
 
 For the focused Chromium suite, install the browser with `npm exec -- playwright install chromium`
 and run `npm run test:browser` for timeline (2D and 3D) or `npm run test:browser:pie` for pie.

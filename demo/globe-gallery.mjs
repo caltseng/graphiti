@@ -35,6 +35,7 @@ const selection = document.querySelector("#selection");
 const globe = mountGlobe(document.querySelector("#globe"), {
   motion: demoMotion,
   features,
+  journey: ["amber", "meridian", "tide", "night"],
   selection: "northern",
   view: { longitude: 18, latitude: 12, zoom: 1 },
   labelMinZoom: 1,
