@@ -33,6 +33,7 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
     readonly openGroup?: (trigger: HTMLButtonElement) => void;
     readonly zoomTo: (bounds: TimeDomain) => void;
     readonly positionSelection: (card: HTMLElement, trigger: HTMLElement) => void;
+    readonly onSelectionDismiss: () => void;
   },
 ) {
   const doc = root.ownerDocument;
@@ -58,6 +59,7 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
   const dismiss = (restore = false) => {
     const origin = trigger;
     if (!origin) return;
+    const dismissedSelection = selected && !repainting;
     cancelLeave();
     hovering = false;
     selected = false;
@@ -73,6 +75,7 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
     element.hidden = true;
     element.replaceChildren();
     endpointsOpen = false;
+    if (dismissedSelection) options.onSelectionDismiss();
     if (restore && origin.isConnected) {
       suppressed = origin;
       origin.focus({ preventScroll: true });

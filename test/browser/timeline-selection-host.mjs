@@ -132,8 +132,19 @@ test("hosted selection retains focus and scroll; relationship index covers the f
           await other.first().dispatchEvent("pointerover", { pointerType: "mouse", bubbles: true });
         }
       }
+      if (kind === "group") {
+        await details.evaluate((card) => { card.scrollTop = card.scrollHeight; });
+        assert.ok(await details.evaluate((card) => card.scrollTop > 0));
+      }
       await page.keyboard.press("F2");
       assert.equal(await details.evaluate((card) => card.contains(document.activeElement)), true);
+      if (kind === "group") {
+        assert.ok(await details.evaluate((card) => {
+          const target = document.activeElement.getBoundingClientRect();
+          const top = card.getBoundingClientRect().top + card.clientTop;
+          return target.top >= top - 1 && target.bottom <= top + card.clientHeight + 1;
+        }));
+      }
       if (!inspector) {
         assert.ok(await details.evaluate((card) => {
           const member = document.activeElement;
@@ -146,6 +157,12 @@ test("hosted selection retains focus and scroll; relationship index covers the f
       assert.equal(await details.isHidden(), true);
       assert.equal(await page.evaluate(() => document.activeElement.dataset.gtAction), key);
       assert.deepEqual(await scroll(), before);
+      if (kind === "group") {
+        await page.evaluate(() => window.selectionProbe.resize());
+        await nextFrame(page);
+        assert.ok(await page.evaluate(() => document.activeElement.getAttribute("aria-pressed") !== "true" &&
+          !document.activeElement.getAttribute("aria-keyshortcuts")?.split(" ").includes("F2")));
+      }
     }
     await mount(page, false);
     assert.equal(await host.locator(".gt-inspector").count(), 0);

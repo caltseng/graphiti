@@ -332,12 +332,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       inspector.remove();
     }
     const { selection } = view;
-    aggregateKey = undefined;
-    const node = selection?.kind === "node" ? nodeById(selection.id) : undefined;
-    const edge = selection?.kind === "edge" ? timeline.edges.find(({ record }) => record.id === selection.id) : undefined;
-    announceSelection(selection ? actionKey(selection.kind, selection.id) : null,
-      node ? `${labelOf(node.record.id)}. ${describePlacement(node.placement)}` :
-      edge ? `${edgeName(edge.record)}. ${describePlacement(edge.placement)}` : "");
+    clearAggregate();
+    announceViewSelection();
     const nextButton = selection?.kind === "edge"
       ? relationshipControls.get(selection.id) : undefined;
     if (listSelection && (selection?.kind !== "edge" || listSelection !== selection.id)) {
@@ -354,6 +350,23 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       selectionStatus.textContent = message;
       announcedKey = key;
     }
+  }
+  function announceViewSelection() {
+    const { selection } = view;
+    const node = selection?.kind === "node" ? nodeById(selection.id) : undefined;
+    const edge = selection?.kind === "edge" ? timeline.edges.find(({ record }) => record.id === selection.id) : undefined;
+    announceSelection(selection ? actionKey(selection.kind, selection.id) : null,
+      node ? `${labelOf(node.record.id)}. ${describePlacement(node.placement)}` :
+      edge ? `${edgeName(edge.record)}. ${describePlacement(edge.placement)}` : "");
+  }
+  function clearAggregate() {
+    if (!aggregateKey) return;
+    const control = findButton(surface, aggregateKey) ?? findButton(routeOverflowList, aggregateKey);
+    aggregateKey = undefined;
+    control?.removeAttribute("aria-pressed");
+    if (control && isPhoneRow(control)) control.setAttribute("aria-keyshortcuts", "ArrowDown");
+    else control?.removeAttribute("aria-keyshortcuts");
+    announceViewSelection();
   }
 
   let layout: Layout<N, E> | undefined;
@@ -470,6 +483,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     endpointButton: (id) => action("node", id, labelOf(id)),
     edgePhrase: edgeTitle,
     positionSelection: (card, trigger) => positionSelectionCard(card, trigger.getBoundingClientRect(), true),
+    onSelectionDismiss: clearAggregate,
     ...(detailsEnabled ? { openGroup: (trigger: HTMLButtonElement) => trigger.click() } : {}),
     zoomTo: (bounds) => apply({ ...view, domain: clampDomain(bounds, extent()).domain }),
     resolve(key) {
@@ -877,7 +891,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     root.toggleAttribute("data-story", Boolean(story));
     const plotAction: typeof action = (kind, id, name, text) => {
       const control = action(kind, id, name, text);
-      if (detailsEnabled) control.setAttribute("aria-keyshortcuts", "F2");
+      if (detailsEnabled && (kind === "node" || kind === "edge")) control.setAttribute("aria-keyshortcuts", "F2");
       if (storyPlot) control.dataset.story = storyEmphasis(storyPlot, kind, id);
       return control;
     };
@@ -1522,8 +1536,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const replacement = findPlotControl(previewState.key) ?? successorPreview(previewState.key);
       if (replacement) previewController.restore(replacement, previewState);
     }
-    if (aggregateKey) (findButton(surface, aggregateKey) ?? findButton(routeOverflowList, aggregateKey))
-      ?.setAttribute("aria-pressed", "true");
+    if (aggregateKey) {
+      const control = findButton(surface, aggregateKey) ?? findButton(routeOverflowList, aggregateKey);
+      control?.setAttribute("aria-pressed", "true");
+      control?.setAttribute("aria-keyshortcuts", control && isPhoneRow(control) ? "F2 ArrowDown" : "F2");
+    }
     positionDetails();
     previewController.endPaint();
   }
@@ -1677,7 +1694,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const closeSelectionDetails = () => {
     if (!aggregateKey && inspector.dataset.eventDetail === undefined && view.selection) {
       apply({ ...view, selection: null }, true);
-    } else closeDetails(true);
+    } else {
+      clearAggregate();
+      closeDetails(true);
+    }
     if (!detailsEnabled) inspector.remove();
     detailOrigin = undefined;
     revealedOrigin = undefined;
@@ -1709,6 +1729,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const event = annotations.events.find(({ record }) => record.id === id);
       if (!event) return;
       dismiss();
+      clearAggregate();
       target.focus({ preventScroll: true });
       target.setAttribute("aria-keyshortcuts", "F2");
       setOrigin(target);
@@ -1772,16 +1793,16 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const detail = kind === "route" ? detailBundles.get(id) : undefined;
       if (group?.mark.entry.kind !== "group" && !route && !detail) return;
       setOrigin(origin);
-      if (aggregateKey && aggregateKey !== key) findButton(surface, aggregateKey)?.removeAttribute("aria-pressed");
+      if (aggregateKey !== key) clearAggregate();
       aggregateKey = key;
       origin?.setAttribute("aria-pressed", "true");
+      origin?.setAttribute("aria-keyshortcuts", origin instanceof HTMLButtonElement && isPhoneRow(origin) ? "F2 ArrowDown" : "F2");
       const title = group?.mark.entry.kind === "group" ? group.mark.entry.title : detail?.title ?? routeName(route!);
       announceSelection(key, title);
       if ((event.pointerType === "touch" || !detailsEnabled) && origin instanceof HTMLButtonElement) {
         closeDetails(false);
         setOrigin(origin);
         showPreview(origin, false, false, true);
-        if (!preview.hidden) origin.setAttribute("aria-keyshortcuts", isPhoneRow(origin) ? "F2 ArrowDown" : "F2");
         return;
       }
       if (group?.mark.entry.kind === "group") {
@@ -1802,6 +1823,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   };
   root.addEventListener("click", handleClick, { signal });
   listRoot?.addEventListener("click", handleClick, { signal });
+  const focusInCard = (card: HTMLElement, target: HTMLElement | null) => {
+    if (!target) return;
+    target.focus({ preventScroll: true });
+    const top = card.getBoundingClientRect().top + card.clientTop;
+    const rect = target.getBoundingClientRect();
+    card.scrollTop += rect.top < top ? rect.top - top : Math.max(0, rect.bottom - top - card.clientHeight);
+  };
   const detailsKey = (event: KeyboardEvent) => {
     if (inspector.hidden || !(event.target instanceof HTMLElement)) return false;
     const target = event.target;
@@ -1816,7 +1844,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       detailOrigin = target;
       detailOriginSelection = selectionKey || undefined;
       rememberOrigin(target);
-      inspector.querySelector("h3")?.focus({ preventScroll: true });
+      focusInCard(inspector, inspector.querySelector("h3"));
     } else if (event.key === "Escape") closeSelectionDetails();
     else return false;
     event.preventDefault();
@@ -1827,7 +1855,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (detailsKey(event)) return;
     if (event.key === "F2" && !preview.hidden && previewController.trigger === event.target &&
         previewController.trigger.dataset.gtAction === aggregateKey) {
-      preview.querySelector<HTMLButtonElement>("li button")?.focus({ preventScroll: true });
+      focusInCard(preview, preview.querySelector("li button"));
       event.preventDefault();
       return;
     }
