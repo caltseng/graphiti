@@ -198,3 +198,25 @@ with the 3D benchmark JSON (`gallery-3d-evidence`), as permanent browser evidenc
 Inspect all affected images,
 update the alt text if what they depict changed, and commit the shared files in
 `docs/gallery/` without copying them into another directory.
+
+### Refresh the README GIFs
+
+Use the same Node.js and Playwright Chromium setup as for screenshots, plus
+FFmpeg on `PATH`. If FFmpeg is installed elsewhere, set `FFMPEG` to the
+executable's path.
+
+```sh
+npm run build
+node scripts/capture-readme-gifs.mjs
+```
+
+The script runs the shipped gallery on loopback and uses its controls, with only
+the fictional gallery fixtures and the public WWII timeline. It records
+`timeline-zoom`, `timeline-playback`, `pie-drill`, `network-over-time`, and
+`globe-journey` into `docs/gallery/motion/`. This folder is not served by the
+gallery or included in the package. Once all clips exist, pass one or more names
+to refresh just those recordings.
+
+Review the 800-pixel-wide, 12 fps loops in the rendered [README](../README.md);
+each runs for seven seconds and returns to its starting view. The script checks
+the 5 MB per-file and 15 MB total GIF budgets before replacing recordings.
