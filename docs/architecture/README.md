@@ -339,8 +339,13 @@ sets the plot height. There are no animated transitions.
 Set `initialPresentation: "relationships"` to start with named, dated entry
 cards joined by labeled, directed curves, or `"calendar"` to
 start on the proportional plot with the same switch available. Omitting the
-option keeps the calendar-only UI. Optional `edgeTypeLabel(edge)` supplies a
-short type for the calendar badge, falling back to the edge kind. Optional
+option keeps the calendar-only UI. The icon button has the stable
+`.gt-presentation-switch` class and uses the same action name for its tooltip
+and accessible name. Read the active panel with `handle.presentation()` and
+use `onPresentationChange(presentation)` to observe changes, including
+**Reveal on timeline**. Mounting does not emit a change. Optional
+`edgeTypeLabel(edge)` supplies a short type for the calendar badge, falling
+back to the edge kind. Optional
 `edgeLabel(edge)` supplies the fuller recorded subject for tooltips and details.
 With both options the relationship cards show the type and subject separately.
 The entry picker includes
