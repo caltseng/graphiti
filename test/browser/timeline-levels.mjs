@@ -160,12 +160,14 @@ async function assertEventCitations(page, root) {
   assert.equal(await inspector.getByRole("link").count(), 1);
   const citation = inspector.getByRole("link", { name: "D-Day archive <catalogue>", exact: true });
   assert.equal(await citation.getAttribute("href"), "#citation-destination");
+  await page.keyboard.press("F2");
   await page.keyboard.press("Tab");
   assert.ok(await citation.evaluate((link) => link === document.activeElement && link.matches("a:focus-visible")));
   await page.keyboard.press("Escape");
   assert.deepEqual((await viewOf(page)).selection, { kind: "node", id: "nazi" });
   assert.equal(await focusedMark(page, "#months-probe"), '["event","dday"]');
   await page.keyboard.press("Enter");
+  await page.keyboard.press("F2");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   await page.waitForURL(citationDestination);

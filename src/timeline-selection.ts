@@ -35,7 +35,8 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
   presentation: {
     fallbackFocus: () => HTMLElement | undefined;
     findOrigin?: (key: string, origin: HTMLElement) => HTMLElement | undefined;
-    scrollFocus?: boolean;
+    detailsEnabled?: boolean;
+    positionDetails?: () => void;
     pressInRoot?: boolean;
     revealLabel: string;
     revealDisabled?: () => boolean;
@@ -66,10 +67,7 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
   const findButton = (scope: HTMLElement, key: string) =>
     [...scope.querySelectorAll<HTMLButtonElement>("button[data-gt-action]")]
       .find((control) => control.dataset.gtAction === key && control.tabIndex !== -1);
-  const focusControl = (control: HTMLElement) => {
-    control.focus({ preventScroll: true });
-    if (presentation.scrollFocus) control.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
-  };
+  const focusControl = (control: HTMLElement) => control.focus({ preventScroll: true });
   const selectionKey = () => {
     const { selection } = readView();
     return selection && actionKey(selection.kind, selection.id);
@@ -136,13 +134,15 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
     origin = undefined;
   };
   const openDetails = (title: string, body: Node[], focus: boolean) => {
+    if (presentation.detailsEnabled === false) return;
     delete inspector.dataset.eventDetail;
     const heading = el(doc, "h3", "", title);
     heading.tabIndex = -1;
     const close = timelineButton(doc, "Close details");
     close.dataset.gtControl = "close";
-    inspector.replaceChildren(heading, ...body, close);
+    inspector.replaceChildren(heading, ...(presentation.positionDetails ? [close, ...body] : [...body, close]));
     inspector.hidden = false;
+    presentation.positionDetails?.();
     if (focus) focusControl(heading);
   };
   const revealButton = () => {
@@ -159,6 +159,7 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
       closeDetails(focus);
       return;
     }
+    if (presentation.detailsEnabled === false) return;
     const story = presentation.story?.() ?? [];
     const text = <K extends "p" | "h4">(tag: K, content: string) => el(doc, tag, "", content);
     if (selection.kind === "node") {

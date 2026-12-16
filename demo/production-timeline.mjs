@@ -76,7 +76,7 @@ function observatoryGraph(records) {
 }
 
 export function mountProductionTimeline(host, orientation = "horizontal", {
-  records = productionScale.records, onLevelChange, relationshipListHost,
+  records = productionScale.records, onLevelChange, relationshipListHost, inspector, curatedGroups,
 } = {}) {
   const model = createTimeline(observatoryGraph(records), {
     placementOf: (record) => record.placement,
@@ -94,9 +94,11 @@ export function mountProductionTimeline(host, orientation = "horizontal", {
     initialView: { ...resetTimelineView(model.value), orientation },
     onLevelChange,
     relationshipListHost,
+    inspector,
     presentationData: {
       shortLabel: (record) => record.label.replace(/^Observatory district \d+ /, ""),
       relationshipPhrase: (edge) => edge.phrase,
+      curatedGroups,
       events,
       eventHeading: "Survey bulletins",
       contextPeriods: [

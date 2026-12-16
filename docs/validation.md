@@ -41,6 +41,13 @@ ran locally in Chromium 145 on Windows at 1.5 device scale (1280x720,
 host had no overflow, the viewport scrolled only across lanes, and no title
 intersected a card at rest or after 320 CSS pixels of lane scrolling.
 
+The [hosted selection fixture](../test/browser/timeline-selection-host.mjs)
+also exercises 1,000 records at 1440x900 with a mouse and at 390x844 with
+emulated touch. Local Chromium kept the activated card, group and relationship
+visible and focused without changing page or host scroll offsets. The fixture
+checks the polite status, keyboard entry and focus return, inspector opt-out,
+chronological groups in both list placements, and chart-only reveal.
+
 The public [Church History explorer](https://main-branch.com/church-history/)
 rendered 18 lane columns. Its [published graph payload](https://main-branch.com/data/data.js)
 contained 92 records, 78 relationships and 37 presentation events, with record

@@ -6,7 +6,7 @@ test("S / m5: a selected body's story labels its lineage, quiets other bodies an
   const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
   const root = page.locator("#states");
   await page.locator("#states-period").evaluate((select) => {
-    const range = "1866-01-01/1993-01-01";
+    const range = "1910-01-01/1969-01-01";
     select.add(new Option(range, range)); select.value = range; select.dispatchEvent(new Event("change"));
   });
   await nextFrame(page);
@@ -78,53 +78,54 @@ test("S / m5: the selected story follows host width without resetting view or in
   const plot = host.locator(".gt-viewport");
   const inspector = host.locator(".gt-inspector");
   const close = inspector.getByRole("button", { name: "Close details" });
-  const checkLayout = async (windowWidth, hostWidth, sidebar) => {
+  const checkLayout = async (windowWidth, hostWidth) => {
     await nextFrame(page);
-    const { plotWidth, inspectorWidth, ...layout } = await host.evaluate((node) => {
+    const { plotWidth, availableWidth, inspectorWidth, ...layout } = await host.evaluate((node) => {
       const bounds = node.getBoundingClientRect();
       const plot = node.querySelector(".gt-viewport").getBoundingClientRect();
       const details = node.querySelector(".gt-inspector").getBoundingClientRect();
-      return { windowWidth: innerWidth, hostWidth: bounds.width, plotWidth: plot.width, inspectorWidth: details.width,
-        sidebar: details.left >= plot.right, withinHost: Math.max(plot.right, details.right) <= bounds.right,
+      return { windowWidth: innerWidth, hostWidth: bounds.width, plotWidth: plot.width,
+        availableWidth: node.querySelector(".gt-frame").clientWidth, inspectorWidth: details.width,
+        cardOnScreen: details.left >= 0 && details.right <= innerWidth && details.top >= 0 && details.bottom <= innerHeight,
         pageOverflow: document.documentElement.scrollWidth > innerWidth };
     });
-    assert.deepEqual(layout, { windowWidth, hostWidth, sidebar, withinHost: true, pageOverflow: false });
-    assert.ok(plotWidth >= 330 && inspectorWidth >= 330, `plot: ${plotWidth}px; inspector: ${inspectorWidth}px`);
+    assert.deepEqual(layout, { windowWidth, hostWidth, cardOnScreen: true, pageOverflow: false });
+    assert.ok(plotWidth >= availableWidth - 2 && inspectorWidth >= 330, `plot: ${plotWidth}px; inspector: ${inspectorWidth}px`);
     const entries = plot.locator(".gt-phone-row, .gt-label[data-gt-action]");
     await entries.first().waitFor({ state: "visible" });
     assert.ok(await close.isVisible());
   };
-  await checkLayout(1440, 390, false);
+  await checkLayout(1440, 390);
   const view = await viewOf(page);
   assert.equal(await inspector.locator(".gt-story-sentence button").count(), 19);
   const story = await inspector.innerHTML();
   await close.focus();
   const resizeHost = (width) => host.evaluate((node, value) => { node.style.width = value; }, width);
-  for (const [width, sidebar] of [[1136, true], [390, false]]) {
+  for (const width of [1136, 390]) {
     await resizeHost(`${width}px`);
-    await checkLayout(1440, width, sidebar);
-    assert.equal(await plot.locator('.gt-label[data-story="member"]').count() > 0, sidebar);
+    await checkLayout(1440, width);
+    assert.equal(await plot.locator('.gt-label[data-story="member"]').count() > 0, width >= 1100);
     assert.deepEqual(await viewOf(page), view);
     assert.equal(await inspector.innerHTML(), story);
     assert.ok(await close.evaluate((node) => node === document.activeElement));
   }
   await page.evaluate(() => window.probe.setOrientation("vertical"));
   await resizeHost("1136px");
-  await checkLayout(1440, 1136, true);
+  await checkLayout(1440, 1136);
   await resizeHost("390px");
-  await checkLayout(1440, 390, false);
+  await checkLayout(1440, 390);
   assert.deepEqual(await viewOf(page), { ...view, orientation: "vertical" });
   assert.equal(await inspector.innerHTML(), story);
   assert.ok(await close.evaluate((node) => node === document.activeElement));
 
   await resizeHost("100%");
   await page.setViewportSize({ width: 390, height: 844 });
-  await checkLayout(390, await page.evaluate(() => document.documentElement.clientWidth), false);
+  await checkLayout(390, await page.evaluate(() => document.documentElement.clientWidth));
   await page.setViewportSize({ width: 1440, height: 900 });
   await resizeHost("1136px");
   await host.evaluate((node) => node.style.setProperty("--gt-height", "320px"));
   await page.evaluate(() => window.probe.setOrientation("horizontal"));
-  await checkLayout(1440, 1136, true);
+  await checkLayout(1440, 1136);
   assert.equal(await plot.evaluate((node) => getComputedStyle(node).height), "320px");
 
   await close.click();
