@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { normalizeTemporal } from "../dist/temporal.js";
 import { timelineLevel } from "../dist/timeline-level.js";
 import { curatedGroupTitle, detailMembership } from "../dist/timeline-groups.js";
 import { layoutTimeAnnotations, timeAnnotations } from "../dist/timeline-months.js";
 import { describeDateRange, describeMonthDate } from "../dist/timeline-annotations.js";
+import { detailCardContent } from "../dist/timeline-detail-cards.js";
 import { calendarTicks } from "../dist/timeline-calendar.js";
 import { layoutOverview } from "../dist/timeline-overview.js";
 import { chooseColumns, layoutVerticalColumns, narrowDetailOrientation, toggleColumn } from "../dist/timeline-vertical.js";
@@ -13,6 +15,27 @@ import { createTimeline, resetTimelineView, timeScale } from "../dist/timeline.j
 import { states, statesOptions, statesPresentation } from "../demo/ww2-fixtures.mjs";
 
 const domain = (years) => ({ start: 0, end: years * 365.2425 });
+
+test("F: detail cards distinguish known, ongoing, unknown and uncertain dates", () => {
+  const date = value => ({ value });
+  const cases = [
+    [{ kind: "interval", start: date("1850"), end: { kind: "ongoing" } }, "1850 \u2192"],
+    [{ kind: "interval", start: date("1831"), end: { kind: "unknown" } }, "1831 \u2013 ?"],
+    [{ kind: "interval", start: date("1606"), end: { kind: "known", date: date("1609") } }, "1606 \u2013 1609"],
+    [{ kind: "uncertain", earliest: date("1831"), latest: date("1850") }, "Uncertain: 1831 to 1850"],
+  ];
+  for (const [original, expected] of cases) {
+    const result = normalizeTemporal([{ id: "card" }], () => original);
+    assert.ok(result.ok, JSON.stringify(result.diagnostics));
+    const [{ placement }] = result.value;
+    assert.equal(detailCardContent(placement, { start: -200000, end: 0 }).dates, expected);
+    if (original.kind === "interval" && original.end.kind !== "known") {
+      const context = detailCardContent(placement, domain(4));
+      assert.equal(context.context, true);
+      assert.equal(context.dates, expected);
+    }
+  }
+});
 
 test("L: overview bars, member ticks and landmark ports keep the real days and endpoint records", () => {
   const { value: model } = createTimeline(states, statesOptions);
