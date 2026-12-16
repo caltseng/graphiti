@@ -1,3 +1,4 @@
+
 # Integrated validation
 
 Graphiti is a private preview. Desktop Chromium is not a browser or device
@@ -491,14 +492,13 @@ windows, not zero render time or a latency guarantee.
 The hosted timeline Chromium job runs `node --test test/browser/timeline-motion-budget.mjs`
 after building the site. The check measures six level changes in each orientation,
 from the request through transition completion, including the initial render work.
-It fails if a main-thread task exceeds 75 ms or if the p95 frame interval is
-34 ms or higher. Both M0 limits are temporary. Phalanx item
-`7e769bbd4a8846b5a746cace27053bbf` tracks restoring the original 50 ms task
-ceiling and under-20 ms frame p95 limit.
-The workload and sampler are unchanged; later stages can reuse them. Since the
-M5 chart entrance landed, the check waits for the mount entrance to settle before
-its first level change, so the zoom workload stays matched to the earlier runs;
-the entrance itself is gated by `test/browser/chart-appearance.mjs` below.
+It fails if a main-thread task exceeds 50 ms or if the p95 frame interval is
+20 ms or higher. These are the original P0-11 limits; PR 87 temporarily allowed
+75 ms and under 34 ms, and they were restored without changing the fixture,
+workload or sampler. Since the M5 chart entrance landed, the check waits for the
+mount entrance to settle before its first level change, so the zoom workload
+stays matched to the earlier runs; the entrance itself is gated by
+`test/browser/chart-appearance.mjs` below.
 
 Local Chromium 145.0.7632.6, Windows / Ryzen 9 5900HS, 1440 × 900 viewport.
 The production fixture uses 18 lanes, 109 records, 90 relationships, and 40 events.
@@ -582,6 +582,58 @@ did not reliably improve the first vertical transition. The second vertical
 Decades task was longer in every pair (64 to 68, 52 to 62, and 55 to 82 ms).
 Neither orientation passed the full gate in any pair. The rendering patch was
 not published.
+
+#### Restoring the original limits
+
+A Chromium trace of the first vertical Decades task showed about ten forced
+style recalculations and eleven forced layouts. The story-wide inspector rules
+used `:has(> .gt-inspector:not([hidden]))`, and the pan rules used
+`:has(.is-panning)`. Every plot insertion therefore invalidated the whole frame
+subtree, so the new plot (about 1,100 to 1,200 elements) was restyled three
+times. The inspector rules have since been removed on `main`. The pan rules now
+read `--gt-pan`, which is set only during a drag. With both changes, later
+recalculations in that task fell from 1,069 to 8–171 elements and from
+1,199 to 286–305 elements. Detail and overview route labels, arrowheads and
+lane continuation markers now read arc lengths from JavaScript samples of the
+same curves instead of querying live SVG paths. Path data is unchanged.
+
+Six interleaved base/patch runs per orientation ran in one process on the
+local Windows Ryzen 9 5900HS machine, Chromium 145.0.7632.6, 1440 × 900, with
+the unchanged sampler. Cells are the mean longest task across the six runs,
+in ms, for transitions 1–6 (first Decades first):
+
+| Round | Build | Horizontal | Vertical |
+| --- | --- | --- | --- |
+| 1 (style invalidation, detail geometry) | base | mean max 64 | mean max 95 |
+| 1 | patch | mean max 68 | mean max 74 |
+| 2 (overview geometry) | base | 84, 28, 24, 0, 52, 39 | 103, 53, 55, 10, 71, 76 |
+| 2 | patch | 85, 29, 38, 18, 20, 31 | 101, 43, 29, 10, 26, 31 |
+
+Round 2 ran with the machine about 90% busy from other work, so local first
+Decades tasks were noise-dominated and missed 50 ms in both builds. Later
+vertical transitions shortened consistently. The hosted gate on the exact head
+is the deciding measurement.
+
+The [hosted run for `8152008`](https://github.com/caltseng/graphiti/actions/runs/49883089731/job/153723688753)
+on Xeon Platinum 8573C measured **16.8 ms p95 with no long task**
+horizontally and **16.8 ms p95 / 58 ms longest task** vertically, on first
+Decades. On the same CPU model, `29bd7ca` had measured 33.3 / 71 ms
+vertically. A trace of that task showed about 34 ms of script, 14 ms of forced
+style and layout, and a 10 ms closing frame update. Round 3 moves the motion
+snapshot of the painted frame, which only reads layout and computed style,
+from the paint frame to the request that changes the view (about 8 ms of the
+paint task locally). The paint reuses the snapshot only if the painted frame
+and the shown level still match; otherwise it captures as before. Five
+alternating local runs of the unchanged gate against `main` (machine about 50%
+busy) could not separate the first vertical Decades task (base 132, 82, 135,
+100, 92 ms; patch 118, 88, 107, 115, 97 ms). The patch build had no long
+task in most later transitions.
+
+The [hosted run for `8d5061a`](https://github.com/caltseng/graphiti/actions/runs/49892587116/job/153757235541)
+on Xeon 6975P-C, with the restored limits, measured **16.8 ms p95 with no long
+task** horizontally and **16.7 ms p95 with no long task** vertically, across
+all six transitions. On the same CPU model, the integrated baseline above had
+measured 33.2 / 62 ms vertically. Both orientations met the original limits.
 
 ### Chart entrance and feedback (M5/M7)
 

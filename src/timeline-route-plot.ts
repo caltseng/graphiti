@@ -1,4 +1,3 @@
-import { svgEl } from "./dom.js";
 import type { GraphEdge } from "./index.js";
 import type { LabelSize, Point, TimelineRoute, TimelineView } from "./timeline.js";
 import type { PlotAction, PlotLabel, PlotMarks } from "./timeline-plot-contract.js";
@@ -14,6 +13,58 @@ const limit = (value: number, min: number, max: number) => Math.max(min, Math.mi
 export const routeLabelOverlaps = (a: Rect, b: Rect, gap = 2) =>
   a.x < b.x + b.width + gap && a.x + a.width + gap > b.x &&
   a.y < b.y + b.height + gap && a.y + a.height + gap > b.y;
+
+/** The path measurements that label placement reads, satisfied by SVGPathElement and cubicCurve. */
+export interface PathGeometry {
+  getTotalLength(): number;
+  getPointAtLength(distance: number): Point;
+}
+
+/**
+ * Arc-length lookup for a single cubic Bezier, so route geometry never queries the SVG tree,
+ * which would force style and layout while a level change is being painted.
+ */
+export function cubicCurve(p0: Point, p1: Point, p2: Point, p3: Point, segments = 64): PathGeometry {
+  const samples: Point[] = [];
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments, u = 1 - t;
+    const a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
+    samples.push({ x: a * p0.x + b * p1.x + c * p2.x + d * p3.x, y: a * p0.y + b * p1.y + c * p2.y + d * p3.y });
+  }
+  return polylineGeometry([samples]);
+}
+
+/** Arc-length lookup over sampled runs. Like an SVG moveto, the jump between runs adds no length. */
+export function polylineGeometry(runs: readonly (readonly Point[])[]): PathGeometry {
+  const count = runs.reduce((sum, run) => sum + run.length, 0);
+  const xs = new Float64Array(count), ys = new Float64Array(count), lengths = new Float64Array(count);
+  let n = 0;
+  for (const run of runs) {
+    for (const [i, p] of run.entries()) {
+      xs[n] = p.x;
+      ys[n] = p.y;
+      if (n) lengths[n] = lengths[n - 1]! + (i ? Math.hypot(p.x - xs[n - 1]!, p.y - ys[n - 1]!) : 0);
+      n++;
+    }
+  }
+  const segments = Math.max(0, count - 1);
+  const total = count ? lengths[segments]! : 0;
+  return {
+    getTotalLength: () => total,
+    getPointAtLength(distance) {
+      if (!count) return { x: 0, y: 0 };
+      const at = limit(distance, 0, total);
+      let low = 0, high = segments;
+      while (high - low > 1) {
+        const middle = (low + high) >> 1;
+        if (lengths[middle]! < at) low = middle; else high = middle;
+      }
+      const span = lengths[high]! - lengths[low]!;
+      const t = span > 0 ? (at - lengths[low]!) / span : 0;
+      return { x: xs[low]! + (xs[high]! - xs[low]!) * t, y: ys[low]! + (ys[high]! - ys[low]!) * t };
+    },
+  };
+}
 
 /** Clip on the time axis only. The cross axis is scrollable and retains the actual lane coordinates. */
 export function visibleRoute(points: readonly Point[], axis: "x" | "y", length: number): Point[][] {
@@ -35,8 +86,18 @@ export function visibleRoute(points: readonly Point[], axis: "x" | "y", length: 
   return runs;
 }
 
-export function routePath(points: readonly Point[], occupied: readonly Rect[], vertical: boolean): string {
+const quadratic = (samples: Point[], from: Point, control: Point, to: Point, segments = 16) => {
+  for (let i = 1; i <= segments; i++) {
+    const t = i / segments, u = 1 - t;
+    samples.push({ x: u * u * from.x + 2 * u * t * control.x + t * t * to.x,
+      y: u * u * from.y + 2 * u * t * control.y + t * t * to.y });
+  }
+};
+
+/** The SVG path data for a route run, with samples along the same curve for geometry queries. */
+export function routeShape(points: readonly Point[], occupied: readonly Rect[], vertical: boolean): { d: string; samples: Point[] } {
   const first = points[0]!, last = points.at(-1)!;
+  const samples: Point[] = [first];
   if (points.length === 2) {
     // Separate a same-track wire from the duration bar without moving either endpoint.
     const offset = Math.min(20, distance(first, last) / 4);
@@ -47,7 +108,8 @@ export function routePath(points: readonly Point[], occupied: readonly Rect[], v
       height: Math.max(first.y, last.y, bend.y) - Math.min(first.y, last.y, bend.y) };
     if (first[vertical ? "x" : "y"] === last[vertical ? "x" : "y"] &&
         offset >= 4 && !occupied.some((rect) => routeLabelOverlaps(bow, rect))) {
-      return `M ${coordinates(first)} Q ${coordinates(bend)} ${coordinates(last)}`;
+      quadratic(samples, first, bend, last);
+      return { d: `M ${coordinates(first)} Q ${coordinates(bend)} ${coordinates(last)}`, samples };
     }
   }
   let path = `M ${coordinates(first)}`;
@@ -59,15 +121,21 @@ export function routePath(points: readonly Point[], occupied: readonly Rect[], v
     const corner = { x: Math.min(start.x, b.x, end.x), y: Math.min(start.y, b.y, end.y),
       width: Math.max(start.x, b.x, end.x) - Math.min(start.x, b.x, end.x),
       height: Math.max(start.y, b.y, end.y) - Math.min(start.y, b.y, end.y) };
-    path += occupied.some((rect) => routeLabelOverlaps(corner, rect))
-      ? ` L ${coordinates(b)}` : ` L ${coordinates(start)} Q ${coordinates(b)} ${coordinates(end)}`;
+    if (occupied.some((rect) => routeLabelOverlaps(corner, rect))) {
+      path += ` L ${coordinates(b)}`;
+      samples.push(b);
+    } else {
+      path += ` L ${coordinates(start)} Q ${coordinates(b)} ${coordinates(end)}`;
+      samples.push(start);
+      quadratic(samples, start, b, end);
+    }
   }
-  return `${path} L ${coordinates(last)}`;
+  samples.push(last);
+  return { d: `${path} L ${coordinates(last)}`, samples };
 }
 
 export function placeRouteLabel(
-  path: Pick<SVGPathElement, "getTotalLength" | "getPointAtLength">,
-  size: LabelSize, bounds: Rect, blocked: (rect: Rect) => boolean, viewport: LabelSize,
+  path: PathGeometry, size: LabelSize, bounds: Rect, blocked: (rect: Rect) => boolean, viewport: LabelSize,
   pathLength?: number,
 ): Rect | undefined {
   if (size.width > bounds.width || size.height > bounds.height) return;
@@ -118,7 +186,7 @@ export function renderTimelineRoutes<E extends GraphEdge>(
   const overflow: HTMLButtonElement[] = [];
   const laneAxis = vertical ? "x" : "y";
   const laneClips = element("g", {}, group);
-  const crossing: { stroke: SVGPathElement; first: Point; last: Point; distance: number }[] = [];
+  const crossing: { stroke: PathGeometry; first: Point; last: Point; distance: number }[] = [];
   const chevrons = "M -9,-4 L -4,0 L -9,4 M -4,-4 L 1,0 L -4,4";
   const orderedRoutes = [...routes].sort((a, b) =>
     Number(b.edges.some(({ record }) => view.selection?.kind === "edge" && record.id === view.selection.id)) -
@@ -137,10 +205,11 @@ export function renderTimelineRoutes<E extends GraphEdge>(
     const wire = element("g", { class: "gt-calendar-route" }, wires);
     const ends = element("g", { class: "gt-calendar-route" }, terminals);
     for (const part of [wire, ends]) part.dataset.routeIds = JSON.stringify(ids);
-    const paths = runs.map((points) => routePath(points, cards, vertical));
-    const d = paths.join(" ");
+    const shapes = runs.map((points) => routeShape(points, cards, vertical));
+    const d = shapes.map((shape) => shape.d).join(" ");
+    const geometry = polylineGeometry(shapes.map((shape) => shape.samples));
     element("path", { d, class: "gt-route-gap" }, wire);
-    const stroke = element("path", { d, class: route.structural ? "gt-route gt-structural" : "gt-route gt-reference" }, wire);
+    element("path", { d, class: route.structural ? "gt-route gt-structural" : "gt-route gt-reference" }, wire);
     const at = (p: Point, angle: number, continues: boolean) => element("path", {
       d: continues ? chevrons : "M -9,-4 L 0,0 L -9,4",
       transform: `translate(${p.x} ${p.y}) rotate(${angle})`,
@@ -149,8 +218,7 @@ export function renderTimelineRoutes<E extends GraphEdge>(
     const continuation = (p: Point) => at(p, vertical ? p.y === 0 ? -90 : 90 : p.x === 0 ? 180 : 0, true);
     for (const [i, run] of runs.entries()) {
       const entry = run[0]!, exit = run.at(-1)!;
-      const piece = runs.length === 1 ? stroke : svgEl(doc, "path");
-      if (piece !== stroke) piece.setAttribute("d", paths[i]!);
+      const piece = runs.length === 1 ? geometry : polylineGeometry([shapes[i]!.samples]);
       const distance = piece.getTotalLength();
       if (entry[laneAxis] !== exit[laneAxis]) {
         crossing.push({ stroke: piece, first: entry, last: exit, distance });
@@ -175,10 +243,10 @@ export function renderTimelineRoutes<E extends GraphEdge>(
     const placeCaption = () => {
       let text = caption;
       const blocked = (rect: Rect) => occupied.some((other) => routeLabelOverlaps(rect, other));
-      let label = placeRouteLabel(stroke, captions.measureRoute(text), bounds, blocked, size);
+      let label = placeRouteLabel(geometry, captions.measureRoute(text), bounds, blocked, size);
       if (!label && !aggregated && text !== type) {
         text = type;
-        label = placeRouteLabel(stroke, captions.measureRoute(text), bounds, blocked, size);
+        label = placeRouteLabel(geometry, captions.measureRoute(text), bounds, blocked, size);
       }
       const button = action(aggregated ? "route" : "edge", aggregated ? JSON.stringify(ids) : edge.record.id,
         name, label || aggregated ? text : name);
