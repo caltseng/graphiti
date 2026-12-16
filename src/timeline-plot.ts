@@ -83,8 +83,16 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     if (high > length && low < 2 * length) parts.push([Math.max(low, length), Math.min(high, 2 * length)]);
     return parts;
   };
+  const storyLayers = new Map<string, SVGGElement>();
+  const overscanFor = (target: Node) => {
+    const story = target instanceof Element ? target.getAttribute("data-story") : null;
+    if (!story) return overscan;
+    let layer = storyLayers.get(story);
+    if (!layer) storyLayers.set(story, layer = element("g", { "data-story": story }, overscan));
+    return layer;
+  };
   const bandIn = (target: Node) => (start: number, end: number, cross: number, type: string) => {
-    for (const [a, b] of outside(start, end)) line(point(a, cross), point(b, cross), type, overscan);
+    for (const [a, b] of outside(start, end)) line(point(a, cross), point(b, cross), type, overscanFor(target));
     if (Math.max(start, end) < 0 || Math.min(start, end) > length) return;
     return line(point(within(start), cross), point(within(end), cross), type, target);
   };
