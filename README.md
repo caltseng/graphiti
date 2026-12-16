@@ -134,6 +134,9 @@ Run `npm run test:browser:lineage` for lineage keyboard, scope, focus and mobile
 `graphiti/bars`, `graphiti/bars-browser` and `graphiti/bars.css` provide the
 [fixed-domain bar model, mount and styles](docs/architecture/bars.md).
 Run `npm run test:browser:bars` for the 360/768/1280px bar browser suite.
+To save screenshots from the bar or lineage browser suite, set
+`GRAPHITI_BAR_SCREENSHOTS` or `GRAPHITI_LINEAGE_SCREENSHOTS`, respectively, to
+an output directory before running the suite. Neither suite saves screenshots by default.
 Run `npm run test:browser:spatial` for the private WebGL2 foundation harness.
 Run `npm run test:browser:gallery-3d` for the integrated suite across every
 3D gallery exhibit.
