@@ -22,6 +22,23 @@ export function describePlacement(
   }
 }
 
+const startDay = (placement: NormalizedPlacement) =>
+  placement.kind === "point" ? placement.date.firstDay :
+    placement.kind === "uncertain" ? placement.window.firstDay :
+      placement.kind === "interval" ? placement.start.firstDay : Infinity;
+
+/** Chronological "earliest – latest" range of dated edges, falling back to unplaced ones only when none are dated. */
+export function describeDateRange(
+  edges: readonly { readonly record: { readonly id: string }; readonly placement: NormalizedPlacement }[],
+): string {
+  const dated = edges.filter(({ placement }) => placement.kind !== "unplaced");
+  const dates = [...new Set((dated.length ? dated : edges).slice()
+    .sort((a, b) => startDay(a.placement) - startDay(b.placement) ||
+      (a.record.id < b.record.id ? -1 : a.record.id > b.record.id ? 1 : 0))
+    .map(({ placement }) => describePlacement(placement)))];
+  return dates.length === 1 ? dates[0]! : `${dates[0]} \u2013 ${dates.at(-1)}`;
+}
+
 export function formatDay(day: number): string {
   return formatCalendarDay(day, "day");
 }

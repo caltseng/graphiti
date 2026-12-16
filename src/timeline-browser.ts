@@ -32,7 +32,7 @@ import { selectedStory, storyEmphasis, storySentences } from "./timeline-story.j
 import type { TimelineStory } from "./timeline-story.js";
 import { bindTimelineSelection, kindLabel, sameSelection, timelineElements } from "./timeline-selection.js";
 import type { TimelineSelectionOptions } from "./timeline-selection.js";
-import { describeMonthDate } from "./timeline-annotations.js";
+import { describeDateRange, describeMonthDate } from "./timeline-annotations.js";
 import type { NormalizedPlacement } from "./temporal.js";
 
 export type { TimelineLevel, TimelineLevelChange, TimelineTheme } from "./timeline-level.js";
@@ -316,11 +316,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const records = route.edges.map(({ record }) => record);
     const first = records[0]!;
     if (records.length === 1) return edgeTitle(first);
-    const dates = [...new Set(route.edges.map(({ placement }) => describePlacement(placement)))].sort();
     const types = [...new Set(records.map(edgeType))].join(", ");
     const summary = options.edgeGroupTitle?.(records)?.trim() ||
       `${labelOf(first.source)} → ${labelOf(first.target)} + ${records.length - 1} more · ${types}`;
-    return `${summary} · ${dates.length === 1 ? dates[0] : `${dates[0]} – ${dates.at(-1)}`}`;
+    return `${summary} · ${describeDateRange(route.edges)}`;
   };
   const routeName = (route: TimelineRoute<E>) => {
     const endpoint = (ref: TimelineRoute<E>["from"]) => {
