@@ -354,7 +354,7 @@ after building the site. The check measures six level changes in each orientatio
 from the request through transition completion, including the initial render work.
 It fails if a main-thread task exceeds 75 ms or if the p95 frame interval is
 34 ms or higher. Both M0 limits are temporary. Phalanx item
-`d244854e2cfe4d929e798943daa1d4af` tracks restoring the original 50 ms task
+`7e769bbd4a8846b5a746cace27053bbf` tracks restoring the original 50 ms task
 ceiling and under-20 ms frame p95 limit.
 The workload and sampler are unchanged; later stages can reuse them.
 
