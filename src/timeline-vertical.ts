@@ -127,7 +127,7 @@ export interface VerticalColumnOptions<N> {
   /** Exact editorial sets (`detailMembership`); a set is stacked only when every member is in view. */
   readonly membership?: ReadonlyMap<string, string>;
   readonly groupTitle: (members: readonly TimelineNode<N>[]) => string;
-  readonly measureTitleMinimum?: (entry: TimelineEntry<N>) => number;
+  readonly measureTitleMinimum?: (entry: TimelineEntry<N>, available: number) => number;
   readonly measureCard: (node: TimelineNode<N>, width: number) => LabelSize;
   readonly measureGroup: (title: string, members: readonly TimelineNode<N>[], bounds: { start: number; end: number },
     width: number) => LabelSize;
@@ -209,8 +209,7 @@ export function layoutVerticalColumns<N extends GraphNode, E extends GraphEdge>(
     if (options.measureTitleMinimum) {
       for (const { entry } of items) {
         if (cardWidth >= available) break;
-        const minimum = options.measureTitleMinimum(entry);
-        if (minimum <= available) cardWidth = Math.max(cardWidth, minimum);
+        cardWidth = Math.max(cardWidth, options.measureTitleMinimum(entry, available));
       }
     }
     if (cardWidth < minCard) {

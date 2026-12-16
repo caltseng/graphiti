@@ -772,9 +772,25 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       measured.set(cacheKey, dimensions);
       return dimensions;
     };
+    const measureTitleMinimum = (text: string, limit: number, style: string,
+      create: (text: string) => HTMLElement): number => {
+      const measure = (value: string) => measureNode(JSON.stringify(["title-minimum", style, value]), () => {
+        const node = create(value);
+        node.style.inlineSize = "min-content";
+        return node;
+      }).width;
+      const minimum = measure(text);
+      if (minimum <= limit) return minimum;
+      let widest = 0;
+      for (const word of text.match(/\S+/g) ?? []) {
+        const width = measure(word);
+        if (width <= limit) widest = Math.max(widest, width);
+      }
+      return widest;
+    };
     const measureLabel = (text: string, group: boolean, qualifier: string): LabelSize => {
-      const label = (context: string) => {
-        const node = button(text);
+      const label = (value: string, context: string) => {
+        const node = button(value);
         if (group) {
           node.className = "gt-label gt-group-label";
           addGroupContext(node, context);
@@ -782,17 +798,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         return node;
       };
       const minimum = wordLimit > column
-        ? measureNode(JSON.stringify(["title-minimum", text, group]), () => {
-          const node = label("");
-          node.style.inlineSize = "min-content";
-          return node;
-        }).width : 0;
+        ? measureTitleMinimum(text, wordLimit, group ? "group" : "node", (value) => label(value, "")) : 0;
       return measureNode(JSON.stringify([text, group, qualifier]), () => {
-        const node = label(qualifier);
+        const node = label(text, qualifier);
         const inline = group && !vertical && density === "compact" && !scrollingTime ? Math.min(size.width, 326) : maxWidth;
         node.style.maxInlineSize = `${inline}px`;
         return node;
-      }, minimum <= wordLimit ? minimum : 0);
+      }, minimum);
     };
     const measureTitle = (lane: string): LabelSize | undefined => {
       const title = laneTitle(lane);
@@ -842,7 +854,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       return layoutTimeAnnotations(annotations, view.domain, axisLength, axisCross, level, vertical,
         measureAnnotation, !separate && headingInset > axisInset, columns);
     };
-    return { axisCross, maxWidth, measureNode, measureLabel, measureTitle, arrangeAnnotations,
+    return { axisCross, maxWidth, measureNode, measureLabel, measureTitle, measureTitleMinimum, arrangeAnnotations,
       setColumn(width: number, titleLimit = 0) { column = width; wordLimit = titleLimit; } };
   }
 
@@ -850,7 +862,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const { win, flowing, shownLevel, storyPlot, vertical, columns, anchoredDetail, visibleContext,
       showDetailRoutes, limit, zoomed, width, height } = frame;
     const coarse = coarsePointer.matches;
-    const { axisCross, maxWidth, measureNode, measureLabel, measureTitle, arrangeAnnotations, setColumn } =
+    const { axisCross, maxWidth, measureNode, measureLabel, measureTitle, measureTitleMinimum, arrangeAnnotations, setColumn } =
       measurePaint(frame, coarse);
     let annotationLayout = arrangeAnnotations();
     axis.style.top = `${viewport.clientTop}px`;
@@ -999,16 +1011,15 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         lanes, length: size.height, crossStart, width, header: 0, narrow,
         ...(membership ? { membership } : {}),
         groupTitle: columnGroupTitle,
-        measureTitleMinimum: (entry) => {
+        measureTitleMinimum: (entry, available) => {
           const text = entry.kind === "group" ? entry.title : cardLabel(entry.node.record);
           const context = entry.kind === "node" && detailCardContent(entry.node.placement, view.domain).context;
-          return measureNode(JSON.stringify(["column-title-minimum", text, entry.kind, context]), () => {
-            const node = button(text);
+          return measureTitleMinimum(text, available, `${entry.kind}:${context}`, (value) => {
+            const node = button(value);
             if (entry.kind === "group") decorateDetailGroup(node, "", true);
             else decorateDatedCard(node, { context, dates: "", role: undefined });
-            node.style.inlineSize = "min-content";
             return node;
-          }).width;
+          });
         },
         measureCard: ({ record, placement }, inline) => {
           const text = cardLabel(record);

@@ -539,8 +539,7 @@ test("P0-12: vertical card titles keep whole words where space permits", async (
       const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
       const { mountTimeline } = await import("/dist/timeline-browser.js");
       const model = createTimeline({ nodes: [
-        { id: "whole", kind: "station", label: `The ${word} Index`, date: "1944-05-01" },
-        { id: "fallback", kind: "station", label: "W".repeat(150), date: "1945-06-01" },
+        { id: "whole", kind: "station", label: `${word} ${"W".repeat(150)}`, date: "1944-05-01" },
         { id: "end", kind: "station", label: "End of fixture", date: "1945-08-01" },
       ], edges: [] }, {
         placementOf: (node) => ({ kind: "point", date: { value: node.date } }),
@@ -560,21 +559,19 @@ test("P0-12: vertical card titles keep whole words where space permits", async (
     const root = page.locator("#wrap-probe [data-columns]");
     const metrics = (id) => root.locator(`.gt-node-label[data-gt-action='["node","${id}"]']`).evaluate((card) => {
       const title = card.firstChild;
-      const lines = new Set();
+      const fragments = [];
       const range = document.createRange();
       for (const match of title.textContent.matchAll(/\S+/g)) {
         range.setStart(title, match.index);
         range.setEnd(title, match.index + match[0].length);
-        lines.add(range.getClientRects().length);
+        fragments.push(range.getClientRects().length);
       }
-      return { fragments: [...lines], client: card.clientWidth, scroll: card.scrollWidth };
+      return { fragments, client: card.clientWidth, scroll: card.scrollWidth };
     });
     const whole = await metrics("whole");
-    const fallback = await metrics("fallback");
-    assert.deepEqual(whole.fragments, [1]);
+    assert.equal(whole.fragments[0], 1, "the first word fits on one line");
+    assert.ok(whole.fragments[1] > 1, "the oversized word in the same title wraps");
     assert.equal(whole.scroll, whole.client);
-    assert.ok(fallback.fragments[0] > 1, "an oversized word falls back to multiple line boxes");
-    assert.equal(fallback.scroll, fallback.client);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth === document.documentElement.clientWidth));
   }
 });
