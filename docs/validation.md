@@ -375,6 +375,13 @@ horizontal and **16.8 / 66 ms** vertical. Both orientations met the frame
 interval target but failed the long-task limit on the first move to decades.
 This run preceded integration of the compact vertical calendar changes.
 
+After the lane scrolling changes landed, the [integrated hosted baseline](https://github.com/caltseng/graphiti/actions/runs/49839887221/job/153570365358)
+on Xeon 6975P-C reported **16.8 ms p95 with no long task** horizontally and
+**33.2 ms p95 / 62 ms longest task** vertically. The vertical task was on the
+first move to decades. On the same local Windows vertical workload, moving
+detail route geometry reads off the live SVG tree reduced the longest task
+from 91 to 79 ms; frame p95 stayed at 33.3 ms. Neither local result passes.
+
 ### 3D benchmark
 
 The harness measures six workloads: two timelines, donut and solid pie,

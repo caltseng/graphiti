@@ -210,7 +210,11 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
         const bend = Math.max(sa[cross], tb[cross]) + 22;
         const curve = element("g", {}, wire);
         const tips = element("g", {}, ends);
-        const path = stroke(port?.d ?? `M ${coords(sa)} C ${coords(point(sa[along], bend))} ${coords(point(tb[along], bend))} ${coords(tb)}`, curve);
+        const d = port?.d ?? `M ${coords(sa)} C ${coords(point(sa[along], bend))} ${coords(point(tb[along], bend))} ${coords(tb)}`;
+        const paintedPath = stroke(d, curve);
+        // Geometry comes entirely from d; keep vertical reads off the live SVG tree.
+        const path = vertical ? wire.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "path") : paintedPath;
+        if (vertical) path.setAttribute("d", d);
         if (start?.anchorDay != null && placement.kind !== "uncertain") {
           element("circle", { cx: sa.x, cy: sa.y, r: 2.5, class: "gt-route-source" }, tips);
         }
