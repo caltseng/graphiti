@@ -193,6 +193,7 @@ test("T: zoom steps and previews use their specified timings, with opacity only 
       return surface.getAnimations({ subtree: true }).map(({ effect }) =>
         ({ ...effect.getTiming(), frames: effect.getKeyframes() }));
     });
+
     assert.ok(effects.length > 0);
     const reduced = reducedMotion === "reduce";
     assert.ok(effects.every(({ duration, easing }) => duration === (reduced ? 100 : 220) &&
@@ -204,8 +205,40 @@ test("T: zoom steps and previews use their specified timings, with opacity only 
       node.focus({ preventScroll: true });
       return node.closest(".graphiti-timeline").querySelector(".gt-preview").getAnimations()[0]?.effect.getTiming().duration;
     });
-    assert.equal(previewDuration, reduced ? 100 : 160);
+    assert.equal(previewDuration, reduced ? 100 : 120);
     await page.evaluate(() => window.probe.destroy());
     assert.equal(await plot.count(), 0);
   }
+});
+
+test("M0: timeline cancels live motion without dropping the chart, view or selection", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" });
+  const plot = await mountMotionProbe(page, 62);
+  const result = await plot.evaluate(async (surface) => {
+    const chart = window.probe;
+    const go = async (span) => {
+      chart.setView({ ...chart.getView(), domain: window.zoomWindow(span) });
+      await new Promise(requestAnimationFrame);
+    };
+    await go(58);
+    const wasAnimating = surface.hasAttribute("data-motion");
+    const invalid = chart.setMotion({ transitions: "off" });
+    const survivedInvalid = surface.hasAttribute("data-motion");
+    const view = chart.getView();
+    chart.setMotion({ transitions: false, feedback: false });
+    const sameView = JSON.stringify(view) === JSON.stringify(chart.getView());
+    await go(62);
+    await go(58);
+    surface.querySelector(".gt-group-stack").focus({ preventScroll: true });
+    const disabled = surface.getAnimations({ subtree: true }).length +
+      surface.closest(".graphiti-timeline").querySelector(".gt-preview").getAnimations().length;
+    chart.setMotion({ level: "off" });
+    await go(62);
+    return { wasAnimating, invalid, survivedInvalid, sameView, disabled,
+      off: !surface.querySelector(".gt-motion"), selection: chart.getView().selection, connected: surface.isConnected };
+  });
+  assert.equal(result.invalid.diagnostics[0].field, "motion.transitions");
+  assert.equal(result.disabled, 0);
+  assert.deepEqual(result.selection, transitionSelection);
+  assert.ok(result.wasAnimating && result.survivedInvalid && result.sameView && result.off && result.connected);
 });

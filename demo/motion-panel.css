@@ -1,0 +1,10 @@
+#motion-panel { margin: 1rem 0; }
+#motion-panel summary { cursor: pointer; font-weight: 650; }
+#motion-panel fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+  margin: .75rem 0 0;
+  border: 1px solid currentColor;
+}
+#motion-panel label { display: inline-flex; align-items: center; gap: .2rem; }

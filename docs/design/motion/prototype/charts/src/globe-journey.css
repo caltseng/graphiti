@@ -1,0 +1,20 @@
+.globe-canvas { position: absolute; left: 0; top: 0; width: 760px; height: 532px; }
+.itin { position: absolute; left: 780px; top: 92px; width: 372px; }
+.itin .k { font-size: 12px; color: var(--muted); letter-spacing: .06em; margin-bottom: 8px; }
+.stop { position: relative; height: 56px; }
+.stop .hl { position: absolute; inset: 0 0 0 -12px; border-radius: 8px; background: var(--tint); opacity: 0; }
+.stop .bar { position: absolute; left: -12px; top: 8px; bottom: 8px; width: 3px; border-radius: 2px; background: var(--ink); opacity: 0; }
+.stop .badge {
+  position: absolute; left: 4px; top: 16px; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--ochre); color: #fff; font-size: 12px; font-weight: 700; text-align: center; line-height: 24px;
+  box-shadow: 0 0 0 1.5px var(--ink);
+}
+.stop .nm { position: absolute; left: 42px; top: 8px; font-size: 15px; font-weight: 600; color: var(--ink); }
+.stop .co { position: absolute; left: 42px; top: 30px; font-size: 12px; color: var(--muted); }
+.leg { position: relative; height: 30px; }
+.leg .hl { position: absolute; inset: 2px 0 2px -12px; border-radius: 8px; background: rgba(44, 90, 132, .08); opacity: 0; }
+.leg .ln { position: absolute; left: 15px; top: -4px; width: 2px; height: 38px; background: var(--blue); transform-origin: 50% 0; transform: scaleY(0); }
+.leg .tx { position: absolute; left: 42px; top: 6px; font-size: 12px; color: var(--blue); font-weight: 600; opacity: .55; }
+.itin .note { margin-top: 18px; font-size: 12px; color: var(--muted); line-height: 1.45; width: 340px; }
+.globe-key { position: absolute; left: 28px; bottom: 22px; font-size: 12px; color: var(--muted); display: flex; gap: 16px; align-items: center; }
+.globe-key i { display: inline-block; vertical-align: middle; margin-right: 6px; }

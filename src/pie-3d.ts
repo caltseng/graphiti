@@ -5,6 +5,7 @@ import type { PieDiagnostic, PieModel, PiePanel, PieRecord } from "./pie.js";
 import { buildPieScene, type PieScene } from "./pie-scene.js";
 import { bindSpatialControls, createSpatialRetry, createSpatialStatus, mountSpatialView } from "./spatial-view.js";
 import type { Result } from "./validation.js";
+import type { MotionDiagnostic, MotionOption } from "./motion.js";
 
 export { buildPieScene, pieSceneThickness, pieSceneSegmentLimit } from "./pie-scene.js";
 export type { PieScene } from "./pie-scene.js";
@@ -26,8 +27,14 @@ export interface Pie3D<R extends PieRecord> extends PieBrowser<R> {
 }
 
 export function mountPie3D<R extends PieRecord>(
-  host: HTMLElement, model: PieModel<R>, options: Pie3DOptions<R> = {},
-): Result<Pie3D<R>, PieDiagnostic> {
+  host: HTMLElement, model: PieModel<R>, options?: Pie3DOptions<R> & { readonly motion?: never },
+): Result<Pie3D<R>, PieDiagnostic>;
+export function mountPie3D<R extends PieRecord>(
+  host: HTMLElement, model: PieModel<R>, options?: Pie3DOptions<R> & MotionOption,
+): Result<Pie3D<R>, PieDiagnostic | MotionDiagnostic>;
+export function mountPie3D<R extends PieRecord>(
+  host: HTMLElement, model: PieModel<R>, options: Pie3DOptions<R> & MotionOption = {},
+): Result<Pie3D<R>, PieDiagnostic | MotionDiagnostic> {
   const doc = host.ownerDocument;
   const win = doc.defaultView;
   if (!win) throw new TypeError("Mount the 3D pie in a document with a window.");

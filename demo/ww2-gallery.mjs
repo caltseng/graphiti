@@ -1,5 +1,6 @@
 import { createTimeline } from "/dist/timeline.js";
 import { mountTimeline } from "/dist/timeline-browser.js";
+import { demoMotion, watchDemoMotion } from "./motion-panel.mjs";
 import { states, statesLanes, statesOptions, statesPresentation, war, warLanes, warOptions } from "./ww2-fixtures.mjs";
 
 function exhibit(id, name, data, options, lanes) {
@@ -11,6 +12,7 @@ function exhibit(id, name, data, options, lanes) {
   }
   const titles = new Map(lanes.map(({ id, title }) => [id, title]));
   const timeline = mountTimeline(host, result.value, {
+    motion: demoMotion,
     name,
     density: "compact",
     ...(id === "states" ? { presentationData: {
@@ -35,6 +37,7 @@ function exhibit(id, name, data, options, lanes) {
     edgeTypeLabel: (edge) => edge.kind,
     edgeLabel: (edge) => edge.phrase,
   });
+  watchDemoMotion(timeline);
   const period = document.getElementById(`${id}-period`);
   period.value = "choose";
   period.addEventListener("change", () => {

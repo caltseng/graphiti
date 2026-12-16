@@ -1,0 +1,590 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1280">
+<title>Graphiti · M5 · M2 lineage motion prototype</title>
+<style>
+:root {
+  --paper: #fbfaf6;
+  --card: #fff;
+  --ink: #1d2a2e;
+  --muted: #55656a;
+  --hair: #c8d2d2;
+  --teal: #24584d;
+  --teal2: #2f6b5f;
+  --tint: #e2eeea;
+  --group: #3d6b61;
+  --blue: #2c5a84;
+  --ochre: #76561f;
+  --band: rgba(176, 132, 62, .10);
+  --sans: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --serif: Georgia, "Times New Roman", serif;
+  --mono: Consolas, "Cascadia Mono", ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--paper); }
+body {
+  color: var(--ink);
+  font: 14px/1.45 var(--sans);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+.stage { position: relative; width: 1280px; height: 720px; overflow: hidden; background: var(--paper); }
+
+.hd { position: absolute; left: 48px; right: 48px; top: 24px; height: 80px; }
+.eyebrow {
+  display: flex; align-items: center; gap: 8px;
+  font: 600 12px/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--teal);
+}
+.eyebrow .mk { width: 18px; height: 3px; border-radius: 2px; background: var(--teal); }
+.hd h1 { margin: 10px 0 0; font: 400 31px/1.1 var(--serif); color: var(--ink); letter-spacing: -.005em; }
+.hd .lede { position: absolute; right: 0; top: 0; width: 500px; margin: 0; color: var(--muted); font-size: 14px; line-height: 1.45; }
+
+.card {
+  position: absolute; left: 48px; top: 112px; width: 1184px; height: 534px;
+  background: var(--card); border: 1px solid var(--hair); border-radius: 14px; overflow: hidden;
+}
+.card-title { position: absolute; left: 28px; top: 20px; font: 600 16px/1.3 var(--sans); color: var(--ink); }
+.card-sub { position: absolute; left: 28px; top: 44px; font-size: 13px; color: var(--muted); }
+
+.capbar { position: absolute; left: 48px; right: 48px; top: 660px; height: 36px; display: flex; align-items: center; gap: 8px; }
+.pill {
+  position: relative; height: 28px; padding: 0 12px; border: 1px solid var(--hair); border-radius: 999px;
+  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  font: 600 12px/1 var(--sans); color: var(--muted); background: var(--card);
+}
+.pill .on {
+  position: absolute; inset: -1px; border-radius: 999px; background: var(--ink); color: #fff;
+  display: flex; align-items: center; gap: 6px; padding: 0 13px; opacity: 0;
+}
+.pill code { font: 600 12px/1 var(--mono); }
+.capdesc { position: relative; flex: 1; height: 20px; overflow: hidden; margin-left: 10px; color: var(--ink); font-size: 13px; }
+.capdesc span { position: absolute; left: 0; top: 0; white-space: nowrap; opacity: 0; }
+.synth { color: var(--muted); font-size: 12px; white-space: nowrap; }
+
+.gm-cursor { position: absolute; left: 0; top: 0; width: 1px; height: 1px; z-index: 50; pointer-events: none; opacity: 0; }
+.gm-cursor svg.arrow { position: absolute; left: -2px; top: -1px; filter: drop-shadow(0 1px 1.5px rgba(29, 42, 46, .35)); }
+.gm-cursor .ripple {
+  position: absolute; left: -16px; top: -16px; width: 32px; height: 32px; border-radius: 50%;
+  border: 2px solid var(--ink); opacity: 0;
+}
+
+.gm-odo { display: inline-flex; line-height: 1.25em; height: 1.25em; vertical-align: bottom; }
+.gm-odo-col { display: inline-block; width: 1ch; height: 1.25em; overflow: hidden; }
+.gm-odo-strip { display: block; will-change: transform; }
+.gm-odo-strip i { display: block; height: 1.25em; font-style: normal; text-align: center; }
+
+.lin-svg { position: absolute; left: 0; top: 0; }
+.colhead { position: absolute; top: 80px; width: 164px; text-align: center; font-size: 12px; color: var(--muted); letter-spacing: .04em; }
+.lane-label { position: absolute; left: 34px; font-size: 12px; font-weight: 600; color: var(--group); letter-spacing: .02em; }
+.lcard {
+  position: absolute; width: 164px; height: 64px; border-radius: 9px; background: #fff;
+  border: 1.5px solid var(--teal2); padding: 9px 12px 0; opacity: 0; will-change: transform, opacity;
+}
+.lcard .shadow { position: absolute; inset: -1.5px; border-radius: 9px; box-shadow: 0 3px 10px rgba(29, 42, 46, .16); opacity: 0; }
+.lcard .lit { position: absolute; inset: -1.5px; border-radius: 9px; background: var(--tint); border: 2px solid var(--teal); opacity: 0; }
+.lcard .sel { position: absolute; inset: -6px; border-radius: 13px; border: 2.5px solid var(--ink); opacity: 0; }
+.lcard .t { position: relative; font-size: 13.5px; font-weight: 600; color: var(--ink); line-height: 1.25; white-space: nowrap; }
+.lcard .m { position: relative; margin-top: 4px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.info { position: absolute; right: 28px; top: 22px; width: 560px; height: 40px; text-align: right; }
+.info span { position: absolute; right: 0; top: 0; white-space: nowrap; opacity: 0; font-size: 13px; color: var(--muted); }
+.info b { color: var(--ink); font-weight: 600; }
+.legend-inline { position: absolute; right: 28px; top: 46px; font-size: 12px; color: var(--muted); }
+
+</style>
+</head>
+<body>
+<div class="stage" id="stage"></div>
+<script>
+/* Graphiti motion prototype runtime (scratch prototype, not library code).
+   Every animated value is a track that writes only transform, opacity or
+   stroke-dashoffset. A virtual clock drives all motion so a clip can autoplay
+   in real time or be stepped frame by frame for capture. */
+(function () {
+  "use strict";
+  const G = (window.GM = {});
+  const query = new URLSearchParams(location.search);
+  G.query = query;
+
+  function cubicBezier(x1, y1, x2, y2) {
+    const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx;
+    const cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by;
+    const sx = (t) => ((ax * t + bx) * t + cx) * t;
+    const sy = (t) => ((ay * t + by) * t + cy) * t;
+    const dsx = (t) => (3 * ax * t + 2 * bx) * t + cx;
+    return (x) => {
+      if (x <= 0) return 0;
+      if (x >= 1) return 1;
+      let t = x;
+      for (let i = 0; i < 8; i++) {
+        const e = sx(t) - x;
+        if (Math.abs(e) < 1e-6) return sy(t);
+        const d = dsx(t);
+        if (Math.abs(d) < 1e-6) break;
+        t -= e / d;
+      }
+      let lo = 0, hi = 1;
+      t = x;
+      for (let i = 0; i < 40; i++) {
+        if (sx(t) < x) lo = t; else hi = t;
+        t = (lo + hi) / 2;
+      }
+      return sy(t);
+    };
+  }
+  G.ease = {
+    enter: cubicBezier(0.2, 0.7, 0.2, 1),
+    move: cubicBezier(0.42, 0, 0.58, 1),
+    out: cubicBezier(0, 0, 0.58, 1),
+    linear: (t) => t,
+  };
+
+  /* Host option contract (M0.1): level + one boolean per capability.
+     prefers-reduced-motion always wins over a host "full". */
+  G.createMotion = function (defaults) {
+    const opts = Object.assign({ level: "full" }, defaults);
+    if (query.has("motion")) opts.level = query.get("motion");
+    for (const key of Object.keys(defaults)) {
+      if (query.has(key)) opts[key] = !/^(0|false|off)$/i.test(query.get(key));
+    }
+    const mq = matchMedia("(prefers-reduced-motion: reduce)");
+    const api = {
+      get level() {
+        if (opts.level === "off") return "off";
+        if (mq.matches || opts.level === "reduced") return "reduced";
+        return "full";
+      },
+      enabled(cap) { return api.level !== "off" && opts[cap] !== false; },
+      setMotion(partial) { Object.assign(opts, partial); },
+      get options() { return Object.assign({}, opts); },
+    };
+    return api;
+  };
+
+  const engine = (G.engine = {
+    now: 0,
+    end: 0,
+    events: [],
+    tracks: new Set(),
+    frames: new Set(),
+    seq: 0,
+    at(ms, fn) {
+      this.events.push({ ms, fn, seq: this.seq++ });
+      this.events.sort((a, b) => a.ms - b.ms || a.seq - b.seq);
+    },
+    step(now) {
+      while (this.events.length && this.events[0].ms <= now) {
+        const ev = this.events.shift();
+        this.now = ev.ms;
+        ev.fn();
+      }
+      this.now = now;
+      for (const t of Array.from(this.tracks)) t._update(now);
+      for (const f of this.frames) f(now);
+    },
+    advanceTo(ms, dt = 1000 / 120) {
+      while (this.now + dt < ms) this.step(this.now + dt);
+      this.step(ms);
+    },
+    play() {
+      const t0 = performance.now() - this.now;
+      const loop = (ts) => {
+        this.step(ts - t0);
+        if (this.now < this.end) requestAnimationFrame(loop);
+        else window.__done = true;
+      };
+      requestAnimationFrame(loop);
+    },
+  });
+
+  const clone = (v) => (Array.isArray(v) ? v.slice() : v);
+  const lerp = (a, b, p) => (Array.isArray(a) ? a.map((x, i) => x + (b[i] - x) * p) : a + (b - a) * p);
+
+  /* A retargetable value (M0.5): go() always starts from the current value. */
+  G.track = function (initial, apply, o = {}) {
+    const kind = o.kind || "move";
+    const tr = { v: clone(initial), from: null, to: null, t0: 0, dur: 1, ease: G.ease.move, kind };
+    tr.set = (v) => {
+      tr.v = clone(v);
+      engine.tracks.delete(tr);
+      apply(tr.v);
+      return tr;
+    };
+    tr.go = (to, g = {}) => {
+      const motion = "motion" in o ? o.motion : G.motion;
+      const cap = g.cap || o.cap;
+      let dur = g.dur == null ? 240 : g.dur;
+      const delay = g.delay || 0;
+      if (motion) {
+        const on = cap ? motion.enabled(cap) : motion.level !== "off";
+        if (!on || (motion.level === "reduced" && kind !== "fade")) {
+          engine.tracks.delete(tr);
+          if (delay) engine.at(engine.now + delay, () => tr.set(to));
+          else tr.set(to);
+          return tr;
+        }
+        if (motion.level === "reduced") dur = Math.min(dur, 100);
+      }
+      tr.from = clone(tr.v);
+      tr.to = clone(to);
+      tr.t0 = engine.now + delay;
+      tr.dur = Math.max(1, dur);
+      tr.ease = g.ease || (kind === "fade" ? G.ease.move : G.ease.move);
+      engine.tracks.add(tr);
+      return tr;
+    };
+    tr._update = (now) => {
+      if (now < tr.t0) return;
+      const p = Math.min(1, (now - tr.t0) / tr.dur);
+      tr.v = lerp(tr.from, tr.to, tr.ease(p));
+      apply(tr.v);
+      if (p >= 1) engine.tracks.delete(tr);
+    };
+    apply(tr.v);
+    return tr;
+  };
+
+  G.fade = (el, initial = 0, o = {}) =>
+    G.track(initial, (v) => { el.style.opacity = v.toFixed(3); }, Object.assign({ kind: "fade" }, o));
+  G.svgFade = (el, initial = 0, o = {}) =>
+    G.track(initial, (v) => { el.setAttribute("opacity", v.toFixed(3)); }, Object.assign({ kind: "fade" }, o));
+
+  G.el = function (tag, cls, parent, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    if (parent) parent.append(e);
+    return e;
+  };
+  const SVGNS = "http://www.w3.org/2000/svg";
+  G.svg = function (tag, attrs, parent) {
+    const e = document.createElementNS(SVGNS, tag);
+    if (attrs) for (const k of Object.keys(attrs)) e.setAttribute(k, attrs[k]);
+    if (parent) parent.append(e);
+    return e;
+  };
+
+  G.frame = function ({ eyebrow, title, lede, steps, note }) {
+    const stage = document.getElementById("stage");
+    const hd = G.el("header", "hd", stage);
+    const eb = G.el("div", "eyebrow", hd);
+    G.el("span", "mk", eb);
+    G.el("span", null, eb, eyebrow);
+    G.el("h1", null, hd, title);
+    G.el("p", "lede", hd, lede);
+    const card = G.el("section", "card", stage);
+    const bar = G.el("footer", "capbar", stage);
+    const pills = steps.map(([id, key]) => {
+      const p = G.el("span", "pill", bar);
+      const fill = (host) => {
+        G.el("b", null, host, id);
+        G.el("span", null, host, "\u00b7");
+        G.el("code", null, host, key);
+      };
+      fill(p);
+      const on = G.el("span", "on", p);
+      fill(on);
+      return G.fade(on, 0, { motion: null });
+    });
+    const desc = G.el("div", "capdesc", bar);
+    const layers = [G.el("span", null, desc), G.el("span", null, desc)].map((s) => ({ s, f: G.fade(s, 0, { motion: null }) }));
+    G.el("div", "synth", bar, note || "Fictional data \u00b7 prototype");
+    let cur = 0;
+    const caption = {
+      step(index, text) {
+        pills.forEach((f, i) => f.go(i === index ? 1 : 0, { dur: 180 }));
+        const next = layers[1 - cur];
+        layers[cur].f.go(0, { dur: 160 });
+        next.s.textContent = text;
+        next.f.go(1, { dur: 200, delay: 80 });
+        cur = 1 - cur;
+      },
+    };
+    return { stage, card, caption };
+  };
+
+  /* Simulated pointer so viewers can see hover and press; not chart motion. */
+  G.cursor = function (stage, x = 0, y = 0) {
+    const el = G.el("div", "gm-cursor", stage);
+    el.innerHTML =
+      '<span class="ripple"></span><svg class="arrow" width="22" height="26" viewBox="0 0 22 26">' +
+      '<path d="M2 1.5 L2 20.5 L7.1 15.9 L10.6 23.6 L14 22.1 L10.6 14.6 L17.4 14.4 Z" fill="#1d2a2e" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+    const ripple = el.querySelector(".ripple");
+    const arrow = el.querySelector(".arrow");
+    const pos = G.track([x, y], (v) => { el.style.transform = `translate(${v[0].toFixed(2)}px, ${v[1].toFixed(2)}px)`; }, { motion: null });
+    const vis = G.fade(el, 0, { motion: null });
+    const rip = G.track(1, (v) => {
+      ripple.style.transform = `scale(${(0.35 + v * 0.85).toFixed(3)})`;
+      ripple.style.opacity = (v >= 1 ? 0 : 0.55 * (1 - v)).toFixed(3);
+    }, { motion: null });
+    const press = G.track(1, (v) => { arrow.style.transform = `scale(${v.toFixed(3)})`; }, { motion: null });
+    return {
+      get pos() { return pos.v; },
+      show(dur = 180) { vis.go(1, { dur }); },
+      hide(dur = 200) { vis.go(0, { dur }); },
+      jump(nx, ny) { pos.set([nx, ny]); },
+      moveTo(nx, ny, dur = 600, ease = G.ease.move) { pos.go([nx, ny], { dur, ease }); },
+      click() {
+        rip.set(0);
+        rip.go(1, { dur: 360, ease: G.ease.out });
+        press.set(0.88);
+        press.go(1, { dur: 140, ease: G.ease.out });
+      },
+    };
+  };
+
+  /* Odometer number: each digit column is a strip moved with translateY,
+     so counting never changes text or layout. */
+  G.odometer = function (host, digits) {
+    host.classList.add("gm-odo");
+    const strips = [];
+    for (let i = 0; i < digits; i++) {
+      const col = G.el("span", "gm-odo-col", host);
+      const strip = G.el("span", "gm-odo-strip", col);
+      G.el("i", null, strip, "\u2007");
+      for (let d = 0; d <= 9; d++) G.el("i", null, strip, String(d));
+      strips.push({ strip, idx: -1 });
+    }
+    return function render(value) {
+      const n = Math.max(0, Math.round(value));
+      const s = String(n);
+      for (let i = 0; i < digits; i++) {
+        const k = i - (digits - s.length);
+        const idx = k < 0 ? 0 : Number(s[k]) + 1;
+        const st = strips[i];
+        if (st.idx !== idx) {
+          st.idx = idx;
+          st.strip.style.transform = `translateY(${-idx * 1.25}em)`;
+        }
+      }
+    };
+  };
+
+  G.center = function (el) {
+    const r = el.getBoundingClientRect();
+    return [r.left + r.width / 2, r.top + r.height / 2];
+  };
+
+  G.ready = function () {
+    window.__ready = true;
+    window.__renderAt = (ms) => engine.advanceTo(ms);
+    if (!query.has("capture")) {
+      setTimeout(() => engine.play(), 350);
+      addEventListener("keydown", (e) => { if (e.key === "r" || e.key === "R") location.reload(); });
+    }
+  };
+})();
+
+</script>
+<script>
+(function () {
+  "use strict";
+  const G = window.GM, E = G.engine, ease = G.ease;
+  const motion = (G.motion = G.createMotion({ entrance: true, feedback: true, trace: true }));
+  window.graphitiMotion = motion;
+
+  const { stage, card, caption } = G.frame({
+    eyebrow: "Graphiti motion prototype \u00b7 3 of 5 \u00b7 ordinal lineage",
+    title: "Lineage: grow branch by branch, then trace",
+    lede: "The tree grows in ordinal order. Selecting a program sends a pulse through its predecessors and then its successors; everything outside that lineage dims to 35%.",
+    steps: [["M5", "entrance"], ["M2", "trace"]],
+  });
+
+  G.el("div", "card-title", card, "How the fictional survey programs branched");
+  G.el("div", "card-sub", card, "Columns are first-appearance order, not elapsed time \u00b7 synthetic programs");
+  const info = G.el("div", "info", card);
+  const infoLayers = [G.el("span", null, info), G.el("span", null, info)].map((s) => ({ s, f: G.fade(s, 0, { motion: null }) }));
+  let infoCur = 0;
+  function setInfo(parts) {
+    infoLayers[infoCur].f.go(0, { dur: 160 });
+    const n = infoLayers[1 - infoCur];
+    n.s.textContent = "";
+    if (parts) {
+      G.el("b", null, n.s, parts[0]);
+      n.s.append(document.createTextNode(parts[1]));
+    }
+    n.f.go(parts ? 1 : 0, { dur: 200, delay: 60 });
+    infoCur = 1 - infoCur;
+  }
+  G.el("div", "legend-inline", card, "Ink ring = selection \u00b7 teal fill = traced lineage \u00b7 blue curves = structural relationships");
+
+  const lanes = ["Coastal branch", "Signal branch", "Inland branch"];
+  const LANE_TOP = [104, 240, 376], LANE_H = 128;
+  const COLX = (k) => 52 + (k - 1) * 222;
+  const CARD_TOP = [150, 286, 422], CW = 164, CH = 64;
+  const nodes = [
+    { id: "A", t: "Tidewater Survey", o: 1, l: 1 },
+    { id: "B", t: "Coastal Watch", o: 2, l: 0 },
+    { id: "C", t: "River Atlas", o: 2, l: 2 },
+    { id: "D", t: "Beacon Network", o: 3, l: 0 },
+    { id: "E", t: "Harbor Signals", o: 3, l: 1 },
+    { id: "F", t: "Inland Field School", o: 3, l: 2 },
+    { id: "G", t: "Lantern Archive", o: 4, l: 0 },
+    { id: "H", t: "Relay Cooperative", o: 4, l: 1 },
+    { id: "I", t: "Signal Commons", o: 5, l: 1 },
+    { id: "J", t: "Upland Gauges", o: 5, l: 2 },
+  ];
+  const edges = [["A", "B"], ["A", "C"], ["B", "D"], ["B", "E"], ["C", "F"], ["D", "G"], ["E", "H"], ["F", "H"], ["H", "I"], ["F", "J"]];
+  const byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
+
+  // Layer order: lanes + edges (svg) < cards (html) < comets (svg)
+  const svg = G.svg("svg", { class: "lin-svg", width: 1182, height: 532 }, card);
+  for (let k = 1; k <= 5; k++) G.el("div", "colhead", card, `Order ${k}`).style.left = `${COLX(k)}px`;
+  const laneFades = lanes.map((name, i) => {
+    const g = G.svg("g", null, svg);
+    G.svg("rect", { x: 20, y: LANE_TOP[i], width: 1142, height: LANE_H, rx: 10, fill: "#e2eeea", opacity: 0.55 }, g);
+    const lab = G.el("div", "lane-label", card, name);
+    lab.style.top = `${LANE_TOP[i] + 10}px`;
+    return [G.svgFade(g, 0, { cap: "entrance" }), G.fade(lab, 0, { cap: "entrance" })];
+  });
+  const edgeLayer = G.svg("g", null, svg);
+  const overLayer = G.svg("g", null, svg);
+
+  nodes.forEach((n) => {
+    n.x = COLX(n.o);
+    n.y = CARD_TOP[n.l];
+    const el = G.el("div", "lcard", card);
+    el.style.left = `${n.x}px`;
+    el.style.top = `${n.y}px`;
+    const shadow = G.el("span", "shadow", el);
+    const lit = G.el("span", "lit", el);
+    const sel = G.el("span", "sel", el);
+    G.el("div", "t", el, n.t);
+    G.el("div", "m", el, `Order ${n.o} \u00b7 ${lanes[n.l]}`);
+    const st = { a: 0, s: 0.94, dim: 1, lift: 0 };
+    const paint = () => {
+      el.style.opacity = (st.a * st.dim).toFixed(3);
+      el.style.transform = `translateY(${(-st.lift).toFixed(3)}px) scale(${st.s.toFixed(4)})`;
+      shadow.style.opacity = st.lift.toFixed(3);
+    };
+    n.appear = G.track([0, 0.94], (v) => { st.a = v[0]; st.s = v[1]; paint(); }, { cap: "entrance" });
+    n.dim = G.track(1, (v) => { st.dim = v; paint(); }, { kind: "fade", cap: "trace" });
+    n.lift = G.track(0, (v) => { st.lift = v; paint(); }, { cap: "feedback" });
+    n.lit = G.fade(lit, 0, { cap: "trace" });
+    n.sel = G.fade(sel, 0, { cap: "trace" });
+  });
+
+  const topSvg = G.svg("svg", { class: "lin-svg", width: 1182, height: 532, style: "pointer-events:none" }, card);
+  const cometLayer = G.svg("g", null, topSvg);
+
+  const edgeObjs = edges.map(([p, c]) => {
+    const a = byId[p], b = byId[c];
+    const x1 = a.x + CW, y1 = a.y + CH / 2, x2 = b.x - 1, y2 = b.y + CH / 2;
+    const dx = (x2 - x1) * 0.5;
+    const d = `M${x1} ${y1} C${x1 + dx} ${y1} ${x2 - dx} ${y2} ${x2 - 6} ${y2}`;
+    const g = G.svg("g", null, edgeLayer);
+    const base = G.svg("path", { d, fill: "none", stroke: "#2c5a84", "stroke-width": 1.6 }, g);
+    const arrow = G.svg("path", { d: `M${x2 - 7} ${y2 - 4} L${x2} ${y2} L${x2 - 7} ${y2 + 4} z`, fill: "#2c5a84", opacity: 0 }, g);
+    const L = base.getTotalLength();
+    base.setAttribute("stroke-dasharray", `${L} ${L}`);
+    const over = G.svg("path", { d, fill: "none", stroke: "#2c5a84", "stroke-width": 3.6, "stroke-dasharray": `${L} ${L}`, "stroke-dashoffset": L, opacity: 0 }, overLayer);
+    const samples = [];
+    for (let i = 0; i <= 64; i++) { const pt = base.getPointAtLength((L * i) / 64); samples.push([pt.x, pt.y]); }
+    const comet = G.svg("g", { opacity: 0 }, cometLayer);
+    G.svg("circle", { r: 11, fill: "#2c5a84", opacity: 0.16 }, comet);
+    G.svg("circle", { r: 5, fill: "#2c5a84", stroke: "#fff", "stroke-width": 2 }, comet);
+    const at = (q) => {
+      const f = Math.max(0, Math.min(1, q)) * 64, i = Math.min(63, Math.floor(f)), r = f - i;
+      return [samples[i][0] + (samples[i + 1][0] - samples[i][0]) * r, samples[i][1] + (samples[i + 1][1] - samples[i][1]) * r];
+    };
+    const e = { p, c };
+    e.draw = G.track(0, (v) => {
+      base.setAttribute("stroke-dashoffset", (L * (1 - v)).toFixed(2));
+      arrow.setAttribute("opacity", v >= 0.999 ? 1 : 0);
+    }, { cap: "entrance" });
+    e.dim = G.svgFade(g, 1, { cap: "trace" });
+    e.overDraw = G.track(0, (v) => { over.setAttribute("stroke-dashoffset", (L * (1 - v)).toFixed(2)); }, { cap: "trace" });
+    e.overFade = G.svgFade(over, 0, { cap: "trace" });
+    e.cometPos = G.track(0, (v) => { const q = at(v); comet.setAttribute("transform", `translate(${q[0].toFixed(2)} ${q[1].toFixed(2)})`); }, { cap: "trace" });
+    e.cometFade = G.svgFade(comet, 0, { cap: "trace" });
+    return e;
+  });
+
+  // Lineage of a node: its predecessors and successors through structural edges only.
+  function lineage(id) {
+    const anc = new Set(), desc = new Set();
+    const up = (x) => edges.forEach(([p, c]) => { if (c === x && !anc.has(p)) { anc.add(p); up(p); } });
+    const down = (x) => edges.forEach(([p, c]) => { if (p === x && !desc.has(c)) { desc.add(c); down(c); } });
+    up(id);
+    down(id);
+    const onPath = edgeObjs.filter((e) =>
+      (anc.has(e.p) && (anc.has(e.c) || e.c === id)) || ((desc.has(e.p) || e.p === id) && desc.has(e.c)));
+    return { anc, desc, members: new Set([id, ...anc, ...desc]), onPath };
+  }
+
+  const HOP = 220;
+  let selected = null;
+  function select(id) {
+    selected = id;
+    edgeObjs.forEach((e) => { e.overFade.go(0, { dur: 120 }); e.cometFade.set(0); });
+    nodes.forEach((n) => n.sel.go(n.id === id ? 1 : 0, { dur: 120 }));
+    if (!id) {
+      nodes.forEach((n) => { n.dim.go(1, { dur: 200 }); n.lit.go(0, { dur: 200 }); });
+      edgeObjs.forEach((e) => e.dim.go(1, { dur: 200 }));
+      setInfo(null);
+      return;
+    }
+    const { anc, desc, members, onPath } = lineage(id);
+    nodes.forEach((n) => n.dim.go(members.has(n.id) ? 1 : 0.35, { dur: 200 }));
+    edgeObjs.forEach((e) => e.dim.go(onPath.includes(e) ? 1 : 0.35, { dur: 200 }));
+    const minO = Math.min(...[...members].map((m) => byId[m].o));
+    nodes.forEach((n) => {
+      if (members.has(n.id) && n.o === minO) n.lit.go(1, { dur: 120, delay: 100 });
+      else n.lit.go(0, { dur: 120 });
+    });
+    onPath.forEach((e) => {
+      E.at(E.now + 140 + (byId[e.p].o - minO) * HOP, () => {
+        if (selected !== id) return;
+        e.overDraw.set(0);
+        e.overFade.set(1);
+        e.overDraw.go(1, { dur: HOP * (byId[e.c].o - byId[e.p].o), ease: ease.move });
+        if (motion.level === "full") {
+          e.cometPos.set(0);
+          e.cometFade.go(1, { dur: 40 });
+          e.cometPos.go(1, { dur: HOP * (byId[e.c].o - byId[e.p].o), ease: ease.move });
+          E.at(E.now + HOP * (byId[e.c].o - byId[e.p].o) - 40, () => e.cometFade.go(0, { dur: 70 }));
+        }
+        byId[e.c].lit.go(1, { dur: 120, delay: HOP * (byId[e.c].o - byId[e.p].o) - 40 });
+      });
+    });
+    const plural = (k, w) => `${k} ${w}${k === 1 ? "" : "s"}`;
+    setInfo([byId[id].t, ` \u00b7 ${plural(anc.size, "predecessor")} \u00b7 ${plural(desc.size, "successor")}`]);
+  }
+
+  // Entrance: one ordinal level every 105 ms; each edge draws, then its child card appears.
+  function entrance() {
+    laneFades.forEach(([a, b]) => { a.go(1, { dur: 200 }); b.go(1, { dur: 200 }); });
+    nodes.forEach((n) => n.appear.go([1, 1], { dur: 160, delay: (n.o - 1) * 105 + 20, ease: ease.enter }));
+    edgeObjs.forEach((e) => {
+      const so = byId[e.p].o, to = byId[e.c].o;
+      e.draw.go(1, { dur: 85 + (to - so - 1) * 100, delay: (so - 1) * 105 + 50, ease: ease.move });
+    });
+  }
+
+  const cursor = G.cursor(stage, 1000, 640);
+  const cardPt = (id) => { const n = byId[id]; return [49 + n.x + CW / 2 + 24, 113 + n.y + CH / 2 + 8]; };
+
+  E.at(0, () => caption.step(0, "Branches grow in ordinal order; each card appears as its incoming edge arrives \u00b7 600 ms"));
+  E.at(250, entrance);
+  E.at(1300, () => {
+    caption.step(1, "Select: a pulse runs predecessors \u2192 successors, 220 ms per hop; unrelated items dim to 35% in 200 ms");
+    cursor.show();
+    const p = cardPt("E");
+    cursor.moveTo(p[0], p[1], 700);
+  });
+  E.at(2000, () => byId.E.lift.go(1, { dur: 120 }));
+  E.at(2250, () => { cursor.click(); select("E"); });
+  E.at(3750, () => { const p = cardPt("F"); cursor.moveTo(p[0], p[1], 620); byId.E.lift.go(0, { dur: 120 }); });
+  E.at(4370, () => byId.F.lift.go(1, { dur: 120 }));
+  E.at(4600, () => { cursor.click(); select("F"); });
+  E.at(6250, () => { cursor.moveTo(49 + 800, 113 + 482, 520); byId.F.lift.go(0, { dur: 120 }); });
+  E.at(6850, () => { cursor.click(); select(null); });
+  E.at(7300, () => cursor.hide(300));
+  E.end = 7900;
+  G.ready();
+})();
+
+</script>
+</body>
+</html>

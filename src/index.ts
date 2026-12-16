@@ -1,6 +1,8 @@
 import type { Result } from "./validation.js";
 
 export type { Result } from "./validation.js";
+export { MotionOptionsError } from "./motion.js";
+export type { MotionCapability, MotionDiagnostic, MotionHandle, MotionLevel, MotionOption, MotionOptions } from "./motion.js";
 
 export interface GraphNode<Kind extends string = string, Metadata = unknown> {
   readonly id: string;

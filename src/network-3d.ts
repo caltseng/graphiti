@@ -1,5 +1,7 @@
 import { activeIn, button, el } from "./dom.js";
-import type { NetworkEdge, NetworkNode, NetworkObservation, NetworkPoint } from "./network.js";
+import type { NetworkDiagnostic, NetworkEdge, NetworkNode, NetworkObservation, NetworkPoint } from "./network.js";
+import type { MotionDiagnostic, MotionOption } from "./motion.js";
+import type { GraphDiagnostic, Result } from "./index.js";
 import { mountNetworkView, type NetworkBrowser, type NetworkBrowserOptions,
   type NetworkSnapshot, type NetworkSpatialAdapter } from "./network-mount.js";
 import { buildNetworkScene, emphasizeNetwork, type NetworkIdentity } from "./network-scene.js";
@@ -23,7 +25,14 @@ export interface Network3D<N extends NetworkNode, E extends NetworkEdge, O exten
 }
 
 export function mountNetwork3D<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation>(
-  host: HTMLElement, data: NetworkSnapshot<N, E, O>, options: Network3DOptions<N, E, O>,
+  host: HTMLElement, data: NetworkSnapshot<N, E, O>,
+  options: Network3DOptions<N, E, O> & { readonly motion?: never },
+): Result<Network3D<N, E, O>, NetworkDiagnostic | GraphDiagnostic>;
+export function mountNetwork3D<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation>(
+  host: HTMLElement, data: NetworkSnapshot<N, E, O>, options: Network3DOptions<N, E, O> & MotionOption,
+): Result<Network3D<N, E, O>, NetworkDiagnostic | GraphDiagnostic | MotionDiagnostic>;
+export function mountNetwork3D<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation>(
+  host: HTMLElement, data: NetworkSnapshot<N, E, O>, options: Network3DOptions<N, E, O> & MotionOption,
 ) {
   const adapter: NetworkSpatialAdapter = {
     prepare: buildNetworkScene,

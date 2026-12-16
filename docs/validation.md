@@ -354,6 +354,100 @@ daily points. The current gallery adds bars and lineage, so its navigation
 workload is not comparable to that run. The isolated timeline workloads are
 unchanged. These observations are not pass/fail thresholds or capacity claims.
 
+### Production timeline motion budget (M0)
+
+The hosted timeline Chromium job runs `node --test test/browser/timeline-motion-budget.mjs`
+after building the site. The check measures six level changes in each orientation,
+from the request through transition completion, including the initial render work.
+It fails if a main-thread task exceeds 75 ms or if the p95 frame interval is
+34 ms or higher. Both M0 limits are temporary. Phalanx item
+`7e769bbd4a8846b5a746cace27053bbf` tracks restoring the original 50 ms task
+ceiling and under-20 ms frame p95 limit.
+The workload and sampler are unchanged; later stages can reuse them.
+
+Local Chromium 145.0.7632.6, Windows / Ryzen 9 5900HS, 1440 × 900 viewport.
+The production fixture uses 18 lanes, 109 records, 90 relationships, and 40 events.
+Values below are p95 frame interval / longest main-thread task, in milliseconds.
+
+| Run | Horizontal | Vertical |
+| --- | ---: | ---: |
+| Initial | 33.3 / 90 | 33.3 / 151 |
+| Round 1: native settle and batched layout reads | 33.4 / 92 | 33.3 / 105 |
+| Round 2: visible ghost capture and route formatter reuse | 33.3 / 65 | 33.4 / 87 |
+
+Both orientations missed the original limits locally. A separate vertical probe with
+motion off registered a 111 ms task, so disabling animations alone does not fix
+the underlying render cost.
+
+The [first hosted candidate run](https://github.com/caltseng/graphiti/actions/runs/49829436467/job/153533116361)
+(Linux / Xeon 6975P-C, Chromium 145.0.7632.6) measured **16.8 / 51 ms**
+horizontal and **16.8 / 66 ms** vertical. Both orientations met the frame
+interval target but failed the long-task limit on the first move to decades.
+This run preceded integration of the compact vertical calendar changes.
+
+After the lane scrolling changes landed, the [integrated hosted baseline](https://github.com/caltseng/graphiti/actions/runs/49839887221/job/153570365358)
+on Xeon 6975P-C reported **16.8 ms p95 with no long task** horizontally and
+**33.2 ms p95 / 62 ms longest task** vertically. The vertical task was on the
+first move to decades. On the same local Windows vertical workload, moving
+detail route geometry reads off the live SVG tree reduced the longest task
+from 91 to 79 ms; frame p95 stayed at 33.3 ms. Neither local result passes.
+
+The [detach-path hosted run](https://github.com/caltseng/graphiti/actions/runs/49841670432/job/153576686984)
+on EPYC 7763 measured **33.3 / 62 ms** horizontal and **33.3 / 93 ms**
+vertical, both longest tasks on first Decades. This is not a matched comparison
+to the Xeon run.
+
+The broader rendering pass narrowed route-caption collision queries to nearby
+lane buckets without changing the collision rule or label search order. It also
+reused measured path lengths, skipped overview wire ghosts that cannot animate,
+and read viewport dimensions before installing the absolute motion overlay.
+Matched single runs of the unchanged gate on the local Windows environment:
+
+| Run | Horizontal | Vertical |
+| --- | ---: | ---: |
+| `5111e87` baseline | 16.8 / 64 | 33.3 / 106 |
+| Broader rendering pass | 16.8 / 55 | 33.3 / 73 |
+
+Both longest tasks were first Decades. The pass reduced those tasks by 9 and
+33 ms respectively, but neither orientation passed the full gate locally.
+
+The [hosted broader rendering run](https://github.com/caltseng/graphiti/actions/runs/49845946607/job/153591846332)
+on Xeon 6975P-C measured **16.7 ms p95 with no long task** horizontally and
+**16.8 ms p95 / 54 ms longest task** vertically. Both frame targets passed;
+the first vertical move to Decades still exceeded the 50 ms limit. Compared
+with the integrated hosted baseline on the same CPU model, vertical p95
+improved from 33.2 to 16.8 ms and its longest task from 62 to 54 ms. These
+were separate hosted instances; the paired local run above used one machine.
+
+The [exact-head hosted run for `8a86dde`](https://github.com/caltseng/graphiti/actions/runs/49847905409/job/153598831309)
+on Xeon Platinum 8573C measured **16.8 ms p95 with no long task**
+horizontally and **16.8 ms p95 / 70 ms longest task** vertically. The first
+vertical move to Decades failed the original 50 ms task limit. The different CPU model makes
+the 70 ms result incomparable to the 54 ms result above as evidence of a regression.
+
+The [hosted run for `29bd7ca`](https://github.com/caltseng/graphiti/actions/runs/49863741749/job/153655206307)
+on Xeon Platinum 8573C measured **16.8 / 54 ms** horizontally and
+**33.3 / 71 ms** vertically. Both met the temporary 75 ms task ceiling,
+but vertical frame p95 missed the then-applicable under-20 ms limit.
+
+A local follow-up batched endpoint geometry reads with viewport clipping reads
+and skipped redundant orientation and range writes. Three alternating pairs
+compared the unpublished patch with `8a86dde` on the same Windows Ryzen 9
+5900HS machine, Chromium 145.0.7632.6, and unchanged sampler. Cells are frame
+p95 / longest task in ms; in every run the longest task was first Decades.
+
+| Pair | Horizontal baseline | Horizontal patch | Vertical baseline | Vertical patch |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 33.3 / 83 | 33.3 / 76 | 33.4 / 115 | 33.3 / 108 |
+| 2 | 16.8 / 70 | 16.8 / 61 | 33.4 / 87 | 50.0 / 93 |
+| 3 | 33.3 / 70 | 16.8 / 63 | 33.3 / 97 | 33.4 / 97 |
+
+The patch shortened the first horizontal transition in all three pairs but
+did not reliably improve the first vertical transition. The second vertical
+Decades task was longer in every pair (64 to 68, 52 to 62, and 55 to 82 ms).
+Neither orientation passed the full gate in any pair. The rendering patch was
+not published.
+
 ### 3D benchmark
 
 The harness measures six workloads: two timelines, donut and solid pie,
@@ -370,6 +464,11 @@ weekly schedule or `workflow_dispatch` and uploads the same JSON artifact.
 | Cold 2D-to-3D switch | Under 1 s | 88.6 ms max |
 | Continuous orbit frame interval | p95 at most 33 ms | 16.8 ms p95 |
 | Selection | p95 at most 100 ms | 30.3 ms p95 |
+
+The M0 local quick run (Windows / Ryzen 9 5900HS, Chromium 145.0.7632.6,
+SwiftShader, 1280 × 900) met the 3D targets on all six workloads: worst
+cold switch 138 ms, worst orbit p95 16.8 ms, and worst selection p95 50 ms.
+This is separate from the production timeline motion gate above.
 
 The [hosted SwiftShader run for shared camera controls](https://github.com/caltseng/graphiti/actions/runs/49696695814)
 met all three targets and retains raw JSON and captures in `gallery-3d-evidence`. Occlusion can hide

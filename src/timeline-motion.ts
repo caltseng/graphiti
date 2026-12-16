@@ -1,4 +1,5 @@
 import { svgEl } from "./dom.js";
+import { interruptibleAnimation, motionEasing, motionTiming, type MotionController } from "./motion.js";
 import { timelineTransitionProgress, type TimelineLevel } from "./timeline-level.js";
 import { parseActionKey } from "./timeline-action.js";
 import type { TimeDomain, TimelineOrientation } from "./timeline.js";
@@ -30,7 +31,13 @@ type Part = {
 };
 type Snapshot = { readonly part: Part; readonly box: Box; readonly ghost: Element | undefined };
 
-function parts(surface: HTMLElement, level: boolean): Part[] {
+function landmarkIds(parts: readonly Part[]) {
+  return new Set(parts
+    .filter(({ node }) => node.matches(".gt-overview-event, .gt-phone-row[data-kind='edge']"))
+    .map(({ key }) => parseActionKey(key)?.id));
+}
+
+function parts(surface: HTMLElement, level: boolean, overviewSwap: boolean): Part[] {
   const result: Part[] = [];
   if (level) {
     for (const node of surface.querySelectorAll<HTMLElement>(
@@ -40,7 +47,8 @@ function parts(surface: HTMLElement, level: boolean): Part[] {
       if (!key) continue;
       result.push({ key, kind: "label", variant: `${node.className} ${node.dataset.kind ?? ""} ${node.textContent}`, node });
     }
-    for (const node of surface.querySelectorAll<SVGElement>("rect[data-gt-group-shape], [data-route-ids]")) {
+    const graphicSelector = overviewSwap ? "rect[data-gt-group-shape], [data-route-ids]" : "rect[data-gt-group-shape]";
+    for (const node of surface.querySelectorAll<SVGElement>(graphicSelector)) {
       const key = node.dataset.gtGroupShape;
       if (key) result.push({ key, kind: "shape", variant: node.getAttribute("class") ?? "", node });
       else if (node.dataset.routeIds) result.push({
@@ -72,7 +80,7 @@ function visualCopy(node: Element, win: Window): Element {
     }
   }
   const style = win.getComputedStyle(node);
-  for (const key of svg ? inkStyle : textStyle) copy.style.setProperty(key, style.getPropertyValue(key));
+  copy.style.cssText = (svg ? inkStyle : textStyle).map((key) => `${key}:${style.getPropertyValue(key)};`).join("");
   for (const child of node.childNodes) {
     copy.append(child instanceof Element ? visualCopy(child, win) : child.cloneNode(false));
   }
@@ -103,32 +111,29 @@ function reproject(old: MotionFrame, next: MotionFrame) {
   };
 }
 
-export function bindTimelineMotion(surface: HTMLElement, win: Window, signal: AbortSignal) {
+export function bindTimelineMotion(surface: HTMLElement, win: Window, motion: MotionController) {
   const doc = surface.ownerDocument;
-  const reduced = win.matchMedia("(prefers-reduced-motion: reduce)");
-  const overlay = doc.createElement("div");
-  overlay.className = "gt-motion";
-  overlay.inert = true;
-  overlay.setAttribute("aria-hidden", "true");
-  type Capture = { readonly from: MotionFrame; readonly parts: readonly Snapshot[]; readonly level: boolean };
+  let overlay: HTMLElement | undefined;
+  type Capture = { readonly from: MotionFrame; readonly parts: readonly Snapshot[]; readonly level: boolean;
+    readonly overviewSwap: boolean };
   let transition: {
     source: Capture; input: ZoomInput; duration: number;
-    progress: number; clock: number | undefined; startProgress: number;
+    progress: number; settling: boolean; startProgress: number;
   } | undefined;
   let animations: Animation[] = [];
-  let raf = 0;
   let wheelEnd = 0;
   const clearPaint = () => {
     animations.forEach((animation) => animation.cancel());
     animations = [];
-    overlay.replaceChildren();
-    overlay.remove();
+    overlay?.remove();
+    overlay = undefined;
     surface.removeAttribute("data-motion");
   };
   const stop = () => {
-    if (raf) win.cancelAnimationFrame(raf);
+    settle?.stop();
+    settle = undefined;
     if (wheelEnd) win.clearTimeout(wheelEnd);
-    raf = wheelEnd = 0;
+    wheelEnd = 0;
     transition = undefined;
     clearPaint();
   };
@@ -137,29 +142,44 @@ export function bindTimelineMotion(surface: HTMLElement, win: Window, signal: Ab
     const time = transition.progress * transition.duration;
     for (const animation of animations) animation.currentTime = time;
   };
-  const tick = (now: number) => {
-    raf = 0;
-    if (!transition || transition.clock === undefined) return;
-    transition.progress = Math.min(1, transition.startProgress + (now - transition.clock) / transition.duration);
-    if (transition.progress >= 1) stop();
-    else {
-      seek();
-      raf = win.requestAnimationFrame(tick);
-    }
+  const play = () => {
+    seek();
+    animations.forEach((animation) => animation.play());
   };
+  let settle: ReturnType<typeof interruptibleAnimation> | undefined;
   const finish = () => {
-    if (!transition || transition.clock !== undefined) return;
-    transition.clock = win.performance.now();
-    transition.startProgress = transition.progress;
-    raf = win.requestAnimationFrame(tick);
+    if (!transition || transition.settling) return;
+    const active = transition;
+    active.settling = true;
+    play();
+    settle = interruptibleAnimation(win, active.progress, (value) => {
+      active.progress = value;
+    });
+    settle.to(1, active.duration * (1 - active.progress), undefined, stop);
   };
-  const capture = (from: MotionFrame, level: boolean): Capture => {
+  const clipBounds = () => {
+    const { left, top, right, bottom } = surface.parentElement!.getBoundingClientRect();
+    return { left: Math.max(0, left), top: Math.max(0, top), right: Math.min(win.innerWidth, right),
+      bottom: Math.min(win.innerHeight, bottom) };
+  };
+  const visible = (rect: DOMRect, clip: ReturnType<typeof clipBounds>) =>
+    rect.right >= clip.left && rect.left <= clip.right && rect.bottom >= clip.top && rect.top <= clip.bottom;
+  const capture = (from: MotionFrame, to: TimelineLevel): Capture | undefined => {
+    if (!motion.enabled("transitions")) return;
+    const level = from.level !== to;
+    const overviewSwap = level && (from.level === "overview" || to === "overview");
+    const clip = clipBounds();
+    if (clip.top > clip.bottom || clip.left > clip.right) return;
     const origin = surface.getBoundingClientRect();
-    const clip = surface.parentElement!.getBoundingClientRect();
     const svgBox = new Map<SVGSVGElement, Box>();
-    return { from, level, parts: parts(surface, level).flatMap((part) => {
+    const candidates = parts(surface, level, overviewSwap).flatMap((part) => {
       const rect = part.node.getBoundingClientRect();
-      if (rect.right < clip.left || rect.left > clip.right || rect.bottom < clip.top || rect.top > clip.bottom) return [];
+      return visible(rect, clip) ? [{ part, rect }] : [];
+    });
+    const landmarks = from.level === "overview" && overviewSwap ? landmarkIds(candidates.map(({ part }) => part)) : undefined;
+    return { from, level, overviewSwap, parts: candidates.flatMap(({ part, rect }) => {
+      // On exit from overview, only wires associated with a visible landmark can fade.
+      if (part.kind === "wire" && landmarks && !part.ids?.some((id) => landmarks.has(id))) return [];
       let box = { x: rect.left - origin.left, y: rect.top - origin.top, width: rect.width, height: rect.height };
       if (part.node instanceof SVGElement && part.kind !== "shape") {
         const svg = part.node.ownerSVGElement!;
@@ -170,14 +190,17 @@ export function bindTimelineMotion(surface: HTMLElement, win: Window, signal: Ab
     }) };
   };
   const paint = (source: Capture | undefined, target: MotionFrame, input: ZoomInput) => {
-    if (!source && !transition) return;
+    if (!motion.enabled("transitions") || !source && !transition) return;
+    const reduced = motion.level() === "reduced";
     clearPaint();
+    const clip = clipBounds();
+    if (clip.top > clip.bottom || clip.left > clip.right) return stop();
     const origin = surface.getBoundingClientRect();
-    const clip = surface.parentElement!.getBoundingClientRect();
     const currentBoxes = new Map<Element, Box>();
-    const current = parts(surface, source?.level === true || transition?.source.level === true).filter(({ node }) => {
+    const current = parts(surface, source?.level === true || transition?.source.level === true,
+      source?.overviewSwap === true || transition?.source.overviewSwap === true).filter(({ node }) => {
       const rect = node.getBoundingClientRect();
-      if (rect.right < clip.left || rect.left > clip.right || rect.bottom < clip.top || rect.top > clip.bottom) return false;
+      if (!visible(rect, clip)) return false;
       currentBoxes.set(node, { x: rect.left - origin.left, y: rect.top - origin.top, width: rect.width, height: rect.height });
       return true;
     });
@@ -189,18 +212,18 @@ export function bindTimelineMotion(surface: HTMLElement, win: Window, signal: Ab
     const committed = source && (source.level || changedContext);
     if (source && committed) {
       const reversed = transition?.source.from.level === target.level && source.level ? 1 - transition.progress : 0;
-      if (raf) win.cancelAnimationFrame(raf);
+      settle?.stop();
+      settle = undefined;
       if (wheelEnd) win.clearTimeout(wheelEnd);
-      raf = 0;
       wheelEnd = 0;
-      transition = { source, input, duration: reduced.matches ? 100 : 220,
-        progress: reversed, startProgress: reversed, clock: undefined };
+      transition = { source, input, duration: reduced ? motionTiming.reduced : motionTiming.change,
+        progress: reversed, startProgress: reversed, settling: false };
     }
     if (!transition) return;
     const { source: old, duration } = transition;
     const animate = (node: Element, frames: Keyframe[]) => {
       const animation = node.animate(frames, {
-        duration, easing: reduced.matches ? "linear" : "ease-out", fill: "both",
+        duration, easing: reduced ? motionEasing.reduced : motionEasing.legacyTransition, fill: "both",
       });
       animation.pause();
       animations.push(animation);
@@ -208,7 +231,7 @@ export function bindTimelineMotion(surface: HTMLElement, win: Window, signal: Ab
     const previous = old.parts;
     const project = reproject(old.from, target);
     const axisCompatible = old.from.orientation === target.orientation && !old.from.phone && !target.phone;
-    const morph = axisCompatible && !reduced.matches;
+    const morph = axisCompatible && !reduced;
     const fadeIn: Keyframe[] = [{ opacity: 0 }, { offset: 1 }];
     const fadeOut: Keyframe[] = [{ offset: 0 }, { opacity: 0 }];
     const reveal = (line: SVGLineElement): Keyframe[] => {
@@ -237,11 +260,13 @@ export function bindTimelineMotion(surface: HTMLElement, win: Window, signal: Ab
     const newByKey = new Map(current.filter(({ kind }) => kind !== "wire").map((part) =>
       [counterpart(part), part]));
     const overviewSwap = (old.from.level === "overview") !== (target.level === "overview");
-    const landmarkIds = new Set((old.from.level === "overview" ? previous.map(({ part }) => part) : current)
-      .filter(({ node }) => node.matches(".gt-overview-event, .gt-phone-row[data-kind='edge']"))
-      .map(({ key }) => parseActionKey(key)?.id));
-    const wireFades = (part: Part) => overviewSwap && part.ids?.some((id) => landmarkIds.has(id));
+    const landmarks = landmarkIds(old.from.level === "overview" ? previous.map(({ part }) => part) : current);
+    const wireFades = (part: Part) => overviewSwap && part.ids?.some((id) => landmarks.has(id));
     const shift = (from: Box, to: Box) => `translate(${from.x - to.x}px, ${from.y - to.y}px)`;
+    overlay = doc.createElement("div");
+    overlay.className = "gt-motion";
+    overlay.inert = true;
+    overlay.setAttribute("aria-hidden", "true");
     const svg = svgEl(doc, "svg");
     svg.setAttribute("width", "100%");
     svg.setAttribute("height", "100%");
@@ -258,10 +283,11 @@ export function bindTimelineMotion(surface: HTMLElement, win: Window, signal: Ab
         shape.className = "gt-motion-outline";
         place(shape, from);
         overlay.append(shape);
-        if (morph && nextShape) {
+        if (morph && nextShape && from.width > 0 && from.height > 0) {
           const to = currentBoxes.get(nextShape.node)!;
-          animate(shape, [{ opacity: 1 }, { left: `${to.x}px`, top: `${to.y}px`,
-            width: `${to.width}px`, height: `${to.height}px`, opacity: 0 }]);
+          shape.style.transformOrigin = "top left";
+          animate(shape, [{ opacity: 1 }, { opacity: 0,
+            transform: `${shift(to, from)} scale(${to.width / from.width}, ${to.height / from.height})` }]);
         } else animate(shape, fadeOut);
       }
       if (ghost instanceof HTMLElement && part.kind === "label") {
@@ -301,13 +327,12 @@ export function bindTimelineMotion(surface: HTMLElement, win: Window, signal: Ab
     }
     surface.append(overlay);
     surface.setAttribute("data-motion", "");
-    if (old.level && transition.input !== "step" && !reduced.matches && transition.clock === undefined) {
+    if (old.level && transition.input !== "step" && !reduced && !transition.settling) {
       const progress = timelineTransitionProgress(old.from.level, target.level, target.domain);
       // A discrete wheel notch (or a coalesced pinch event) can skip the entire
       // scrub range. Settle that jump like a step instead of flashing the new level.
       if (committed && progress >= 1) {
         finish();
-        seek();
         return;
       }
       transition.progress = transition.startProgress + (1 - transition.startProgress) * progress;
@@ -317,15 +342,16 @@ export function bindTimelineMotion(surface: HTMLElement, win: Window, signal: Ab
       }
       if (input === "wheel") {
         if (wheelEnd) win.clearTimeout(wheelEnd);
-        wheelEnd = win.setTimeout(finish, 100);
+        wheelEnd = win.setTimeout(finish, motionTiming.reduced);
       }
-    } else {
+    } else if (!transition.settling) {
       // Context-only changes can occur at a fixed span, so they have no zoom scrub range.
       finish();
+      return;
     }
-    seek();
+    if (transition?.settling) play();
+    else seek();
   };
-  reduced.addEventListener("change", stop, { signal });
-  signal.addEventListener("abort", stop, { once: true });
+  motion.observe("transitions", stop);
   return { capture, paint, finish, stop };
 }

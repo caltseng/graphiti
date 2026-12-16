@@ -34,6 +34,13 @@ directed relationships or evidence. All three charts share
 See the [3D requirements](docs/spec/interactive-3d-requirements.md)
 and [integrated gallery evidence](docs/validation.md#integrated-3d-gallery-acceptance).
 
+**Host-configurable motion:** all browser mounts, including the experimental 3D
+mounts, accept a typed `motion` option and expose `setMotion` for live updates.
+For instance, `{ motion: { transitions: false } }` keeps timeline zoom and pie
+drill interactive but skips their animations. Full motion respects the reader's
+system preference. See the [defaults and diagnostics](docs/architecture/README.md#chart-motion)
+and try **Chart motion settings** in the gallery.
+
 Graphiti implements its own models, layouts and browser rendering with native
 browser APIs, not a graph or timeline library. See the [contributor guide](AGENTS.md)
 for the narrow ChurchTree pie provenance exception.

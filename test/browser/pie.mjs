@@ -21,6 +21,7 @@ async function setupProbes(page) {
       if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
       return result.value;
     }
+
     const model = unwrap(createPieModel(sampleInventory));
     const makeModel = (records, id = "probe") => unwrap(createPieModel({ id, records }));
     function mount(id, current, options) {
@@ -32,6 +33,33 @@ async function setupProbes(page) {
     window.pie = { mount, unwrap, model, makeModel, root, numeric, record };
   });
 }
+
+test("M0: the gallery motion panel switches pie drill motion without replacing the pie", async (t) => {
+  const page = await pageFor(t, { reducedMotion: "no-preference" });
+  const panel = page.locator("#motion-panel");
+  await panel.getByText("Chart motion settings").click();
+  assert.equal(await panel.getByRole("checkbox").count(), 12);
+  const root = page.locator("#sample-inventory");
+  const instance = await root.locator(".graphiti-pie").elementHandle();
+  assert.equal(await page.evaluate(() => window.graphitiPie.getMode()), "2d");
+  await panel.getByRole("checkbox", { name: "transitions", exact: true }).uncheck();
+  const drill = () => row(root, "shallows").evaluate((control) => {
+    const instance = control.closest(".graphiti-pie");
+    control.click();
+    const chart = window.graphitiPie;
+    return { path: chart.getState().path, animations: instance.getAnimations({ subtree: true }).length };
+  });
+  const off = await drill();
+  assert.equal(off.animations, 0);
+  await page.evaluate(() => window.graphitiPie.back());
+  await panel.getByRole("checkbox", { name: "transitions", exact: true }).check();
+  const full = await drill();
+  assert.deepEqual(full.path, off.path);
+  assert.ok(full.animations > 0);
+  await panel.getByRole("combobox", { name: "Motion level" }).selectOption("off");
+  assert.equal(await root.evaluate((host) => host.getAnimations({ subtree: true }).length), 0);
+  assert.ok(await instance.evaluate((node) => node.isConnected));
+});
 
 test("PIE-A/B/E/F: rendered geometry, unavailable values and published versus geometric totals", async (t) => {
   const page = await pageFor(t);

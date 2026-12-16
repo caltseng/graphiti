@@ -42,6 +42,41 @@ import { mountBars } from "graphiti/bars-browser";
 import { renderNetworkSvg, renderTimelineSvg, renderPieSvg, staticEnhancementScript, staticMarkKey } from "graphiti/static";
 `;
   writeFileSync(join(consumer, "types.mts"), `${imports}
+import type { GraphDiagnostic, MotionDiagnostic, MotionOption, Result } from "graphiti";
+import type { PieBrowserOptions } from "graphiti/pie-browser";
+import type { Pie3DOptions } from "graphiti/pie-3d";
+import type { LineageBrowserOptions } from "graphiti/lineage-browser";
+import type { NetworkBrowserOptions } from "graphiti/network-browser";
+import type { Network3DOptions } from "graphiti/network-3d";
+import type { PieDiagnostic, PieModel, PieRecord } from "graphiti/pie";
+import type { LineageEdge, LineageNode, LineageProblem } from "graphiti/lineage";
+import type { NetworkDiagnostic, NetworkEdge, NetworkNode, NetworkObservation } from "graphiti/network";
+
+declare const host: HTMLElement;
+declare const pie: PieModel<PieRecord>;
+declare const lineage: Parameters<typeof mountLineage>[1];
+declare const snapshot: Parameters<typeof mountNetwork>[1];
+const mountOptions: NetworkBrowserOptions<NetworkNode, NetworkEdge, NetworkObservation> =
+  { name: "Sample", layout: { nodeRadius: 8, gap: 20 } };
+const depthOptions: Network3DOptions<NetworkNode, NetworkEdge, NetworkObservation> = mountOptions;
+const pieOptions: PieBrowserOptions<PieRecord> = {};
+const depthPieOptions: Pie3DOptions<PieRecord> = { initialMode: "2d" };
+const lineageOptions: LineageBrowserOptions<LineageNode, LineageEdge> = { name: "Lineage", reducedMotion: true };
+const legacyPie: Result<unknown, PieDiagnostic> = mountPie(host, pie);
+const typedLegacyPie: Result<unknown, PieDiagnostic> = mountPie(host, pie, pieOptions);
+const legacyPie3D: Result<unknown, PieDiagnostic> = mountPie3D(host, pie, depthPieOptions);
+const legacyLineage: Result<unknown, LineageProblem> = mountLineage(host, lineage, lineageOptions);
+const legacyNetwork: Result<unknown, NetworkDiagnostic | GraphDiagnostic> = mountNetwork(host, snapshot, mountOptions);
+const legacyNetwork3D: Result<unknown, NetworkDiagnostic | GraphDiagnostic> = mountNetwork3D(host, snapshot, depthOptions);
+const optedIn: PieBrowserOptions<PieRecord> & MotionOption = { motion: { level: "off" } };
+const withMotion = mountPie(host, pie, optedIn);
+if (!withMotion.ok) {
+  for (const problem of withMotion.diagnostics) {
+    if (problem.code === "invalid-motion") {
+      const diagnostic: MotionDiagnostic = problem;
+    }
+  }
+}
 // @ts-expect-error TypeScript must see the timeline input type.
 const badTimeline: Parameters<typeof createTimeline>[0] = false;
 // @ts-expect-error TypeScript must see the pie input type.

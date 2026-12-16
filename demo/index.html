@@ -12,6 +12,7 @@
     <link rel="stylesheet" href="/src/bars-browser.css">
     <link rel="stylesheet" href="/demo/gallery.css">
     <link rel="stylesheet" href="/demo/pie-gallery.css">
+    <link rel="stylesheet" href="/demo/motion-panel.css">
     <script type="module" src="/demo/gallery.mjs"></script>
     <script type="module" src="/demo/pie-gallery.mjs"></script>
     <script type="module" src="/demo/lineage-gallery.mjs"></script>
@@ -41,6 +42,12 @@
         <h1>Coastal Signal Atlas</h1>
         <p>A fictional coastline, a century and a half of observation. Follow stations that split and later contribute to a single field program, then zoom in to read the notes left behind.</p>
       </header>
+      <details id="motion-panel">
+        <summary>Chart motion settings</summary>
+        <p>Changes apply to all exhibits on this page. Full respects your system's reduced-motion setting.</p>
+        <label>Motion level <select><option value="full">Full</option><option value="reduced">Reduced</option><option value="off">Off</option></select></label>
+        <fieldset><legend>Motion capabilities</legend></fieldset>
+      </details>
       <section aria-labelledby="explore-title" class="explore-3d">
         <h2 id="explore-title">Explore in 3D</h2>
         <p>Five exhibits have an experimental <strong>2D / 3D</strong> switch: The station log, The long view, What the coast yielded, and the frequency and recency maps in Harbor signal routes. The dense and World War II timelines are 2D only. Each 3D view keeps its own camera; 2D stays the default and the reference reading.</p>

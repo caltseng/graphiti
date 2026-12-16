@@ -1,4 +1,5 @@
 import { activeIn, button, el, svgEl } from "./dom.js";
+import { createMotion, validateMotion, type MotionDiagnostic, type MotionHandle, type MotionOption } from "./motion.js";
 import { layoutNetwork } from "./network.js";
 import type { GraphData, GraphDiagnostic, Result } from "./index.js";
 import type {
@@ -31,7 +32,7 @@ export interface NetworkBrowserOptions<N extends NetworkNode, E extends NetworkE
   readonly renderDetails?: (container: HTMLElement, selection: NetworkSelection<N, E>, observation: O) => void;
 }
 
-export interface NetworkBrowser<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation> {
+export interface NetworkBrowser<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation> extends MotionHandle {
   getState(): NetworkBrowserState;
   update(data: NetworkSnapshot<N, E, O>): Result<undefined, NetworkDiagnostic | GraphDiagnostic>;
   destroy(): void;
@@ -64,20 +65,29 @@ const edgeRoles = { direct: "Observed direct", activity: "Observed thread activi
 const nodeRoles = { center: "Center", peer: "Peer", thread: "Thread" };
 
 export function mountNetwork<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation>(
+  host: HTMLElement, data: NetworkSnapshot<N, E, O>,
+  options: NetworkBrowserOptions<N, E, O> & { readonly motion?: never },
+): Result<NetworkBrowser<N, E, O>, NetworkDiagnostic | GraphDiagnostic>;
+export function mountNetwork<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation>(
+  host: HTMLElement, data: NetworkSnapshot<N, E, O>, options: NetworkBrowserOptions<N, E, O> & MotionOption,
+): Result<NetworkBrowser<N, E, O>, NetworkDiagnostic | GraphDiagnostic | MotionDiagnostic>;
+export function mountNetwork<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation>(
   host: HTMLElement,
   data: NetworkSnapshot<N, E, O>,
-  options: NetworkBrowserOptions<N, E, O>,
-): Result<NetworkBrowser<N, E, O>, NetworkDiagnostic | GraphDiagnostic> {
+  options: NetworkBrowserOptions<N, E, O> & MotionOption,
+): Result<NetworkBrowser<N, E, O>, NetworkDiagnostic | GraphDiagnostic | MotionDiagnostic> {
   const mounted = mountNetworkView(host, data, options);
   if (!mounted.ok) return mounted;
-  const { getState, update, destroy } = mounted.value;
-  return { ok: true, value: { getState, update, destroy } };
+  const { getState, setMotion, update, destroy } = mounted.value;
+  return { ok: true, value: { getState, setMotion, update, destroy } };
 }
 
 export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation>(
-  host: HTMLElement, data: NetworkSnapshot<N, E, O>, options: NetworkBrowserOptions<N, E, O>,
+  host: HTMLElement, data: NetworkSnapshot<N, E, O>, options: NetworkBrowserOptions<N, E, O> & MotionOption,
   adapter?: NetworkSpatialAdapter,
-): Result<Network3D<N, E, O>, NetworkDiagnostic | GraphDiagnostic> {
+): Result<Network3D<N, E, O>, NetworkDiagnostic | GraphDiagnostic | MotionDiagnostic> {
+  const config = validateMotion(options.motion);
+  if (!config.ok) return config;
   const initial = layoutNetwork(data, options.layout);
   if (!initial.ok) return initial;
   const initialScene = adapter?.prepare(initial.value);
@@ -93,6 +103,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   const doc = host.ownerDocument;
   if (!doc.defaultView) throw new TypeError("Mount the network in a document with a window.");
   const win = doc.defaultView;
+  const motion = createMotion(win, config.value);
   const listeners = new win.AbortController();
   const { signal } = listeners;
   const root = el(doc, "section", "gn");
@@ -441,6 +452,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     presentSpatial();
   }
   const browser: Network3D<N, E, O> = {
+    setMotion: motion.setMotion,
     get mode() { return spatial?.mode ?? "2d"; },
     setMode(mode) { return active && (spatial?.setMode(mode) ?? mode === "2d"); },
     locate(identity) { return spatial?.locate(keyOf(identity)); },
@@ -479,6 +491,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     destroy() {
       if (!active) return;
       active = false;
+      motion.destroy();
       listeners.abort();
       cancelGestures();
       resize.disconnect();
