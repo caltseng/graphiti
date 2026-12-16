@@ -356,7 +356,10 @@ It fails if a main-thread task exceeds 75 ms or if the p95 frame interval is
 34 ms or higher. Both M0 limits are temporary. Phalanx item
 `7e769bbd4a8846b5a746cace27053bbf` tracks restoring the original 50 ms task
 ceiling and under-20 ms frame p95 limit.
-The workload and sampler are unchanged; later stages can reuse them.
+The workload and sampler are unchanged; later stages can reuse them. Since the
+M5 chart entrance landed, the check waits for the mount entrance to settle before
+its first level change, so the zoom workload stays matched to the earlier runs;
+the entrance itself is gated by `test/browser/chart-appearance.mjs` below.
 
 Local Chromium 145.0.7632.6, Windows / Ryzen 9 5900HS, 1440 × 900 viewport.
 The production fixture uses 18 lanes, 109 records, 90 relationships, and 40 events.

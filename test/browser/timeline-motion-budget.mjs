@@ -96,6 +96,10 @@ for (const orientation of ["horizontal", "vertical"]) {
     assert.deepEqual(fixture, { lanes: 18, records: 109, relationships: 90, events: 40,
       start: "1000-01-01", end: "2025-12-31" });
     await nextFrame(page);
+    // Keep the zoom workload matched to its pre-entrance baseline; chart-appearance.mjs gates the entrance itself.
+    await page.waitForFunction(() =>
+      !document.querySelector("#motion-budget [data-graphiti-entrance-pending]") &&
+      !document.querySelector("#motion-budget").getAnimations({ subtree: true }).length);
     const samples = await sampleTimelineMotion(page,
       [["decades", 38], ["years", 12], ["months", 2], ["years", 12], ["decades", 38], ["overview", 90]]);
     const frames = samples.flatMap(({ frames }) => frames).sort((a, b) => a - b);
