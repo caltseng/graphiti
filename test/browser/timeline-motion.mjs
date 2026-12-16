@@ -56,7 +56,8 @@ test("T: wheel scrubs each level both ways without flicker and returns focus to 
   }, years);
   const sampleMotion = () => plot.evaluate((surface) => {
     const ghost = surface.querySelector(".gt-motion");
-    const [sample] = surface.getAnimations({ subtree: true });
+    // Feedback transitions on the focused card are CSSTransitions; sample the zoom morph.
+    const sample = surface.getAnimations({ subtree: true }).find((animation) => !(animation instanceof CSSTransition));
     const axis = surface.querySelector(":scope > svg > g");
     const origin = axis.transform.baseVal.getItem(0).matrix.e;
     const tick = surface.querySelector(".gt-overview-tick");
