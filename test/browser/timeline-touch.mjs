@@ -316,17 +316,16 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
           const result = await plot.evaluate((node) => {
             const all = (selector) => [...node.querySelectorAll(selector)];
             const phone = node.closest("[data-phone-overview]") !== null;
-            const timeScroll = node.hasAttribute("data-time-scroll");
             const cards = phone ? all(".gt-phone-row") : all(".gt-label, .gt-edge-label, .gt-lane-title");
             const frame = node.getBoundingClientRect();
             const surface = node.querySelector(".gt-surface").getBoundingClientRect();
             return {
               orientation: node.dataset.orientation,
               phone,
-              timeScroll,
               lanes: all(".gt-lane-title, .gt-phone-title").length,
               overflow: document.documentElement.scrollWidth > innerWidth ||
-                (!timeScroll && node.dataset.orientation === "horizontal" && node.scrollWidth > node.clientWidth + 1),
+                (node.dataset.orientation === "horizontal" ? node.scrollWidth > node.clientWidth :
+                  node.scrollHeight > node.clientHeight),
               clipped: cards.filter((e) => {
                 const rect = e.getBoundingClientRect();
                 return !rect.width || !rect.height || rect.left < surface.left || rect.right > surface.right ||
@@ -339,7 +338,6 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
             };
           });
           assert.equal(result.orientation, orientation);
-          assert.equal(result.timeScroll, width < 600 && orientation === "horizontal" && level !== "overview", label);
           assert.equal(result.overflow, false, label);
           assert.deepEqual(result.clipped, [], label);
           assert.deepEqual((await labelOverlaps(root)).overlaps, [], label);
@@ -391,7 +389,9 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
             }
             await root.getByRole("button", { name: "Close preview" }).click();
           } else if (id === "states" && !period) {
+            await root.locator(".gt-dated-relationships summary").click();
             const strip = await root.locator(".gt-stubs").innerText();
+            await root.locator(".gt-dated-relationships summary").click();
             for (const edge of states.edges.filter(({ source, target }) => target === "cfln" ||
               source === "gdr" || (source === "pl-exile" && target === "trjn") || target.startsWith("zone-"))) {
               for (const text of [names.get(edge.source), edge.phrase, names.get(edge.target), edge.date]) {
@@ -416,17 +416,16 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
   });
 }
 
-test("V: explicit phone detail scrolls a proportional calendar at 390 and 320px", async (t) => {
+test("V: explicit phone detail fits proportional time at 390 and 320px", async (t) => {
   const page = await pageFor(t, { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } },
     { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
-  await page.addStyleTag({ content: ".gt-viewport[data-time-scroll]::-webkit-scrollbar { width: 14px; height: 14px; }" });
   const root = page.locator("#states");
   const plot = root.locator(".gt-viewport");
   const switcher = root.getByRole("button", { name: "Switch timeline orientation" });
-  for (const [expected, period, minimum] of [
-    ["months", "1944-05-01/1946-01-08", 1200],
-    ["years", "1936-07-01/1950-08-08", 120],
-    ["decades", "1905-01-01/1962-01-01", 40],
+  for (const [expected, period] of [
+    ["months", "1944-05-01/1946-01-08"],
+    ["years", "1936-07-01/1950-08-08"],
+    ["decades", "1905-01-01/1962-01-01"],
   ]) {
     await page.locator("#states-period").evaluate((select, value) => {
       const option = new Option("Phone comparison", value);
@@ -467,21 +466,21 @@ test("V: explicit phone detail scrolls a proportional calendar at 390 and 320px"
       });
       assert.equal(result.level, expected);
       assert.equal(result.page, width);
-      assert.ok(result.scrollbar >= 14, "exercise a classic scrollbar that consumes plot space");
-      assert.ok(result.length > result.client && result.length / ((end - start) / 31_556_952_000) >= minimum);
+      assert.equal(result.scrollbar, 0);
+      assert.equal(result.length + 32, result.client);
       assert.equal(result.small, 0);
       assert.deepEqual(result.clipped, []);
       assert.deepEqual((await labelOverlaps(root)).overlaps, []);
-      assert.ok(result.dates.length >= 4);
+      assert.ok(result.dates.length > 0);
       for (const [label, x] of result.dates) {
-        const date = Date.parse(expected === "months" ? `1 ${label} UTC` : `${label}-01-01`);
+        const date = Date.parse(/^\d{4}$/.test(label) ? `${label}-01-01` : `1 ${label} UTC`);
         assert.ok(Math.abs(x - (date - start) / (end - start) * result.length) < .1, label);
       }
       await plot.evaluate((node) => { node.scrollLeft = node.scrollWidth; });
       await nextFrame(page);
       const [scroll, axisScroll, pageScroll] = await plot.evaluate((node) =>
         [node.scrollLeft, node.parentElement.querySelector(".gt-axis").scrollLeft, scrollX]);
-      assert.ok(scroll > 150);
+      assert.equal(scroll, 0);
       assert.equal(axisScroll, scroll);
       assert.equal(pageScroll, 0);
       await plot.evaluate((node) => { node.scrollLeft = 0; });
@@ -493,21 +492,25 @@ test("V: explicit phone detail scrolls a proportional calendar at 390 and 320px"
   const cdp = await page.context().newCDPSession(page);
   const touch = (type, x) => cdp.send("Input.dispatchTouchEvent", { type,
     touchPoints: x === undefined ? [] : [{ x, y: box.y + 90 }] });
+  const range = root.locator(".gt-range");
+  const before = await range.innerText();
   await touch("touchStart", box.x + 250);
   for (const dx of [210, 160, 100]) await touch("touchMove", box.x + dx);
   await touch("touchEnd");
-  await page.waitForFunction(() => document.querySelector("#states .gt-viewport").scrollLeft > 40);
+  await nextFrame(page);
+  const dragged = await range.innerText();
+  assert.notEqual(dragged, before);
   await plot.focus();
-  await plot.evaluate((node) => { node.scrollLeft = 300; });
-  await plot.press("ArrowRight");
-  assert.ok((await plot.evaluate(node => node.scrollLeft)) > 340);
+  await plot.press("ArrowLeft");
+  await nextFrame(page);
+  assert.notEqual(await range.innerText(), dragged);
+  assert.equal(await plot.evaluate(node => node.scrollLeft), 0);
   await plot.press("Home");
   await nextFrame(page);
-  assert.equal(await plot.getAttribute("data-time-scroll"), null);
   assert.equal(await root.locator(".graphiti-timeline").getAttribute("data-phone-overview"), "");
 });
 
-test("V: phone horizontal zoom and drag use the scrolled plot; resize and orientation retain state", async (t) => {
+test("V: phone horizontal zoom and drag change the domain; resize and orientation retain state", async (t) => {
   const page = await pageFor(t, { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
   await page.evaluate(async () => {
     const { createTimeline } = await import("/dist/timeline.js");
@@ -530,7 +533,6 @@ test("V: phone horizontal zoom and drag use the scrolled plot; resize and orient
   await page.evaluate(() => window.probe.setOrientation("horizontal"));
   await nextFrame(page);
   await plot.evaluate((node) => node.scrollIntoView({ block: "start" }));
-  await plot.evaluate((node) => { node.scrollLeft = 510; });
   await nextFrame(page);
   const pointer = await plot.evaluate((node) => {
     const rect = node.getBoundingClientRect();
@@ -557,28 +559,30 @@ test("V: phone horizontal zoom and drag use the scrolled plot; resize and orient
   const zoomed = await viewOf(page);
   assert.ok(span(zoomed.domain) < span(before.domain));
   await assertAnchored(anchor);
-  const priorScroll = await plot.evaluate(e => e.scrollLeft);
   await page.mouse.move(pointer.x, pointer.y);
   await page.mouse.down();
   await page.mouse.move(pointer.x - 45, pointer.y, { steps: 3 });
   await page.mouse.up();
-  assert.ok((await plot.evaluate(e => e.scrollLeft)) >= priorScroll + 40);
-  assert.deepEqual(await viewOf(page), zoomed);
+  await nextFrame(page);
+  assert.equal(await plot.evaluate(e => e.scrollLeft), 0);
+  assert.ok((await viewOf(page)).domain.start > zoomed.domain.start);
+  await page.evaluate(view => window.probe.setView(view), zoomed);
+  await nextFrame(page);
   // Use a real dated member, rather than the plot container, to exercise identity-based focus restoration.
   await plot.locator('.gt-node-label[data-gt-action=\'["node","zone-us"]\']').focus();
   const focus = () => focusedMark(page, "#probe");
   assert.equal(await focus(), '["node","zone-us"]');
   await page.setViewportSize({ width: 760, height: 844 });
   await nextFrame(page);
-  assert.equal(await plot.getAttribute("data-time-scroll"), null);
+  assert.equal(await plot.evaluate(node => node.scrollWidth - node.clientWidth), 0);
   assert.equal(await focus(), '["node","zone-us"]');
   await page.setViewportSize({ width: 320, height: 844 });
   await nextFrame(page);
-  assert.equal(await plot.getAttribute("data-time-scroll"), "");
+  assert.equal(await plot.evaluate(node => node.scrollWidth - node.clientWidth), 0);
   assert.equal(await focus(), '["node","zone-us"]');
   await page.evaluate(() => window.probe.setOrientation("vertical"));
   await nextFrame(page);
-  assert.equal(await plot.getAttribute("data-time-scroll"), null);
+  assert.equal(await plot.evaluate(node => node.scrollHeight - node.clientHeight), 0);
   assert.deepEqual(await viewOf(page), { ...zoomed, orientation: "vertical" });
   assert.equal(await focus(), '["node","zone-us"]');
   await page.evaluate(() => window.probe.setOrientation("horizontal"));
@@ -586,7 +590,6 @@ test("V: phone horizontal zoom and drag use the scrolled plot; resize and orient
   assert.deepEqual(await viewOf(page), zoomed);
   assert.equal(await focus(), '["node","zone-us"]');
   await plot.focus();
-  await plot.evaluate((node) => { node.scrollLeft = 400; });
   const transitionAnchor = await under();
   await plot.evaluate((node, x) => node.querySelector(".gt-surface").dispatchEvent(new WheelEvent("wheel", {
     clientX: x, clientY: node.getBoundingClientRect().top + 100, deltaY: -180, ctrlKey: true, bubbles: true, cancelable: true,
@@ -603,7 +606,6 @@ test("V: phone horizontal zoom and drag use the scrolled plot; resize and orient
   await nextFrame(page);
   await plot.evaluate((node) => {
     node.scrollIntoView({ block: "start" });
-    node.scrollLeft = (node.scrollWidth - node.clientWidth) / 2;
   });
   const pinchBox = await plot.boundingBox();
   pointer.x = Math.round(pinchBox.x + pinchBox.width / 2);
@@ -633,6 +635,6 @@ test("V: phone horizontal zoom and drag use the scrolled plot; resize and orient
   await plot.press("+");
   await nextFrame(page);
   assert.equal(await page.evaluate(() => window.probe.getLevel()), "decades");
-  assert.ok((await plot.evaluate(node => node.scrollLeft)) > 0);
+  assert.equal(await plot.evaluate(node => node.scrollLeft), 0);
   await assertAnchored(overviewCenter);
 });

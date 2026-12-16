@@ -77,7 +77,7 @@ function observatoryGraph(records) {
 }
 
 export function mountProductionTimeline(host, orientation = "horizontal", {
-  records = productionScale.records, onLevelChange, motion,
+  records = productionScale.records, onLevelChange, relationshipListHost, motion,
 } = {}) {
   const model = createTimeline(observatoryGraph(records), {
     placementOf: (record) => record.placement,
@@ -94,6 +94,7 @@ export function mountProductionTimeline(host, orientation = "horizontal", {
     laneTitle: (lane) => lane,
     initialView: { ...resetTimelineView(model.value), orientation },
     onLevelChange,
+    relationshipListHost,
     motion,
     presentationData: {
       shortLabel: (record) => record.label.replace(/^Observatory district \d+ /, ""),

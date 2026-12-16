@@ -47,11 +47,15 @@ for the narrow ChurchTree pie provenance exception.
 
 - [Contributor and agent guide](AGENTS.md)
 - [Documentation index](docs/README.md)
-- [Standalone timeline requirements and scenarios A-M](docs/spec/timeline-library-requirements.md)
+- [Standalone timeline requirements and scenarios A-N](docs/spec/timeline-library-requirements.md)
 - [Standalone hierarchical pie/donut requirements](docs/spec/pie-component-requirements.md)
 - [Standalone network requirements](docs/spec/network-component-requirements.md)
 - [Architecture and component boundaries](docs/architecture/README.md)
 - [Brand assets and usage](docs/brand/README.md)
+
+The [browser timeline](docs/architecture/README.md#browser-timeline) fits a
+definite-height host. Only overflowing lanes scroll; pan and zoom move time.
+Use `relationshipListHost` for a separate dated list or keep the compact disclosure.
 
 The timeline must preserve proportional elapsed time, variable actual durations,
 ongoing/unknown end distinctions and accessible short items without fake dates.

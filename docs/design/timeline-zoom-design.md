@@ -62,7 +62,7 @@ Levels switch on visible span (thresholds are starting points, to be tuned with 
 | 4 · Months | < ~4 years | Month-precision cards; context lines for earlier bodies. | Containers. | All relationships labeled, including "became"; month dates. A wartime-events lane (points and spans) sits on top. | [m4](mocks/timeline/m4-months.png) |
 | Selected story | any | The selected lineage is fully labeled across lanes; everything else fades to grey lines. | Members shown individually. | A story panel lists each relationship in order as a sentence, bundled ("1945 Nazi Germany occupied as American, British, French and Soviet occupation zones"). | [m5](mocks/timeline/m5-focus.png) |
 | Phone overview | 390 px | Compact strip per lane, then a dated list of every era and body (secondary bodies muted). | Named eras in the list. | Landmark events listed as dated sentences. | [m6](mocks/timeline/m6-phone-overview.png) |
-| Vertical · decades | ~20–60 years, time runs down | Each lane is a column with upright labels. Overlapping bodies get thin 12 px lifespan tracks; cards share one upright column and, when a period is crowded, move down joined by a leader to their start date. A country picker chooses the columns. | Stacked cards, as at decades. | Labeled curves and named stubs, as at decades. | [m7](mocks/timeline/m7-vertical.png) |
+| Vertical · decades | ~20–60 years, time runs down | Each lane has upright labels and thin 12 px lifespan tracks. Cards share a column, wrapping sideways when full, with leaders to true starts. A country picker chooses lanes. | Stacked cards, as at decades. | Labeled curves and named stubs, as at decades. | [m7](mocks/timeline/m7-vertical.png) |
 | Phone vertical | 390 px, one visible slice | The same cards, tracks and leaders; scroll sideways for the remaining lanes or choose a country to filter. | Stacked cards. | Labeled curves. | [m8](mocks/timeline/m8-phone-vertical.png) |
 | Group preview | any level with a group | Unchanged. | Hover, focus or tap opens an in-place popover listing every member with dates, with **Show** per member, **Open group in place** and **Zoom to** the group's dates. | Unchanged. | [m9](mocks/timeline/m9-preview-group.png) |
 | Route preview | any level with a combined route | Unchanged. | Unchanged. | The combined route opens a popover listing each relationship as source → target with its phrase and exact date, a **Select** action per relationship, **Show all endpoints** and **Copy as text**. | [m10](mocks/timeline/m10-preview-route.png) |
@@ -73,7 +73,12 @@ Levels switch on visible span (thresholds are starting points, to be tuned with 
 even when event tracks and lane columns do not fit side by side. At desktop
 sizes the visible plot is a window onto all lanes: overflow scrolls down in
 horizontal charts and sideways in vertical charts. The axis stays in the
-frame and lane titles stay pinned along time as their lanes scroll into view.
+frame and lane titles stay pinned clear of cards as their lanes scroll into view.
+At every level the frame fits time after borders and scrollbar space. Only
+overflowing lanes get a scrollbar; time moves by pan and zoom. Never nest
+vertical scrollers around the chart. In a definite-height host the frame
+shrinks to leave room for controls, range and key. Dated relationships go to
+`relationshipListHost` or a closed disclosure, not a grid beneath the chart.
 The vertical mocks illustrate a visible slice, not a limit on lane count;
 the picker is an optional filter. Earlier fit-without-scroll guidance is superseded.
 While a card or label is dragged, the drawing and date labels move together;
@@ -83,8 +88,8 @@ release without crossing the drag threshold still activates.
 390 px and rejected: about 11 px per year cannot hold 150 px cards, so cards and sentences
 overlapped. On viewports narrower than about 600 px, the overview keeps its strip-and-list layout
 (`m6`) and every detail level defaults to vertical; at phone width only part
-of the scrollable chart may be visible (`m8`, `m14`). Users may still choose horizontal; it then scrolls horizontally at
-the detail level's minimum pixels-per-year rather than overlapping.
+of the scrollable chart may be visible (`m8`, `m14`). Users may still choose
+horizontal; the domain then fits the width and extra rows scroll vertically.
 
 ### Transitions between levels
 

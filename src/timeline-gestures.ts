@@ -40,9 +40,7 @@ export function bindTimelineGestures(surface: HTMLElement, camera: GestureCamera
       return !control;
     },
     suppressOnCancel: true,
-    nativeTouchScroll: () => surface.hasAttribute("data-time-scroll"),
     ignoreWheel: (event) => !event.ctrlKey && (
-      (surface.hasAttribute("data-time-scroll") && Math.abs(event.deltaX) >= Math.abs(event.deltaY)) ||
       (surface.hasAttribute("data-page-scroll") &&
         (surface.hasAttribute("data-phone-overview") || !surface.contains(surface.ownerDocument.activeElement)))
     ),
