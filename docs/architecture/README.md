@@ -368,6 +368,29 @@ host when the view actually changes. Invalid replacement data remains a
 the original snapshot and selection callback; groups and aggregated routes
 have built-in transient inspection, not serialized IDs.
 
+### Timeline playback
+
+Set `motion: { playback: true }` to show the keyboard-operable Play history,
+Pause, Stop, speed (0.5x to 4x) and date scrub controls in a dated 2D calendar.
+Enabling never starts playback. Hosts can explicitly call `browser.playback.play()`,
+`pause()`, `seek(day)` or `stop()`. A seek pauses and clamps a finite UTC epoch day
+to the visible domain; `play()` and `seek()` return `false` when the feature is
+disabled, the chart is undated or the calendar is not visible. The cursor is
+transient and is not included in `getView()` or emitted by `onViewChange`.
+
+The sweep keeps the existing axis, layout, and selection. Dated bodies and
+routes are revealed using their plotted calendar dates; relationship sentences
+are announced and appear in the ordered Playback steps list. Unknown dates do
+not invent steps. On the compact phone list, the scrubber indicates time while
+existing rows are revealed in place rather than drawing a second time axis.
+Reduced motion jumps between dated steps without interpolation. Chart input
+pauses the sweep, and zoom/pan retains the paused date when it is still visible.
+Stop, model replacement, and turning playback off restore the ordinary chart.
+`setMotion({ playback: false })` or motion level `off` removes playback controls,
+listeners and scheduled work without remounting.
+
+### Calendar rendering and integration
+
 The component measures the same wrapped buttons used for labels, using the DOM
 font and width for the current orientation. Native SVG draws proportional
 durations, precision/uncertainty, relationship rails and directions, while DOM
