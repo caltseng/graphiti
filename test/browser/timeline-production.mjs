@@ -102,6 +102,28 @@ test("N / P0-08: a fixed host scrolls only lanes with classic scrollbars", async
   assert.deepEqual(await plot.evaluate(v => [v.scrollWidth - v.clientWidth, v.scrollHeight - v.clientHeight]), [0, 0]);
 });
 
+test("N: narrow fallback overview settles with a classic lane scrollbar", async t => {
+  const page = await pageFor(t, { viewport: { width: 480, height: 870 } },
+    { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+  await page.evaluate(async () => {
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const { createTimeline } = await import("/dist/timeline.js");
+    const { states, statesOptions } = await import("/demo/ww2-fixtures.mjs");
+    const model = createTimeline(states, statesOptions);
+    if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+    const host = document.createElement("div");
+    document.body.replaceChildren(host);
+    mountTimeline(host, model.value, { density: "compact", maxPlotHeight: 160, nodeLabel: n => n.label });
+  });
+  await nextFrame(page);
+  await nextFrame(page);
+  assert.deepEqual(await page.locator(".gt-viewport").evaluate(async v => {
+    const mark = v.querySelector(".gt-surface > svg > g");
+    for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
+    return [v.offsetWidth - v.clientWidth > 2, v.scrollWidth === v.clientWidth, !!mark?.isConnected];
+  }), [true, true, true]);
+});
+
 test("N: phone overview returns focus from either dated list to the viewport", async t => {
   const page = await pageFor(t);
   for (const destination of ["external", "inline", "summary"]) {

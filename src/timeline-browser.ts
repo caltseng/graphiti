@@ -710,9 +710,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     detailBundles.clear();
     const limit = plotLimit();
     lanePicker.hidden = !columns || timeline.lanes.length < 2;
-    root.toggleAttribute("data-phone-overview", !vertical && isPhoneOverview(shownLevel, viewport.offsetWidth - 2 * viewport.clientLeft));
+    // Keep the last rendered height until layout confirms an eligible phone overview.
     if (vertical && flowing) viewport.style.height = `${Math.min(limit, Math.max(160, win.innerHeight - 130))}px`;
-    else if (!flowing || root.hasAttribute("data-phone-overview")) viewport.style.removeProperty("height");
+    else if (!flowing) viewport.style.removeProperty("height");
     const width = viewport.clientWidth;
     const height = viewport.clientHeight;
     headingInset = headingInsetFor(level, width, flowing, vertical);
@@ -1083,7 +1083,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     layout = plotLayout;
     const contentHeight = vertical ? height : Math.max(64, layout.crossExtent);
     const plotHeight = Math.min(limit, contentHeight, Math.max(160, win.innerHeight - 130));
-    if (!phone && flowing && !vertical) viewport.style.height = `${plotHeight + 2 * viewport.clientTop}px`;
+    if (phone) viewport.style.removeProperty("height");
+    else if (flowing && !vertical) viewport.style.height = `${plotHeight + 2 * viewport.clientTop}px`;
     for (const control of lanePicker.querySelectorAll<HTMLButtonElement>("button[data-lane]")) {
       control.setAttribute("aria-pressed", String(columns && shownLanes.includes(control.dataset.lane!)));
     }
