@@ -358,9 +358,12 @@ test("vertical endpoint reveal clears the pinned axis without scrolling the host
   assert.deepEqual((await geometry()).scroll, before.scroll);
 });
 
-test("endpoint reveal scrolls a clipped lane into the visible plot", async (t) => {
+test("endpoint reveal scrolls a clipped lane into the visible plot", (t) => assertClippedLaneReveal(t, 1));
+test("endpoint reveal scrolls a scaled clipped lane into the visible plot", (t) => assertClippedLaneReveal(t, 0.5));
+
+async function assertClippedLaneReveal(t, scale) {
   const page = await pageFor(t, { viewport: { width: 1100, height: 650 } });
-  const id = await page.evaluate(async () => {
+  const id = await page.evaluate(async (scale) => {
     const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
     const { mountTimeline } = await import("/dist/timeline-browser.js");
     const nodes = Array.from({ length: 28 }, (_, i) => ({ id: `s${i}`, kind: "station",
@@ -371,7 +374,7 @@ test("endpoint reveal scrolls a clipped lane into the visible plot", async (t) =
     });
     if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
     const clip = document.createElement("div");
-    clip.style.cssText = "height: 260px; overflow: hidden";
+    clip.style.cssText = `height: 260px; overflow: hidden; transform: scale(${scale}); transform-origin: top left`;
     const host = Object.assign(document.createElement("div"), { id: "selection-host" });
     host.style.cssText = "height: 600px; overflow: auto";
     const list = document.createElement("aside");
@@ -387,14 +390,14 @@ test("endpoint reveal scrolls a clipped lane into the visible plot", async (t) =
     for (const mark of plot.querySelectorAll(".gt-node-label")) {
       const rect = mark.getBoundingClientRect();
       if (rect.height && rect.top > clipBottom && rect.bottom < plotBottom &&
-          rect.bottom - clipBottom < plot.scrollHeight - plot.clientHeight) {
+          rect.bottom - clipBottom < (plot.scrollHeight - plot.clientHeight) * scale) {
         return JSON.parse(mark.dataset.gtAction)[1];
       }
     }
     throw new Error(JSON.stringify({ clipBottom, plotBottom, scrollHeight: plot.scrollHeight,
       clientHeight: plot.clientHeight, marks: [...plot.querySelectorAll(".gt-node-label")]
         .slice(0, 10).map((mark) => mark.getBoundingClientRect().top) }));
-  });
+  }, scale);
   const endpoint = page.getByRole("button", { name: `Show ${id} on chart`, exact: true });
   await endpoint.scrollIntoViewIfNeeded();
   await endpoint.evaluate((button) => button.focus({ preventScroll: true }));
@@ -412,7 +415,7 @@ test("endpoint reveal scrolls a clipped lane into the visible plot", async (t) =
   }));
   assert.ok(await endpoint.evaluate((button) => button === document.activeElement));
   assert.deepEqual(await scroll(), before);
-});
+}
 
 test("endpoint reveal restores a hidden lane for an unchanged selection", async (t) => {
   const page = await pageFor(t, { viewport: { width: 900, height: 800 } });

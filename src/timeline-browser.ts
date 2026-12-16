@@ -320,14 +320,14 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (!node || node === doc.documentElement || node === doc.body) continue;
       const { overflowX, overflowY } = win.getComputedStyle(node);
       if (overflowX === "visible" && overflowY === "visible") continue;
-      const box = node.getBoundingClientRect();
+      const box = visualClientBox(node);
       if (overflowX !== "visible") {
-        left = Math.max(left, box.left + node.clientLeft);
-        right = Math.min(right, box.left + node.clientLeft + node.clientWidth);
+        left = Math.max(left, box.left);
+        right = Math.min(right, box.right);
       }
       if (overflowY !== "visible") {
-        top = Math.max(top, box.top + node.clientTop);
-        bottom = Math.min(bottom, box.top + node.clientTop + node.clientHeight);
+        top = Math.max(top, box.top);
+        bottom = Math.min(bottom, box.bottom);
       }
     }
     return right > left && bottom > top ? new DOMRect(left, top, right - left, bottom - top) : undefined;
@@ -1597,27 +1597,37 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     previewController.endPaint();
   }
 
-  function visiblePlotBounds() {
-    const box = viewport.getBoundingClientRect();
+  function visualClientBox(element: HTMLElement) {
+    const box = element.getBoundingClientRect();
+    const scaleX = element.offsetWidth ? box.width / element.offsetWidth : 1;
+    const scaleY = element.offsetHeight ? box.height / element.offsetHeight : 1;
+    const left = box.left + element.clientLeft * scaleX;
+    const top = box.top + element.clientTop * scaleY;
+    return { left, top, right: left + element.clientWidth * scaleX,
+      bottom: top + element.clientHeight * scaleY, scaleX, scaleY };
+  }
+
+  function visiblePlotBounds(box = visualClientBox(viewport)) {
     const pinned = axis.getBoundingClientRect();
-    const left = box.left + viewport.clientLeft;
-    const top = box.top + viewport.clientTop;
     return {
-      left: view.orientation === "vertical" ? Math.max(left, pinned.right) : left,
-      top: view.orientation === "horizontal" ? Math.max(top, pinned.bottom) : top,
-      right: left + viewport.clientWidth,
-      bottom: top + viewport.clientHeight,
+      left: view.orientation === "vertical" ? Math.max(box.left, pinned.right) : box.left,
+      top: view.orientation === "horizontal" ? Math.max(box.top, pinned.bottom) : box.top,
+      right: box.right,
+      bottom: box.bottom,
     };
   }
 
   function revealInViewport(target: HTMLElement) {
-    const plot = visiblePlotBounds();
+    const box = visualClientBox(viewport);
+    const plot = visiblePlotBounds(box);
     const boundary = clippedBounds(viewport, plot) ?? plot;
     const rect = target.getBoundingClientRect();
-    if (view.orientation === "vertical") {
-      viewport.scrollLeft += rect.left < boundary.left ? rect.left - boundary.left : Math.max(0, rect.right - boundary.right);
-    } else {
-      viewport.scrollTop += rect.top < boundary.top ? rect.top - boundary.top : Math.max(0, rect.bottom - boundary.bottom);
+    if (view.orientation === "vertical" && box.scaleX > 0) {
+      const delta = rect.left < boundary.left ? rect.left - boundary.left : Math.max(0, rect.right - boundary.right);
+      viewport.scrollLeft += delta / box.scaleX;
+    } else if (view.orientation === "horizontal" && box.scaleY > 0) {
+      const delta = rect.top < boundary.top ? rect.top - boundary.top : Math.max(0, rect.bottom - boundary.bottom);
+      viewport.scrollTop += delta / box.scaleY;
     }
   }
 
