@@ -56,6 +56,10 @@
   min-height: 44px;
 }
 .gp-slice { cursor: pointer; }
+.graphiti-pie[data-graphiti-feedback-full] .gp-slice { transition: translate 120ms ease-in-out; }
+.graphiti-pie[data-graphiti-feedback-full] .gp-slice[data-gp-feedback] {
+  translate: var(--gp-lift-x, 0px) var(--gp-lift-y, 0px);
+}
 .gp-slice.gp-highlight { stroke: var(--gp-ink); stroke-width: 2.5px; vector-effect: non-scaling-stroke; }
 .gp-connectors { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .gp-connectors polyline { fill: none; stroke: var(--gp-muted); stroke-width: 1; }

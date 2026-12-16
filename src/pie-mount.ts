@@ -2,6 +2,7 @@ import { activeIn, button, el, svgEl } from "./dom.js";
 import type { PieDiagnostic, PieModel, PiePanel, PieRadii, PieRecord, PieState } from "./pie.js";
 import type { Result } from "./validation.js";
 import { bindPieDataMotion } from "./pie-data-motion.js";
+import { chartEntrance, chartFeedback } from "./chart-appearance.js";
 import { createMotion, motionEasing, motionTiming, validateMotion,
   type MotionDiagnostic, type MotionHandle, type MotionOption } from "./motion.js";
 
@@ -138,6 +139,20 @@ export function mountPieWithPresentation<R extends PieRecord>(
   const countable = (panel: PiePanel<R>) => new Map(panel.rows.flatMap(({ id, value }) =>
     value.kind === "numeric" && Number.isSafeInteger(value.value) && value.display === String(value.value) ?
       [[id, value.value] as const] : []));
+  const entrance = chartEntrance(root, motion);
+  const appear = () => entrance.play((cleanup) => {
+    if (!marks.childElementCount || plot.hidden) return [];
+    const maskId = `${hatchId}-entrance`;
+    const mask = svgEl(doc, "mask", { id: maskId, maskUnits: "userSpaceOnUse",
+      x: -1.1, y: -1.1, width: 2.2, height: 2.2 });
+    const sweep = svgEl(doc, "circle", { r: .5, pathLength: 1, fill: "none", stroke: "white",
+      "stroke-width": 1.02, "stroke-dasharray": "1 1", transform: "rotate(-90)" });
+    mask.append(sweep);
+    defs.append(mask);
+    marks.setAttribute("mask", `url(#${maskId})`);
+    cleanup(() => { marks.removeAttribute("mask"); mask.remove(); });
+    return [{ node: sweep, from: { strokeDashoffset: "1" }, delay: 0, duration: motionTiming.entrance }];
+  });
   let animation: Animation | undefined;
   let disposed = false;
   let elements = new Map<string, Element[]>();
@@ -146,6 +161,31 @@ export function mountPieWithPresentation<R extends PieRecord>(
   let focused: string | undefined;
   let selected: string | undefined;
   let highlighted: string | undefined;
+  const lifts = new Map<SVGPathElement, number>();
+  let sliceWidth = 0;
+  let lifted: Element | undefined;
+  const syncFeedback = () => {
+    const id = hovered ?? focused;
+    const next = motion.enabled("feedback") && id !== undefined
+      ? elements.get(id)?.find((node) => node.classList.contains("gp-slice")) : undefined;
+    if (lifted === next) return;
+    lifted?.removeAttribute("data-gp-feedback");
+    next?.setAttribute("data-gp-feedback", "");
+    lifted = next;
+  };
+  const syncLift = () => {
+    const unit = motion.enabled("feedback") && sliceWidth ? 4 * viewBoxSize / sliceWidth : 0;
+    for (const [slice, angle] of lifts) {
+      if (unit) {
+        slice.style.setProperty("--gp-lift-x", `${Math.sin(angle) * unit}px`);
+        slice.style.setProperty("--gp-lift-y", `${-Math.cos(angle) * unit}px`);
+      } else if (slice.style.removeProperty("--gp-lift-x")) {
+        slice.style.removeProperty("--gp-lift-y");
+        if (!slice.style.length) slice.removeAttribute("style");
+      }
+    }
+  };
+  chartFeedback(root, motion, () => { syncLift(); syncFeedback(); });
   const add = (id: string, node: Element) => {
     const linked = elements.get(id) ?? [];
     linked.push(node);
@@ -153,6 +193,7 @@ export function mountPieWithPresentation<R extends PieRecord>(
     node.setAttribute("data-gp-id", id);
   };
   const highlight = () => {
+    syncFeedback();
     const next = hovered ?? focused ?? selected;
     if (highlighted === next) return;
     if (highlighted !== undefined) elements.get(highlighted)?.forEach((node) => node.classList.remove("gp-highlight"));
@@ -182,6 +223,8 @@ export function mountPieWithPresentation<R extends PieRecord>(
     if (!bounds.width) return;
     plot.dataset.compact = String(bounds.width < 620);
     const viewport = svg.getBoundingClientRect();
+    sliceWidth = viewport.width;
+    syncLift();
     const holeFraction = normalizedInnerRadius(radii) * 2 / viewBoxSize;
     const hideUp = state.path.length === 1 || viewport.width * holeFraction < minimumUpDiameter;
     if (hideUp && !backButton.disabled && activeIn(root) === center) moveFocus(backButton);
@@ -204,6 +247,9 @@ export function mountPieWithPresentation<R extends PieRecord>(
   }
 
   function render(current: PiePanel<R>, direction?: "drill" | "up") {
+    entrance.cancel();
+    lifts.clear();
+    lifted = undefined;
     stopMotion();
     elements = new Map();
     anchors = [];
@@ -249,7 +295,8 @@ export function mountPieWithPresentation<R extends PieRecord>(
       const title = svgEl(doc, "title");
       title.textContent = `${index + 1}. ${slice.record.label}: ${amount(slice.record.value)}`;
       node.append(title);
-        const angle = (slice.start + slice.end) / 2;
+      const angle = (slice.start + slice.end) / 2;
+      lifts.set(node, angle);
       return [{ slice, index, x: Math.sin(angle), y: -Math.cos(angle) }];
     });
     if (current.gap?.path) arcPath(current.gap.path).setAttribute("fill", `url(#${hatchId})`);
@@ -438,12 +485,18 @@ export function mountPieWithPresentation<R extends PieRecord>(
   const observer = new win.ResizeObserver(resize);
   observer.observe(plot);
   render(initial.value);
+  appear();
 
   return { ok: true, value: {
     setMotion: motion.setMotion,
     getState: () => copyState(state),
     setState: (next) => apply(next),
-    update: (nextModel, next = state, nextRadii = radii) => apply(next, nextModel, nextRadii),
+    update: (nextModel, next = state, nextRadii = radii) => {
+      const replaced = nextModel !== model;
+      const result = apply(next, nextModel, nextRadii);
+      if (result.ok && replaced && !changes.enabled()) appear();
+      return result;
+    },
     back: () => back(),
     reset: () => reset(),
     resize,
@@ -451,6 +504,7 @@ export function mountPieWithPresentation<R extends PieRecord>(
       if (disposed) return;
       disposed = true;
       changes.stop();
+      entrance.cancel();
       stopMotion();
       motion.destroy();
       observer.disconnect();

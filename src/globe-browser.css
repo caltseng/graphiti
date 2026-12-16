@@ -22,6 +22,11 @@
 .graphiti-globe canvas:active {
   cursor: grabbing;
 }
+.graphiti-globe canvas { grid-area: 1 / 1; }
+.graphiti-globe .graphiti-globe-entrance { opacity: 0; pointer-events: none; }
+.graphiti-globe[data-graphiti-feedback-full] li button { transition: opacity 120ms ease-in-out; }
+.graphiti-globe[data-graphiti-feedback] ul:has(button:is(:hover, :focus-within, :active))
+  button:not(:is(:hover, :focus-within, :active)) { opacity: .65; }
 
 .graphiti-globe-controls,
 .graphiti-globe ul {

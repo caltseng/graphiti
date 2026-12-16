@@ -1,4 +1,5 @@
 import { activeIn, button, el, svgEl } from "./dom.js";
+import { chartEntrance, edgeFeedback, entranceSequence } from "./chart-appearance.js";
 import { createMotion, validateMotion, type MotionDiagnostic, type MotionHandle, type MotionOption } from "./motion.js";
 import { bindDataFlip } from "./data-motion.js";
 import { layoutNetwork } from "./network.js";
@@ -144,6 +145,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   const info = el(doc, "div", "gn-info");
   const chooser = el(doc, "label", "gn-chooser", "Find a node or relationship");
   const picker = el(doc, "select");
+  const entrance = chartEntrance(root, motion);
   chooser.append(picker);
   const inspector = el(doc, "div", "gn-inspector");
   const details = el(doc, "div", "gn-details");
@@ -454,6 +456,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   function setDate(next: string) {
     if (!temporal || !time?.layouts.has(next)) return false;
     if (next === date) return true;
+    entrance.cancel();
     showPeriod(next, motion.level() === "full");
     return true;
   }
@@ -553,6 +556,27 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     cancelGestures();
     drawCamera();
   });
+  const feedback = edgeFeedback(root, motion, (target) => {
+    if (target === picker) return picker.value || undefined;
+    const mark = target instanceof win.Element && target.closest(".gn-node, .gn-edge");
+    return mark instanceof win.SVGElement && scene.contains(mark) ? hits.get(mark) : undefined;
+  }, (key) => {
+    const entry = entries.get(key);
+    if (!entry) return [];
+    return layout.edges.flatMap(({ edge }) => {
+      const mark = marks.get(keyOf({ kind: "edge", id: edge.id }));
+      return mark ? [[mark, entry.kind === "node"
+        ? edge.source === entry.record.id || edge.target === entry.record.id
+        : edge.id === entry.record.id] as const] : [];
+    });
+  });
+  const appear = () => {
+    if (spatial?.mode === "3d") return;
+    entrance.play(() => [
+      ...entranceSequence(scene, ".gn-node", { opacity: 0 }, 0, 320, 160),
+      ...entranceSequence(scene, ".gn-edge", { opacity: 0 }, 200, 320, 80),
+    ]);
+  };
   const hadSelection = Boolean(selected);
   if (!render() && hadSelection) status.textContent = "Saved selection is not in this observation.";
   host.append(root);
@@ -575,11 +599,16 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     presentSpatial();
   }
   motion.observe("networkTime", () => syncTime());
+  appear();
   const browser: Network3D<N, E, O> = {
     setMotion: motion.setMotion,
     setDate,
     get mode() { return spatial?.mode ?? "2d"; },
-    setMode(mode) { return active && (spatial?.setMode(mode) ?? mode === "2d"); },
+    setMode(mode) {
+      if (!active) return false;
+      entrance.cancel();
+      return spatial?.setMode(mode) ?? mode === "2d";
+    },
     locate(identity) { return spatial?.locate(keyOf(identity)); },
     resize() { spatial?.resize(); },
     getState() {
@@ -605,6 +634,8 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
       const hadSelection = Boolean(selected);
       const nextIds = spatial?.mode !== "3d" && changes.enabled() ? new Set(result.value.nodes.map(({ node }) => node.id)) : undefined;
       const previous = nextIds ? changes.capture((id) => !nextIds.has(id)) : undefined;
+      entrance.cancel();
+      feedback.clear();
       cancelGestures();
       removeTime();
       baseLayout = layout = result.value;
@@ -617,7 +648,8 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
       }
       if (!retained) origin = undefined;
       if (focused === picker && picker.disabled) focusList();
-      changes.play(previous);
+      if (previous) changes.play(previous);
+      else appear();
       status.textContent = hadSelection && !retained ? "Selection cleared: record is not in the new observation." : "Observation updated.";
       return { ok: true, value: undefined };
     },
@@ -625,6 +657,8 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
       if (!active) return;
       active = false;
       changes.stop();
+      entrance.cancel();
+      feedback.destroy();
       removeTime();
       motion.destroy();
       listeners.abort();

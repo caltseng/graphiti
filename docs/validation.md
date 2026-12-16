@@ -495,7 +495,10 @@ It fails if a main-thread task exceeds 75 ms or if the p95 frame interval is
 34 ms or higher. Both M0 limits are temporary. Phalanx item
 `7e769bbd4a8846b5a746cace27053bbf` tracks restoring the original 50 ms task
 ceiling and under-20 ms frame p95 limit.
-The workload and sampler are unchanged; later stages can reuse them.
+The workload and sampler are unchanged; later stages can reuse them. Since the
+M5 chart entrance landed, the check waits for the mount entrance to settle before
+its first level change, so the zoom workload stays matched to the earlier runs;
+the entrance itself is gated by `test/browser/chart-appearance.mjs` below.
 
 Local Chromium 145.0.7632.6, Windows / Ryzen 9 5900HS, 1440 × 900 viewport.
 The production fixture uses 18 lanes, 109 records, 90 relationships, and 40 events.
@@ -662,6 +665,39 @@ Chromium 145.0.7632.6 is the reference environment:
 
 “None” means the Long Tasks observer reported no entry. Experimental 3D
 renderer updates remain instant and are not covered by this M4 budget.
+
+### Chart entrance and feedback (M5/M7)
+
+Run `node --test test/browser/chart-appearance.mjs` after building the site.
+The benchmark uses the production timeline in both orientations and the gallery
+fixtures for the other charts, at 1440 × 900. Unrelated exhibits are not run.
+It measures native entrance animations and keyboard-focus feedback against
+p95 <20 ms and no main-thread task over 50 ms during those effects. The
+entrance elapsed time includes the initial render; the long-task column for
+initial rendering is reported separately so starting the animation later does
+not hide that cost.
+
+Local Chromium 145.0.7632.6, Windows / Ryzen 9 5900HS:
+
+| Exhibit | Entrance p95 (ms) | Feedback p95 (ms) | Mount to settled (ms) | Longest reported whole-mount task (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Timeline, horizontal | 16.8 | 16.8 | 1,000.1 | 189 |
+| Timeline, vertical | 16.8 | 16.7 | 966.7 | 162 |
+| Pie | 16.8 | 16.7 | 600.0 | None reported |
+| Fixed bars | 16.7 | 16.7 | 483.4 | None reported |
+| Lineage | 16.8 | 16.7 | 633.3 | None reported |
+| Network | 16.8 | 16.7 | 650.0 | None reported |
+| Globe | 16.8 | 16.7 | 549.9 | None reported |
+
+No long task was reported during any sampled effect in this run. The prior
+isolated run, before shortening the timeline sequence, missed the timeline
+elapsed limits (1,216.6 / 1,250.0 ms) and recorded 33.3 ms p95 on vertical
+timeline and pie. These runs do not establish that the frames are consistently
+under budget across machines. The synchronous timeline mount still exceeded
+50 ms in both orientations. The separate M0 zoom check also failed locally
+on the untouched `65d1a6f` base (horizontal 49.9 ms / 108 ms; vertical
+66.7 ms / 137 ms) and on the earlier M5/M7 candidate (49.9 ms / 105 ms
+and 50.1 ms / 142 ms, respectively).
 
 ### Production timeline playback budget (M1)
 

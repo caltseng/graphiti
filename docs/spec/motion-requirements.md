@@ -62,7 +62,7 @@ for has merged (Graphiti #83, #84).
 | M2 | `trace` | Trace a lineage | timeline, lineage | Selecting a body sends a pulse along its structural relationships in chronological order through predecessors to successors; unrelated items dim to 35%; claimed relationships use a marching dash. |
 | M3 | `stories` | Scroll-driven stories | all | Host-defined steps (view, selection, highlights, caption); as the reader scrolls, the chart animates between steps; works backwards; each step reachable by keyboard and list. |
 | M4 | `dataChanges` | Animated data changes | all | Enter/update/exit on data, filter, sort or level change: bars reorder (FLIP), slices sweep to new angles, nodes glide, timeline cards slide when neighbors are filtered. |
-| M5 | `entrance` | First appearance | all | Axis draws, lanes fade in, lifespans grow from start dates; slices sweep from 12 o'clock; bars rise; lineage branches grow; globe areas fill in sequence. ≤ 600 ms total. |
+| M5 | `entrance` | First appearance | all | Axis draws, lanes fade in, cards enter in date order and lifespans grow from start dates before relationships; slices sweep from 12 o'clock; bars rise from zero; lineage branches grow; globe areas fill in sequence. Maximum 1,200 ms for timeline and 800 ms elsewhere, with at most 40 ms per-item stagger. Runs on 2D mount and data replacement, not on camera changes. |
 | M6 | `journeys` | Globe journeys | globe | [Host-ordered marker stops](../architecture/globe.md#journeys-m6): great-circle legs draw as the camera turns (800 ms at 1x), arrivals pulse twice and rest with a ring. The keyboard itinerary announces arrivals and offers pause, stop and speed; reduced/off requests settle instantly. |
 | M7 | `feedback` | Hover and press feedback | all | Connected edges brighten and others dim; slices lift outward 4 px; cards lift 1 px with shadow; ≤ 120 ms. |
 | M8 | `glide` | Glide and settle | timeline, network, globe | Pan continues with inertia after release and softly bounces at the extent; zoom settles to round calendar units (decade, century) or round scale. |
@@ -105,5 +105,5 @@ motion budget check on the production-scale fixture. ChurchTree then adopts the 
 M4 uses keyed, interruptible 220 ms updates for the browser charts. Globe data uses
 a projected-frame crossfade; experimental 3D renderers remain instant. Pie labels
 count only unadorned published integers: formatted strings, annotations, and accessible
-values always show the exact new observation immediately. See the [host motion contract](../architecture/README.md#chart-motion). ChurchTree then adopts the merged Graphiti
+values always show the exact new observation immediately. When `dataChanges` is enabled, a data replacement on a chart that already shows marks animates as M4 and does not replay the M5 entrance (rule 5: no double animation); with `dataChanges` off, the replacement replays the entrance. See the [host motion contract](../architecture/README.md#chart-motion). ChurchTree then adopts the merged Graphiti
 revision in one repin with the production-scale regression check.

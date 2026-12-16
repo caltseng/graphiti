@@ -43,7 +43,9 @@ test("M10: disabled and off match the static mount; runtime enable, disable and 
       return () => { object[key] = original; };
     });
     const snapshot = () => ({ html: root.innerHTML, counts: { ...counts }, animations: root.getAnimations({ subtree: true }).length });
-    const cases = [{ dataChanges: false }, { networkTime: false, dataChanges: false }, { level: "off", networkTime: true }].map((motion, i) => {
+    // Entrance and feedback default on; chart-appearance.mjs proves their own off state.
+    const still = { entrance: false, feedback: false, dataChanges: false };
+    const cases = [still, { ...still, networkTime: false }, { level: "off", networkTime: true }].map((motion, i) => {
       for (const key of Object.keys(counts)) counts[key] = 0;
       const handle = mountNetwork(root, i === 0 ? frequency : data, { ...options, motion }).value;
       const value = snapshot();

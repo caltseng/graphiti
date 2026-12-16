@@ -394,6 +394,10 @@ for (const orientation of ["horizontal", "vertical"]) {
       start: "1000-01-01", end: "2025-12-31" });
     await nextFrame(page);
     const endOfInitial = await page.evaluate(() => performance.now());
+    // Geometry checks compare settled layout, so let the deferred entrance start and finish first.
+    await page.waitForFunction(() =>
+      !document.querySelector("#scale-probe [data-graphiti-entrance-pending]") &&
+      !document.querySelector("#scale-probe").getAnimations({ subtree: true }).length);
     const root = page.locator("#scale-probe");
     const plot = root.locator(".gt-viewport");
     const chart = () => plot.evaluate((node) => {

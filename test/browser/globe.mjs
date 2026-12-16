@@ -329,7 +329,7 @@ test("M0: the globe toggle removes live auto-rotation and off snaps to the fligh
 
 test("G3-G5: the standalone globe supports canvas, keyboard and list interaction", async (t) => {
   const page = await openPage(t, { viewport: { width: 1100, height: 900 } });
-  const canvas = page.locator("#globe canvas");
+  const canvas = page.locator("#globe canvas:not(.graphiti-globe-entrance)");
   const box = await canvas.boundingBox();
   const radius = Math.min(box.width, box.height) * 0.46;
   const { x, y } = await page.evaluate(async () => {
@@ -430,7 +430,7 @@ test("G3-G5: the standalone globe supports canvas, keyboard and list interaction
     window.globeProbe = globe;
   });
   try {
-    const probe = await page.locator("#globe-probe canvas").boundingBox();
+    const probe = await page.locator("#globe-probe canvas:not(.graphiti-globe-entrance)").boundingBox();
     await touch("touchStart", [-25, 25], probe);
     await page.evaluate(() => window.globeProbe.setView({ longitude: 35, latitude: 15, zoom: 1 }));
     await touch("touchMove", [-60, 60], probe);
@@ -503,7 +503,7 @@ test("G3-G8: area paint and typed picks, collision-aware labels, wheel and camer
     beforeNavigate: (page) => page.clock.install(),
   });
   await page.evaluate(mountAreaProbe);
-  const canvas = page.locator("#globe-probe canvas");
+  const canvas = page.locator("#globe-probe canvas:not(.graphiti-globe-entrance)");
   const click = async (longitude, latitude) => {
     const position = await page.evaluate(([x, y]) => window.globeProbe.screen(x, y), [longitude, latitude]);
     await canvas.click({ position });

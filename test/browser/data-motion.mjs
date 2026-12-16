@@ -33,6 +33,8 @@ test("M4: disabled updates allocate no motion resources and reduced updates snap
       spy(Document.prototype, "createElement", "elements"),
       spy(Element.prototype, "animate", "animations"),
     ];
+    // Entrance and feedback default on; chart-appearance.mjs proves their own off state.
+    const still = { entrance: false, feedback: false };
     const instant = (motion) => {
       for (const key of Object.keys(creations)) creations[key] = 0;
       const chart = mount(motion);
@@ -42,12 +44,12 @@ test("M4: disabled updates allocate no motion resources and reduced updates snap
       return result;
     };
     try {
-      const disabled = instant({ dataChanges: false });
+      const disabled = instant({ ...still, dataChanges: false });
       const off = instant({ level: "off" });
-      const reduced = instant({ level: "reduced" });
-      const chart = mount({ dataChanges: false });
+      const reduced = instant({ ...still, level: "reduced" });
+      const chart = mount({ ...still, dataChanges: false });
       const root = host.firstChild;
-      chart.setMotion();
+      chart.setMotion(still);
       chart.update(next);
       const mark = () => root.querySelector('[data-bar-id="b"]');
       const active = mark().getAnimations().length;
@@ -57,7 +59,7 @@ test("M4: disabled updates allocate no motion resources and reduced updates snap
       chart.update(old);
       const after = mark().getBoundingClientRect().top;
       const retargeted = mark().getAnimations().length;
-      chart.setMotion({ dataChanges: false });
+      chart.setMotion({ ...still, dataChanges: false });
       const cancelled = root.getAnimations({ subtree: true }).length;
       const sameMount = root === host.firstChild;
       chart.destroy();

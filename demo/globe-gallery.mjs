@@ -9,7 +9,7 @@ const night = point(142, 13);
 const beacon = (id, label, point) => ({ id, label, geometry: { type: "point", point } });
 const route = (id, label, ...points) => ({ id, label, geometry: { type: "line", points } });
 const ring = (...coordinates) => coordinates.map(([longitude, latitude]) => point(longitude, latitude));
-const features = [
+export const features = [
   {
     id: "shelf", label: "Western shelf", fill: "highlighted",
     geometry: {

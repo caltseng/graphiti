@@ -101,14 +101,18 @@ export function bindDataFlip(motion: MotionController, marks: () => Iterable<Mar
       const next = Array.from(marks(), ([key, node, scaleOnly]) => ({
         key, node, scaleOnly, box: node.getBoundingClientRect(),
       }));
-      const held: { node: HTMLElement | SVGElement; frames: Keyframe[]; opacity: string; translate: string }[] = [];
+      const held: { node: HTMLElement | SVGElement; frames: Keyframe[]; opacity: string; translate: string;
+        transition: string }[] = [];
       const start = (node: HTMLElement | SVGElement, frames: Keyframe[]) => {
         if (!deferStart) {
           effect.animate(node, frames);
           return;
         }
         const first = frames[0] ?? {};
-        held.push({ node, frames, opacity: node.style.opacity, translate: node.style.translate });
+        held.push({ node, frames, opacity: node.style.opacity, translate: node.style.translate,
+          transition: node.style.transition });
+        // Feedback CSS transitions would otherwise ease the held value in instead of showing it.
+        node.style.transition = "none";
         if (first.opacity !== undefined) node.style.opacity = String(first.opacity);
         if (first.translate !== undefined) node.style.translate = String(first.translate);
       };
@@ -139,16 +143,23 @@ export function bindDataFlip(motion: MotionController, marks: () => Iterable<Mar
       }
       const win = held[0]?.node.ownerDocument.defaultView;
       if (win) {
-        const restore = () => {
-          for (const { node, opacity, translate } of held) {
+        effect.later(win, () => {
+          for (const { node, frames, opacity, translate, transition } of held) {
             node.style.opacity = opacity;
             node.style.translate = translate;
+            // Keep transitions off until the animation ends so none runs beneath it.
+            effect.animate(node, frames, () => { node.style.transition = transition; });
           }
-        };
-        effect.later(win, () => {
-          restore();
-          for (const { node, frames } of held) effect.animate(node, frames);
-        }, restore);
+        }, () => {
+          for (const { node, opacity, translate, transition } of held) {
+            node.style.opacity = opacity;
+            node.style.translate = translate;
+            node.style.transition = transition;
+            for (const animation of node.getAnimations()) {
+              if ("transitionProperty" in animation) animation.cancel();
+            }
+          }
+        });
       }
       if (scene && [...prior.values()].some(({ svg }) => svg)) {
         const inverse = scene.getScreenCTM()?.inverse();

@@ -83,9 +83,19 @@ M4 uses 220 ms ease-in-out in full motion and snaps for reduced motion. Legacy
 timeline zoom takes precedence when `transitions` is enabled. Pie drill/up
 uses only `transitions`; `dataChanges` does not override its opt-out.
 
-The other current effects are timeline level/context transitions and preview feedback,
+The 2D timeline, pie, bars, lineage, network and globe use `entrance` on mount
+and data replacement, not on camera or layout changes. When `dataChanges` is
+enabled, a data replacement on a chart that already shows marks animates as an
+M4 data change instead of replaying the entrance, so one change never animates
+twice; with `dataChanges` off the replacement replays the entrance. Toggling it off cancels
+an in-flight entrance; toggling it back on applies to the next data replacement.
+`feedback` enables hover, press and keyboard-focus cues without changing the
+selection or chart values. Reduced motion skips entrance and uses stationary
+highlighting (the timeline preview may crossfade for 100 ms).
+
+Other shipped effects are timeline level/context transitions,
 [selected-lineage traces](../spec/motion-requirements.md#m2-trace-behavior) on timeline
-and lineage, pie drill/up, and globe rotation and flight. Other capabilities are reserved for
+and lineage, pie drill/up, and globe rotation and flight. Unimplemented capabilities are reserved for
 the later [M1–M10 stages](../spec/motion-requirements.md). The internal
 `src/motion.ts` policy resolves levels once per mounted chart and owns timing,
 easing, interruptible value sampling, and capability-scoped effect setup/cleanup.
