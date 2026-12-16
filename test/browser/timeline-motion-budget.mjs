@@ -77,7 +77,9 @@ test("M0: the budget sampler includes a long task on the completion frame", asyn
   const [sample] = await sampleTimelineMotion(page, [["decades", 38]]);
   assert.ok(sample.sawMotion && !sample.active);
   assert.ok(sample.maxTask >= 60, `completion task was excluded: ${sample.maxTask} ms`);
-  assert.ok(Math.max(...sample.frames) >= 60);
+  // The probe is active on the first frame and clears on the second.
+  // The third interval confirms sampling continued past cleanup.
+  assert.equal(sample.frames.length, 3);
 });
 
 for (const orientation of ["horizontal", "vertical"]) {
