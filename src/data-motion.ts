@@ -50,7 +50,9 @@ export function bindDataFlip(motion: MotionController, marks: () => Iterable<Mar
         if (!visible(box, bounds)) continue;
         const style = running || scaleOnly ? node.ownerDocument.defaultView!.getComputedStyle(node) : undefined;
         const sample: Sample = { box, opacity: style?.opacity ?? "1", scale: scaleOnly ? style!.scale : "none" };
-        if (!scaleOnly && clip && view && node instanceof view.HTMLElement && prior.size < 60) {
+        // Playback hides future records; their exit copies must stay hidden too.
+        if (!scaleOnly && clip && view && node instanceof view.HTMLElement && prior.size < 60 &&
+            !node.closest("[data-gt-playback-future]")) {
           sample.ghost = { label: node.textContent, className: node.className };
         }
         if (scene && leaves?.(key) && "getScreenCTM" in node && typeof node.getScreenCTM === "function") {
