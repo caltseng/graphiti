@@ -210,8 +210,9 @@ equivalents in shared browser primitives. At runtime the following exceptions ap
 
 - The selection controller and action codec are timeline-specific; other
   charts keep their own controllers (for example `pie-mount` and `network-mount`).
-- The 3D mount reuses selection and action keys but has its own scene and
-  camera, not the 2D paint phases, calendar levels or motion. Its
+- The 3D mount reuses selection and action keys, but draws its own scene
+  through the `spatial-view` camera and controls shared with the pie and
+  network 3D mounts, not the 2D paint phases, calendar levels or motion. Its
   `presentationData` accepts only `relationshipPhrase`.
 - Motion runs only for the calendar presentation; the relationships
   presentation stops it.
