@@ -614,6 +614,21 @@ Decades tasks were noise-dominated and missed 50 ms in both builds. Later
 vertical transitions shortened consistently. The hosted gate on the exact head
 is the deciding measurement.
 
+The [hosted run for `8152008`](https://github.com/caltseng/graphiti/actions/runs/49883089731/job/153723688753)
+on Xeon Platinum 8573C measured **16.8 ms p95 with no long task**
+horizontally and **16.8 ms p95 / 58 ms longest task** vertically, on first
+Decades. On the same CPU model, `29bd7ca` had measured 33.3 / 71 ms
+vertically. A trace of that task showed about 34 ms of script, 14 ms of forced
+style and layout, and a 10 ms closing frame update. Round 3 moves the motion
+snapshot of the painted frame, which only reads layout and computed style,
+from the paint frame to the request that changes the view (about 8 ms of the
+paint task locally). The paint reuses the snapshot only if the painted frame
+and the shown level still match; otherwise it captures as before. Five
+alternating local runs of the unchanged gate against `main` (machine about 50%
+busy) could not separate the first vertical Decades task (base 132, 82, 135,
+100, 92 ms; patch 118, 88, 107, 115, 97 ms). The patch build had no long
+task in most later transitions.
+
 ### Chart entrance and feedback (M5/M7)
 
 Run `node --test test/browser/chart-appearance.mjs` after building the site.
