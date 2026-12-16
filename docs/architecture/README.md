@@ -271,13 +271,9 @@ obstacle scans are not a claim of large-data performance.
 ## Browser timeline
 
 The [calendar level framework](timeline-levels.md) describes theme and host
-presentation options, level-change notifications, and ownership of later
-rendering slices.
-
-The timeline mount prepares the viewport and snapshots focus before measuring
-and laying out panels. If repeated vertical panels need a shorter time axis,
-it recalculates the layout with the same focus and motion snapshots. It renders
-only the final layout, then restores focus and updates motion.
+presentation options, level-change notifications, motion, and
+[rendering ownership](timeline-levels.md#rendering-ownership), including the
+shared action, selection and paint seams.
 
 Load `graphiti/timeline.css` in the document (or the host's shadow root) and
 mount into a sized element. With a bundler, a host can use:
@@ -320,9 +316,7 @@ host when the view actually changes. Invalid replacement data remains a
 `createTimeline` diagnostic; do not call `update` with a failed result.
 `destroy` removes only that mount. Hosts can compose editorial details from
 the original snapshot and selection callback; groups and aggregated routes
-have built-in transient inspection, not serialized IDs. Internal controls use
-a shared action-key codec: a record key carries one ID, while group and route
-keys carry member IDs directly as an array.
+have built-in transient inspection, not serialized IDs.
 
 The component measures the same wrapped buttons used for labels, using the DOM
 font and width for the current orientation. Native SVG draws proportional
@@ -334,7 +328,8 @@ records and edges with no plotted route. The inspector moves focus to its
 heading; Escape or Close brings focus back into view at the initiating control,
 or the plot if it is gone. Plot focus follows a replaced node or group where possible.
 CSS variables on `.graphiti-timeline` define theme colors and `--gt-height`
-sets the plot height. There are no animated transitions.
+sets the plot height. Level transitions follow the
+[motion rules](timeline-levels.md#motion-and-focus).
 
 Set `initialPresentation: "relationships"` to start with named, dated entry
 cards joined by labeled, directed curves, or `"calendar"` to

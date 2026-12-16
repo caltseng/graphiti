@@ -179,18 +179,21 @@ Each level shows only the entries it draws. The full set:
 The mocks needed information that plain records did not have. Hosts supply it; the library uses
 it when present and falls back to member-derived summaries, never to counts alone. The WWII values
 are in [`mocks/timeline/ww2-presentation.mjs`](mocks/timeline/ww2-presentation.mjs); the
-relationship phrases are in the fixture itself.
+relationship phrases are in the fixture itself. That design file uses mock-local shapes; the
+shipped typed contract and a checked example are in the
+[host data section](../architecture/timeline-levels.md#host-data).
 
 | Field | Purpose | Fallback when missing |
 | --- | --- | --- |
 | `label` | Full name | required |
 | `shortLabel` | Everyday short name when the full name does not fit ("West Germany", "Vichy France"). Never an unexplained acronym. | Truncate the full name with the full name accessible |
 | Relationship `phrase` | Reads as "source *phrase* target" ("Sudetenland ceded to", "occupied as") | Relationship type name ("split", "merger") |
-| Relationship date | Positions the connection and its label | Target start date, marked approximate |
+| Relationship date | Positions the connection and its label | Runtime exception: the mock's target-start fallback is not implemented; undated relationships stay unplaced and listed |
 | `role` text ("in exile", "Axis puppet state", "four-power occupation") | Bodies that run beside the governing line; shown as words on the card and as a hollow line | Treat as governing; overlaps go to extra rows |
 | Curated groups `{ title, members }` | Names crowded periods at coarse zoom ("Allied occupation of Germany") | Derived summary from member names (shared stems collapse: "US, British, French and Soviet zones") |
-| Headline relationships `{ name }` | The few landmark events shown at overview ("Anschluss") | None drawn at overview; all appear from decades down |
-| Context periods `{ label, start, end }` | Shaded background periods ("Second World War") | None |
+| Headline relationships `{ edgeId, name }` | Names an existing dated edge as one of the few landmarks shown at overview ("Anschluss") | None drawn at overview; all appear from decades down |
+| Context periods `{ label, start, end, source? }` | Shaded background periods ("Second World War"); `source` is plain text | None |
+| Events `{ id, label, placement, source?, sourceLink? }` and `eventHeading` | Independent month-level event lane (points and bounded spans), not graph records; `sourceLink` renders a native link in details, otherwise `source` stays plain text | No event lane; heading defaults to "Events" |
 
 For ChurchTree this means, for example: everyday short names instead of `MEC`/`MECS`, the existing
 curated cluster names as group titles, sourced relationship names ("Split over slavery") as
