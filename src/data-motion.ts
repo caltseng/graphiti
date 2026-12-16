@@ -1,7 +1,9 @@
-import { motionEasing, motionTiming, type MotionController } from "./motion.js";
+import { motionEasing, motionTiming, type MotionCapability, type MotionController } from "./motion.js";
 import { svgEl } from "./dom.js";
 
-export function bindDataMotion(motion: MotionController) {
+/** M4 keyed motion; stories reuse it under their own key and orientation timing. */
+export function bindDataMotion(motion: MotionController, capability: MotionCapability = "dataChanges",
+  duration: number = motionTiming.change) {
   const active = new Set<Animation>();
   const cleanup = new Set<() => void>();
   const pending = new Set<() => void>();
@@ -13,8 +15,8 @@ export function bindDataMotion(motion: MotionController) {
     for (const release of cleanup) release();
     cleanup.clear();
   };
-  const enabled = () => motion.enabled("dataChanges") && motion.level() === "full";
-  motion.observe("dataChanges", () => { if (!enabled()) stop(); });
+  const enabled = () => motion.enabled(capability) && motion.level() === "full";
+  motion.observe(capability, () => { if (!enabled()) stop(); });
   return {
     enabled, stop, running: () => active.size > 0 || pending.size > 0,
     /** Run start on the next frame; cancel undoes any interim state if stopped first. */
@@ -31,7 +33,7 @@ export function bindDataMotion(motion: MotionController) {
     },
     animate(node: Element, frames: Keyframe[], release?: () => void) {
       const animation = node.animate(frames, {
-        duration: motionTiming.change, easing: motionEasing.move, fill: "backwards",
+        duration, easing: motionEasing.move, fill: "backwards",
       });
       active.add(animation);
       if (release) cleanup.add(release);
@@ -52,8 +54,8 @@ type Mark = readonly [key: string, node: HTMLElement | SVGElement, scaleOnly?: t
  * that renders the change.
  */
 export function bindDataFlip(motion: MotionController, marks: () => Iterable<Mark>, clip?: HTMLElement, scene?: SVGGElement,
-  { deferStart = false } = {}) {
-  const effect = bindDataMotion(motion);
+  { deferStart = false, capability = "dataChanges" as MotionCapability, duration = motionTiming.change as number } = {}) {
+  const effect = bindDataMotion(motion, capability, duration);
   type Sample = { box: DOMRect; opacity: string; scale: string; rest: boolean;
     ghost?: { label: string | null; className: string };
     svg?: { mark: SVGElement; matrix: DOMMatrix } };
@@ -70,8 +72,8 @@ export function bindDataFlip(motion: MotionController, marks: () => Iterable<Mar
       for (const [key, node, scaleOnly] of marks()) {
         const box = node.getBoundingClientRect();
         if (!visible(box, bounds)) continue;
-        // Trace-dimmed marks keep their resting opacity in FLIPs and exit copies.
-        const traced = !running && !scaleOnly && node.closest("[data-lineage-trace]") !== null;
+        // Trace- and story-dimmed marks keep their resting opacity in FLIPs and exit copies.
+        const traced = !running && !scaleOnly && node.closest("[data-lineage-trace], [data-gt-story-step]") !== null;
         const style = running || scaleOnly || traced ? node.ownerDocument.defaultView!.getComputedStyle(node) : undefined;
         const sample: Sample = { box, opacity: style?.opacity ?? "1", scale: scaleOnly ? style!.scale : "none", rest: !running };
         // Playback hides future records; their exit copies must stay hidden too.

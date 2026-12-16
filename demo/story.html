@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Germany, 1918–1949 | Graphiti scroll story</title>
+  <link rel="icon" href="/docs/brand/graphiti-favicon.svg" type="image/svg+xml" sizes="any">
+  <link rel="stylesheet" href="/src/timeline-browser.css">
+  <link rel="stylesheet" href="/demo/motion-panel.css">
+  <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; color: #1d2a2e; background: #fbfaf6; }
+    body { margin: 0; }
+    .story-layout { display: grid; grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr); }
+    .story-steps { padding: 0 1.75rem 60vh 2rem; }
+    .story-steps h1 { font: 600 1.6rem/1.2 Georgia, serif; margin: 2rem 0 .4rem; }
+    .story-steps .lead { color: #55656a; margin: 0 0 30vh; font-size: .9rem; }
+    .story-step { min-height: 62vh; }
+    .story-step .year { font-weight: 700; font-size: .8rem; letter-spacing: .06em; color: #76561f; text-transform: uppercase; }
+    .story-step h2 { font: 600 1.3rem/1.25 Georgia, serif; margin: .4rem 0 .5rem; }
+    .story-step p { margin: 0; }
+    .story-chart { position: sticky; top: 0; height: 100vh; overflow: auto; padding: 1rem; box-sizing: border-box;
+      border-left: 1px solid #c8d2d2; }
+    .story-chart .graphiti-timeline { --gt-height: calc(100vh - 14rem); }
+    @media (max-width: 48rem) {
+      .story-layout { grid-template-columns: 1fr; }
+      .story-chart { order: -1; height: 70vh; z-index: 1; background: #fbfaf6; border: 0; border-bottom: 1px solid #c8d2d2; }
+      .story-chart .graphiti-timeline { --gt-height: 40vh; }
+    }
+  </style>
+  <script type="module" src="/demo/story-gallery.mjs"></script>
+</head>
+<body>
+  <div class="story-layout">
+    <div class="story-steps">
+      <a href="/">Graphiti gallery</a>
+      <h1>Germany, 1918–1949</h1>
+      <p class="lead">Scroll to step through the story; the timeline follows. Every step is also in the chart's step list.</p>
+      <section class="story-step"><div class="year">1918–1939</div><h2>Republics replace empires</h2><p>After the First World War, new republics form across Central Europe.</p></section>
+      <section class="story-step"><div class="year">1933</div><h2>The Weimar Republic becomes Nazi Germany</h2><p>Hitler is appointed Chancellor on 30 January 1933.</p></section>
+      <section class="story-step"><div class="year">1938</div><h2>Austria annexed, the Sudetenland ceded</h2><p>The Anschluss in March and the Munich Agreement in September.</p></section>
+      <section class="story-step"><div class="year">1945</div><h2>Four occupation zones</h2><p>The Allies divide Germany into American, British, French and Soviet zones.</p></section>
+      <section class="story-step"><div class="year">1949</div><h2>Two German states</h2><p>The Federal Republic and the German Democratic Republic are founded.</p></section>
+      <details id="motion-panel">
+        <summary>Chart motion settings</summary>
+        <p>Changes apply to the timeline. Turn off <strong>stories</strong> to remove the story without remounting.</p>
+        <label>Motion level <select><option value="full">Full</option><option value="reduced">Reduced</option><option value="off">Off</option></select></label>
+        <fieldset><legend>Motion capabilities</legend></fieldset>
+      </details>
+      <p class="footnote">Public historical facts; see the <a href="/demo/ww2-fixtures.mjs">source notes and alternative dates</a>.</p>
+    </div>
+    <div class="story-chart" id="story-chart"></div>
+  </div>
+</body>
+</html>

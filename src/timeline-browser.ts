@@ -24,11 +24,12 @@ import type { TimelineLevel, TimelineLevelChange, TimelineTheme } from "./timeli
 import type { TimelinePresentationData } from "./timeline-presentation.js";
 import { bindTimelinePreview } from "./timeline-preview.js";
 import { chartEntrance, edgeFeedback, entranceSequence } from "./chart-appearance.js";
-import { checkedMotion, createGlide, createMotion, glideTiming, motionEffect, motionTiming, type MotionHandle,
+import { checkedMotion, createGlide, createMotion, glideTiming, motionEasing, motionEffect, motionTiming, type MotionHandle,
   type MotionOption } from "./motion.js";
 import { snapCalendarDay } from "./timeline-calendar.js";
 import { bindStillGoing } from "./timeline-still-going.js";
 import { bindDataFlip } from "./data-motion.js";
+import { bindStory, type StoryHandle, type StoryStep } from "./story.js";
 import { decorateDatedCard, decorateDetailCard, detailCardContent, detailCardLabel, usesDetailCards } from "./timeline-detail-cards.js";
 import { decorateEventLabel, layoutTimeAnnotations, timeAnnotations, timelineAxis, trimAxisEnd } from "./timeline-months.js";
 import type { DetailRelationships } from "./timeline-detail-routes.js";
@@ -52,6 +53,11 @@ export type {
 } from "./timeline-presentation.js";
 
 type Selection = NonNullable<TimelineView["selection"]>;
+
+/** Camera for one story step: an explicit calendar window, or records framed by their dates. */
+export type TimelineStoryView = { readonly domain: TimeDomain } | { readonly focus: readonly string[] };
+/** One host-authored scroll story step. Highlights and focus name timeline node or edge IDs. */
+export type TimelineStoryStep = StoryStep<TimelineStoryView, Selection>;
 type Layout<N extends GraphNode, E extends GraphEdge> = ReturnType<typeof layoutTimeline<N, E>>;
 
 /** Height of the overlaid horizontal time axis, in CSS pixels. */
@@ -112,6 +118,8 @@ export interface TimelineBrowserOptions<N, E extends GraphEdge = GraphEdge> exte
 
 export interface TimelineBrowser extends MotionHandle {
   readonly playback: TimelinePlaybackHandle;
+  /** Scroll story steps (motion key `stories`); inert while that key is off. */
+  readonly story: StoryHandle<TimelineStoryStep>;
   presentation(): TimelinePresentation;
   getView(): TimelineView;
   getLevel(): TimelineLevel;
@@ -213,13 +221,27 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   surface.append(svg, labels);
   viewport.append(surface);
   const motion = bindTimelineMotion(surface, win, motionSettings);
-  const changes = bindDataFlip(motionSettings, function* () {
+  const flipMarks = function* () {
     for (const mark of surface.querySelectorAll<HTMLElement>(
       ".gt-label[data-gt-action]:not(.gt-hit), .gt-phone-row[data-gt-action], [data-gt-motion-lane]",
     )) {
       yield [mark.dataset.gtAction ?? `lane:${mark.dataset.gtMotionLane}`, mark] as const;
     }
-  }, viewport, undefined, { deferStart: true });
+  };
+  const changes = bindDataFlip(motionSettings, flipMarks, viewport, undefined, { deferStart: true });
+  // M3 reuses the M4 keyed flip for the camera move between story steps, at orientation timing.
+  const storyFlip = bindDataFlip(motionSettings, flipMarks, viewport, undefined,
+    { deferStart: true, capability: "stories", duration: motionTiming.story });
+  let storyStart: ReturnType<typeof storyFlip.capture>;
+  let storyApplying = false;
+  let storyFocus: readonly string[] | undefined;
+  let storyHighlights: ReadonlySet<string> | undefined;
+  let storyFades: Animation[] = [];
+  const stopStory = () => {
+    storyFlip.stop();
+    for (const fade of storyFades) fade.cancel();
+    storyFades = [];
+  };
   let dataChanged = false;
   let levelChanged = false;
   let changeStart: ReturnType<typeof changes.capture>;
@@ -472,6 +494,20 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let pinching = false;
   let foldedFocus: { key: string; control: HTMLElement } | undefined;
   let destroyed = false;
+  const plotMarks = () => {
+    const marks: TraceMark[] = [];
+    for (const element of surface.querySelectorAll<HTMLElement | SVGElement>("[data-gt-mark], [data-gt-action], [data-route-ids]")) {
+      const paths = element.dataset.routeIds === undefined ? undefined : element.matches("path")
+        ? [element as SVGPathElement] : Array.from(element.querySelectorAll<SVGPathElement>("path.gt-route:not(.gt-route-arrow, .gt-route-continuation)"));
+      const action = parseActionKey(element.dataset.gtMark ?? element.dataset.gtAction ??
+        (element.dataset.routeIds === undefined ? undefined : `["route",${element.dataset.routeIds}]`));
+      if (!action) continue;
+      const ids = "members" in action ? action.members : [action.id];
+      if (action.kind === "node" || action.kind === "group") marks.push({ element, kind: "node", ids });
+      if (action.kind === "edge" || action.kind === "route") marks.push({ element, kind: "edge", ids, ...(paths && { paths }) });
+    }
+    return marks;
+  };
   const trace = bindLineageTrace(root, motionSettings,
     () => presentation === "calendar" && view.selection?.kind === "node" ? view.selection.id : undefined,
     () => {
@@ -482,20 +518,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         return structural || tentative ? [{ ...record, tentative,
           order: start === Infinity ? starts.get(record.target) ?? Infinity : start }] : [];
       });
-    }, () => {
-      const marks: TraceMark[] = [];
-      for (const element of surface.querySelectorAll<HTMLElement | SVGElement>("[data-gt-mark], [data-gt-action], [data-route-ids]")) {
-        const paths = element.dataset.routeIds === undefined ? undefined : element.matches("path")
-          ? [element as SVGPathElement] : Array.from(element.querySelectorAll<SVGPathElement>("path.gt-route:not(.gt-route-arrow, .gt-route-continuation)"));
-        const action = parseActionKey(element.dataset.gtMark ?? element.dataset.gtAction ??
-          (element.dataset.routeIds === undefined ? undefined : `["route",${element.dataset.routeIds}]`));
-        if (!action) continue;
-        const ids = "members" in action ? action.members : [action.id];
-        if (action.kind === "node" || action.kind === "group") marks.push({ element, kind: "node", ids });
-        if (action.kind === "edge" || action.kind === "route") marks.push({ element, kind: "edge", ids, ...(paths && { paths }) });
-      }
-      return marks;
-    }, win);
+    }, plotMarks, win);
   const measured = new Map<string, LabelSize>();
   const findPlotControl = (key: string) => {
     const control = findButton(surface, key);
@@ -555,6 +578,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (changedOrientation || changedSelection || panned || (timelineLevel(next.domain, level) === level && input !== "step")) {
       changes.stop();
     }
+    if (!storyApplying) stopStory();
     trace.stop();
     if (next.domain.start !== view.domain.start || next.domain.end !== view.domain.end) zoomInput = input;
     if (next.selection?.kind !== "node" || next.selection.id !== wireEndpoint) wireEndpoint = undefined;
@@ -567,7 +591,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (changedSelection) showSelection(restoreFocus || inspector.contains(active()));
     queue();
     notify();
-    if (!pendingCapture && !painting && capturable()) {
+    if (!storyStart && !pendingCapture && !painting && capturable()) {
       pendingCapture = { frame: paintedFrame!, to: level, source: motion.capture(paintedFrame!, level) };
     }
   };
@@ -1780,15 +1804,17 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   }
 
   function paint() {
-    const animateChange = presentation === "calendar" &&
+    const storyMove = presentation === "calendar" ? storyStart : undefined;
+    storyStart = undefined;
+    const animateChange = !storyMove && presentation === "calendar" &&
       (dataChanged || levelChanged && !motionSettings.enabled("transitions"));
     const previous = !animateChange ? undefined : dataChanged ? changeStart : changes.capture();
     changeStart = undefined;
-    if (animateChange) {
+    if (animateChange || storyMove) {
       changes.stop();
       motion.stop();
     }
-    const suppressTransition = dataChanged;
+    const suppressTransition = dataChanged || Boolean(storyMove);
     dataChanged = levelChanged = false;
     const frame = preparePaint(suppressTransition);
     if (!frame) return;
@@ -1796,10 +1822,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const { plotLayout, marks } = renderPaint(frame, plan);
     stillGoing.painted();
     trace.paint(true);
+    paintStoryHighlights();
     restorePaintFocus(frame, plan, plotLayout);
+    alignStoryFocus();
     paintedViewport = viewportSize();
     finishPaint(frame, Boolean(plan.phone));
-    if (previous && changes.play(previous)) {
+    if (storyMove) storyFlip.play(storyMove);
+    else if (previous && changes.play(previous)) {
       const wires = surface.querySelector(".gt-calendar-wires");
       if (wires?.childElementCount) changes.animate(wires, [{ opacity: 0 }, { opacity: 0, offset: 0.6 }, { opacity: 1 }]);
     }
@@ -2320,6 +2349,143 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   doc.fonts.addEventListener("loadingdone", resize, { signal });
   refreshCatalogue();
   showSelection(false);
+  function storyBounds(ids: readonly string[]) {
+    let start = Infinity, end = -Infinity;
+    for (const id of ids) {
+      const node = nodeById(id);
+      const edge = node ? undefined : timeline.graph.edge(id);
+      const bounds = node ? node.bounds : edge ? edgeDateBounds(edge.id) ?? edgeBounds(edge) : null;
+      if (!bounds) continue;
+      start = Math.min(start, bounds.start);
+      end = Math.max(end, bounds.end);
+    }
+    return start <= end ? { start, end } : null;
+  }
+  // The camera frames the records' calendar bounds: layout coordinates, never transformed boxes.
+  function storyDomain(step: TimelineStoryStep): TimeDomain {
+    const target = step.view;
+    if (!target) return view.domain;
+    if ("domain" in target) return clampDomain({ ...target.domain }, extent()).domain;
+    const bounds = storyBounds(target.focus);
+    if (!bounds) return view.domain;
+    const width = Math.max(bounds.end - bounds.start, 30);
+    const middle = (bounds.start + bounds.end) / 2;
+    const half = width * 0.62;
+    return clampDomain({ start: middle - half, end: middle + half }, extent()).domain;
+  }
+  function paintStoryHighlights(animate = false) {
+    const ids = storyHighlights;
+    for (const fade of storyFades) fade.cancel();
+    storyFades = [];
+    const before = animate ? new Set(surface.querySelectorAll("[data-gt-story-step]")) : undefined;
+    for (const element of surface.querySelectorAll("[data-gt-story-step]")) element.removeAttribute("data-gt-story-step");
+    if (!ids || presentation !== "calendar") return;
+    const member = (kind: "node" | "edge", marked: readonly string[]) => marked.some((id) => {
+      if (ids.has(id)) return true;
+      if (kind === "node") return false;
+      const edge = timeline.graph.edge(id);
+      return Boolean(edge && ids.has(edge.source) && ids.has(edge.target));
+    });
+    const quiet = new Set<Element>();
+    for (const { element, kind, ids: marked } of plotMarks()) {
+      if (!member(kind, marked)) quiet.add(element);
+    }
+    for (const element of quiet) element.setAttribute("data-gt-story-step", "quiet");
+    if (!before) return;
+    // Emphasis-only steps fade HTML marks through compositor opacity. SVG marks dim through paint
+    // opacity (no compositing group per mark), which is not animated, so they change instantly.
+    for (const element of new Set([...before, ...quiet])) {
+      if (before.has(element) === quiet.has(element) || element instanceof SVGElement) continue;
+      const [from, to] = quiet.has(element) ? [1, .35] : [.35, 1];
+      storyFades.push(element.animate([{ opacity: from }, { opacity: to }],
+        { duration: motionTiming.change, easing: motionEasing.move }));
+    }
+  }
+  function alignStoryFocus() {
+    const focus = storyFocus;
+    storyFocus = undefined;
+    if (!focus || presentation !== "calendar") return;
+    const ids = new Set(focus);
+    const vertical = view.orientation === "vertical";
+    let low = Infinity, high = -Infinity;
+    for (const label of labels.querySelectorAll<HTMLElement>(".gt-label[data-gt-action]:not(.gt-hit), .gt-phone-row[data-gt-action]")) {
+      const action = parseActionKey(label.dataset.gtAction);
+      if (!action || !("members" in action ? action.members : [action.id]).some((id) => ids.has(id))) continue;
+      // Offsets ignore a running flip's translate, so the camera targets the resting plot.
+      let at = 0;
+      for (let node: HTMLElement | null = label; node && node !== surface; node = node.offsetParent as HTMLElement | null) {
+        at += vertical ? node.offsetLeft : node.offsetTop;
+      }
+      low = Math.min(low, at);
+      high = Math.max(high, at + (vertical ? label.offsetWidth : label.offsetHeight));
+    }
+    if (low > high) return;
+    const axis = vertical ? "scrollLeft" : "scrollTop";
+    const shown = vertical ? viewport.clientWidth : viewport.clientHeight;
+    if (low >= viewport[axis] && high <= viewport[axis] + shown) return;
+    viewport[axis] = Math.max(0, high - low > shown ? low - 8 : (low + high - shown) / 2);
+  }
+  const scrollStory = bindStory<TimelineStoryStep>(root, motionSettings, {
+    check(step, field, reject) {
+      const known = (id: unknown) => typeof id === "string" && Boolean(timeline.graph.node(id) ?? timeline.graph.edge(id));
+      const target: unknown = step.view;
+      if (target !== undefined) {
+        const keys = target && typeof target === "object" ? Object.keys(target) : [];
+        const { domain, focus } = (target ?? {}) as { domain?: TimeDomain; focus?: unknown };
+        if (keys.length !== 1 || (keys[0] !== "domain" && keys[0] !== "focus")) {
+          reject(`${field}.view`, "Expected { domain } or { focus }.");
+        } else if (keys[0] === "domain" && !(domain && Number.isFinite(domain.start) && Number.isFinite(domain.end) &&
+            domain.start < domain.end)) {
+          reject(`${field}.view.domain`, "Expected finite UTC epoch days with start before end.");
+        } else if (keys[0] === "focus") {
+          if (!Array.isArray(focus) || !focus.length || !focus.every(known)) {
+            reject(`${field}.view.focus`, "Expected timeline node or edge IDs.");
+          } else if (!storyBounds(focus)) reject(`${field}.view.focus`, "These records have no plotted dates.");
+        }
+      }
+      const selection: unknown = step.selection;
+      if (selection !== undefined && selection !== null) {
+        const { kind, id } = selection as { kind?: unknown; id?: unknown };
+        if (!(kind === "node" ? typeof id === "string" && timeline.graph.node(id) :
+            kind === "edge" ? typeof id === "string" && timeline.graph.edge(id) : false)) {
+          reject(`${field}.selection`, "Expected a known { kind: \"node\" | \"edge\", id } or null.");
+        }
+      }
+      if (Array.isArray(step.highlights) && !step.highlights.every(known)) {
+        reject(`${field}.highlights`, "Expected timeline node or edge IDs.");
+      }
+    },
+    show(step, animate) {
+      const domain = storyDomain(step);
+      const asked = step.selection;
+      const selection = asked === undefined ? view.selection
+        : asked && (asked.kind === "node" ? nodeById(asked.id) : timeline.graph.edge(asked.id)) ? { ...asked } : null;
+      const changedHighlights = (step.highlights?.join("\u0000") ?? null) !==
+        (storyHighlights ? [...storyHighlights].join("\u0000") : null);
+      storyHighlights = step.highlights ? new Set(step.highlights) : undefined;
+      storyFocus = step.view && "focus" in step.view ? step.view.focus : undefined;
+      const next = { ...view, domain, selection };
+      if (domain.start === view.domain.start && domain.end === view.domain.end && sameSelection(selection, view.selection)) {
+        if (changedHighlights) paintStoryHighlights(animate);
+        alignStoryFocus();
+        return;
+      }
+      // Sample the resting or mid-flip marks now, so the next paint retargets from where they are.
+      if (animate) storyStart = storyFlip.capture();
+      if (!sameSelection(selection, view.selection)) setOrigin(undefined);
+      storyApplying = true;
+      try {
+        apply(next);
+      } finally {
+        storyApplying = false;
+      }
+    },
+    interrupt: stopStory,
+    release() {
+      storyHighlights = storyFocus = storyStart = undefined;
+      for (const element of surface.querySelectorAll("[data-gt-story-step]")) element.removeAttribute("data-gt-story-step");
+    },
+  }, (panel) => toolbar.after(panel), "gt");
   motionSettings.observe("playback", () => {
     const enabled = motionSettings.enabled("playback");
     if (playback.sync(enabled) && enabled && paintedFrame) queue();
@@ -2329,6 +2495,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     presentation: () => presentation,
     setMotion: motionSettings.setMotion,
     playback: playback.handle,
+    story: scrollStory.handle,
     getView: clone,
     getLevel: () => level,
     setView: (next) => {
@@ -2376,6 +2543,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       paintedFrame = undefined;
       foldedFocus = undefined;
       motion.stop();
+      stopStory();
       dropGlide();
       trace.stop();
       pendingReveal = undefined;
@@ -2406,6 +2574,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       abort.abort();
       motion.stop();
       changes.stop();
+      scrollStory.destroy();
+      stopStory();
       // Discard a held glide first so teardown never commits it and notifies the host.
       dropGlide();
       glideInput(false);

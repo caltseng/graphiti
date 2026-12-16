@@ -271,6 +271,83 @@ for (const orientation of ["horizontal", "vertical"]) {
       assert.ok(maxTask <= 50 && frameP95 < 20, `${level}: ${frameP95}ms p95 frame, ${maxTask}ms longest task`);
     }
   });
+
+  test(`M3: production timeline scroll story budget (${orientation})`, async (t) => {
+    const page = await playbackPage(t, { viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" });
+    const steps = await page.evaluate(async (orientation) => {
+      const { mountProductionTimeline, observatoryDomain } = await import("/demo/production-timeline.mjs");
+      const chart = window.storyBudgetChart = mountProductionTimeline(document.querySelector("main"), orientation, {
+        motion: { stories: true, level: "full" },
+      });
+      chart.setView({ ...chart.getView(), domain: observatoryDomain(38) });
+      const focus = (ids) => ({ view: { focus: ids }, highlights: ids });
+      const story = [
+        { caption: "Decades", view: { domain: observatoryDomain(38) } },
+        { caption: "Two districts", ...focus(["district-0-5", "district-1-5"]) },
+        { caption: "Years", view: { domain: observatoryDomain(12) } },
+        { caption: "A late district", ...focus(["district-3-4", "transfer-3-4"]) },
+        { caption: "Overview", view: { domain: observatoryDomain(90) } },
+        { caption: "Back to decades", view: { domain: observatoryDomain(38) }, highlights: ["district-5-5"] },
+      ];
+      const result = chart.story.set(story);
+      if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+      return story.length;
+    }, orientation);
+    await page.waitForFunction(() => !document.querySelector("main").getAnimations({ subtree: true }).length);
+    const samples = await page.evaluate(async (count) => {
+      const chart = window.storyBudgetChart;
+      const root = document.querySelector("main");
+      const tasks = [];
+      const observer = new PerformanceObserver((list) => tasks.push(...list.getEntries()));
+      observer.observe({ type: "longtask" });
+      const windows = [];
+      // Step forward through the story, then back, as a reader scrolling down and up again.
+      const order = [...Array(count).keys(), ...[...Array(count - 1).keys()].reverse()];
+      for (const index of order) {
+        windows.push(await new Promise((resolve) => requestAnimationFrame((start) => {
+          const domain = chart.getView().domain;
+          chart.story.go(index);
+          const frames = [];
+          let last = start, moved = false;
+          function tick(now) {
+            frames.push(now - last);
+            last = now;
+            const running = root.getAnimations({ subtree: true }).length > 0;
+            moved ||= running;
+            // A step repaints on a later frame; wait for it before treating no animation as rest.
+            if ((!running && frames.length > 3) || now - start > 1500) {
+              requestAnimationFrame((end) => {
+                frames.push(end - now);
+                const view = chart.getView().domain;
+                resolve({ index, start, end, frames, moved, level: chart.getLevel(), domain: chart.getView().domain,
+                  changed: view.start !== domain.start || view.end !== domain.end });
+              });
+            } else requestAnimationFrame(tick);
+          }
+          requestAnimationFrame(tick);
+        })));
+      }
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      tasks.push(...observer.takeRecords());
+      observer.disconnect();
+      return windows.map(({ start, end, ...sample }) => ({ ...sample, maxTask: Math.max(0, ...tasks
+        .filter((task) => task.startTime < end && task.startTime + task.duration > start).map((task) => task.duration)) }));
+    }, steps);
+    const frames = samples.flatMap(({ frames }) => frames).sort((a, b) => a - b);
+    const frameP95 = frames[Math.ceil(frames.length * .95) - 1];
+    const maxTask = Math.max(...samples.map((sample) => sample.maxTask));
+    const metrics = { orientation, chromium: page.context().browser().version(), viewport: "1440x900",
+      environment: { platform: platform(), cpu: cpus()[0]?.model }, frameP95, maxTask, frames: frames.length,
+      steps: samples.map(({ index, level, maxTask, moved, frames }) => ({ index, level, moved, maxTask, maxFrame: Math.max(...frames) })) };
+    t.diagnostic(JSON.stringify(metrics));
+    if (process.env.GITHUB_STEP_SUMMARY) {
+      appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n\`\`\`json\n${JSON.stringify(metrics, null, 2)}\n\`\`\`\n`);
+    }
+    assert.ok(samples.filter(({ changed, moved }) => changed && moved).length >= samples.length - 2,
+      "Expected story steps to move the camera");
+    assert.ok(maxTask <= 50 && frameP95 < 20,
+      `story: ${frameP95}ms p95 frame (must be <20ms), ${maxTask}ms longest task (must be <=50ms)`);
+  });
 }
 
 // M8: sample frames and long tasks from the start of a flick until its glide has rested for 10 frames.
@@ -420,4 +497,102 @@ test("M8: globe demo glide budget", async (t) => {
   const sample = await flickAndRest(page, { x: box.x + box.width * .65, y: box.y + box.height * .5 }, { x: -200, y: 0 },
     "window.globeMoving()");
   recordGlideBudget(t, "globe-gallery", sample);
+});
+// M3: shared in-page sampler for the pie and globe demo stories; `moving` reports whether the chart is still in motion.
+async function sampleStorySteps(page, setup) {
+  return page.evaluate(async (setup) => {
+    const { go, count, moving } = await new Function(`return (${setup})`)()();
+    const tasks = [];
+    const observer = new PerformanceObserver((list) => tasks.push(...list.getEntries()));
+    observer.observe({ type: "longtask" });
+    const windows = [];
+    const order = [...Array(count).keys(), ...[...Array(count - 1).keys()].reverse()];
+    for (const index of order) {
+      windows.push(await new Promise((resolve) => requestAnimationFrame((start) => {
+        go(index);
+        const frames = [];
+        let last = start, moved = false;
+        function tick(now) {
+          frames.push(now - last);
+          last = now;
+          const running = moving();
+          moved ||= running;
+          if ((!running && frames.length > 3) || now - start > 1500) {
+            requestAnimationFrame((end) => { frames.push(end - now); resolve({ index, start, end, frames, moved }); });
+          } else requestAnimationFrame(tick);
+        }
+        requestAnimationFrame(tick);
+      })));
+    }
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    tasks.push(...observer.takeRecords());
+    observer.disconnect();
+    return windows.map(({ start, end, ...sample }) => ({ ...sample, maxTask: Math.max(0, ...tasks
+      .filter((task) => task.startTime < end && task.startTime + task.duration > start).map((task) => task.duration)) }));
+  }, setup.toString());
+}
+
+function recordStoryBudget(t, chart, samples, extra = {}) {
+  const frames = samples.flatMap(({ frames }) => frames).sort((a, b) => a - b);
+  const frameP95 = frames[Math.ceil(frames.length * .95) - 1];
+  const maxTask = Math.max(...samples.map((sample) => sample.maxTask));
+  const metrics = { chart, ...extra, frameP95, maxTask, frames: frames.length,
+    environment: { platform: platform(), cpu: cpus()[0]?.model } };
+  t.diagnostic(JSON.stringify(metrics));
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n\`\`\`json\n${JSON.stringify(metrics, null, 2)}\n\`\`\`\n`);
+  }
+  // Selection-only and unchanged steps repaint without movement; level and camera changes must animate.
+  assert.ok(samples.filter(({ moved }) => moved).length >= samples.length / 2, `${chart}: story steps must animate`);
+  assert.ok(maxTask <= 50 && frameP95 < 20,
+    `${chart} story: ${frameP95}ms p95 frame (must be <20ms), ${maxTask}ms longest task (must be <=50ms)`);
+}
+
+test("M3: pie demo story budget", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" });
+  const samples = await sampleStorySteps(page, async () => {
+    const { createPieModel } = await import("/dist/pie.js");
+    const { mountPie } = await import("/dist/pie-browser.js");
+    const { sampleInventory } = await import("/demo/pie-fixtures.mjs");
+    const model = createPieModel(sampleInventory).value;
+    const host = document.createElement("div");
+    document.querySelector("main").prepend(host);
+    const chart = mountPie(host, model, { motion: { stories: true } }).value;
+    const deep = model.activate(model.initialState, "shallows").value.state;
+    const leaf = model.panel(deep, { outer: 1, inner: 0.58 }).value.rows.at(-1).id;
+    const steps = [{ caption: "All" , view: model.initialState }, { caption: "Shelf", view: deep },
+      { caption: "Smallest", selection: leaf }, { caption: "All again", view: model.initialState }];
+    if (!chart.story.set(steps).ok) throw new Error("Invalid pie story");
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    return { go: (index) => chart.story.go(index), count: steps.length,
+      moving: () => host.getAnimations({ subtree: true }).length > 0 };
+  });
+  recordStoryBudget(t, "pie-sample-inventory", samples);
+});
+
+test("M3: globe demo story budget", async (t) => {
+  const page = await openGlobe(t);
+  await page.locator("#globe canvas:not(.graphiti-globe-entrance)").waitFor();
+  const samples = await sampleStorySteps(page, async () => {
+    const { mountGlobe } = await import("/dist/globe-browser.js");
+    const { features } = await import("/demo/globe-gallery.mjs");
+    const host = document.querySelector("#globe");
+    host.replaceChildren();
+    const chart = mountGlobe(host, { features, motion: { stories: true } });
+    const steps = [
+      { caption: "Shelf", view: { longitude: -30, latitude: 0, zoom: 1.4 }, selection: "shelf" },
+      { caption: "Meridian", view: { longitude: 7, latitude: 45, zoom: 2.2 }, selection: "meridian" },
+      { caption: "Tide", view: { longitude: 64, latitude: -22, zoom: 1.8 }, selection: "tide" },
+      { caption: "Night", view: { longitude: 142, latitude: 13, zoom: 1.2 }, selection: null },
+    ];
+    if (!chart.story.set(steps).ok) throw new Error("Invalid globe story");
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    let last = window.globeDraws;
+    return { go: (index) => chart.story.go(index), count: steps.length, moving: () => {
+      const moved = window.globeDraws !== last;
+      last = window.globeDraws;
+      return moved;
+    } };
+  });
+  recordStoryBudget(t, "globe-gallery", samples);
 });

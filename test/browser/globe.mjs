@@ -710,3 +710,48 @@ test("M8: a globe glide past a pole rests on it, and update stops a running glid
   assert.ok(Math.abs(result.pole - 90) < 1e-6, `the glide rests on the pole: ${result.pole}`);
   assert.deepEqual(result.after, result.stopped, "update stops the glide where it is");
 });
+
+test("M3: globe stories fly between steps, input stops the flight, and reduced motion jumps", async (t) => {
+  const page = await openPage(t);
+  const report = await page.evaluate(async () => {
+    const { mountGlobe } = await import("/dist/globe-browser.js");
+    const marker = (id, longitude) => ({ id, label: id, geometry: { type: "point", point: { longitude, latitude: 0 } } });
+    const host = document.createElement("div");
+    document.querySelector("main").append(host);
+    const chart = mountGlobe(host, { features: [marker("west", -15), marker("east", 45)], motion: { stories: false } });
+    const steps = [
+      { caption: "West", view: { longitude: -15, latitude: 0, zoom: 1.5 }, selection: "west" },
+      { caption: "East", view: { longitude: 45, latitude: 10, zoom: 2 }, selection: "east" },
+    ];
+    const invalid = chart.story.set([{ caption: "Bad", view: { longitude: 0 }, selection: "nowhere" }]);
+    const accepted = chart.story.set(steps).ok;
+    const off = { go: chart.story.go(1), panel: host.querySelectorAll(".graphiti-globe-story").length };
+    chart.setMotion({ stories: true });
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    chart.story.go(0);
+    await frame();
+    chart.story.go(1);
+    await frame();
+    await frame();
+    const moving = chart.getView();
+    host.querySelector("canvas").dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Shift" }));
+    await frame();
+    await frame();
+    const stopped = chart.getView();
+    chart.setMotion({ stories: true, level: "reduced" });
+    chart.story.go(0);
+    const jumped = chart.getView();
+    const pressed = host.querySelector("button[aria-pressed=true]")?.value;
+    chart.setMotion({ stories: false });
+    return { invalid: invalid.ok ? [] : invalid.diagnostics.map(({ field }) => field), accepted, off, moving, stopped,
+      jumped, pressed, removed: host.querySelectorAll(".graphiti-globe-story").length };
+  });
+  assert.deepEqual(report.invalid, ["steps[0].view", "steps[0].selection"]);
+  assert.equal(report.accepted, true);
+  assert.deepEqual(report.off, { go: false, panel: 0 });
+  assert.ok(report.moving.longitude > -15 && report.moving.longitude < 45, JSON.stringify(report.moving));
+  assert.deepEqual(report.stopped, report.moving);
+  assert.deepEqual(report.jumped, { longitude: -15, latitude: 0, zoom: 1.5 });
+  assert.equal(report.pressed, "west");
+  assert.equal(report.removed, 0);
+});
