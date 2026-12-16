@@ -394,9 +394,9 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
       controls.panel.hidden = !available;
       if (!available || model !== nextModel) stop();
       else if (changed) {
+        if (time !== undefined && (time < span.start || time > span.end)) stop();
         halt(false);
         clearCaption();
-        if (time !== undefined) time = Math.min(span.end, Math.max(span.start, time));
       }
       if (available && changed) refreshSteps(nextModel, span);
       plot = nextPlot;
@@ -414,7 +414,7 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
       if (time !== undefined && time < domain.end) {
         mask();
         paint(time);
-      }
+      } else unmask();
       updateControls();
     },
   };

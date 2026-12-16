@@ -133,6 +133,23 @@ test("M1: scrub reveals dated bodies, split and merge routes; inputs pause witho
   assert.match((await root.locator(".gt-playback-steps li").allTextContents()).join(" "), /West merged into Registry/);
 });
 
+test("M1: zooming the paused date out of view restores the ordinary chart", async (t) => {
+  const page = await pageFor(t);
+  await setup(page, { playback: true, transitions: false });
+  const root = page.locator("#playback-test");
+  const day = (year) => Date.parse(`${year}-01-01`) / 86_400_000;
+  await page.evaluate((date) => window.probe.playback.seek(date), day(1908));
+  assert.equal(await root.locator(".gt-playback-cursor").isVisible(), true);
+  await page.evaluate((end) => window.probe.setView({ ...window.probe.getView(),
+    domain: { start: end - 6 * 365.2425, end } }), day(1906));
+  await nextFrame(page);
+  await nextFrame(page);
+  assert.deepEqual(await root.evaluate((node) => ({
+    cursor: node.querySelector(".gt-playback-cursor").hidden,
+    clipped: node.querySelectorAll("svg g[clip-path], [data-gt-playback-future]").length,
+  })), { cursor: true, clipped: 0 });
+});
+
 for (const preference of ["system", "host"]) {
   test(`M1: ${preference} reduced motion jumps only at steps and uses no animations`, async (t) => {
     const page = await pageFor(t, { reducedMotion: preference === "system" ? "reduce" : "no-preference" },
