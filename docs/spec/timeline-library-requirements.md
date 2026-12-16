@@ -249,7 +249,8 @@ contracts, including host-supplied month events and context periods. Its
 fallback calendar does not claim the complete zoom ladder.
 
 Host-supplied event citations in calendar details are native, named links when
-the host supplies a structured destination. Plain-text notes stay plain text.
+the host supplies a structured destination. The full supplied credit remains
+visible as plain text with or without a link.
 
 The calendar timeline must be understandable without opening details, at the default fit
 and when zoomed in, in both orientations. This adds obligations; it does not relax P0-02

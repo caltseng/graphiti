@@ -74,7 +74,7 @@ const presentationData: TimelinePresentationData<Body, Change> = {
     id: "munich",
     label: "Munich Agreement",
     placement: { kind: "point", date: { value: "1938-09-30" } },
-    source: "Plain-text note used when no sourceLink is supplied",
+    source: "Host-authored source credits",
     sourceLink: { label: "Munich Agreement (host source page)", href: "sources/munich" },
   }],
 };
@@ -127,9 +127,10 @@ details. Use a meaningful source title as `label` and a relative or HTTP(S)
 destination as `href`; relative links resolve against the host document's base
 URL. Both fields are required for a link; blank labels, empty or malformed
 destinations, control characters in the URL, and non-HTTP(S) schemes are rejected
-at mount. The link opens through normal browser navigation. When supplied, it
-replaces the optional `source: string` paragraph text. Hosts that only supply
-`source` keep the same plain-text behavior; Graphiti does not auto-link that text.
+at mount. The link opens through normal browser navigation. When `source` is
+also supplied, details show the full credit as plain text after the link.
+Either `source` or `sourceLink` can be supplied alone; Graphiti does not
+auto-link the credit text.
 
 The month axis uses calendar ticks, including two-month intervals when space
 permits. Plotted month labels never imply a day that the source did not give:

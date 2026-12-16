@@ -29,7 +29,7 @@ test("P0-12 Scenario M: months annotations keep precision, separation and keyboa
     const events = war.nodes.map((node) => ({
       id: node.id, label: node.label, placement: node.at,
       ...(node.id === "dday" && {
-        source: "Legacy D-Day citation",
+        source: "D-Day archive, catalogue 7; Oral history <transcript>",
         sourceLink: { label: "D-Day archive <catalogue>", href: "#citation-destination" },
       }),
       ...(node.id === "paris" && { source: "Paris archive notes" }),
@@ -39,7 +39,8 @@ test("P0-12 Scenario M: months annotations keep precision, separation and keyboa
     destination.textContent = "Citation destination";
     document.querySelector("main").append(destination);
     events.push({ id: "uncertain", label: "Approximate year",
-      placement: { kind: "point", date: { value: "1945", approximate: true } } });
+      placement: { kind: "point", date: { value: "1945", approximate: true } },
+      sourceLink: { label: "Approximate year archive", href: "#citation-destination" } });
     window.probe = mountTimeline(host, result.value, {
       name: "Months probe", density: "compact", maxPlotHeight: 6000, nodeLabel: (node) => node.label,
       initialView: { ...resetTimelineView(result.value), domain: {
@@ -144,10 +145,17 @@ async function assertEventCitations(page, root) {
   assert.equal(await inspector.getByText("Source: Paris archive notes", { exact: true }).count(), 1);
   assert.equal(await inspector.getByRole("link").count(), 0);
   await page.keyboard.press("Escape");
+  await root.locator('.gt-event-label[data-gt-action*="uncertain"]').press("Enter");
+  assert.ok(await inspector.getByText("Source: Approximate year archive", { exact: true }).isVisible());
+  assert.equal(await inspector.getByRole("link", { name: "Approximate year archive", exact: true }).count(), 1);
+  await page.keyboard.press("Escape");
   const event = root.locator('.gt-event-label[data-gt-action*="dday"]');
   await event.press("Enter");
   assert.match(await inspector.textContent(), /1944-06-06/);
-  assert.doesNotMatch(await inspector.textContent(), /Legacy D-Day citation/);
+  assert.ok(await inspector.getByText(
+    "Source: D-Day archive <catalogue> \u2014 D-Day archive, catalogue 7; Oral history <transcript>",
+    { exact: true }).isVisible());
+  assert.equal(await inspector.getByRole("link").count(), 1);
   const citation = inspector.getByRole("link", { name: "D-Day archive <catalogue>", exact: true });
   assert.equal(await citation.getAttribute("href"), "#citation-destination");
   await page.keyboard.press("Tab");
