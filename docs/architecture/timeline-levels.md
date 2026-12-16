@@ -48,7 +48,8 @@ reader is still on the replacement. Selection is unchanged.
 
 Import `TimelinePresentationData<N, E>` from `graphiti/timeline-browser`; the
 canonical typed contract is [`src/timeline-presentation.ts`](../../src/timeline-presentation.ts).
-Every field is optional and refers to existing record IDs:
+Every field is optional; curated-group members and headline `edgeId`s refer to
+existing record IDs, while periods and events are standalone annotations:
 
 ```ts
 import type { TimelinePresentationData } from "graphiti/timeline-browser";
