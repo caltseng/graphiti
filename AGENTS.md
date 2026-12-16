@@ -45,11 +45,11 @@ ahead of the owning slice.
   first browser component, then extend it for pie/donut and network. Keep demo content/UI
   separate from reusable exports. Include actual install/build/run instructions,
   readable explanations, thoughtful typography/spacing, responsive themes and
-  accessible contrast. ChurchTree and Heartbeat are future consumers; do not
-  modify or migrate either. Use synthetic fixtures except for public historical
-  facts in timeline demos: self-author names, dates and transitions with source
-  notes and alternative dates. No personal, contact, message or photo data,
-  copied datasets, prose or images, or claims of causation.
+  accessible contrast. ChurchTree is a downstream consumer; Heartbeat is a
+  possible consumer. Do not modify or migrate either. Use synthetic fixtures
+  except for public historical facts in timeline demos: self-author names,
+  dates and transitions with source notes and alternative dates. No personal,
+  contact, message or photo data, copied datasets, prose or images, or claims of causation.
 
 ## Correctness and interaction
 

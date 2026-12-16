@@ -61,7 +61,8 @@ reader comprehension or upright-calendar parity.
 The comparison captures at `dbae3ad` show [desktop m7](gallery/vertical-m7.png)
 and [phone m8](gallery/vertical-m8.png) / [dark m14](gallery/vertical-m14.png)
 with upright cards, dated leader anchors and no measured label overlap or
-clipping at those sizes. Chromium asserts m14 geometry; m7/m8 are local
+clipping at those sizes. Dense annotations in fixed-height vertical hosts
+remain unverified. Chromium asserts m14 geometry; m7/m8 are local
 capture comparisons. These captures use full dates and sentence captions,
 omit the mock's world-war shading and follow model lane order, not picker
 order. This is limited fixture evidence, not physical-touch, screen-reader
@@ -76,6 +77,13 @@ gallery's narrower frame and toolbar, larger wrapping serif preview title
 and ISO dates (`1945-06-05` rather than `5 Jun 1945`). Its routes are
 French, Soviet, British, American; the mock puts American and British first.
 The pairing is visual evidence, not a pass for input behavior.
+
+The separate D4 [preview capture](gallery/ww2-preview-group.png) needed a
+synthetic pointerover after focus in native Chrome. It did not establish
+keyboard-only preview behavior or a passing Playwright capture command.
+The [m4 months capture](gallery/ww2-months-m4.png) also differs from its
+[mock](design/mocks/timeline/m4-months.png) in track and route presentation
+and overall composition; the focused native probe was not a full parity check.
 
 ### Desktop overview
 
@@ -138,7 +146,8 @@ selection across modes, responsive layout in both themes, emulated touch,
 WebGL2-unavailable and context-loss fallback, explicit retry and teardown.
 `npm run test:browser:spatial` separately exercises the private WebGL2
 foundation; its driver-wall-clock samples do not measure real-display
-latency or chart capacity.
+latency, continuous frame pacing or chart capacity. The private harness
+does not establish 3D-06 gallery acceptance.
 
 ## Reproduce the benchmark
 
