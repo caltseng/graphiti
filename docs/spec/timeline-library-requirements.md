@@ -248,6 +248,9 @@ visible-span thresholds, hysteresis, and the light/dark token and key
 contracts, including host-supplied month events and context periods. Its
 fallback calendar does not claim the complete zoom ladder.
 
+Host-supplied event citations in calendar details are native, named links when
+the host supplies a structured destination. Plain-text notes stay plain text.
+
 The calendar timeline must be understandable without opening details, at the default fit
 and when zoomed in, in both orientations. This adds obligations; it does not relax P0-02
 (proportional time, unmoved anchors) or P0-04 (exact membership).

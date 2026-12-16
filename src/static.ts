@@ -4,6 +4,7 @@ import { networkEdgeGeometry } from "./network-geometry.js";
 import type { PiePanel, PieRecord } from "./pie.js";
 import type { TimelineView, layoutTimeline } from "./timeline.js";
 import { describePlacement, formatDay, timelineTicks } from "./timeline-annotations.js";
+import { isNavigationHref } from "./validation.js";
 
 type MarkKind = "node" | "edge" | "group" | "slice";
 
@@ -91,11 +92,7 @@ export function renderNetworkSvg<N extends NetworkNode, E extends NetworkEdge, O
   const hrefFor = (kind: "node" | "edge", id: string): string | undefined => {
     if (!interactive) return undefined;
     const href = interactive.hrefForMark({ kind, id });
-    const base = "https://graphiti.invalid/";
-    if (typeof href === "string" && href.trim() && !/[\u0000-\u001f\u007f]/.test(href) && URL.canParse(href, base)) {
-      const { protocol } = new URL(href, base);
-      if (protocol === "http:" || protocol === "https:") return href;
-    }
+    if (isNavigationHref(href)) return href;
     throw new TypeError(`Expected a relative or HTTP(S) URL for network ${kind} ${JSON.stringify(id)}.`);
   };
   let { minX, minY, maxX, maxY } = layout.bounds;

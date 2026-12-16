@@ -76,13 +76,23 @@ for contrast even when bands overlap. Horizontal labels sit at the band;
 vertical views name the periods and their original dates in the key, avoiding
 an extra wide column that would crowd lanes. `events` takes unique nonempty
 `id` and `label`, a point or bounded interval `placement`, and optional
-`source`. Events appear in the months level as an independent lane, not as
+source metadata. Events appear in the months level as an independent lane, not as
 graph nodes, and do not change graph membership or the fit domain. An optional
 nonblank `eventHeading` names that lane; it defaults to "Events". Activating
 one opens its original dates and source without changing selection; closing it
 returns focus. Invalid annotations cause an actionable `TypeError` at mount.
 In wide horizontal flowing month views, a measured heading gutter aligns the
 event lane with graph lane titles; the date axis starts after that gutter.
+
+On `TimelineEvent` (exported from `graphiti/timeline-browser`), set
+`sourceLink: { label: string; href: string }` to show a native link in calendar
+details. Use a meaningful source title as `label` and a relative or HTTP(S)
+destination as `href`; relative links resolve against the host document's base
+URL. Both fields are required for a link; blank labels, empty or malformed
+destinations, control characters in the URL, and non-HTTP(S) schemes are rejected
+at mount. The link opens through normal browser navigation. When supplied, it
+replaces the optional `source: string` paragraph text. Hosts that only supply
+`source` keep the same plain-text behavior; Graphiti does not auto-link that text.
 
 The month axis uses calendar ticks, including two-month intervals when space
 permits. Plotted month labels never imply a day that the source did not give:

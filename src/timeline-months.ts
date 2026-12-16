@@ -11,6 +11,7 @@ import { describeMonthDate, describePlacement } from "./timeline-annotations.js"
 import type { LabelSize } from "./timeline.js";
 import { timeScale } from "./timeline-viewport.js";
 import type { PlotMarks } from "./timeline-plot-contract.js";
+import { isNavigationHref } from "./validation.js";
 
 type PeriodRecord = TimelineContextPeriod & { readonly id: string };
 export interface TimeAnnotations {
@@ -26,7 +27,7 @@ export function timeAnnotations(
   if (!eventHeading.trim()) throw new TypeError("Timeline event heading must not be blank.");
   const named = periods.map((period, index) => ({ ...period, id: `period-${index}` }));
   const ids = new Set<string>();
-  for (const event of events) {
+  const validatedEvents = events.map((event) => {
     if (!event.id.trim() || !event.label.trim() || ids.has(event.id)) {
       throw new TypeError(`Timeline events require unique nonempty IDs and labels: ${JSON.stringify(event.id)}.`);
     }
@@ -35,12 +36,21 @@ export function timeAnnotations(
         (event.placement.kind !== "interval" || event.placement.end.kind !== "known")) {
       throw new TypeError(`Timeline event ${JSON.stringify(event.id)} needs a point or a bounded interval.`);
     }
-  }
+      const { sourceLink } = event;
+      if (sourceLink === undefined) return event;
+      if (typeof sourceLink?.label !== "string" || !sourceLink.label.trim()) {
+        throw new TypeError(`Timeline event ${JSON.stringify(event.id)} sourceLink.label must not be blank.`);
+      }
+      if (!isNavigationHref(sourceLink.href)) {
+        throw new TypeError(`Timeline event ${JSON.stringify(event.id)} sourceLink.href must be a relative or HTTP(S) URL.`);
+      }
+      return { ...event, sourceLink: { label: sourceLink.label, href: sourceLink.href } };
+    });
   if (named.some((period) => !period.label.trim())) throw new TypeError("Timeline context periods require labels.");
   const normalizedPeriods = normalizeTemporal(named, (period) => ({
     kind: "interval", start: period.start, end: { kind: "known", date: period.end },
   }));
-  const normalizedEvents = normalizeTemporal(events, (event) => event.placement);
+  const normalizedEvents = normalizeTemporal(validatedEvents, (event) => event.placement);
   if (!normalizedPeriods.ok || !normalizedEvents.ok) {
     const diagnostics = [
       ...(!normalizedPeriods.ok ? normalizedPeriods.diagnostics : []),
