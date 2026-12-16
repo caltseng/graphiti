@@ -1,3 +1,4 @@
+import { button, el } from "./dom.js";
 import type { GraphEdge, GraphNode } from "./index.js";
 import { describePlacement } from "./timeline-annotations.js";
 import { groupContext, groupRange } from "./timeline-groups.js";
@@ -61,16 +62,9 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
       origin.focus({ preventScroll: true });
     }
   };
-  const text = <K extends keyof HTMLElementTagNameMap>(tag: K, value: string) => {
-    const node = doc.createElement(tag);
-    node.textContent = value;
-    return node;
-  };
-  const button = (label: string, key: string, onClick: () => void) => {
-    const control = text("button", label);
-    control.type = "button";
+  const previewButton = (label: string, key: string, onClick: () => void) => {
+    const control = button(doc, label, onClick);
     control.dataset.gtPreviewKey = key;
-    control.addEventListener("click", onClick);
     return control;
   };
   const position = () => {
@@ -111,37 +105,37 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
     const summary = group ? groupContext(rows.length, group.bounds) :
       `${rows.length} ${rows.length === 1 ? "relationship" : "relationships"} \u00b7 ${dates.length === 1 ? dates[0] : "Multiple dates"}${
         data.kind !== "group" && data.type ? ` \u00b7 ${data.type}` : ""}`;
-    const close = button("Close", "close", () => dismiss(true));
+    const close = previewButton("Close", "close", () => dismiss(true));
     close.setAttribute("aria-label", "Close preview");
-    header.append(text("strong", title), text("small", summary));
+    header.append(el(doc, "strong", "", title), el(doc, "small", "", summary));
     const list = doc.createElement("ul");
     for (const { control, name, detail, label } of rows) {
       const item = doc.createElement("li");
       const description = doc.createElement("span");
-      description.append(text("b", name), text("small", detail));
+      description.append(el(doc, "b", "", name), el(doc, "small", "", detail));
       control.textContent = label;
       control.setAttribute("aria-label", `${label}: ${group ? `${name}. ${detail}` : `${name}, ${detail}`}`);
       item.append(description, control);
       list.append(item);
     }
     const footer = doc.createElement("footer");
-    const status = text("span", "");
+    const status = el(doc, "span");
     status.setAttribute("role", "status");
     const endpoints = doc.createElement("div");
     endpoints.className = "gt-preview-endpoints";
     endpoints.hidden = true;
     if (group) {
       footer.append(
-        button("Open group in place", "open", () => options.openGroup(target)),
-        button(`Zoom to ${groupRange(group.bounds)}`, "zoom", () => {
+        previewButton("Open group in place", "open", () => options.openGroup(target)),
+        previewButton(`Zoom to ${groupRange(group.bounds)}`, "zoom", () => {
           dismiss(true);
           options.zoomTo(group.bounds);
         }),
       );
     } else {
       const ids = new Set(edges.flatMap(({ record }) => [record.source, record.target]));
-      endpoints.append(text("strong", "Endpoints"), ...[...ids].map(options.endpointButton));
-      const toggle = button("Show all endpoints", "endpoints", () => {
+      endpoints.append(el(doc, "strong", "", "Endpoints"), ...[...ids].map(options.endpointButton));
+      const toggle = previewButton("Show all endpoints", "endpoints", () => {
         setEndpoints(!endpointsOpen);
         position();
       });
@@ -152,7 +146,7 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
         toggle.textContent = open ? "Hide endpoints" : "Show all endpoints";
       };
       setEndpoints(showEndpoints);
-      footer.append(toggle, button("Copy as text", "copy", () => {
+      footer.append(toggle, previewButton("Copy as text", "copy", () => {
         const content = rows.map(({ name, detail }) => `${name} \u00b7 ${detail}`).join("\n");
         const clipboard = win.navigator.clipboard;
         if (!clipboard) {
@@ -165,7 +159,7 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
         );
       }));
     }
-    footer.append(status, text("small", "Esc closes \u00b7 Arrow keys move \u00b7 Enter selects"));
+    footer.append(status, el(doc, "small", "", "Esc closes \u00b7 Arrow keys move \u00b7 Enter selects"));
     close.className = "gt-preview-close";
     element.replaceChildren(header, list, footer, endpoints, close);
     element.hidden = false;

@@ -1,3 +1,4 @@
+import { svgEl } from "./dom.js";
 import type { GraphEdge, GraphNode } from "./index.js";
 import { actionKey } from "./timeline-action.js";
 import type { NormalizedPlacement } from "./temporal.js";
@@ -21,7 +22,6 @@ export { describePlacement, formatDay } from "./timeline-annotations.js";
 export { addQualifier, placementQualifier } from "./timeline-detail-cards.js";
 
 export const axisInset = 16;
-const svgNS = "http://www.w3.org/2000/svg";
 
 export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   svg: SVGSVGElement, labels: HTMLElement, axis: HTMLElement, size: LabelSize, view: TimelineView,
@@ -61,8 +61,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   const element = <K extends keyof SVGElementTagNameMap>(
     tag: K, attrs: Record<string, string | number>, parent: Node = graphics,
   ): SVGElementTagNameMap[K] => {
-    const el = doc.createElementNS(svgNS, tag);
-    for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, String(value));
+    const el = svgEl(doc, tag, attrs);
     parent.appendChild(el);
     return el;
   };

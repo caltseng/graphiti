@@ -1,3 +1,4 @@
+import { activeIn, button, el } from "./dom.js";
 import type { GraphEdge, GraphNode } from "./index.js";
 import { actionKey } from "./timeline-action.js";
 import { parseTimelineView, type Timeline, type TimelineView } from "./timeline.js";
@@ -23,20 +24,10 @@ export const sameSelection = (a: TimelineView["selection"], b: TimelineView["sel
 export const kindLabel = (kind: string) => kind.replace(/[-_](?=\w)/g, " ");
 const meaningful = (text: string) => /^(?:links?|\d+(?: links?)?|[→↗])$/i.test(text) ? "" : text;
 
-export function timelineElements(doc: Document) {
-  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] => {
-    const node = doc.createElement(tag);
-    node.className = className;
-    node.textContent = text;
-    return node;
-  };
-  const button = (text: string, label = text) => {
-    const node = el("button", "", text);
-    node.type = "button";
-    node.setAttribute("aria-label", label);
-    return node;
-  };
-  return { el, button };
+export function timelineButton(doc: Document, text: string, label = text) {
+  const control = button(doc, text);
+  control.setAttribute("aria-label", label);
+  return control;
 }
 
 export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
@@ -56,22 +47,18 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
   },
 ) {
   const doc = root.ownerDocument;
-  const { el, button } = timelineElements(doc);
-  const inspector = el("div", "gt-inspector");
+  const inspector = el(doc, "div", "gt-inspector");
   inspector.hidden = true;
-  const catalogue = el("details", "gt-catalogue");
-  const summary = el("summary", "", "All entries and relationships");
-  const catalogueBody = el("div", "gt-catalogue-body");
+  const catalogue = el(doc, "details", "gt-catalogue");
+  const summary = el(doc, "summary", "", "All entries and relationships");
+  const catalogueBody = el(doc, "div", "gt-catalogue-body");
   catalogue.append(summary, catalogueBody);
   const indexNodes = (timeline: Timeline<N, E>) => new Map(timeline.nodes.map((node) => [node.record.id, node] as const));
   const indexEdges = (timeline: Timeline<N, E>) => new Map(timeline.edges.map((edge) => [edge.record.id, edge] as const));
   let nodes = indexNodes(model), edges = indexEdges(model);
   let origin: HTMLElement | undefined;
 
-  const active = () => {
-    const tree = root.getRootNode();
-    return tree instanceof ShadowRoot ? tree.activeElement : doc.activeElement;
-  };
+  const active = () => activeIn(root);
   const focusedKey = (scope: HTMLElement) => {
     const node = active();
     return node instanceof HTMLElement && scope.contains(node) ? node.dataset.gtAction : undefined;
@@ -88,7 +75,7 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
     return selection && actionKey(selection.kind, selection.id);
   };
   const action = (kind: Selection["kind"] | "group" | "route", id: string, name: string, text = name) => {
-    const control = button(text, name);
+    const control = timelineButton(doc, text, name);
     control.dataset.gtAction = actionKey(kind, id);
     if (kind === "node" || kind === "edge") {
       control.setAttribute("aria-pressed", String(sameSelection({ kind, id }, readView().selection)));
@@ -102,9 +89,9 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
     }
   };
   const list = (controls: readonly HTMLElement[]) => {
-    const items = el("ul");
+    const items = el(doc, "ul");
     for (const control of controls) {
-      const item = el("li");
+      const item = el(doc, "li");
       item.append(control);
       items.append(item);
     }
@@ -150,16 +137,16 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
   };
   const openDetails = (title: string, body: Node[], focus: boolean) => {
     delete inspector.dataset.eventDetail;
-    const heading = el("h3", "", title);
+    const heading = el(doc, "h3", "", title);
     heading.tabIndex = -1;
-    const close = button("Close details");
+    const close = timelineButton(doc, "Close details");
     close.dataset.gtControl = "close";
     inspector.replaceChildren(heading, ...body, close);
     inspector.hidden = false;
     if (focus) focusControl(heading);
   };
   const revealButton = () => {
-    const control = button(presentation.revealLabel);
+    const control = timelineButton(doc, presentation.revealLabel);
     control.dataset.gtControl = "reveal";
     control.disabled = presentation.revealDisabled?.() ?? false;
     return control;
@@ -173,7 +160,7 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
       return;
     }
     const story = presentation.story?.() ?? [];
-    const text = <K extends "p" | "h4">(tag: K, content: string) => el(tag, "", content);
+    const text = <K extends "p" | "h4">(tag: K, content: string) => el(doc, tag, "", content);
     if (selection.kind === "node") {
       const node = nodes.get(selection.id);
       if (!node) return;
@@ -183,7 +170,7 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
         node.bounds ? revealButton() : undefined, text, story);
       if (presentation.describeUnplaced) {
         const qualifier = placementQualifier(node.placement);
-        if (qualifier) body.splice(1, 0, el("p", "gt-qualifier", qualifier));
+        if (qualifier) body.splice(1, 0, el(doc, "p", "gt-qualifier", qualifier));
         if (!node.bounds) body.push(text("p", "Not plotted: no date supplied."));
       }
       openDetails(options.nodeLabel(node.record), body, focus);
@@ -200,8 +187,8 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
   const refreshCatalogue = () => {
     const key = focusedKey(catalogueBody);
     catalogueBody.replaceChildren(
-      el("h3", "", "Entries"), list(model.nodes.map(({ record }) => action("node", record.id, nodeName(record.id)))),
-      el("h3", "", "Relationships"), list(model.graph.edges.map(edgeButton)),
+      el(doc, "h3", "", "Entries"), list(model.nodes.map(({ record }) => action("node", record.id, nodeName(record.id)))),
+      el(doc, "h3", "", "Relationships"), list(model.graph.edges.map(edgeButton)),
     );
     if (key) focusControl(findButton(catalogueBody, key) ?? summary);
   };

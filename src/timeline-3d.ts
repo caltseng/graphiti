@@ -1,3 +1,4 @@
+import { el } from "./dom.js";
 import type { GraphEdge, GraphNode } from "./index.js";
 import { parseActionKey } from "./timeline-action.js";
 import { parseTimelineView, resetTimelineView, updateTimelineView } from "./timeline.js";
@@ -8,7 +9,7 @@ import {
 } from "./timeline-scene.js";
 import type { Bounds, TimelineScene, TimelineScenePalette, Vec3 } from "./timeline-scene.js";
 import { bindSpatialControls, createSpatialRetry, createSpatialStatus, mountSpatialView } from "./spatial-view.js";
-import { bindTimelineSelection, sameSelection, timelineElements } from "./timeline-selection.js";
+import { bindTimelineSelection, sameSelection } from "./timeline-selection.js";
 import type { TimelineSelectionOptions } from "./timeline-selection.js";
 
 export {
@@ -67,7 +68,6 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
   const doc = host.ownerDocument;
   const win = doc.defaultView;
   if (!win) throw new TypeError("Mount the 3D timeline in a document with a window.");
-  const { el } = timelineElements(doc);
   const abort = new AbortController();
   const { signal } = abort;
   const emptyDomain = options.emptyDomain ?? { start: 0, end: 1 };
@@ -76,22 +76,22 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
     ? updateTimelineView(parseTimelineView(options.initialView), timeline).view
     : resetTimelineView(timeline, emptyDomain);
 
-  const root = el("div", "graphiti-timeline gt3d");
+  const root = el(doc, "div", "graphiti-timeline gt3d");
   root.setAttribute("role", "region");
   root.setAttribute("aria-label", options.name ?? "3D timeline");
-  const toolbar = el("div", "gt-controls gt3d-controls");
-  const help = el("p", "gt3d-help",
+  const toolbar = el(doc, "div", "gt-controls gt3d-controls");
+  const help = el(doc, "p", "gt3d-help",
     "Drag to orbit, Shift+drag to pan, scroll or pinch to zoom. On touch, one finger orbits and two pan or pinch. "
     + "Select a mark, label or list entry for exact dates.");
-  const depth = el("p", "gt3d-depth", `Time runs left to right at one constant scale. ${timelineSceneDepth} `
+  const depth = el(doc, "p", "gt3d-depth", `Time runs left to right at one constant scale. ${timelineSceneDepth} `
     + "Apparent lengths change with the viewpoint; read exact dates in the details.");
-  const stage = el("div", "gt3d-stage");
+  const stage = el(doc, "div", "gt3d-stage");
   stage.tabIndex = 0;
   stage.setAttribute("role", "group");
   stage.setAttribute("aria-label", "3D timeline. Arrow keys orbit, Shift with arrow keys pans, plus and minus zoom, Home fits.");
-  const canvas = el("canvas");
+  const canvas = el(doc, "canvas");
   canvas.setAttribute("aria-hidden", "true");
-  const overlay = el("div", "gt3d-overlay");
+  const overlay = el(doc, "div", "gt3d-overlay");
   stage.append(canvas, overlay);
   const status = createSpatialStatus(doc, "gt3d-status");
   const retry = createSpatialRetry(doc, () => {
@@ -107,7 +107,7 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
       focusControl(stage);
     }
   }, signal);
-  const announce = el("p", "gt3d-announce");
+  const announce = el(doc, "p", "gt3d-announce");
   announce.setAttribute("aria-live", "polite");
   const {
     inspector, catalogue, summary, active, focusControl, focusCatalogue, getView, notify,
@@ -121,11 +121,11 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
     describeUnplaced: true,
     canRevealEdge: ({ id }) => scene.routes.some((route) => route.id === id),
   });
-  const measure = el("div", "gt-measure");
+  const measure = el(doc, "div", "gt-measure");
   measure.setAttribute("aria-hidden", "true");
   root.append(toolbar, help, depth, stage, status.element, retry, announce, inspector, catalogue, measure);
 
-  const probe = el("span");
+  const probe = el(doc, "span");
   probe.hidden = true;
   root.append(probe);
   const readPalette = (): TimelineScenePalette => {
@@ -225,13 +225,13 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
     tickNodes.length = 0;
     laneNodes.length = 0;
     for (const tick of scene.ticks) {
-      const node = el("span", "gt3d-tick", tick.label);
+      const node = el(doc, "span", "gt3d-tick", tick.label);
       node.setAttribute("aria-hidden", "true");
       tickNodes.push(node);
     }
     if (options.laneLabel) {
       for (const lane of scene.lanes) {
-        const node = el("span", "gt3d-lane", options.laneLabel(lane.id));
+        const node = el(doc, "span", "gt3d-lane", options.laneLabel(lane.id));
         node.setAttribute("aria-hidden", "true");
         laneNodes.push(node);
       }
@@ -411,11 +411,11 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
     // Keep the timeline's existing pan direction.
     reversePan: true,
     group(title) {
-      const group = el("span", "gt3d-group");
+      const group = el(doc, "span", "gt3d-group");
       group.setAttribute("role", "group");
       if (title) {
         group.setAttribute("aria-label", title);
-        const caption = el("span", "gt3d-caption", title);
+        const caption = el(doc, "span", "gt3d-caption", title);
         caption.setAttribute("aria-hidden", "true");
         group.append(caption);
       }
@@ -446,9 +446,9 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
       if (view.selection) applySelection(null);
       setOrigin(target);
       openDetails(`${members.length} overlapping entries`, [
-        el("p", "", "Labels overlap at this viewpoint. Zoom in or orbit to separate them; every entry stays available here."),
+        el(doc, "p", "", "Labels overlap at this viewpoint. Zoom in or orbit to separate them; every entry stays available here."),
         list(members.map((member) => action("node", member, nodeName(member)))),
-        ...(internal.length ? [el("h4", "", "Within this group"), list(internal.map(edgeButton))] : []),
+        ...(internal.length ? [el(doc, "h4", "", "Within this group"), list(internal.map(edgeButton))] : []),
       ], true);
       return;
     }

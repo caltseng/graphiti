@@ -1,3 +1,4 @@
+import { svgEl } from "./dom.js";
 import type { GraphEdge } from "./index.js";
 import type { LabelSize, Point, TimelineRoute, TimelineView } from "./timeline.js";
 import type { PlotAction, PlotLabel, PlotMarks } from "./timeline-plot-contract.js";
@@ -142,7 +143,7 @@ export function renderTimelineRoutes<E extends GraphEdge>(
     const continuation = (p: Point) => at(p, vertical ? p.y === 0 ? -90 : 90 : p.x === 0 ? 180 : 0, true);
     for (const [i, run] of runs.entries()) {
       const entry = run[0]!, exit = run.at(-1)!;
-      const piece = runs.length === 1 ? stroke : doc.createElementNS("http://www.w3.org/2000/svg", "path");
+      const piece = runs.length === 1 ? stroke : svgEl(doc, "path");
       if (piece !== stroke) piece.setAttribute("d", paths[i]!);
       const distance = piece.getTotalLength();
       if (entry[laneAxis] !== exit[laneAxis]) {

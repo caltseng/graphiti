@@ -1,3 +1,4 @@
+import { SVG_NAMESPACE } from "./dom.js";
 import type { GraphEdge, GraphNode } from "./index.js";
 import type { NetworkEdge, NetworkLayout, NetworkNode, NetworkObservation } from "./network.js";
 import { networkEdgeGeometry } from "./network-geometry.js";
@@ -38,7 +39,7 @@ function mark(kind: MarkKind, id: string, title: string, content: string, hooks?
 }
 
 function svg(title: string, viewBox: string, graphics: string, description: string, role: "img" | "group" = "img"): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" overflow="hidden" role="${role}" aria-label="${escapeSvg(title)}" font-family="sans-serif">` +
+  return `<svg xmlns="${SVG_NAMESPACE}" viewBox="${viewBox}" overflow="hidden" role="${role}" aria-label="${escapeSvg(title)}" font-family="sans-serif">` +
     `<title>${escapeSvg(title)}</title><desc>${escapeSvg(description)}</desc>${graphics}</svg>`;
 }
 

@@ -1,3 +1,4 @@
+import { el } from "./dom.js";
 import type { BarModel, BarRecord } from "./bars.js";
 
 export interface BarsBrowserOptions<R> {
@@ -20,23 +21,17 @@ export function mountBars<R extends BarRecord>(
   host: HTMLElement, initialModel: BarModel<R>, options: BarsBrowserOptions<R>,
 ): BarsBrowser<R> {
   const doc = host.ownerDocument;
-  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = "") => {
-    const node = doc.createElement(tag);
-    node.className = className;
-    node.textContent = text;
-    return node;
-  };
-  const root = el("div", "graphiti-bars");
+  const root = el(doc, "div", "graphiti-bars");
   let destroyed = false;
   function render(model: BarModel<R>) {
     const format = options.axisLabel ?? String;
-    const table = el("table");
-    const caption = el("caption", "", options.caption);
+    const table = el(doc, "table");
+    const caption = el(doc, "caption", "", options.caption);
     table.append(caption);
-    const head = el("thead");
-    const headers = el("tr");
+    const head = el(doc, "thead");
+    const headers = el(doc, "tr");
     for (const text of [options.categoryHeader ?? "Category", options.valueHeader ?? "Published value", options.detailsHeader ?? "Notes and sources"]) {
-      const th = el("th", "", text);
+      const th = el(doc, "th", "", text);
       th.scope = "col";
       headers.append(th);
     }
@@ -48,39 +43,39 @@ export function mountBars<R extends BarRecord>(
     ];
     for (const { group, rows } of sections) {
       if (!rows.length) continue;
-      const body = el("tbody");
+      const body = el(doc, "tbody");
       if (group) {
-        const tr = el("tr", "gb-group");
-        const heading = el("th", "", group.label);
+        const tr = el(doc, "tr", "gb-group");
+        const heading = el(doc, "th", "", group.label);
         heading.colSpan = 3;
         heading.scope = "rowgroup";
         tr.append(heading);
         body.append(tr);
       }
       for (const { record, fraction } of rows) {
-        const tr = el("tr");
+        const tr = el(doc, "tr");
         tr.dataset.barId = record.id;
-        const label = el("th", "", record.label);
+        const label = el(doc, "th", "", record.label);
         label.scope = "row";
-        const value = el("td", "gb-value");
-        value.append(el("span", "gb-display", record.display));
+        const value = el(doc, "td", "gb-value");
+        value.append(el(doc, "span", "gb-display", record.display));
         if (fraction !== null && !options.textOnly) {
-          const track = el("span", "gb-track");
+          const track = el(doc, "span", "gb-track");
           track.setAttribute("aria-hidden", "true");
-          const fill = el("span", "gb-fill");
+          const fill = el(doc, "span", "gb-fill");
           fill.style.setProperty("--gb-fraction", String(fraction));
           track.append(fill);
           if (model.orientation === "vertical") {
-            const graphic = el("span", "gb-vertical");
+            const graphic = el(doc, "span", "gb-vertical");
             graphic.setAttribute("aria-hidden", "true");
-            graphic.append(el("span", "", format(model.domain[1])), track, el("span", "", format(model.domain[0])));
+            graphic.append(el(doc, "span", "", format(model.domain[1])), track, el(doc, "span", "", format(model.domain[0])));
             value.append(graphic);
           } else value.append(track);
         }
-        const details = el("td", "gb-details");
-        if (typeof record.value !== "number") details.append(el("p", "", record.value.reason));
+        const details = el(doc, "td", "gb-details");
+        if (typeof record.value !== "number") details.append(el(doc, "p", "", record.value.reason));
         const metadata = options.describeMetadata?.(record);
-        if (metadata) details.append(el("p", "", metadata));
+        if (metadata) details.append(el(doc, "p", "", metadata));
         tr.append(label, value, details);
         body.append(tr);
       }
@@ -88,8 +83,8 @@ export function mountBars<R extends BarRecord>(
     }
     const contents: HTMLElement[] = [];
     if (!options.textOnly && model.orientation === "horizontal") {
-      const axis = el("div", "gb-axis");
-      axis.append(el("span", "", format(model.domain[0])), el("span", "", format(model.domain[1])));
+      const axis = el(doc, "div", "gb-axis");
+      axis.append(el(doc, "span", "", format(model.domain[0])), el(doc, "span", "", format(model.domain[1])));
       contents.push(axis);
     }
     contents.push(table);

@@ -1,3 +1,4 @@
+import { svgEl } from "./dom.js";
 import { timelineTransitionProgress, type TimelineLevel } from "./timeline-level.js";
 import { parseActionKey } from "./timeline-action.js";
 import type { TimeDomain, TimelineOrientation } from "./timeline.js";
@@ -58,14 +59,13 @@ function boxOf(node: Element, origin: DOMRect): Box {
   return { x: rect.left - origin.left, y: rect.top - origin.top, width: rect.width, height: rect.height };
 }
 
-const svgNS = "http://www.w3.org/2000/svg";
 const textStyle = "color background-color border border-radius box-shadow padding font letter-spacing line-height text-align white-space overflow overflow-wrap display margin".split(" ");
 const inkStyle = "fill fill-rule stroke stroke-width stroke-linecap stroke-linejoin stroke-dasharray opacity".split(" ");
 
 // Ghosts contain paint only: no IDs, interactive roles, selectors or focusable copies.
 function visualCopy(node: Element, win: Window): Element {
   const svg = node instanceof SVGElement;
-  const copy = svg ? node.ownerDocument.createElementNS(svgNS, node.localName) : node.ownerDocument.createElement("span");
+  const copy = svg ? svgEl(node.ownerDocument, node.localName) : node.ownerDocument.createElement("span");
   if (svg) {
     for (const { name, value } of node.attributes) {
       if (!/^(?:class|id|style|data-|aria-|tabindex|role)/.test(name)) copy.setAttribute(name, value);
@@ -228,7 +228,7 @@ export function bindTimelineMotion(surface: HTMLElement, win: Window, signal: Ab
       .map(({ key }) => parseActionKey(key)?.id));
     const wireFades = (part: Part) => overviewSwap && part.ids?.some((id) => landmarkIds.has(id));
     const shift = (from: Box, to: Box) => `translate(${from.x - to.x}px, ${from.y - to.y}px)`;
-    const svg = doc.createElementNS(svgNS, "svg");
+    const svg = svgEl(doc, "svg");
     svg.setAttribute("width", "100%");
     svg.setAttribute("height", "100%");
     overlay.append(svg);
@@ -260,7 +260,7 @@ export function bindTimelineMotion(surface: HTMLElement, win: Window, signal: Ab
           boxOf((fold ?? next)!.node, origin) : undefined;
         animate(ghost, to ? [{ opacity: 1 }, { opacity: 0, transform: shift(to, from) }] : fadeOut);
       } else if (ghost) {
-        const layer = doc.createElementNS(svgNS, "g");
+        const layer = svgEl(doc, "g");
         layer.setAttribute("transform", project.svg(box.y));
         layer.append(ghost);
         svg.append(layer);

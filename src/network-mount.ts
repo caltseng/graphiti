@@ -1,3 +1,4 @@
+import { activeIn, button, el, svgEl } from "./dom.js";
 import { layoutNetwork } from "./network.js";
 import type { GraphData, GraphDiagnostic, Result } from "./index.js";
 import type {
@@ -92,53 +93,36 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   const doc = host.ownerDocument;
   if (!doc.defaultView) throw new TypeError("Mount the network in a document with a window.");
   const win = doc.defaultView;
-  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = "") => {
-    const element = doc.createElement(tag);
-    if (className) element.className = className;
-    element.textContent = text;
-    return element;
-  };
-  const svgEl = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number> = {}) => {
-    const element = doc.createElementNS("http://www.w3.org/2000/svg", tag);
-    for (const [key, value] of Object.entries(attrs)) element.setAttribute(key, String(value));
-    return element;
-  };
   const listeners = new win.AbortController();
   const { signal } = listeners;
-  const root = el("section", "gn");
+  const root = el(doc, "section", "gn");
   root.setAttribute("aria-label", options.name);
-  const observation = el("p", "gn-observation");
-  const legend = el("ul", "gn-legend");
+  const observation = el(doc, "p", "gn-observation");
+  const legend = el(doc, "ul", "gn-legend");
   legend.setAttribute("aria-label", "Map legend");
-  const bandKey = el("p", "gn-band-key");
-  const controls = el("div", "gn-controls");
-  const grid = el("div", "gn-grid");
-  const map = el("div", "gn-map");
+  const bandKey = el(doc, "p", "gn-band-key");
+  const controls = el(doc, "div", "gn-controls");
+  const grid = el(doc, "div", "gn-grid");
+  const map = el(doc, "div", "gn-map");
   map.tabIndex = 0;
   map.setAttribute("role", "region");
   map.setAttribute("aria-label", `${options.name} map; arrow keys pan, plus and minus zoom, Home fits`);
-  const svg = svgEl("svg", { "aria-hidden": "true" });
-  const scene = svgEl("g");
-  const mapLabel = svgEl("text", { class: "gn-label", "text-anchor": "middle" });
+  const svg = svgEl(doc, "svg", { "aria-hidden": "true" });
+  const scene = svgEl(doc, "g");
+  const mapLabel = svgEl(doc, "text", { class: "gn-label", "text-anchor": "middle" });
   svg.append(scene, mapLabel);
-  const empty = el("p", "gn-empty", "No records for this observation.");
+  const empty = el(doc, "p", "gn-empty", "No records for this observation.");
   map.append(svg, empty);
-  const info = el("div", "gn-info");
-  const chooser = el("label", "gn-chooser", "Find a node or relationship");
-  const picker = el("select");
+  const info = el(doc, "div", "gn-info");
+  const chooser = el(doc, "label", "gn-chooser", "Find a node or relationship");
+  const picker = el(doc, "select");
   chooser.append(picker);
-  const inspector = el("div", "gn-inspector");
-  const details = el("div", "gn-details");
-  const status = el("p", "gn-status");
+  const inspector = el(doc, "div", "gn-inspector");
+  const details = el(doc, "div", "gn-details");
+  const status = el(doc, "p", "gn-status");
   status.setAttribute("role", "status");
-  const button = (label: string, handler: () => void) => {
-    const control = el("button", "", label);
-    control.type = "button";
-    control.addEventListener("click", handler, { signal });
-    return control;
-  };
-  const clear = button("Clear selection", clearSelection);
-  const reveal = button("Reveal selection", revealSelection);
+  const clear = button(doc, "Clear selection", clearSelection, signal);
+  const reveal = button(doc, "Reveal selection", revealSelection, signal);
   inspector.append(clear, reveal, details);
   info.append(chooser, inspector);
   grid.append(map, info);
@@ -148,8 +132,8 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     ["direct", "Observed direct (solid)"], ["activity", "Thread activity (dashes)"],
     ["membership", "Membership (dots)"],
   ] as const) {
-    const item = el("li");
-    const swatch = el("span", `gn-swatch gn-${symbol}`);
+    const item = el(doc, "li");
+    const swatch = el(doc, "span", `gn-swatch gn-${symbol}`);
     swatch.setAttribute("aria-hidden", "true");
     item.append(swatch, doc.createTextNode(label));
     legend.append(item);
@@ -225,8 +209,8 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     camera = midpoint();
     drawCamera();
   }
-  controls.append(button("Zoom in", () => centerZoom(1.35)), button("Zoom out", () => centerZoom(1 / 1.35)),
-    button("Fit map", fit));
+  controls.append(button(doc, "Zoom in", () => centerZoom(1.35), signal), button(doc, "Zoom out", () => centerZoom(1 / 1.35), signal),
+    button(doc, "Fit map", fit, signal));
 
   const bandLabel = (node: N) => layout.bands.find(({ id }) => id === node.bandId)?.label;
   const nodeLabel = (node: N) => `${node.label} [${node.id}] - ${bandLabel(node) ?? nodeRoles[node.role]}`;
@@ -250,20 +234,20 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     inspector.hidden = !entry;
     details.replaceChildren();
     if (!entry) return;
-    details.append(el("h3", "", selectionText(entry)));
+    details.append(el(doc, "h3", "", selectionText(entry)));
     if (entry.record.evidenceKeys?.length) {
-      details.append(el("p", "", `Evidence: ${entry.record.evidenceKeys.join(", ")}`));
+      details.append(el(doc, "p", "", `Evidence: ${entry.record.evidenceKeys.join(", ")}`));
     }
     if (entry.kind === "node") {
       const related = layout.incidentEdges(entry.record.id);
       if (related.length) {
-        const label = el("label", "gn-chooser", "Incident relationships");
-        const incident = el("select");
-        const prompt = el("option", "", "Choose a relationship");
+        const label = el(doc, "label", "gn-chooser", "Incident relationships");
+        const incident = el(doc, "select");
+        const prompt = el(doc, "option", "", "Choose a relationship");
         prompt.value = "";
         incident.append(prompt);
         for (const route of related) {
-          const option = el("option", "", edgeLabel(route));
+          const option = el(doc, "option", "", edgeLabel(route));
           option.value = keyOf({ kind: "edge", id: route.edge.id });
           incident.append(option);
         }
@@ -275,7 +259,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
       }
     }
     if (options.renderDetails) {
-      const custom = el("div");
+      const custom = el(doc, "div");
       details.append(custom);
       options.renderDetails(custom, entry, layout.observation);
     }
@@ -347,14 +331,14 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     entries = new Map();
     marks = new Map();
     placements = new Map(layout.nodes.map((point) => [point.node.id, point]));
-    const placeholder = el("option", "", "No selection");
+    const placeholder = el(doc, "option", "", "No selection");
     placeholder.value = "";
     picker.replaceChildren(placeholder);
     picker.disabled = !layout.nodes.length;
-    for (const { radius } of layout.bands) scene.append(svgEl("circle", { r: radius, class: "gn-ring" }));
-    if (layout.threads) scene.append(svgEl("circle", { r: layout.threads.radius, class: "gn-ring gn-thread-ring" }));
+    for (const { radius } of layout.bands) scene.append(svgEl(doc, "circle", { r: radius, class: "gn-ring" }));
+    if (layout.threads) scene.append(svgEl(doc, "circle", { r: layout.threads.radius, class: "gn-ring gn-thread-ring" }));
     const group = (name: string) => {
-      const result = el("optgroup");
+      const result = el(doc, "optgroup");
       result.label = name;
       picker.append(result);
       return result;
@@ -366,10 +350,10 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
       entries.set(key, entry);
       marks.set(key, mark);
       hits.set(mark, key);
-      const title = svgEl("title");
+      const title = svgEl(doc, "title");
       title.textContent = label;
       mark.prepend(title);
-      const option = el("option", "", label);
+      const option = el(doc, "option", "", label);
       option.value = key;
       group.append(option);
       scene.append(mark);
@@ -378,17 +362,17 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     for (const route of layout.edges) {
       const { edge } = route;
       const { path, arrow, transform } = networkEdgeGeometry(route, r);
-      const mark = svgEl("g", { class: `gn-edge gn-${edge.role}`, "data-network-edge": edge.id });
-      mark.append(svgEl("path", { d: path, class: "gn-edge-hit" }), svgEl("path", { d: path, class: "gn-edge-line" }),
-        svgEl("path", { d: arrow, class: "gn-arrow", transform }));
+      const mark = svgEl(doc, "g", { class: `gn-edge gn-${edge.role}`, "data-network-edge": edge.id });
+      mark.append(svgEl(doc, "path", { d: path, class: "gn-edge-hit" }), svgEl(doc, "path", { d: path, class: "gn-edge-line" }),
+        svgEl(doc, "path", { d: arrow, class: "gn-arrow", transform }));
       register({ kind: "edge", record: edge }, mark, edges, edgeLabel(route));
     }
     for (const { x, y, node } of layout.nodes) {
       const box = r / Math.SQRT2;
-      const mark = svgEl("g", { class: `gn-node gn-${node.role}`, "data-network-node": node.id, transform: `translate(${x} ${y})` });
-      if (node.role === "peer") mark.append(svgEl("circle", { r }));
-      if (node.role === "center") mark.append(svgEl("rect", { x: -box, y: -box, width: 2 * box, height: 2 * box }));
-      if (node.role === "thread") mark.append(svgEl("path", { d: `M 0 ${-r} L ${r} 0 L 0 ${r} L ${-r} 0 Z` }));
+      const mark = svgEl(doc, "g", { class: `gn-node gn-${node.role}`, "data-network-node": node.id, transform: `translate(${x} ${y})` });
+      if (node.role === "peer") mark.append(svgEl(doc, "circle", { r }));
+      if (node.role === "center") mark.append(svgEl(doc, "rect", { x: -box, y: -box, width: 2 * box, height: 2 * box }));
+      if (node.role === "thread") mark.append(svgEl(doc, "path", { d: `M 0 ${-r} L ${r} 0 L 0 ${r} L ${-r} 0 Z` }));
       register({ kind: "node", record: node }, mark, nodes, nodeLabel(node));
     }
     const retained = entries.has(selected);
@@ -477,8 +461,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
       if (!result.ok) return reject(result.diagnostics);
       const nextScene = adapter?.prepare(result.value);
       if (nextScene && !nextScene.ok) return reject(nextScene.diagnostics);
-      const tree = root.getRootNode();
-      const focused = tree instanceof win.ShadowRoot ? tree.activeElement : doc.activeElement;
+      const focused = activeIn(root);
       const hadDetailsFocus = focused !== null && inspector.contains(focused);
       const hadSelection = Boolean(selected);
       cancelGestures();

@@ -1,3 +1,4 @@
+import { activeIn, button, el, svgEl } from "./dom.js";
 import type { PieDiagnostic, PieModel, PiePanel, PieRadii, PieRecord, PieState } from "./pie.js";
 import type { Result } from "./validation.js";
 
@@ -20,7 +21,6 @@ export interface PieBrowser<R extends PieRecord> {
   destroy(): void;
 }
 
-const svgNamespace = "http://www.w3.org/2000/svg";
 const viewBoxSize = 2.12;
 const minimumUpDiameter = 44;
 const palette = ["#007e84", "#524ba3", "#a53e60", "#386a37", "#9a531b", "#24628e", "#734893", "#85651b"];
@@ -60,62 +60,50 @@ export function mountPieWithPresentation<R extends PieRecord>(
   const initial = browserPanel(model, state, radii);
   if (!initial.ok) return initial;
 
-  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = "") => {
-    const node = doc.createElement(tag);
-    node.className = className;
-    node.textContent = text;
-    return node;
-  };
-  const svgEl = <K extends keyof SVGElementTagNameMap>(tag: K) => doc.createElementNS(svgNamespace, tag);
-  const button = (text: string) => {
-    const node = el("button", "", text);
-    node.type = "button";
-    return node;
-  };
 
-  const root = el("section", "graphiti-pie");
+  const root = el(doc, "section", "graphiti-pie");
   root.setAttribute("aria-label", options.name ?? "Pie breakdown");
-  const toolbar = el("div", "gp-controls");
-  const backButton = button("Back");
-  const resetButton = button("Reset");
+  const toolbar = el(doc, "div", "gp-controls");
+  const backButton = button(doc, "Back");
+  const resetButton = button(doc, "Reset");
   toolbar.append(backButton, resetButton);
-  const summary = el("div", "gp-summary");
+  const summary = el(doc, "div", "gp-summary");
   summary.setAttribute("aria-live", "polite");
-  const heading = el("h3", "gp-title");
+  const heading = el(doc, "h3", "gp-title");
   heading.tabIndex = -1;
-  const coverage = el("p", "gp-coverage");
+  const coverage = el(doc, "p", "gp-coverage");
   summary.append(heading, coverage);
-  const plot = el("div", "gp-plot");
-  const left = el("div", "gp-callouts gp-left");
-  const right = el("div", "gp-callouts gp-right");
-  const chart = el("div", "gp-chart");
-  const center = button("Up");
+  const plot = el(doc, "div", "gp-plot");
+  const left = el(doc, "div", "gp-callouts gp-left");
+  const right = el(doc, "div", "gp-callouts gp-right");
+  const chart = el(doc, "div", "gp-chart");
+  const center = button(doc, "Up");
   center.className = "gp-up";
   center.setAttribute("aria-label", "Up one level");
-  const svg = svgEl("svg");
+  const svg = svgEl(doc, "svg");
   svg.setAttribute("aria-hidden", "true");
   svg.setAttribute("viewBox", `${-viewBoxSize / 2} ${-viewBoxSize / 2} ${viewBoxSize} ${viewBoxSize}`);
-  const connectors = svgEl("svg");
+  const connectors = svgEl(doc, "svg");
   connectors.classList.add("gp-connectors");
   connectors.setAttribute("aria-hidden", "true");
-  const defs = svgEl("defs");
-  const hatch = svgEl("pattern");
+  const defs = svgEl(doc, "defs");
+  const hatch = svgEl(doc, "pattern");
   const hatchId = `graphiti-pie-${win.crypto.randomUUID?.() ?? [...win.crypto.getRandomValues(new Uint32Array(4))].join("-")}`;
   hatch.id = hatchId;
   hatch.setAttribute("patternUnits", "userSpaceOnUse");
   hatch.setAttribute("patternTransform", "rotate(45)");
   hatch.setAttribute("width", "0.08");
   hatch.setAttribute("height", "0.08");
-  const stripe = svgEl("path");
+  const stripe = svgEl(doc, "path");
   stripe.setAttribute("d", "M 0 0 V 0.08");
   stripe.setAttribute("stroke-width", "0.04");
   hatch.append(stripe);
   defs.append(hatch);
-  const marks = svgEl("g");
+  const marks = svgEl(doc, "g");
   svg.append(defs, marks);
   chart.append(svg, center);
   plot.append(left, chart, right, connectors);
-  const catalogue = el("ol", "gp-catalogue");
+  const catalogue = el(doc, "ol", "gp-catalogue");
   catalogue.setAttribute("aria-label", "All categories");
   root.append(toolbar, summary, plot, catalogue);
   host.append(root);
@@ -155,10 +143,6 @@ export function mountPieWithPresentation<R extends PieRecord>(
     animation.cancel();
     animation = undefined;
   };
-  const activeElement = () => {
-    const tree = root.getRootNode();
-    return tree instanceof win.ShadowRoot ? tree.activeElement : doc.activeElement;
-  };
   const targetOf = (target: EventTarget | null) =>
     target instanceof win.Element && target.closest(".graphiti-pie") === root ? target.closest("[data-gp-id]") : null;
   const idOf = (target: EventTarget | null) => targetOf(target)?.getAttribute("data-gp-id") ?? undefined;
@@ -177,7 +161,7 @@ export function mountPieWithPresentation<R extends PieRecord>(
     const viewport = svg.getBoundingClientRect();
     const holeFraction = normalizedInnerRadius(radii) * 2 / viewBoxSize;
     const hideUp = state.path.length === 1 || viewport.width * holeFraction < minimumUpDiameter;
-    if (hideUp && !backButton.disabled && activeElement() === center) moveFocus(backButton);
+    if (hideUp && !backButton.disabled && activeIn(root) === center) moveFocus(backButton);
     center.hidden = hideUp;
     center.style.setProperty("--gp-hole-inset", `${(1 - holeFraction) * 50}%`);
     connectors.setAttribute("viewBox", `0 0 ${bounds.width} ${bounds.height}`);
@@ -190,7 +174,7 @@ export function mountPieWithPresentation<R extends PieRecord>(
       const toX = (anchor.x < 0 ? target.right : target.left) - bounds.left;
       const toY = target.top + target.height / 2 - bounds.top;
       const elbow = (anchor.x < 0 ? viewport.left : viewport.right) - bounds.left;
-      const line = svgEl("polyline");
+      const line = svgEl(doc, "polyline");
       line.setAttribute("points", `${x},${y} ${elbow},${y} ${toX},${toY}`);
       connectors.append(line);
     }
@@ -226,7 +210,7 @@ export function mountPieWithPresentation<R extends PieRecord>(
 
     const indices = new Map(current.rows.map((record, index) => [record.id, index]));
     const arcPath = (path: string) => {
-      const node = svgEl("path");
+      const node = svgEl(doc, "path");
       node.setAttribute("d", path);
       marks.append(node);
       return node;
@@ -239,7 +223,7 @@ export function mountPieWithPresentation<R extends PieRecord>(
       node.setAttribute("fill", palette[index % palette.length] ?? "currentColor");
       node.classList.add("gp-slice");
       add(id, node);
-      const title = svgEl("title");
+      const title = svgEl(doc, "title");
       title.textContent = `${index + 1}. ${slice.record.label}: ${amount(slice.record.value)}`;
       node.append(title);
         const angle = (slice.start + slice.end) / 2;
@@ -252,24 +236,24 @@ export function mountPieWithPresentation<R extends PieRecord>(
       candidates.sort((a, b) => a.slice.sweep - b.slice.sweep);
       const displayed = candidates.slice(0, 4).sort((a, b) => a.y - b.y);
       for (const { slice: { record }, index, x, y } of displayed) {
-        const control = button(`${index + 1}. ${record.label}: ${amount(record.value)}`);
+        const control = button(doc, `${index + 1}. ${record.label}: ${amount(record.value)}`);
         add(record.id, control);
         side.append(control);
         anchors.push({ x, y, button: control });
       }
     }
     for (const [index, record] of current.rows.entries()) {
-      const entry = el("li");
+      const entry = el(doc, "li");
       const kind = model.activate(state, record.id);
-      const control = button(`${index + 1}. ${record.label}: ${amount(record.value)}`);
+      const control = button(doc, `${index + 1}. ${record.label}: ${amount(record.value)}`);
       control.className = "gp-row-action";
-      if (kind.ok && kind.value.kind === "drill") control.append(el("span", "gp-drill", "Explore breakdown"));
+      if (kind.ok && kind.value.kind === "drill") control.append(el(doc, "span", "gp-drill", "Explore breakdown"));
       add(record.id, control);
       entry.append(control);
       const metadata = options.describeMetadata?.(record);
       const notes = [record.value.kind !== "numeric" ? record.value.reason : undefined, metadata].filter(Boolean);
       if (notes.length) {
-        const note = el("p", "gp-note", notes.join(" "));
+        const note = el(doc, "p", "gp-note", notes.join(" "));
         note.id = `${hatchId}-row-${index}`;
         control.setAttribute("aria-describedby", note.id);
         entry.append(note);
@@ -300,7 +284,7 @@ export function mountPieWithPresentation<R extends PieRecord>(
     const result = browserPanel(nextModel, next, nextRadii);
     if (!result.ok) return result;
     const changed = !samePath(state, next);
-    const oldFocus = activeElement();
+    const oldFocus = activeIn(root);
     const wasInside = root.contains(oldFocus);
     const oldId = idOf(oldFocus);
     if (changed || nextModel !== model) selected = undefined;
