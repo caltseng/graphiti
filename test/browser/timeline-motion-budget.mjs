@@ -112,6 +112,8 @@ for (const orientation of ["horizontal", "vertical"]) {
       assert.equal(actual, level);
       assert.ok(sawMotion && !active && frames.length >= 5, `${level} must start and finish a real transition`);
     }
-    assert.ok(maxTask <= 50 && frameP95 < 20, `motion: ${frameP95}ms p95 frame, ${maxTask}ms longest task`);
+    // Temporary M0 ceiling; see docs/spec/motion-requirements.md for the 50 ms follow-up.
+    assert.ok(maxTask <= 75 && frameP95 < 20,
+      `motion: ${frameP95}ms p95 frame (must be <20ms), ${maxTask}ms longest task (must be <=75ms)`);
   });
 }

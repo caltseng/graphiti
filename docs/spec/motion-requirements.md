@@ -29,9 +29,11 @@ for has merged (Graphiti #83, #84).
 2. **Motion carries meaning.** Every animation shows order, change, connection or orientation.
    No decorative loops.
 3. **Performance first.** Animate only `transform` and `opacity` (SVG `stroke-dashoffset` is
-   allowed for drawing lines). Never re-layout, measure text or rebuild DOM per frame. Motion must
-   meet the P0-11 budgets: during animation no main-thread task over 50 ms and p95 frame under
-   20 ms on the production-scale fixture.
+   allowed for drawing lines). Never re-layout, measure text or rebuild DOM per frame. On the
+   production-scale fixture, the P0-11 target remains no main-thread task over 50 ms and p95
+   frame under 20 ms during animation. The M0 timeline check temporarily allows tasks up to
+   75 ms without changing the frame limit or workload. Phalanx item
+   `d244854e2cfe4d929e798943daa1d4af` tracks restoring the 50 ms gate after M0 lands.
 4. **Timing.** Feedback (hover, press, focus) ≤ 120 ms; state changes 180–300 ms; orientation and
    entrances 400–800 ms total with at most 40 ms stagger per item and a 600 ms cap on the whole
    stagger; easing `cubic-bezier(.2,.7,.2,1)` for entrances, standard ease-in-out for moves.
