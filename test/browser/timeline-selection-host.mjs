@@ -224,8 +224,10 @@ test("phone index endpoint enters visible details while the chart is below the f
     list.style.minHeight = "1100px";
     const host = Object.assign(document.createElement("div"), { id: "below-fold-chart" });
     host.style.cssText = "height: 400px; overflow: auto";
-    document.body.replaceChildren(list, host);
-    mountTimeline(host, result.value, { nodeLabel: (n) => n.id, relationshipListHost: list,
+    const wrapper = document.createElement("div");
+    wrapper.append(host);
+    document.body.replaceChildren(list, wrapper);
+    window.selectionProbe = mountTimeline(host, result.value, { nodeLabel: (n) => n.id, relationshipListHost: list,
       initialView: { ...resetTimelineView(result.value), orientation: "vertical",
         domain: { start: Date.UTC(1949, 0, 1) / 86400000, end: Date.UTC(1952, 0, 1) / 86400000 } },
     });
@@ -242,6 +244,24 @@ test("phone index endpoint enters visible details while the chart is below the f
   await page.keyboard.press("F2");
   assert.ok(await inspector.getByRole("heading", { name: "b", exact: true }).evaluate((node) =>
     node === document.activeElement));
+  await page.setViewportSize({ width: 400, height: 844 });
+  await nextFrame(page);
+  assert.ok(await endpoint.isVisible());
+  const maxHeight = await inspector.evaluate((node) => node.style.maxHeight);
+  const mark = page.locator(`.gt-node-label[data-gt-action='["node","b"]']`);
+  await mark.evaluate((node) => {
+    const wrapper = document.querySelector("#below-fold-chart").parentElement;
+    const offset = node.getBoundingClientRect().top - wrapper.getBoundingClientRect().top;
+    wrapper.style.cssText = `position: absolute; top: ${600 - offset}px; width: 100%; height: 1px; overflow: hidden`;
+    window.selectionProbe.resize();
+  });
+  await nextFrame(page);
+  assert.ok(await mark.evaluate((node) => {
+    const top = node.getBoundingClientRect().top;
+    const clip = document.querySelector("#below-fold-chart").parentElement.getBoundingClientRect();
+    return top > clip.bottom && top > 550 && top < 750;
+  }));
+  assert.equal(await inspector.evaluate((node) => node.style.maxHeight), maxHeight);
   await page.keyboard.press("Escape");
   assert.ok(await endpoint.evaluate((button) => button === document.activeElement));
   assert.equal(await page.evaluate(() => scrollY), before);

@@ -295,10 +295,38 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       detailOrigin?.isConnected && chart.contains(detailOrigin) ? detailOrigin : key ?
         presentation === "relationships" ? relationshipControl(key, detailOrigin) : findButton(chart, key) : undefined;
     const frame = (presentation === "relationships" ? picker : viewport).getBoundingClientRect();
-    const mark = trigger?.getBoundingClientRect();
-    const origin = detailOrigin?.isConnected ? detailOrigin.getBoundingClientRect() : undefined;
-    const anchor = [mark, origin].find((rect) => rect && visibleAnchor(rect));
+    const anchor = visibleTriggerBounds(trigger) ?? visibleTriggerBounds(detailOrigin);
     positionSelectionCard(inspector, anchor ?? frame, Boolean(anchor));
+  }
+  function visibleTriggerBounds(trigger?: HTMLElement) {
+    if (!win || !trigger?.isConnected) return undefined;
+    const rect = trigger.getBoundingClientRect();
+    let left = Math.max(0, rect.left), top = Math.max(0, rect.top);
+    let right = Math.min(doc.documentElement.clientWidth, rect.right), bottom = Math.min(win.innerHeight, rect.bottom);
+    if (surface.contains(trigger)) {
+      const plot = visiblePlotBounds();
+      left = Math.max(left, plot.left);
+      top = Math.max(top, plot.top);
+      right = Math.min(right, plot.right);
+      bottom = Math.min(bottom, plot.bottom);
+    }
+    for (let node: HTMLElement | null = trigger; node;) {
+      const tree = node.getRootNode();
+      node = node.parentElement ?? (tree instanceof ShadowRoot && tree.host instanceof HTMLElement ? tree.host : null);
+      if (!node || node === doc.documentElement || node === doc.body) continue;
+      const { overflowX, overflowY } = win.getComputedStyle(node);
+      if (overflowX === "visible" && overflowY === "visible") continue;
+      const box = node.getBoundingClientRect();
+      if (overflowX !== "visible") {
+        left = Math.max(left, box.left + node.clientLeft);
+        right = Math.min(right, box.left + node.clientLeft + node.clientWidth);
+      }
+      if (overflowY !== "visible") {
+        top = Math.max(top, box.top + node.clientTop);
+        bottom = Math.min(bottom, box.top + node.clientTop + node.clientHeight);
+      }
+    }
+    return right > left && bottom > top ? new DOMRect(left, top, right - left, bottom - top) : undefined;
   }
   function visibleAnchor(rect: DOMRect) {
     return !!win && rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < win.innerHeight &&
@@ -489,7 +517,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     previewOnHover: (trigger) => inspector.hidden || !isPhoneRow(trigger),
     endpointButton: (id) => action("node", id, labelOf(id)),
     edgePhrase: edgeTitle,
-    positionSelection: (card, trigger) => positionSelectionCard(card, trigger.getBoundingClientRect(), true),
+    positionSelection: (card, trigger) => {
+      const anchor = visibleTriggerBounds(trigger);
+      positionSelectionCard(card, anchor ?? trigger.getBoundingClientRect(), Boolean(anchor));
+    },
     onSelectionDismiss: clearAggregate,
     ...(detailsEnabled ? { openGroup: (trigger: HTMLButtonElement) => trigger.click() } : {}),
     zoomTo: (bounds) => apply({ ...view, domain: clampDomain(bounds, extent()).domain }),
@@ -828,8 +859,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }
       const focused = activeIn(stubs);
       for (const { id, control } of endpointActions) {
-        // Keep an endpoint action available while it holds focus, including after its reveal.
-        const hidden = visible.has(id) && focused !== control;
+        const returning = !inspector.hidden && detailOrigin?.dataset.gtListKey === control.dataset.gtListKey;
+        const hidden = visible.has(id) && focused !== control && !returning;
         if (control.hidden !== hidden) control.hidden = hidden;
       }
     };
