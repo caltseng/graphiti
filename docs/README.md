@@ -113,6 +113,10 @@ changing its observation or band.
 
 ![Sixty relays on a rotated 3D recency map; the selected relay has an unknown last-observed date, not zero activity.](gallery/network-recency-3d.png)
 
+Enable `networkTime` in **Motion settings** to scrub the recency example in 2D.
+
+![The 2D recency network with an observation date slider and only the recorded relationships for the displayed period.](gallery/network-time.png)
+
 **[Globe](architecture/globe.md):** Signal routes is a standalone exhibit at
 `http://127.0.0.1:4173/globe` with fictional areas, relay paths and beacons.
 
@@ -140,6 +144,8 @@ The [light](gallery/ww2-preview-route.png) and [dark](gallery/ww2-dark-preview-r
 detail views show the four June 1945 occupation relationships behind one plotted sentence.
 
 ![States and governments at fit with shaded world-war periods, dated bands, parallel bodies and named era summaries.](gallery/ww2-states.png)
+
+![Timeline playback paused in June 1944. The cursor ends the visible lifespan lines, and the scrubber shows the current date.](gallery/ww2-playback.png)
 
 [Matched light and dark overview comparisons](validation.md#desktop-overview).
 
@@ -181,7 +187,7 @@ or `node demo/capture-gallery.mjs pie-3d` for the two 3D pie images.
 Use `node demo/capture-gallery.mjs timeline-production timeline-scale-months`
 for both Observatory views.
 For the network exhibits run
-`node demo/capture-gallery.mjs network network-frequency-3d network-recency-3d`
+`node demo/capture-gallery.mjs network network-frequency-3d network-recency-3d network-time`
 to capture the default SVG view, resting 3D frequency and rotated 3D recency.
 When using hosted CI, download only the affected PNGs from the capture run and remove
 any temporary capture/upload steps before final review. The network job retains

@@ -8,8 +8,8 @@ evaluation.
 | --- | --- | --- |
 | [Timeline](spec/timeline-library-requirements.md) | Model and Chromium fixtures cover truthful dates and spans, ancestry, compact lanes, grouping and route details, input, resize and teardown. See [production-scale evidence](#production-scale-timeline) and [stress measurements](#timeline-scale-benchmark). | No physical-touch or screen-reader evaluation or cross-engine capacity claim. Rotated vertical labels have no reader-comprehension evaluation. See also [P0-12](#calendar-readability-results). |
 | [Pie/donut](spec/pie-component-requirements.md) | PIE-01 through PIE-07 / PIE-A through PIE-J cover geometry, missing values, drill and focus, label/list access, motion and mount isolation. | No physical-touch or assistive-technology evaluation, cross-engine results or supported scale. |
-| [Network](spec/network-component-requirements.md) | NET-01 through NET-07 / NET-A through NET-H cover identity, typed edge evidence, bands and uncertainty, full cohort access, atomic replacement and input. The package and Chromium checks also cover static SVG and strict CSP. | Live sources, access/ingest and recency/frequency computation are out of scope. No physical-touch or assistive-technology evaluation, cross-engine results or supported scale. |
-| [Globe (G1-G8)](architecture/globe.md#globe-contract-g1-g8) | G1-G4 and G6 cover projection, clipping, holes, hit testing and view bounds; the [globe Chromium fixture](../README.md#globe-browser-check) covers pointer, list and keyboard access, emulated pinch, labels and reduced motion. | No physical-touch, assistive-technology, cross-engine, scale or real boundary-data evidence. Host token overrides are not measured. |
+| [Network](spec/network-component-requirements.md) | NET-01 through NET-08 / NET-A through NET-I cover identity, typed edge evidence, bands and uncertainty, full cohort access, atomic replacement, input, and dated 2D observations. The package and Chromium checks also cover static SVG and strict CSP. | Live sources, access/ingest and recency/frequency computation are out of scope. No physical-touch or assistive-technology evaluation, cross-engine results or supported scale. |
+| [Globe (G1-G8)](architecture/globe.md#globe-contract-g1-g8) | G1-G4 and G6 cover projection, clipping, holes, hit testing and view bounds; the [globe Chromium fixture](../README.md#globe-browser-check) covers pointer, list and keyboard access, emulated pinch, labels and reduced motion. See [M6 journey motion](#m6-globe-journey-motion). | No physical-touch, assistive-technology, cross-engine, scale or real boundary-data evidence. Host token overrides are not measured. |
 | [Ordinal lineage](architecture/lineage.md) | LIN-A through LIN-G cover ordinal lanes, card-clear routing, hidden hops, scoped drill and focus, atomic updates and narrow layout. | No physical-touch, screen-reader, cross-engine or supported-capacity claim. Side channels may cross other edges and grow with edge count. Hosts compute scope/context, not the library. |
 | [Fixed bars](spec/bars-component-requirements.md) | BAR-A through BAR-H cover fixed scales, unplotted values, exact strings and reasons, both orientations at 360/768/1280px, table access and forced colors. | No screen-reader, physical-device, WCAG-conformance, cross-engine, supported category-count or latency claim. |
 | [Interactive 3D](spec/interactive-3d-requirements.md) | Per-chart 3D-T/P/N suites and the [integrated gallery suite](#integrated-3d-gallery-acceptance) cover 3D-01 through 3D-06. Hosted SwiftShader Chromium met the [3D benchmark targets](#3d-benchmark). | Experimental. No physical-touch, screen-reader, cross-engine, hardware-GPU or real-display evidence. No capacity beyond the measured gallery fixtures. |
@@ -33,6 +33,25 @@ scope; consumer repositories own their integrations.
 | Graphiti network Chromium | 2D and 3D network, ordinal lineage and static reports |
 | Graphiti bars Chromium | Fixed bars and captures |
 
+## M6 globe journey motion
+
+The [globe Chromium check](../test/browser/globe.mjs) samples the full
+[Signal routes fixture](../demo/globe-gallery.mjs): two filled areas (one
+with a hole), three pre-existing routes and four marker stops, at 1x journey
+speed from Play through the final arrival and cleanup frame. On Windows,
+headless Chromium 145.0.7632.6 at 1440x900 measured **16.7 ms p95 frame interval**
+(436 samples; target <20 ms). The Long Tasks observer reported **no task at
+or above 50 ms** in that window. This does not measure shorter tasks or
+establish a capacity limit for other globe datasets. The timeline is
+unaffected.
+
+The browser also compares disabled mounts with and without journey data for
+listener, timer, animation frame and DOM counts, checks pixel-identical final
+canvases for disabled, reduced and full motion, and exercises retargeting,
+pause/resume, keyboard and captured-drag interruption, focus recovery on
+runtime disable in both regular DOM and a shadow root, re-entrant host
+configuration changes, and the OS preference.
+
 ## Production-scale timeline
 
 Scenario N's [classic scrollbar check](../test/browser/timeline-production.mjs)
@@ -40,6 +59,13 @@ ran locally in Chromium 145 on Windows at 1.5 device scale (1280x720,
 1440x900, 1920x1080 and 1227x870). In both orientations the definite-height
 host had no overflow, the viewport scrolled only across lanes, and no title
 intersected a card at rest or after 320 CSS pixels of lane scrolling.
+
+The [hosted selection fixture](../test/browser/timeline-selection-host.mjs)
+also exercises 1,000 records at 1440x900 with a mouse and at 390x844 with
+emulated touch. Local Chromium kept the activated card, group and relationship
+visible and focused without changing page or host scroll offsets. The fixture
+checks the polite status, keyboard entry and focus return, inspector opt-out,
+chronological groups in both list placements, and chart-only reveal.
 
 The public [Church History explorer](https://main-branch.com/church-history/)
 rendered 18 lane columns. Its [published graph payload](https://main-branch.com/data/data.js)
@@ -300,6 +326,24 @@ geometry and values, depth picking, shared drill/focus and fallback to 2D or
 the list. The 4,096-segment limit is a geometry bound, not demonstrated
 capacity. See [the hosted checks in PR #23](https://github.com/caltseng/graphiti/pull/23).
 
+## 2D network date-slider motion (M10)
+
+The largest network gallery fixture, Recency across sixty relays, has 61
+nodes, 48 dated relationships and ten selectable periods. On Windows,
+headless Chromium 145.0.7632.6 at 1440 × 900 ran a forward/backward scrub,
+including an in-flight reversal and the final settle. The browser test fails
+at 20 ms p95 or above, or if a long task exceeds 50 ms.
+
+| Implementation | p95 frame interval | Longest observed long task | Longest input handler |
+| --- | ---: | ---: | ---: |
+| Initial, independent SVG animations | 33.3 ms | None (0 ms recorded) | 7.5 ms |
+| Shipped, one shared opacity loop (43 intervals) | 16.7 ms | None (0 ms recorded) | 3.2 ms |
+
+This slice does not affect the timeline. The test also checks static
+equivalence while disabled/off, runtime toggling, both sources of reduced
+motion, retargeting from the current opacity, fixed mark geometry, and
+keyboard focus continuity as periods, data, and 2D/3D modes change.
+
 ## 3D network evidence
 
 `npm run test:browser:network` checks depth picking, evidence and selection
@@ -441,6 +485,33 @@ Decades task was longer in every pair (64 to 68, 52 to 62, and 55 to 82 ms).
 Neither orientation passed the full gate in any pair. The rendering patch was
 not published.
 
+### Production timeline playback budget (M1)
+
+The same [Chromium budget suite](../test/browser/timeline-motion-budget.mjs) measures
+opt-in playback on the production Observatory fixture (18 lanes, 109 records,
+90 relationships, 40 events). It mounts only that exhibit and samples from
+Play at 4x through the completion paint. Each level and orientation must stay
+under 20 ms frame p95 with no main-thread task over 50 ms; M0 zoom thresholds
+are unchanged. Earlier whole-gallery setup recorded a 188 ms horizontal
+overview task in one run and no long tasks in another. The isolated playback
+workload excludes unrelated gallery startup, so those results are not directly
+comparable and the originating task was not attributed.
+
+Local Chromium 145.0.7632.6, Windows / Ryzen 9 5900HS, 1440 x 900.
+Each cell is frame p95 / longest observed task (ms); `none` means the Long Tasks
+API reported no task. This run sampled 550 horizontal and 546 vertical frames.
+
+| Visible span | Horizontal | Vertical |
+| --- | ---: | ---: |
+| Overview, 90 years | 16.8 / none | 16.7 / none |
+| Decades, 38 years | 16.7 / none | 16.7 / none |
+| Years, 12 years | 16.7 / none | 16.7 / none |
+| Months, 2 years | 16.7 / none | 16.7 / none |
+
+The [playback behavior tests](../test/browser/timeline-playback.mjs) cover disabled
+mount resources, in-place teardown, date scrubbing, structural routes, input
+interruption, keyboard controls, and both sources of reduced motion.
+
 ### Glide and still-going budget (M8, M9)
 
 `test/browser/timeline-motion-budget.mjs` flicks each chart with glide on,
@@ -469,7 +540,11 @@ the flick. Glide commits were 73 / 89 / 76 ms vertically vs 76 / 88 / 82 ms
 for a plain release, and 50 / 64 / 51 ms horizontally vs 55 / 0 / 0 ms. Glide
 did not make the commit slower. It moves farther, so more new content is
 painted. That release repaint, not motion, is the remaining miss against
-the 50 ms task limit; it is tracked separately.
+the 50 ms task limit; it is tracked separately. After integrating `main` at
+`8230c94`, a rerun on the same machine measured glide p95 16.7 / 16.8 ms and
+no commit task over 50 ms in either orientation. Network was 16.7 ms and
+globe 16.8 ms, both with no long task. One run is not enough to call the
+commit miss closed.
 
 The existing M0 zoom-transition test is noisy on this machine. It failed its
 75 ms task ceiling vertically both with this change (81, 87, 84 ms) and on
@@ -492,8 +567,8 @@ orientations:
 
 - **Glide on.** A drag past the leading edge, including the top in vertical,
   rubber-bands: the content follows at reduced resistance. On release, a
-  spring brings it back over more than 8 frames, with no frame step over
-  40 px, so there is no jump. It rests exactly on the extent, not on a round
+  spring brings it back over more than 100 ms, never faster than 40 px per
+  60 Hz frame, so there is no jump. It rests exactly on the extent, not on a round
   unit inside it. A press during the spring holds it where it is painted, and
   the next drag retargets from that value.
 - **Glide off, level off, level reduced or OS reduce.** The same drag never

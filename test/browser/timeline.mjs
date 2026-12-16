@@ -1,4 +1,5 @@
 import "./timeline-motion.mjs";
+import "./timeline-playback.mjs";
 import "./timeline-levels.mjs";
 import "./timeline-framework.mjs";
 import "./timeline-touch.mjs";

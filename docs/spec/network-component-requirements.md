@@ -33,6 +33,7 @@ network from scratch with the [shared boundaries](../architecture/README.md).
 | NET-05 | Bind the map, list and inspector to the same observation context: period, zone, as-of, selected sources and provenance revision when supplied. Show certainty, coverage gaps, and precise last-observed dates or unknown; recency is descriptive, not a substitute for frequency. A different period or source set replaces the snapshot atomically; UI filtering never silently recomputes or mixes evidence. |
 | NET-06 | Offer one selection path across visual, keyboard and full-cohort list controls, with host-composable details, visible/announced selection and focus restoration. Provide background drag and one-finger pan, anchored zoom, buttons and keyboard pan/zoom/fit; preserve outside navigation, handle cancellation without activation, respect reduced motion, and keep labels, legend and list readable on narrow screens. |
 | NET-07 | Keep multiple mounts independent across selection, camera, resize, update and cleanup. Use DOM-safe text and synthetic fixtures only. Provide explicit empty/partial states; no real contacts, messages, photos, source access, requests to collect data, persistence of private evidence or telemetry. |
+| NET-08 / M10 | Optionally scrub host-supplied dated periods in 2D via a keyboard-operable slider or exact-date host setter. Crossfade dated relationships and activity-band membership in fixed slots; undated relationships stay visible and labeled. No pulses or implied strength. Reduced motion is instant; off restores the static snapshot without capability controls, listeners or animations. |
 
 ## Acceptance scenarios
 
@@ -46,6 +47,7 @@ network from scratch with the [shared boundaries](../architecture/README.md).
 | NET-F: Small screen and input | NET-04, NET-06, NET-07 | At 320px the legend and evidence remain reachable without whole-page horizontal scrolling. Mouse, touch, keyboard and list open the same evidence; canceled drag does not activate; clear restores focus. |
 | NET-G: Independent lifecycle | NET-01, NET-06, NET-07 | Mount two synthetic networks; update, resize and destroy one while the other's selection and camera remain unchanged. Markup-like source text stays inert. |
 | NET-H: Interactive static report | NET-01, NET-02, NET-06, NET-07 | Default inline SVG is an image with no tab stops. An opted-in SVG is a named group whose node and directed edge links expose their names, receive visible focus in drawing order, and navigate to host destinations without script. |
+| NET-I: Network over time | NET-05, NET-06, NET-08 | Scrub forward and back; visible relationships and bands match each period without moving mark geometry. Undated edges remain visible; a second input retargets the current fade and disabling restores the unsliced view. |
 
 ## Model coverage
 

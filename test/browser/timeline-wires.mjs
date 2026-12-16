@@ -145,7 +145,8 @@ test("L: page scrolling swaps an adjacent-lane curve for named tips and restores
     }
     assert.deepEqual((await tips.allTextContents()).sort(), clipped ? ["From Nazi Germany", "To Second Austrian Republic"] : [], position);
     const count = await root.locator(".gt-route-overflow button").count();
-    assert.match(await root.locator(".gt-route-overflow summary").textContent(), new RegExp(`\\(${count}\\)$`));
+    assert.match(await root.locator(".gt-route-overflow summary").textContent(),
+      new RegExp(`\\(${count} at this zoom and lane position\\)$`));
   }
   await page.evaluate((y) => window.scrollTo(0, y), positions.onlyTarget);
   await nextFrame(page);

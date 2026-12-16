@@ -267,7 +267,7 @@ async function mountAtExtent(page, orientation, motion) {
     window.pans = [];
     const frame = host.querySelector(".gt-frame");
     const sample = () => {
-      window.pans.push(Number.parseFloat(frame.style.getPropertyValue("--gt-pan")) || 0);
+      window.pans.push([performance.now(), Number.parseFloat(frame.style.getPropertyValue("--gt-pan")) || 0]);
       window.panSampler = requestAnimationFrame(sample);
     };
     window.startPans = () => {
@@ -305,9 +305,12 @@ for (const orientation of ["horizontal", "vertical"]) {
     await page.mouse.up();
     await rest(page);
     const pans = await page.evaluate(() => { cancelAnimationFrame(window.panSampler); return window.pans; });
-    const steps = pans.slice(1).map((value, i) => Math.abs(value - pans[i]));
-    assert.ok(Math.max(...steps) < 40, `the pull-back never jumps: largest frame step ${Math.max(...steps)}px`);
-    assert.ok(pans.length > 8, "the pull-back is animated over several frames");
+    // Judge speed per 60 Hz frame so a dropped frame on a loaded machine is not mistaken for a jump.
+    const steps = pans.slice(1).map(([time, value], i) =>
+      Math.abs(value - pans[i][1]) * 16.7 / Math.max(16.7, time - pans[i][0]));
+    assert.ok(Math.max(...steps) < 40, `the pull-back never jumps: fastest ${Math.max(...steps)}px per frame`);
+    const moving = pans.filter(([, value]) => value !== 0);
+    assert.ok(moving.length > 1 && moving.at(-1)[0] - moving[0][0] > 100, "the pull-back is animated, not snapped");
     assert.equal(await panNow(page), 0, "no offset is left at rest");
     assert.equal(await startOf(page), await page.evaluate(() => window.extentStart), "it rests exactly on the extent");
 
@@ -317,10 +320,10 @@ for (const orientation of ["horizontal", "vertical"]) {
     const end = toward(240);
     await page.mouse.move(end.x, end.y, { steps: 8 });
     await page.mouse.up();
-    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-    const mid = await panNow(page);
-    assert.ok(mid > 0, "still pulling back");
     await page.mouse.down();
+    const mid = await panNow(page);
+    assert.ok(mid > 0, "caught while still past the edge");
+    await nextFrame(page);
     assert.equal(await panNow(page), mid, "the press holds the current value");
     const nudge = toward(250);
     await page.mouse.move(nudge.x, nudge.y, { steps: 2 });

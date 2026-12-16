@@ -15,6 +15,182 @@ const mapPoint = (map, x, y) => map.evaluate((e, [x, y]) => {
   const { left, top } = e.getBoundingClientRect();
   return { x: left + e.clientLeft + x * e.clientWidth, y: top + e.clientTop + y * e.clientHeight };
 }, [x, y]);
+
+test("M10: disabled and off match the static mount; runtime enable, disable and both reduced modes", async (t) => {
+  const page = await open(t);
+  const result = await page.evaluate(async () => {
+    const { mountNetwork } = await import("/dist/network-browser.js");
+    const { frequency, networkOptions } = await import("/demo/network-fixtures.mjs");
+    const periods = [
+      { date: "2042-06-02", observedEdgeIds: ["north-direct"], peerBands: { "mira-north": "zero" } },
+      { date: "2042-06-06", observedEdgeIds: ["oro-direct"] },
+    ];
+    const data = { ...frequency, periods };
+    const options = { name: "Time test", layout: networkOptions };
+    const root = document.createElement("div");
+    document.body.append(root);
+    const counts = { listeners: 0, media: 0, timers: 0, frames: 0, animations: 0 };
+    const originals = [
+      [EventTarget.prototype, "addEventListener", "listeners"], [window, "matchMedia", "media"],
+      [window, "setTimeout", "timers"], [window, "setInterval", "timers"],
+      [window, "requestAnimationFrame", "frames"], [Element.prototype, "animate", "animations"],
+    ].map(([object, key, counter]) => {
+      const original = object[key];
+      object[key] = function (...args) {
+        counts[counter]++;
+        return original.apply(this, args);
+      };
+      return () => { object[key] = original; };
+    });
+    const snapshot = () => ({ html: root.innerHTML, counts: { ...counts }, animations: root.getAnimations({ subtree: true }).length });
+    // Glide (M8) is on by default and has its own resource test; hold it off so only networkTime varies.
+    const cases = [{ glide: false }, { networkTime: false, glide: false }, { level: "off", networkTime: true }].map((motion, i) => {
+      for (const key of Object.keys(counts)) counts[key] = 0;
+      const handle = mountNetwork(root, i === 0 ? frequency : data, { ...options, motion }).value;
+      const value = snapshot();
+      handle.destroy();
+      return value;
+    });
+    originals.forEach((restore) => restore());
+    const handle = mountNetwork(root, data, options).value;
+    const staticMap = root.querySelector(".gn-map");
+    const disabled = handle.setDate(periods[1].date);
+    const invalid = handle.update({ ...data, periods: [{ ...periods[0], date: "2042-02-30" }] });
+    handle.setMotion({ level: "full", networkTime: true });
+    const slider = root.querySelector("input[type=range]");
+    slider.focus();
+    const before = root.querySelector('[data-network-node="mira-north"]').getAttribute("transform");
+    const undated = [...root.querySelectorAll("option")].some((option) => /pax-membership.*undated/.test(option.textContent));
+    const accepted = handle.setDate(periods[1].date);
+    const osReduced = root.querySelectorAll("[data-network-fading]").length;
+    const focus = document.activeElement === slider;
+    const after = root.querySelector('[data-network-node="mira-north"]').getAttribute("transform");
+    const filtered = !root.querySelector('[data-network-edge="north-direct"]') && !!root.querySelector('[data-network-edge="oro-direct"]');
+    handle.setMotion({ level: "reduced", networkTime: true });
+    handle.setDate(periods[0].date);
+    const hostReduced = root.querySelectorAll("[data-network-fading]").length;
+    handle.setMotion({ level: "off", networkTime: true });
+    return { cases, disabled, invalid: invalid.diagnostics[0].code, undated, accepted, osReduced, hostReduced, focus, filtered,
+      differentBand: before !== after, unchanged: root.innerHTML === cases[0].html, sameMap: staticMap === root.querySelector(".gn-map") };
+  });
+  assert.deepEqual(result.cases[1], result.cases[0]);
+  assert.deepEqual(result.cases[2], result.cases[0]);
+  assert.deepEqual(result.cases[0].counts, { listeners: result.cases[0].counts.listeners, media: 0, timers: 0, frames: 0, animations: 0 });
+  const { cases, ...behavior } = result;
+  assert.deepEqual(behavior, { disabled: false, invalid: "invalid-network-time", undated: true, accepted: true,
+    osReduced: 0, hostReduced: 0, focus: true, filtered: true, differentBand: true, unchanged: true, sameMap: true });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const lifecycle = await page.evaluate(async () => {
+    const { recency } = await import("/demo/network-fixtures.mjs");
+    const { view } = window.graphitiNetworks.find(({ id }) => id === "recency-map");
+    const root = document.querySelector("#recency-map");
+    const slider = () => root.querySelector("input[type=range]");
+    const picker = root.querySelector(".gn-info select");
+    view.setMotion({ level: "reduced", networkTime: true });
+    view.setDate("2042-06-09");
+    const animations = root.querySelectorAll("[data-network-fading]").length;
+    picker.value = JSON.stringify(["edge", "relay-36-signal"]);
+    picker.dispatchEvent(new Event("change"));
+    root.querySelector(".gn-inspector button").focus();
+    view.setDate("2042-06-12");
+    const hiddenInspectorFallback = document.activeElement === picker;
+    slider().focus();
+    view.update(recency);
+    const updatedSlider = document.activeElement === slider();
+    view.setMotion({ networkTime: false });
+    const disabledFallback = document.activeElement === picker;
+    view.setMotion({ networkTime: true });
+    slider().focus();
+    const entered3D = view.setMode("3d");
+    const spatialFallback = document.activeElement === picker && !slider();
+    const focusIncident = () => {
+      view.setDate("2042-06-09");
+      picker.value = JSON.stringify(["node", "relay-36"]);
+      picker.dispatchEvent(new Event("change"));
+      root.querySelector(".gn-inspector select").focus();
+    };
+    const reveal = [...root.querySelectorAll(".gn-inspector button")].find((button) => button.textContent === "Reveal selection");
+    view.setMode("2d");
+    focusIncident();
+    view.setMotion({ level: "off", networkTime: true });
+    const disabledInspectorFallback = document.activeElement === reveal;
+    view.setMotion({ networkTime: true });
+    focusIncident();
+    view.setMode("3d");
+    return { animations, hiddenInspectorFallback, updatedSlider, disabledFallback, entered3D,
+      spatialFallback, disabledInspectorFallback, spatialInspectorFallback: document.activeElement === reveal };
+  });
+  assert.deepEqual(lifecycle, { animations: 0, hiddenInspectorFallback: true, updatedSlider: true, disabledFallback: true,
+    entered3D: true, spatialFallback: true, disabledInspectorFallback: true, spatialInspectorFallback: true });
+});
+
+test("M10: rapid scrubbing retargets opacity and stays within the largest network fixture budget", async (t) => {
+  const page = await open(t, { viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" });
+  const slider = page.locator("#recency-map").getByRole("slider", { name: /Observation date/ });
+  await page.locator("#motion-panel summary").click();
+  await page.getByLabel("networkTime", { exact: true }).check();
+  await slider.focus();
+  await slider.press("End");
+  assert.match(await slider.getAttribute("aria-valuetext"), /2042-06-12/);
+  const metrics = await page.evaluate(async () => {
+    const root = document.querySelector("#recency-map");
+    const slider = root.querySelector("input[type=range]");
+    const step = (index) => {
+      slider.value = String(index);
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    const frame = () => new Promise(requestAnimationFrame);
+    while (root.querySelector("[data-network-fading]")) await frame();
+    const tasks = [];
+    const observer = new PerformanceObserver((list) => tasks.push(...list.getEntries()));
+    observer.observe({ type: "longtask" });
+    let activeFrame = await frame();
+    const start = activeFrame;
+    const frames = [];
+    let eased, retarget, fixedGeometry;
+    const durations = [];
+    for (const index of [0, 6, 8, 4, 1, 6, 0, 9]) {
+      const begin = performance.now();
+      step(index);
+      durations.push(performance.now() - begin);
+      const ghost = root.querySelector('[data-network-node="relay-36"][data-network-exiting]');
+      const transform = ghost?.getAttribute("transform");
+      for (let i = 0; i < 4; i++) {
+        const now = await frame();
+        frames.push(now - activeFrame);
+        activeFrame = now;
+      }
+      if (index === 0 && eased === undefined && ghost) {
+        eased = Number(getComputedStyle(ghost).opacity);
+        step(9);
+        retarget = Number(ghost.style.opacity);
+        fixedGeometry = ghost.getAttribute("transform") === transform;
+      }
+    }
+    while (root.querySelector("[data-network-fading]") && activeFrame - start < 1500) {
+      const now = await frame();
+      frames.push(now - activeFrame);
+      activeFrame = now;
+    }
+    const end = await frame();
+    frames.push(end - activeFrame);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    tasks.push(...observer.takeRecords());
+    observer.disconnect();
+    frames.sort((a, b) => a - b);
+    return { eased, retarget, fixedGeometry, frames: frames.length, p95: frames[Math.ceil(frames.length * .95) - 1],
+      maxTask: Math.max(0, ...tasks.filter((task) => task.startTime < end && task.startTime + task.duration > start)
+        .map(({ duration }) => duration)), maxInput: Math.max(...durations),
+      marks: root.querySelectorAll("[data-network-node]").length, exiting: root.querySelectorAll("[data-network-exiting]").length,
+      animations: root.querySelectorAll("[data-network-fading]").length };
+  });
+  t.diagnostic(JSON.stringify({ chromium: page.context().browser().version(), viewport: "1440x900", ...metrics }));
+  assert.ok(metrics.eased > 0 && metrics.eased < 1);
+  assert.ok(Math.abs(metrics.eased - metrics.retarget) < .02);
+  assert.equal(metrics.fixedGeometry, true);
+  assert.deepEqual([metrics.marks, metrics.exiting, metrics.animations], [61, 0, 0]);
+  assert.ok(metrics.frames >= 32 && metrics.p95 < 20 && metrics.maxTask <= 50 && metrics.maxInput <= 50);
+});
 const scenePoint = (map, { x, y }) => map.locator("svg > g").evaluate((g, { x, y }) => {
   const point = new DOMPoint(x, y).matrixTransform(g.getScreenCTM().inverse());
   return { x: point.x, y: point.y };
