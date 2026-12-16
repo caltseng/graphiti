@@ -341,8 +341,10 @@ durations, precision/uncertainty, relationship rails and directions, while DOM
 buttons handle access to nodes, groups and routes. All visible text is inserted
 as text, not HTML. Visible label qualifiers distinguish date precision,
 approximation, uncertainty, and open ends. The full catalogue covers offscreen, grouped and undated
-records and edges with no plotted route. After activation, press `F2` on the
-selected control to reach the inspector heading; `Escape` or **Close details**
+records and edges with no plotted route. Press `F2` on the current selection
+(including one set by the host) to reach the inspector heading. Calendar and
+relationship-first details both open beside the selection or as a phone sheet.
+`Escape` or **Close details**
 returns focus without scrolling, falling back to the plot if the control is
 gone. Plot focus follows a replaced node or group where possible.
 CSS variables on `.graphiti-timeline` define theme colors and `--gt-height`

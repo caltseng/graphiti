@@ -480,7 +480,7 @@
 .graphiti-timeline .gt-calendar-help .gt-key-reference::before { content: "●⇢"; border: none; }
 .graphiti-timeline .gt-calendar-help .gt-key-continued::before { content: "≫"; border: none; }
 .graphiti-timeline .gt-preview:not([hidden]),
-.graphiti-timeline.gt-calendar-mount:has(.gt-calendar:not([hidden])) > .gt-selection-card:not([hidden]) {
+.graphiti-timeline.gt-calendar-mount > .gt-selection-card:not([hidden]) {
   position: absolute;
   z-index: 4;
   box-sizing: border-box;
@@ -496,7 +496,7 @@
   line-height: 1.3;
   overflow-wrap: anywhere;
 }
-.graphiti-timeline.gt-calendar-mount:has(.gt-calendar:not([hidden])) > .gt-selection-card:not([hidden]) {
+.graphiti-timeline.gt-calendar-mount > .gt-selection-card:not([hidden]) {
   position: fixed;
   width: min(23.125rem, calc(100% - 16px));
   max-height: min(50dvh, 28rem);
@@ -555,7 +555,7 @@
 .graphiti-timeline .gt-preview-endpoints strong { flex: 1 0 100%; }
 @media (max-width: 599px) {
   .graphiti-timeline .gt-preview:not([hidden]),
-  .graphiti-timeline.gt-calendar-mount:has(.gt-calendar:not([hidden])) > .gt-selection-card:not([hidden]) {
+  .graphiti-timeline.gt-calendar-mount > .gt-selection-card:not([hidden]) {
     position: fixed;
     inset: auto 0 var(--gt-sheet-bottom, 0px) !important;
     width: 100%;

@@ -219,6 +219,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   selectionStatus.setAttribute("aria-live", "polite");
   const detailsEnabled = options.inspector !== false;
   let detailOrigin: HTMLElement | undefined;
+  let detailOriginSelection: string | undefined;
   let revealedOrigin: HTMLElement | undefined;
   let aggregateKey: string | undefined;
   let listSelection: string | undefined;
@@ -276,19 +277,21 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   root.append(catalogue, measure, selectionStatus);
 
   let revealedEdgeDate: string | undefined;
-  function setOrigin(control: HTMLElement | undefined) {
+  function setOrigin(control: HTMLElement | undefined, selectionKey?: string) {
     detailOrigin = control;
+    detailOriginSelection = selectionKey;
     revealedOrigin = undefined;
     revealedEdgeDate = undefined;
     relationshipMarker.hidden = true;
     rememberOrigin(control);
   }
   function positionDetails() {
-    if (!win || inspector.hidden || presentation !== "calendar") return;
+    if (!win || inspector.hidden) return;
     const key = detailOrigin?.dataset.gtAction ?? (view.selection && actionKey(view.selection.kind, view.selection.id));
-    const trigger = revealedOrigin?.isConnected ? revealedOrigin : detailOrigin?.isConnected && surface.contains(detailOrigin)
-      ? detailOrigin : key ? findButton(surface, key) : undefined;
-    const frame = viewport.getBoundingClientRect();
+    const chart = presentation === "relationships" ? context : surface;
+    const trigger = presentation === "calendar" && revealedOrigin?.isConnected ? revealedOrigin :
+      detailOrigin?.isConnected && chart.contains(detailOrigin) ? detailOrigin : key ? findButton(chart, key) : undefined;
+    const frame = (presentation === "relationships" ? picker : viewport).getBoundingClientRect();
     const anchor = trigger?.getBoundingClientRect() ?? frame;
     positionSelectionCard(inspector, anchor, Boolean(trigger));
   }
@@ -596,6 +599,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         const type = structural ? "Structural link" : "Non-structural link";
         const label = options.edgeTypeLabel ? edgeType(record) : edgeTitle(record);
         const link = action("edge", record.id, `${edgeName(record)}. ${type}`, label);
+        if (detailsEnabled) link.setAttribute("aria-keyshortcuts", "F2");
         const row = el(doc, "li");
         const caption = el(doc, "div", "gt-relationship-caption");
         caption.append(link, ...(options.edgeTypeLabel && label !== edgeTitle(record)
@@ -667,6 +671,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     options.onPresentationChange?.(presentation);
   }, { signal });
   picker.addEventListener("change", () => {
+    setOrigin(undefined);
     apply({ ...view, selection: { kind: "node", id: picker.value } });
   }, { signal });
   const controls = [
@@ -1718,7 +1723,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (!(kind === "node" ? timeline.graph.node(id) : timeline.graph.edge(id))) return;
       const selection = { kind, id };
       const changed = !sameSelection(selection, view.selection);
-      if (!inspector.contains(target)) setOrigin(origin);
+      if (!inspector.contains(target)) setOrigin(origin, key);
       if (target.dataset.gtListKey) {
         if (!changed) showSelection(false);
         reveal(selection, false, true);
@@ -1730,11 +1735,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }
       const inRelationshipPanel = presentation === "relationships" && context.contains(target);
       const navigate = kind === "node" && inRelationshipPanel;
-      showSelection(inspector.contains(target) || (presentation === "relationships" && !navigate));
+      showSelection(inspector.contains(target));
       if (navigate) {
         const title = context.querySelector("h3");
         if (title) focusControl(title);
-      } else if (!detailsEnabled && inRelationshipPanel && !target.isConnected) {
+      } else if (inRelationshipPanel && !target.isConnected) {
         focusControl(findButton(context, key) ?? picker);
       }
       if (changed) notify();
@@ -1778,10 +1783,18 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   listRoot?.addEventListener("click", handleClick, { signal });
   const detailsKey = (event: KeyboardEvent) => {
     if (inspector.hidden || !(event.target instanceof HTMLElement)) return false;
+    const target = event.target;
+    const selectionKey = !aggregateKey && inspector.dataset.eventDetail === undefined && view.selection
+      ? actionKey(view.selection.kind, view.selection.id) : undefined;
+    const matchesOrigin = target === detailOrigin || (detailOrigin?.dataset.gtListKey
+      ? target.dataset.gtListKey === detailOrigin.dataset.gtListKey
+      : !!detailOrigin?.dataset.gtAction && target.dataset.gtAction === detailOrigin.dataset.gtAction);
     if (event.key === "F2" && !event.altKey && !event.ctrlKey && !event.metaKey &&
-        (event.target === detailOrigin || (detailOrigin?.dataset.gtListKey
-          ? event.target.dataset.gtListKey === detailOrigin.dataset.gtListKey
-          : !!detailOrigin?.dataset.gtAction && event.target.dataset.gtAction === detailOrigin.dataset.gtAction))) {
+        ((matchesOrigin && detailOriginSelection === (selectionKey || undefined)) ||
+         (selectionKey && target.dataset.gtAction === selectionKey))) {
+      detailOrigin = target;
+      detailOriginSelection = selectionKey || undefined;
+      rememberOrigin(target);
       inspector.querySelector("h3")?.focus({ preventScroll: true });
     } else if (event.key === "Escape") closeSelectionDetails();
     else return false;
@@ -1838,6 +1851,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     setView: (next) => {
       const parsed = updateTimelineView(parseTimelineView(next), timeline).view;
       if (parsed.orientation !== view.orientation) explicitOrientation = true;
+      if (!sameSelection(parsed.selection, view.selection)) setOrigin(undefined);
       apply(parsed);
     },
     setOrientation: (orientation) => {

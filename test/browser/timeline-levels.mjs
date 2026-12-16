@@ -505,12 +505,35 @@ test("K: dense relationship-first cards retain endpoints, types and dates across
   }));
   if (screenshots) await root.screenshot({ path: join(screenshots, "relationship-dense.png") });
 
-  await exchange.click();
   const detail = root.locator(".gt-inspector");
+  const heading = detail.getByRole("heading", { level: 3 }).first();
+  const correspondence = incoming.getByRole("button", { name: /Exchanged letters.*Non-structural link/ });
+  const choose = (id) => page.evaluate((id) => window.probe.setView({
+    ...window.probe.getView(), selection: { kind: "edge", id },
+  }), id);
+  await choose("exchange");
+  await exchange.press("F2");
+  assert.ok(await heading.evaluate((node) => node === document.activeElement));
+  await heading.press("Escape");
+  assert.ok(await exchange.evaluate((button) => button === document.activeElement));
+
+  await exchange.focus();
+  const scroll = await page.evaluate(() => scrollY);
+  await page.keyboard.press("Enter");
+  assert.ok(await exchange.evaluate((button) => button === document.activeElement));
   await detail.getByText(`${records.other} → ${records.center}`, { exact: true }).waitFor();
   assert.deepEqual((await viewOf(page)).selection, { kind: "edge", id: "exchange" });
-  await detail.getByRole("button", { name: "Close details" }).click();
-  assert.equal(await exchange.evaluate((button) => document.activeElement === button), true);
+  await choose("correspondence");
+  await exchange.press("F2");
+  assert.ok(await exchange.evaluate((button) => button === document.activeElement));
+  await correspondence.press("F2");
+  assert.ok(await heading.evaluate((node) => {
+    const bounds = node.getBoundingClientRect();
+    return node === document.activeElement && bounds.top >= 0 && bounds.bottom <= innerHeight;
+  }));
+  assert.equal(await page.evaluate(() => scrollY), scroll);
+  await heading.press("Escape");
+  assert.ok(await correspondence.evaluate((button) => button === document.activeElement));
 
   await relationships.getByRole("button", { name: /Explore Unrecorded Station/ }).click();
   await relationships.getByRole("heading", { name: "Unrecorded Station" }).waitFor();
