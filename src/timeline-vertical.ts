@@ -44,10 +44,18 @@ export function narrowDetailOrientation(
 
 /** Reserve space for later labels before placing each one near its date. Grow sideways, never down. */
 export function packVerticalLabels(items: readonly { start: number; height: number }[], length: number,
-  first: number, gap: number) {
+  first: number, gap: number, inset = 0) {
   const positions = [];
   let column = 0;
   for (let i = 0; i < items.length; column++) {
+    // A single tall label gets a separate column, including the plot's end padding.
+    if (first + items[i]!.height > length) {
+      if (!column && first > 0) column++;
+      const height = Math.min(items[i]!.height, length + 2 * inset);
+      positions.push({ column, y: (length - height) / 2, height });
+      i++;
+      continue;
+    }
     let end = i;
     let remaining = 0;
     while (end < items.length) {
@@ -60,7 +68,7 @@ export function packVerticalLabels(items: readonly { start: number; height: numb
     for (; i < end; i++) {
       const { start, height } = items[i]!;
       const y = Math.max(top, Math.min(start - 8, length - remaining));
-      positions.push({ column, y });
+      positions.push({ column, y, height });
       top = y + height + gap;
       remaining -= height + gap;
     }
@@ -93,6 +101,7 @@ export interface VerticalColumnOptions<N> {
   readonly lanes: readonly string[];
   /** Time-axis length in CSS pixels. */
   readonly length: number;
+  readonly inset?: number;
   /** Cross-axis start after the pinned date labels. */
   readonly crossStart: number;
   /** Available cross-axis width. */
@@ -200,16 +209,16 @@ export function layoutVerticalColumns<N extends GraphNode, E extends GraphEdge>(
       const cardX = laneX + lineArea + leaderGap;
       const titleSize = sizes[offset];
       // Titles head the shared card column, leaving the lifespan tracks clear from the first day in view.
-      const title = titleSize ? { ...titleSize, x: cardX, y: 2 - options.header } : null;
+      const title = titleSize ? { width: titleSize.width, height: Math.min(titleSize.height, length + (options.inset ?? 0) - 2),
+        x: cardX, y: 2 - options.header } : null;
       const positions = packVerticalLabels(items.map(({ top }, index) =>
         ({ start: top, height: sizes[offset + index + 1]!.height })), length,
-        title ? title.y + title.height + 4 + cardGap : 0, cardGap);
+        title ? title.y + title.height + 4 + cardGap : 0, cardGap, options.inset);
       let end = cardX + cardWidth;
       for (const [index, { entry, glyph, top }] of items.entries()) {
-        const size = sizes[offset + index + 1]!;
-        const { column, y } = positions[index]!;
+        const { column, y, height } = positions[index]!;
         const trackX = laneX + trackInset + trackOf[index]! * columnTrack;
-        const label = { x: cardX + column * (cardWidth + cardGap), y, width: cardWidth, height: size.height };
+        const label = { x: cardX + column * (cardWidth + cardGap), y, width: cardWidth, height };
         end = label.x + cardWidth;
         const hitX = Math.max(laneX, trackX - 12);
         const mark = { entry, glyph, origin: { x: trackX, y: glyph.start }, label,

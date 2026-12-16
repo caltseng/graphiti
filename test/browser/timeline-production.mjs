@@ -60,8 +60,22 @@ test("N / P0-08: a fixed host scrolls only lanes with classic scrollbars", async
     }
   }
   assert.equal(await host.locator(".gt-stubs").count(), 0);
-  await page.locator("aside .gt-transition [data-gt-action]").first().click();
-  assert.equal((await state(page)).selection.kind, "edge");
+  const checkListFocus = async scope => {
+    const row = scope.locator(".gt-transition:visible").first();
+    for (const control of [row.locator("button").first(), row.locator("button").last(), row.locator("[data-gt-action]")]) {
+      await control.focus();
+      await page.evaluate(() => window.production.resize());
+      await nextFrame(page);
+      assert.ok(await control.evaluate(e => e === document.activeElement));
+    }
+    await page.keyboard.press("Enter");
+    await nextFrame(page);
+    assert.equal((await state(page)).selection.kind, "edge");
+    await page.keyboard.press("Escape");
+    await nextFrame(page);
+    assert.ok(await row.locator("[data-gt-action]").evaluate(e => e === document.activeElement));
+  };
+  await checkListFocus(page.locator("aside"));
   await page.evaluate(() => window.production.destroy());
   assert.equal(await page.locator("aside > *").count(), 0);
   await host.evaluate(async host => {
@@ -74,16 +88,48 @@ test("N / P0-08: a fixed host scrolls only lanes with classic scrollbars", async
   await nextFrame(page);
   assert.ok(await host.locator(".gt-stubs").isVisible());
   assert.equal(await host.evaluate(h => h.scrollHeight - h.clientHeight), 0);
+  await checkListFocus(host);
   await summary.click();
   await setSpan(page, 16);
   await page.evaluate(() => {
     window.production.setOrientation("vertical");
     window.production.setVisibleLanes([window.production.getVisibleLanes()[0]]);
   });
+
   await nextFrame(page);
   const plot = host.locator(".gt-viewport");
   assert.equal(await plot.locator(".gt-lane-title").count(), 1);
   assert.deepEqual(await plot.evaluate(v => [v.scrollWidth - v.clientWidth, v.scrollHeight - v.clientHeight]), [0, 0]);
+});
+
+test("N: short vertical calendars keep tall labels inside the surface and expose full names", async t => {
+    const page = await pageFor(t);
+    await page.evaluate(async () => {
+      const { mountTimeline } = await import("/dist/timeline-browser.js");
+      const { createTimeline } = await import("/dist/timeline.js");
+      const { states, statesOptions, war } = await import("/demo/ww2-fixtures.mjs");
+      const model = createTimeline(states, statesOptions);
+      if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+      const host = document.createElement("div");
+      document.body.replaceChildren(host);
+      const label = "A very long multiline historical description ".repeat(5);
+      mountTimeline(host, model.value, {
+        density: "compact", maxPlotHeight: 64, nodeLabel: () => label, laneTitle: () => label,
+        initialView: { version: 1, orientation: "vertical", selection: null,
+          domain: { start: Date.UTC(1944, 0, 1) / 86400000, end: Date.UTC(1946, 0, 1) / 86400000 } },
+        presentationData: { events: war.nodes.map(n => ({ id: n.id, label, placement: n.at })) },
+      });
+    });
+    await nextFrame(page);
+    const plot = page.locator(".gt-viewport");
+    for (const selector of [".gt-lane-title", ".gt-event-label", ".gt-node-label"]) {
+      assert.ok(await plot.locator(selector).evaluateAll(elements => elements.length && elements.every(e => {
+        const box = e.getBoundingClientRect(), surface = e.closest(".gt-surface").getBoundingClientRect();
+        return box.height > 0 && box.top >= surface.top && box.bottom <= surface.bottom &&
+          (e.getAttribute("aria-label") ?? e.textContent).includes("historical description");
+      })), selector);
+    }
+    assert.equal(await plot.evaluate(v => v.scrollHeight - v.clientHeight), 0);
 });
 
 async function armPaint(page, type) {

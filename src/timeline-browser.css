@@ -728,6 +728,10 @@
 .graphiti-timeline[data-theme] .gt-anchor { fill: var(--gt-body); }
 /* V: vertical shared card columns. Tracks are thin lifespans; cards share one upright column per lane. */
 .graphiti-timeline[data-columns] .gt-column-track { stroke-width: 4; stroke-linecap: butt; }
+.graphiti-timeline[data-columns] .gt-labels :is(.gt-lane-title, .gt-event-heading, .gt-label, .gt-event-label) {
+  overflow: clip;
+  max-height: 100%;
+}
 .graphiti-timeline[data-columns] .gt-column-leader { fill: none; stroke-width: 1; }
 .graphiti-timeline[data-columns] :is(.gt-labels, .gt-measure) .gt-lane-title {
   writing-mode: horizontal-tb;

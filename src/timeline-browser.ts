@@ -228,7 +228,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     refreshCatalogue: refreshSelectionCatalogue, replaceModel,
   } = bindTimelineSelection(root, model, options, () => view, {
     fallbackFocus: () => presentation === "relationships" ? picker : viewport,
-    findOrigin: (key): HTMLElement | undefined => presentation === "relationships" ? findButton(context, key) : findPlotControl(key),
+    findOrigin: (key, origin): HTMLElement | undefined => presentation === "relationships" ? findButton(context, key) :
+      (origin.dataset.gtListKey ? listControl(origin.dataset.gtListKey) : undefined) ?? findPlotControl(key),
     scrollFocus: true,
     revealLabel: "Reveal on timeline",
     canRevealEdge: (edge): boolean => Boolean(edgeBounds(edge)),
@@ -574,6 +575,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     return node;
   });
   const orientationButton = toolButtons[5];
+  const listControl = (key: string) => [...stubs.querySelectorAll<HTMLButtonElement>("button[data-gt-list-key]")]
+    .find(control => control.dataset.gtListKey === key && control.getClientRects().length);
   const paintEndpoints = (flowing: boolean) => {
     const cards = new Map<string, HTMLButtonElement>();
     for (const card of surface.querySelectorAll<HTMLButtonElement>(".gt-node-label")) {
@@ -603,6 +606,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       };
       const from = endpoint(record.source, "From"), to = endpoint(record.target, "To");
       const phrase = action("edge", record.id, `${edgeName(record)}. ${describePlacement(placement)}`, edgeTitle(record));
+      for (const [index, control] of [from, phrase, to].entries()) control.dataset.gtListKey = JSON.stringify([record.id, index]);
       if (placement.kind !== "unplaced") row.append(el(doc, "time", "", describePlacement(placement)));
       row.append(from, " ", phrase, " ", to);
       const highlight = () => {
@@ -613,7 +617,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       for (const event of ["mouseenter", "mouseleave", "focusin", "focusout"]) row.addEventListener(event, highlight);
       return [{ row, from, to, record, alwaysShow: dated }];
     });
+    const focused = active();
+    const key = focused instanceof HTMLElement && stubs.contains(focused) ? focused.dataset.gtListKey : undefined;
     stubs.replaceChildren(...links.map(({ row }) => row));
+    if (key) (listControl(key) ?? viewport).focus({ preventScroll: true });
     return () => {
       const box = viewport.getBoundingClientRect();
       const visible = new Set<string>();
@@ -860,7 +867,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       };
     const arrangeAnnotations = () => measureBatch([() =>
       layoutTimeAnnotations(annotations, view.domain, axisLength, axisCross, level, vertical,
-        measureAnnotation, headingInset > axisInset, columns)])[0]!;
+        measureAnnotation, headingInset > axisInset, columns, axisInset)])[0]!;
     return { axisCross, maxWidth, measureNode, measureBatch, measureLabel, measureTitle, measureTitleMinimum, arrangeAnnotations,
       setColumn(width: number, titleLimit = 0) { column = width; wordLimit = titleLimit; } };
   }
@@ -993,7 +1000,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const crossStart = annotationLayout.crossStart;
       const plotWidth = Math.max(width, crossStart + 4 + shownLanes.length * columnLaneMinimum);
       plotLayout = layoutVerticalColumns(timeline, view, {
-        lanes: shownLanes, length: size.height, crossStart, width: plotWidth, header: 0, narrow,
+        lanes: shownLanes, length: size.height, inset: axisInset, crossStart, width: plotWidth, header: 0, narrow,
         measureBatch,
         ...(membership ? { membership } : {}),
         groupTitle: columnGroupTitle,

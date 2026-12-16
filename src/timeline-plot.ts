@@ -104,6 +104,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
       const heading = doc.createElement("h3");
       heading.className = "gt-lane-title";
       heading.textContent = title;
+      heading.title = title;
       if (captions.story && !captions.story.lane(lane.id)) heading.dataset.story = "quiet";
       fitLabel(heading, lane.title.x, lane.title.y, lane.title, wrapper);
       if (inset > axisInset && !vertical) {

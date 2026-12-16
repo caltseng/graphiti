@@ -129,7 +129,7 @@ export interface AnnotationLayout {
 export function layoutTimeAnnotations(
   annotations: TimeAnnotations, domain: TimeDomain, length: number, axisCross: number,
   level: TimelineLevel, vertical: boolean, measure: (text: string, kind: "period" | "event" | "heading", date?: string) => LabelSize,
-  sharedHeading = false, stacked = false,
+  sharedHeading = false, stacked = false, inset = 0,
 ): AnnotationLayout {
   const scale = timeScale(domain, length);
   let periodCross = 0;
@@ -153,11 +153,13 @@ export function layoutTimeAnnotations(
     return [{ event, start, end, size, labelAlong }];
   }).sort((a, b) => a.start - b.start || a.event.record.id.localeCompare(b.event.record.id)) : [];
   if (stacked && vertical) {
-    const eventHeadingSize = candidates.length ? measure(annotations.eventHeading, "heading") : { width: 0, height: 0 };
+    const heading = candidates.length ? measure(annotations.eventHeading, "heading") : { width: 0, height: 0 };
+    const eventHeadingSize = { width: heading.width, height: Math.min(heading.height, length + inset) };
     const positions = packVerticalLabels(candidates.map(({ start, size }) => ({ start, height: size.height })),
-      length, eventHeadingSize.height + 8, 6);
+      length, eventHeadingSize.height + 8, 6, inset);
     const events = candidates.map((candidate, i) =>
-      ({ ...candidate, labelAlong: positions[i]!.y, row: positions[i]!.column }));
+      ({ ...candidate, size: { ...candidate.size, height: positions[i]!.height },
+        labelAlong: positions[i]!.y, row: positions[i]!.column }));
     const eventRowCross = events.length
       ? Math.max(64, eventHeadingSize.width + 20, ...events.map(({ size }) => size.width + 20)) : 0;
     return { periods, events, periodCross, eventHeadingCross: 0, eventRowCross,
@@ -236,6 +238,7 @@ export function renderTimeAnnotations(
     const heading = doc.createElement("span");
     heading.className = "gt-event-heading";
     heading.textContent = layout.eventHeading;
+    heading.title = layout.eventHeading;
     const headingCross = axisCross + layout.periodCross + (layout.stacked ? 14 : 0);
     heading.style.left = `${vertical ? headingCross : layout.sharedHeading ? 0 : inset + 4}px`;
     heading.style.top = `${vertical ? inset : axisCross + layout.periodCross}px`;
