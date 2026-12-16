@@ -63,6 +63,8 @@ export function bindDataFlip(motion: MotionController, marks: () => Iterable<Mar
     ghost?: { label: string | null; className: string };
     svg?: { mark: SVGElement; matrix: DOMMatrix } };
   const view = clip?.ownerDocument.defaultView;
+  // Marks this FLIP is holding or animating; only they need computed values when it is interrupted.
+  const moving = new Set<Element>();
   const visible = (box: DOMRect, bounds: DOMRect | undefined) => !bounds ||
     (box.right > bounds.left && box.left < bounds.right && box.bottom > bounds.top && box.top < bounds.bottom);
   return {
@@ -71,10 +73,11 @@ export function bindDataFlip(motion: MotionController, marks: () => Iterable<Mar
       if (!effect.enabled()) return;
       const bounds = clip?.getBoundingClientRect();
       const prior = new Map<string, Sample>();
-      const running = effect.running();
+      const flipping = effect.running();
       for (const [key, node, scaleOnly] of marks()) {
         const box = node.getBoundingClientRect();
         if (!visible(box, bounds)) continue;
+        const running = flipping && moving.has(node);
         // Trace-dimmed marks keep their resting opacity in FLIPs and exit copies.
         const traced = !running && !scaleOnly && node.closest("[data-lineage-trace]") !== null;
         const style = running || scaleOnly || traced ? node.ownerDocument.defaultView!.getComputedStyle(node) : undefined;
@@ -101,6 +104,7 @@ export function bindDataFlip(motion: MotionController, marks: () => Iterable<Mar
     },
     play(prior: Map<string, Sample> | undefined) {
       effect.stop();
+      moving.clear();
       if (!prior || !effect.enabled()) return;
       const bounds = clip?.getBoundingClientRect();
       const next = Array.from(marks(), ([key, node, scaleOnly]) => ({
@@ -109,6 +113,7 @@ export function bindDataFlip(motion: MotionController, marks: () => Iterable<Mar
       const held: { node: HTMLElement | SVGElement; frames: Keyframe[]; opacity: string; translate: string;
         transition: string }[] = [];
       const start = (node: HTMLElement | SVGElement, frames: Keyframe[]) => {
+        moving.add(node);
         if (!deferStart) {
           effect.animate(node, frames);
           return;

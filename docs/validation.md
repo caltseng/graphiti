@@ -743,6 +743,46 @@ hold their first keyframe for one extra frame (about 17 ms), before the
 220 ms change animation. With a 2× local throttle, the frame-2 misses
 disappeared. The frame-1 miss that motion-off rendering also shows remained.
 
+The hosted run for the Round 6 head `d0c0209`
+([run 49920844819](https://github.com/caltseng/graphiti/actions/runs/49920844819/job/153858758870),
+EPYC 7763) still failed: vertical 33.3 ms, horizontal 16.8 ms. Its slow filter
+frames were index 0 and 1, not 2, so the throttled local run had not
+reproduced the hosted cause.
+
+#### Round 7: the probe's setup motion, measured on its own
+
+Hosted index 0 is the frame that runs `update()`. The probe reached Years with
+`setView`. With `transitions` off, that level change runs the same data-change
+FLIP, and the filter step began while it was still running. The filter then
+sampled moving marks through the interrupted path, which reads computed style
+for every mark. Median of five interleaved, unthrottled local runs, vertical,
+in ms:
+
+| Filter frame | Setup FLIP still running | Setup settled |
+|---|---:|---:|
+| 0, runs `update()` | 8.0 / 8.3 | 3.8 / 3.6 |
+| 1, renders the change | 14.6 / 14.4 | 11.9 / 12.3 |
+
+Both are real user paths, so both are now measured with the unchanged sampler
+and limits:
+
+- `timeline horizontal` and `timeline vertical` reach Years with
+  `dataChanges` off and turn it on before the first step. They measure a
+  filter from rest, as the probe intended.
+- `timeline horizontal interrupted` and `timeline vertical interrupted` keep
+  the old setup. The filter starts in the first frame of the level-change FLIP
+  and asserts that the FLIP was running (`inFlight`).
+
+With a 1.3× local throttle, interleaved, the vertical gate failed 4 of 10 runs
+with the interrupted setup and 1 of 10 from rest. Horizontal failed none.
+
+The interrupted capture now reads computed style only for the marks this FLIP
+is holding or animating (20 of the about 500 plotted elements vertically, 14
+horizontally). Other marks are at rest and are sampled as they are when
+settled. This removes per-mark style reads from the update frame; the local
+host was too loaded to resolve the saving (about 1 ms or less) in frame
+timings.
+
 “None” means the Long Tasks observer reported no entry. Experimental 3D
 renderer updates remain instant and are not covered by this M4 budget.
 
@@ -797,6 +837,30 @@ on Xeon 6975P-C, with the restored limits, measured **16.8 ms p95 with no long
 task** horizontally and **16.7 ms p95 with no long task** vertically, across
 all six transitions. On the same CPU model, the integrated baseline above had
 measured 33.2 / 62 ms vertically. Both orientations met the original limits.
+
+#### First vertical Decades on other runners (open)
+
+This M0 long task reproduces on `main` and does not come from M4 data-change
+motion, which does no work on level changes while `transitions` is on. The
+first vertical move from Overview to Decades exceeded 50 ms on most hosted
+runner classes after `8d5061a`. Across about 40 hosted Timeline browser runs:
+EPYC 7763 57–75 ms, including 59 ms on `main` at `400f959` and 57 ms on
+`d0c0209`; EPYC 9V74 50–61 ms; EPYC 9V45 53 ms; Xeon Platinum 52–78 ms;
+Xeon 6975P 51–53 ms or no long task. Later transitions stay near 0, with an
+occasional 52 ms. The `8d5061a` pass was on the fastest class.
+
+Locally, on a quiet host, the task is 64–76 ms. A trace splits it into
+about 20 ms of style recalculation and 14 ms of layout (forced reads in
+`preparePaint`, label measurement and `paintLaneContinuations`, plus the
+closing frame), about 7 ms of paint, prepaint and layerization, and about
+35 ms of script. Much of the script is first-run cost. The overview never runs
+the route and column code, so on the first Decades paint V8 runs it cold.
+Before the measured step, a Years and Overview round trip brings the task to
+46–49 ms; an earlier Decades visit, which also fills the label measurement
+cache, brings it to 40–48 ms. Marking every bundle for eager compilation
+(`//# allFunctionsCalledOnLoad`) saved only about 4 ms in interleaved runs.
+No change small enough for this PR keeps the task under 50 ms on the slower
+classes. The limit is unchanged.
 
 ### Chart entrance and feedback (M5/M7)
 
