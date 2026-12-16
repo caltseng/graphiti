@@ -64,3 +64,6 @@ jobs:
       - name: Gate production-scale timeline motion
         if: ${{ !cancelled() }}
         run: node --test test/browser/timeline-motion-budget.mjs
+      - name: Gate timeline and lineage trace motion
+        if: ${{ !cancelled() }}
+        run: node --test test/browser/lineage-trace.mjs

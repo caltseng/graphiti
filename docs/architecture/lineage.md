@@ -119,8 +119,13 @@ roots. Outside focus stays outside.
 Clear restores focus to the selected item. Callback effects outside the mount
 remain host-owned; synchronous `update` from `onDrill` is supported.
 
-No motion is animated, regardless of `reducedMotion` (which otherwise follows
-the system preference). Mounts have instance-local state and no generated IDs;
+Camera and scope changes remain instant. Card selection runs the
+[M2 trace](../spec/motion-requirements.md#m2-trace-behavior) by default. Edge `kind`
+values `claim`, `claimed`, and `disputed` use the tentative dash independently
+of `role`. Use `motion: { trace: false }` or `setMotion({ trace: false })` to
+disable the effect. System reduced motion and `motion.level: "reduced"` keep
+the selection emphasis without movement; `reducedMotion` remains supported.
+Mounts have instance-local state and no generated IDs;
 `destroy()` is idempotent and removes only owned DOM, gestures and observers.
 Updates after destroy explicitly fail. There is no serialized camera/history
 contract in this slice.

@@ -73,7 +73,8 @@ starting rotation. The globe's imperative `flyTo` snaps to the requested view
 in reduced or off mode.
 
 The current effects are timeline level/context transitions and preview feedback,
-pie drill/up, and globe rotation and flight. Other capabilities are reserved for
+[selected-lineage traces](../spec/motion-requirements.md#m2-trace-behavior) on timeline
+and lineage, pie drill/up, and globe rotation and flight. Other capabilities are reserved for
 the later [M1–M10 stages](../spec/motion-requirements.md). The internal
 `src/motion.ts` policy resolves levels once per mounted chart and owns timing,
 easing, interruptible value sampling, and capability-scoped effect setup/cleanup.
