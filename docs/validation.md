@@ -110,8 +110,9 @@ both orientations at 1440x900, compact density and normal motion. First
 render is fixture construction through the second animation frame at fit.
 For each level, a native zoom button moves to a measured window near 1970
 (90, 38, 12 or 3 years). Zoom timing runs from the click to the animation
-frame after axis repaint. Pan timing samples animation-frame intervals during
-an actual pointer drag; pointer release and its layout are timed separately.
+frame after the axis and plotted records repaint. Pan timing samples
+animation-frame intervals while a pointer drag moves the plotted records;
+pointer release and its layout are timed separately.
 Timings are single samples, not input-to-display or supported-capacity claims.
 The matrix checks for actual render, zoom and pan effects; Scenario N above
 still enforces the production latency budgets separately.
@@ -123,15 +124,15 @@ zoom paint**.
 
 | Records | Orientation | First render at fit | Overview | Decades | Years | Months |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: |
-| 109 | Horizontal | 56.4 | 16.8 / 52.5 | 16.7 / 84.4 | 16.7 / 45.2 | 16.8 / 51.1 |
-| 109 | Vertical | 78.7 | 16.8 / 48.3 | 16.8 / 97.4 | 16.7 / 46.7 | 16.7 / 55.9 |
-| 1,000 | Horizontal | 307.4 | 16.7 / 114.1 | 16.8 / 529.7 | 16.8 / 267.9 | 16.8 / 185.0 |
-| 1,000 | Vertical | 436.2 | 16.8 / 146.0 | 50.0 / 982.2 | 16.8 / 300.6 | 16.7 / 203.4 |
-| 10,000 | Horizontal | 3,077.8 | 16.7 / 606.8 | 133.4 / 9,015.9 | 250.0 / 8,040.7 | 116.7 / 2,080.1 |
-| 10,000 | Vertical | 5,429.3 | 16.8 / 645.8 | 566.6 / 55,101.4 | 250.0 / 8,916.9 | 100.0 / 3,077.2 |
+| 109 | Horizontal | 93.4 | 16.7 / 60.6 | 16.7 / 118.8 | 16.7 / 59.0 | 16.8 / 73.6 |
+| 109 | Vertical | 83.8 | 16.7 / 52.0 | 16.7 / 164.8 | 16.7 / 72.8 | 16.7 / 63.2 |
+| 1,000 | Horizontal | 352.6 | 16.7 / 149.5 | 33.4 / 774.2 | 33.4 / 345.5 | 33.3 / 216.3 |
+| 1,000 | Vertical | 556.3 | 16.8 / 243.8 | 83.4 / 1,856.2 | 33.4 / 590.6 | 33.3 / 307.0 |
+| 10,000 | Horizontal | 5,285.9 | 33.3 / 821.9 | 249.9 / 11,302.8 | 300.1 / 8,497.8 | 133.2 / 1,961.6 |
+| 10,000 | Vertical | 5,550.1 | 16.7 / 735.7 | 483.2 / 45,918.6 | 183.4 / 7,294.7 | 83.4 / 2,328.2 |
 
 All measured interactions changed the view, but the dense 10,000-record
-vertical Decades window took about 55 seconds to redraw on zoom and 33
+vertical Decades window took about 46 seconds to redraw on zoom and 43
 seconds to settle after drag. This is a stress fixture, not a responsive
 10,000-record capacity claim.
 

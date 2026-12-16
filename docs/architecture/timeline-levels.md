@@ -10,9 +10,10 @@ changing selection do not by themselves change level. The level is derived, not
 stored in the serialized `TimelineView`.
 
 The [Observatory exhibit](../../demo/production-timeline.mjs) is a host example:
-its level picker requests date windows through `setView`, while `getLevel()`
-and `onLevelChange` reflect the level the calendar actually renders. Changing
-the fixture replaces the mount, retaining orientation in one chart.
+its **Jump to level** action requests a centered date window through `setView`,
+even when the selected level already matches Fit. `getLevel()` and
+`onLevelChange` reflect the level the calendar actually renders. Changing the
+fixture replaces the mount, retaining orientation in one chart.
 
 Initial spans at or below 4, 20 and 60 mean Gregorian years select months,
 years and decades respectively; wider spans select overview. Zooming in uses

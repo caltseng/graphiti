@@ -59,8 +59,9 @@ horizontal scrolling.
 
 The synthetic **Observatory network** scales the same calendar to 18 lanes,
 109 records, 90 relationships and 40 events. Lanes scroll inside one shared plot
-without duplicating its time axis. Choose 1,000 or 10,000 records and jump
-between Overview, Decades, Years and Months near the 1970 cluster.
+without duplicating its time axis. Choose 1,000 or 10,000 records, select
+Overview, Decades, Years or Months, and use **Jump to level** to center on the
+1970 cluster. Use the chart's **Fit timeline** control to return to the full span.
 
 ![The Observatory network in Overview, showing the record and zoom-level selectors and one horizontal time axis.](gallery/timeline-production.png)
 

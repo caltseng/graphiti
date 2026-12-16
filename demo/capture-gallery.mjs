@@ -121,6 +121,7 @@ try {
       if (await fixture.inputValue() !== records) await fixture.selectOption(records);
       if (name === "timeline-scale-months") {
         await page.locator("#observatory-level").selectOption("months");
+        await page.locator(target).getByRole("button", { name: "Jump to level" }).click();
         await page.locator('#production-timeline .graphiti-timeline[data-level="months"]').waitFor();
       }
     }

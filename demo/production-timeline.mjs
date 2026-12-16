@@ -128,7 +128,7 @@ if (exhibit) {
     level.value = chart.getLevel();
   }
   fixture.addEventListener("change", load);
-  level.addEventListener("change", () => {
+  document.getElementById("observatory-jump").addEventListener("click", () => {
     const domain = observatoryDomain(observatorySpans[level.value]);
     if (!chart) load();
     chart.setView({ ...chart.getView(), domain });

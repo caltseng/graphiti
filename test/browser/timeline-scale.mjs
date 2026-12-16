@@ -33,6 +33,7 @@ test("P0-11: the Observatory gallery switches fixtures and zooms one chart", asy
   const exhibit = page.locator("#production-timeline-exhibit");
   const fixture = exhibit.getByLabel("Records");
   const level = exhibit.getByLabel("Zoom level");
+  const jump = exhibit.getByRole("button", { name: "Jump to level" });
   await root.getByRole("button", { name: "Switch timeline orientation" }).click();
   for (const records of [1_000, 10_000, 109]) {
     await fixture.selectOption(String(records));
@@ -40,7 +41,13 @@ test("P0-11: the Observatory gallery switches fixtures and zooms one chart", asy
     assert.equal(await plot.getAttribute("data-orientation"), "vertical");
     assert.equal(await level.inputValue(), "overview");
     if (records !== 1_000) continue;
+    const range = root.locator(".gt-range");
+    const fitRange = await range.textContent();
+    await jump.click();
+    await nextFrame(page);
+    assert.notEqual(await range.textContent(), fitRange, "Overview can jump from fit to the 1970 window");
     await level.selectOption("months");
+    await jump.click();
     await nextFrame(page);
     assert.equal(await root.locator(".graphiti-timeline").getAttribute("data-level"), "months");
     await root.getByRole("button", { name: "Fit timeline" }).click();
@@ -50,23 +57,37 @@ test("P0-11: the Observatory gallery switches fixtures and zooms one chart", asy
 
 const view = (page) => page.evaluate(() => window.observatory.chart.getView());
 const time = (page) => page.evaluate(() => performance.now());
+const markGeometry = (drawing) => drawing.evaluate((svg) => {
+  const marks = svg.querySelectorAll(".gt-duration, .gt-anchor, .gt-hollow-duration");
+  return { count: marks.length, bounds: [...marks].slice(0, 8).map((mark) => {
+    const { x, y, width, height } = mark.getBBox();
+    return [x, y, width, height];
+  }) };
+});
 
 async function measureZoom(page, button) {
   await button.evaluate((button) => {
-    const axis = button.closest(".graphiti-timeline").querySelector(".gt-axis");
+    const chart = button.closest(".graphiti-timeline");
+    const axis = chart.querySelector(".gt-axis");
+    const drawing = chart.querySelector(".gt-surface > svg");
     button.addEventListener("click", ({ timeStamp }) => {
       window.zoomPaint = null;
-      const observer = new MutationObserver(() => {
+      let axisPainted = false, drawingPainted = false;
+      const observer = new MutationObserver((records) => {
+        axisPainted ||= records.some(({ target }) => target === axis);
+        drawingPainted ||= records.some(({ target }) => target === drawing);
+        if (!axisPainted || !drawingPainted) return;
         observer.disconnect();
         requestAnimationFrame(() => { window.zoomPaint = performance.now() - timeStamp; });
       });
       observer.observe(axis, { childList: true });
+      observer.observe(drawing, { childList: true });
     }, { capture: true, once: true });
   });
   await button.click({ timeout: 120_000 });
   await nextFrame(page);
   const elapsed = await page.evaluate(() => window.zoomPaint);
-  assert.ok(Number.isFinite(elapsed), "the zoom click repainted the date axis");
+  assert.ok(Number.isFinite(elapsed), "the zoom click repainted the date axis and plot");
   return elapsed;
 }
 
@@ -88,6 +109,12 @@ async function measurePan(page, plot, orientation, level) {
   assert.ok(point, "drag starts on the plot background");
   const { x, y } = point;
   const before = await view(page);
+  const drawing = plot.locator(".gt-surface > svg");
+  const position = () => drawing.evaluate((svg, vertical) => {
+    const { x, y } = svg.getBoundingClientRect();
+    return vertical ? y : x;
+  }, orientation === "vertical");
+  const initialPosition = await position();
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.evaluate(() => {
@@ -108,6 +135,7 @@ async function measurePan(page, plot, orientation, level) {
     cancelAnimationFrame(window.panFrame);
     return window.panFrames;
   });
+  assert.ok(await position() - initialPosition > 1, `${level}: plotted data move before drag release`);
   const released = await time(page);
   await page.mouse.up();
   await nextFrame(page);
@@ -144,10 +172,12 @@ for (const records of recordsByTier) {
       const root = page.locator("#scale-probe");
       const timeline = root.locator(".graphiti-timeline");
       const plot = root.locator(".gt-viewport");
+      const drawing = plot.locator(".gt-surface > svg");
       const zoomIn = root.getByRole("button", { name: "Zoom in", exact: true });
       await assertChart(root, records);
       assert.equal(await plot.getAttribute("data-orientation"), orientation);
       assert.equal(await timeline.getAttribute("data-level"), "overview");
+      assert.ok((await markGeometry(drawing)).count > 0, "fit renders visible dated marks");
 
       const levels = {};
       for (const [level, years] of Object.entries(spans)) {
@@ -158,9 +188,13 @@ for (const records of recordsByTier) {
         }, years);
         await nextFrame(page);
         const before = span((await view(page)).domain);
+        const beforeMarks = await markGeometry(drawing);
         const zoomPaintMs = await measureZoom(page, zoomIn);
+        const afterMarks = await markGeometry(drawing);
         assert.ok(span((await view(page)).domain) < before, `${level}: zoom reduced the visible span`);
         assert.equal(await timeline.getAttribute("data-level"), level);
+        assert.ok(afterMarks.count > 0, `${level}: visible dated marks remain after zoom`);
+        assert.notDeepEqual(afterMarks, beforeMarks, `${level}: zoom moves or changes plotted records`);
         levels[level] = { zoomPaintMs, ...await measurePan(page, plot, orientation, level) };
         assert.equal(await timeline.getAttribute("data-level"), level, "pan preserves the zoom level");
       }
