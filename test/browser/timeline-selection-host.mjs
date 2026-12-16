@@ -107,7 +107,11 @@ test("hosted selection retains focus and scroll; relationship index covers the f
       const status = host.getByRole("status").filter({ hasText: /^Selected: / });
       assert.equal(await status.getAttribute("aria-live"), "polite");
       const details = host.locator(touch && kind === "group" ? ".gt-preview" : ".gt-inspector");
-      if (!inspector) assert.equal(await host.locator(".gt-inspector").count(), 0);
+      if (!inspector) {
+        assert.equal(await host.locator(".gt-inspector").count(), 0);
+        assert.equal(await details.getByRole("button", { name: "Open group in place" }).count(), 0);
+        assert.equal(await details.getByRole("button", { name: /^Zoom to / }).count(), 1);
+      }
       const bounds = await details.boundingBox();
       assert.ok(bounds && bounds.x >= 0 && bounds.y >= 0 &&
         bounds.x + bounds.width <= width + 1 && bounds.y + bounds.height <= height + 1, JSON.stringify(bounds));
@@ -170,7 +174,7 @@ test("relationship index separates unverified dates and reveals a dated sentence
     host.style.cssText = "height: 620px; overflow: auto;";
     document.body.replaceChildren(host, Object.assign(document.createElement("div"), { style: "height: 100vh" }));
     window.selectionProbe = mountTimeline(host, model.value, {
-      inspector: false, rotateLabels: true, nodeLabel: (n) => `Station ${n.id.toUpperCase()}`,
+      rotateLabels: true, nodeLabel: (n) => `Station ${n.id.toUpperCase()}`,
       initialView: { ...resetTimelineView(model.value), domain: {
         start: Date.UTC(1949, 0, 1) / 86400000, end: Date.UTC(1952, 0, 1) / 86400000,
       } },
@@ -197,4 +201,9 @@ test("relationship index separates unverified dates and reveals a dated sentence
   await marker.waitFor({ state: "visible" });
   assert.match(await marker.textContent(), /Selected relationship: Station A.*Station B/);
   assert.equal(await index.getByRole("button", { name: "Show Station A on chart" }).count() > 0, true);
+  await page.keyboard.press("F2");
+  await host.getByRole("button", { name: "Reveal on timeline" }).press("Enter");
+  await nextFrame(page);
+  assert.deepEqual(await host.evaluate((h) => [h.scrollTop, scrollY, window.selectionProbe.getView().domain]), after);
+  assert.ok(await marker.isVisible());
 });

@@ -54,7 +54,7 @@ test("P0-12 Scenario M: months annotations keep precision, separation and keyboa
     document.querySelector("main").prepend(overlapping);
     const period = { label: "Period", start: { value: "1944" }, end: { value: "1945" } };
     mountTimeline(overlapping, result.value, {
-      name: "Overlapping periods probe", nodeLabel: (node) => node.label,
+      name: "Overlapping periods probe", inspector: false, nodeLabel: (node) => node.label,
       initialView: { ...resetTimelineView(result.value), domain: {
         start: day("1944-05-01"), end: day("1946-01-08") } },
       presentationData: { events: events.filter((event) => event.id === "dday"), contextPeriods: [period, period] },
@@ -138,6 +138,18 @@ test("P0-12 Scenario M: months annotations keep precision, separation and keyboa
   await page.evaluate(() => window.probe.setOrientation("horizontal"));
   await nextFrame(page);
   await assertEventCitations(page, root);
+  const withoutInspector = page.locator("#overlapping-periods-probe");
+  const event = withoutInspector.locator('.gt-event-label[data-gt-action*="dday"]');
+  await event.press("Enter");
+  assert.equal(await withoutInspector.locator(".gt-inspector").count(), 0);
+  await page.keyboard.press("F2");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  const source = withoutInspector.getByRole("link", { name: "D-Day archive <catalogue>" });
+  assert.ok(await source.evaluate((link) => link === document.activeElement));
+  await page.keyboard.press("Escape");
+  assert.equal(await source.count(), 0);
+  assert.ok(await event.evaluate((button) => button === document.activeElement));
 });
 
 async function assertEventCitations(page, root) {

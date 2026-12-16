@@ -134,7 +134,6 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
     origin = undefined;
   };
   const openDetails = (title: string, body: Node[], focus: boolean) => {
-    if (presentation.detailsEnabled === false) return;
     delete inspector.dataset.eventDetail;
     const heading = el(doc, "h3", "", title);
     heading.tabIndex = -1;

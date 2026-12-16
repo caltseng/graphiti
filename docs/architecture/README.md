@@ -317,11 +317,15 @@ uses the preview card beside the selected mark, or a bottom sheet below
 600 CSS px, without taking layout space. It can scroll its own longer content.
 Set `inspector: false` to omit it entirely while keeping selection and
 `onViewChange` available for a host-owned details panel. Hover previews and the
-full catalogue are independent of this option.
+full catalogue are independent of this option. Group and combined-route
+previews still provide member selection, and annotation events keep access to
+their citations because they are not graph selections.
 `resize` remeasures after host font/style changes. `fit` resets the domain only;
 `reset` also restores horizontal orientation and clears the selection.
 `reveal` selects a node/edge and brings its plotted time bounds into view; an
 edge uses both endpoint bounds and can reveal a group or an aggregate route.
+The relationship index and inspector's reveal action prefer the recorded
+relationship date, showing a dated guide when no route control is drawn.
 It returns false without moving time if the node or either edge endpoint is
 unplaced. `update` accepts a successfully validated full
 replacement, clamps time or clears invalid selections as above, and notifies the

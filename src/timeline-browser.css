@@ -620,15 +620,15 @@
 }
 .graphiti-timeline .gt-measure :is(.gt-label, .gt-lane-title, .gt-edge-label) { inline-size: max-content; }
 
-.graphiti-timeline .gt-inspector {
+.graphiti-timeline :is(.gt-inspector, .gt-event-details) {
   background: var(--gt-panel);
   border-radius: .6rem;
   padding: .75rem;
   margin-top: .65rem;
 }
 
-.graphiti-timeline .gt-inspector h3,
-.graphiti-timeline .gt-inspector p,
+.graphiti-timeline :is(.gt-inspector, .gt-event-details) h3,
+.graphiti-timeline :is(.gt-inspector, .gt-event-details) p,
 .graphiti-timeline .gt-inspector h4,
 .graphiti-timeline .gt-catalogue h3 { margin: 0 0 .45rem; overflow-wrap: anywhere; }
 .graphiti-timeline .gt-inspector > button { margin: 0 .4rem .2rem 0; }

@@ -30,7 +30,7 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
     readonly previewOnHover: (trigger: HTMLButtonElement) => boolean;
     readonly endpointButton: (id: string) => HTMLButtonElement;
     readonly edgePhrase: (edge: E) => string;
-    readonly openGroup: (trigger: HTMLButtonElement) => void;
+    readonly openGroup?: (trigger: HTMLButtonElement) => void;
     readonly zoomTo: (bounds: TimeDomain) => void;
     readonly positionSelection: (card: HTMLElement, trigger: HTMLElement) => void;
   },
@@ -152,8 +152,9 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
     endpoints.className = "gt-preview-endpoints";
     endpoints.hidden = true;
     if (group) {
+      const { openGroup } = options;
+      if (openGroup) footer.append(previewButton("Open group in place", "open", () => openGroup(target)));
       footer.append(
-        previewButton("Open group in place", "open", () => options.openGroup(target)),
         previewButton(`Zoom to ${groupRange(group.bounds)}`, "zoom", () => {
           dismiss(true);
           options.zoomTo(group.bounds);

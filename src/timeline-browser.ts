@@ -248,7 +248,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     detailsEnabled,
     positionDetails,
     revealLabel: "Reveal on timeline",
-    canRevealEdge: (edge): boolean => Boolean(edgeBounds(edge)),
+    canRevealEdge: (edge): boolean => Boolean(edgeDateBounds(edge.id) ?? edgeBounds(edge)),
     beforeDetails: () => {
       if (switchable) renderRelationships();
       refreshStory();
@@ -269,17 +269,17 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   switchButton.append(switchIcon);
   if (switchable) root.append(switchButton, relationships);
   root.append(calendar);
-  if (detailsEnabled) {
-    inspector.classList.add("gt-selection-card");
-    inspector.setAttribute("role", "region");
-    inspector.setAttribute("aria-label", "Timeline selection details");
-    root.append(inspector);
-  }
+  inspector.classList.add("gt-selection-card");
+  inspector.setAttribute("role", "region");
+  inspector.setAttribute("aria-label", "Timeline selection details");
+  if (detailsEnabled) root.append(inspector);
   root.append(catalogue, measure, selectionStatus);
 
+  let revealedEdgeDate: string | undefined;
   function setOrigin(control: HTMLElement | undefined) {
     detailOrigin = control;
     revealedOrigin = undefined;
+    revealedEdgeDate = undefined;
     relationshipMarker.hidden = true;
     rememberOrigin(control);
   }
@@ -321,6 +321,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     card.style.top = `${Math.max(minY, Math.min(maxY - height, y))}px`;
   }
   function showSelection(focus: boolean) {
+    if (!detailsEnabled && inspector.isConnected) {
+      closeDetails(false);
+      inspector.remove();
+    }
     const { selection } = view;
     aggregateKey = undefined;
     const label = selection?.kind === "node" ? labelOf(selection.id) :
@@ -454,7 +458,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     endpointButton: (id) => action("node", id, labelOf(id)),
     edgePhrase: edgeTitle,
     positionSelection: (card, trigger) => positionSelectionCard(card, trigger.getBoundingClientRect(), true),
-    openGroup: (trigger) => trigger.click(),
+    ...(detailsEnabled ? { openGroup: (trigger: HTMLButtonElement) => trigger.click() } : {}),
     zoomTo: (bounds) => apply({ ...view, domain: clampDomain(bounds, extent()).domain }),
     resolve(key) {
       const action = parseActionKey(key);
@@ -501,7 +505,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (selection.kind === "edge") {
       const edge = timeline.graph.edge(selection.id);
       if (!edge) throw new RangeError(`Unknown timeline edge ${JSON.stringify(selection.id)}.`);
-      const bounds = (preferDate ? edgeDateBounds(edge.id) : undefined) ?? edgeBounds(edge);
+      const date = preferDate ? edgeDateBounds(edge.id) : undefined;
+      if (date) revealedEdgeDate = edge.id;
+      const bounds = date ?? edgeBounds(edge);
       revealed = bounds !== null;
       next = { ...view, selection, domain: bounds ? revealDomain(view.domain, bounds, extent()).domain : view.domain };
     } else {
@@ -1409,7 +1415,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       return candidates.length === 1 && candidates[0] ? findPlotControl(candidates[0]) : undefined;
     };
     if (pendingReveal && !sameSelection(view.selection, pendingReveal.selection)) pendingReveal = undefined;
-    const listEdge = view.selection?.kind === "edge" && detailOrigin?.dataset.gtListKey === view.selection.id
+    const listEdge = view.selection?.kind === "edge" && revealedEdgeDate === view.selection.id
       ? view.selection.id : undefined;
     const date = listEdge && edgeDateBounds(listEdge);
     const along = date ? (Math.max(date.start, view.domain.start) - view.domain.start) / span() : -1;
@@ -1640,6 +1646,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (!aggregateKey && inspector.dataset.eventDetail === undefined && view.selection) {
       apply({ ...view, selection: null }, true);
     } else closeDetails(true);
+    if (!detailsEnabled) inspector.remove();
     detailOrigin = undefined;
     revealedOrigin = undefined;
   };
@@ -1657,7 +1664,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         changePresentation("calendar");
         showSelection(false);
       }
-      reveal(view.selection, true);
+      reveal(view.selection, true, true);
       if (switched) options.onPresentationChange?.(presentation);
       return;
     }
@@ -1671,6 +1678,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (!event) return;
       dismiss();
       target.focus({ preventScroll: true });
+      target.setAttribute("aria-keyshortcuts", "F2");
       setOrigin(target);
       const body = [el(doc, "p", "", describePlacement(event.placement))];
       const sourceLink = annotations.eventSourceLinks.get(id);
@@ -1683,6 +1691,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         if (source) citation.append(` \u2014 ${source}`);
         body.push(citation);
       } else if (source) body.push(el(doc, "p", "", `Source: ${source}`));
+      if (!detailsEnabled && !inspector.isConnected) {
+        inspector.classList.remove("gt-inspector");
+        inspector.classList.add("gt-event-details");
+        inspector.setAttribute("aria-label", "Timeline event details");
+        root.insertBefore(inspector, catalogue);
+      }
       openDetails(event.record.label, body, false);
       inspector.dataset.eventDetail = "";
       return;
