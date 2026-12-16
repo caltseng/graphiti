@@ -2,8 +2,8 @@
 
 The [M0–M10 requirements](../../spec/motion-requirements.md) govern implementation,
 including timing and accessibility where the prototypes differ. These are design references
-only: neither the recordings nor the [prototype sources](prototype/) are gallery or package
-runtime dependencies. The [recording index](gallery.html) can be opened locally.
+only: neither the recordings nor the prototype sources under `prototype/` are gallery or
+package runtime dependencies. The [recording index](gallery.html) can be opened locally.
 
 | Reference | Still | Video |
 | --- | --- | --- |
