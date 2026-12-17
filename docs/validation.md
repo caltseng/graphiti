@@ -59,6 +59,78 @@ does not qualify for quarantine. The M3 story-scroll race was fixed in
 The plain M4 vertical filter entry does not match the interrupted-FLIP probes
 in [#108](https://github.com/caltseng/graphiti/pull/108).
 
+### B/C/F/G keyboard details and focus return
+
+Both original failures were at `test/browser/timeline.mjs:154`, immediately
+after **Close details**. The assertion immediately after **Reveal on timeline**
+had already passed.
+
+| Historical attempt | Probe result (2026-12-14 UTC) | Hosted Ubuntu 24.04 CPU |
+|---|---|---|
+| [CSP 1](https://github.com/caltseng/graphiti/actions/runs/49323921761/attempts/1) | Fail, 15:37:30.584 | Not logged |
+| [CSP 2](https://github.com/caltseng/graphiti/actions/runs/49323921761/attempts/2) | Pass, 15:40:33.289 | AMD EPYC 7763 |
+| [Globe 1](https://github.com/caltseng/graphiti/actions/runs/49312420197/attempts/1) | Fail, 14:44:09.659 | Not logged |
+| [Globe 2](https://github.com/caltseng/graphiti/actions/runs/49312420197/attempts/2) | Pass, 14:48:15.215 | Intel Xeon 6975P-C |
+
+[The previously merged fix (#26)](https://github.com/caltseng/graphiti/pull/26)
+traced this to the assertion, not a lost keyboard focus: closing details
+restores focus, then a queued paint replaces the label and refocuses its
+replacement. The old locator could resolve before paint and compare a detached
+button after paint. The fix reads the active mark's action key in one browser
+evaluation, compares it to the original group, and checks again after paint.
+The [hosted diagnostic run](https://github.com/caltseng/graphiti/actions/runs/49320237956)
+logged 0/40 focused failures under contention at 15:22:59.631 UTC on
+2026-12-14. Those repetitions and the historical reruns do not count toward
+re-enabling the test.
+
+The fixed probe passed **32 consecutive fresh Timeline browser runs** on
+`5a6494b9db7b2ffae6983a5c1fc591427cf0474b`, with the same test and product
+code as the re-enabled gate. All are first attempts, dispatched on 2026-12-17
+04:54:47–04:55:39 UTC. The quarantine report was used to read the probe verdict;
+run 49979487790 passed this probe but failed the separate vertical M3 budget.
+
+| Hosted CPU model | Attempt 1 run IDs (all probe passes) |
+|---|---|
+| AMD EPYC 7763 | [49979397050], [49979400165], [49979409556], [49979422634], [49979452944], [49979483791], [49979495762] |
+| AMD EPYC 9V45 | [49979403286], [49979487790], [49979499651] |
+| AMD EPYC 9V74 | [49979393697], [49979416359], [49979441286], [49979444705], [49979448146], [49979466239], [49979475540], [49979491828] |
+| Intel Xeon 6973P-C | [49979448311] |
+| Intel Xeon 6975P-C | [49979406472], [49979413046], [49979430965], [49979437211], [49979443503], [49979461806], [49979470418], [49979479622] |
+| Intel Xeon Platinum 8573C | [49979419136], [49979427401], [49979457306], [49979503799], [49979507696] |
+
+[49979393697]: https://github.com/caltseng/graphiti/actions/runs/49979393697/attempts/1
+[49979397050]: https://github.com/caltseng/graphiti/actions/runs/49979397050/attempts/1
+[49979400165]: https://github.com/caltseng/graphiti/actions/runs/49979400165/attempts/1
+[49979403286]: https://github.com/caltseng/graphiti/actions/runs/49979403286/attempts/1
+[49979406472]: https://github.com/caltseng/graphiti/actions/runs/49979406472/attempts/1
+[49979409556]: https://github.com/caltseng/graphiti/actions/runs/49979409556/attempts/1
+[49979413046]: https://github.com/caltseng/graphiti/actions/runs/49979413046/attempts/1
+[49979416359]: https://github.com/caltseng/graphiti/actions/runs/49979416359/attempts/1
+[49979419136]: https://github.com/caltseng/graphiti/actions/runs/49979419136/attempts/1
+[49979422634]: https://github.com/caltseng/graphiti/actions/runs/49979422634/attempts/1
+[49979427401]: https://github.com/caltseng/graphiti/actions/runs/49979427401/attempts/1
+[49979430965]: https://github.com/caltseng/graphiti/actions/runs/49979430965/attempts/1
+[49979437211]: https://github.com/caltseng/graphiti/actions/runs/49979437211/attempts/1
+[49979441286]: https://github.com/caltseng/graphiti/actions/runs/49979441286/attempts/1
+[49979443503]: https://github.com/caltseng/graphiti/actions/runs/49979443503/attempts/1
+[49979444705]: https://github.com/caltseng/graphiti/actions/runs/49979444705/attempts/1
+[49979448146]: https://github.com/caltseng/graphiti/actions/runs/49979448146/attempts/1
+[49979448311]: https://github.com/caltseng/graphiti/actions/runs/49979448311/attempts/1
+[49979452944]: https://github.com/caltseng/graphiti/actions/runs/49979452944/attempts/1
+[49979457306]: https://github.com/caltseng/graphiti/actions/runs/49979457306/attempts/1
+[49979461806]: https://github.com/caltseng/graphiti/actions/runs/49979461806/attempts/1
+[49979466239]: https://github.com/caltseng/graphiti/actions/runs/49979466239/attempts/1
+[49979470418]: https://github.com/caltseng/graphiti/actions/runs/49979470418/attempts/1
+[49979475540]: https://github.com/caltseng/graphiti/actions/runs/49979475540/attempts/1
+[49979479622]: https://github.com/caltseng/graphiti/actions/runs/49979479622/attempts/1
+[49979483791]: https://github.com/caltseng/graphiti/actions/runs/49979483791/attempts/1
+[49979487790]: https://github.com/caltseng/graphiti/actions/runs/49979487790/attempts/1
+[49979491828]: https://github.com/caltseng/graphiti/actions/runs/49979491828/attempts/1
+[49979495762]: https://github.com/caltseng/graphiti/actions/runs/49979495762/attempts/1
+[49979499651]: https://github.com/caltseng/graphiti/actions/runs/49979499651/attempts/1
+[49979503799]: https://github.com/caltseng/graphiti/actions/runs/49979503799/attempts/1
+[49979507696]: https://github.com/caltseng/graphiti/actions/runs/49979507696/attempts/1
+
 ## M6 globe journey motion
 
 The required [Graphiti globe Chromium workflow](../.github/workflows/globe-browser.yml)
