@@ -35,7 +35,7 @@ import { bindStory, type StoryHandle, type StoryStep } from "./story.js";
 import { decorateDatedCard, decorateDetailCard, detailCardContent, detailCardLabel, usesDetailCards } from "./timeline-detail-cards.js";
 import { decorateEventLabel, layoutTimeAnnotations, timeAnnotations, timelineAxis, trimAxisEnd } from "./timeline-months.js";
 import type { TimeAnnotations } from "./timeline-months.js";
-import type { DetailRelationships } from "./timeline-detail-routes.js";
+import { detailCaptionTexts, planDetailRelationships, type DetailRelationships } from "./timeline-detail-routes.js";
 import { layoutOverview, overviewLabel, overviewRouteOverflow } from "./timeline-overview.js";
 import { allowsCalendarPageFlow, isPhoneOverview, renderPhoneOverview } from "./timeline-phone-overview.js";
 import {
@@ -1525,7 +1525,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   }
 
   let fittedPool: { key: string; pool: number } | undefined;
-  function layoutPaint(frame: PaintFrame, tile?: { fittedRowPool: number | undefined; clipWidth: number }) {
+  function layoutPaint(frame: PaintFrame, tile?: { fittedRowPool: number | undefined; clipWidth: number },
+    prepareLevel = false) {
     const { win, flowing, shownLevel, storyPlot, vertical, columns, anchoredDetail, visibleContext,
       showDetailRoutes, limit, width, height } = frame;
     const coarse = coarsePointer.matches;
@@ -1771,17 +1772,21 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }
       if (fitVertical && plotLayout.crossExtent < width) plotLayout = { ...plotLayout, crossExtent: width };
     }
+    let relationshipPlan: ReturnType<typeof planDetailRelationships<N, E>> | undefined;
+    if (prepareLevel && !tile && columns && showDetailRoutes) {
+      // Columns are vertical, so the content height is the frame height. Plan the relationship bundles and
+      // measure their captions against the new level's styles here, without mounting its plot.
+      const { relationships, measureRoute } = detailCaptioning(frame, scoped, axisCross, anchorCards, measureNode, height, false);
+      relationshipPlan = planDetailRelationships(view, size.height, plotLayout, relationships);
+      measureBatch(Array.from(detailCaptionTexts(relationshipPlan, relationships), (text) => () => measureRoute(text)));
+    }
     return { plotLayout, phone, scoped, axisCross, annotationLayout, anchorCards, groupedDetail, measureNode, measureBatch,
-      fittedRowPool };
+      fittedRowPool, relationshipPlan };
   }
 
-  let paintedColumns = false;
-  let paintedGraphics: { level: TimelineLevel; vertical: boolean } | undefined;
-  function plotCaptions(frame: PaintFrame, plan: ReturnType<typeof layoutPaint>, contentHeight: number, tile = false,
-    data = false) {
-    const { flowing, shownLevel, storyPlot, vertical, columns, anchoredDetail, visibleContext,
-      showDetailRoutes, limit, width, height } = frame;
-    const { phone, scoped, axisCross, annotationLayout, anchorCards, groupedDetail, measureNode, measureBatch } = plan;
+  function detailCaptioning(frame: PaintFrame, scoped: typeof timeline, axisCross: number, anchorCards: boolean,
+    measureNode: ReturnType<typeof measurePaint>["measureNode"], contentHeight: number, tile: boolean) {
+    const { flowing, shownLevel, storyPlot, vertical, columns, limit, width, height } = frame;
     const relationships: DetailRelationships<N, E> = {
       timeline: columns ? { ...timeline, lanes: shownLanes } : scoped, phrase, title: edgeTitle, type: edgeType, label: labelOf,
       viewportCross: vertical ? width : flowing ? Math.min(limit, contentHeight) : height,
@@ -1808,6 +1813,18 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         return node;
       });
     };
+    return { relationships, measureRoute };
+  }
+
+  let paintedColumns = false;
+  let paintedGraphics: { level: TimelineLevel; vertical: boolean } | undefined;
+  function plotCaptions(frame: PaintFrame, plan: ReturnType<typeof layoutPaint>, contentHeight: number, tile = false,
+    data = false, deferRoutes = false) {
+    const { flowing, shownLevel, storyPlot, vertical, columns, anchoredDetail, visibleContext, showDetailRoutes } = frame;
+    const { phone, scoped, axisCross, annotationLayout, anchorCards, groupedDetail, measureNode, measureBatch,
+      relationshipPlan } = plan;
+    const { relationships, measureRoute } =
+      detailCaptioning(frame, scoped, axisCross, anchorCards, measureNode, contentHeight, tile);
     const playbackEnabled = motionSettings.enabled("playback");
     const plainPlot = !phone && !storyPlot && !playbackEnabled && shownLevel !== "overview";
     // Tiles draw into their own layers, so they never reuse the painted view's marks.
@@ -1824,6 +1841,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       } } : {}),
       anchoredDetail,
       ...(showDetailRoutes ? { relationships } : {}),
+      ...(showDetailRoutes && !tile && relationshipPlan ? { relationshipPlan } : {}),
+      ...(showDetailRoutes && !tile && deferRoutes ? { deferRelationships: true } : {}),
       groupedDetail,
       playback: playbackEnabled,
       ...(columns ? { columns, reuseColumnControls: !tile && data && paintedColumns && !playbackEnabled } : {}),
@@ -1843,7 +1862,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     };
   }
 
-  function renderPaint(frame: PaintFrame, plan: ReturnType<typeof layoutPaint>, data: boolean) {
+  function renderPaint(frame: PaintFrame, plan: ReturnType<typeof layoutPaint>, data: boolean, deferRoutes = false) {
     feedback.clear();
     const { win, flowing, shownLevel, storyPlot, vertical, columns, plotAction, anchoredDetail, visibleContext,
       showDetailRoutes, limit, width, height, ticks } = frame;
@@ -1858,7 +1877,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     root.toggleAttribute("data-phone-overview", Boolean(phone));
     surface.toggleAttribute("data-phone-overview", Boolean(phone));
     surface.toggleAttribute("data-page-scroll", Boolean(phone));
-    const captions = plotCaptions(frame, plan, contentHeight, false, data);
+    const captions = plotCaptions(frame, plan, contentHeight, false, data, deferRoutes);
     const playbackEnabled = captions.playback;
     const plainPlot = !phone && !storyPlot && !playbackEnabled && shownLevel !== "overview";
     previewController.beginPaint();
@@ -1876,19 +1895,22 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     paintedColumns = columns && !playbackEnabled;
     paintedGraphics = plainPlot ? { level: shownLevel, vertical } : undefined;
     const drawn = new Set<TimelineKeyEntry>();
-    for (const [entry, selector] of [
-      ["duration", ".gt-duration, .gt-anchor, .gt-hollow-duration"], ["group", ".gt-group-label:not(.gt-overview-label)"],
-      ["uncertain", ".gt-window.gt-dashed"], ["leader", ".gt-leader"],
-      ["structural", ".gt-route.gt-structural"], ["reference", ".gt-route.gt-reference"],
-      ["crossings", ".gt-calendar-route"],
-    ] as const) {
-      if (surface.querySelector(`:is(${selector}):not(.gt-overscan *)`)) drawn.add(entry);
-    }
+    const noteDrawn = () => {
+      for (const [entry, selector] of [
+        ["duration", ".gt-duration, .gt-anchor, .gt-hollow-duration"], ["group", ".gt-group-label:not(.gt-overview-label)"],
+        ["uncertain", ".gt-window.gt-dashed"], ["leader", ".gt-leader"],
+        ["structural", ".gt-route.gt-structural"], ["reference", ".gt-route.gt-reference"],
+        ["crossings", ".gt-calendar-route"],
+      ] as const) {
+        if (surface.querySelector(`:is(${selector}):not(.gt-overscan *)`)) drawn.add(entry);
+      }
+    };
+    noteDrawn();
     const contributions = plot.key;
     const focused = activeIn(stubs);
     const listKey = focused instanceof HTMLElement && stubs.contains(focused) ? focused.dataset.gtListKey : undefined;
     let restoringListKey = listKey;
-    const endpoints = updateEndpointVisibility = paintEndpoints();
+    let endpoints = updateEndpointVisibility = paintEndpoints();
     // Trace decoration invalidates styles across the new plot. Apply it before the
     // continuation pass reads viewport geometry. Traceable continuation strokes already exist.
     trace.paint(true);
@@ -1930,7 +1952,18 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (!phone) trimAxisEnd(axis);
     if (listKey) (listControl(listKey) ?? lists.panel.querySelector<HTMLElement>(".gt-lists-title") ?? viewport)
       .focus({ preventScroll: true });
-    return { plotLayout, marks: plot.marks };
+    const continuations = paintLaneContinuations;
+    const relationships = "renderRelationships" in plot ? plot.renderRelationships : undefined;
+    // A deferred relationship layer joins the key, endpoints, trace and continuations once it is drawn.
+    const drawRoutes = relationships && (() => {
+      relationships();
+      noteDrawn();
+      endpoints = updateEndpointVisibility = paintEndpoints();
+      trace.paint(true);
+      keyFlags = undefined;
+      continuations(viewport[scrollAxis()]);
+    });
+    return { plotLayout, marks: plot.marks, drawRoutes };
   }
 
   function restorePaintFocus(frame: PaintFrame, { phone }: ReturnType<typeof layoutPaint>, plotLayout: Layout<N, E>) {
@@ -2111,7 +2144,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
 
   type BegunPaint = { data: boolean; level: boolean; previous: ReturnType<typeof changes.capture>;
     story: typeof storyStart; frame?: PaintFrame; plan?: ReturnType<typeof layoutPaint>; version: number };
-  function beginPaint(carry?: BegunPaint): BegunPaint {
+  function beginPaint(carry?: BegunPaint, early = false): BegunPaint {
     const data = dataChanged || Boolean(carry?.data), levelMoved = levelChanged || Boolean(carry?.level);
     const storyMove = carry?.story ?? (presentation === "calendar" ? storyStart : undefined);
     storyStart = undefined;
@@ -2128,7 +2161,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     dataChanged = levelChanged = false;
     const frame = preparePaint(data || Boolean(storyMove));
     return { data, level: levelMoved, previous, story: storyMove, version: paintVersion,
-      ...(frame && { frame, plan: layoutPaint(frame) }) };
+      ...(frame && { frame, plan: layoutPaint(frame, undefined, early && levelMoved) }) };
   }
   // A level or data change's paint can exceed a frame. Its preparation and measurement (which only read layout
   // and write state for this paint) run in a task of their own after the request, and the frame renders.
@@ -2139,7 +2172,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (destroyed || frame === null || painting || prepared || !levelChanged && !dataChanged && !settling && !selectionOnly) return;
     painting = true;
     try {
-      prepared = beginPaint();
+      prepared = beginPaint(undefined, true);
       const source = prepared.frame?.carry.source;
       // A repaint before the frame (new input) reuses the snapshot of the still-painted frame.
       if (source && paintedFrame) pendingCapture = { frame: paintedFrame, to: prepared.frame!.shownLevel, source };
@@ -2173,6 +2206,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (fresh) pendingCapture = undefined;
     const paintStart = win!.performance.now();
     if (settling) finishSettle();
+    routeStart = undefined;
     clearTiles();
     const { data, previous, story: storyMove, frame, plan } = fresh ? early : beginPaint(early);
     if (!frame || !plan) return;
@@ -2181,7 +2215,15 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const focused = active();
     const titleFocus = returnLaneFocus ?? (focused instanceof HTMLElement ? focused.dataset.gtLaneFocus : undefined);
     returnLaneFocus = undefined;
-    const { plotLayout, marks } = renderPaint(frame, plan, data);
+    // Only an animated level change with nothing selected, focused or previewed in the plot defers its relationships;
+    // a selection, focus or preview restores or decorates a relationship control during this paint.
+    const { carry } = frame;
+    const routesLater = fresh && Boolean(early?.level) && mounted && motionSettings.enabled("transitions") &&
+      !plan.phone && !storyMove && !frame.storyPlot &&
+      !motionSettings.enabled("playback") && !view.selection && !carry.key && !carry.previewState.key &&
+      !carry.previewState.focused;
+    const { plotLayout, marks, drawRoutes } = renderPaint(frame, plan, data, routesLater);
+    if (drawRoutes) deferRoutes(drawRoutes);
     paintedUnit = frame.ticks?.unit;
     stillGoing.painted();
     paintStoryHighlights();
@@ -2285,7 +2327,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       for (const node of scope.querySelectorAll(`[${attribute}]`)) {
         const ids = keyIds(node.getAttribute(attribute));
         const sides = [...straddle.keys()].filter((side) => ids.some((id) => straddle.get(side)!.has(id)));
-        if (sides.length) node.setAttribute(name, sides.join(" "));
+        if (sides.length) {
+          // Chromium adds a CSSOM-written style attribute to the markup lazily, on first read. Read it first, so the
+          // serialized attribute order doesn't depend on whether something read the attributes before this task.
+          node.getAttribute("style");
+          node.setAttribute(name, sides.join(" "));
+        }
       }
     }
   };
@@ -2310,6 +2357,22 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     tileChannel.port2.postMessage(undefined);
   }
+  // A level change prepared early draws its relationship wires and captions in a task after its first frame, so the
+  // paint task renders, lays out and animates only the cards. Tile set-up or a pan draws them first; a newer paint,
+  // which redraws the plot, drops them.
+  let routeStart: (() => void) | undefined;
+  let routeChannel: MessageChannel | undefined;
+  function deferRoutes(draw: () => void) {
+    routeStart = () => {
+      routeStart = undefined;
+      draw();
+    };
+    if (!routeChannel) {
+      routeChannel = new win!.MessageChannel();
+      routeChannel.port1.onmessage = () => routeStart?.();
+    }
+    routeChannel.port2.postMessage(undefined);
+  }
   function clearTiles() {
     tileStart = undefined;
     releasePins();
@@ -2330,6 +2393,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   }
   function startTiles(frame: PaintFrame, contentHeight: number, plotLayout: Layout<N, E>, fittedRowPool: number | undefined,
     domain: TimeDomain, along: number) {
+    routeStart?.();
     clearTiles();
     const claimed = new Set<string>();
     claimTiles(labels, "data-gt-action", claimed);
@@ -2633,6 +2697,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   // A glide that came to rest has committed its range; its moving drawing shows until the settled paint replaces it.
   let settling = false;
   const setPan = (offset: number) => {
+    routeStart?.();
     tileStart?.();
     plotFrame.style.setProperty("--gt-pan", `${offset}px`);
     if (!plotFrame.hasAttribute("data-gt-overscan")) plotFrame.setAttribute("data-gt-overscan", "");
@@ -3432,6 +3497,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       settleRender.port1.close();
     selectionRender.port1.close();
       tileChannel?.port1.close();
+      routeChannel?.port1.close();
       root.remove();
       listRoot?.remove();
     },

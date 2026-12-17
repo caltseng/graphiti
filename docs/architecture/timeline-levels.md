@@ -232,7 +232,15 @@ one scrollable chart frame with a single date axis. Three seams are shared acros
 - **Paint.** `timeline-browser.ts` paints in phases: `preparePaint` snapshots
   the viewport, focus and motion; `measurePaint` reuses measurements keyed by
   their sizing constraints; `layoutPaint` produces one layout for all visible
-  lanes and event tracks; `renderPaint` draws that layout; `restorePaintFocus`
+  lanes and event tracks. When a vertical column level change prepares early,
+  it also plans relationship bundles and measures route captions in the
+  measurement container; `renderPaint` still places and mounts all marks,
+  using the same measurement fallback if preparation was invalidated. When
+  such an animated level change has no plot selection, focus or preview, and
+  is neither a story nor playback paint, its relationship wires and captions
+  are drawn in a message task after the paint; a pan or tile set-up draws
+  them first and a newer paint drops them.
+  `restorePaintFocus`
   and `finishPaint` restore focus and hand the frame to motion. Drag offsets
   transform the drawing and tick labels, leaving lane headers pinned along time;
   layout runs on settle instead of on each pointer sample. The inert overscan

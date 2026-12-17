@@ -72,14 +72,12 @@ function captionSpace(initial: readonly Rect[], cross: "x" | "y") {
   };
 }
 
-export function renderDetailRelationships<N extends GraphNode, E extends GraphEdge>(
-  frame: PlotMarks, view: TimelineView, size: LabelSize, layout: ReturnType<typeof layoutTimeline<N, E>>,
-  wires: SVGGElement, labels: HTMLElement, occupied: Rect[], action: PlotAction, fit: PlotLabel, measure: (text: string) => LabelSize,
-  detail: DetailRelationships<N, E>, axisCross: number,
-  measureBatch?: <T>(reads: readonly (() => T)[]) => T[],
+export function planDetailRelationships<N extends GraphNode, E extends GraphEdge>(
+  view: TimelineView, length: number, layout: ReturnType<typeof layoutTimeline<N, E>>,
+  detail: DetailRelationships<N, E>,
 ) {
-  const { element, vertical, point, length, within } = frame;
-  const along = vertical ? "y" : "x", cross = vertical ? "x" : "y";
+  const vertical = view.orientation === "vertical";
+  const point = (along: number, cross: number): Point => vertical ? { x: cross, y: along } : { x: along, y: cross };
   const scale = timeScale(view.domain, length);
   const marks = new Map(layout.marks.flatMap((mark) => (mark.entry.kind === "node" ? [mark.entry.node] :
     mark.entry.members).map(({ record }) => [record.id, mark] as const)));
@@ -89,8 +87,6 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
     const band = bands.get(n.lane);
     return n.bounds && band ? [[n.record.id, point(scale.project(n.bounds.start), band.cross[0])] as const] : [];
   }));
-  const bounds = vertical ? { x: axisCross, y: 0, width: layout.crossExtent - axisCross, height: length } :
-    { x: 0, y: axisCross, width: length, height: layout.crossExtent - axisCross };
   const ordered = [...detail.timeline.edges].sort((a, b) => a.record.id < b.record.id ? -1 : a.record.id > b.record.id ? 1 : 0);
   const bundles = new Map<string, TimelineEdge<E>[]>();
   for (const edge of ordered) {
@@ -107,6 +103,59 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
     const bundle = bundles.get(key);
     if (bundle) bundle.push(edge); else bundles.set(key, [edge]);
   }
+  const isSelected = (edges: readonly TimelineEdge<E>[]) => edges.some(({ record }) =>
+    view.selection?.kind === "edge" && record.id === view.selection.id);
+  const branches = [...bundles.values()].sort((a, b) => Number(isSelected(b)) - Number(isSelected(a)) || b.length - a.length)
+    .map((edges) => {
+      const { record, placement } = edges[0]!;
+      const date = describePlacement(placement), phrase = detail.phrase(record);
+      const names = [...new Set(edges.map((e) => e.record.target))].map(detail.label);
+      const targets = targetList.format(names);
+      const type = detail.type(record), description = detail.title(record);
+      const relation = phrase || `has a ${type} relationship with`;
+      const qualifier = !phrase && description !== type ? ` (${description})` : "";
+      const sentence = (edges.length > 1 && detail.summary?.(edges.map((e) => e.record))?.trim()) ||
+        `${detail.label(record.source)} ${relation} ${targets}${qualifier}`;
+      const title = `${sentence} \u00b7 ${date}`;
+      const caption = `${sentence} \u00b7 ${detail.displayDate?.(placement) ?? date}`;
+      const ids = edges.map((e) => e.record.id);
+      const emphasis = detail.story?.(ids);
+      const putInOverflow = emphasis === "quiet" ||
+        detail.decades && edges.length === 1 && record.kind === "succession" && phrase === "became";
+      return { edges, title, caption, ids, emphasis, putInOverflow };
+    });
+  return { marks, lanes, bands, starts, scale, branches };
+}
+
+export function detailCaptionTexts<N extends GraphNode, E extends GraphEdge>(
+  plan: ReturnType<typeof planDetailRelationships<N, E>>, detail: DetailRelationships<N, E>,
+) {
+  const texts = new Set<string>();
+  const { marks, starts, branches } = plan;
+  for (const { caption, edges, emphasis, putInOverflow } of branches) {
+    if (emphasis === "quiet") continue;
+    if (!putInOverflow) texts.add(caption);
+    // A continuation can change between a curve and a stub as the reader scrolls.
+    for (const { record: { source, target } } of edges) {
+      if (marks.has(source) || starts.has(source)) texts.add(`To ${detail.label(target)}`);
+      if (marks.has(target) || starts.has(target)) texts.add(`From ${detail.label(source)}`);
+    }
+  }
+  return texts;
+}
+
+export function renderDetailRelationships<N extends GraphNode, E extends GraphEdge>(
+  frame: PlotMarks, view: TimelineView, size: LabelSize, layout: ReturnType<typeof layoutTimeline<N, E>>,
+  wires: SVGGElement, labels: HTMLElement, occupied: Rect[], action: PlotAction, fit: PlotLabel, measure: (text: string) => LabelSize,
+  detail: DetailRelationships<N, E>, axisCross: number,
+  measureBatch?: <T>(reads: readonly (() => T)[]) => T[],
+  plan = planDetailRelationships(view, frame.length, layout, detail),
+) {
+  const { element, vertical, point, length, within } = frame;
+  const along = vertical ? "y" : "x", cross = vertical ? "x" : "y";
+  const { marks, lanes, bands, starts, scale, branches } = plan;
+  const bounds = vertical ? { x: axisCross, y: 0, width: layout.crossExtent - axisCross, height: length } :
+    { x: 0, y: axisCross, width: length, height: layout.crossExtent - axisCross };
   const overflow: HTMLButtonElement[] = [];
   const terminals = element("g", { class: "gt-detail-terminals" }, frame.group);
   const coords = (p: Point) => `${p.x} ${p.y}`;
@@ -151,29 +200,15 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
   const captions: (() => void)[] = [];
   const permanentTips: (() => void)[] = [];
   const labelTexts = new Set<string>();
-  const isSelected = (edges: readonly TimelineEdge<E>[]) => edges.some(({ record }) =>
-    view.selection?.kind === "edge" && record.id === view.selection.id);
-  const branches = [...bundles.values()].sort((a, b) => Number(isSelected(b)) - Number(isSelected(a)) || b.length - a.length);
-  for (const edges of branches) {
+  for (const { edges, title, caption, ids, emphasis, putInOverflow } of branches) {
     const first = edges[0]!, { record, placement } = first;
-    const date = describePlacement(placement), phrase = detail.phrase(record);
-    const names = [...new Set(edges.map((e) => e.record.target))].map(detail.label);
-    const targets = targetList.format(names);
-    const type = detail.type(record), description = detail.title(record);
-    const relation = phrase || `has a ${type} relationship with`;
-    const qualifier = !phrase && description !== type ? ` (${description})` : "";
-    const sentence = (edges.length > 1 && detail.summary?.(edges.map((e) => e.record))?.trim()) ||
-      `${detail.label(record.source)} ${relation} ${targets}${qualifier}`;
-    const title = `${sentence} \u00b7 ${date}`;
-    const caption = `${sentence} \u00b7 ${detail.displayDate?.(placement) ?? date}`;
-    const ids = edges.map((e) => e.record.id), key = JSON.stringify(ids);
+    const key = JSON.stringify(ids);
     detail.register(key, edges, title);
     const badge = action(ids.length > 1 ? "route" : "edge", ids.length > 1 ? key : record.id, title, caption);
     badge.title = `${detail.type(record)}: ${title}`;
     const wire = element("g", { class: "gt-calendar-route" }, wires);
     const ends = element("g", { class: "gt-calendar-route" }, terminals);
     wire.dataset.routeIds = ends.dataset.routeIds = key;
-    const emphasis = detail.story?.(ids);
     if (emphasis) wire.dataset.story = ends.dataset.story = emphasis;
     const selected = view.selection?.kind === "edge" && ids.includes(view.selection.id);
     const emphasize = () => {
@@ -299,8 +334,7 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
     }
     if (labelAt) {
       const anchor = labelAt;
-      if (emphasis === "quiet" ||
-          detail.decades && edges.length === 1 && record.kind === "succession" && phrase === "became") {
+      if (putInOverflow) {
         overflow.push(badge);
       } else {
         labelTexts.add(caption);
