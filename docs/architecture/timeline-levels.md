@@ -177,10 +177,9 @@ Standalone bodies on secondary bands without an authored role are labelled
 Tab follows the list; Down Arrow enters a focused row's preview, and Escape
 returns to the row. Hovering over phone rows while the inspector is open does
 not open a bottom sheet over its controls.
-After selection, F2 enters built-in details. On narrow screens the lane picker
-uses one scrollable row so its controls do not squeeze out the plot in a
-fixed-height host. The picker row is superseded by clickable lane titles
-([UI guidance](../design/ui-guidance.md) rule 4).
+After selection, F2 enters built-in details. The phone overview section title
+is also a lane focus button; a focused section lists named stubs for
+relationships that cross out of it.
 Other relationships remain available in the Key and lists merged list and
 node context. The phone treatment does not set or change orientation at detail
 levels. Mixed, uncertain, month/year-precision, vertical and wide coarse-pointer
@@ -190,6 +189,18 @@ Narrow compact page-flow detail defaults to vertical. If the reader chooses
 horizontal, time fits the client width. Drag, swipe or use Left and Right
 to pan the domain. Only overflowing lanes scroll, never time. See the
 [host height and dated-list contract](README.md#browser-timeline).
+
+### Lane focus
+
+The stage V vertical calendar and dark phone m14 use pinned lane titles, not a
+picker. The mount scopes the plotted lanes, not the underlying graph, so route
+stubs and details still know the hidden endpoint names. Focusing a lane retains
+the current range and selection. Explicitly revealing a record outside the
+focused lane exits focus to make the destination visible. Clearing focus
+restores the prior lane scroll; the painted title regains keyboard focus when
+exiting via the chip, Escape or the title. This uses the M4 data-change path,
+not the zoom transition. The `focusedLane` field stores the lane ID, not the
+local scroll position.
 
 ## Rendering ownership
 

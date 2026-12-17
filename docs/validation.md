@@ -316,6 +316,20 @@ benchmark. Scenario N reports the longest observed tasks, p95 pan frame
 interval and input-to-updated-paint timings per orientation on Ubuntu 24.04
 hosted Chromium at 1440x900. The hosted check writes results to its job summary.
 
+Lane focus was exercised at 1440 px and 390 px in Overview, Decades and
+Years, including named cross-lane endpoints, the saved-view round trip and
+scroll restoration. The separate interval-only phone overview also passed
+with data-change motion on and off. On Windows Chromium 145.0.7632.6
+(Ryzen 9 5900HS), the 109-record responsiveness fixture had 16.8 ms pan p95
+in both orientations. Horizontal button, wheel and pinch paint measured
+34.0 / 80.9 / 72.0 ms; vertical measured 66.8 / 80.3 / 78.9 ms in an isolated
+pass. The first combined run missed the vertical wheel and pinch budgets
+(101.3 and 101.5 ms); the unchanged base also missed the isolated vertical
+wheel budget (101.7 ms). These samples do not establish a speedup.
+The 109-record scale stress workload exercised all four levels in both
+orientations; worst zoom paint was 144.5 ms and worst pan frame p95 33.3 ms
+in that separate workload.
+
 Scenario N also checks hover dismissal at the first drag sample, during capture,
 after release and on leaving a newly hovered card. Local Windows Chromium
 145.0.7632.6 reproduced the first-sample failure before the fix. Both orientations
@@ -1194,7 +1208,7 @@ A level change used to prepare, lay out and render in one animation frame
 callback. Now `queue()` also posts a `MessageChannel` task whenever it requests
 a new frame; the task returns at once unless the paint is a level change
 (Round 2 adds data changes). It runs `preparePaint` and `layoutPaint`
-(axis and column state, lane picker, label measurement, layout) before the
+(axis and column state, label measurement and layout) before the
 next frame. The frame then renders the prepared layout. The browser runs the
 posted task after the frame that requested it has rendered, so no
 half-prepared DOM is ever painted. If another `queue()` call lands between the

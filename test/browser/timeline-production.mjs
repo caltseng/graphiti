@@ -309,7 +309,7 @@ test("D / P0-05: wheel anchor survives a classic lane scrollbar appearing and di
   }
 });
 
-test("D / P0-05: vertical zoom keeps the screen date when the lane picker toggles", async t => {
+test("D / P0-05: vertical zoom keeps the screen date across overview and detail", async t => {
   const page = await pageFor(t, { hasTouch: true, viewport: { width: 1440, height: 900 } });
   await page.evaluate(async () => {
     const { mountProductionTimeline } = await import("/demo/production-timeline.mjs");
@@ -343,11 +343,115 @@ test("D / P0-05: vertical zoom keeps the screen date when the lane picker toggle
         await page.mouse.move(x, y);
         await page.mouse.wheel(0, closer ? -120 : 120);
       }
-      await picker.waitFor({ state: closer ? "visible" : "hidden", timeout: 5000 });
+      await page.locator(`.graphiti-timeline[data-level="${closer ? "decades" : "overview"}"]`).waitFor();
       await nextFrame(page);
+      assert.equal(await picker.count(), 0);
       const after = await date();
       assert.ok(Math.abs(after.day - before.day) <= after.daysPerPixel, `${touch} ${closer}`);
     }
+  }
+});
+
+test("J / P0-08: lane titles focus one lane and restore the camera and lane scroll", async t => {
+  for (const width of [1440, 390]) {
+    const page = await pageFor(t, { viewport: { width, height: 900 }, hasTouch: width < 600, reducedMotion: "reduce" },
+      { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+    const chart = page.locator(".graphiti-timeline");
+    const plot = chart.locator(".gt-viewport");
+    const titles = plot.locator(":is(.gt-lane-title, .gt-phone-title)");
+    const chip = chart.locator(".gt-lane-focus-chip");
+    const lane = "Observatory district 6";
+    await page.evaluate(async () => {
+      const { productionTimeline } = await import("/demo/production-timeline.mjs");
+      const { mountTimeline } = await import("/dist/timeline-browser.js");
+      const host = document.createElement("main");
+      host.style.cssText = "width:100%;max-width:none;padding:0;box-sizing:border-box;--gt-height:650px";
+      document.body.replaceChildren(host);
+      const model = productionTimeline();
+      window.mountFocusProbe = (laneFocus, initialView) => mountTimeline(host, model, {
+        laneFocus, initialView, density: "compact", laneTitle: lane => lane,
+        nodeLabel: node => node.label, inspector: false, motion: { dataChanges: true },
+        onViewChange: view => { window.observedView = view; },
+      });
+      window.production = window.mountFocusProbe(true);
+    });
+    for (const [level, years] of [["overview", 100], ["decades", 38], ["years", 12]]) {
+      await page.evaluate(({ level, years }) => {
+        const middle = Date.UTC(1951, 0, 1) / 86_400_000;
+        const half = years * 365.2425 / 2;
+        window.production.setView({ version: 1, orientation: level === "overview" ? "horizontal" : "vertical",
+          domain: { start: middle - half, end: middle + half },
+          selection: { kind: "node", id: "district-5-4" } });
+      }, { level, years });
+      await page.locator(`.graphiti-timeline[data-level="${level}"]`).waitFor();
+      await nextFrame(page);
+      assert.equal(await chart.locator(".gt-lane-picker").count(), 0);
+      const initial = await state(page);
+      const all = await titles.count();
+      assert.ok(all > 1, `${width} ${level}: multiple lanes before focus`);
+      const title = plot.getByRole("button", { name: `Show only ${lane}`, exact: true });
+      if (level !== "overview") {
+        await plot.evaluate(node => { node.scrollLeft = 300; });
+        await title.scrollIntoViewIfNeeded();
+        await title.focus();
+      }
+      const previousScroll = await plot.evaluate(node => node.scrollLeft);
+      if (level !== "overview") assert.ok(previousScroll > 0);
+      if (level === "overview") await title.click();
+      else await title.press(level === "decades" ? "Enter" : "Space");
+      await chip.waitFor({ state: "visible" });
+      await nextFrame(page);
+      assert.deepEqual(await titles.allTextContents(), [lane]);
+      assert.ok(await chart.locator(".gt-wire-stub, .gt-phone-stub")
+        .filter({ hasText: "Observatory district 5 Archive" }).count(), `${width} ${level}: named endpoint`);
+      assert.deepEqual(await state(page), { ...initial, focusedLane: lane });
+      assert.deepEqual(await page.evaluate(() => window.observedView), await state(page));
+      assert.equal(await title.getAttribute("aria-pressed"), "true");
+      if (level !== "overview") assert.equal(await plot.evaluate(node => node.scrollWidth - node.clientWidth), 0);
+      const saved = await state(page);
+      if (level === "overview") await chip.click();
+      else if (level === "decades") await title.press("Escape");
+      else await title.press("Enter");
+      await nextFrame(page);
+      assert.equal(await titles.count(), all);
+      assert.deepEqual(await state(page), initial);
+      assert.equal(await plot.evaluate(node => node.scrollLeft), previousScroll, `${width} ${level}: lane scroll`);
+      assert.equal(await title.evaluate(node => node === document.activeElement), true);
+      await page.evaluate(view => window.production.setView(JSON.parse(JSON.stringify(view))), saved);
+      await nextFrame(page);
+      assert.deepEqual(await titles.allTextContents(), [lane]);
+      assert.deepEqual(await state(page), saved);
+    }
+    if (width === 390) {
+      const { focusedLane, ...allLanes } = await state(page);
+      await page.evaluate(view => window.production.setView(view), allLanes);
+      await nextFrame(page);
+      await plot.evaluate(node => { node.scrollLeft = node.scrollWidth; });
+      await page.evaluate(view => window.production.setView(view), { ...allLanes, focusedLane });
+      const stub = plot.getByRole("button", { name: /^Reveal Observatory district 5 Archive\./ });
+      await stub.press("Enter");
+      await nextFrame(page);
+      assert.equal((await state(page)).focusedLane, undefined);
+      assert.deepEqual((await state(page)).selection, { kind: "node", id: "district-4-3" });
+      assert.ok(await plot.evaluate(node => {
+        const target = document.activeElement;
+        if (!node.contains(target) || !target.textContent.includes("Archive")) return false;
+        const plot = node.getBoundingClientRect(), card = target.getBoundingClientRect();
+        return card.right > plot.left && card.left < plot.right;
+      }), "the revealed endpoint retains keyboard focus inside the visible plot");
+      await page.evaluate(view => window.production.setView(view), { ...allLanes, focusedLane });
+    }
+    await page.evaluate(() => {
+      const saved = window.production.getView();
+      window.production.destroy();
+      window.production = window.mountFocusProbe(false, saved);
+      window.production.setView(saved);
+    });
+    await nextFrame(page);
+    assert.equal(await plot.locator("button.gt-lane-title").count(), 0);
+    assert.equal((await state(page)).focusedLane, undefined);
+    assert.ok(await chip.isHidden());
+    await page.close();
   }
 });
 
@@ -399,6 +503,45 @@ test("N: phone overview preserves focus in either placement of the relationship 
     assert.ok(await control.evaluate(e => e === document.activeElement));
     await page.evaluate(() => window.production.destroy());
   }
+});
+
+test("J / N: phone overview keeps named cross-lane endpoints as rows", async t => {
+  const page = await pageFor(t, { viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: "no-preference" });
+  await page.evaluate(async () => {
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const { createTimeline } = await import("/dist/timeline.js");
+    const nodes = ["First", "Second"].map(id => ({ id, kind: "station" }));
+    const model = createTimeline({ nodes, edges: [{ id: "transfer", kind: "transfer", source: "First", target: "Second" }] }, {
+      lanes: { order: nodes.map(n => n.id), of: n => n.id },
+      placementOf: () => ({ kind: "interval", start: { value: "1900-01-01" },
+        end: { kind: "known", date: { value: "2000-01-01" } } }),
+      edgePlacementOf: () => ({ kind: "point", date: { value: "1950-01-01" } }),
+      isStructural: () => false,
+    });
+    if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+    const host = document.createElement("main");
+    document.body.replaceChildren(host);
+    window.production = mountTimeline(host, model.value, {
+      density: "compact", laneTitle: lane => lane, nodeLabel: node => node.id, presentationData: { curatedGroups: [] },
+      motion: { entrance: false, feedback: false, transitions: false, dataChanges: true },
+    });
+  });
+  await page.locator(".gt-phone-title").first().waitFor();
+  await page.getByRole("button", { name: "Show only Second" }).click();
+  await page.waitForFunction(() => document.getAnimations().some(animation =>
+    animation.effect?.target?.matches(".gt-phone-row") &&
+    animation.effect.getKeyframes().some(frame => frame.translate)));
+  await page.evaluate(() => window.production.setMotion({ dataChanges: false }));
+  await nextFrame(page);
+  assert.deepEqual(await page.locator(".gt-phone-title").allTextContents(), ["Second"]);
+  const stub = page.locator(".gt-phone-stub");
+  assert.ok(await stub.isVisible());
+  assert.match(await stub.textContent(), /From First/);
+  await page.locator(".gt-lane-focus-chip").press("Escape");
+  await nextFrame(page);
+  assert.deepEqual(await page.locator(".gt-phone-title").allTextContents(), ["First", "Second"]);
+  assert.equal(await stub.count(), 0);
+  assert.equal(await page.locator(".gt-surface").evaluate(node => node.getAnimations({ subtree: true }).length), 0);
 });
 
 test("N: short vertical calendars keep tall labels inside the surface and expose full names", async t => {

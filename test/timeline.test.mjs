@@ -204,6 +204,15 @@ test("D / P0-05: anchored transforms, rotate/resize, persistence, reveal and upd
   assert.throws(() => timeScale({ start: 2, end: 1 }, 500), /start before end/);
 });
 
+test("J / P0-09: saved lane focus is dropped when its lane disappears", () => {
+  const timeline = model([point("first", "2000-01-01"), point("last", "2001-01-01", "other")], [], categories);
+  const view = { ...resetTimelineView(timeline, emptyDomain), focusedLane: "other" };
+  const saved = parseTimelineView(JSON.parse(JSON.stringify(view)));
+  assert.deepEqual(updateTimelineView(saved, timeline).view, view);
+  assert.equal(updateTimelineView(saved, model([point("first", "2000-01-01")])).view.focusedLane, undefined);
+  assert.throws(() => parseTimelineView({ ...view, focusedLane: " " }), /nonblank timeline lane ID/);
+});
+
 test("F / P0-01,02,07,10: true spans and hit geometry stay separate; non-exact placements stay distinct", () => {
   const nodes = [
     interval("long", "2000-01-01", "2000-04-10"), interval("short", "2000-01-01", "2000-01-02"),

@@ -163,13 +163,14 @@ export function resetTimelineView<N extends GraphNode, E extends GraphEdge>(
 export function updateTimelineView<N extends GraphNode, E extends GraphEdge>(
   view: TimelineView, replacement: Timeline<N, E>, minSpan = 1,
 ) {
-  const { selection } = view;
+  const { selection, focusedLane, ...camera } = view;
   const selectionInvalidated = selection !== null && !(selection.kind === "node"
     ? replacement.graph.node(selection.id)
     : replacement.graph.edge(selection.id));
   const change = clampDomain(view.domain, replacement.extent ?? view.domain, minSpan);
   return {
-    view: { ...view, domain: change.domain, selection: selectionInvalidated ? null : selection },
+    view: { ...camera, domain: change.domain, selection: selectionInvalidated ? null : selection,
+      ...(focusedLane !== undefined && replacement.lanes.includes(focusedLane) ? { focusedLane } : {}) },
     clamped: change.clamped, selectionInvalidated,
   };
 }

@@ -72,6 +72,8 @@ for the narrow ChurchTree pie provenance exception.
 
 The [browser timeline](docs/architecture/README.md#browser-timeline) fits a
 definite-height host. Only overflowing lanes scroll; pan and zoom move time.
+Activate a lane title to show just that lane; the header chip or Escape restores
+the previous lane view. See [lane focus](docs/architecture/timeline-levels.md#lane-focus).
 Use `relationshipListHost` for a separate relationship index or keep the compact disclosure.
 Selection stays on the chart; press `F2` to enter its details and `Escape` to return.
 Use `inspector: false` when rendering host-owned details from `onViewChange`.

@@ -9,7 +9,7 @@ import { describeDateRange, describeMonthDate } from "../dist/timeline-annotatio
 import { detailCardContent } from "../dist/timeline-detail-cards.js";
 import { calendarTicks } from "../dist/timeline-calendar.js";
 import { layoutOverview } from "../dist/timeline-overview.js";
-import { chooseColumns, layoutVerticalColumns, narrowDetailOrientation, toggleColumn } from "../dist/timeline-vertical.js";
+import { chooseColumns, layoutVerticalColumns, narrowDetailOrientation } from "../dist/timeline-vertical.js";
 import { selectedStory, storyEmphasis } from "../dist/timeline-story.js";
 import { createTimeline, resetTimelineView, timeScale } from "../dist/timeline.js";
 import { states, statesOptions, statesPresentation } from "../demo/ww2-fixtures.mjs";
@@ -261,10 +261,6 @@ test("V: narrow detail levels read top to bottom unless the reader chose an orie
   assert.equal(narrowDetailOrientation("years", 1440, "horizontal", false), "horizontal");
   assert.deepEqual(chooseColumns(["a", "b", "c"], [], 2, (lane) => lane !== "a"), ["b", "c"]);
   assert.deepEqual(chooseColumns(["a", "b", "c"], ["c", "a", "b"], 2, () => true), ["a", "b"]);
-  assert.deepEqual(toggleColumn(["a", "b"], "c", 2), ["b", "c"]);
-  assert.deepEqual(toggleColumn(["a", "b"], "a", 2), ["b"]);
-  assert.deepEqual(toggleColumn(["a"], "a", 2), ["a"]);
-  assert.deepEqual(toggleColumn(["a"], "b", 1), ["b"]);
 });
 
 test("V: vertical columns anchor every body at its true start and share one card column per lane", () => {

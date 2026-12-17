@@ -89,13 +89,6 @@ export function chooseColumns(
   return lanes.filter((lane) => picked.includes(lane));
 }
 
-/** Toggle one lane in a reader's choice: single-column plots replace it; full plots drop the oldest choice. */
-export function toggleColumn(shown: readonly string[], lane: string, capacity: number): string[] {
-  if (capacity <= 1) return [lane];
-  if (shown.includes(lane)) return shown.length > 1 ? shown.filter((other) => other !== lane) : [...shown];
-  return [...shown, lane].slice(-capacity);
-}
-
 export interface VerticalColumnOptions<N> {
   /** Lanes to draw, in order. */
   readonly lanes: readonly string[];

@@ -309,8 +309,10 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
     }
   }
   measureBatch?.([...labelTexts].map((text) => () => measure(text)));
+  // The hidden endpoint is more useful than a second copy of the relationship caption.
+  if (view.focusedLane !== undefined) for (const tip of permanentTips) tip();
   for (const caption of captions) caption();
-  for (const tip of permanentTips) tip();
+  if (view.focusedLane === undefined) for (const tip of permanentTips) tip();
   const fixedRects = space.length, fixedOverflow = overflow.length;
   let prior = "";
   return { overflow, paintLaneContinuations: (scroll: number, near = scroll + axisCross, far = scroll + detail.viewportCross) => {

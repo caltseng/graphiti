@@ -74,7 +74,7 @@ Levels switch on visible span (thresholds are starting points, to be tuned with 
 | 4 · Months | < ~4 years | Month-precision cards; context lines for earlier bodies. | Containers. | All relationships labeled, including "became"; month dates. A wartime-events lane (points and spans) sits on top. | [m4](mocks/timeline/m4-months.png) |
 | Selected story | any | The selected lineage is fully labeled across lanes; everything else fades to grey lines. | Members shown individually. | A story panel lists each relationship in order as a sentence, bundled ("1945 Nazi Germany occupied as American, British, French and Soviet occupation zones"). | [m5](mocks/timeline/m5-focus.png) |
 | Phone overview | 390 px | Compact strip per lane, then a dated list of every era and body (secondary bodies muted). | Named eras in the list. | Landmark events listed as dated sentences. | [m6](mocks/timeline/m6-phone-overview.png) |
-| Vertical · decades | ~20–60 years, time runs down | Each lane has upright labels and thin 12 px lifespan tracks. Cards share a column, wrapping sideways when full, with leaders to true starts. A country picker chooses lanes. | Stacked cards, as at decades. | Labeled curves and named stubs, as at decades. | [m7](mocks/timeline/m7-vertical.png) |
+| Vertical · decades | ~20–60 years, time runs down | Each lane has an upright title button and thin 12 px lifespan tracks. Cards share a column, wrapping sideways when full, with leaders to true starts. | Stacked cards, as at decades. | Labeled curves and named stubs, as at decades. | [m7, historical chrome](mocks/timeline/m7-vertical.png) |
 | Phone vertical | 390 px, one visible slice | The same cards, tracks and leaders; scroll sideways for the remaining lanes or choose a country to filter. | Stacked cards. | Labeled curves. | [m8](mocks/timeline/m8-phone-vertical.png) |
 | Group preview | any level with a group | Unchanged. | Hover, focus or tap opens an in-place popover listing every member with dates, with **Show** per member, **Open group in place** and **Zoom to** the group's dates. | Unchanged. | [m9](mocks/timeline/m9-preview-group.png) |
 | Route preview | any level with a combined route | Unchanged. | Unchanged. | The combined route opens a popover listing each relationship as source → target with its phrase and exact date, a **Select** action per relationship, **Show all endpoints** and **Copy as text**. | [m10](mocks/timeline/m10-preview-route.png) |
@@ -106,11 +106,32 @@ the mark on desktop or in the bottom sheet on phones, without reflowing the
 plot. A long story scrolls within the card. `F2` explicitly moves focus into
 details; `Escape` or **Close details** returns it to the mark. Host-owned
 details can replace the built-in card.
-The vertical mocks illustrate a visible slice, not a limit on lane count;
-the picker is an optional filter (superseded: filter by clicking a lane title,
-[UI guidance](ui-guidance.md) rule 4). Earlier fit-without-scroll guidance is superseded.
+The vertical mocks illustrate a visible slice, not a limit on lane count.
+Their picker chrome (including m7, m8 and dark phone m14) is superseded by
+direct lane focus ([UI guidance](ui-guidance.md) rule 4).
 While a card or label is dragged, the drawing and date labels move together;
 release without crossing the drag threshold still activates.
+
+**Lane focus (all levels).** Titles are buttons, including phone overview
+section titles. There is no separate filter row. The focused lane uses the
+available plot width; the header chip stays beside the other chart controls.
+The pinned axis, date window and in-lane selection do not change. Cross-lane
+routes end in named stubs, shown as named relationship rows in the phone overview.
+Close the chip, press Escape, or activate the same title to return to the
+prior lane scroll. M4 animates the data change unless motion is off or reduced.
+
+```text
+Desktop, all lanes              Desktop, focused
+[Chart controls]    Date range  [Chart controls] [Showing Germany only ×] Date range
+Axis | Germany | France | ...  Axis | Germany                             |
+     | records | records |      | records     ... To [named endpoint]  |
+
+Phone overview                  Phone years/decades (time down)
+[Controls] [Showing Germany ×]  [Controls] [Showing Germany ×]
+Germany                         Date | Germany          |
+  Date  Record                       | Record           |
+        To [named endpoint]         | To [named endpoint] |
+```
 
 **Phones use vertical for detail levels.** Horizontal decades, years and months were mocked at
 390 px and rejected: about 11 px per year cannot hold 150 px cards, so cards and sentences

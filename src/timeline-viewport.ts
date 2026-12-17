@@ -14,6 +14,8 @@ export interface TimelineView {
   readonly orientation: TimelineOrientation;
   readonly domain: TimeDomain;
   readonly selection: TimelineSelection;
+  /** Omit to show all lanes (subject to any host column filter). */
+  readonly focusedLane?: string;
 }
 
 export interface DomainChange {
@@ -110,10 +112,15 @@ export function parseTimelineView(input: unknown): TimelineView {
       !("selection" in input)) {
     throw new TypeError("Expected a version 1 timeline view with orientation, domain and selection.");
   }
+  const focusedLane = "focusedLane" in input ? input.focusedLane : undefined;
+  if (focusedLane !== undefined && (typeof focusedLane !== "string" || !focusedLane.trim())) {
+    throw new TypeError("Expected a nonblank timeline lane ID.");
+  }
   return {
     version: 1, orientation: input.orientation,
     domain: fitDomain({ start: input.domain.start, end: input.domain.end }),
     selection: parseSelection(input.selection),
+    ...(focusedLane === undefined ? {} : { focusedLane }),
   };
 }
 

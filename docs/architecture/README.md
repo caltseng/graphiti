@@ -654,12 +654,13 @@ the plot; the browser also bounds its height to keep lane overflow inside the
 chart. In both orientations one continuous plot shares one time axis. At
 decades, years and months, upright vertical calendars read time downward at one
 proportional scale: each chosen lane is a column of thin lifespan tracks with
-shared card columns, and leaders join each card to its true start. A
-`lanePickerLabel` group (default `Lanes`) optionally filters the columns;
-`initialLanes`, `getVisibleLanes` and `setVisibleLanes` expose the same choice,
-and selecting an entry in a hidden lane shows that lane. (The picker row is
-shipped behavior superseded by [UI guidance](../design/ui-guidance.md) rule 4:
-clickable lane titles with a visible way out replace it.) Below 600px plot width
+shared card columns, and leaders join each card to its true start.
+`initialLanes` and `setVisibleLanes` still configure the vertical column subset.
+Lane focus temporarily overrides that subset. `getVisibleLanes` reports the
+focused lane while active. The calendar exposes the optional `focusedLane`
+ID through its normal view-state API; hosts can disable it with `laneFocus: false`.
+See [lane focus](timeline-levels.md#lane-focus) for selection, reveal and scroll
+behavior. Below 600px plot width
 these detail levels default to vertical and the overview to horizontal until
 the reader or host chooses an orientation (toolbar, `setOrientation`, a
 `setView` orientation change or a vertical `initialView`).

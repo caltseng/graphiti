@@ -10,16 +10,12 @@ async function mountFramework(t, mock, theme, width, height, start, end, orienta
     body { margin: 0; padding: 8px; }
     body > :not(#framework-probe) { display: none; }
   ` });
-  const domain = await page.evaluate(async ({ mock, theme, start, end, orientation, singleLane }) => {
+  const domain = await page.evaluate(async ({ mock, theme, start, end, orientation }) => {
     const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
     const { mountTimeline } = await import("/dist/timeline-browser.js");
     const { states, statesOptions, statesLanes, statesPresentation, war } = await import("/demo/ww2-fixtures.mjs");
     const day = (date) => Date.parse(date) / 86_400_000;
-    const nodes = singleLane ? states.nodes.filter((node) => node.lane === "germany") : states.nodes;
-    const ids = new Set(nodes.map(({ id }) => id));
-    const model = createTimeline({ nodes, edges: states.edges.filter(({ source, target }) =>
-      ids.has(source) && ids.has(target)) }, singleLane ? { ...statesOptions,
-      lanes: { order: ["germany"], of: statesOptions.lanes.of } } : statesOptions);
+    const model = createTimeline(states, statesOptions);
     if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
     const domain = { start: day(start), end: day(end) };
     // The overview mock includes empty years outside the record extent. Add
@@ -37,7 +33,7 @@ async function mountFramework(t, mock, theme, width, height, start, end, orienta
       name: "WWII calendar framework", theme, density: "compact",
       nodeLabel: (node) => node.label,
       laneTitle: (id) => statesLanes.find((lane) => lane.id === id)?.title,
-      initialView: { ...resetTimelineView(timeline), domain, orientation },
+      initialView: { ...resetTimelineView(timeline), domain, orientation, ...(mock === "m14" ? { focusedLane: "germany" } : {}) },
       presentationData: {
         ...statesPresentation,
         relationshipPhrase: (edge) => edge.phrase,
@@ -64,7 +60,7 @@ async function mountFramework(t, mock, theme, width, height, start, end, orienta
       return viewChanges;
     };
     return window.probe.getView().domain;
-  }, { mock, theme, start, end, orientation, singleLane: mock === "m14" });
+  }, { mock, theme, start, end, orientation });
   return { page, domain };
 }
 
@@ -375,6 +371,7 @@ for (const [mock, theme, width, height, start, end, orientation, expected] of [
       assert.equal(Boolean(await key.locator(`.gt-key-${entry}`).count()), Boolean(await root.locator(selector).count()));
     }
     if (mock === "m14") {
+      assert.match(await root.locator(".gt-lane-focus-chip").textContent(), /Showing Germany only/i);
       const card = root.locator('.gt-node-label[data-gt-action*="gdr"]');
       assert.match(await card.textContent(), /^East Germany/);
       assert.match(await card.getAttribute("aria-label"), /^East Germany \(German Democratic Republic\)\. 1949-10-07/);

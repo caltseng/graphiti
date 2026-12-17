@@ -140,7 +140,7 @@
   min-height: 0;
   min-width: 0;
 }
-.graphiti-timeline :is(.gt-header, .gt-controls, .gt-range, .gt-calendar-help, .gt-lane-picker, summary) { flex: none; }
+.graphiti-timeline :is(.gt-header, .gt-controls, .gt-range, .gt-calendar-help, summary) { flex: none; }
 /* The frame takes all remaining height in a definite-height host; nothing renders below it. */
 .graphiti-timeline :is(.gt-calendar, .gt-frame, .gt-frame > .gt-viewport):not([hidden]) { flex: 1 1 auto; }
 /* The range shrinks before it wraps, so the header height never depends on the range text. */
@@ -1046,39 +1046,42 @@
   white-space: normal;
 }
 .graphiti-timeline[data-columns] :is(.gt-labels, .gt-measure) :is(.gt-node-label, .gt-group-label) { writing-mode: horizontal-tb; text-align: start; }
-.graphiti-timeline .gt-lane-picker {
-  display: flex;
-  flex-wrap: wrap;
+.graphiti-timeline .gt-lane-focus-chip:not([hidden]) {
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
-  margin: 6px 0;
-  font-size: 12px;
-}
-.graphiti-timeline .gt-lane-picker[hidden] { display: none; }
-@media (max-width: 599px) {
-  .graphiti-timeline .gt-lane-picker {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-  }
-  .graphiti-timeline .gt-lane-picker > * { flex: none; }
-}
-.graphiti-timeline .gt-lane-picker-title { font-weight: 700; color: var(--gt-ink, inherit); margin-inline-end: 2px; }
-.graphiti-timeline .gt-lane-picker button {
-  min-height: 28px;
-  padding: 3px 10px;
-  border: 1px solid var(--gt-muted, currentColor);
+  gap: .4rem;
+  min-block-size: 32px;
+  padding: 0 .55rem;
+  border: 1px solid var(--gt-border);
   border-radius: 999px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
+  background: var(--gt-tint);
+  color: var(--gt-ink);
+  font: 600 .75rem/1.2 system-ui, sans-serif;
   cursor: pointer;
 }
-.graphiti-timeline .gt-lane-picker button[aria-pressed="true"] {
-  background: var(--gt-ink, #1f2328);
-  border-color: var(--gt-ink, #1f2328);
-  color: var(--gt-paper, #fff);
+.graphiti-timeline button:is(.gt-lane-title, .gt-phone-title) {
+  appearance: none;
+  border: 0;
+  border-inline-start: 3px solid var(--gt-accent);
+  text-align: start;
+  cursor: pointer;
+  pointer-events: auto;
 }
-@media (pointer: coarse) { .graphiti-timeline .gt-lane-picker button { min-height: 44px; } }
+.graphiti-timeline button.gt-lane-title {
+  min-width: 0;
+  min-height: 0;
+  font-family: inherit;
+}
+.graphiti-timeline button:is(.gt-lane-title, .gt-phone-title, .gt-lane-focus-chip):is(:hover, :focus-visible) {
+  background: var(--gt-tint);
+  color: var(--gt-ink);
+  text-decoration: underline;
+}
+.graphiti-timeline button.gt-lane-focus-chip:is(:hover, :focus-visible) { border-color: var(--gt-accent); }
+@media (pointer: coarse) {
+  .graphiti-timeline .gt-lane-focus-chip, .graphiti-timeline button.gt-phone-title { min-block-size: 44px; }
+  .graphiti-timeline[data-lane-focus] .gt-lane-title { min-height: 44px; }
+}
 .graphiti-timeline[data-theme] .gt-route.gt-reference { stroke-dasharray: 1 3; stroke-linecap: round; }
 .graphiti-timeline[data-theme] .gt-edge-label { border-color: transparent; border-radius: 5px; }
 .graphiti-timeline[data-theme] .gt-edge-label-text { overflow-wrap: anywhere; color: var(--gt-rel); }
@@ -1157,6 +1160,12 @@
   text-transform: uppercase;
   overflow-wrap: anywhere;
 }
+.graphiti-timeline [data-phone-overview] button.gt-phone-title {
+  position: static;
+  background: var(--gt-paper);
+  color: var(--gt-ink);
+}
+.graphiti-timeline [data-phone-overview] button.gt-phone-stub { text-decoration: underline; }
 .graphiti-timeline .gt-phone-strip { position: relative; margin-block-end: 4px; }
 .graphiti-timeline .gt-phone-band-label { position: absolute; }
 .graphiti-timeline .gt-phone-lane ul { list-style: none; margin: 0; padding: 0; }

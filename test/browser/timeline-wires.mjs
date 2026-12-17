@@ -634,7 +634,7 @@ test("L: an out-of-range detour marks both clipped ends without changing visible
           button.setAttribute("aria-label", name);
           button.textContent = text;
           return button;
-        }, null, () => undefined, {
+        }, null, () => undefined, () => document.createElement("h3"), {
           axisCross: 0, showGroupContext: false, routeName: () => "Port A to Port B",
           routeType: () => "Transfer", measureRoute: () => ({ width: 45, height: 20 }),
           annotations: layoutTimeAnnotations(timeAnnotations(), { start: 0, end: 100 }, 100, 0,
