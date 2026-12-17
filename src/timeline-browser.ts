@@ -304,7 +304,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const {
     inspector, catalogue, active, focusedKey, findButton, focusControl, getView: clone,
     action, closeDetails, openDetails, setOrigin: rememberOrigin, labelOf, edgeType, phrase,
-    edgeTitle, edgeName, edgeButton, node: nodeById, list, incident, showSelection: renderSelection,
+    edgeTitle, edgeName, edgeButton, node: nodeById, list, incident, setPressed, showSelection: renderSelection,
     refreshCatalogue: refreshSelectionCatalogue, replaceModel,
   } = bindTimelineSelection(root, model, options, () => view, {
     fallbackFocus: () => presentation === "relationships" ? picker : viewport,
@@ -1114,7 +1114,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const columns = usesVerticalColumns(level, vertical, flowing, Boolean(options.rotateLabels));
     showingColumns = columns;
     root.toggleAttribute("data-columns", columns);
-    root.toggleAttribute("data-story", Boolean(story));
+    root.toggleAttribute("data-story", Boolean(storyPlot));
     const plotAction: typeof action = (kind, id, name, text) => {
       const control = action(kind, id, name, text);
       if (detailsEnabled && (kind === "node" || kind === "edge")) control.setAttribute("aria-keyshortcuts", "F2");
@@ -2187,6 +2187,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     };
   });
   motionSettings.observe("glide", () => glideInput(!destroyed && gliding()));
+  motionSettings.observe("trace", () => {
+    if (showingColumns && motionSettings.enabled("trace") && view.selection?.kind === "node") queue();
+  });
   const closeSelectionDetails = () => {
     if (!aggregateKey && inspector.dataset.eventDetail === undefined && view.selection) {
       apply({ ...view, selection: null }, true);
@@ -2260,13 +2263,24 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         reveal(selection, false, true);
         return;
       }
+      // A plotted node in a settled vertical column doesn't change layout. Edge selection
+      // can reprioritize routes, and lineage tracing needs a paint to materialize hidden strokes.
+      const updateInPlace = changed && kind === "node" && view.selection?.kind !== "edge" && origin?.dataset.gtAction === key &&
+        surface.contains(origin) &&
+        presentation === "calendar" && showingColumns && paintedFrame && frame === null && !painting &&
+        wireEndpoint === undefined && !motionSettings.enabled("trace");
       if (changed) {
         view = { ...view, selection };
-        queue();
+        if (updateInPlace) {
+          laneRevealKey = key;
+          foldedFocus = undefined;
+          setPressed(surface);
+        } else queue();
       }
       const inRelationshipPanel = presentation === "relationships" && context.contains(target);
       const navigate = kind === "node" && inRelationshipPanel;
       showSelection(inspector.contains(target));
+      if (updateInPlace) updateEndpointVisibility?.();
       if (navigate) {
         const title = context.querySelector("h3");
         if (title) {

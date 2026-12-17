@@ -141,6 +141,97 @@ integrating the inline citations changes ([run 49986753396](https://github.com/c
 [49979503799]: https://github.com/caltseng/graphiti/actions/runs/49979503799/attempts/1
 [49979507696]: https://github.com/caltseng/graphiti/actions/runs/49979507696/attempts/1
 
+### Vertical P0-11 selection investigation
+
+Both historical runs tested `54b5af25a6eb6292b7b3a38f90875bf188cf2378`,
+attempt 1, Chromium 145.0.7632.6. The Actions log timestamp is when the
+probe result was printed, not the browser task's start time.
+
+| Result (UTC, 2026-12-17) | Run | Runner | Vertical probe |
+| --- | --- | --- | --- |
+| 00:20:13.959 | [49938388272](https://github.com/caltseng/graphiti/actions/runs/49938388272) | AMD EPYC 7763 | 51 ms on the first node; all other selections applied without a reported long task |
+| 00:19:17.244 | [49938392252](https://github.com/caltseng/graphiti/actions/runs/49938392252) | Intel Xeon 6975P-C | All selections applied without a reported long task |
+
+A local Chromium trace reproduced the threshold crossing on the same
+Observatory Decades first-node interaction: the click opened the inspector
+in 14.7–16.6 ms, then a separate animation-frame task rebuilt the plot and
+consumed 49–54.9 ms (05:29:59–05:30:03 UTC). Styles, DOM/SVG replacement,
+layout and garbage collection were in that second task. The hosted logs do
+not include a trace of the historical 51 ms task.
+
+Paired local traces on Windows / AMD Ryzen 9 5900HS, Chromium 145.0.7632.6,
+1440 × 900, no CPU throttling (2026-12-17 UTC):
+
+| Round | Local trace window | Baseline maximums | Candidate maximums | Change |
+| --- | --- | --- | --- | --- |
+| 1 | 05:33:53–05:34:04 | 118 / 75 / 61 ms | 61 / none / none | Update settled vertical node selection in place; eliminate the full plot repaint |
+| 2 | 05:34:49–05:35:04 | 107 / 118 / 110 ms | 50 / none / 50 ms | Avoid invalidating plot styles for a story that is shown only in the inspector |
+
+`none` means the Long Tasks API reported no entry, not that the interaction
+used zero time. The round-1 full local budget probe still missed on this
+Windows host (124 ms vertical, 95 ms horizontal), although all selections
+applied. The instrumented first-node samples are diagnostic, not fresh CI
+runs or evidence for removing quarantine.
+
+The reviewed product fix at `0d87e427c0c3d68d8acf2fd5a2140960b56766f1`
+passed the vertical probe on the normal PR run and all 20 consecutive fresh
+dispatches, including three AMD EPYC 7763 runs. Every row below is attempt 1
+on 2026-12-17, ordered by run creation (UTC). Every vertical probe passed
+with no reported long task across its node, edge and group selections. Run
+49986435688's overall job failed, but its vertical probe passed.
+
+| Created (UTC) | Run | Runner |
+| --- | --- | --- |
+| 05:45:13 | [49986200905](https://github.com/caltseng/graphiti/actions/runs/49986200905) (PR) | AMD EPYC 9V74 |
+| 05:46:11 | [49986335000](https://github.com/caltseng/graphiti/actions/runs/49986335000) | Intel Xeon Platinum 8573C |
+| 05:46:14 | [49986341979](https://github.com/caltseng/graphiti/actions/runs/49986341979) | Intel Xeon 6975P-C |
+| 05:46:17 | [49986349290](https://github.com/caltseng/graphiti/actions/runs/49986349290) | Intel Xeon Platinum 8573C |
+| 05:46:22 | [49986358776](https://github.com/caltseng/graphiti/actions/runs/49986358776) | Intel Xeon 6975P-C |
+| 05:46:25 | [49986365702](https://github.com/caltseng/graphiti/actions/runs/49986365702) | Intel Xeon 6973P-C |
+| 05:46:27 | [49986371190](https://github.com/caltseng/graphiti/actions/runs/49986371190) | AMD EPYC 9V74 |
+| 05:46:29 | [49986374771](https://github.com/caltseng/graphiti/actions/runs/49986374771) | Intel Xeon Platinum 8573C |
+| 05:46:32 | [49986380880](https://github.com/caltseng/graphiti/actions/runs/49986380880) | Intel Xeon 6975P-C |
+| 05:46:34 | [49986384880](https://github.com/caltseng/graphiti/actions/runs/49986384880) | Intel Xeon 6973P-C |
+| 05:46:36 | [49986388956](https://github.com/caltseng/graphiti/actions/runs/49986388956) | AMD EPYC 9V45 |
+| 05:46:39 | [49986396581](https://github.com/caltseng/graphiti/actions/runs/49986396581) | Intel Xeon Platinum 8573C |
+| 05:46:42 | [49986401470](https://github.com/caltseng/graphiti/actions/runs/49986401470) | AMD EPYC 7763 |
+| 05:46:43 | [49986405478](https://github.com/caltseng/graphiti/actions/runs/49986405478) | AMD EPYC 7763 |
+| 05:46:45 | [49986410412](https://github.com/caltseng/graphiti/actions/runs/49986410412) | AMD EPYC 9V45 |
+| 05:46:48 | [49986416061](https://github.com/caltseng/graphiti/actions/runs/49986416061) | AMD EPYC 9V45 |
+| 05:46:50 | [49986420403](https://github.com/caltseng/graphiti/actions/runs/49986420403) | Intel Xeon 6975P-C |
+| 05:46:56 | [49986435688](https://github.com/caltseng/graphiti/actions/runs/49986435688) | AMD EPYC 9V45 |
+| 05:47:03 | [49986450480](https://github.com/caltseng/graphiti/actions/runs/49986450480) | AMD EPYC 9V74 |
+| 05:47:05 | [49986455716](https://github.com/caltseng/graphiti/actions/runs/49986455716) | AMD EPYC 9V74 |
+| 05:47:07 | [49986460990](https://github.com/caltseng/graphiti/actions/runs/49986460990) | AMD EPYC 7763 |
+
+The earlier candidate `98099a54be6c676807b88a14b632b7fd04963065` also
+passed the probe on every first attempt with no reported long task. These
+runs do not count toward the reviewed fix's streak.
+
+| Created (UTC) | Run | Runner |
+| --- | --- | --- |
+| 05:37:07 | [49985115131](https://github.com/caltseng/graphiti/actions/runs/49985115131) (PR) | AMD EPYC 9V74 |
+| 05:37:27 | [49985157949](https://github.com/caltseng/graphiti/actions/runs/49985157949) | AMD EPYC 9V74 |
+| 05:37:29 | [49985161156](https://github.com/caltseng/graphiti/actions/runs/49985161156) | AMD EPYC 9V45 |
+| 05:37:30 | [49985164285](https://github.com/caltseng/graphiti/actions/runs/49985164285) | Intel Xeon Platinum 8573C |
+| 05:37:32 | [49985167351](https://github.com/caltseng/graphiti/actions/runs/49985167351) | Intel Xeon 6975P-C |
+| 05:37:33 | [49985170838](https://github.com/caltseng/graphiti/actions/runs/49985170838) | AMD EPYC 7763 |
+| 05:37:35 | [49985174210](https://github.com/caltseng/graphiti/actions/runs/49985174210) | AMD EPYC 9V74 |
+| 05:37:37 | [49985178379](https://github.com/caltseng/graphiti/actions/runs/49985178379) | AMD EPYC 9V74 |
+| 05:37:38 | [49985181602](https://github.com/caltseng/graphiti/actions/runs/49985181602) | AMD EPYC 9V45 |
+| 05:37:39 | [49985184773](https://github.com/caltseng/graphiti/actions/runs/49985184773) | AMD EPYC 7763 |
+| 05:37:41 | [49985187818](https://github.com/caltseng/graphiti/actions/runs/49985187818) | Intel Xeon Platinum 8573C |
+| 05:37:42 | [49985190902](https://github.com/caltseng/graphiti/actions/runs/49985190902) | Intel Xeon 6975P-C |
+| 05:37:44 | [49985194033](https://github.com/caltseng/graphiti/actions/runs/49985194033) | Intel Xeon Platinum 8573C |
+| 05:37:45 | [49985197356](https://github.com/caltseng/graphiti/actions/runs/49985197356) | Intel Xeon 6975P-C |
+| 05:37:47 | [49985200879](https://github.com/caltseng/graphiti/actions/runs/49985200879) | Intel Xeon 6975P-C |
+| 05:37:48 | [49985204618](https://github.com/caltseng/graphiti/actions/runs/49985204618) | AMD EPYC 9V74 |
+| 05:37:50 | [49985208058](https://github.com/caltseng/graphiti/actions/runs/49985208058) | AMD EPYC 9V74 |
+| 05:37:51 | [49985211208](https://github.com/caltseng/graphiti/actions/runs/49985211208) | AMD EPYC 9V45 |
+| 05:37:53 | [49985215046](https://github.com/caltseng/graphiti/actions/runs/49985215046) | AMD EPYC 9V74 |
+| 05:37:55 | [49985218289](https://github.com/caltseng/graphiti/actions/runs/49985218289) | Intel Xeon 6975P-C |
+| 05:37:56 | [49985221713](https://github.com/caltseng/graphiti/actions/runs/49985221713) | Intel Xeon Platinum 8573C |
+
 ## M6 globe journey motion
 
 The required [Graphiti globe Chromium workflow](../.github/workflows/globe-browser.yml)

@@ -14,6 +14,52 @@ const duration = ({ domain }) => domain.end - domain.start;
 const p95 = (values) => [...values].sort((a, b) => a - b)[Math.ceil(values.length * .95) - 1];
 const max = (values) => Math.max(0, ...values);
 
+test("P0-11: vertical node selection keeps the settled plot and updates its controls", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  const plot = await page.evaluateHandle(async () => {
+    const { mountProductionTimeline, observatoryDomain } = await import("/demo/production-timeline.mjs");
+    const host = document.createElement("main");
+    document.body.replaceChildren(host);
+    const chart = mountProductionTimeline(host, "vertical", {
+      motion: { level: "full", entrance: false, transitions: false, feedback: true, trace: false },
+    });
+    chart.setView({ ...chart.getView(), domain: observatoryDomain(38) });
+    const paint = async () => {
+      for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+    };
+    await paint();
+    const cards = [...host.querySelectorAll(".gt-surface .gt-dated-card")].slice(0, 2);
+    const wire = host.querySelector(".gt-surface .gt-calendar-route");
+    return { host, chart, cards, wire, paint };
+  });
+  const feedback = () => page.locator(".gt-surface [data-graphiti-edge-feedback]").evaluateAll(
+    (routes) => routes.map((route) => route.getAttribute("data-graphiti-edge-feedback")));
+  const select = async (index) => {
+    const card = page.locator(".gt-surface .gt-dated-card").nth(index);
+    await card.focus();
+    const before = await feedback();
+    assert.ok(before.length, "focusing the card decorates its plotted routes");
+    await card.press("Enter");
+    const result = await plot.evaluate(async ({ host, chart, cards, wire, paint }, index) => {
+      await paint();
+      return {
+        id: chart.getView().selection?.id,
+        expectedId: JSON.parse(cards[index].dataset.gtAction)[1],
+        pressed: cards.map((item) => item.getAttribute("aria-pressed")),
+        focused: document.activeElement === cards[index],
+        inspector: host.querySelector(".gt-inspector:not([hidden]) h3")?.textContent,
+        retained: cards.every((item) => item.isConnected) && wire === host.querySelector(".gt-surface .gt-calendar-route"),
+      };
+    }, index);
+    assert.deepEqual(await feedback(), before, "keyboard activation preserves route feedback");
+    assert.equal(result.id, result.expectedId);
+    assert.deepEqual(result.pressed, index === 0 ? ["true", "false"] : ["false", "true"]);
+    assert.ok(result.retained && result.focused && result.inspector);
+    return result.inspector;
+  };
+  assert.notEqual(await select(0), await select(1));
+});
+
 test("F: production detail cards keep open-ended dates on one line", async (t) => {
   const page = await pageFor(t, { viewport: { width: 1280, height: 900 } });
   await page.evaluate(async () => {
