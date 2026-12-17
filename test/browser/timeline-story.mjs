@@ -68,6 +68,9 @@ async function reach(page, step) {
         return [Math.round(top), Math.round(bottom)];
       }) }))), { cause: error });
   }
+  // A step updates the view at once but paints its marks in the chart's next queued frame, which
+  // can follow the frame that observed the step; wait for it before reading the DOM.
+  await nextFrame(page);
 }
 
 const domain = (page) => page.evaluate(() => window.probe.getView().domain);
