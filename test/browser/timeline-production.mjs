@@ -52,6 +52,85 @@ test("F: production detail cards keep open-ended dates on one line", async (t) =
   }
 });
 
+test("F / M4: a vertical filter retains surviving controls and graphics and updates their geometry", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  const report = await page.evaluate(async () => {
+    const { mountProductionTimeline, productionTimeline, observatoryDomain } =
+      await import("/demo/production-timeline.mjs");
+    const { createTimeline } = await import("/dist/timeline.js");
+    const host = document.createElement("main");
+    document.body.replaceChildren(host);
+    const chart = mountProductionTimeline(host, "vertical", { motion: { level: "off" } });
+    const key = (id) => `[data-gt-action='["node","${id}"]']`;
+    const card = (id) => host.querySelector(`.gt-dated-card${key(id)}`);
+    const row = (id) => host.querySelector(`.gt-catalogue button${key(id)}`);
+    const leader = (id) => host.querySelector(`.gt-column-leader[data-node="${id}"]`);
+    const tip = (id) => host.querySelector(`.gt-ongoing-tip[data-gt-ongoing="${id}"]`);
+    const paint = async () => {
+      for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+    };
+    const kept = "district-1-5", pinned = "district-1-0", removed = "district-0-5";
+    chart.setView({ ...chart.getView(), domain: observatoryDomain(12), selection: { kind: "node", id: kept } });
+    await paint();
+    const beforeCard = card(kept), beforeRow = row(kept), beforeX = beforeCard.style.left;
+    const beforeLeader = leader(kept), beforePath = beforeLeader.getAttribute("d");
+    const pinnedLeader = leader(pinned), pinnedTip = tip(pinned), pinnedPath = pinnedLeader.getAttribute("d");
+    const tipFrom = pinnedTip.style.getPropertyValue("--gt-pin-from");
+    beforeCard.focus({ preventScroll: true });
+    const expanded = beforeCard.getAttribute("aria-expanded");
+    const remaining = productionTimeline(109, true);
+    const makeTimeline = (nodes, edges) => {
+      const result = createTimeline({ nodes, edges }, {
+        placementOf: (record) => record.placement,
+        edgePlacementOf: (record) => record.placement,
+        isStructural: (record) => record.phrase === "established",
+        lanes: { order: remaining.lanes, of: (record) => record.lane },
+      });
+      if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+      return result.value;
+    };
+    const edges = remaining.graph.edges.filter(({ source, target }) => source !== kept && target !== kept);
+    chart.update(makeTimeline(remaining.graph.nodes, edges));
+    await paint();
+    const afterFilter = {
+      card: card(kept) === beforeCard, row: row(kept) === beforeRow,
+      moved: card(kept).style.left !== beforeX,
+      leader: leader(kept) === beforeLeader, pathChanged: leader(kept).getAttribute("d") !== beforePath,
+      pinnedLeader: leader(pinned) === pinnedLeader && pinnedLeader.classList.contains("gt-view-pin"),
+      pinnedPathChanged: pinnedLeader.getAttribute("d") !== pinnedPath,
+      pinnedTip: tip(pinned) === pinnedTip && pinnedTip.classList.contains("gt-view-pin"),
+      focused: document.activeElement === beforeCard,
+      pressed: card(kept).getAttribute("aria-pressed"),
+      expanded: card(kept).getAttribute("aria-expanded"),
+      removed: !card(removed) && !row(removed) && !leader(removed),
+    };
+
+    host.querySelector(".gt-catalogue").open = true;
+    beforeRow.focus({ preventScroll: true });
+    chart.update(makeTimeline(
+      remaining.graph.nodes.map((record) => record.id === kept ? { ...record, label: "Renamed station" } :
+        record.id === pinned ? { ...record, placement: { ...record.placement, start: { value: "1971-01-01" } } } : record),
+      edges,
+    ));
+    await paint();
+    return { expanded, afterFilter, renamedCard: card(kept).getAttribute("aria-label"),
+      renamedRow: row(kept).getAttribute("aria-label"), rowFocused: document.activeElement === beforeRow,
+      unpinned: leader(pinned) !== pinnedLeader && !leader(pinned).classList.contains("gt-view-pin"),
+      updatedTip: tip(pinned) === pinnedTip && pinnedTip.style.getPropertyValue("--gt-pin-from") !== tipFrom };
+  });
+  assert.equal(report.expanded, "true");
+  assert.deepEqual(report.afterFilter, {
+    card: true, row: true, moved: true, leader: true, pathChanged: true, pinnedLeader: true,
+    pinnedPathChanged: true, pinnedTip: true,
+    focused: true, pressed: "true", expanded: null, removed: true,
+  });
+  assert.match(report.renamedCard, /^Renamed station\./);
+  assert.match(report.renamedRow, /^Renamed station\./);
+  assert.ok(report.rowFocused);
+  assert.ok(report.unpinned);
+  assert.ok(report.updatedTip);
+});
+
 test("N / P0-08: a fixed host scrolls only lanes with classic scrollbars", async (t) => {
   const page = await pageFor(t, { deviceScaleFactor: 1.5 }, { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
   await page.evaluate(async () => {

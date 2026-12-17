@@ -69,8 +69,9 @@ export function bindStillGoing(svg: SVGSVGElement, win: Window, motion: MotionCo
       }
     });
     scan = () => {
-      // Re-observe only the current paint's arrows so replaced ones are released.
+      // A retained arrow may have moved since its last intersection was queued.
       observer.disconnect();
+      observer.takeRecords();
       for (const tip of svg.querySelectorAll<SVGGraphicsElement>("[data-gt-ongoing]")) {
         const id = tip.getAttribute("data-gt-ongoing");
         if (id && !shown.has(id)) observer.observe(tip);

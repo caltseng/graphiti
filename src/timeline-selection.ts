@@ -54,6 +54,9 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
   const summary = el(doc, "summary", "", "All entries and relationships");
   const catalogueBody = el(doc, "div", "gt-catalogue-body");
   catalogue.append(summary, catalogueBody);
+  const entries = el(doc, "ul"), relationships = el(doc, "ul");
+  catalogueBody.append(el(doc, "h3", "", "Entries"), entries, el(doc, "h3", "", "Relationships"), relationships);
+  const entryRows = new Map<string, HTMLLIElement>(), relationshipRows = new Map<string, HTMLLIElement>();
   const indexNodes = (timeline: Timeline<N, E>) => new Map(timeline.nodes.map((node) => [node.record.id, node] as const));
   const indexEdges = (timeline: Timeline<N, E>) => new Map(timeline.edges.map((edge) => [edge.record.id, edge] as const));
   let nodes = indexNodes(model), edges = indexEdges(model);
@@ -115,11 +118,12 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
     return `${labelOf(edge.source)} \u2192 ${labelOf(edge.target)} (${options.edgeTypeLabel && type !== title
       ? `${type}: ${title}` : title})`;
   };
-  const edgeButton = (edge: E) => {
+  const edgeControlName = (edge: E) => {
     const entry = edges.get(edge.id);
     const name = edgeName(edge);
-    return action("edge", edge.id, entry ? `${name} \u00b7 ${describePlacement(entry.placement)}` : name);
+    return entry ? `${name} \u00b7 ${describePlacement(entry.placement)}` : name;
   };
+  const edgeButton = (edge: E) => action("edge", edge.id, edgeControlName(edge));
   const incident = (id: string) => model.edges.filter(({ record }) => record.source === id || record.target === id);
 
   const closeDetails = (returnFocus: boolean) => {
@@ -187,13 +191,40 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
         presentation.canRevealEdge(record) ? revealButton() : undefined, text, story), focus);
     }
   };
+  function syncRows<R extends { id: string }>(parent: HTMLUListElement, rows: Map<string, HTMLLIElement>,
+    kind: Selection["kind"], records: readonly R[], hasRecord: (id: string) => boolean, nameOf: (record: R) => string) {
+    for (const [id, row] of rows) {
+      if (hasRecord(id)) continue;
+      row.remove();
+      rows.delete(id);
+    }
+    let cursor = parent.firstElementChild;
+    for (const record of records) {
+      const { id } = record;
+      const name = nameOf(record);
+      let row = rows.get(id);
+      if (!row) {
+        row = el(doc, "li");
+        row.append(action(kind, id, name));
+        rows.set(id, row);
+      } else {
+        const control = row.firstElementChild!;
+        if (control.getAttribute("aria-label") !== name) {
+          control.setAttribute("aria-label", name);
+          control.textContent = name;
+        }
+      }
+      if (row === cursor) cursor = row.nextElementSibling;
+      else parent.insertBefore(row, cursor);
+    }
+  }
   const refreshCatalogue = () => {
+    const focused = active();
     const key = focusedKey(catalogueBody);
-    catalogueBody.replaceChildren(
-      el(doc, "h3", "", "Entries"), list(model.nodes.map(({ record }) => action("node", record.id, nodeName(record.id)))),
-      el(doc, "h3", "", "Relationships"), list(model.graph.edges.map(edgeButton)),
-    );
-    if (key) focusControl(findButton(catalogueBody, key) ?? summary);
+    syncRows(entries, entryRows, "node", model.nodes.map(({ record }) => record),
+      (id) => nodes.has(id), ({ id }) => nodeName(id));
+    syncRows(relationships, relationshipRows, "edge", model.graph.edges, (id) => edges.has(id), edgeControlName);
+    if (key && active() !== focused) focusControl(findButton(catalogueBody, key) ?? summary);
   };
   const getView = () => parseTimelineView(readView());
   return {
