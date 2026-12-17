@@ -2278,7 +2278,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         if (updateInPlace) {
           laneRevealKey = key;
           foldedFocus = undefined;
-          feedback.clear();
           setPressed(surface);
         } else queue();
       }
