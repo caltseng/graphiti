@@ -2304,7 +2304,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   }
   function startTiles(frame: PaintFrame, contentHeight: number, plotLayout: Layout<N, E>, fittedRowPool: number | undefined,
     domain: TimeDomain, along: number) {
+    // A press that came before set-up keeps its tile steps urgent.
+    const rush = tileRush;
     clearTiles();
+    tileRush = rush;
     const claimed = new Set<string>();
     claimTiles(labels, "data-gt-action", claimed);
     // Near its edges the painted layout places and groups records for its own span. A record whose time runs past
