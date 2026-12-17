@@ -31,6 +31,30 @@ async function setup(page, motion, fakeClock = false) {
   else await nextFrame(page);
 }
 
+test("M1: fit permits revealing the last card and a retained pan updates the playback camera", async t => {
+  const page = await pageFor(t, { reducedMotion: "reduce" });
+  await setup(page, { playback: true });
+  const root = page.locator("#playback-test");
+  const plot = root.locator(".gt-viewport");
+  const before = await page.evaluate(() => window.probe.getView().domain);
+  const box = await plot.boundingBox();
+  await page.mouse.move(box.x + box.width * 0.8, box.y + 30);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 10, box.y + 30, { steps: 8 });
+  await page.mouse.up();
+  await nextFrame(page);
+  const after = await page.evaluate(() => window.probe.getView().domain);
+  assert.ok(after.start > before.start);
+  const last = await plot.locator('.gt-node-label[data-gt-action*="Accession"]').boundingBox();
+  assert.ok(last.x + last.width <= box.x + box.width);
+  const scrub = root.locator(".gt-playback input");
+  assert.equal(Number(await scrub.getAttribute("min")), after.start);
+  assert.equal(Number(await scrub.getAttribute("max")), after.end);
+  await page.evaluate(day => window.probe.playback.seek(day), (after.start + after.end) / 2);
+  const cursor = await root.locator(".gt-playback-cursor").boundingBox();
+  assert.ok(Math.abs(cursor.x - box.x - box.width / 2) < 2);
+});
+
 test("M1: off and false add no resources; runtime disable restores the original chart", async (t) => {
   const page = await pageFor(t);
   await setup(page, { playback: false, level: "off" });

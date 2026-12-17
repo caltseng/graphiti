@@ -226,13 +226,16 @@ one scrollable chart frame with a single date axis. Three seams are shared acros
   measurement container; `renderPaint` still places and mounts all marks,
   using the same measurement fallback if preparation was invalidated. When
   such an animated level change has no plot selection, focus or preview, and
-  is neither a story nor playback paint, its relationship wires and captions
+  is not a selected story or playback paint, its relationship wires and captions
   are drawn in a message task after the paint; a pan draws
-  them first and a newer paint drops them.
+  them first and a newer paint drops them. Scroll-story camera changes use
+  the same scheduling and reapply highlights when the routes arrive.
   `restorePaintFocus`
   and `finishPaint` restore focus and hand the frame to motion. Drag offsets
   transform the drawing and tick labels, leaving lane headers pinned along time;
-  settlement commits the domain and retains the drawing's translation. The
+  settlement commits the domain, playback mask and tab stops and retains the
+  drawing's translation. Panning permits just enough trailing space to expose
+  the final measured card without stretching the data extent or changing fit. The
   next paint projects the same data against the committed domain. Beyond
   three viewport lengths the camera rebases to refresh the tick buffer.
   Cards, lifespans and routes have a single representation in `.gt-surface`;

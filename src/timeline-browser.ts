@@ -842,7 +842,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   };
   const pan = (fraction: number) => {
     haltGlide();
-    apply({ ...view, domain: panDomain(view.domain, span() * fraction, extent()).domain });
+    apply({ ...view, domain: panDomain(view.domain, span() * fraction, panExtent()).domain });
   };
   function refreshCatalogue() {
     if (switchable) {
@@ -1622,8 +1622,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         far = Math.min(far, edge + (vertical ? clip.clientWidth : clip.clientHeight));
       }
       plot.paintLaneContinuations(scroll, near, far);
-      if (fromScroll) playback.refreshTargets();
-      if (focus instanceof HTMLButtonElement && focus.isConnected && active() !== focus && surface.contains(focus)) {
+      if (fromScroll) {
+        syncCalendarTabStops();
+        playback.refreshTargets();
+      }
+      if (focus instanceof HTMLButtonElement && focus.tabIndex >= 0 && focus.isConnected && active() !== focus && surface.contains(focus)) {
         focus.focus({ preventScroll: true });
       }
       endpoints(restoringListKey);
@@ -1648,6 +1651,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const drawRoutes = relationships && (() => {
       relationships();
       syncCalendarTabStops();
+      if (storyHighlights) paintStoryHighlights();
       noteDrawn();
       endpoints = updateEndpointVisibility = paintEndpoints();
       trace.paint(true);
@@ -1865,7 +1869,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const selectionOnly = selectionChanged && !levelChanged && !dataChanged && paintedFrame !== undefined &&
       paintedFrame.orientation === view.orientation &&
       paintedFrame.domain.start === view.domain.start && paintedFrame.domain.end === view.domain.end;
-    if (destroyed || frame === null || painting || prepared || !levelChanged && !dataChanged && !selectionOnly) return;
+    if (destroyed || frame === null || painting || prepared || !levelChanged && !dataChanged && !selectionOnly && !storyStart) return;
     painting = true;
     try {
       prepared = beginPaint(undefined, true);
@@ -1909,11 +1913,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const focused = active();
     const titleFocus = returnLaneFocus ?? (focused instanceof HTMLElement ? focused.dataset.gtLaneFocus : undefined);
     returnLaneFocus = undefined;
-    // Only an animated level change with nothing selected, focused or previewed in the plot defers its relationships;
+    // Animated level and story camera changes can defer their relationships;
     // a selection, focus or preview restores or decorates a relationship control during this paint.
     const { carry } = frame;
-    const routesLater = fresh && Boolean(early?.level) && !!paintedFrame && motionSettings.enabled("transitions") &&
-      !storyMove && !frame.storyPlot &&
+    const routesLater = !!paintedFrame && (Boolean(storyMove) ||
+      fresh && Boolean(early?.level) && motionSettings.enabled("transitions")) && !frame.storyPlot &&
       !motionSettings.enabled("playback") && !view.selection && !carry.key && !carry.previewState.key &&
       !carry.previewState.focused;
     const { plotLayout, marks, drawRoutes } = renderPaint(frame, plan, data, routesLater);
@@ -1989,6 +1993,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   }
 
   let paintedUnit: CalendarTicks["unit"] | undefined;
+  let trailingDays = 0;
+  const panExtent = (extra = trailingDays) => ({ start: extent().start, end: extent().end + extra });
   // The retained world extends beyond the time viewport. Use the measured boxes
   // rather than forcing layout or changing tab order on every animation frame.
   function syncCalendarTabStops() {
@@ -2018,7 +2024,20 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     routeChannel.port2.postMessage(undefined);
   }
+  function trailingRoom(days: number, axisLength: number, vertical: boolean) {
+    // Allow the last card to scroll fully into view without changing fit, the data
+    // extent or the scale used to determine collisions.
+    let room = 0;
+    const lastDay = extent().end;
+    for (const { entry, label } of paintedLayout?.marks ?? []) {
+      const start = entry.kind === "group" ? entry.bounds.start : entry.node.bounds.start;
+      const footprint = vertical ? label.height : label.width;
+      room = Math.max(room, start - lastDay + footprint * days / axisLength);
+    }
+    return room;
+  }
   function finishPaint({ shownLevel, axisLength, vertical, carry: { source, rebaseGesture } }: PaintFrame, phone: boolean) {
+    trailingDays = trailingRoom(span(), axisLength, vertical);
     paintedFrame = { level: shownLevel, domain: view.domain, orientation: view.orientation, length: axisLength,
       inset: vertical ? axisInset : headingInset, phone };
     syncCalendarTabStops();
@@ -2089,6 +2108,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (paintedFrame) paintedFrame = { ...paintedFrame, domain };
       if (!storyApplying) stopStory();
       playback.handle.pause();
+      playback.commitPan(domain, committedOffset);
       trace.stop();
       showRange(domain);
       notify();
@@ -2102,7 +2122,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
   };
   const panLimits = () => {
-    const bounds = extent();
+    const bounds = panExtent();
     const pixels = length() / span();
     return { min: (view.domain.start - (bounds.end - span())) * pixels, max: (view.domain.start - bounds.start) * pixels };
   };
@@ -2111,7 +2131,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const { min, max } = panLimits();
     const start = startAt(Math.min(max, Math.max(min, offset)));
     panOffset = offset;
-    dragDomain = clampDomain({ start, end: start + span() }, extent()).domain;
+    dragDomain = clampDomain({ start, end: start + span() }, panExtent()).domain;
     setPan(offset);
   };
   const snapStart = (start: number) => {
@@ -2130,7 +2150,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         const snapped = snapStart(start);
         // Rest exactly on the round unit rather than on its pixel approximation.
         if (Math.abs(snapped - start) * length() / span() < 0.5) {
-          dragDomain = clampDomain({ start: snapped, end: snapped + span() }, extent()).domain;
+          dragDomain = clampDomain({ start: snapped, end: snapped + span() }, panExtent()).domain;
         }
         commitGlide();
       },
@@ -2245,7 +2265,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         return;
       }
       const start = (dragDomain ?? view.domain).start - delta * span() / length();
-      dragDomain = clampDomain({ start, end: start + span() }, extent()).domain;
+      dragDomain = clampDomain({ start, end: start + span() }, panExtent()).domain;
       setPan((view.domain.start - dragDomain.start) / span() * length());
     },
     endDrag(commit) {
@@ -2693,7 +2713,15 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     getView: clone,
     getLevel: () => level,
     setView: (next) => {
-      const parsed = normalizeLaneFocus(updateTimelineView(parseTimelineView(next), timeline).view);
+      const requested = parseTimelineView(next);
+      let parsed = normalizeLaneFocus(updateTimelineView(requested, timeline).view);
+      // A camera saved after panning to the final label must round-trip.
+      if (paintedFrame && requested.domain.end > extent().end && requested.domain.start < extent().end &&
+          requested.domain.end - requested.domain.start <= extent().end - extent().start) {
+        const room = trailingRoom(requested.domain.end - requested.domain.start, paintedFrame.length,
+          requested.orientation === "vertical");
+        parsed = { ...parsed, domain: clampDomain(requested.domain, panExtent(room)).domain };
+      }
       if (parsed.orientation !== view.orientation) explicitOrientation = true;
       if (!sameSelection(parsed.selection, view.selection)) setOrigin(undefined);
       apply(parsed);

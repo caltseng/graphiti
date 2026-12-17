@@ -178,6 +178,15 @@ for (const name of ["timeline horizontal", "timeline vertical", "timeline horizo
         const interrupted = name.endsWith("interrupted");
         const chart = mountProductionTimeline(host, name.split(" ")[1],
           { motion: interrupted ? motion : { ...motion, dataChanges: false } });
+        if (interrupted) {
+          // Decades shares individual cards with Years. Offset the center so
+          // even the station at the 1970 pivot moves during the transition.
+          const { start, end } = observatoryDomain(38);
+          chart.setView({ ...chart.getView(), domain: { start: start - 3650, end: end - 3650 } });
+          await new Promise(requestAnimationFrame);
+          await new Promise(requestAnimationFrame);
+          await Promise.all(host.getAnimations({ subtree: true }).map(a => a.finished));
+        }
         chart.setView({ ...chart.getView(), domain: observatoryDomain(12) });
         const fixtures = [productionTimeline(109, true), productionTimeline()];
         let flip;

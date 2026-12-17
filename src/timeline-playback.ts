@@ -82,6 +82,7 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
   let domain: TimeDomain | undefined;
   let available = false;
   let plot: PlaybackPlot | undefined;
+  let cameraOffset = 0;
   let time: number | undefined;
   let playing = false;
   let frame: number | undefined;
@@ -271,7 +272,8 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
     const amount = (day - domain.start) / (domain.end - domain.start);
     const { vertical, length, inset, marks } = plot;
     if (marks) {
-      controls.rect.style.transform = vertical ? `scaleY(${amount})` : `scaleX(${amount})`;
+      const translate = cameraOffset ? `translate${vertical ? "Y" : "X"}(${-cameraOffset}px) ` : "";
+      controls.rect.style.transform = translate + (vertical ? `scaleY(${amount})` : `scaleX(${amount})`);
       controls.cursor.style.transform = `${vertical ? "translateY" : "translateX"}(${inset + amount * length}px)`;
     }
     const next = after(entries, day);
@@ -453,6 +455,10 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
   return {
     handle: { play, pause, seek, stop } satisfies TimelinePlaybackHandle,
     active,
+    commitPan(span: TimeDomain, offset: number) {
+      if (!controls || !model || !plot || !available) return;
+      this.refresh(model, span, plot, true, offset);
+    },
     refreshTargets() {
       if (time === undefined || !active()) return;
       indexTargets();
@@ -497,7 +503,7 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
       }
       return true;
     },
-    refresh(nextModel: Timeline<N, E>, span: TimeDomain, nextPlot: PlaybackPlot, calendar: boolean) {
+    refresh(nextModel: Timeline<N, E>, span: TimeDomain, nextPlot: PlaybackPlot, calendar: boolean, offset = 0) {
       if (!controls) return;
       const changed = model !== nextModel || domain?.start !== span.start || domain.end !== span.end;
       available = calendar && Boolean(nextModel.extent);
@@ -509,6 +515,7 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
       }
       if (available && changed) refreshSteps(nextModel, span);
       plot = nextPlot;
+      cameraOffset = offset;
       if (!available) {
         model = domain = undefined;
         entries = [];
