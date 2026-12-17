@@ -74,7 +74,12 @@ async function mountHiddenWireProbe(compact = false) {
     } });
     edges.push({ id: "ongoing-solo", source: "ongoing", target: "solo", kind: "reference", date: "2000-09-01" });
   }
-  const model = createTimeline({ nodes, edges }, { ...statesOptions, lanes: { order: ["a", "b"], of: n => n.lane } });
+  if (!compact) {
+    for (let i = 0; i <= 50; i++) nodes.push({ id: `chain-${i}`, kind: "event", lane: "c",
+      at: { kind: "point", date: { value: new Date(Date.UTC(1998, 6, 1 + i * 20)).toISOString().slice(0, 10) } } });
+    edges.push({ id: "inside-chain", source: "inside", target: "chain-50", kind: "reference", date: "2000-02-01" });
+  }
+  const model = createTimeline({ nodes, edges }, { ...statesOptions, lanes: { order: compact ? ["a", "b"] : ["a", "b", "c"], of: n => n.lane } });
   if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
   const host = document.createElement("div");
   document.body.prepend(host);
@@ -131,6 +136,16 @@ test("L: world routes retain grouped targets and offscreen sources at their real
   await nextFrame(page);
   assert.ok((await viewOf(page)).domain.start <= Date.parse("1998-06-01") / 86400000);
   assert.deepEqual((await viewOf(page)).selection, { kind: "node", id: "earlier" });
+  assert.equal(await root.locator('.gt-group-label[data-gt-action*="chain-0"][data-gt-action*="chain-50"]').count(), 1);
+  const grouped = page.locator('.gt-external-list .gt-show-endpoint[title="To chain-50"]');
+  await grouped.focus();
+  await page.keyboard.press("Enter");
+  await nextFrame(page);
+  const { domain, selection } = await viewOf(page);
+  assert.deepEqual(selection, { kind: "node", id: "chain-50" });
+  const anchor = Date.UTC(1998, 6, 1001) / 86400000;
+  assert.ok(domain.start <= anchor && anchor < domain.end);
+  assert.equal(domain.end - domain.start, initial.domain.end - initial.domain.start);
 });
 
 test("L: an ongoing detail lifespan remains a visible wire source after its start date leaves the plot", async (t) => {

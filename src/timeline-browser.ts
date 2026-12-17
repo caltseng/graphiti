@@ -2072,7 +2072,18 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (!card) return;
     const { entry, label } = card;
     const start = entry.kind === "group" ? entry.bounds.start : entry.node.bounds.start;
-    const end = start + (vertical ? label.height : label.width) * span() / axisLength;
+    const daysPerPixel = span() / axisLength;
+    const end = start + (vertical ? label.height : label.width) * daysPerPixel;
+    if (entry.kind === "group") {
+      const anchor = entry.members.find(m => m.record.id === id)!.bounds.start;
+      const right = Math.min(anchor + 4 * daysPerPixel, panExtent(room).end);
+      // A transitive collision chain can span multiple screens. Prefer the member
+      // over its summary when showing both would require a change of scale.
+      if (right - start > span()) {
+        return revealDomain(view.domain, { start: anchor, end: right }, panExtent(room)).domain;
+      }
+      return revealDomain(view.domain, { start, end: Math.max(end, right) }, panExtent(room)).domain;
+    }
     return revealDomain(view.domain, { start, end }, panExtent(room)).domain;
   }
   function trailingRoom(layout: Layout<N, E>, annotations: ReturnType<typeof layoutTimeAnnotations>,
