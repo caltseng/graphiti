@@ -109,7 +109,9 @@ starting rotation. The globe's imperative `flyTo` snaps to the requested view
 in reduced or off mode.
 
 `dataChanges` animates state changes, not initial paint. Timeline cards and lanes
-move on model or lane-filter updates. Bars move and resize on model updates;
+move on model or lane-filter updates, retargeting from the painted positions
+if a level-change FLIP is running. Vertical column updates reuse unchanged
+card controls while recomputing positions and relationship routes. Bars move and resize on model updates;
 `textOnly` bars stay instant. Pie sectors sweep on updates, and plain integer
 counts interpolate without changing their accessible values mid-animation.
 Network and lineage nodes move between observations and scopes, respectively.

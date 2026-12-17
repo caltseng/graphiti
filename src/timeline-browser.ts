@@ -1497,7 +1497,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     return { plotLayout, phone, axisCross, annotationLayout, anchorCards, groupedDetail, measureNode, measureBatch };
   }
 
-  function renderPaint(frame: PaintFrame, plan: ReturnType<typeof layoutPaint>) {
+  let paintedColumns = false;
+  let paintedGraphics: { level: TimelineLevel; vertical: boolean } | undefined;
+  function renderPaint(frame: PaintFrame, plan: ReturnType<typeof layoutPaint>, data: boolean) {
     feedback.clear();
     const { win, flowing, shownLevel, storyPlot, vertical, columns, plotAction, anchoredDetail, visibleContext,
       showDetailRoutes, limit, width, height, ticks } = frame;
@@ -1540,6 +1542,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         return node;
       });
     };
+    const playbackEnabled = motionSettings.enabled("playback");
+    const plainPlot = !phone && !storyPlot && !playbackEnabled && shownLevel !== "overview";
+    const reuseMarkGraphics = data && plainPlot && paintedGraphics?.level === shownLevel && paintedGraphics.vertical === vertical;
     const captions = {
       axisCross,
       annotations: annotationLayout,
@@ -1552,8 +1557,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       anchoredDetail,
       ...(showDetailRoutes ? { relationships } : {}),
       groupedDetail,
-      playback: motionSettings.enabled("playback"),
-      ...(columns ? { columns } : {}),
+      playback: playbackEnabled,
+      ...(columns ? { columns, reuseColumnControls: data && paintedColumns && !playbackEnabled } : {}),
+      reuseMarkGraphics,
       cardLabel,
       ...(options.presentationData?.role ? { role: options.presentationData.role } : {}),
       showGroupContext: true,
@@ -1579,6 +1585,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       return renderTimelinePlot(svg, labels, axis, size, view, plotLayout, options.nodeLabel,
         plotAction, ticks, laneTitle, captions);
     })();
+    paintedColumns = columns && !playbackEnabled;
+    paintedGraphics = plainPlot ? { level: shownLevel, vertical } : undefined;
     let lastOverflow: readonly HTMLButtonElement[] | undefined;
     const drawn = new Set<TimelineKeyEntry>();
     for (const [entry, selector] of [
@@ -1855,11 +1863,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     prepared = undefined;
     const fresh = early?.version === paintVersion;
     if (fresh) pendingCapture = undefined;
-    const { previous, story: storyMove, frame, plan } = fresh ? early : beginPaint(early);
+    const { data, previous, story: storyMove, frame, plan } = fresh ? early : beginPaint(early);
     if (!frame || !plan) return;
     if (fresh) Object.assign(frame, (({ previewState, remembered, key, ...rest }) =>
       ({ ...rest, carry: { ...frame.carry, previewState, remembered, key } }))(paintFocus()));
-    const { plotLayout, marks } = renderPaint(frame, plan);
+    const { plotLayout, marks } = renderPaint(frame, plan, data);
     stillGoing.painted();
     trace.paint(true);
     paintStoryHighlights();

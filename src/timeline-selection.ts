@@ -1,5 +1,5 @@
 import { activeIn, button, el } from "./dom.js";
-import { appendCitations, citedControl, matchingCitation, type ChartCitation } from "./chart-citations.js";
+import { appendCitations, citedControl, matchingCitation, resolveCitations, type ChartCitation } from "./chart-citations.js";
 import type { GraphEdge, GraphNode } from "./index.js";
 import { actionKey, parseActionKey } from "./timeline-action.js";
 import { parseTimelineView, type Timeline, type TimelineView } from "./timeline.js";
@@ -8,6 +8,7 @@ import { edgeStory, nodeStory } from "./timeline-story.js";
 import type { TimelinePresentationData } from "./timeline-presentation.js";
 
 type Selection = NonNullable<TimelineView["selection"]>;
+type CatalogueRow = { item: HTMLLIElement; control: HTMLButtonElement; citationKey: string | undefined };
 
 export interface TimelineSelectionOptions<N, E extends GraphEdge> {
   readonly nodeLabel: (node: N) => string;
@@ -57,6 +58,9 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
   const summary = el(doc, "summary", "", "All entries and relationships");
   const catalogueBody = el(doc, "div", "gt-catalogue-body");
   catalogue.append(summary, catalogueBody);
+  const entries = el(doc, "ul"), relationships = el(doc, "ul");
+  catalogueBody.append(el(doc, "h3", "", "Entries"), entries, el(doc, "h3", "", "Relationships"), relationships);
+  const entryRows = new Map<string, CatalogueRow>(), relationshipRows = new Map<string, CatalogueRow>();
   const indexNodes = (timeline: Timeline<N, E>) => new Map(timeline.nodes.map((node) => [node.record.id, node] as const));
   const indexEdges = (timeline: Timeline<N, E>) => new Map(timeline.edges.map((edge) => [edge.record.id, edge] as const));
   let nodes = indexNodes(model), edges = indexEdges(model);
@@ -123,11 +127,12 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
     return `${labelOf(edge.source)} \u2192 ${labelOf(edge.target)} (${options.edgeTypeLabel && type !== title
       ? `${type}: ${title}` : title})`;
   };
-  const edgeButton = (edge: E) => {
+  const edgeControlName = (edge: E) => {
     const entry = edges.get(edge.id);
     const name = edgeName(edge);
-    return action("edge", edge.id, entry ? `${name} \u00b7 ${describePlacement(entry.placement)}` : name);
+    return entry ? `${name} \u00b7 ${describePlacement(entry.placement)}` : name;
   };
+  const edgeButton = (edge: E) => action("edge", edge.id, edgeControlName(edge));
   const incident = (id: string) => model.edges.filter(({ record }) => record.source === id || record.target === id);
 
   const closeDetails = (returnFocus: boolean) => {
@@ -200,15 +205,45 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
       openDetails(`Relationship: ${title}`, body, focus);
     }
   };
+  function syncRows<R extends { id: string }>(parent: HTMLUListElement, rows: Map<string, CatalogueRow>,
+    kind: Selection["kind"], records: readonly R[], hasRecord: (id: string) => boolean, nameOf: (record: R) => string,
+    citationsOf?: (record: R) => readonly ChartCitation[] | undefined) {
+    for (const [id, row] of rows) {
+      if (hasRecord(id)) continue;
+      row.item.remove();
+      rows.delete(id);
+    }
+    let cursor = parent.firstElementChild;
+    for (const record of records) {
+      const { id } = record;
+      const name = nameOf(record);
+      const citations = citationsOf?.(record);
+      const resolved = citations?.length ? resolveCitations(citations) : undefined;
+      const citationKey = resolved && JSON.stringify(resolved);
+      const existing = rows.get(id);
+      const row = existing ?? { item: el(doc, "li"), control: action(kind, id, name), citationKey };
+      if (row.control.getAttribute("aria-label") !== name) {
+        row.control.setAttribute("aria-label", name);
+        row.control.textContent = name;
+      }
+      if (!existing || row.citationKey !== citationKey) {
+        row.item.replaceChildren(citedControl(row.control, resolved));
+        row.citationKey = citationKey;
+        rows.set(id, row);
+      }
+      if (row.item === cursor) cursor = row.item.nextElementSibling;
+      else parent.insertBefore(row.item, cursor);
+    }
+  }
   const refreshCatalogue = () => {
     const previous = active();
     const citation = catalogueBody.contains(previous) ? previous?.closest<HTMLAnchorElement>(".graphiti-citations a") : undefined;
     const key = citation?.closest("li")?.querySelector<HTMLButtonElement>("button")?.dataset.gtAction ?? focusedKey(catalogueBody);
-    catalogueBody.replaceChildren(
-      el(doc, "h3", "", "Entries"), list(model.nodes.map(({ record }) => action("node", record.id, nodeName(record.id)))),
-      el(doc, "h3", "", "Relationships"), list(model.graph.edges.map(edgeButton)),
-    );
-    if (key) {
+    syncRows(entries, entryRows, "node", model.nodes.map(({ record }) => record),
+      (id) => nodes.has(id), ({ id }) => nodeName(id), options.nodeCitations);
+    syncRows(relationships, relationshipRows, "edge", model.graph.edges, (id) => edges.has(id), edgeControlName,
+      options.edgeCitations);
+    if (key && active() !== previous) {
       const control = findButton(catalogueBody, key);
       focusControl((citation && matchingCitation(control?.closest("li"), citation)) || control || summary);
     }

@@ -1030,6 +1030,60 @@ task (first vertical Decades maxFrame 33.4 ms), and P0-11 reported no
 selection task. The from-rest probes are unchanged from `54b5af2`, where they
 also passed on EPYC 7763 twice and on EPYC 9V45 and Xeon 6975P.
 
+#### Filtering during a timeline level change
+
+The follow-up restores the two `timeline ... interrupted` cases from `54b5af2`
+in `test/browser/data-motion.mjs`. Instead of accepting an in-flight wire fade,
+each waits for a card or lane FLIP to move and verifies it is still running
+when the filter starts. The fixture, sampler, frame p95 target (under 20 ms)
+and longest-task limit (50 ms) are unchanged. The earlier finite-animation
+check did not distinguish the wire fade from the FLIP, so those results are
+historical comparisons rather than proof of the strengthened start condition.
+
+The matched baseline is the interrupted run data above: vertical missed on
+all three EPYC 7763 samples at 33.3 ms p95 with no long task. The first
+optimization reuses retained catalogue rows and unchanged vertical column
+cards and hits, instead of creating new controls for every remaining record.
+Card geometry, routes, selection and accessible names still reflect the
+replacement model.
+
+On local Chromium 145.0.7632.6 (Windows, Ryzen 9 5900HS), both interrupted
+probes reported 16.8 ms p95 with no long task before and after the
+optimization, but each had one 33 ms frame before and none after. The
+plain vertical probe went from 33.3 ms p95 / 51 ms longest task to
+16.8 ms p95 / no long task. These are single local observations, not
+hosted runner evidence.
+
+On the first optimization head (`4bf6a6a`), the plain probes passed on
+EPYC 7763, but the original interrupted vertical probe still missed in both
+samples ([49946549843](https://github.com/caltseng/graphiti/actions/runs/49946549843),
+[49946553301](https://github.com/caltseng/graphiti/actions/runs/49946553301)):
+33.2 and 33.3 ms p95, with no long task. The first sample also missed the
+interrupted horizontal gate (33.3 ms p95). Both vertical misses were in the
+first filter window, on the update and the following frame.
+
+The second optimization retains keyed SVG bands, anchors and unpinned
+column leaders when a filter leaves the orientation and detail level
+unchanged. Geometry and draw order are recomputed; routes and decorated
+or pinned marks still use fresh graphics. The browser regression covers
+moving a retained card and leader, removing an entry, and clearing a stale
+preview disclosure when its last relationship disappears.
+
+On the [second hosted batch](https://github.com/caltseng/graphiti/pull/108#issuecomment-7791784847),
+both verified interrupted probes passed all 13 runs. The unchanged plain
+vertical probe missed on one of two EPYC 7763 samples (33.3 ms p95, no
+long task). The first filter had two slow frames, on the update and the
+next frame, matching the stronger-probe control and an
+[earlier timeline run](https://github.com/caltseng/graphiti/actions/runs/49938294719/attempts/1).
+The follow-up route optimization builds conditional tip controls only
+when clipping hides one endpoint. Without a selected node, it also
+defers hidden tip strokes. A node trace still snapshots those strokes
+so its pulse stays visible if scrolling clips the curve.
+Vertical data paints also keep matching pinned leaders and ongoing
+arrows, updating their geometry and pin limits. A leader that changes
+from pinned to unpinned gets fresh graphics; retained arrows discard
+old intersection records so a stale entry cannot use up their cue.
+
 ### Chart entrance and feedback (M5/M7)
 
 Run `node --test test/browser/chart-appearance.mjs` after building the site.
@@ -1245,9 +1299,10 @@ The inline-citation update's first local quick run on the same reported setup
 met the timing targets: 97.6 ms worst cold switch, 16.8 ms worst orbit p95,
 and 38.3 ms worst selection p95. After review fixes, one run met the timing
 targets but fell below the draw-count check on three workloads despite
-visible orbit movement. An isolated repeat passed all six workloads:
-168 ms worst cold switch, 16.8 ms worst orbit p95, and 60.3 ms worst selection
-p95. These short samples do not establish a performance improvement.
+visible orbit movement. An isolated repeat passed, and the final run after
+integrating the keyed Timeline catalogue passed all six workloads: 185.5 ms
+worst cold switch, 16.8 ms worst orbit p95, and 64.3 ms worst selection p95.
+These short samples do not establish a performance improvement.
 
 The [hosted SwiftShader run for shared camera controls](https://github.com/caltseng/graphiti/actions/runs/49696695814)
 met all three targets and retains raw JSON and captures in `gallery-3d-evidence`. Occlusion can hide

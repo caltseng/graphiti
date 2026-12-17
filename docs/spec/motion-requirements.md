@@ -105,7 +105,9 @@ M3 last (builds on M1 and M4). Each is a focused PR with a recording beside the 
 test that its option disables it (no listeners, timers or DOM), reduced-motion coverage and the
 motion budget check on the production-scale fixture. ChurchTree then adopts the merged Graphiti
 
-M4 uses keyed, interruptible 220 ms updates for the browser charts. Globe data uses
+M4 uses keyed, interruptible 220 ms updates for the browser charts. The timeline
+budget covers production filters from rest and during a running level-change
+FLIP in both orientations, with the same p95 and long-task limits. Globe data uses
 a projected-frame crossfade; experimental 3D renderers remain instant. Pie labels
 count only unadorned published integers: formatted strings, annotations, and accessible
 values always show the exact new observation immediately. When `dataChanges` is enabled, a data replacement on a chart that already shows marks animates as M4 and does not replay the M5 entrance (rule 5: no double animation); with `dataChanges` off, the replacement replays the entrance. See the [host motion contract](../architecture/README.md#chart-motion). ChurchTree then adopts the merged Graphiti

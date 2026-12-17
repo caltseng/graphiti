@@ -44,6 +44,8 @@ system preference. Timeline and ordinal lineage trace the selected card's
 relationships; hosts can opt out with `setMotion({ trace: false })`.
 See the [defaults and diagnostics](docs/architecture/README.md#chart-motion)
 and try **Chart motion settings** in the gallery.
+The [timeline motion checks](docs/validation.md#filtering-during-a-timeline-level-change)
+cover filtering both from rest and during a zoom transition.
 Enable **playback** there, then choose **Play history** on a 2D timeline.
 See the [timeline playback contract](docs/architecture/README.md#timeline-playback)
 for host-driven play, pause, and seek.
