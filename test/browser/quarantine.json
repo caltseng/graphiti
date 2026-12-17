@@ -28,17 +28,6 @@
       "investigation": "53787b98626d47a88eab486475e9ef11"
     },
     {
-      "test": "N: production calendar stays responsive (vertical)",
-      "entrypoint": "test/browser/timeline-production.mjs",
-      "symptom": "Wheel-to-paint took 104.9 ms with no long task; passed on rerun.",
-      "failingRunners": ["AMD EPYC 7763"],
-      "evidence": [
-        "https://github.com/caltseng/graphiti/actions/runs/49828219747/attempts/1",
-        "https://github.com/caltseng/graphiti/actions/runs/49828219747/attempts/2"
-      ],
-      "investigation": "f5dbafc3f73f4f77b85967824f664009"
-    },
-    {
       "test": "M0: production timeline motion budget (horizontal)",
       "entrypoint": "test/browser/timeline-motion-budget.mjs",
       "symptom": "Recorded a 54 ms task against the 50 ms limit; this test passed on rerun even though the job remained red.",

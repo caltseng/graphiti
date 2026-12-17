@@ -198,6 +198,43 @@ callback fell from 48.9 to 38.5 ms. The two traced wheel samples were 66.3 and
 not a latency improvement by themselves. This isolates redundant rendering
 work locally, not the exact internal timing of the historical hosted miss.
 
+On December 17, all 20 consecutive fresh `Timeline browser` dispatches at
+`a4f1e0bff98933b217d2df155b99d83c7a0f6994` passed the complete, unchanged
+vertical responsiveness probe on Ubuntu 24.04 with Chromium 145.0.7632.6. No
+jobs were rerun. Wheel paint ranged from 63.4 to 91.4 ms against the 100 ms
+limit, including 66.2 to 89.6 ms on EPYC 7763 and 69.6 ms on EPYC 9V74.
+That evidence returns the probe to the blocking gate. The regular PR run is
+listed separately and does not count toward the 20 dispatches. Rows are in
+run creation order; timestamps are when the probe logged its sample (UTC).
+
+| Run (attempt 1) | Runner CPU | UTC | Button / wheel / pinch paint (ms) | Probe / workflow |
+|---|---|---|---:|---|
+| [49985764928](https://github.com/caltseng/graphiti/actions/runs/49985764928/attempts/1) (PR) | Intel Xeon Platinum 8573C | 05:54:53 | 38.8 / 70.9 / 53.4 | Pass / pass |
+| [49986004500](https://github.com/caltseng/graphiti/actions/runs/49986004500/attempts/1) | AMD EPYC 9V45 | 06:00:36 | 39.7 / 74.5 / 52.6 | Pass / pass |
+| [49986008682](https://github.com/caltseng/graphiti/actions/runs/49986008682/attempts/1) | Intel Xeon 6975P-C | 06:01:31 | 37.9 / 68.3 / 52.3 | Pass / pass |
+| [49986016153](https://github.com/caltseng/graphiti/actions/runs/49986016153/attempts/1) | AMD EPYC 7763 | 06:02:38 | 48.6 / 66.2 / 54.3 | Pass / fail (M3) |
+| [49986021056](https://github.com/caltseng/graphiti/actions/runs/49986021056/attempts/1) | AMD EPYC 9V45 | 06:01:33 | 36.0 / 65.8 / 48.5 | Pass / pass |
+| [49986026175](https://github.com/caltseng/graphiti/actions/runs/49986026175/attempts/1) | Intel Xeon 6975P-C | 06:02:39 | 38.7 / 68.0 / 52.3 | Pass / pass |
+| [49986030729](https://github.com/caltseng/graphiti/actions/runs/49986030729/attempts/1) | Intel Xeon 6975P-C | 06:02:42 | 40.9 / 70.9 / 55.6 | Pass / pass |
+| [49986038070](https://github.com/caltseng/graphiti/actions/runs/49986038070/attempts/1) | Intel Xeon 6975P-C | 06:02:45 | 39.1 / 67.7 / 51.5 | Pass / pass |
+| [49986043698](https://github.com/caltseng/graphiti/actions/runs/49986043698/attempts/1) | Intel Xeon 6975P-C | 06:03:01 | 37.3 / 91.4 / 52.4 | Pass / pass |
+| [49986048076](https://github.com/caltseng/graphiti/actions/runs/49986048076/attempts/1) | Intel Xeon 6975P-C | 06:02:37 | 37.4 / 69.3 / 51.3 | Pass / pass |
+| [49986052456](https://github.com/caltseng/graphiti/actions/runs/49986052456/attempts/1) | AMD EPYC 7763 | 06:04:19 | 45.6 / 75.0 / 55.1 | Pass / pass |
+| [49986059134](https://github.com/caltseng/graphiti/actions/runs/49986059134/attempts/1) | AMD EPYC 7763 | 06:03:54 | 47.5 / 89.6 / 54.9 | Pass / pass |
+| [49986066374](https://github.com/caltseng/graphiti/actions/runs/49986066374/attempts/1) | AMD EPYC 9V45 | 06:02:02 | 34.2 / 64.5 / 48.9 | Pass / pass |
+| [49986070972](https://github.com/caltseng/graphiti/actions/runs/49986070972/attempts/1) | Intel Xeon Platinum 8573C | 06:03:53 | 46.0 / 72.7 / 53.9 | Pass / pass |
+| [49986076104](https://github.com/caltseng/graphiti/actions/runs/49986076104/attempts/1) | Intel Xeon 6975P-C | 06:03:01 | 38.1 / 69.6 / 54.0 | Pass / pass |
+| [49986080093](https://github.com/caltseng/graphiti/actions/runs/49986080093/attempts/1) | Intel Xeon 6975P-C | 06:03:23 | 38.6 / 69.7 / 53.5 | Pass / pass |
+| [49986084397](https://github.com/caltseng/graphiti/actions/runs/49986084397/attempts/1) | AMD EPYC 9V74 | 06:03:42 | 40.3 / 69.6 / 53.7 | Pass / pass |
+| [49986088884](https://github.com/caltseng/graphiti/actions/runs/49986088884/attempts/1) | AMD EPYC 7763 | 06:04:42 | 48.4 / 73.3 / 60.3 | Pass / pass |
+| [49986093738](https://github.com/caltseng/graphiti/actions/runs/49986093738/attempts/1) | Intel Xeon 6975P-C | 06:03:31 | 37.3 / 67.9 / 54.5 | Pass / pass |
+| [49986097752](https://github.com/caltseng/graphiti/actions/runs/49986097752/attempts/1) | Intel Xeon Platinum 8573C | 06:03:40 | 39.0 / 69.0 / 51.8 | Pass / pass |
+| [49986102088](https://github.com/caltseng/graphiti/actions/runs/49986102088/attempts/1) | AMD EPYC 9V45 | 06:04:14 | 34.5 / 63.4 / 45.0 | Pass / pass |
+
+M3 is the separate vertical scroll-story motion gate; on that run its longest
+task was 52 ms against a 50 ms limit. The vertical responsiveness probe still
+ran and passed on that attempt.
+
 Independent review found that the pan window closed before pointer release, so
 the deferred settle layout was not measured. Scenario N now measures release to
 the next frame separately, with the zoom-step limit of no task over 150 ms. The
