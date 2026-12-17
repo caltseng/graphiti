@@ -1485,7 +1485,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   }
 
   let fittedPool: { key: string; pool: number } | undefined;
-  function layoutPaint(frame: PaintFrame, tile?: { fittedRowPool: number | undefined }) {
+  function layoutPaint(frame: PaintFrame, tile?: { fittedRowPool: number | undefined; clipWidth: number }) {
     const { win, flowing, shownLevel, storyPlot, vertical, columns, anchoredDetail, visibleContext,
       showDetailRoutes, limit, width, height } = frame;
     const coarse = coarsePointer.matches;
@@ -1694,21 +1694,25 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       let pool = tile ? tile.fittedRowPool ?? rowPool :
         fitVertical && fittedPool?.key === poolKey ? Math.min(rowPool, fittedPool.pool) : rowPool;
       plotLayout = build(pool);
-      if (fitVertical && !tile) {
+      if (fitVertical) {
         const trackPitch = 104;
+        const fitWidth = tile?.clipWidth ?? width;
+        const maxExtraBuilds = tile ? 2 : 3;
         let ceiling = rowPool;
-        for (let tries = 0; tries < 3; tries++) {
-          const spare = width - plotLayout.crossExtent;
+        for (let tries = 0; tries < maxExtraBuilds; tries++) {
+          const spare = fitWidth - plotLayout.crossExtent;
+          const last = tries === maxExtraBuilds - 1;
           if (spare < 0) {
             if (pool <= count) break;
             ceiling = pool - 1;
-            pool = Math.max(count, pool - Math.ceil(-spare / trackPitch));
+            pool = tile && last ? count : Math.max(count, pool - Math.ceil(-spare / trackPitch));
             plotLayout = build(pool);
           } else {
-            if (spare === 0 || pool >= ceiling) break;
-            const next = Math.min(ceiling, pool + Math.max(1, Math.floor(spare / trackPitch)));
+            if (tile || pool >= ceiling) break;
+            // Even at an exact fit, ungrouping may narrow the layout. Reserve the last probe for one more track.
+            const next = last ? pool + 1 : Math.min(ceiling, pool + Math.max(1, Math.floor(spare / trackPitch)));
             const grown = build(next);
-            if (grown.crossExtent > width) {
+            if (grown.crossExtent > fitWidth) {
               ceiling = next - 1;
             } else {
               pool = next;
@@ -1716,8 +1720,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
             }
           }
         }
-        fittedPool = { key: poolKey, pool };
-        fittedRowPool = pool;
+        if (!tile) {
+          fittedPool = { key: poolKey, pool };
+          fittedRowPool = pool;
+        }
       }
       if (fitVertical && plotLayout.crossExtent < width) plotLayout = { ...plotLayout, crossExtent: width };
     }
@@ -2186,7 +2192,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   // view lengths along from the painted one, without the records the painted drawing or a nearer tile already shows.
   type TileState = { domain: TimeDomain; frame: PaintFrame; plan: ReturnType<typeof layoutPaint>;
     model: Timeline<N, E>; view: TimelineView };
-  type TileBase = { frame: PaintFrame; domain: TimeDomain; length: number; contentHeight: number; fittedRowPool: number | undefined;
+  type TileBase = { frame: PaintFrame; domain: TimeDomain; length: number; contentHeight: number;
+    fittedRowPool: number | undefined; clipWidth: number;
     claimed: Set<string>; straddle: Map<number, Set<string>>; states: Map<number, TileState | "drawn"> };
   let tileBase: TileBase | undefined;
   let tileTask: { urgent: boolean; cancel: () => void } | undefined;
@@ -2259,7 +2266,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     markStraddlers(svg, ["data-gt-mark"], away, "data-gt-beyond");
     tileLayer.style.width = `${svg.getAttribute("width") ?? 0}px`;
     tileLayer.style.height = `${svg.getAttribute("height") ?? 0}px`;
-    tileBase = { frame, domain: view.domain, length: along, contentHeight, fittedRowPool, claimed, straddle, states: new Map() };
+    tileBase = { frame, domain: view.domain, length: along, contentHeight, fittedRowPool, clipWidth: plotLayout.crossExtent,
+      claimed, straddle, states: new Map() };
     scheduleTiles();
   }
   /** Tiles a drag at this offset needs: the view and at least one view length beyond each edge. */

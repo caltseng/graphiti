@@ -384,10 +384,12 @@ take one row and dense lanes wrap, and groups form only when the pool runs out.
 The mount derives the pool from the free plot height (horizontal) or width
 (vertical). A flowing vertical paint starts from the last fitted pool for the
 same width, lane count and level. It drops tracks when the measured layout
-overflows, or probes back toward the width-derived pool when there is spare
-width, keeping only growth that fits. A paint makes at most three extra
-layout builds. Its overscan tiles use that paint's final pool without refitting
-while the drawing pans.
+overflows, or probes back toward the width-derived pool, keeping only growth
+that fits. The last of at most three extra builds tries one more track when
+larger probes fail; even an exact fit can benefit if ungrouping narrows the
+layout. Overscan tiles start from that paint's final pool and shrink only if
+they overflow its clip, with at most two extra builds during preparation.
+Once laid out, a tile keeps its track widths throughout the paint.
 Off-domain ports stay available to routes. Leaders connect displaced labels
 to unchanged time coordinates; overlapping durations use separate rails.
 

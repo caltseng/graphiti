@@ -1177,16 +1177,24 @@ for (const [width, height, deviceScaleFactor] of [[1440, 900, 1], [1227, 870, 1.
     const x = plotBox.x + plotBox.width / 2, y = plotBox.y + plotBox.height / 2;
     const days = before.domain.end - before.domain.start;
     const travel = Math.round(before.length * 110 * 365.2425 / days);
-    const tileCards = page.locator('#sparse-refit [data-gt-tile="-1"] .gt-label[data-gt-tile-action]');
-    const tileGeometry = () => tileCards.evaluateAll((cards) =>
-      cards.map(({ dataset, style }) => [dataset.gtTileAction, style.left, style.width]));
-    await tileCards.first().waitFor({ state: "attached" });
-    const tiles = await tileGeometry();
     const pan = async (offset) => {
+      const side = offset > 0 ? -1 : 1;
+      const tileCards = page.locator(`#sparse-refit [data-gt-tile="${side}"] .gt-label[data-gt-tile-action]`);
+      const tileGeometry = () => tileCards.evaluateAll((cards) =>
+        cards.map(({ dataset, style }) => [dataset.gtTileAction, style.left, style.width]));
+      await tileCards.first().waitFor({ state: "attached" });
+      const tiles = await tileGeometry();
       await page.mouse.move(x, y);
       await page.mouse.down();
       await page.mouse.move(x, y + offset, { steps: 6 });
-      if (offset > 0) assert.deepEqual(await tileGeometry(), tiles, "the current paint's overscan retains its track widths");
+      assert.deepEqual(await tileGeometry(), tiles, "the current paint's overscan retains its track widths");
+      if (offset < 0 && width > 390) {
+        const clipping = await tileCards.evaluateAll((cards) => {
+          const right = cards[0].closest(".gt-tiles").getBoundingClientRect().right;
+          return Math.max(...cards.map((card) => card.getBoundingClientRect().right - right));
+        });
+        assert.ok(clipping <= 1, `after regrowth the dense neighbor extends ${clipping}px beyond the overscan clip`);
+      }
       await page.mouse.up();
       await nextFrame(page);
       return read();
@@ -1212,6 +1220,64 @@ for (const [width, height, deviceScaleFactor] of [[1440, 900, 1], [1227, 870, 1.
       assert.equal(sparse.groups, 0, "the sparse window replaces every cluster with its member cards");
       assert.ok(before.summaries > 0 && dense.summaries > 0, "both dense views summarize where tracks run out");
     }
+  });
+}
+
+for (const { name, width, sparseWidth, groupWidth } of [
+  { name: "larger fits overflow", width: 1420, sparseWidth: 226, groupWidth: 226 },
+  { name: "the current pool exactly fits", width: 1376, sparseWidth: 115, groupWidth: 320 },
+]) {
+  test(`UG-8: vertical lanes try one more track when ${name}`, async (t) => {
+    const page = await pageFor(t, { viewport: { width: 1500, height: 900 } });
+    await page.addStyleTag({ content: `
+      #pool-probe .gt-viewport { width: ${width}px; border: 0; overflow: hidden; }
+      #pool-probe .gt-measure .gt-date { width: 40px; }
+      #pool-probe .gt-measure .gt-lane-title { width: 42px; height: 18px; }
+      #pool-probe .gt-measure .gt-label { max-width: none !important; width: 90px; height: 80px; }
+      #pool-probe .gt-measure .gt-label[aria-label^="Dense"] { width: 320px; }
+      #pool-probe .gt-measure .gt-label[aria-label^="Sparse"] { width: ${sparseWidth}px; }
+      #pool-probe .gt-measure .gt-group-label[aria-label^="Sparse"] { width: ${groupWidth}px; }
+    ` });
+    const probe = await page.evaluateHandle(async () => {
+      const { createTimeline } = await import("/dist/timeline.js");
+      const { mountTimeline } = await import("/dist/timeline-browser.js");
+      const day = (year, date = 1) => Date.UTC(year, 0, date) / 86_400_000;
+      const lanes = ["A", "B", "C", "D"];
+      const nodes = lanes.flatMap((lane) => [1505, 1605, 1606, 1607, 1608, 1609, 1705, 1706, 1955]
+        .map((year) => ({ id: `${lane}-${year}`, kind: "event", lane, label: `${year < 1600 || year > 1800 ? "Outer" :
+          year < 1700 ? "Dense" : "Sparse"} ${lane} ${year}`, year })));
+      const model = createTimeline({ nodes, edges: [] }, {
+        placementOf: ({ year }) => ({ kind: "point", date: { value: String(year) } }),
+        edgePlacementOf: () => ({ kind: "unplaced" }),
+        isStructural: () => false,
+        lanes: { order: lanes, of: (record) => record.lane },
+      });
+      if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+      const host = Object.assign(document.createElement("main"), { id: "pool-probe" });
+      document.body.replaceChildren(host);
+      const chart = mountTimeline(host, model.value, {
+        density: "compact", maxPlotHeight: 182, motion: { level: "off" },
+        nodeLabel: (record) => record.label, laneTitle: (lane) => lane,
+        groupTitle: ([{ record }]) => record.label,
+        initialView: { version: 1, selection: null, orientation: "vertical",
+          domain: { start: day(1600), end: day(1700) } },
+      });
+      return { chart, sparse: { start: day(1700), end: day(1800, 2) } };
+    });
+    const plot = page.locator("#pool-probe .gt-viewport");
+    const groups = plot.locator(".gt-surface .gt-group-label");
+    assert.equal(await groups.count(), 4, "dense labels start at the minimum track pool");
+    assert.equal(await plot.evaluate((node) => node.clientWidth), width);
+    await probe.evaluate(({ chart, sparse }) => chart.setView({ ...chart.getView(), domain: sparse }));
+    await nextFrame(page);
+    assert.ok(await groups.count() < 4, "the refit expands a group rather than stranding the minimum pool");
+    const denseTile = plot.locator('[data-gt-tile="-1"] .gt-label[data-gt-tile-action]');
+    await denseTile.first().waitFor({ state: "attached" });
+    const clipped = await denseTile.evaluateAll((cards) => {
+      const right = cards[0].closest(".gt-tiles").getBoundingClientRect().right;
+      return cards.filter((card) => card.getBoundingClientRect().right > right + 1).length;
+    });
+    assert.equal(clipped, 0, "the expanded paint prepares its dense neighbor inside the same clip");
   });
 }
 
