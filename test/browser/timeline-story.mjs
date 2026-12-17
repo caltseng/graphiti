@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { nextFrame, pageFor } from "./timeline-helpers.mjs";
+import { geometry, nextFrame, pageFor } from "./timeline-helpers.mjs";
 
 const day = (year) => Date.UTC(year, 0, 1) / 86400000;
 
@@ -61,6 +61,8 @@ async function setup(page, motion, { sections = false } = {}) {
 async function reach(page, step) {
   try {
     await page.waitForFunction((step) => window.probe.story.current() === step, step, { timeout: 5000 });
+    // The active index changes before the timeline repaints the step's marks.
+    await nextFrame(page);
   } catch (error) {
     throw new Error(JSON.stringify(await page.evaluate(() => ({ current: window.probe.story.current(), scroll: window.scrollY,
       height: window.innerHeight, sections: [...document.querySelectorAll("#story-sections section")].map((node) => {
@@ -71,6 +73,53 @@ async function reach(page, step) {
 }
 
 const domain = (page) => page.evaluate(() => window.probe.getView().domain);
+
+for (const mode of ["story", "trace"]) {
+  test(`Timeline overscan keeps ${mode} dimming during a drag`, async (t) => {
+    const page = await pageFor(t, { viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" });
+    await setup(page, { stories: mode === "story", trace: mode === "trace", glide: false, transitions: false });
+    const active = await page.evaluate((mode) => {
+      const { probe } = window;
+      const day = (year) => Date.UTC(year, 0, 1) / 86400000;
+      probe.setView({ ...probe.getView(), domain: { start: day(1906), end: day(1916) },
+        selection: mode === "trace" ? { kind: "node", id: "Annex" } : null });
+      if (mode === "trace") return probe.getView().selection?.id === "Annex";
+      return probe.story.set([{ caption: "The registry", highlights: ["Registry"] }]).ok &&
+        probe.story.go(0) && probe.story.current() === 0;
+    }, mode);
+    assert.ok(active, `${mode} is active`);
+    await nextFrame(page);
+    const plot = page.locator("#story-test .gt-viewport");
+    const { x, y, width, height } = await geometry(plot);
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x + width / 2 + 160, y + height / 2, { steps: 4 });
+    await nextFrame(page);
+    const strokes = await plot.evaluate((viewport) => {
+      const key = '["node","East"]';
+      const source = [...viewport.querySelectorAll(".gt-duration:not(.gt-overscan *)")]
+        .find((line) => line.closest("[data-gt-mark]")?.dataset.gtMark === key);
+      if (!source) return null;
+      const copy = [...viewport.querySelectorAll(".gt-overscan .gt-duration")]
+        .find((line) => line.getAttribute("y1") === source.getAttribute("y1") &&
+          line.getAttribute("x2") === source.getAttribute("x1"));
+      if (!copy) return null;
+      const bounds = viewport.getBoundingClientRect(), rect = copy.getBoundingClientRect();
+      return {
+        revealed: viewport.querySelector(".is-panning") !== null && getComputedStyle(copy).visibility === "visible" &&
+          rect.right > bounds.left && rect.left < bounds.right && rect.top >= bounds.top && rect.top < bounds.bottom,
+        sourceOpacity: Number(getComputedStyle(source).strokeOpacity),
+        copyOpacity: Number(getComputedStyle(copy).strokeOpacity),
+        copyKey: copy.closest("[data-gt-mark]")?.dataset.gtMark,
+      };
+    });
+    await page.mouse.up();
+    assert.ok(strokes?.revealed, "the off-view lifespan is revealed during the drag");
+    assert.equal(strokes.sourceOpacity, .35, "the visible lifespan is dimmed");
+    assert.equal(strokes.copyOpacity, strokes.sourceOpacity, "the revealed lifespan is equally dimmed");
+    assert.equal(strokes.copyKey, '["node","East"]');
+  });
+}
 
 test("M3: off and false add no resources; setMotion toggles the story without remounting", async (t) => {
   const page = await pageFor(t);

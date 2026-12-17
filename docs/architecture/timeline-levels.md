@@ -206,7 +206,9 @@ one scrollable chart frame with a single date axis. Three seams are shared acros
   lanes and event tracks; `renderPaint` draws that layout; `restorePaintFocus`
   and `finishPaint` restore focus and hand the frame to motion. Drag offsets
   transform the drawing and tick labels, leaving lane headers pinned along time;
-  layout runs on settle instead of on each pointer sample.
+  layout runs on settle instead of on each pointer sample. The inert overscan
+  layer uses the same mark keys for off-view lifespan segments, so the existing
+  trace and story-step paint passes dim them before they are revealed.
 
 The [shared architecture](README.md) places selection identity and focus/list
 equivalents in shared browser primitives. At runtime the following exceptions apply:
