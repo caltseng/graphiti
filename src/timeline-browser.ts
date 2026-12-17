@@ -1749,7 +1749,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           ? detailOrigin : undefined;
         focusControl(target ?? origin ?? viewport);
       }
-      if (target) revealInViewport(target);
+      if (target) {
+        const member = kind === "node" && group ? surface.querySelector<SVGGElement>(
+          `[data-gt-mark="${CSS.escape(actionKey("node", id))}"]`) : null;
+        revealInViewport(target, member);
+      }
       if (target && detailOrigin?.dataset.gtListKey) revealedOrigin = target;
     }
     if (key && !revealFocused) {
@@ -1848,11 +1852,15 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     };
   }
 
-  function revealInViewport(target: HTMLElement) {
+  function revealInViewport(target: HTMLElement, member?: SVGGElement | null) {
     const box = visualClientBox(viewport);
     const plot = visiblePlotBounds(box);
     const boundary = clippedBounds(viewport, plot) ?? plot;
-    const rect = target.getBoundingClientRect();
+    const card = target.getBoundingClientRect();
+    const glyph = member?.getBoundingClientRect();
+    const rect = glyph && (view.orientation === "vertical" ? card.right - glyph.left <= boundary.right - boundary.left
+      : card.bottom - glyph.top <= boundary.bottom - boundary.top)
+      ? { left: glyph.left, top: glyph.top, right: card.right, bottom: card.bottom } : glyph ?? card;
     if (view.orientation === "vertical" && box.scaleX > 0) {
       const delta = rect.left < boundary.left ? rect.left - boundary.left : Math.max(0, rect.right - boundary.right);
       viewport.scrollLeft += delta / box.scaleX;

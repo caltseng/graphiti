@@ -79,7 +79,7 @@ async function mountHiddenWireProbe(compact = false) {
       at: { kind: "point", date: { value: new Date(Date.UTC(1998, 6, 1 + i * 20)).toISOString().slice(0, 10) } } });
     edges.push({ id: "inside-chain", source: "inside", target: "chain-50", kind: "reference", date: "2000-02-01" });
   }
-  const model = createTimeline({ nodes, edges }, { ...statesOptions, lanes: { order: compact ? ["a", "b"] : ["a", "b", "c"], of: n => n.lane } });
+  const model = createTimeline({ nodes, edges }, { ...statesOptions, lanes: { order: compact ? ["a", "b"] : ["c", "a", "b"], of: n => n.lane } });
   if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
   const host = document.createElement("div");
   document.body.prepend(host);
@@ -137,6 +137,20 @@ test("L: world routes retain grouped targets and offscreen sources at their real
   assert.ok((await viewOf(page)).domain.start <= Date.parse("1998-06-01") / 86400000);
   assert.deepEqual((await viewOf(page)).selection, { kind: "node", id: "earlier" });
   assert.equal(await root.locator('.gt-group-label[data-gt-action*="chain-0"][data-gt-action*="chain-50"]').count(), 1);
+  await viewport.evaluate(node => {
+    node.style.maxHeight = "155px";
+    node.scrollTop = node.scrollHeight;
+  });
+  await nextFrame(page);
+  const visible = () => viewport.evaluate(node => {
+    const glyph = node.querySelector('.gt-anchor[data-node="chain-50"]').getBoundingClientRect();
+    const plot = node.getBoundingClientRect();
+    const axis = node.closest(".graphiti-timeline").querySelector(".gt-axis").getBoundingClientRect();
+    return glyph.top >= axis.bottom && glyph.bottom <= plot.bottom &&
+      glyph.left >= plot.left && glyph.right <= plot.right;
+  });
+  assert.ok(await viewport.evaluate(node => node.scrollTop > 0));
+  assert.equal(await visible(), false);
   const grouped = page.locator('.gt-external-list .gt-show-endpoint[title="To chain-50"]');
   await grouped.focus();
   await page.keyboard.press("Enter");
@@ -145,6 +159,7 @@ test("L: world routes retain grouped targets and offscreen sources at their real
   assert.deepEqual(selection, { kind: "node", id: "chain-50" });
   const anchor = Date.UTC(1998, 6, 1001) / 86400000;
   assert.ok(domain.start <= anchor && anchor < domain.end);
+  assert.ok(await visible(), "the requested glyph clears the pinned axis and the plot edges");
   assert.equal(domain.end - domain.start, initial.domain.end - initial.domain.start);
 });
 
