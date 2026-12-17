@@ -32,11 +32,16 @@ export function dressCard<N>(button: HTMLButtonElement, entry: TimelineEntry<N>,
   }
 }
 
-/** Form connected components of intersecting card footprints before projecting into the moving window. */
+/**
+ * Form connected components of intersecting card footprints before projecting into the moving window.
+ * A record in `milestones` never joins an earlier card: it starts its own card (or a cluster of later colliding
+ * records) at its true date, on the first card track of its lane that its footprint does not overlap.
+ */
 export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
   timeline: Timeline<N, E>, view: TimelineView, length: number, crossStart: number, width: number,
   title: (members: Member<N>[]) => string,
   measure: (entries: TimelineEntry<N>[]) => LabelSize[], heading: (lane: string) => LabelSize | undefined,
+  milestones: ReadonlySet<string> = new Set(),
 ): ReturnType<typeof layoutTimeline<N, E>> {
   const vertical = view.orientation === "vertical";
   const scale = timeScale(view.domain, length);
@@ -71,7 +76,8 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
       do {
         const row = members(entries[i]!);
         const offset = (row[0]!.bounds.start - start.bounds.start) * pixels;
-        if (batch.length && (row[0]!.lane !== start.lane || offset >= right + 8 - 1e-6)) break;
+        if (batch.length && (row[0]!.lane !== start.lane || offset >= right + 8 - 1e-6 ||
+          milestones.has(row[0]!.record.id))) break;
         right = Math.max(right, offset + (vertical ? sizes[i]!.height : width));
         batch.push(...row);
         i++;
@@ -94,22 +100,33 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
     const titleBox = h ? { ...h, ...point(0, top) } : null;
     const rail = top + (h ? (vertical ? h.width : h.height) + 4 : 0);
     const card = rail + 20;
-    let depth = vertical ? width : 0;
+    // Cards normally share one track; only a milestone overlapping an earlier card's footprint opens another.
+    const placed: { entry: TimelineEntry<N>; glyph: ReturnType<typeof glyphFor>; size: LabelSize; track: number }[] = [];
+    const ends: number[] = [];
+    const depths: number[] = [];
     while (index < entries.length && members(entries[index]!)[0]!.lane === lane) {
       const entry = entries[index]!;
       const glyph = glyphFor(entry, scale.project);
       const size = sizes[index++]!;
+      const free = ends.findIndex(end => end + 8 - 1e-6 <= glyph.start);
+      const track = free < 0 ? ends.length : free;
+      ends[track] = glyph.start + (vertical ? size.height : size.width);
+      depths[track] = Math.max(depths[track] ?? (vertical ? width : 0), vertical ? size.width : size.height);
+      placed.push({ entry, glyph, size, track });
+    }
+    const offsets = depths.map((_, track) => depths.slice(0, track).reduce((sum, depth) => sum + depth + 8, 0));
+    for (const { entry, glyph, size, track } of placed) {
       const mark: TimelineMark<N> = { entry, glyph, origin: point(glyph.start, rail + 6),
-        label: { ...point(glyph.start, card), ...size },
+        label: { ...point(glyph.start, card + offsets[track]!), ...size },
         hit: { ...point(glyph.start - 12, rail - 6), width: 24, height: 24 } };
       layout.marks.push(mark);
-      depth = Math.max(depth, vertical ? size.width : size.height);
       if (entry.kind === "group") {
         const ids = new Set(entry.members.map(n => n.record.id));
         layout.groups.push({ mark, internalEdges: entry.members.flatMap(n =>
           edges.get(n.record.id)?.filter(e => ids.has(e.record.target)) ?? []) });
       }
     }
+    const depth = depths.length ? offsets.at(-1)! + depths.at(-1)! : vertical ? width : 0;
     cross = card + depth + 12;
     layout.laneBands.push({ id: lane, cross: [top, cross - 4], title: titleBox });
   }

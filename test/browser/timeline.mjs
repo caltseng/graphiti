@@ -7,3 +7,4 @@ import "./timeline-touch.mjs";
 import "./timeline-wires.mjs";
 import "./timeline-lanes.mjs";
 import "./timeline-glide.mjs";
+import "./timeline-milestones.mjs";
