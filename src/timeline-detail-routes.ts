@@ -11,6 +11,7 @@ import type { NormalizedPlacement } from "./temporal.js";
 
 type Rect = Point & LabelSize;
 export interface DetailRelationships<N extends GraphNode, E extends GraphEdge> {
+  traceContinuations: boolean;
   timeline: Timeline<N, E>;
   headlines?: ReadonlyMap<string, string>;
   phrase: (edge: E) => string;
@@ -241,7 +242,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
       if (emphasis !== "quiet") labelTexts.add(text);
       const drawTip = () => stroke(`M ${coords(at)} L ${coords(tip)}`, segment);
       // A node trace snapshots every stroke, including continuations revealed by later scrolling.
-      const eagerStroke = permanent || view.selection?.kind === "node";
+      const eagerStroke = permanent || detail.traceContinuations;
       if (eagerStroke) {
         drawTip();
         if (!permanent) segment.style.display = "none";

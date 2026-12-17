@@ -1681,6 +1681,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       viewportCross: vertical ? width : flowing ? Math.min(limit, contentHeight) : height,
       decades: shownLevel === "decades",
       overview: shownLevel === "overview",
+      traceContinuations: (!columns || motionSettings.enabled("trace")) && view.selection?.kind === "node",
       ...(shownLevel === "months" ? { displayDate: (placement) => describePlacement(placement, describeMonthDate) } : {}),
       anchoredCards: true,
       ...(columns ? { columns } : {}),

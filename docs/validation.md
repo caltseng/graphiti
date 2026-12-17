@@ -992,6 +992,13 @@ These are single samples. Pan p95 was higher in Years (233 vs. 167 ms) and
 lower in Months (200 vs. 300 ms); the zoom result does not establish a pan
 improvement or 50 ms responsiveness for the stress fixture.
 
+For the vertical production selection probe, the paired Windows traces
+put the second node selection's render task at 105.6 ms on `bc214263`
+and 141.2 ms before the selection fix. Creating clipped continuation
+strokes only when visible or needed by a trace reduced the task to
+92.8 ms in one local trace. This is diagnostic evidence, not a pass of
+the unchanged 50 ms selection gate.
+
 The hosted check sets `GRAPHITI_TIMELINE_ZOOM_BUDGET=1` to enforce the
 10,000-record vertical budget. Before dispatch, calibration called for six
 untraced first attempts on `bc214263` with both AMD EPYC and Intel Xeon
