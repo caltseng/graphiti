@@ -265,10 +265,15 @@ one scrollable chart frame with a single date axis. Three seams are shared acros
   are drawn in a message task after the paint; a pan draws
   them first and a newer paint drops them. Scroll-story camera changes use
   the same scheduling and reapply highlights when the routes arrive.
-  Narrow vertical calendar zoom steps prepare layout and build the plot in
-  separate tasks before the browser paints. When no selection, plot focus,
-  preview, story or playback cursor needs the relationship layer immediately,
-  route controls and wires are built in batches off-DOM and mounted together.
+  Vertical calendar zoom steps that keep the level, with no selection or lane
+  focus change, prepare layout and build the plot in separate tasks before the
+  browser paints; level changes keep their in-frame FLIP paint. When no
+  plot focus, preview, story or playback cursor needs the relationship layer
+  immediately, route controls and wires are built off-DOM in slices of about
+  20 ms and mounted together a few frames after the plot.
+  A drag keeps those slices yielding under its pan transform instead of
+  drawing them in the input handler. A second step before the frame prepares
+  the newest view in its own task again.
   Focused and selected routes retain their synchronous restoration path.
   `restorePaintFocus`
   and `finishPaint` restore focus and hand the frame to motion. Drag offsets

@@ -65,17 +65,23 @@ thresholds.
 ## Phone calendar click zoom
 
 The Observatory calendar regression clicks Zoom in once from the fitted
-vertical overview at 390x844 with touch emulation and full transition motion.
-Each of the 10 trials uses a fresh page. The Long Tasks API must report no
-task of at least 50 ms from input through the first 500 ms, covering the axis
-repaint and deferred relationship drawing. Each trial also verifies that the
-button changes the visible span and relationships finish drawing.
+vertical overview at 390x844 with touch emulation, and at 1280x720 at 1.5x
+device scale without touch, both with full transition motion. Each viewport
+runs 10 trials on fresh pages. A third case runs 5 trials where a second click
+lands after the first zoom's layout preparation and before it renders. The Long
+Tasks API must report no task of at least 50 ms from input until the
+replacement relationship layer is mounted and rendered, and for at least
+500 ms. Each trial also verifies that the button changes the visible span and
+relationships finish drawing.
 
 On Windows (AMD Ryzen 9 5900HS, Playwright 1.58.2 Chromium), base `97c26e9`
-failed 10/10 trials before the first axis paint alone (80-186 ms long tasks).
-The candidate failed 0/10 over the full 500 ms window; first axis paint took
-37.9-64.5 ms. These are emulation results for the 109-record Observatory
-fixture, not physical-device timings or ChurchTree's unchanged host check.
+failed 10/10 phone trials before the first axis paint alone (80-186 ms long
+tasks). A first candidate limited to phone widths still failed 15/15 trials at
+1280x720 at 1.5x (103-158 ms). The final candidate failed 0/10 at each
+viewport and 0/5 rapid double clicks. First axis paint took 31.7-49.8 ms and
+the relationship layer rendered by 60.4-109.0 ms. These are emulation results for
+the 109-record Observatory fixture, not physical-device timings or ChurchTree's
+unchanged host check.
 
 Separate Chromium traces attributed the baseline's 190.3 ms renderer task
 to layout preparation, relationship plotting, and style/layout and paint in

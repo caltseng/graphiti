@@ -638,12 +638,14 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const earlyRender = new win.MessageChannel();
   earlyRender.port1.onmessage = () => renderAhead();
   let renderPending = false;
-  const narrowStepZoom = () => presentation === "calendar" && view.orientation === "vertical" &&
-    win.innerWidth < 600 && zoomInput === "step" && paintedFrame !== undefined &&
-    paintedFrame.orientation === view.orientation &&
+  // Lane focus changes restore relationship stubs and scroll in the same paint; a selection restores its routes.
+  let paintedLaneFocus: string | undefined;
+  const verticalStepZoom = () => presentation === "calendar" && view.orientation === "vertical" &&
+    zoomInput === "step" && paintedFrame !== undefined && !view.selection &&
+    paintedFrame.orientation === view.orientation && view.focusedLane === paintedLaneFocus &&
     Math.abs(span() - (paintedFrame.domain.end - paintedFrame.domain.start)) > 0.01;
   const paintFrame = () => {
-    if (renderPending || !prepared && narrowStepZoom()) {
+    if (renderPending || prepared?.version !== paintVersion && verticalStepZoom()) {
       frame = win.requestAnimationFrame(paintFrame);
       return;
     }
@@ -657,7 +659,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   };
   const queue = () => {
     paintVersion++;
-    if (destroyed || frame !== null) return;
+    if (destroyed) return;
+    if (frame !== null) {
+      // Another step zoom before the frame prepares the latest view in its own task again.
+      if (prepared && verticalStepZoom()) early.port2.postMessage(null);
+      return;
+    }
     frame = win.requestAnimationFrame(paintFrame);
     early.port2.postMessage(null);
   };
@@ -2066,27 +2073,31 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const selectionOnly = selectionChanged && !levelChanged && !dataChanged && paintedFrame !== undefined &&
       paintedFrame.orientation === view.orientation &&
       paintedFrame.domain.start === view.domain.start && paintedFrame.domain.end === view.domain.end;
-    const stepZoom = narrowStepZoom();
-    if (destroyed || frame === null || painting || prepared ||
+    const stepZoom = verticalStepZoom();
+    const stale = stepZoom && prepared && prepared.version !== paintVersion ? prepared : undefined;
+    if (destroyed || frame === null || painting || prepared && !stale ||
         !levelChanged && !dataChanged && !selectionOnly && !storyStart && !stepZoom) return;
     painting = true;
     try {
-      prepared = beginPaint(undefined, true);
+      prepared = beginPaint(stale, true);
       const source = prepared.frame?.carry.source;
       // A repaint before the frame (new input) reuses the snapshot of the still-painted frame.
       if (source && paintedFrame) pendingCapture = { frame: paintedFrame, to: prepared.frame!.shownLevel, source };
     } finally {
       painting = false;
     }
-    if (selectionOnly || stepZoom) {
+    // A level change keeps rendering in the frame so its FLIP hold starts from the painted snapshot.
+    if (selectionOnly || stepZoom && !prepared.level) {
       renderPending = true;
       earlyRender.port2.postMessage(null);
     }
   }
-  /** Renders prepared selection and narrow step zoom repaints before the frame that shows them. */
+  /** Renders prepared selection and vertical step zoom repaints before the frame that shows them. */
   function renderAhead() {
     renderPending = false;
     if (destroyed || frame === null || painting || !prepared) return;
+    // Newer step zoom input is prepared again first; the queued preparation renders it.
+    if (prepared.version !== paintVersion && verticalStepZoom()) return;
     win!.cancelAnimationFrame(frame);
     frame = null;
     painting = true;
@@ -2203,14 +2214,14 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     // Animated level and story camera changes can defer their relationships;
     // a selection, focus or preview restores or decorates a relationship control during this paint.
     const { carry } = frame;
-    const stepZoom = fresh && narrowStepZoom();
+    const stepZoom = fresh && !early!.level && verticalStepZoom();
     const routesLater = !!paintedFrame && (stepZoom || Boolean(storyMove) ||
       fresh && Boolean(early?.level) && motionSettings.enabled("transitions")) && !frame.storyPlot &&
       (!motionSettings.enabled("playback") || stepZoom && !playback.active()) &&
       !view.selection && !carry.key && !carry.previewState.key &&
       !carry.previewState.focused;
     const { plotLayout, marks, drawRoutes } = renderPaint(frame, plan, data, routesLater, stepZoom);
-    if (drawRoutes) deferRoutes(drawRoutes);
+    if (drawRoutes) deferRoutes(drawRoutes, stepZoom);
     paintedUnit = frame.ticks?.unit;
     stillGoing.painted();
     paintStoryHighlights();
@@ -2330,9 +2341,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
   }
   let routeStart: ((finish?: boolean) => void) | undefined;
+  // Batched routes keep yielding during a drag; they draw in world coordinates under the pan transform.
+  let routesBatched = false;
   let routeChannel: MessageChannel | undefined;
   let routeRevision = 0;
-  function deferRoutes(draw: () => Generator<void, void>) {
+  function deferRoutes(draw: () => Generator<void, void>, batched: boolean) {
     if (!routeChannel) {
       routeChannel = new win!.MessageChannel();
       routeChannel.port1.onmessage = ({ data }) => {
@@ -2340,10 +2353,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       };
     }
     const revision = ++routeRevision;
+    routesBatched = batched;
     const work = draw();
     routeStart = (finish = false) => {
+      // Draw as many batches as fit a slice well under the 50 ms long-task budget, then yield.
+      const until = win!.performance.now() + 20;
       let next = work.next();
-      while (finish && !next.done) next = work.next();
+      while (!next.done && (finish || win!.performance.now() < until)) next = work.next();
       if (next.done) routeStart = undefined;
       else routeChannel!.port2.postMessage(revision);
     };
@@ -2397,6 +2413,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   function finishPaint({ shownLevel, axisLength, vertical, carry: { source, rebaseGesture } }: PaintFrame, phone: boolean) {
     paintedFrame = { level: shownLevel, domain: view.domain, orientation: view.orientation, length: axisLength,
       inset: vertical ? axisInset : headingInset, phone };
+    paintedLaneFocus = view.focusedLane;
     syncCalendarTabStops();
     if (presentation === "calendar" && !panned && !playback.active()) motion.paint(source, paintedFrame, zoomInput);
     else motion.stop();
@@ -2436,7 +2453,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     relationshipMarker.style.visibility = markerDay < domain.start || markerDay >= domain.end ? "hidden" : "";
   }
   const setPan = (offset: number) => {
-    routeStart?.(true);
+    if (!routesBatched) routeStart?.(true);
     playback.translateCursor(offset);
     plotFrame.style.setProperty("--gt-pan", `${committedOffset + offset}px`);
     if (!plotFrame.hasAttribute("data-gt-overscan")) plotFrame.setAttribute("data-gt-overscan", "");
