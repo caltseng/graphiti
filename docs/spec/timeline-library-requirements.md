@@ -183,6 +183,9 @@ moves onto a target after release. A card that layout or scrolling moves under
 a resting cursor does not replace the focused card's preview until the pointer
 moves. Leaving both target and preview closes
 hover without changing click, tap or keyboard activation (scenario N).
+While a drag or glide moves the view, the chart stays fully drawn and its range
+label, ticks and paused playback date follow the view (P0-11 content continuity,
+scenario N).
 Cancellation/release ends the drag cleanly. Pinch reversal, finger addition/removal
 and cancellation never cause an uncommanded jump or accidental detail activation.
 Intercept gestures only within the component; browser zoom and page navigation
@@ -310,7 +313,23 @@ gesture settles, or use an equivalent incremental update. A translated drawing
 must not reveal a blank strip or snap back on release: draw up to one view length
 of axis ticks, gridlines, shading and lifespans beyond each edge, shown only while
 translated, and keep cards pinned at the leading edge (entries that began before the
-view) at that edge until their own start or end enters the view. Publish timings,
+view) at that edge until their own start or end enters the view.
+
+**Content continuity while panning (Scenario N).** In every frame of a drag or
+glide along time, in either orientation and at every level, every card, group,
+route and label that the layout at rest would place in the visible view is drawn.
+Keep an overscan buffer of real layouts at least one view length beyond each edge,
+prepared at rest and extended in frame-budgeted steps (one layout or one drawing
+per task) as the moving view nears its edge. The range label, axis ticks and a
+paused playback date follow the moving view live, not only after it settles. The
+settled layout replaces the moving one within 100 ms of the glide ending, and a
+record already on screen does not jump more than 2 px in that frame; any remaining
+difference eases in as a keyed move. Moving the drawing must stay within the pan
+gate above: per-frame work may not restyle every mark (pinned cards move by their
+own transforms, not a cascading style). When the painted layout itself takes
+150 ms or more, as in the 1,000- and 10,000-record stress fixtures, the buffer is
+skipped and the earlier one-view overscan applies.
+Publish timings,
 hardware/runner context, browser, viewport, fixture counts and density in
 [integrated validation](../validation.md). These are regression gates for that
 recorded environment, not universal capacity or latency guarantees.
@@ -453,7 +472,7 @@ Run graph scenarios in both orientations unless inherently nonvisual.
 | K: Relationship-first exploration | In the opt-in presentation, find a named dated or undated entry and explore explicitly directed incident edges without interpreting geometric distance or crossings. Retain all original edge identities, endpoint names, date qualifiers, selection, and the calendar domain when switching presentations. | P0-04, 07, 08, 10 |
 | L: Readable proportional calendar | Summarize group members and combined relationship routes, with in-place previews reachable without hover. At desktop and narrow widths, fit labels in either orientation, mark crossings and continuations beyond visible dates or lanes, and provide keyboard-accessible fallback for badges that cannot fit. Keep dated anchors, group membership and original directed edges. Meet the WWII succession criteria below. | P0-02, 03, 04, 07, 08, 10, 12 |
 | M: Dense dated events | Distinguish concurrent campaigns and nearby point events at fit and in the final months of WWII. | P0-02, 04, 12 |
-| N: Production-scale exploration | At 1440x900 on hosted Chromium, explore the scale fixture in both orientations: scroll its lanes under a pinned date axis, drag from cards and labels, zoom through all four levels with button, wheel and pinch coverage, select without dragging, and open an in-place preview. Meet P0-11. With classic scrollbars at 1280x720, 1440x900, 1920x1080 and 1227x870 (1.5 device scale), verify both orientations in a definite-height auto-overflow host: only lanes scroll, no time or host overflow, no title/card overlap before or after scrolling. Exercise the external dated list and compact fallback. | P0-02, 04, 06, 07, 08, 11, 12 |
+| N: Production-scale exploration | At 1440x900 on hosted Chromium, explore the scale fixture in both orientations: scroll its lanes under a pinned date axis, drag from cards and labels, zoom through all four levels with button, wheel and pinch coverage, select without dragging, and open an in-place preview. Meet P0-11. Content continuity: drag 600 px and 1,200 px along time at overview, decades and years in both orientations, sampling each frame while the pointer is held and through the glide; every record the layout at rest places in the view is drawn, the range label matches the moving view, and the settled layout arrives within 100 ms of the glide ending without moving on-screen records more than 2 px. With classic scrollbars at 1280x720, 1440x900, 1920x1080 and 1227x870 (1.5 device scale), verify both orientations in a definite-height auto-overflow host: only lanes scroll, no time or host overflow, no title/card overlap before or after scrolling. Exercise the external dated list and compact fallback. | P0-02, 04, 06, 07, 08, 11, 12 |
 
 For L and M use the [gallery fixtures](../../demo/ww2-fixtures.mjs) in compact
 calendar mode. Count only individually drawn entry names, not a member mentioned

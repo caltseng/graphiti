@@ -446,6 +446,15 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
       indexTargets();
       paint(time);
     },
+    /** Shows the start of a moving pan as the paused playback date, until the next refresh. */
+    previewStart(start: number) {
+      if (!controls || time !== undefined || !domain) return;
+      const text = label(start);
+      if (controls.date.textContent !== text) {
+        controls.date.textContent = text;
+        controls.cursorDate.textContent = text;
+      }
+    },
     sync(enabled: boolean) {
       const nextLevel = settings.level();
       if (motionLevel !== nextLevel) pause();

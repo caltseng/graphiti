@@ -161,7 +161,8 @@ test("F / M4: a vertical filter retains surviving controls and graphics and upda
     await paint();
     return { expanded, afterFilter, renamedCard: card(kept).getAttribute("aria-label"),
       renamedRow: row(kept).textContent, rowFocused: document.activeElement === beforeRow,
-      unpinned: leader(pinned) !== pinnedLeader && !leader(pinned).classList.contains("gt-view-pin"),
+      // A start now in view no longer holds the leader at the leading edge; it may still pin once its start reaches it.
+      unpinned: ["", "0px"].includes(leader(pinned).style.getPropertyValue("--gt-pin-from")),
       updatedTip: tip(pinned) === pinnedTip && pinnedTip.style.getPropertyValue("--gt-pin-from") !== tipFrom };
   });
   assert.equal(report.expanded, "true");
@@ -565,7 +566,8 @@ test("N: short vertical calendars keep tall labels inside the surface and expose
     await nextFrame(page);
     const plot = page.locator(".gt-viewport");
     for (const selector of [".gt-lane-title", ".gt-event-label", ".gt-node-label"]) {
-      assert.ok(await plot.locator(selector).evaluateAll(elements => elements.length && elements.every(e => {
+      // Inert overscan tile copies (.gt-tiles) are hidden at rest and outside the live surface.
+      assert.ok(await plot.locator(`.gt-surface ${selector}`).evaluateAll(elements => elements.length && elements.every(e => {
         const box = e.getBoundingClientRect(), surface = e.closest(".gt-surface").getBoundingClientRect();
         return box.height > 0 && box.top >= surface.top && box.bottom <= surface.bottom &&
           (e.getAttribute("aria-label") ?? e.textContent).includes("historical description");
@@ -748,6 +750,8 @@ for (const orientation of ["horizontal", "vertical"]) {
     assert.notEqual(afterDrag.domain.start, beforeDrag.domain.start, "dragging from a card pans time");
     assert.deepEqual(afterDrag.selection, beforeDrag.selection, "drag release does not select");
     assert.ok(await preview.isHidden(), "release and repaint do not restore hover");
+    // The settled layout eases in from the moving drawing; pick a card once it is in place.
+    await page.waitForFunction(() => !document.querySelector("#scale-probe").getAnimations({ subtree: true }).length);
     const target = await visibleCard();
     assert.ok(target, "a card remains available for activation");
     // At the first lane, a cross-axis drag toward the card clamps at scroll zero.

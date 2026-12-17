@@ -79,7 +79,7 @@ test("P0-12 Scenario M: months annotations keep precision, separation and keyboa
     "Liberation of Paris · Aug 1944");
   assert.equal(await root.locator('.gt-event-point[data-event-id="uncertain"]').count(), 0);
   assert.equal(await root.locator('.gt-event-uncertain[data-event-id="uncertain"]').count(), 1);
-  assert.equal(await root.locator(".gt-event-label").first().evaluate(
+  assert.equal(await root.locator(".gt-event-label:not(.gt-tiles *)").first().evaluate(
     (label) => getComputedStyle(label).backgroundColor), "rgba(0, 0, 0, 0)");
   assert.notEqual(await page.locator("#overlapping-periods-probe .gt-event-label").first().evaluate(
     (label) => getComputedStyle(label).backgroundColor), "rgba(0, 0, 0, 0)");
@@ -94,7 +94,7 @@ test("P0-12 Scenario M: months annotations keep precision, separation and keyboa
       "vertical events and records share a plot that contains any lane overflow");
     }
     const collisions = await root.evaluate((element) => {
-      const buttons = [...element.querySelectorAll(".gt-event-label")];
+      const buttons = [...element.querySelectorAll(".gt-event-label:not(.gt-tiles *)")];
       const overlap = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
       return buttons.flatMap((button, index) => {
         const labelCollisions = buttons.slice(index + 1)
@@ -115,7 +115,7 @@ test("P0-12 Scenario M: months annotations keep precision, separation and keyboa
     assert.deepEqual(collisions, [], orientation);
   }
   const beforeNarrow = await viewOf(page);
-  const eventIds = await root.locator(".gt-event-label").evaluateAll((buttons) =>
+  const eventIds = await root.locator(".gt-event-label:not(.gt-tiles *)").evaluateAll((buttons) =>
     [...new Set(buttons.map((button) => JSON.parse(button.dataset.gtAction)[1]))].sort());
   // A 390px host inside the wide window, then a real phone window.
   for (const phoneWindow of [false, true]) {
@@ -124,9 +124,9 @@ test("P0-12 Scenario M: months annotations keep precision, separation and keyboa
     await nextFrame(page);
     assert.ok(await root.locator(".gt-viewport").evaluate((plot) =>
       plot.getBoundingClientRect().right <= innerWidth && document.documentElement.scrollWidth <= innerWidth));
-    assert.deepEqual(await root.locator(".gt-event-label").evaluateAll((buttons) =>
+    assert.deepEqual(await root.locator(".gt-event-label:not(.gt-tiles *)").evaluateAll((buttons) =>
       buttons.map((button) => JSON.parse(button.dataset.gtAction)[1]).sort()), eventIds);
-    assert.ok(await root.locator(".gt-event-label").evaluateAll((buttons) =>
+    assert.ok(await root.locator(".gt-event-label:not(.gt-tiles *)").evaluateAll((buttons) =>
       buttons.every((button) => button.scrollWidth <= button.clientWidth + 1 && button.scrollHeight <= button.clientHeight + 1)));
     assert.ok(await root.locator(".gt-event-heading").evaluateAll((headings) => headings.every((heading) =>
       heading.scrollWidth <= heading.clientWidth + 1 && heading.scrollHeight <= heading.clientHeight + 1)));
@@ -222,7 +222,7 @@ test("P0-12: narrow vertical zoom anchors the date under the pointer in the shar
     await nextFrame(page);
     const root = page.locator("#gesture-probe");
     assert.ok(await root.locator(".graphiti-timeline").evaluate((plot) => plot.hasAttribute("data-columns")));
-    const bands = root.locator(".gt-period-band:not(.gt-overscan *)");
+    const bands = root.locator(".gt-period-band:not(.gt-overscan *, .gt-tiles *)");
     assert.equal(await bands.count(), 1);
     const laneBand = bands.last();
     const plot = root.locator(".gt-viewport");

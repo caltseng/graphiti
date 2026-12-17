@@ -1,0 +1,203 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { geometry, nextFrame, pageFor } from "./timeline-helpers.mjs";
+
+// Scenario N, content continuity while panning: every card and group the layout at rest would place in the view is
+// drawn in each frame of a drag and of the glide after it, the range label follows the moving view, and the settled
+// layout replaces the moving one within 100 ms without moving what is already in place.
+
+const mount = (page, orientation) => page.evaluate(async (orientation) => {
+  const { mountProductionTimeline } = await import("/demo/production-timeline.mjs");
+  const host = document.createElement("main");
+  host.id = "scale-probe";
+  document.body.replaceChildren(host);
+  window.production = mountProductionTimeline(host, orientation);
+}, orientation);
+const settledMotion = (page) => page.waitForFunction(() =>
+  !document.querySelector("#scale-probe [data-graphiti-entrance-pending]") &&
+  !document.querySelector("#scale-probe").getAnimations({ subtree: true }).length);
+const setSpan = (page, years) => page.evaluate((years) => {
+  const start = Date.UTC(1970, 0, 1) / 86_400_000 - years * 365.2425 / 2;
+  window.production.setView({ ...window.production.getView(), domain: { start, end: start + years * 365.2425 } });
+}, years);
+
+/**
+ * Installed in the page: reads the records drawn in the view along time. Cards and groups of the painted drawing and
+ * of any overscan drawing count; a group stands for its members. Cross-axis clipping is ignored.
+ */
+function installReader() {
+  const vertical = () => document.querySelector("#scale-probe .gt-viewport").dataset.orientation === "vertical";
+  const span = (rect) => vertical() ? [rect.top, rect.bottom] : [rect.left, rect.right];
+  // Notes when the glide ends: the moment the drawing stops moving.
+  new MutationObserver(() => {
+    const surface = document.querySelector("#scale-probe .gt-surface");
+    const moving = Boolean(surface?.matches(".is-panning, .is-gliding"));
+    if (window.panMoving && !moving) window.panEnded = performance.now();
+    window.panMoving = moving;
+  }).observe(document.querySelector("#scale-probe"), { subtree: true, attributes: true, attributeFilter: ["class"] });
+  window.panReader = {
+    view() {
+      const viewport = document.querySelector("#scale-probe .gt-viewport");
+      const [start, end] = span(viewport.getBoundingClientRect());
+      return { start, end };
+    },
+    drawn(minimum) {
+      const { start, end } = this.view();
+      const marks = [];
+      for (const node of document.querySelectorAll(
+        "#scale-probe :is(.gt-labels, .gt-tile-labels) :is(.gt-node-label, .gt-group-label):not(.gt-hit)")) {
+        const key = node.dataset.gtAction ?? node.dataset.gtTileAction;
+        if (!key) continue;
+        const style = getComputedStyle(node);
+        if (style.visibility !== "visible" || style.display === "none" || Number(style.opacity) === 0) continue;
+        // An overscan tile away from the view skips drawing its contents.
+        const tile = node.closest(".gt-tile");
+        if (tile && getComputedStyle(tile).contentVisibility === "hidden") continue;
+        const rect = node.getBoundingClientRect();
+        if (!rect.width || !rect.height) continue;
+        const [a, b] = span(rect);
+        if (Math.min(b, end) - Math.max(a, start) < minimum) continue;
+        const [kind, payload] = JSON.parse(key);
+        const box = document.querySelector("#scale-probe .gt-viewport").getBoundingClientRect();
+        // Whether the reader can see it: inside the plot across lanes too.
+        const onScreen = rect.bottom > box.top && rect.top < box.bottom && rect.right > box.left && rect.left < box.right;
+        marks.push({ key, ids: kind === "group" ? payload : [payload], kind, x: rect.x, y: rect.y, onScreen });
+      }
+      return marks;
+    },
+    frame() {
+      const range = document.querySelector("#scale-probe .gt-range");
+      const surface = document.querySelector("#scale-probe .gt-surface");
+      return {
+        time: performance.now(),
+        moving: surface.matches(".is-panning, .is-gliding"),
+        range: range.textContent,
+        start: Number(range.dataset.gtStart),
+        end: Number(range.dataset.gtEnd),
+        view: window.production.getView().domain,
+        marks: this.drawn(1),
+      };
+    },
+  };
+}
+
+async function referenceFor(page, domain) {
+  await page.evaluate((domain) => window.production.setView({ ...window.production.getView(), domain }), domain);
+  await nextFrame(page);
+  return page.evaluate(() => ({
+    range: document.querySelector("#scale-probe .gt-range").textContent,
+    // A mark only partly inside the view must still be drawn somewhere along it.
+    marks: window.panReader.drawn(8),
+  }));
+}
+
+for (const orientation of ["horizontal", "vertical"]) {
+  test(`N / P0-06: panning keeps every placed record drawn and the range live (${orientation})`, async (t) => {
+    const page = await pageFor(t, { viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" });
+    // The reference mounts the same calendar without motion and lays out each sampled view at rest.
+    const reference = await pageFor(t, { viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+    await mount(page, orientation);
+    await mount(reference, orientation);
+    await page.evaluate(installReader);
+    await reference.evaluate(installReader);
+    const plot = page.locator("#scale-probe .gt-viewport");
+    const along = orientation === "vertical" ? "y" : "x";
+    const failures = [];
+    // The extent's bounds, as the view clamps to them.
+    const bounds = await reference.evaluate(() => {
+      const view = window.production.getView();
+      const span = view.domain.end - view.domain.start;
+      window.production.setView({ ...view, domain: { start: view.domain.start - 1e7, end: view.domain.start - 1e7 + span } });
+      const start = window.production.getView().domain.start;
+      window.production.setView({ ...view, domain: { start: view.domain.end + 1e7 - span, end: view.domain.end + 1e7 } });
+      const end = window.production.getView().domain.end;
+      return { start, end };
+    });
+    for (const [level, years] of [["overview", 90], ["decades", 38], ["years", 12]]) {
+      // Toward later dates first, as in the reported vertical drag, then back past the start.
+      for (const distance of [-600, 1200]) {
+        await setSpan(page, years);
+        await nextFrame(page);
+        await settledMotion(page);
+        assert.equal(await page.locator("#scale-probe .graphiti-timeline").getAttribute("data-level"), level);
+        const box = await geometry(plot);
+        const origin = { x: box.x + box.width / 2, y: box.y + Math.min(box.height / 2, 300) };
+        await page.mouse.move(origin.x, origin.y);
+        let glideEnded;
+        await page.mouse.down();
+        await page.evaluate(() => {
+          window.panFrames = [];
+          window.panEnded = undefined;
+          // Reads each frame as painted: after every animation frame callback, including the glide's, has run.
+          const channel = new MessageChannel();
+          channel.port1.onmessage = () => window.panFrames.push(window.panReader.frame());
+          const sample = () => {
+            channel.port2.postMessage(0);
+            window.panSampler = requestAnimationFrame(sample);
+          };
+          window.panSampler = requestAnimationFrame(sample);
+        });
+        const steps = Math.abs(distance) / 20;
+        for (let i = 1; i <= steps; i++) {
+          const offset = distance * i / steps;
+          await page.mouse.move(origin.x + (along === "x" ? offset : 0), origin.y + (along === "y" ? offset : 0));
+          await page.evaluate(() => new Promise(requestAnimationFrame));
+        }
+        // Hold still, then release into the glide.
+        await nextFrame(page);
+        await page.mouse.up();
+        await page.waitForFunction(() => !document.querySelector("#scale-probe .is-gliding"), null, { timeout: 5000 });
+        await nextFrame(page);
+        await nextFrame(page);
+        const frames = await page.evaluate(() => {
+          cancelAnimationFrame(window.panSampler);
+          return { frames: window.panFrames, ended: window.panEnded };
+        }).then(({ frames, ended }) => (glideEnded = ended, frames));
+        const label = `${orientation} ${level} ${distance}px`;
+        if (glideEnded === undefined) failures.push(`${label}: the drawing never stopped moving`);
+        const moving = frames.filter((frame) => frame.moving);
+        assert.ok(moving.length >= steps / 2, `${label}: sampled ${moving.length} moving frames`);
+        // Every sampled frame has a live range; references are laid out for a spread of them, including the last.
+        const sampled = moving.filter((_, i) => i % Math.max(1, Math.floor(moving.length / 10)) === 0);
+        if (sampled.at(-1) !== moving.at(-1)) sampled.push(moving.at(-1));
+        for (const frame of sampled) {
+          const domain = Number.isFinite(frame.start) && Number.isFinite(frame.end) ? { start: frame.start, end: frame.end } : frame.view;
+          const rest = await referenceFor(reference, domain);
+          if (!Number.isFinite(frame.start) || frame.range !== rest.range) {
+            failures.push(`${label}: range label reads "${frame.range}" while the view shows "${rest.range}"`);
+            continue;
+          }
+          // Past the extent the drawing stretches beyond its end without new records: the view holds at the bound.
+          if (domain.start <= bounds.start || domain.end >= bounds.end) continue;
+          const drawn = new Set(frame.marks.flatMap(({ ids }) => ids));
+          const missing = rest.marks.filter(({ ids }) => ids.some((id) => !drawn.has(id)));
+          if (missing.length) {
+            failures.push(`${label} at ${rest.range}: ${missing.length} of ${rest.marks.length} placed marks not drawn ` +
+              `(${missing.slice(0, 4).map(({ key }) => key).join(", ")})`);
+          }
+        }
+        // The settled layout replaces the moving drawing within 100 ms of the glide ending, without moving what
+        // is already in place.
+        const last = moving.at(-1);
+        const settledIndex = frames.findIndex((frame, i) => i > frames.indexOf(last) && !frame.moving &&
+          frame.view.start === frame.start);
+        const settled = frames[settledIndex];
+        if (!settled) failures.push(`${label}: no settled frame after the glide`);
+        else {
+          if (settled.time - glideEnded > 100) failures.push(`${label}: settled ${Math.round(settled.time - glideEnded)}ms after the glide`);
+          const before = new Map(last.marks.filter(({ onScreen }) => onScreen).map((mark) => [mark.key, mark]));
+          for (const mark of settled.marks) {
+            const previous = before.get(mark.key);
+            if (!previous || !mark.onScreen) continue;
+            const jump = Math.hypot(mark.x - previous.x, mark.y - previous.y);
+            if (jump > 2) {
+              failures.push(`${label}: ${mark.key} jumped ${jump.toFixed(1)}px when the layout settled`);
+              break;
+            }
+          }
+        }
+      }
+    }
+    assert.deepEqual(failures, []);
+  });
+}

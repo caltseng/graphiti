@@ -32,6 +32,9 @@ jobs:
       - name: Gate production-scale calendar interactions
         if: ${{ !cancelled() }}
         run: node scripts/timeline-browser-quarantine.mjs gate test/browser/timeline-production.mjs
+      - name: Gate content continuity while panning
+        if: ${{ !cancelled() }}
+        run: node scripts/timeline-browser-quarantine.mjs gate test/browser/timeline-pan-continuity.mjs
       - name: Measure Observatory timeline scale
         if: ${{ !cancelled() }}
         run: npm run benchmark:timeline

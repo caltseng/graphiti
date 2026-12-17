@@ -9,7 +9,7 @@ import { renderDetailRelationships, type DetailRelationships } from "./timeline-
 import type { RouteCaptions } from "./timeline-route-plot.js";
 import type { PlotAction, PlotMarks } from "./timeline-plot-contract.js";
 import { decorateDetailGroup, decorateGroupCard, groupCaption, groupContext, renderGroupMark } from "./timeline-groups.js";
-import { decorateDetailCard, placementQualifier, renderDetailMark } from "./timeline-detail-cards.js";
+import { decorateDetailCard, pinEdgeCard, placementQualifier, renderDetailMark } from "./timeline-detail-cards.js";
 import { drawOverviewLandmarks, overviewRouteOverflow, renderOverviewMark } from "./timeline-overview.js";
 import { renderVerticalMark } from "./timeline-vertical.js";
 import type { OverviewBands } from "./timeline-overview.js";
@@ -54,6 +54,14 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   },
 ) {
   const doc = svg.ownerDocument;
+  // The controls the mark being rendered creates, whichever helper creates them.
+  let created: HTMLButtonElement[] = [];
+  const plotAction = action;
+  action = (...args) => {
+    const control = plotAction(...args);
+    created.push(control);
+    return control;
+  };
   const vertical = view.orientation === "vertical";
   const inset = vertical ? axisInset : captions.headingInset ?? axisInset;
   const length = vertical ? size.height : size.width;
@@ -83,11 +91,10 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
       ":is(line, circle.gt-anchor, path.gt-column-leader, path.gt-ongoing-tip)[data-gt-mark]",
     )) {
       const mark = shape.dataset.gtMark!;
-      const style = shape.getAttribute("class") ?? "";
-      if (shape.hasAttribute("style") && !(captions.columns &&
-          (style === "gt-leader gt-column-leader gt-view-pin" || style === "gt-ongoing-tip gt-view-pin") &&
-          shape.style.length === 2 && shape.style.getPropertyValue("--gt-pin-from") &&
-          shape.style.getPropertyValue("--gt-pin-until"))) continue;
+      // Pins differ between paints (a pan can pin a leader whose start is in view), so they key without the pin.
+      const style = (shape.getAttribute("class") ?? "").split(" ").filter((name) => name !== "gt-view-pin").join(" ");
+      if (shape.hasAttribute("style") && !(captions.columns && (style === "gt-leader gt-column-leader" ||
+          style === "gt-ongoing-tip") && [...shape.style].every((name) => name.startsWith("--gt-pin-")))) continue;
       const key = graphicKey(mark, shape.localName, style, shape.parentElement?.classList.contains("gt-overscan") === true);
       const bucket = priorGraphics.get(key);
       if (bucket) bucket.push(shape);
@@ -267,13 +274,15 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
       if (tag === "line" || tag === "circle" && style === "gt-anchor" ||
           tag === "path" && (style === "gt-leader gt-column-leader" || pinned)) {
         const className = pinned ? `${style} gt-view-pin` : String(style);
-        const bucket = priorGraphics.get(graphicKey(key, tag, className, parent === overscan));
+        const bucket = priorGraphics.get(graphicKey(key, tag, String(style), parent === overscan));
         const shape = bucket?.shift();
         if (isGraphic(shape, tag)) {
           for (const name in attrs) {
             const value = name === "class" ? className : String(attrs[name]);
             if (shape.getAttribute(name) !== value) shape.setAttribute(name, value);
           }
+          // Pinning below sets the edge again where this paint keeps it.
+          if (!pinned && shape.hasAttribute("style")) shape.removeAttribute("style");
           if (shape.dataset.gtContext !== undefined) delete shape.dataset.gtContext;
           parent.appendChild(shape);
           return shape;
@@ -285,13 +294,16 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
       (a: Point, b: Point, name: string, parent: Node = target) =>
         draw("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: name }, parent);
     const markFrame = { ...frame, group: target, element: draw, band: bandIn(target, key, drawLine), line: drawLine };
-    const renderer = { level: captions.level ?? "decades", frame: markFrame, mark, action,      role: record ? captions.role?.(record) : undefined,
+    created = [];
+    const renderer = { level: captions.level ?? "decades", frame: markFrame, mark, action, role: record ? captions.role?.(record) : undefined,
       ...(record && fullName !== undefined ? { detail: { domain: view.domain, fullName,
         text: captions.cardLabel?.(record) ?? fullName } } : {}),
       placeHit: (control: HTMLButtonElement) => placeHit(control, mark.hit, parent),
       placeCard(control: HTMLButtonElement, rect: Point & LabelSize) {
         fitLabel(control, rect.x, rect.y, rect, parent);
         occupied.push(rect);
+        // Retained column cards are placed without a new action.
+        if (!created.includes(control)) created.push(control);
       },
       renderFoundation: () => renderFoundation(mark, markFrame) } as const;
     if (captions.columns) {
@@ -303,6 +315,19 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     else if (entry.kind === "group") renderGroupMark(renderer, captions.groupedDetail
       ? groupCaption(entry.members, entry.bounds, captions.cardLabel ?? nodeLabel, true, view.domain) : undefined);
     else renderDetailMark(renderer);
+    // Every card whose interval runs past the leading edge keeps to it while a pan moves the drawing, and every card
+    // whose start is in view keeps inside the trailing edge.
+    for (const control of created) {
+      if (control.classList.contains("gt-hit")) continue;
+      // Where the card was placed, which for overview bands is not the mark's own label box.
+      const placed = control.style.left ? { ...mark.label, x: parseFloat(control.style.left) - (vertical ? 0 : inset),
+        y: parseFloat(control.style.top) - (vertical ? axisInset : 0) } : mark.label;
+      if (!control.classList.contains("gt-view-pin")) pinEdgeCard(control, mark.glyph, placed, vertical);
+      control.classList.add("gt-trail-pin");
+      control.style.setProperty("--gt-trail-at", `${vertical ? placed.y : placed.x}px`);
+      control.style.setProperty("--gt-trail-size", `${vertical ? placed.height : placed.width}px`);
+      control.style.setProperty("--gt-trail-start", `${Math.max(-1e6, Math.min(1e6, mark.glyph.start))}px`);
+    }
     if (emphasis) target.setAttribute("data-gt-mark", key);
     else {
       for (let mark = previousMark ? previousMark.nextElementSibling : markGroup.firstElementChild;
@@ -336,6 +361,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   if (svg.getAttribute("width") !== String(width)) svg.setAttribute("width", String(width));
   if (svg.getAttribute("height") !== String(height)) svg.setAttribute("height", String(height));
   svg.replaceChildren(graphics);
+  labels.style.setProperty("--gt-view-length", `${length}px`);
   // The caller trims the end tick with its other layout reads.
   mountAxisLabels(axis, axisLabels, false);
   return { ...routes, key, marks };
