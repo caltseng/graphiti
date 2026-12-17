@@ -2,19 +2,6 @@
   "reenable": "Fix the root cause and record 20 consecutive passing fresh runs of the unchanged tests and budgets on the fix, including all failing runner classes listed for the test. Do not count reruns or local runs.",
   "tests": [
     {
-      "test": "B/C/F/G: measured grouping, keyboard details and focus return, internal edge and full unplaced labels",
-      "entrypoint": "test/browser/timeline.mjs",
-      "symptom": "The original group did not regain keyboard focus after Reveal on timeline on unrelated CSP and globe PRs.",
-      "failingRunners": ["Hosted Ubuntu 24.04 Chromium (CPU not logged)"],
-      "evidence": [
-        "https://github.com/caltseng/graphiti/actions/runs/49323921761/attempts/1",
-        "https://github.com/caltseng/graphiti/actions/runs/49323921761/attempts/2",
-        "https://github.com/caltseng/graphiti/actions/runs/49312420197/attempts/1",
-        "https://github.com/caltseng/graphiti/actions/runs/49312420197/attempts/2"
-      ],
-      "investigation": "dd01506360b64e58a8ebd3fb6df3c1af"
-    },
-    {
       "test": "N: production calendar stays responsive (vertical)",
       "entrypoint": "test/browser/timeline-production.mjs",
       "symptom": "Wheel-to-paint took 104.9 ms with no long task; passed on rerun.",
