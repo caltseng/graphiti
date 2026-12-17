@@ -411,8 +411,8 @@ test("L: calendar names groups, fits route badges and preserves exact relationsh
     await preview.getByRole("button", { name: "Copy as text" }).click();
     await preview.getByRole("status").getByText("Relationships copied.").waitFor();
     const copied = await page.evaluate(() => navigator.clipboard.readText());
-    assert.match(copied, /Original Maritime.*Fern Watch.*Reorganization.*1952/);
-    assert.match(copied, /Original Maritime.*Heath Watch.*Transfer.*1952/);
+    assert.match(copied, /Original Maritime.*Fern Watch.*Reorganization.*1952$/m);
+    assert.match(copied, /Original Maritime.*Heath Watch.*Transfer.*1952 \[8\].*\[8\] Heath transfer register \(https?:\/\/[^)]+\/#transfer\)/);
     assert.deepEqual((await viewOf(page)).selection, unchanged.selection);
     await page.keyboard.press("Escape");
     await plot.focus();

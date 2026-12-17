@@ -138,7 +138,8 @@ test("3D-T/02/04/05: density collapse and expansion, keyboard, isolated lifecycl
     const flat = document.createElement("div");
     flat.id = "probe-flat";
     document.querySelector("main").prepend(flat);
-    mountTimeline(flat, result.value, labels);
+    window.catalogueProbes = { [flat.id]: mountTimeline(flat, result.value, labels) };
+    window.citationModel = result.value;
     window.makeProbe = (id, extra = {}) => {
       const host = document.createElement("div");
       host.id = id;
@@ -224,7 +225,8 @@ test("3D-T/02/04/05: density collapse and expansion, keyboard, isolated lifecycl
       return type === "webgl2" ? null : original.call(this, type, ...rest);
     };
     try {
-      return { available: window.makeProbe("probe-2").available, calls: window.fallbacks.filter(([id]) => id === "probe-2") };
+      window.catalogueProbes["probe-2"] = window.makeProbe("probe-2");
+      return { available: window.catalogueProbes["probe-2"].available, calls: window.fallbacks.filter(([id]) => id === "probe-2") };
     } finally {
       HTMLCanvasElement.prototype.getContext = original;
     }
@@ -242,6 +244,10 @@ test("3D-T/02/04/05: density collapse and expansion, keyboard, isolated lifecycl
     const edge = mount.locator(".gt-catalogue").getByRole("button", { name: edgeName, exact: true });
     await assertCitations(mount.locator(".gt-catalogue .graphiti-cited-control"),
       [[3, "Field register", "/#field-register"]]);
+    const link = mount.locator(".gt-catalogue").getByRole("link", { name: "Source 3: Field register" });
+    await link.focus();
+    await mount.evaluate((host) => window.catalogueProbes[host.id].update(window.citationModel));
+    assert.equal(await link.evaluate((node) => node === document.activeElement), true);
     await edge.click();
     await mount.getByRole("heading", { name: "Relationship: Field citation", exact: true }).waitFor();
     await assertCitations(mount.locator(".gt-inspector > p").first(), [[3, "Field register", "/#field-register"]]);

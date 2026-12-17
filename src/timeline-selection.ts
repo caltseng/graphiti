@@ -1,5 +1,5 @@
 import { activeIn, button, el } from "./dom.js";
-import { appendCitations, citedControl, type ChartCitation } from "./chart-citations.js";
+import { appendCitations, citedControl, matchingCitation, type ChartCitation } from "./chart-citations.js";
 import type { GraphEdge, GraphNode } from "./index.js";
 import { actionKey, parseActionKey } from "./timeline-action.js";
 import { parseTimelineView, type Timeline, type TimelineView } from "./timeline.js";
@@ -145,6 +145,8 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
     origin = undefined;
   };
   const openDetails = (title: string, body: Node[], focus: boolean) => {
+    const previous = active();
+    const citation = inspector.contains(previous) ? previous?.closest<HTMLAnchorElement>(".graphiti-citations a") : undefined;
     delete inspector.dataset.eventDetail;
     const heading = el(doc, "h3", "", title);
     heading.tabIndex = -1;
@@ -153,7 +155,7 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
     inspector.replaceChildren(heading, ...(presentation.positionDetails ? [close, ...body] : [...body, close]));
     inspector.hidden = false;
     presentation.positionDetails?.();
-    if (focus) focusControl(heading);
+    if (focus || citation) focusControl((citation && matchingCitation(inspector, citation)) || heading);
   };
   const revealButton = () => {
     const control = timelineButton(doc, presentation.revealLabel);
@@ -179,7 +181,7 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
         .filter((edge) => presentation.related?.(edge) ?? true);
       const body = nodeStory(node, links.length ? list(links.map(edgeButton)) : undefined,
         node.bounds ? revealButton() : undefined, text, story);
-      appendCitations(body[0]!, options.nodeCitations?.(node.record));
+      appendCitations(body[0], options.nodeCitations?.(node.record));
       if (presentation.describeUnplaced) {
         const qualifier = placementQualifier(node.placement);
         if (qualifier) body.splice(1, 0, el(doc, "p", "gt-qualifier", qualifier));
@@ -194,17 +196,22 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
       const body = edgeStory(edge, labelOf(record.source), labelOf(record.target),
         type === title ? undefined : type, list([record.source, record.target].map((id) => action("node", id, labelOf(id)))),
         presentation.canRevealEdge(record) ? revealButton() : undefined, text, story);
-      appendCitations(body[0]!, options.edgeCitations?.(record));
+      appendCitations(body[0], options.edgeCitations?.(record));
       openDetails(`Relationship: ${title}`, body, focus);
     }
   };
   const refreshCatalogue = () => {
-    const key = focusedKey(catalogueBody);
+    const previous = active();
+    const citation = catalogueBody.contains(previous) ? previous?.closest<HTMLAnchorElement>(".graphiti-citations a") : undefined;
+    const key = citation?.closest("li")?.querySelector<HTMLButtonElement>("button")?.dataset.gtAction ?? focusedKey(catalogueBody);
     catalogueBody.replaceChildren(
       el(doc, "h3", "", "Entries"), list(model.nodes.map(({ record }) => action("node", record.id, nodeName(record.id)))),
       el(doc, "h3", "", "Relationships"), list(model.graph.edges.map(edgeButton)),
     );
-    if (key) focusControl(findButton(catalogueBody, key) ?? summary);
+    if (key) {
+      const control = findButton(catalogueBody, key);
+      focusControl((citation && matchingCitation(control?.closest("li"), citation)) || control || summary);
+    }
   };
   const getView = () => parseTimelineView(readView());
   return {

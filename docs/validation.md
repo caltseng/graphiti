@@ -365,8 +365,11 @@ list rows in both modes, both Bars tables, and Network in both modes. They
 check adjacent marker text and destinations, source names, and placement on
 the same line; the calendar also checks visible keyboard focus and
 navigation. The Pie gallery fixture follows a linked marker to its synthetic
-register. This is Chromium evidence, not physical-device or screen-reader
-certification.
+register. Narrow Pie rows keep the first citation with the cited value for
+the single-marker drill entry and wrap 12 markers without clipping. Pie and
+Timeline catalogues keep focus on a retained citation when rebuilt, and
+Timeline's relationship preview copies citation names and destinations.
+This is Chromium evidence, not physical-device or screen-reader certification.
 
 ## Fixed bars evidence
 
@@ -1238,10 +1241,13 @@ SwiftShader, 1280 × 900) met the 3D targets on all six workloads: worst
 cold switch 138 ms, worst orbit p95 16.8 ms, and worst selection p95 50 ms.
 This is separate from the production timeline motion gate above.
 
-The inline-citation update's local quick run on the same reported setup
-met the targets across all six workloads: 97.6 ms worst cold switch,
-16.8 ms worst orbit p95, and 38.3 ms worst selection p95. These short
-samples do not establish a performance improvement.
+The inline-citation update's first local quick run on the same reported setup
+met the timing targets: 97.6 ms worst cold switch, 16.8 ms worst orbit p95,
+and 38.3 ms worst selection p95. After review fixes, one run met the timing
+targets but fell below the draw-count check on three workloads despite
+visible orbit movement. An isolated repeat passed all six workloads:
+168 ms worst cold switch, 16.8 ms worst orbit p95, and 60.3 ms worst selection
+p95. These short samples do not establish a performance improvement.
 
 The [hosted SwiftShader run for shared camera controls](https://github.com/caltseng/graphiti/actions/runs/49696695814)
 met all three targets and retains raw JSON and captures in `gallery-3d-evidence`. Occlusion can hide

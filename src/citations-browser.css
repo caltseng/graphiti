@@ -1,6 +1,3 @@
-.graphiti-citations {
-  white-space: nowrap;
-}
 .graphiti-cited-control {
   display: inline-flex;
   align-items: last baseline;
@@ -12,6 +9,7 @@
   overflow-wrap: anywhere;
 }
 .graphiti-citations a {
+  white-space: nowrap;
   color: inherit;
   text-decoration: underline;
 }

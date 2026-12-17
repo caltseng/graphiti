@@ -152,14 +152,21 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
     close.setAttribute("aria-label", "Close preview");
     header.append(el(doc, "strong", "", title), el(doc, "small", "", summary));
     const list = doc.createElement("ul");
+    const copiedRows: string[] = [];
     for (const { control, name, detail, label, citations } of rows) {
       const item = doc.createElement("li");
       const description = doc.createElement("span");
       const line = el(doc, "small", "", detail);
       appendCitations(line, citations);
-      line.querySelectorAll("a").forEach((link, index) => {
+      const links = Array.from(line.querySelectorAll("a"));
+      links.forEach((link, index) => {
         link.dataset.gtPreviewKey = `${control.dataset.gtAction}:${index}`;
       });
+      if (!group) {
+        const markers = links.map((link) => link.textContent).join("");
+        const references = links.map((link) => `${link.textContent} ${link.title} (${link.href})`).join("; ");
+        copiedRows.push(`${name} \u00b7 ${detail}${links.length ? ` ${markers} \u2014 ${references}` : ""}`);
+      }
       description.append(el(doc, "b", "", name), line);
       control.textContent = label;
       control.setAttribute("aria-label", `${label}: ${group ? `${name}. ${detail}` : `${name}, ${detail}`}`);
@@ -196,7 +203,7 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
       };
       setEndpoints(showEndpoints);
       footer.append(toggle, previewButton("Copy as text", "copy", () => {
-        const content = rows.map(({ name, detail }) => `${name} \u00b7 ${detail}`).join("\n");
+        const content = copiedRows.join("\n");
         const clipboard = win.navigator.clipboard;
         if (!clipboard) {
           status.textContent = "Clipboard unavailable.";

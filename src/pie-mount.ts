@@ -1,5 +1,5 @@
 import { activeIn, button, el, svgEl } from "./dom.js";
-import { appendCitations, citedControl, type ChartCitation } from "./chart-citations.js";
+import { appendCitations, citedControl, matchingCitation, type ChartCitation } from "./chart-citations.js";
 import type { PieDiagnostic, PieModel, PiePanel, PieRadii, PieRecord, PieState } from "./pie.js";
 import type { Result } from "./validation.js";
 import { bindPieDataMotion } from "./pie-data-motion.js";
@@ -326,17 +326,28 @@ export function mountPieWithPresentation<R extends PieRecord>(
       const kind = model.activate(state, record.id);
       const control = button(doc, `${index + 1}. ${record.label}: ${amount(record.value)}`);
       control.className = "gp-row-action";
-      if (kind.ok && kind.value.kind === "drill") control.append(el(doc, "span", "gp-drill", "Explore breakdown"));
       add(record.id, control);
-      entry.append(citedControl(control, options.citations?.(record)));
+      const line = citedControl(control, options.citations?.(record));
+      entry.append(line);
+      const descriptions = [];
+      if (kind.ok && kind.value.kind === "drill") {
+        const hint = el(doc, "span", "gp-drill", "Explore breakdown");
+        if (line === control) control.append(hint);
+        else {
+          hint.id = `${hatchId}-drill-${index}`;
+          descriptions.push(hint.id);
+          entry.append(hint);
+        }
+      }
       const metadata = options.describeMetadata?.(record);
       const notes = [record.value.kind !== "numeric" ? record.value.reason : undefined, metadata].filter(Boolean);
       if (notes.length) {
         const note = el(doc, "p", "gp-note", notes.join(" "));
         note.id = `${hatchId}-row-${index}`;
-        control.setAttribute("aria-describedby", note.id);
+        descriptions.push(note.id);
         entry.append(note);
       }
+      if (descriptions.length) control.setAttribute("aria-describedby", descriptions.join(" "));
       catalogue.append(entry);
     }
     const rowButtons = [...catalogue.querySelectorAll("button")];
@@ -369,17 +380,22 @@ export function mountPieWithPresentation<R extends PieRecord>(
     changes.stop();
     const oldFocus = activeIn(root);
     const wasInside = root.contains(oldFocus);
-    const oldId = idOf(oldFocus);
+    const oldCitation = wasInside ? oldFocus?.closest<HTMLAnchorElement>(".graphiti-citations a") : undefined;
+    const oldRow = oldCitation?.closest("li")?.querySelector<HTMLButtonElement>(".gp-row-action");
+    const oldId = idOf(oldRow ?? oldFocus);
     if (changed || nextModel !== model) selected = undefined;
     model = nextModel;
     state = copyState(next);
     radii = { ...nextRadii };
     render(result.value, changed ? direction : undefined);
     rendered = result.value;
-    // Story steps never move focus that is still in the document.
-    if (keepFocus && oldFocus?.isConnected) {
+    const replacementCitation = oldCitation && !changed && matchingCitation(
+      oldId === undefined ? coverage : rowFor(oldId)?.closest("li"), oldCitation);
+    if (replacementCitation) {
+      replacementCitation.focus({ preventScroll: true });
+    } else if (keepFocus && oldFocus?.isConnected) {
       // Keep the reader's place.
-    } else if (fromControl || wasInside && (changed || oldId !== undefined || oldFocus === center && center.hidden)) {
+    } else if (fromControl || wasInside && (changed || oldCitation || oldId !== undefined || oldFocus === center && center.hidden)) {
       const focus = restore === undefined ? (!changed && oldId !== undefined ? rowFor(oldId) : undefined) : rowFor(restore);
       moveFocus(focus instanceof win.HTMLElement ? focus : heading);
     }

@@ -145,6 +145,18 @@ test("PIE-C/D/H: narrow readable callouts, desktop connectors, all categories an
     a.bottom <= b.top || b.bottom <= a.top || a.right <= b.left || b.right <= a.left)));
   const catalogue = gallery.locator(".gp-row-action");
   assert.equal(await catalogue.count(), 17);
+  const citedGroup = gallery.locator(".gp-catalogue .graphiti-cited-control").first();
+  await assertCitations(citedGroup, [[1, "Synthetic field register, shallow shelf", "/demo/sample-register.html#shallow-shelf"]]);
+  assert.match(await citedGroup.textContent(), /Shallow shelf: 420\s*\[1\]$/);
+  const source = citedGroup.getByRole("link");
+  await source.focus();
+  await page.evaluate(async () => {
+    const { createPieModel } = await import("/dist/pie.js");
+    const { sampleInventory } = await import("/demo/pie-fixtures.mjs");
+    const result = window.graphitiPie.update(createPieModel(sampleInventory).value);
+    if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+  });
+  assert.equal(await source.evaluate((link) => document.activeElement === link), true);
   assert.equal(await gallery.locator('.gp-row-action[tabindex="0"]').count(), 1);
   assert.match(await row(gallery, "unavailable").evaluate((button) =>
     document.getElementById(button.getAttribute("aria-describedby")).textContent), /field log was incomplete/);
@@ -183,6 +195,27 @@ test("PIE-C/D/H: narrow readable callouts, desktop connectors, all categories an
     return panel.slices.find(({ record }) => record.id === "site-15").path;
   });
   assert.equal(d, expected);
+});
+
+test("PIE-H: many intact citation markers wrap without horizontal overflow", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 320, height: 900 } });
+  await setupProbes(page);
+  await page.evaluate(() => {
+    const { makeModel, mount, numeric, root, record } = window.pie;
+    const model = makeModel([root("Sample count", 5), record("only", "root", "Only value", numeric(5))]);
+    mount("long-citations", model, { citations: () =>
+      Array.from({ length: 12 }, (_, i) => ({ marker: 100 + i, name: "Register", href: `#entry-${i}` })) });
+  });
+  for (const selector of [".gp-coverage", ".graphiti-cited-control"]) {
+    const line = page.locator(`#long-citations ${selector}`);
+    assert.equal(await line.locator("a").count(), 12);
+    assert.ok(await line.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+    assert.ok(await line.locator("a").evaluateAll((anchors) => anchors.every((link) => {
+      const text = document.createRange();
+      text.selectNodeContents(link);
+      return text.getClientRects().length === 1;
+    })));
+  }
 });
 
 test("PIE-G/H: slice and label drill, center/back/reset, leaf detail and restored host state", async (t) => {

@@ -27,6 +27,7 @@ export function appendCitations(line: HTMLElement, citations: readonly ChartCita
   const doc = line.ownerDocument;
   const markers = el(doc, "span", "graphiti-citations");
   for (const { marker, name, href } of resolveCitations(citations)) {
+    if (markers.firstChild) markers.append(el(doc, "wbr"));
     const link = el(doc, "a", "", `[${marker}]`);
     link.setAttribute("href", href);
     link.setAttribute("aria-label", `Source ${marker}: ${name}`);
@@ -35,6 +36,11 @@ export function appendCitations(line: HTMLElement, citations: readonly ChartCita
   }
   if (!line.classList.contains("graphiti-cited-control")) line.append("\u00a0");
   line.append(markers);
+}
+
+export function matchingCitation(scope: Element | null | undefined, previous: HTMLAnchorElement) {
+  return scope && Array.from(scope.querySelectorAll<HTMLAnchorElement>(".graphiti-citations a")).find((link) =>
+    link.href === previous.href && link.title === previous.title && link.textContent === previous.textContent);
 }
 
 export function citedControl(control: HTMLButtonElement, citations: readonly ChartCitation[] | undefined): HTMLElement {

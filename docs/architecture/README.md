@@ -55,6 +55,10 @@ on that line. Supply explicit markers to match a shared source list across
 records. The source name or full credit is plain text in the accessible name
 and link tooltip. A destination is required; use a relative or HTTP(S) URL.
 Graphiti leaves source documents and source-list destinations to the host.
+At narrow widths long sequences may wrap between complete markers. Timeline's
+relationship preview includes the same markers, credits and destinations when
+copied as text. If you serve chart CSS directly instead of bundling it, keep
+`citations-browser.css` alongside the chart stylesheets so their imports load.
 
 | Browser mount | Where to supply citations | Cited content |
 |---|---|---|
