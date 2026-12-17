@@ -2,17 +2,6 @@
   "reenable": "Fix the root cause and record 20 consecutive passing fresh runs of the unchanged tests and budgets on the fix, including all failing runner classes listed for the test. Do not count reruns or local runs.",
   "tests": [
     {
-      "test": "N: production calendar stays responsive (vertical)",
-      "entrypoint": "test/browser/timeline-production.mjs",
-      "symptom": "Wheel-to-paint took 104.9 ms with no long task; passed on rerun.",
-      "failingRunners": ["AMD EPYC 7763"],
-      "evidence": [
-        "https://github.com/caltseng/graphiti/actions/runs/49828219747/attempts/1",
-        "https://github.com/caltseng/graphiti/actions/runs/49828219747/attempts/2"
-      ],
-      "investigation": "f5dbafc3f73f4f77b85967824f664009"
-    },
-    {
       "test": "M0: production timeline motion budget (vertical)",
       "entrypoint": "test/browser/timeline-motion-budget.mjs",
       "symptom": "The longest task was 52-53 ms against the 50 ms limit; frame p95 met its budget. The same head passed in fresh runs.",
