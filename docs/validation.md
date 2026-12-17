@@ -22,8 +22,9 @@ requires the original span to hold, then checks that real pinch movement zooms
 and lifting one finger preserves the new span.
 The [round-unit settle regression](../test/browser/timeline-glide.mjs) uses
 4× Chromium CPU throttling and advances the idle timer while one contact remains
-down. Before the fix it moves the leading edge about 185 days; the regression
-requires it to hold until the final lift, then settle normally.
+down, covering both a pinch participant and an extra touch that did not steer.
+Before the fix it moves the leading edge about 185 days; the regression requires
+it to hold until the final lift, then settle normally.
 
 ## Release blockers
 

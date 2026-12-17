@@ -155,17 +155,24 @@ test("M8: the idle pinch settle waits for the last touch contact under CPU throt
   await page.clock.install();
   const point = (id, offset) => ({ id, x: Math.round(x + width / 2 + offset), y: Math.round(y + 20) });
   const touch = (type, ...touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
-  const first = point(1, -35), second = point(2, 35);
-  const held = await startOf(page);
-  assert.equal(yearStart(held), null, "begin away from the round-unit settle target");
-  await touch("touchStart", first);
-  await touch("touchStart", first, second);
-  await touch("touchEnd", second);
-  await page.clock.runFor(600);
-  assert.equal(await startOf(page), held, "a partial lift must not move the camera under the remaining contact");
-  await touch("touchEnd");
-  await page.clock.runFor(600);
-  assert.notEqual(await startOf(page), held, "the round-unit settle still runs after the final lift");
+  const first = point(1, -35), second = point(2, 35), third = point(3, 0);
+  const initial = await page.evaluate(() => window.probe.getView());
+  for (const extra of [false, true]) {
+    await page.evaluate(view => window.probe.setView(view), initial);
+    await page.clock.runFor(80);
+    const held = await startOf(page);
+    assert.equal(yearStart(held), null, "begin away from the round-unit settle target");
+    await touch("touchStart", first);
+    await touch("touchStart", first, second);
+    if (extra) await touch("touchStart", first, second, third);
+    await touch("touchEnd", second);
+    if (extra) await touch("touchEnd", first);
+    await page.clock.runFor(600);
+    assert.equal(await startOf(page), held, `a partial lift must not move the camera under ${extra ? "a third" : "the remaining"} contact`);
+    await touch("touchEnd");
+    await page.clock.runFor(600);
+    assert.notEqual(await startOf(page), held, "the round-unit settle still runs after the final lift");
+  }
 });
 
 test("M8: a press during a glide stops it where it is and only a later still click activates", async (t) => {
