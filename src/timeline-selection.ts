@@ -1,6 +1,7 @@
 import { activeIn, button, el } from "./dom.js";
+import { appendCitations, citedControl, type ChartCitation } from "./chart-citations.js";
 import type { GraphEdge, GraphNode } from "./index.js";
-import { actionKey } from "./timeline-action.js";
+import { actionKey, parseActionKey } from "./timeline-action.js";
 import { parseTimelineView, type Timeline, type TimelineView } from "./timeline.js";
 import { describePlacement, placementQualifier } from "./timeline-plot.js";
 import { edgeStory, nodeStory } from "./timeline-story.js";
@@ -14,6 +15,8 @@ export interface TimelineSelectionOptions<N, E extends GraphEdge> {
   readonly edgeLabel?: (edge: E) => string;
   /** Short relationship type. Defaults to the edge's kind. */
   readonly edgeTypeLabel?: (edge: E) => string | undefined;
+  readonly nodeCitations?: (node: N) => readonly ChartCitation[] | undefined;
+  readonly edgeCitations?: (edge: E) => readonly ChartCitation[] | undefined;
   readonly presentationData?: Pick<TimelinePresentationData<N, E>, "relationshipPhrase">;
   readonly onViewChange?: (view: TimelineView) => void;
 }
@@ -87,11 +90,16 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
       if (control.getAttribute("aria-pressed") !== pressed) control.setAttribute("aria-pressed", pressed);
     }
   };
-  const list = (controls: readonly HTMLElement[]) => {
+  const list = (controls: readonly HTMLButtonElement[]) => {
     const items = el(doc, "ul");
     for (const control of controls) {
       const item = el(doc, "li");
-      item.append(control);
+      const key = control.dataset.gtAction;
+      const action = key ? parseActionKey(key) : undefined;
+      const node = action?.kind === "node" ? nodes.get(action.id) : undefined;
+      const edge = action?.kind === "edge" ? edges.get(action.id) : undefined;
+      item.append(citedControl(control, node ? options.nodeCitations?.(node.record) :
+        edge ? options.edgeCitations?.(edge.record) : undefined));
       items.append(item);
     }
     return items;
@@ -171,6 +179,7 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
         .filter((edge) => presentation.related?.(edge) ?? true);
       const body = nodeStory(node, links.length ? list(links.map(edgeButton)) : undefined,
         node.bounds ? revealButton() : undefined, text, story);
+      appendCitations(body[0]!, options.nodeCitations?.(node.record));
       if (presentation.describeUnplaced) {
         const qualifier = placementQualifier(node.placement);
         if (qualifier) body.splice(1, 0, el(doc, "p", "gt-qualifier", qualifier));
@@ -182,9 +191,11 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
       if (!edge) return;
       const { record } = edge;
       const title = edgeTitle(record), type = edgeType(record);
-      openDetails(`Relationship: ${title}`, edgeStory(edge, labelOf(record.source), labelOf(record.target),
+      const body = edgeStory(edge, labelOf(record.source), labelOf(record.target),
         type === title ? undefined : type, list([record.source, record.target].map((id) => action("node", id, labelOf(id)))),
-        presentation.canRevealEdge(record) ? revealButton() : undefined, text, story), focus);
+        presentation.canRevealEdge(record) ? revealButton() : undefined, text, story);
+      appendCitations(body[0]!, options.edgeCitations?.(record));
+      openDetails(`Relationship: ${title}`, body, focus);
     }
   };
   const refreshCatalogue = () => {

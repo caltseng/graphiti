@@ -1,4 +1,5 @@
 import { activeIn, button, el, svgEl } from "./dom.js";
+import { appendCitations, citedControl } from "./chart-citations.js";
 import { bindLineageTrace, isTentativeLink } from "./lineage-trace.js";
 import type { TraceMark } from "./lineage-trace.js";
 import type { GraphEdge, GraphNode } from "./index.js";
@@ -643,6 +644,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const isPhoneRow = (trigger: HTMLButtonElement) => trigger.classList.contains("gt-phone-row");
   const previewController = bindTimelinePreview(root, [surface, routeOverflowList], signal, motionSettings, {
     active, memberButton, edgeButton, nodeLabel: labelOf,
+    citations: options,
     useNaturalTabOrder: isPhoneRow,
     previewOnHover: (trigger) => inspector.hidden || !isPhoneRow(trigger),
     endpointButton: (id) => action("node", id, labelOf(id)),
@@ -706,6 +708,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   };
   const storyPanel = () => story ? storySentences(story, {
     label: labelOf, element: (tag, className, text) => el(doc, tag, className, text),
+    edgeCitations: options.edgeCitations,
     edgeControl: ({ record, placement }, text) =>
       action("edge", record.id, `${edgeName(record)} \u00b7 ${describePlacement(placement)}`, text),
   }) : [];
@@ -953,7 +956,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }
       control.append(time, " \u00b7 ", el(doc, "span", "gt-relationship-name", labelOf(record.source)),
         ` ${phrase(record) || edgeTitle(record)} `, el(doc, "span", "gt-relationship-name", labelOf(record.target)), ".");
-      row.append(control);
+      row.append(citedControl(control, options.edgeCitations?.(record)));
       for (const id of new Set([record.source, record.target])) {
         if (!nodeById(id)?.bounds) continue;
         const label = `Show ${labelOf(id)} on chart`;
@@ -2218,24 +2221,17 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       target.focus({ preventScroll: true });
       target.setAttribute("aria-keyshortcuts", "F2");
       setOrigin(target);
-      const body = [el(doc, "p", "", describePlacement(event.placement))];
-      const sourceLink = annotations.eventSourceLinks.get(id);
       const { source } = event.record;
-      if (sourceLink) {
-        const citation = el(doc, "p", "", "Source: ");
-        const link = el(doc, "a", "gt-source-link", sourceLink.label);
-        link.href = sourceLink.href;
-        citation.append(link);
-        if (source) citation.append(` \u2014 ${source}`);
-        body.push(citation);
-      } else if (source) body.push(el(doc, "p", "", `Source: ${source}`));
+      const line = el(doc, "p", "", describePlacement(event.placement));
+      if (source) line.append(` \u2014 ${source}`);
+      appendCitations(line, annotations.eventCitations.get(id));
       if (!detailsEnabled && !inspector.isConnected) {
         inspector.classList.remove("gt-inspector");
         inspector.classList.add("gt-event-details");
         inspector.setAttribute("aria-label", "Timeline event details");
         root.insertBefore(inspector, catalogue);
       }
-      openDetails(event.record.label, body, false);
+      openDetails(event.record.label, [line], false);
       inspector.dataset.eventDetail = "";
       return;
     }

@@ -1,3 +1,5 @@
+@import "./citations-browser.css";
+
 .graphiti-bars {
   --gb-ink: #143941;
   --gb-paper: #fff;

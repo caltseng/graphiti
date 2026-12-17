@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { assertCitations } from "./citations-helpers.mjs";
 import { dayAt, focusedMark, geometry, labelOverlaps, nextFrame, pageFor, span, viewOf } from "./timeline-helpers.mjs";
 
 test("L: detail wires retain dated fan-outs and name both tips of a distant connection", async (t) => {
@@ -290,6 +291,12 @@ async function mountNamedHistory(t) {
       groupTitle: () => "Inland signal service and watch station foundations",
       edgeLabel: ({ title }) => title,
       edgeTypeLabel: ({ kind }) => kind === "split" ? "Split" : "Signal relay",
+      nodeCitations: ({ id }) => id === "heath" ? [
+        { marker: "A", name: "Heath station register", href: "/#register" },
+      ] : undefined,
+      edgeCitations: ({ id }) => id === "heath-split" ? [
+        { marker: 8, name: "Heath transfer register", href: "/#transfer" },
+      ] : undefined,
     });
     window.refreshNamedHistory = () => window.probe.update(model.value);
   });
@@ -322,6 +329,8 @@ test("L: calendar names groups, fits route badges and preserves exact relationsh
     await preview.waitFor();
     assert.deepEqual(await viewOf(page), unchanged);
     assert.ok(await preview.getByRole("button", { name: "Show: Heath Watch. 2001-01-02" }).isVisible());
+    await assertCitations(preview.locator("li").filter({ hasText: "Heath Watch" }).locator("small"),
+      [["A", "Heath station register", "/#register"]]);
     if (width < 600) {
       assert.deepEqual(await preview.evaluate((element) => {
         const bounds = element.getBoundingClientRect();
@@ -335,6 +344,13 @@ test("L: calendar names groups, fits route badges and preserves exact relationsh
     await page.keyboard.press("Tab");
     const member = preview.getByRole("button", { name: /Fern Watch/ });
     assert.ok(await member.evaluate((button) => button === document.activeElement));
+    await page.keyboard.press("Tab");
+    const marker = preview.getByRole("link", { name: "Source A: Heath station register" });
+    assert.ok(await marker.evaluate((link) => link === document.activeElement));
+    await page.evaluate(() => window.refreshNamedHistory());
+    await nextFrame(page);
+    assert.ok(await marker.evaluate((link) => link === document.activeElement));
+    await member.focus();
     await page.keyboard.press("ArrowDown");
     assert.ok(await preview.getByRole("button", { name: /Heath Watch/ }).evaluate((button) =>
       button === document.activeElement));
@@ -358,6 +374,8 @@ test("L: calendar names groups, fits route badges and preserves exact relationsh
     await preview.getByRole("button", { name: "Open group in place" }).focus();
     await page.keyboard.press("Enter");
     await detail.getByRole("button", { name: "Fern Watch. 2000-12-31" }).waitFor();
+    await assertCitations(detail.locator("li").filter({ hasText: "Heath Watch." }).locator(".graphiti-cited-control").first(),
+      [["A", "Heath station register", "/#register"]]);
     await page.keyboard.press("Escape");
     await nextFrame(page);
     assert.match(await focusedMark(page, '[aria-label="Named history"]') ?? "", /^\["group",/);
@@ -383,6 +401,8 @@ test("L: calendar names groups, fits route badges and preserves exact relationsh
     await page.keyboard.press("Escape");
     await badge.tap();
     assert.equal(await preview.locator("li").count(), 2);
+    await assertCitations(preview.locator("li").filter({ hasText: "Transfer of the Heath service" }).locator("small"),
+      [[8, "Heath transfer register", "/#transfer"]]);
     assert.match(await preview.innerText(), /Transfer of the Heath service.*1952/);
     assert.deepEqual(await viewOf(page), unchanged);
     await preview.getByRole("button", { name: "Show all endpoints" }).click();
@@ -404,6 +424,10 @@ test("L: calendar names groups, fits route badges and preserves exact relationsh
     await detail.getByText("1952", { exact: true }).waitFor();
     await page.keyboard.press("Escape");
   }
+  const list = root.locator(".gt-stubs");
+  await list.locator("xpath=ancestor::details").evaluate((details) => { details.open = true; });
+  await assertCitations(list.locator("li").filter({ hasText: "Heath Watch" }).locator(".graphiti-cited-control"),
+    [[8, "Heath transfer register", "/#transfer"]]);
   await assertClippedRoutes(page, root, plot);
 });
 

@@ -1,5 +1,6 @@
 import { createPieModel } from "/dist/pie.js";
 import { mountPie3D } from "/dist/pie-3d.js";
+import { appendCitations } from "/dist/chart-citations.js";
 import { demoMotion, watchDemoMotion } from "./motion-panel.mjs";
 import { numeric, sampleInventory } from "./pie-fixtures.mjs";
 
@@ -25,10 +26,11 @@ const browser = unwrap(mountPie3D(host, model, {
   name: "Coastal sample breakdown",
   initialMode: "2d",
   onModeChange: showMode,
-  describeMetadata: (record) => record.metadata,
+  citations: (record) => record.metadata,
   onStateChange: showPath,
   onDetail(record) {
-    detail.textContent = `${record.label}: ${record.value.display}. ${record.metadata ?? "No finer breakdown is recorded."}`;
+    detail.textContent = `${record.label}: ${record.value.display}. No finer breakdown is recorded.`;
+    appendCitations(detail, record.metadata);
   },
 }));
 

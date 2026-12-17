@@ -83,8 +83,8 @@ the view and closes hover previews; a stationary click still activates the mark.
 [Trace and story dimming](docs/spec/motion-requirements.md#m2-trace-behavior)
 stays consistent as lifespans come into view during a drag or glide.
 Hosts retain control over content, sourcing, routing and details. No hosted
-service or CMS is in scope. Calendar event details preserve plain-text credits
-alongside an optional [keyboard-accessible source link](docs/architecture/timeline-levels.md#host-data).
+service or CMS is in scope. Use [typed inline citations](docs/architecture/README.md#inline-citations)
+to show keyboard-accessible `[n]` source links without losing existing credits.
 ChurchTree has adopted Graphiti in its own repo,
 including [Church History](https://github.com/caltseng/churchtree/pull/267) and
 [U.S. affiliation pies](https://github.com/caltseng/churchtree/pull/234).

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { useBrowser } from "./harness.mjs";
+import { assertCitations } from "./citations-helpers.mjs";
 
 const pageFor = useBrowser({
   ready: (page) => page.locator("#sample-inventory .gp-catalogue button").first().waitFor(),
@@ -85,10 +86,13 @@ test("PIE-A/B/E/F: rendered geometry, unavailable values and published versus ge
   await page.evaluate(() => {
     const { makeModel, mount, numeric, root, record } = window.pie;
     const model = makeModel([root("Circle", 12), record("only", "root", "Only value", numeric(12))]);
-    window.states = mount("states", model, { radii: { outer: Number.MAX_VALUE, inner: 0 } });
+    window.states = mount("states", model, { radii: { outer: Number.MAX_VALUE, inner: 0 },
+      citations: () => [{ marker: 8, name: "Sample ledger", href: "#sample-register" }] });
     window.circleModel = model;
   });
   const fullPath = () => slice(probe, "only").getAttribute("d");
+  await assertCitations(probe.locator(".gp-coverage"), [[8, "Sample ledger", "#sample-register"]]);
+  await assertCitations(probe.locator(".gp-catalogue .graphiti-cited-control"), [[8, "Sample ledger", "#sample-register"]]);
   assert.equal(await probe.locator(".gp-chart svg").getAttribute("viewBox"), "-1.06 -1.06 2.12 2.12");
   assert.match(await fullPath(), /^M 0 -1 A .* A .* 0 -1 Z$/);
   assert.doesNotMatch(await fullPath(), /NaN|Infinity| L /);
@@ -114,6 +118,12 @@ test("PIE-A/B/E/F: rendered geometry, unavailable values and published versus ge
     assert.match(await probe.locator(".gp-coverage").textContent(), missing ? /No numeric values/ : /All known numeric values are zero/);
     assert.match(await probe.locator(".gp-catalogue").textContent(), missing ? /<1.*Not reported.*Withheld.*Suppression.*No observation/ : /0\.00/);
   }
+
+  await row(gallery, "ridge").click();
+  const detail = page.locator("#sample-detail");
+  await assertCitations(detail, [[2, "Synthetic field register, ridge transect 04", "/demo/sample-register.html#ridge-transect-04"]]);
+  await detail.getByRole("link").press("Enter");
+  await page.getByRole("heading", { name: "[2] Ridge transect 04" }).waitFor();
 });
 
 test("PIE-C/D/H: narrow readable callouts, desktop connectors, all categories and synchronized keyboard targets", async (t) => {

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { assertCitations } from "./citations-helpers.mjs";
 import { useBrowser } from "./harness.mjs";
 
 const pageFor = useBrowser({
@@ -130,7 +131,10 @@ test("3D-T/02/04/05: density collapse and expansion, keyboard, isolated lifecycl
     if (!huge.ok) throw new Error(JSON.stringify(huge.diagnostics));
     window.huge = huge.value;
     window.fallbacks = [];
-    const labels = { nodeLabel: (record) => record.label, edgeLabel: () => "Field citation", edgeTypeLabel: () => "Citation" };
+    const labels = {
+      nodeLabel: (record) => record.label, edgeLabel: () => "Field citation", edgeTypeLabel: () => "Citation",
+      edgeCitations: () => [{ marker: 3, name: "Field register", href: "/#field-register" }],
+    };
     const flat = document.createElement("div");
     flat.id = "probe-flat";
     document.querySelector("main").prepend(flat);
@@ -236,8 +240,11 @@ test("3D-T/02/04/05: density collapse and expansion, keyboard, isolated lifecycl
   await flat.locator(".gt-catalogue summary").click();
   for (const mount of [flat, plain]) {
     const edge = mount.locator(".gt-catalogue").getByRole("button", { name: edgeName, exact: true });
+    await assertCitations(mount.locator(".gt-catalogue .graphiti-cited-control"),
+      [[3, "Field register", "/#field-register"]]);
     await edge.click();
     await mount.getByRole("heading", { name: "Relationship: Field citation", exact: true }).waitFor();
+    await assertCitations(mount.locator(".gt-inspector > p").first(), [[3, "Field register", "/#field-register"]]);
     assert.equal(await edge.getAttribute("aria-pressed"), "true");
     await mount.getByRole("button", { name: "Close details" }).click();
     assert.equal(await edge.evaluate((node) => node === document.activeElement), true);

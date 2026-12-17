@@ -1,4 +1,5 @@
 import { activeIn, button, el, svgEl } from "./dom.js";
+import { appendCitations, citedControl, type ChartCitation } from "./chart-citations.js";
 import type { PieDiagnostic, PieModel, PiePanel, PieRadii, PieRecord, PieState } from "./pie.js";
 import type { Result } from "./validation.js";
 import { bindPieDataMotion } from "./pie-data-motion.js";
@@ -14,6 +15,7 @@ export interface PieBrowserOptions<R> {
   readonly onStateChange?: (state: PieState) => void;
   readonly onDetail?: (record: R) => void;
   readonly describeMetadata?: (record: R) => string | undefined;
+  readonly citations?: (record: R) => readonly ChartCitation[] | undefined;
 }
 
 /** One scroll story step: a pie level to show and a leaf record ID to select there. */
@@ -278,6 +280,7 @@ export function mountPieWithPresentation<R extends PieRecord>(
     const groupMetadata = options.describeMetadata?.(current.group);
     if (groupMetadata) notes.push(groupMetadata);
     coverage.textContent = notes.join(" ");
+    appendCitations(coverage, options.citations?.(current.group));
     marks.replaceChildren();
     left.replaceChildren();
     right.replaceChildren();
@@ -325,7 +328,7 @@ export function mountPieWithPresentation<R extends PieRecord>(
       control.className = "gp-row-action";
       if (kind.ok && kind.value.kind === "drill") control.append(el(doc, "span", "gp-drill", "Explore breakdown"));
       add(record.id, control);
-      entry.append(control);
+      entry.append(citedControl(control, options.citations?.(record)));
       const metadata = options.describeMetadata?.(record);
       const notes = [record.value.kind !== "numeric" ? record.value.reason : undefined, metadata].filter(Boolean);
       if (notes.length) {

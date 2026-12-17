@@ -1,0 +1,21 @@
+.graphiti-citations {
+  white-space: nowrap;
+}
+.graphiti-cited-control {
+  display: inline-flex;
+  align-items: last baseline;
+  gap: .25em;
+  max-inline-size: 100%;
+}
+.graphiti-cited-control > button {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.graphiti-citations a {
+  color: inherit;
+  text-decoration: underline;
+}
+.graphiti-citations a:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+}

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 import { useBrowser } from "./harness.mjs";
+import { assertCitations } from "./citations-helpers.mjs";
 
 const openPage = useBrowser({ pageOptions: { viewport: undefined, reducedMotion: "no-preference" } });
 const screenshots = process.env.GRAPHITI_BAR_SCREENSHOTS;
@@ -88,6 +89,33 @@ test("BAR-G: safe text, custom domain, independent update/destroy and text-only 
   assert.equal(outcome.empty, 0);
   assert.equal(outcome.remaining, 1);
   assert.equal(outcome.destroyed, 0);
+});
+
+test("BAR-G: cited values keep inline links in the chart and text-only table", async (t) => {
+  const page = await openPage(t, { viewport: { width: 360, height: 900 } });
+  await page.evaluate(async () => {
+    const { createBarModel } = await import("/dist/bars.js");
+    const { mountBars } = await import("/dist/bars-browser.js");
+    const model = createBarModel({ records: [{ id: "x", label: "Relay", value: 50, display: "50 days" }] }).value;
+    for (const textOnly of [false, true]) {
+      const host = document.createElement("section");
+      document.body.prepend(host);
+      mountBars(host, model, {
+        caption: textOnly ? "Text probe" : "Chart probe", textOnly,
+        describeMetadata: () => "Synthetic station ledger, folio 2.",
+        citations: () => [
+          { marker: 3, name: "Station ledger", href: "/#ledger" },
+          { marker: 8, name: "Published audit", href: "/#audit" },
+        ],
+      });
+    }
+  });
+  for (const name of ["Chart probe", "Text probe"]) {
+    const table = page.getByRole("table", { name });
+    await assertCitations(table.locator(".gb-display"), [[3, "Station ledger", "/#ledger"], [8, "Published audit", "/#audit"]]);
+    assert.equal(await table.getByText("Synthetic station ledger, folio 2.").count(), 1);
+    assert.doesNotMatch(await table.textContent(), /\bSource:/);
+  }
 });
 
 test("BAR-H: gallery has readable no-JavaScript fallback", async (t) => {
