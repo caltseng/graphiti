@@ -422,6 +422,25 @@ test("J / P0-08: lane titles focus one lane and restore the camera and lane scro
       assert.deepEqual(await titles.allTextContents(), [lane]);
       assert.deepEqual(await state(page), saved);
     }
+    if (width === 390) {
+      const { focusedLane, ...allLanes } = await state(page);
+      await page.evaluate(view => window.production.setView(view), allLanes);
+      await nextFrame(page);
+      await plot.evaluate(node => { node.scrollLeft = node.scrollWidth; });
+      await page.evaluate(view => window.production.setView(view), { ...allLanes, focusedLane });
+      const stub = plot.getByRole("button", { name: /^Reveal Observatory district 5 Archive\./ });
+      await stub.press("Enter");
+      await nextFrame(page);
+      assert.equal((await state(page)).focusedLane, undefined);
+      assert.deepEqual((await state(page)).selection, { kind: "node", id: "district-4-3" });
+      assert.ok(await plot.evaluate(node => {
+        const target = document.activeElement;
+        if (!node.contains(target) || !target.textContent.includes("Archive")) return false;
+        const plot = node.getBoundingClientRect(), card = target.getBoundingClientRect();
+        return card.right > plot.left && card.left < plot.right;
+      }), "the revealed endpoint retains keyboard focus inside the visible plot");
+      await page.evaluate(view => window.production.setView(view), { ...allLanes, focusedLane });
+    }
     await page.evaluate(() => {
       const saved = window.production.getView();
       window.production.destroy();

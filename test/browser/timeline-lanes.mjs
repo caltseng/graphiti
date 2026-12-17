@@ -161,7 +161,7 @@ test("J: calendar axis stays visible over scrolled lanes; titled compact lanes f
   assert.deepEqual(compact.overlaps, []);
   const families = ["Northern Capes", "Harbor Wardens", "Buoy Tenders"];
   for (const name of families) {
-    await root.getByRole("heading", { level: 3, name: new RegExp(`^${name}$`, "i") }).waitFor();
+    await root.getByRole("button", { name: `Show only ${name}`, exact: true }).waitFor();
   }
   assert.equal(await root.locator(".gt-lane-title").count(), 18);
   const ticks = await root.locator(".gt-axis .gt-date").allTextContents();
@@ -288,9 +288,9 @@ test("J: vertical compact lanes fit sixteen titled lifespan lanes in a 960x700 p
   assert.ok(fit.groups >= 12 && fit.wholeGroups === fit.groups, `group labels stay whole: ${JSON.stringify(fit)}`);
   assert.equal(fit.readable, fit.labels, "every label keeps at least a 20px box");
   assert.deepEqual((await labelOverlaps(root)).overlaps, []);
-  // Rotated titles keep their full text as heading names.
+  // Rotated titles keep their full accessible button names.
   for (const name of ["Quill Guilds", "Lamplight Guilds", "Beacon Guilds"]) {
-    await root.getByRole("heading", { level: 3, name: new RegExp(`^${name}$`, "i") }).waitFor();
+    await root.getByRole("button", { name: `Show only ${name}`, exact: true }).waitFor();
   }
   assert.ok(fit.titles.includes("Lamplight Guilds"), fit.titles.join());
 

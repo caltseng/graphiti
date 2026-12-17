@@ -119,6 +119,8 @@ export interface TimelineBrowserOptions<N, E extends GraphEdge = GraphEdge> exte
    * By default the first lanes with entries in view fill the columns that fit; narrow plots show one.
    */
   readonly initialLanes?: readonly string[];
+  /** @deprecated The lane picker is no longer rendered; this option is ignored. */
+  readonly lanePickerLabel?: string;
   /** Set false to disable lane title controls and ignore focusedLane in restored views. */
   readonly laneFocus?: boolean;
 }
@@ -2020,12 +2022,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     stillGoing.painted();
     trace.paint(true);
     paintStoryHighlights();
-    restorePaintFocus(frame, plan, plotLayout);
     if (restoreLaneScroll) {
       if (laneScroll) viewport.scrollTo(laneScroll.left, laneScroll.top);
       laneScroll = undefined;
       restoreLaneScroll = false;
     }
+    restorePaintFocus(frame, plan, plotLayout);
     if (titleFocus !== undefined) {
       const title = [...labels.querySelectorAll<HTMLButtonElement>("[data-gt-lane-focus]")]
         .find((button) => button.dataset.gtLaneFocus === titleFocus);
