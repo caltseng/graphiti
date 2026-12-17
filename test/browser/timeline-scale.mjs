@@ -101,17 +101,35 @@ async function measurePan(page, plot, orientation, level) {
   await plot.scrollIntoViewIfNeeded();
   await nextFrame(page);
   const box = await geometry(plot);
-  // Start on plot background, not a moving card or an open preview left by the previous drag.
-  const point = await page.evaluate(({ x, y, width, height }) => {
-    for (const along of [.4, .25, .55]) {
-      for (const across of [.5, .25, .75, .1, .9]) {
-        const point = { x: x + width * along, y: y + height * across };
-        const target = document.elementFromPoint(point.x, point.y);
-        if (target?.closest(".gt-surface") && !target.closest("button, .gt-preview")) return point;
-      }
+  // Start on plot background, not a moving card or an open preview left by the previous drag. Zoom motion can
+  // still sweep a card under the chosen point, and hovering it opens a preview there, so the point is confirmed
+  // after the pointer rests on it.
+  const background = ({ x, y }) => {
+    const target = document.elementFromPoint(x, y);
+    return Boolean(target?.closest(".gt-surface") && !target.closest("button, .gt-preview"));
+  };
+  let point = null;
+  for (let attempt = 0; attempt < 10 && !point; attempt++) {
+    if (attempt) {
+      await page.mouse.move(0, 0);
+      await page.waitForTimeout(100);
     }
-    return null;
-  }, box);
+    const candidate = await page.evaluate(({ x, y, width, height }) => {
+      for (const along of [.4, .25, .55]) {
+        for (const across of [.5, .25, .75, .1, .9]) {
+          const point = { x: x + width * along, y: y + height * across };
+          const target = document.elementFromPoint(point.x, point.y);
+          if (target?.closest(".gt-surface") && !target.closest("button, .gt-preview")) return point;
+        }
+      }
+      return null;
+    }, box);
+    if (!candidate) continue;
+    await page.mouse.move(candidate.x, candidate.y);
+    await nextFrame(page);
+    await nextFrame(page);
+    if (await page.evaluate(background, candidate)) point = candidate;
+  }
   assert.ok(point, "drag starts on the plot background");
   const { x, y } = point;
   const before = await view(page);
@@ -121,7 +139,6 @@ async function measurePan(page, plot, orientation, level) {
     return vertical ? y : x;
   }, orientation === "vertical");
   const initialPosition = await position();
-  await page.mouse.move(x, y);
   // Timestamped pointer and pan trace, reported only when the drawing fails to move (P0-11 drag investigation).
   await plot.evaluate((viewport, point) => {
     const t0 = performance.now();
