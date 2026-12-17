@@ -648,8 +648,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let renderPending = false;
   // Lane focus changes restore relationship stubs and scroll in the same paint; a selection restores its routes.
   let paintedLaneFocus: string | undefined;
+  // A button step or a discrete Ctrl+wheel notch; a pinch keeps painting in its frame.
   const verticalStepZoom = () => presentation === "calendar" && view.orientation === "vertical" &&
-    zoomInput === "step" && paintedFrame !== undefined && !view.selection &&
+    zoomInput !== "pinch" && paintedFrame !== undefined && !view.selection &&
     paintedFrame.orientation === view.orientation && view.focusedLane === paintedLaneFocus &&
     Math.abs(span() - (paintedFrame.domain.end - paintedFrame.domain.start)) > 0.01;
   const paintFrame = () => {

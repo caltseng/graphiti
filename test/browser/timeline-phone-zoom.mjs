@@ -34,17 +34,17 @@ async function fittedCalendar(t, device = phone) {
     view: () => page.evaluate(() => window.chart.getView().domain) };
 }
 
-// Observes long tasks from the click until the axis has repainted, the replacement relationship layer is
-// mounted and a frame has followed it, and at least 500 ms have passed.
-function armSample(zoom, { secondClick = false } = {}) {
-  return zoom.evaluate((button, secondClick) => {
+// Observes long tasks from the click (or wheel) until the axis has repainted, the replacement relationship
+// layer is mounted and a frame has followed it, and at least 500 ms have passed.
+function armSample(zoom, { secondClick = false, type = "click" } = {}) {
+  return zoom.evaluate((button, [secondClick, type]) => {
     const entries = [];
     const observer = new PerformanceObserver((list) => entries.push(...list.getEntries()));
     observer.observe({ type: "longtask" });
     const root = button.closest(".graphiti-timeline");
     const oldWires = root.querySelector(".gt-calendar-wires");
     window.zoomSample = new Promise((resolve, reject) => {
-      button.addEventListener("click", ({ timeStamp }) => {
+      (type === "wheel" ? root : button).addEventListener(type, ({ timeStamp }) => {
         performance.mark("phone-zoom-click");
         if (secondClick) {
           // Queued ahead of the chart's preparation message, this hop lands the second click after
@@ -103,7 +103,7 @@ function armSample(zoom, { secondClick = false } = {}) {
         paint.observe(axis, { childList: true });
       }, { capture: true, once: true });
     });
-  }, secondClick);
+  }, [secondClick, type]);
 }
 
 for (const [name, device] of [["390x844 phone", phone], ["1280x720 at 1.5x", desktop]]) {
@@ -205,3 +205,51 @@ test("a second phone zoom click before render keeps tasks under 50 ms", async (t
   const failures = measurements.filter(({ longTasks }) => longTasks.length);
   assert.equal(failures.length, 0, `${failures.length}/${runs} rapid phone zoom runs reported a 50 ms long task`);
 });
+// A point on the plot background, clear of marks, controls and lane titles.
+const backgroundPoint = (chart) => chart.locator(".gt-viewport").evaluate((plot) => {
+  const box = plot.getBoundingClientRect();
+  for (let y = box.top + 60; y < box.bottom - 10; y += 8) {
+    for (let x = box.left + 20; x < box.right - 10; x += 8) {
+      const hit = document.elementFromPoint(x, y);
+      if (plot.contains(hit) && hit.closest(".gt-surface") && !hit.closest("button, a, .gt-lane-title")) return { x, y };
+    }
+  }
+});
+
+// Each Ctrl+wheel notch on main bc214263 painted the whole calendar in one 70-90 ms task at both sizes.
+for (const [name, device] of [["1440x900", { viewport: { width: 1440, height: 900 }, hasTouch: false }],
+  ["390x844 phone", phone]]) {
+  test(`${name} click then Ctrl+wheel zoom has no 50 ms long task`, async (t) => {
+    const runs = 5;
+    const failures = [];
+    for (let run = 1; run <= runs; run++) {
+      const { page, chart, zoom, view } = await fittedCalendar(t, device);
+      const results = {};
+      try {
+        for (const type of ["click", "wheel"]) {
+          const before = span(await view());
+          await armSample(zoom, { type });
+          if (type === "click") await zoom.click();
+          else {
+            const point = await backgroundPoint(chart);
+            assert.ok(point, "a plot background point for the wheel");
+            await page.mouse.move(point.x, point.y);
+            await page.keyboard.down("Control");
+            await page.mouse.wheel(0, -40);
+            await page.keyboard.up("Control");
+          }
+          results[type] = await page.evaluate(() => window.zoomSample);
+          assert.ok(span(await view()) < before, `${type} zoomed in`);
+          await chart.locator(".gt-surface:not([data-motion])").waitFor();
+        }
+      } finally {
+        await page.context().close();
+      }
+      t.diagnostic(JSON.stringify({ run, ...results }));
+      for (const [type, { longTasks }] of Object.entries(results)) {
+        if (longTasks.length) failures.push(`run ${run} ${type}: ${JSON.stringify(longTasks)}`);
+      }
+    }
+    assert.deepEqual(failures, [], `${name} zoom steps reported a 50 ms long task`);
+  });
+}

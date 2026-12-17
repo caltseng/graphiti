@@ -200,7 +200,7 @@ and run `npm run test:browser` for timeline (2D and 3D) or `npm run test:browser
 The [hosted timeline pan continuity gate](docs/validation.md#timeline-pan-continuity)
 also checks every card’s true start, rigid motion and continuity at settle.
 Run `node --test test/browser/timeline-phone-zoom.mjs` after building to exercise
-the [phone and 1280x720 calendar click-zoom long-task gate](docs/validation.md#phone-calendar-click-zoom).
+the [phone and desktop calendar click and Ctrl+wheel zoom long-task gate](docs/validation.md#phone-calendar-click-zoom).
 On Linux, install the browser's system dependencies
 as documented by Playwright, or use `npm exec -- playwright install --with-deps chromium`.
 Run `npm run test:browser:network` for 2D/3D network and static report coverage.
