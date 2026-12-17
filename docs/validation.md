@@ -1770,6 +1770,16 @@ the caption style/layout flush went from 7.4 to 5.3 ms and the first task
 from 110 to 107 ms. Both instrumented samples missed the budget; they show
 where the work occurs, not whether the uninstrumented hosted gate passes.
 
+The [first candidate cohort](https://github.com/caltseng/graphiti/pull/113#issuecomment-7796608604)
+still recorded 51 ms on one of three EPYC 7763 samples. The second change
+plans the routes and measures their captions in the existing early task.
+The first Decades caption style/layout flush moved out of the render task:
+the Windows trace records 4.3 ms of caption style/layout in the 42.7 ms
+prepare task, versus a 32.1 ms prepare task before the change. The sampled
+first transition still took 113 ms locally, versus 107 ms before the
+change. This confirms the work moved, not that the whole transition got
+faster. Only the fixed hosted cohort can establish the hosted budget result.
+
 #### Filtering during a timeline level change
 
 The follow-up restores the two `timeline ... interrupted` cases from `54b5af2`

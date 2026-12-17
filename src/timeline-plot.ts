@@ -5,7 +5,7 @@ import type { NormalizedPlacement } from "./temporal.js";
 import type { CalendarTicks, LabelSize, Point, TimelineMark, TimelineView, layoutTimeline } from "./timeline.js";
 import { describePlacement } from "./timeline-annotations.js";
 import { renderTimelineRoutes } from "./timeline-route-plot.js";
-import { renderDetailRelationships, type DetailRelationships } from "./timeline-detail-routes.js";
+import { renderDetailRelationships, type DetailRelationships, type planDetailRelationships } from "./timeline-detail-routes.js";
 import type { RouteCaptions } from "./timeline-route-plot.js";
 import type { PlotAction, PlotMarks } from "./timeline-plot-contract.js";
 import { decorateDetailGroup, decorateGroupCard, groupCaption, groupContext, renderGroupMark } from "./timeline-groups.js";
@@ -37,6 +37,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     cardLabel?: (node: N) => string;
     anchoredDetail?: boolean;
     relationships?: DetailRelationships<N, E>;
+    relationshipPlan?: ReturnType<typeof planDetailRelationships<N, E>>;
     groupedDetail?: boolean;
     playback?: boolean;
     role?: (node: N) => string | undefined;
@@ -347,7 +348,8 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   }
   const routes = captions.relationships
     ? renderDetailRelationships(frame, view, size, layout, wires, routeLabels, [...occupied, ...hits],
-      action, fitLabel, captions.measureRoute, captions.relationships, captions.axisCross, captions.measureBatch)
+      action, fitLabel, captions.measureRoute, captions.relationships, captions.axisCross, captions.measureBatch,
+      captions.relationshipPlan)
     : renderTimelineRoutes(frame, view, size, layout.crossExtent, layout.overviewBands ? [] : layout.routes,
       wires, occupied, hits, action, fitLabel, captions);
   if (layout.overviewBands) {

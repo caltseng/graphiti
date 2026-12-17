@@ -35,7 +35,7 @@ import { bindStory, type StoryHandle, type StoryStep } from "./story.js";
 import { decorateDatedCard, decorateDetailCard, detailCardContent, detailCardLabel, usesDetailCards } from "./timeline-detail-cards.js";
 import { decorateEventLabel, layoutTimeAnnotations, timeAnnotations, timelineAxis, trimAxisEnd } from "./timeline-months.js";
 import type { TimeAnnotations } from "./timeline-months.js";
-import type { DetailRelationships } from "./timeline-detail-routes.js";
+import { detailCaptionTexts, planDetailRelationships, type DetailRelationships } from "./timeline-detail-routes.js";
 import { layoutOverview, overviewLabel, overviewRouteOverflow } from "./timeline-overview.js";
 import { allowsCalendarPageFlow, isPhoneOverview, renderPhoneOverview } from "./timeline-phone-overview.js";
 import {
@@ -1525,7 +1525,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   }
 
   let fittedPool: { key: string; pool: number } | undefined;
-  function layoutPaint(frame: PaintFrame, tile?: { fittedRowPool: number | undefined; clipWidth: number }) {
+  function layoutPaint(frame: PaintFrame, tile?: { fittedRowPool: number | undefined; clipWidth: number },
+    prepareLevel = false) {
     const { win, flowing, shownLevel, storyPlot, vertical, columns, anchoredDetail, visibleContext,
       showDetailRoutes, limit, width, height } = frame;
     const coarse = coarsePointer.matches;
@@ -1771,17 +1772,21 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }
       if (fitVertical && plotLayout.crossExtent < width) plotLayout = { ...plotLayout, crossExtent: width };
     }
+    let relationshipPlan: ReturnType<typeof planDetailRelationships<N, E>> | undefined;
+    if (prepareLevel && !tile && columns && showDetailRoutes) {
+      // Columns are vertical, so the content height is the frame height. Plan the relationship bundles and
+      // measure their captions against the new level's styles here, without mounting its plot.
+      const { relationships, measureRoute } = detailCaptioning(frame, scoped, axisCross, anchorCards, measureNode, height, false);
+      relationshipPlan = planDetailRelationships(view, size.height, plotLayout, relationships);
+      measureBatch(Array.from(detailCaptionTexts(relationshipPlan, relationships), (text) => () => measureRoute(text)));
+    }
     return { plotLayout, phone, scoped, axisCross, annotationLayout, anchorCards, groupedDetail, measureNode, measureBatch,
-      fittedRowPool };
+      fittedRowPool, relationshipPlan };
   }
 
-  let paintedColumns = false;
-  let paintedGraphics: { level: TimelineLevel; vertical: boolean } | undefined;
-  function plotCaptions(frame: PaintFrame, plan: ReturnType<typeof layoutPaint>, contentHeight: number, tile = false,
-    data = false) {
-    const { flowing, shownLevel, storyPlot, vertical, columns, anchoredDetail, visibleContext,
-      showDetailRoutes, limit, width, height } = frame;
-    const { phone, scoped, axisCross, annotationLayout, anchorCards, groupedDetail, measureNode, measureBatch } = plan;
+  function detailCaptioning(frame: PaintFrame, scoped: typeof timeline, axisCross: number, anchorCards: boolean,
+    measureNode: ReturnType<typeof measurePaint>["measureNode"], contentHeight: number, tile: boolean) {
+    const { flowing, shownLevel, storyPlot, vertical, columns, limit, width, height } = frame;
     const relationships: DetailRelationships<N, E> = {
       timeline: columns ? { ...timeline, lanes: shownLanes } : scoped, phrase, title: edgeTitle, type: edgeType, label: labelOf,
       viewportCross: vertical ? width : flowing ? Math.min(limit, contentHeight) : height,
@@ -1808,6 +1813,18 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         return node;
       });
     };
+    return { relationships, measureRoute };
+  }
+
+  let paintedColumns = false;
+  let paintedGraphics: { level: TimelineLevel; vertical: boolean } | undefined;
+  function plotCaptions(frame: PaintFrame, plan: ReturnType<typeof layoutPaint>, contentHeight: number, tile = false,
+    data = false) {
+    const { flowing, shownLevel, storyPlot, vertical, columns, anchoredDetail, visibleContext, showDetailRoutes } = frame;
+    const { phone, scoped, axisCross, annotationLayout, anchorCards, groupedDetail, measureNode, measureBatch,
+      relationshipPlan } = plan;
+    const { relationships, measureRoute } =
+      detailCaptioning(frame, scoped, axisCross, anchorCards, measureNode, contentHeight, tile);
     const playbackEnabled = motionSettings.enabled("playback");
     const plainPlot = !phone && !storyPlot && !playbackEnabled && shownLevel !== "overview";
     // Tiles draw into their own layers, so they never reuse the painted view's marks.
@@ -1824,6 +1841,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       } } : {}),
       anchoredDetail,
       ...(showDetailRoutes ? { relationships } : {}),
+      ...(showDetailRoutes && !tile && relationshipPlan ? { relationshipPlan } : {}),
       groupedDetail,
       playback: playbackEnabled,
       ...(columns ? { columns, reuseColumnControls: !tile && data && paintedColumns && !playbackEnabled } : {}),
@@ -2111,7 +2129,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
 
   type BegunPaint = { data: boolean; level: boolean; previous: ReturnType<typeof changes.capture>;
     story: typeof storyStart; frame?: PaintFrame; plan?: ReturnType<typeof layoutPaint>; version: number };
-  function beginPaint(carry?: BegunPaint): BegunPaint {
+  function beginPaint(carry?: BegunPaint, early = false): BegunPaint {
     const data = dataChanged || Boolean(carry?.data), levelMoved = levelChanged || Boolean(carry?.level);
     const storyMove = carry?.story ?? (presentation === "calendar" ? storyStart : undefined);
     storyStart = undefined;
@@ -2128,7 +2146,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     dataChanged = levelChanged = false;
     const frame = preparePaint(data || Boolean(storyMove));
     return { data, level: levelMoved, previous, story: storyMove, version: paintVersion,
-      ...(frame && { frame, plan: layoutPaint(frame) }) };
+      ...(frame && { frame, plan: layoutPaint(frame, undefined, early && levelMoved) }) };
   }
   // A level or data change's paint can exceed a frame. Its preparation and measurement (which only read layout
   // and write state for this paint) run in a task of their own after the request, and the frame renders.
@@ -2139,7 +2157,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (destroyed || frame === null || painting || prepared || !levelChanged && !dataChanged && !settling && !selectionOnly) return;
     painting = true;
     try {
-      prepared = beginPaint();
+      prepared = beginPaint(undefined, true);
       const source = prepared.frame?.carry.source;
       // A repaint before the frame (new input) reuses the snapshot of the still-painted frame.
       if (source && paintedFrame) pendingCapture = { frame: paintedFrame, to: prepared.frame!.shownLevel, source };
