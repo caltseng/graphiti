@@ -677,6 +677,11 @@ Chromium 145.0.7632.6 is the reference environment:
 | Round 4, merged with main's entrance and feedback (`b3a7f38`) | EPYC 9V74 | 16.8 ms / none | 16.7 ms / none |
 | Merged with main's restored limits (`400f959`) | EPYC 7763 | 16.8 ms / none | 33.3 ms / none (failed) |
 | Merged M4 head (`b05ed29`, [run 49910936543](https://github.com/caltseng/graphiti/actions/runs/49910936543)) | Xeon 6975P | 16.8 ms / none | 16.7 ms / none |
+| Fix head (`adedca7`, [run 49941970206](https://github.com/caltseng/graphiti/actions/runs/49941970206)) | Xeon 6975P | 16.8 ms / none | 16.7 ms / none |
+
+The `adedca7` row measures filters from rest; see
+[The interrupted probes move to a follow-up](#the-interrupted-probes-move-to-a-follow-up).
+Its per-class predecessors are under Round 2.
 
 | Gallery probe | Local frame p95 | Hosted CI at `3e02452` | Long task observed |
 |---|---:|---:|---|
@@ -885,8 +890,9 @@ None of these warm-ups is a product fix. The limit is unchanged.
 #### M0 round 1: prepare a level change in its own task
 
 A level change used to prepare, lay out and render in one animation frame
-callback. Now `queue()` also posts a `MessageChannel` task when it requests
-that frame for a level change. The task runs `preparePaint` and `layoutPaint`
+callback. Now `queue()` also posts a `MessageChannel` task whenever it requests
+a new frame; the task returns at once unless the paint is a level change
+(Round 2 adds data changes). It runs `preparePaint` and `layoutPaint`
 (axis and column state, lane picker, label measurement, layout) before the
 next frame. The frame then renders the prepared layout. The browser runs the
 posted task after the frame that requested it has rendered, so no
@@ -993,6 +999,14 @@ level-change FLIP. The from-rest probes therefore measure a different start
 state from `main`'s probes, not the same one under looser limits. A filter
 that interrupts a running level-change FLIP is not covered on EPYC 7763
 until the follow-up lands.
+
+The [pull request run for `adedca7`](https://github.com/caltseng/graphiti/actions/runs/49941970206),
+after the split, ran once on Xeon 6975P and was not retried. Every Timeline
+browser test passed. M4 timeline was 16.8 ms horizontally and 16.7 ms
+vertically, with no slow filter frame and no long task. M0 reported no long
+task (first vertical Decades maxFrame 33.4 ms), and P0-11 reported no
+selection task. The from-rest probes are unchanged from `54b5af2`, where they
+also passed on EPYC 7763 twice and on EPYC 9V45 and Xeon 6975P.
 
 ### Chart entrance and feedback (M5/M7)
 
