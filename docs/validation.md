@@ -66,6 +66,8 @@ The plain M4 vertical filter entry does not match the interrupted-FLIP probes
 in [#108](https://github.com/caltseng/graphiti/pull/108).
 Horizontal M0 was fixed by round 1 of #102 and is blocking again (see
 [Horizontal M0 after round 1](#horizontal-m0-after-round-1-re-enabled)).
+The horizontal M5 entrance budget is blocking again; see
+[M5 entrance commit stall](#m5-entrance-commit-stall).
 
 ### B/C/F/G keyboard details and focus return
 
@@ -141,6 +143,97 @@ integrating the inline citations changes ([run 49986753396](https://github.com/c
 [49979503799]: https://github.com/caltseng/graphiti/actions/runs/49979503799/attempts/1
 [49979507696]: https://github.com/caltseng/graphiti/actions/runs/49979507696/attempts/1
 
+### Vertical P0-11 selection investigation
+
+Both historical runs tested `54b5af25a6eb6292b7b3a38f90875bf188cf2378`,
+attempt 1, Chromium 145.0.7632.6. The Actions log timestamp is when the
+probe result was printed, not the browser task's start time.
+
+| Result (UTC, 2026-12-17) | Run | Runner | Vertical probe |
+| --- | --- | --- | --- |
+| 00:20:13.959 | [49938388272](https://github.com/caltseng/graphiti/actions/runs/49938388272) | AMD EPYC 7763 | 51 ms on the first node; all other selections applied without a reported long task |
+| 00:19:17.244 | [49938392252](https://github.com/caltseng/graphiti/actions/runs/49938392252) | Intel Xeon 6975P-C | All selections applied without a reported long task |
+
+A local Chromium trace reproduced the threshold crossing on the same
+Observatory Decades first-node interaction: the click opened the inspector
+in 14.7–16.6 ms, then a separate animation-frame task rebuilt the plot and
+consumed 49–54.9 ms (05:29:59–05:30:03 UTC). Styles, DOM/SVG replacement,
+layout and garbage collection were in that second task. The hosted logs do
+not include a trace of the historical 51 ms task.
+
+Paired local traces on Windows / AMD Ryzen 9 5900HS, Chromium 145.0.7632.6,
+1440 × 900, no CPU throttling (2026-12-17 UTC):
+
+| Round | Local trace window | Baseline maximums | Candidate maximums | Change |
+| --- | --- | --- | --- | --- |
+| 1 | 05:33:53–05:34:04 | 118 / 75 / 61 ms | 61 / none / none | Update settled vertical node selection in place; eliminate the full plot repaint |
+| 2 | 05:34:49–05:35:04 | 107 / 118 / 110 ms | 50 / none / 50 ms | Avoid invalidating plot styles for a story that is shown only in the inspector |
+
+`none` means the Long Tasks API reported no entry, not that the interaction
+used zero time. The round-1 full local budget probe still missed on this
+Windows host (124 ms vertical, 95 ms horizontal), although all selections
+applied. The instrumented first-node samples are diagnostic, not fresh CI
+runs or evidence for removing quarantine.
+
+The reviewed product fix at `0d87e427c0c3d68d8acf2fd5a2140960b56766f1`
+passed the vertical probe on the normal PR run and all 20 consecutive fresh
+dispatches, including three AMD EPYC 7763 runs. Every row below is attempt 1
+on 2026-12-17, ordered by run creation (UTC). Every vertical probe passed
+with no reported long task across its node, edge and group selections. Run
+49986435688's overall job failed, but its vertical probe passed.
+
+| Created (UTC) | Run | Runner |
+| --- | --- | --- |
+| 05:45:13 | [49986200905](https://github.com/caltseng/graphiti/actions/runs/49986200905) (PR) | AMD EPYC 9V74 |
+| 05:46:11 | [49986335000](https://github.com/caltseng/graphiti/actions/runs/49986335000) | Intel Xeon Platinum 8573C |
+| 05:46:14 | [49986341979](https://github.com/caltseng/graphiti/actions/runs/49986341979) | Intel Xeon 6975P-C |
+| 05:46:17 | [49986349290](https://github.com/caltseng/graphiti/actions/runs/49986349290) | Intel Xeon Platinum 8573C |
+| 05:46:22 | [49986358776](https://github.com/caltseng/graphiti/actions/runs/49986358776) | Intel Xeon 6975P-C |
+| 05:46:25 | [49986365702](https://github.com/caltseng/graphiti/actions/runs/49986365702) | Intel Xeon 6973P-C |
+| 05:46:27 | [49986371190](https://github.com/caltseng/graphiti/actions/runs/49986371190) | AMD EPYC 9V74 |
+| 05:46:29 | [49986374771](https://github.com/caltseng/graphiti/actions/runs/49986374771) | Intel Xeon Platinum 8573C |
+| 05:46:32 | [49986380880](https://github.com/caltseng/graphiti/actions/runs/49986380880) | Intel Xeon 6975P-C |
+| 05:46:34 | [49986384880](https://github.com/caltseng/graphiti/actions/runs/49986384880) | Intel Xeon 6973P-C |
+| 05:46:36 | [49986388956](https://github.com/caltseng/graphiti/actions/runs/49986388956) | AMD EPYC 9V45 |
+| 05:46:39 | [49986396581](https://github.com/caltseng/graphiti/actions/runs/49986396581) | Intel Xeon Platinum 8573C |
+| 05:46:42 | [49986401470](https://github.com/caltseng/graphiti/actions/runs/49986401470) | AMD EPYC 7763 |
+| 05:46:43 | [49986405478](https://github.com/caltseng/graphiti/actions/runs/49986405478) | AMD EPYC 7763 |
+| 05:46:45 | [49986410412](https://github.com/caltseng/graphiti/actions/runs/49986410412) | AMD EPYC 9V45 |
+| 05:46:48 | [49986416061](https://github.com/caltseng/graphiti/actions/runs/49986416061) | AMD EPYC 9V45 |
+| 05:46:50 | [49986420403](https://github.com/caltseng/graphiti/actions/runs/49986420403) | Intel Xeon 6975P-C |
+| 05:46:56 | [49986435688](https://github.com/caltseng/graphiti/actions/runs/49986435688) | AMD EPYC 9V45 |
+| 05:47:03 | [49986450480](https://github.com/caltseng/graphiti/actions/runs/49986450480) | AMD EPYC 9V74 |
+| 05:47:05 | [49986455716](https://github.com/caltseng/graphiti/actions/runs/49986455716) | AMD EPYC 9V74 |
+| 05:47:07 | [49986460990](https://github.com/caltseng/graphiti/actions/runs/49986460990) | AMD EPYC 7763 |
+
+The earlier candidate `98099a54be6c676807b88a14b632b7fd04963065` also
+passed the probe on every first attempt with no reported long task. These
+runs do not count toward the reviewed fix's streak.
+
+| Created (UTC) | Run | Runner |
+| --- | --- | --- |
+| 05:37:07 | [49985115131](https://github.com/caltseng/graphiti/actions/runs/49985115131) (PR) | AMD EPYC 9V74 |
+| 05:37:27 | [49985157949](https://github.com/caltseng/graphiti/actions/runs/49985157949) | AMD EPYC 9V74 |
+| 05:37:29 | [49985161156](https://github.com/caltseng/graphiti/actions/runs/49985161156) | AMD EPYC 9V45 |
+| 05:37:30 | [49985164285](https://github.com/caltseng/graphiti/actions/runs/49985164285) | Intel Xeon Platinum 8573C |
+| 05:37:32 | [49985167351](https://github.com/caltseng/graphiti/actions/runs/49985167351) | Intel Xeon 6975P-C |
+| 05:37:33 | [49985170838](https://github.com/caltseng/graphiti/actions/runs/49985170838) | AMD EPYC 7763 |
+| 05:37:35 | [49985174210](https://github.com/caltseng/graphiti/actions/runs/49985174210) | AMD EPYC 9V74 |
+| 05:37:37 | [49985178379](https://github.com/caltseng/graphiti/actions/runs/49985178379) | AMD EPYC 9V74 |
+| 05:37:38 | [49985181602](https://github.com/caltseng/graphiti/actions/runs/49985181602) | AMD EPYC 9V45 |
+| 05:37:39 | [49985184773](https://github.com/caltseng/graphiti/actions/runs/49985184773) | AMD EPYC 7763 |
+| 05:37:41 | [49985187818](https://github.com/caltseng/graphiti/actions/runs/49985187818) | Intel Xeon Platinum 8573C |
+| 05:37:42 | [49985190902](https://github.com/caltseng/graphiti/actions/runs/49985190902) | Intel Xeon 6975P-C |
+| 05:37:44 | [49985194033](https://github.com/caltseng/graphiti/actions/runs/49985194033) | Intel Xeon Platinum 8573C |
+| 05:37:45 | [49985197356](https://github.com/caltseng/graphiti/actions/runs/49985197356) | Intel Xeon 6975P-C |
+| 05:37:47 | [49985200879](https://github.com/caltseng/graphiti/actions/runs/49985200879) | Intel Xeon 6975P-C |
+| 05:37:48 | [49985204618](https://github.com/caltseng/graphiti/actions/runs/49985204618) | AMD EPYC 9V74 |
+| 05:37:50 | [49985208058](https://github.com/caltseng/graphiti/actions/runs/49985208058) | AMD EPYC 9V74 |
+| 05:37:51 | [49985211208](https://github.com/caltseng/graphiti/actions/runs/49985211208) | AMD EPYC 9V45 |
+| 05:37:53 | [49985215046](https://github.com/caltseng/graphiti/actions/runs/49985215046) | AMD EPYC 9V74 |
+| 05:37:55 | [49985218289](https://github.com/caltseng/graphiti/actions/runs/49985218289) | Intel Xeon 6975P-C |
+| 05:37:56 | [49985221713](https://github.com/caltseng/graphiti/actions/runs/49985221713) | Intel Xeon Platinum 8573C |
+
 ## M6 globe journey motion
 
 The required [Graphiti globe Chromium workflow](../.github/workflows/globe-browser.yml)
@@ -179,6 +272,28 @@ emulated touch. Local Chromium kept the activated card, group and relationship
 visible and focused without changing page or host scroll offsets. The fixture
 checks the polite status, keyboard entry and focus return, inspector opt-out,
 chronological groups in both list placements, and chart-only reveal.
+
+### No footer below the frame
+
+The [P0-08 footer checks](../test/browser/timeline-production.mjs) mount the
+109-record production fixture with playback enabled in a definite-height host
+with real scrollbars at 1440x900, 1227x870 at 1.5 and a 390x844 phone. Local
+Chromium found no element below the frame other than the lane scrollbar, no
+host scroll, Play and Key and lists in the header row, a playback strip at most
+40px tall inside the frame whose pause/stop left frame and header geometry
+unchanged, and a Key and lists panel that opened and closed with Escape or the
+button without moving the page, host or lanes. The merged list held all 109
+entries and 90 relationships in date order, matching the previous catalogue and
+relationship list, and **On screen now** filtered to its reported count. A
+second check hides both header buttons and reaches Key and lists with
+Shift+Tab from the plot.
+
+In a host reserving 138px of page chrome (`height: calc(100vh - 138px)`), the
+frame grew from 460 to 693px at 1440x900, 408 to 663px at 1227x870 at 1.5 and
+307 to 597px on the phone once the footer (playback bar, key link and three
+disclosures, about 150px) moved behind the header buttons. Opening Key and
+lists at 10,000 records takes about 2s locally; rows use
+`content-visibility: auto`, and the list is discarded while the panel is closed.
 
 The public [Church History explorer](https://main-branch.com/church-history/)
 rendered 18 lane columns. Its [published graph payload](https://main-branch.com/data/data.js)
@@ -529,7 +644,7 @@ the same line; the calendar also checks visible keyboard focus and
 navigation. The Pie gallery fixture follows a linked marker to its synthetic
 register. Narrow Pie rows keep the first citation with the end of the
 cited value, even when the value wraps and later markers continue below.
-Pie and Timeline catalogues keep focus on a retained citation when rebuilt.
+Pie and Timeline catalogues, and the Timeline Key and lists merged list, keep focus on a retained citation when rebuilt.
 Timeline's relationship preview keeps the focused source when markers are
 reordered, returns focus to the row action when that source is removed, and
 copies citation names and destinations.
@@ -1354,6 +1469,41 @@ under budget across machines. The synchronous timeline mount still exceeded
 on the untouched `65d1a6f` base (horizontal 49.9 ms / 108 ms; vertical
 66.7 ms / 137 ms) and on the earlier M5/M7 candidate (49.9 ms / 105 ms
 and 50.1 ms / 142 ms, respectively).
+
+### M5 entrance commit stall
+
+The horizontal timeline entrance budget was quarantined after a 51 ms task on
+AMD EPYC 7763 ([failed](https://github.com/caltseng/graphiti/actions/runs/49946549843),
+[passed](https://github.com/caltseng/graphiti/actions/runs/49946553301) on the
+same head). Hosted traces on EPYC 7763 (2026-12-17 06:19–06:21Z) showed the
+long task 34–42 ms after the deferred entrance `start()` call, not in it: a
+`ProxyMain::BeginMainFrame` spent 56–71 ms in
+`LayerTreeHost::WaitForCommitCompletion` with almost no main-thread work. The
+entrance faded each of the 144 relationship route groups (72 wires and 72
+terminals) separately, and each opacity animation promoted its group to its
+own compositor layer: 327 layers at peak versus 205 after the fix. Committing
+and activating those extra layers was slow enough on that runner to exceed
+50 ms in all 16 traced baseline runs of that capture.
+
+The entrance now fades the wire and terminal layers once each, still after the
+lifespans and with the same 430 ms delay and 200 ms duration. The removed
+stagger was about 1 ms per route, so the routes still appear together; the
+route fade now ends 80 ms earlier. Budgets, sampler and assertions are
+unchanged. Matched A/B runs on the same hosted runner, with baseline and fix
+alternating ([run 1](https://github.com/caltseng/graphiti/actions/runs/49987271187),
+[run 2](https://github.com/caltseng/graphiti/actions/runs/49990759639)):
+
+| Runner | Baseline entrance-start task (median ms) | Fix (median ms) | Baseline runs over 50 ms | Fix runs over 50 ms |
+| --- | ---: | ---: | ---: | ---: |
+| AMD EPYC 7763 (4 runners) | 20.1–27.1 | 14.4–18.9 | 27 / 46 | 0 / 46 |
+| Other hosted classes (8 runners) | 12.6–21.1 | 9.2–16.7 | 1 / 92 | 0 / 92 |
+
+The fixed probe then passed 48 consecutive fresh hosted jobs in the blocking
+gate, each on its own runner ([batch 1](https://github.com/caltseng/graphiti/actions/runs/49987181272),
+[batch 2](https://github.com/caltseng/graphiti/actions/runs/49990841565)) with
+no reported long task: Xeon 6975P-C 19, EPYC 9V74 9, Xeon Platinum 8573C 7,
+EPYC 7763 6, EPYC 9V45 4, Xeon 6973P-C 2 and Xeon Platinum 8370C 1. The PR
+lists every attempt with its CPU.
 
 ### Production timeline playback budget (M1)
 

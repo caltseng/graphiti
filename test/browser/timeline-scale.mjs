@@ -7,16 +7,22 @@ import { geometry, nextFrame, pageFor, span } from "./timeline-helpers.mjs";
 const recordsByTier = [109, 1_000, 10_000];
 const viewport = { width: 1440, height: 900 };
 const metrics = [];
-const chartShape = (root) => root.evaluate((host) => {
+const chartShape = (root) => root.evaluate(async (host) => {
   const count = (selector) => host.querySelectorAll(selector).length;
-  return {
+  // The merged entry and relationship list renders while Key and lists is open.
+  const toggle = host.querySelector(".gt-lists-toggle");
+  toggle.click();
+  for (let frame = 0; frame < 2; frame++) await new Promise(requestAnimationFrame);
+  const shape = {
     charts: count(".graphiti-timeline"),
     axes: count(".gt-axis"),
     plots: count(".gt-surface > svg"),
-    records: count(".gt-catalogue button[data-gt-action^='[\"node\",']"),
-    relationships: count(".gt-catalogue button[data-gt-action^='[\"edge\",']"),
+    records: count(".gt-lists button[data-gt-action^='[\"node\",']"),
+    relationships: count(".gt-lists button[data-gt-action^='[\"edge\",']"),
     pageOverflow: document.documentElement.scrollWidth > window.innerWidth,
   };
+  toggle.click();
+  return shape;
 });
 async function assertChart(root, records) {
   assert.deepEqual(await chartShape(root), {

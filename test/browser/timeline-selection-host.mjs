@@ -3,6 +3,9 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { nextFrame, pageFor } from "./timeline-helpers.mjs";
 
+// Relationship lists render only while Key and lists is open, including in a host-supplied element.
+const openLists = (page) => page.getByRole("button", { name: "Key and lists", exact: true }).click();
+
 async function mount(page, inspector) {
   await page.evaluate(async (inspector) => {
     const { mountProductionTimeline, observatoryDomain } = await import("/demo/production-timeline.mjs");
@@ -58,17 +61,27 @@ test("hosted selection retains focus and scroll; relationship index covers the f
       await nextFrame(page);
       const selector = `.gt-viewport button[data-gt-action^='["${kind}"']`;
       const control = host.locator(selector).filter({ visible: true }).and(host.locator("button:not([tabindex='-1'])"));
-      const findVisible = () => control.evaluateAll((buttons) => buttons.findIndex((button) => {
+      // A queued repaint can detach resolved buttons before evaluation; retry on the next frame.
+      const findVisibleOnce = () => control.evaluateAll((buttons) => buttons.some((button) => !button.isConnected) ? null :
+        buttons.findIndex((button) => {
         const r = button.getBoundingClientRect();
         const v = button.closest(".gt-viewport").getBoundingClientRect();
         const x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
         return r.width > 0 && r.height > 0 && x > v.left && x < v.right && y > v.top && y < v.bottom &&
           document.elementFromPoint(x, y)?.closest("button") === button;
       }));
+      const findVisible = async () => {
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const found = await findVisibleOnce();
+          if (found !== null) return found;
+          await nextFrame(page);
+        }
+        throw new Error(`${width}px ${selector}: controls kept repainting`);
+      };
       let index = await findVisible();
       if (index < 0) {
         const plot = host.locator(".gt-viewport");
-        const offsets = await control.evaluateAll((buttons) => buttons.map((button) => {
+        const offsets = await control.evaluateAll((buttons) => buttons.filter((button) => button.isConnected).map((button) => {
           const v = button.closest(".gt-viewport");
           const r = button.getBoundingClientRect(), b = v.getBoundingClientRect();
           return [v.scrollLeft + r.left + r.width / 2 - b.left - v.clientWidth / 2,
@@ -191,6 +204,7 @@ test("hosted selection retains focus and scroll; relationship index covers the f
     assert.equal(await host.locator(".gt-inspector").count(), 0);
     assert.match(await host.getByRole("status").filter({ hasText: /^Selected: / }).textContent(), /^Selected: /);
     assert.deepEqual(await scroll(), disabledBefore);
+    await host.getByRole("button", { name: "Key and lists", exact: true }).click();
     const indexShape = () => page.locator("aside .gt-stubs").evaluate((list) => ({
       title: list.querySelector("h3").textContent,
       groups: [...list.querySelectorAll("h4")].map((h) => h.textContent),
@@ -198,8 +212,8 @@ test("hosted selection retains focus and scroll; relationship index covers the f
       columns: new Set([...list.querySelectorAll("li")].map((row) => row.getBoundingClientRect().left)).size,
     }));
     const shape = await indexShape();
-    assert.match(shape.title, /Relationships.+\d{4}.+\d{4}/);
-    assert.match(shape.groups[0], /Dated relationships/);
+    assert.match(shape.title, /Entries and relationships.+\d{4}.+\d{4}/);
+    assert.match(shape.groups[0], /^Dated \(\d+\)$/);
     assert.equal(shape.columns, 1);
     assert.ok(shape.dates.length > 50 && shape.dates.every((d, i) => !i || d >= shape.dates[i - 1]));
     await page.evaluate(() => window.selectionProbe.fit());
@@ -213,12 +227,12 @@ test("phone overview omits Show on chart for a visible endpoint", async (t) => {
   const root = page.locator("#states");
   const row = root.locator(`.gt-phone-row[data-gt-action='["node","de-empire"]']`);
   await row.scrollIntoViewIfNeeded();
-  await root.locator(".gt-dated-relationships").evaluate((details) => { details.open = true; });
   await nextFrame(page);
   assert.ok(await row.evaluate((node) => {
     const box = node.getBoundingClientRect();
     return node.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
   }));
+  await root.getByRole("button", { name: "Key and lists", exact: true }).click();
   const action = root.locator(".gt-stubs .gt-show-endpoint").filter({ hasText: "German Empire" });
   assert.ok(await action.count());
   assert.equal(await action.filter({ visible: true }).count(), 0);
@@ -255,6 +269,7 @@ test("phone index endpoint enters visible details while the chart is below the f
       window.selectionProbe.update(replacement.value);
     };
   });
+  await openLists(page);
   const endpoints = page.getByRole("button", { name: "Show b on chart", exact: true });
   const endpoint = endpoints.first();
   await endpoint.focus();
@@ -290,7 +305,8 @@ test("phone index endpoint enters visible details while the chart is below the f
   const original = await endpoint.elementHandle();
   await page.evaluate(() => window.replaceSelectionModel());
   await nextFrame(page);
-  assert.equal(await original.evaluate((button) => button.isConnected), false);
+  // An unchanged row keeps its endpoint element; a rebuilt row hands focus to the equivalent one.
+  await original.dispose();
   assert.ok(await inspector.getByRole("heading", { name: "b", exact: true }).evaluate((node) =>
     node === document.activeElement));
   await page.keyboard.press("Escape");
@@ -329,6 +345,7 @@ test("vertical endpoint reveal clears the pinned axis without scrolling the host
     };
   });
   await nextFrame(page);
+  await openLists(page);
   const host = page.locator("#selection-host");
   const id = await host.evaluate((node) => {
     const plot = node.querySelector(".gt-viewport");
@@ -369,7 +386,8 @@ test("vertical endpoint reveal clears the pinned axis without scrolling the host
   const original = await endpoint.elementHandle();
   await page.evaluate(() => window.replaceSelectionModel());
   await nextFrame(page);
-  assert.equal(await original.evaluate((button) => button.isConnected), false);
+  // An unchanged row keeps its endpoint element; a rebuilt row hands focus to the equivalent one.
+  await original.dispose();
   assert.ok(await endpoint.evaluate((button) => button === document.activeElement));
   assert.deepEqual((await geometry()).scroll, before.scroll);
   const hidden = await endpoint.evaluate(async (button) => {
@@ -420,6 +438,7 @@ async function assertClippedLaneReveal(t, scale) {
       clientHeight: plot.clientHeight, marks: [...plot.querySelectorAll(".gt-node-label")]
         .slice(0, 10).map((mark) => mark.getBoundingClientRect().top) }));
   }, scale);
+  await openLists(page);
   const endpoint = page.getByRole("button", { name: `Show ${id} on chart`, exact: true });
   await endpoint.scrollIntoViewIfNeeded();
   await endpoint.evaluate((button) => button.focus({ preventScroll: true }));
@@ -503,6 +522,7 @@ async function assertHiddenLaneReveal(t, inspector) {
     assert.ok(await page.locator(".gt-inspector").isHidden());
     assert.deepEqual(await page.evaluate(() => window.selectionProbe.getView().selection), { kind: "node", id: "b" });
   }
+  await openLists(page);
   const endpoint = page.getByRole("button", { name: "Show b on chart", exact: true });
   await endpoint.evaluate((button) => button.focus({ preventScroll: true }));
   const scroll = () => page.evaluate(() => [scrollY, document.querySelector("#selection-host").scrollTop]);
@@ -565,15 +585,15 @@ for (const placement of ["inline", "external"]) test(`relationship index reveals
 
   }, placement);
   const host = page.locator("#index-host");
-  if (placement === "inline") await host.locator(".gt-dated-relationships summary").click();
-  const scroller = placement === "inline" ? host.locator(".gt-dated-relationships") : page.locator("#index-list");
+  await host.getByRole("button", { name: "Key and lists", exact: true }).click();
+  const scroller = placement === "inline" ? host.locator(".gt-lists") : page.locator("#index-list");
   const index = scroller.locator(".gt-stubs");
   await scroller.evaluate((node) => {
     node.style.cssText += "; max-height: 205px; overflow-y: auto;";
     node.querySelector(".gt-stubs").style.paddingBottom = "160px";
   });
-  await index.getByRole("heading", { name: "Undated or unverified relationships (2)" }).waitFor();
-  assert.deepEqual(await index.locator("ol time").allTextContents(), ["1970-06-10", "1990-06-10"]);
+  await index.getByRole("heading", { name: "Undated or unverified (2)" }).waitFor();
+  assert.deepEqual(await index.locator("ol .gt-transition time").allTextContents(), ["1970-06-10", "1990-06-10"]);
   assert.equal(await index.locator("ul li").count(), 2);
   const choice = index.getByRole("button", { name: /^1990-06-10.*Station A.*Station B/ });
   await choice.focus();

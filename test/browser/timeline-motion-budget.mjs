@@ -121,10 +121,15 @@ for (const orientation of ["horizontal", "vertical"]) {
         const key = JSON.stringify([kind, id]);
         const selector = kind === "group" ? "button.gt-group-label[data-gt-action]"
           : `button[data-gt-action="${CSS.escape(key)}"]:not(.gt-hit)`;
-        const overflow = document.querySelector(".gt-route-overflow");
-        const control = document.querySelector(`.gt-surface ${selector}`) ?? overflow.querySelector(selector);
+        // Unplotted relationships are selected from the merged list in Key and lists.
+        const overflow = document.querySelector(".gt-lists");
+        let control = document.querySelector(`.gt-surface ${selector}`);
+        if (!control && overflow.hidden) {
+          document.querySelector(".gt-lists-toggle").click();
+          for (let frame = 0; frame < 2; frame++) await new Promise(requestAnimationFrame);
+        }
+        control ??= overflow.querySelector(selector);
         if (!control) throw new Error(`Missing selection control: ${kind} ${id ?? ""}`);
-        if (overflow.contains(control)) overflow.open = true;
         control.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
         for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
         windows.push(await new Promise((resolve) => requestAnimationFrame(() => {

@@ -211,12 +211,22 @@ Fit the visible time span inside the viewport after borders and native scrollbar
 space. Only pan and zoom change time. Show one native scrollbar for overflowing
 lanes (down for horizontal time, sideways for vertical time), none when lanes fit.
 Never nest vertical scrolling around the chart. Keep lane titles pinned clear of
-cards. A definite-height host must fit controls, range, frame and legend at rest
-even with `overflow: auto`. Render the relationship index in `relationshipListHost`
-or behind a compact disclosure, never as a long list below the plot. Give it a
-visible title and date span, one chronological column of date–subject–phrase–object
-sentences, a separate group for undated or unverified records, and counts covering
-the full model. Label actions that reveal offscreen endpoints. List activation
+cards. A definite-height host must fit the header row and frame at rest even with
+`overflow: auto`, and the frame takes the remaining height. Render nothing below
+the frame other than the lane scrollbar: no footer. The header row holds the
+range and zoom controls plus a compact **Play** button (when playback is
+enabled) and one **Key and lists** button. Key and lists opens one panel (a
+popover anchored to the button on desktop, a bottom sheet on phones, or the
+`relationshipListHost` element) containing the timeline key, the playback steps
+when playback is enabled, and one merged list of entries and relationships. The
+panel never scrolls the page or the chart, and Escape or the button closes it and
+returns focus to the button. Hosts can hide either button through
+`headerButtons`; a hidden Key and lists button stays in the keyboard order and
+appears on focus. Give the merged list a visible title and date span, one
+chronological column of dated entries and date–subject–phrase–object sentences,
+a separate group for undated or unverified records, counts covering the full
+model and an **On screen now** filter with the count drawn at the current zoom
+and lane position. Label actions that reveal offscreen endpoints. List activation
 selects and reveals on the plot by moving the chart, not the host or page.
 Pointer, touch and keyboard selection retain focus and highlighting on the
 activated chart control and announce the selection politely. Show built-in
@@ -380,7 +390,7 @@ and when zoomed in, in both orientations. This adds obligations; it does not rel
    a host or reader lane filter. Never stack separate lane or event panels or repeat
    the axis. Only overflowing lanes scroll, with pinned lane titles clear of cards
    and a pinned date axis. Apply P0-08's one-scrollbar and definite-height rules
-   at every zoom level, including phones and the dated-list disclosure.
+   at every zoom level, including phones and the Key and lists panel.
 9. **Upright text.** Entry names in vertical orientation remain horizontal by default; rotated
    labels are an explicit opt-in.
 10. **Read through a zoom transition.** Keep true date anchors and selection fixed in the

@@ -50,6 +50,12 @@ bundled relationship uses its route, and a temporarily absent control uses
 the plot. When the original becomes available, it regains focus if the
 reader is still on the replacement. Selection is unchanged.
 
+Selecting an already plotted node in settled vertical detail columns updates
+pressed state and the inspector without rebuilding the plot when lineage
+tracing is off and no relationship selection needs to be cleared. Reveals,
+geometry changes and route-priority changes still go through the full paint.
+Enabling lineage tracing repaints the selected node's continuation strokes.
+
 ## Host data
 
 Import `TimelinePresentationData<N, E>` from `graphiti/timeline-browser`; the
@@ -175,8 +181,8 @@ After selection, F2 enters built-in details. On narrow screens the lane picker
 uses one scrollable row so its controls do not squeeze out the plot in a
 fixed-height host. The picker row is superseded by clickable lane titles
 ([UI guidance](../design/ui-guidance.md) rule 4).
-Other relationships remain available in the disclosure, node context and
-catalogue. The phone treatment does not set or change orientation at detail
+Other relationships remain available in the Key and lists merged list and
+node context. The phone treatment does not set or change orientation at detail
 levels. Mixed, uncertain, month/year-precision, vertical and wide coarse-pointer
 timelines retain the foundation representation.
 
