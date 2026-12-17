@@ -295,6 +295,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const gliding = () => motionSettings.enabled("glide") && motionSettings.level() === "full";
   let dragDomain: TimeDomain | undefined;
   let snapTimer: number | undefined;
+  let pinchNeedsSnap = false;
   const clearSnap = () => {
     if (snapTimer !== undefined) win.clearTimeout(snapTimer);
     snapTimer = undefined;
@@ -2477,7 +2478,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (!gliding()) return;
     snapTimer = win.setTimeout(() => {
       snapTimer = undefined;
-      if (destroyed || dragDomain || pinching || surface.classList.contains("is-panning") || !gliding()) return;
+      if (destroyed || dragDomain || gestures.active() || !gliding()) return;
       motion.finish();
       startGlide();
     }, glideTiming.wheelIdle);
@@ -2571,10 +2572,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       setPan((view.domain.start - dragDomain.start) / span() * length());
     },
     endDrag(commit) {
+      const snap = commit && pinchNeedsSnap;
+      pinchNeedsSnap = false;
       // A cancelled drag that began by catching a glide still springs back inside the extent.
       if ((commit || caught) && dragDomain && gliding() && startGlide()) return;
       previewController.setPanning(false);
       settleDrag(commit);
+      if (snap) scheduleSnap();
       if (!panned) win.requestAnimationFrame(() => {
         if (!destroyed && !surface.classList.contains("is-panning")) paintLaneContinuations?.(viewport[scrollAxis()], true);
       });
@@ -2602,7 +2606,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     endPinch() {
       pinching = false;
       motion.finish();
-      scheduleSnap();
+      // The other contact may still be down and continue panning.
+      pinchNeedsSnap = true;
     },
   }, signal);
   const glideInput = motionEffect(() => {

@@ -144,6 +144,30 @@ test("M8: a released flick keeps gliding, then rests with its start on the axis'
   assert.equal(await panNow(page), offset);
 });
 
+test("M8: the idle pinch settle waits for the last touch contact under CPU throttle", async (t) => {
+  const page = await pageFor(t, {
+    hasTouch: true, isMobile: true, viewport: { width: 390, height: 780 }, reducedMotion: "no-preference",
+  });
+  const plot = await mountGlideProbe(page, { glide: true });
+  const { x, y, width } = await geometry(plot);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  await page.clock.install();
+  const point = (id, offset) => ({ id, x: Math.round(x + width / 2 + offset), y: Math.round(y + 20) });
+  const touch = (type, ...touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+  const first = point(1, -35), second = point(2, 35);
+  const held = await startOf(page);
+  assert.equal(yearStart(held), null, "begin away from the round-unit settle target");
+  await touch("touchStart", first);
+  await touch("touchStart", first, second);
+  await touch("touchEnd", second);
+  await page.clock.runFor(600);
+  assert.equal(await startOf(page), held, "a partial lift must not move the camera under the remaining contact");
+  await touch("touchEnd");
+  await page.clock.runFor(600);
+  assert.notEqual(await startOf(page), held, "the round-unit settle still runs after the final lift");
+});
+
 test("M8: a press during a glide stops it where it is and only a later still click activates", async (t) => {
   const page = await pageFor(t, { reducedMotion: "no-preference" });
   const plot = await mountGlideProbe(page, undefined, 30);

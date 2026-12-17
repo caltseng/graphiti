@@ -160,5 +160,5 @@ export function bindPanZoomGestures<Sample extends object>(
     const delta = wheelDeltaPixels(event, 240);
     options.zoom(event, Math.exp(-Math.max(-240, Math.min(240, delta)) / 240));
   }, { passive: false, signal });
-  return { clear, rebase };
+  return { clear, rebase, active: () => pointers.size > 0 };
 }

@@ -20,6 +20,10 @@ contact changes before a paint. A stationary sample after adding the second
 finger changed the baseline span from 58,258 to about 53,943 days; the regression
 requires the original span to hold, then checks that real pinch movement zooms
 and lifting one finger preserves the new span.
+The [round-unit settle regression](../test/browser/timeline-glide.mjs) uses
+4× Chromium CPU throttling and advances the idle timer while one contact remains
+down. Before the fix it moves the leading edge about 185 days; the regression
+requires it to hold until the final lift, then settle normally.
 
 ## Release blockers
 
