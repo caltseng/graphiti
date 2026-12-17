@@ -38,6 +38,8 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     anchoredDetail?: boolean;
     relationships?: DetailRelationships<N, E>;
     relationshipPlan?: ReturnType<typeof planDetailRelationships<N, E>>;
+    /** Mount the relationship layer empty; the returned `renderRelationships` draws it later. */
+    deferRelationships?: boolean;
     groupedDetail?: boolean;
     playback?: boolean;
     role?: (node: N) => string | undefined;
@@ -346,10 +348,16 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     buttons.append(routeLabels);
     group.append(wires);
   }
-  const routes = captions.relationships
-    ? renderDetailRelationships(frame, view, size, layout, wires, routeLabels, [...occupied, ...hits],
-      action, fitLabel, captions.measureRoute, captions.relationships, captions.axisCross, captions.measureBatch,
-      captions.relationshipPlan)
+  const relationships = captions.relationships;
+  const blocked = [...occupied, ...hits];
+  const drawRelationships = relationships && (() => renderDetailRelationships(frame, view, size, layout, wires,
+    routeLabels, blocked, action, fitLabel, captions.measureRoute, relationships, captions.axisCross,
+    captions.measureBatch, captions.relationshipPlan));
+  let drawn: ReturnType<typeof renderDetailRelationships> | undefined;
+  const deferred = drawRelationships && captions.deferRelationships;
+  const routes = drawRelationships
+    ? deferred ? { overflow: [] as HTMLButtonElement[], paintLaneContinuations: (scroll: number, near?: number,
+      far?: number) => drawn?.paintLaneContinuations(scroll, near, far) } : drawRelationships()
     : renderTimelineRoutes(frame, view, size, layout.crossExtent, layout.overviewBands ? [] : layout.routes,
       wires, occupied, hits, action, fitLabel, captions);
   if (layout.overviewBands) {
@@ -366,5 +374,6 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   labels.style.setProperty("--gt-view-length", `${length}px`);
   // The caller trims the end tick with its other layout reads.
   mountAxisLabels(axis, axisLabels, false);
-  return { ...routes, key, marks };
+  return { ...routes, key, marks,
+    ...(deferred ? { renderRelationships: () => { drawn ??= drawRelationships(); } } : {}) };
 }

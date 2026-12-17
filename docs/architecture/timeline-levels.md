@@ -235,7 +235,11 @@ one scrollable chart frame with a single date axis. Three seams are shared acros
   lanes and event tracks. When a vertical column level change prepares early,
   it also plans relationship bundles and measures route captions in the
   measurement container; `renderPaint` still places and mounts all marks,
-  using the same measurement fallback if preparation was invalidated.
+  using the same measurement fallback if preparation was invalidated. When
+  such a level change has no plot selection, focus or preview, and
+  is neither a story nor playback paint, its relationship wires and captions
+  are drawn in a message task after the paint; a pan or tile set-up draws
+  them first and a newer paint drops them.
   `restorePaintFocus`
   and `finishPaint` restore focus and hand the frame to motion. Drag offsets
   transform the drawing and tick labels, leaving lane headers pinned along time;

@@ -1791,6 +1791,20 @@ after every paint but the mount paint, which covers this first Decades
 paint. With deferral limited to early-prepared paints, in six interleaved
 local runs each of the unchanged vertical M0 test, first Decades went from
 63, 53, 0, 52, 55 and 0 ms on `2759ee6` to 0, 0, 0, 0, 0 and 54 ms.
+
+The [r10 cohort](https://github.com/caltseng/graphiti/pull/113#issuecomment-7804984182)
+still missed once (51 ms on EPYC 9V74). A CPU-profiled trace of that head
+attributed 11% of the first-Decades render task to drawing relationship
+wires and captions, and most of the rest to the forced layout of the motion
+FLIP and the frame-end style, layout and paint of the moved cards. The third
+change draws the relationship layer in a message task after that frame when
+an early-prepared level change has nothing selected, focused or previewed in
+the plot. Story, playback and phone paints still draw it in the
+paint. The new wires appear one task later and skip the paint's fade. A pan
+or tile set-up draws them first, and a newer paint drops them. In the same
+profiled local test, the render task went from 119.7 to 55.7 ms; the
+relationships took a separate 22.2 ms task. Host load differed between the
+traces, so only the hosted cohort decides the gate.
 #### Filtering during a timeline level change
 
 The follow-up restores the two `timeline ... interrupted` cases from `54b5af2`
