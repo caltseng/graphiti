@@ -172,7 +172,7 @@ async function assertEventCitations(page, root) {
   await page.keyboard.press("Escape");
   const event = root.locator('.gt-event-label[data-gt-action*="dday"]');
   await event.press("Enter");
-  assert.match(await inspector.textContent(), /1944/);
+  assert.match(await inspector.textContent(), /6 Jun 1944/);
   assert.equal(await inspector.locator("p").count(), 1);
   assert.match(await inspector.locator("p").textContent(), /D-Day archive, catalogue 7; Oral history <transcript>/);
   await assertCitations(inspector.locator("p"), ddayCitations);

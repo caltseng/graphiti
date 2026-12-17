@@ -22,8 +22,8 @@ async function setup(page, motion, fakeClock = false) {
     const host = document.createElement("main");
     host.id = "playback-test";
     document.body.replaceChildren(host);
-    window.mountProbe = (motion) => mountTimeline(host, data.value, {
-      motion, nodeLabel: ({ label }) => label, presentationData: { relationshipPhrase: ({ phrase }) => phrase },
+    window.mountProbe = (motion, initialView) => mountTimeline(host, data.value, {
+      motion, initialView, nodeLabel: ({ label }) => label, presentationData: { relationshipPhrase: ({ phrase }) => phrase },
     });
     window.probe = window.mountProbe(motion);
   }, motion);
@@ -70,6 +70,13 @@ test("M1: fit permits revealing the last card and a retained pan updates the pla
   await page.evaluate(() => {
     window.probe.playback.stop();
     window.probe.reveal({ kind: "node", id: "Accession" });
+  });
+  await nextFrame(page);
+  assert.deepEqual(await page.evaluate(() => window.probe.getView().domain), after);
+  await page.evaluate(() => {
+    const saved = window.probe.getView();
+    window.probe.destroy();
+    window.probe = window.mountProbe({ playback: true }, saved);
   });
   await nextFrame(page);
   assert.deepEqual(await page.evaluate(() => window.probe.getView().domain), after);

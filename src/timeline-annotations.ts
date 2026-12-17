@@ -12,6 +12,10 @@ export const describeMonthDate = (date: NormalizedDate): string =>
   `${date.original.approximate ? "About " : ""}${date.precision === "year"
     ? unpadded(date.original.value) : formatCalendarDay(date.firstDay, "month")}`;
 
+export const describeExactDate = (date: NormalizedDate): string => date.precision === "day"
+  ? `${date.original.approximate ? "About " : ""}${Number(date.original.value.slice(-2))} ${formatCalendarDay(date.firstDay, "month")}`
+  : describeMonthDate(date);
+
 export function describePlacement(
   placement: NormalizedPlacement, date: (value: NormalizedDate) => string = describeDate, spoken = false,
 ): string {

@@ -43,7 +43,7 @@ import { selectedStory, storyEmphasis, storySentences } from "./timeline-story.j
 import type { TimelineStory } from "./timeline-story.js";
 import { bindTimelineSelection, kindLabel, sameSelection, timelineButton } from "./timeline-selection.js";
 import type { TimelineSelectionOptions } from "./timeline-selection.js";
-import { spokenPlacement, describeDateRange, describeMonthDate, startDay } from "./timeline-annotations.js";
+import { spokenPlacement, describeDateRange, describeExactDate, describeMonthDate, startDay } from "./timeline-annotations.js";
 import type { NormalizedPlacement } from "./temporal.js";
 
 export type { TimelineLevel, TimelineLevelChange, TimelineTheme } from "./timeline-level.js";
@@ -159,8 +159,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const { focusedLane: _ignored, ...rest } = next;
     return rest;
   };
-  let view = options.initialView
-    ? normalizeLaneFocus(updateTimelineView(parseTimelineView(options.initialView), timeline).view)
+  const initial = options.initialView && parseTimelineView(options.initialView);
+  let restoreDomain = initial?.domain;
+  let view = initial
+    ? normalizeLaneFocus(updateTimelineView(initial, timeline).view)
     : resetTimelineView(timeline, emptyDomain);
   let level = timelineLevel(view.domain);
   // A host or reader orientation choice; otherwise narrow detail levels read top to bottom.
@@ -1868,9 +1870,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     let frame = preparePaint(data || Boolean(storyMove));
     let plan = frame && layoutPaint(frame, early && levelMoved);
     const target = pendingReveal?.selection;
-    // A lane restored by layoutPaint was absent from the previous measurements.
-    if (frame && plan && target?.kind === "node" && sameSelection(view.selection, target)) {
-      const domain = cardDomain(plan.plotLayout, target.id, frame.axisLength, frame.vertical);
+    // Initial cameras and restored lanes have no usable previous measurements.
+    if (frame && plan) {
+      const domain = target?.kind === "node" && sameSelection(view.selection, target)
+        ? cardDomain(plan.plotLayout, target.id, frame.axisLength, frame.vertical)
+        : restoreDomain && restoredCamera(restoreDomain, plan.plotLayout, frame.axisLength, frame.vertical);
+      restoreDomain = undefined;
       if (domain && Math.abs(domain.start - view.domain.start) * frame.axisLength / span() > 0.01) {
         view = { ...view, domain };
         frame = preparePaint(true);
@@ -2041,6 +2046,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       routeChannel.port1.onmessage = () => routeStart?.();
     }
     routeChannel.port2.postMessage(undefined);
+  }
+  function restoredCamera(requested: TimeDomain, layout: Layout<N, E>, axisLength: number, vertical: boolean) {
+    const days = requested.end - requested.start;
+    if (requested.end <= extent().end || requested.start >= extent().end || days > extent().end - extent().start) return;
+    return clampDomain(requested, panExtent(trailingRoom(days, axisLength, vertical, layout))).domain;
   }
   function cardDomain(layout: Layout<N, E>, id: string, axisLength: number, vertical: boolean) {
     const card = layout.marks.find(({ entry }) => entry.kind === "group"
@@ -2420,7 +2430,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       target.setAttribute("aria-keyshortcuts", "F2");
       setOrigin(target);
       const { source } = event.record;
-      const line = el(doc, "p", "", describePlacement(event.placement));
+      const line = el(doc, "p", "", describePlacement(event.placement, describeExactDate));
       if (source) line.append(` \u2014 ${source}`);
       appendCitations(line, allAnnotations.eventCitations.get(id));
       if (!detailsEnabled && !inspector.isConnected) {
@@ -2752,12 +2762,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const requested = parseTimelineView(next);
       let parsed = normalizeLaneFocus(updateTimelineView(requested, timeline).view);
       // A camera saved after panning to the final label must round-trip.
-      if (paintedFrame && requested.domain.end > extent().end && requested.domain.start < extent().end &&
-          requested.domain.end - requested.domain.start <= extent().end - extent().start) {
-        const room = trailingRoom(requested.domain.end - requested.domain.start, paintedFrame.length,
-          requested.orientation === "vertical");
-        parsed = { ...parsed, domain: clampDomain(requested.domain, panExtent(room)).domain };
-      }
+      restoreDomain = paintedFrame ? undefined : requested.domain;
+      const domain = paintedFrame && paintedLayout && restoredCamera(requested.domain, paintedLayout,
+        paintedFrame.length, requested.orientation === "vertical");
+      if (domain) parsed = { ...parsed, domain };
       if (parsed.orientation !== view.orientation) explicitOrientation = true;
       if (!sameSelection(parsed.selection, view.selection)) setOrigin(undefined);
       apply(parsed);
