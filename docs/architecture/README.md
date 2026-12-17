@@ -222,7 +222,9 @@ The view reports the published denominator, known sum and coverage separately.
 Visual slices use the model's exact paths; hatching identifies uncovered extent,
 not an interactive category. Beside a wide chart, bounded columns and connectors
 prioritize tiny visible slices without moving their angular position. At narrow
-widths the numbered callouts wrap below the chart instead of obscuring it.
+widths the numbered callouts wrap below the chart instead of obscuring it
+(shipped behavior superseded by [UI guidance](../design/ui-guidance.md) rule 3:
+narrow layouts should open them behind a compact header button instead).
 The full numbered catalogue exposes every category, including nonnumeric and
 subpixel categories, independent of color, hover or the callout budget. Use the
 arrows/Home/End within callouts or within the catalogue; Enter/Space activate
@@ -608,7 +610,9 @@ proportional scale: each chosen lane is a column of thin lifespan tracks with
 shared card columns, and leaders join each card to its true start. A
 `lanePickerLabel` group (default `Lanes`) optionally filters the columns;
 `initialLanes`, `getVisibleLanes` and `setVisibleLanes` expose the same choice,
-and selecting an entry in a hidden lane shows that lane. Below 600px plot width
+and selecting an entry in a hidden lane shows that lane. (The picker row is
+shipped behavior superseded by [UI guidance](../design/ui-guidance.md) rule 4:
+clickable lane titles with a visible way out replace it.) Below 600px plot width
 these detail levels default to vertical and the overview to horizontal until
 the reader or host chooses an orientation (toolbar, `setOrientation`, a
 `setView` orientation change or a vertical `initialView`).
@@ -619,6 +623,9 @@ stay clear of cards. Give the mount a definite height to bound the complete
 calendar, including controls, range and key, even with `overflow: auto`. Allow
 space for those controls and a readable plot; do not add a vertical scroller
 around the chart. With auto height the phone overview follows page flow.
+The [UI guidance](../design/ui-guidance.md) (rules 3 and 14) supersedes keys,
+playback rows and lists that rest below the plot; they move behind compact
+header-row buttons in later changes.
 
 Pass `relationshipListHost: HTMLElement` to `mountTimeline` to place the
 relationship index in a separate sibling outside the height budget. The mount

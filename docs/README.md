@@ -3,7 +3,9 @@
 - **Requirements:** [timeline](spec/timeline-library-requirements.md),
   [pie/donut](spec/pie-component-requirements.md), and
   [relationship network](spec/network-component-requirements.md). Each spec owns
-  its requirement IDs, scenarios and source provenance.
+  its requirement IDs, scenarios and source provenance. The
+  [UI guidance](design/ui-guidance.md) applies to every chart and overrides
+  conflicting requirement text.
 - **Chart motion:** [M0–M10 requirements](spec/motion-requirements.md),
   [host contract](architecture/README.md#chart-motion) and
   [approved recordings, stills and prototypes](design/motion/README.md).
@@ -14,7 +16,9 @@
   [browser pie/donut](architecture/README.md#browser-pie),
   [browser network](architecture/network.md#browser-component), and
   [geographic globe](architecture/globe.md).
-- **Design:** [timeline zoom design and mocks](design/timeline-zoom-design.md) (the
+- **Design:** [UI guidance](design/ui-guidance.md) (density, chrome, controls,
+  charts and reader-level verification for every UI change, with a review
+  checklist) and [timeline zoom design and mocks](design/timeline-zoom-design.md) (the
   target for P0-12 at every zoom level, orientation, preview and phone width).
 - **Validation:** [integrated evidence, benchmark and release limits](validation.md).
 - **Static reports:** [pinning the tarball, CSP-safe selection and classic-script redraws](../README.md#static-reports).
