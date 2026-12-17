@@ -489,6 +489,8 @@ test("M8: a toolbar pan during a glide steps from where the glide is, not from w
   assert.ok(await glidingNow(page));
   await page.locator("#glide-probe button", { hasText: /^Later$/ }).click();
   await rest(page);
+  // Stopping the glide commits its offset; the queued toolbar paint then rebases it.
+  await nextFrame(page);
   const stepped = await startOf(page) - initial.start;
   const dragged = 180 / width * span;
   assert.ok(stepped > span * .25 + dragged * .8,

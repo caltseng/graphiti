@@ -636,7 +636,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     restoreLaneScroll = next.focusedLane === undefined;
   };
-  const apply = (next: TimelineView, restoreFocus = false, input: ZoomInput = "step") => {
+  const apply = (next: TimelineView, restoreFocus = false, input: ZoomInput = "step", restore?: TimeDomain) => {
+    restoreDomain = restore;
     // A new range replaces a coasting pan instead of fighting it; a selection or orientation
     // change keeps the range the glide has reached.
     if (next.domain.start === view.domain.start && next.domain.end === view.domain.end && haltGlide()) {
@@ -2158,6 +2159,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     dragDomain = undefined;
     panOffset = 0;
     if (moved) {
+      restoreDomain = undefined;
       committedOffset += (view.domain.start - domain.start) * length() / span();
       view = { ...view, domain };
       if (paintedFrame) paintedFrame = { ...paintedFrame, domain };
@@ -2773,12 +2775,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       // A camera saved after panning to the final label must round-trip.
       const sameScale = paintedFrame && requested.orientation === paintedFrame.orientation &&
         requested.domain.end - requested.domain.start === span() && requested.focusedLane === view.focusedLane;
-      restoreDomain = requested.domain.end > extent().end ? requested.domain : undefined;
+      const restore = requested.domain.end > extent().end ? requested.domain : undefined;
       const domain = sameScale && restoredCamera(requested.domain, trailingDays);
       if (domain) parsed = { ...parsed, domain };
       if (parsed.orientation !== view.orientation) explicitOrientation = true;
       if (!sameSelection(parsed.selection, view.selection)) setOrigin(undefined);
-      apply(parsed);
+      apply(parsed, false, "step", restore);
       if (restoreDomain) queue();
     },
     setOrientation: (orientation) => {
@@ -2805,6 +2807,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     },
     resize,
     update(replacement) {
+      restoreDomain = undefined;
       playback.handle.stop();
       const result = updateTimelineView(view, replacement);
       const focused = active();
