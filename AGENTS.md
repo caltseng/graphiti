@@ -49,7 +49,8 @@ design, and evidence before changing behavior.
   integrated suite covering all 3D exhibits and re-record 3D measurements.
   Record measured results and unmet targets in [validation](docs/validation.md);
   don't claim accessibility conformance, capacity, latency guarantees or
-  release readiness without evidence.
+  release readiness without evidence. For an unexpected hosted performance miss,
+  follow the [trace-first process](docs/validation.md#hosted-checks).
 - Follow the [UI guidance](docs/design/ui-guidance.md) for every UI change,
   including chart chrome, controls, gallery pages and docs captures. Answer its
   review checklist in the PR. It overrides conflicting older design or
