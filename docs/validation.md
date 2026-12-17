@@ -69,6 +69,25 @@ Horizontal M0 was fixed by round 1 of #102 and is blocking again (see
 The horizontal M5 entrance budget is blocking again; see
 [M5 entrance commit stall](#m5-entrance-commit-stall).
 
+### 3D-T/02/04/05 citation removal
+
+The reported `1 !== 0` came from the **2D** Key and lists panel exercised
+inside the 3D lifecycle scenario, not from a stale WebGL fallback catalogue.
+[#117](https://github.com/caltseng/graphiti/pull/117) moved 2D citations out of
+the catalogue, which `update()` refreshed synchronously, into a relationship
+index rebuilt by the next animation-frame paint. The immediate `count()`
+observed the old row if Chromium processed it before that paint.
+
+The failures became frequent on [f3324be (#118)](https://github.com/caltseng/graphiti/pull/118),
+which reordered trace styling within the 2D paint. It did not introduce the
+asynchronous index refresh: the assertion already raced the frame on its
+parent. [A failing first attempt](https://github.com/caltseng/graphiti/actions/runs/49998918847/attempts/1)
+and [a passing first attempt](https://github.com/caltseng/graphiti/actions/runs/49998903300/attempts/1)
+on the same commit show that the result depended on timing.
+[#122](https://github.com/caltseng/graphiti/pull/122) fixed the test by waiting
+for the citation link to detach, then still requiring focus on the retained row.
+The scenario is in the required gate and has no quarantine entry.
+
 ### B/C/F/G keyboard details and focus return
 
 Both original failures were at `test/browser/timeline.mjs:154`, immediately
