@@ -208,7 +208,22 @@ separate investigation. That probe stays in the required gate. The
 predeclared zero-miss rule was not met, so this is partial progress, not a
 re-enable. M8 and M3 had no misses.
 
+After merging #129, 16 fresh first attempts of `8565ac6` (no reruns) had no
+M8, M3 or P0-11 budget misses on four CPU classes, including one EPYC 7763
+run. In the same window, `main` `0a84eb5` and `a64a9b5` missed in 4 of 14
+first attempts (EPYC 7763 and Xeon 8370C: M8 glide in three runs, M3 story
+in one and P0-11 selection in one). #113's `776bff2`, which carries the same
+deferral on #129, had one M3 miss in 32 first attempts.
+
+One `8565ac6` run, [50032035858] on EPYC 7763, failed a different
+assertion: the scale benchmark's 109-record vertical decades drag did not
+move the drawing before release. It did not recur in the other 15 runs, in
+#113's 32 or locally (three runs), and the deferral only changes when a pan
+sets tiles up, not how it moves the drawing. It is tracked as a separate
+investigation, and the assertion is unchanged.
+
 [50026148227]: https://github.com/caltseng/graphiti/actions/runs/50026148227/attempts/1
+[50032035858]: https://github.com/caltseng/graphiti/actions/runs/50032035858/attempts/1
 
 [50018341160]: https://github.com/caltseng/graphiti/actions/runs/50018341160/attempts/1
 [50018323888]: https://github.com/caltseng/graphiti/actions/runs/50018323888/attempts/1
@@ -734,14 +749,30 @@ only the painted window and laid out on settle.
 
 `test/browser/timeline-pan-continuity.mjs` (CI step *Gate content continuity
 while panning*) mounts the Observatory fixture at 1440x900 in both
-orientations, zooms to Overview, Decades and Years, and drags 600 px back and
-1,200 px forward along time with a held pointer, then releases into glide. Every
-frame it compares the records that a settled layout of the moving range
+orientations, zooms to Overview, Decades and Years, and drags 600 px toward
+later dates and 1,200 px toward earlier dates, then releases into glide. In
+sampled frames it compares the records that a settled layout of the moving range
 places inside the view (an off-screen probe chart) with drawn, visible marks, and checks that
 the range label matches the moving view. After release it requires the
 settled layout within 100 ms of the glide ending and settled marks within
 2 px of the last moving frame. On main `1918291` it fails with stale range
 labels and missing marks from the first drag; with the change it passes.
+
+A separate drag at each of those levels and orientations crosses the later
+tile hand-off. On each presented frame it checks that every initially visible
+trail-pinned card still inside the view is drawn in the main drawing or
+represented by the visible overscan tile, including when that tile omits the
+record or its copy is outside the visible plot, including behind the pinned
+time axis. The gate checks both viewport axes and repeats the hand-off at
+1000x720 for vertical Overview and horizontal Decades, including a scrolled
+Decades case in forced colors. The pan-budget gate remains p95 under 20 ms
+and no task over 50 ms.
+On Graphiti `2759ee67`, the new check reports missing Observatory cards in both
+orientations. In a separate matched vertical production budget run on Windows
+(Chromium 145.0.7632.6, Ryzen 9 5900HS, 1440x900), the prepared base and fix
+both measured 16.7 ms pan p95 and neither reported a pan long task. Both
+missed the local button-zoom budget (103 ms on the base, 111 ms with the fix);
+the hosted thresholds are unchanged.
 
 Budget work on the production fixture (Scenario N, 1440x900, Windows Ryzen 9
 5900HS):
@@ -761,6 +792,39 @@ preparation that the settle FLIP waits behind. Zoom paint budgets failed on
 **both** builds under that load (main vertical button 94 to 152 ms, pinch 190
 to 213 ms), so they were not attributed to the change; the hosted run is the
 authority for those budgets.
+
+### Glide settle task split
+
+ChurchTree #336's strict 600 px pan check (`checkContinuousPan`, Chromium at
+1440x900, 1227x870 at 1.5x and 390x844 touch) reported 50 to 87 ms tasks
+near settle and one missed 100 ms settle. A timestamped trace of the same
+gesture on the production fixture (vertical, Overview, Decades and Years, three
+runs each per viewport, Windows Ryzen 9 5900HS, Chromium 145) put every long
+task in the glide's final animation frame. That one callback captured the
+moving marks for the settle FLIP (7 to 19 ms), laid out the committed range
+(7 to 15 ms), rendered it (16 to 25 ms), started tiles and the FLIP, then
+restyled (about 6 ms).
+
+The glide end now commits the range and captures the FLIP in its last frame
+but keeps the moving drawing on screen. The settled layout runs in the existing
+early-preparation task and its render in the next task, both before the frame
+that shows it. Input in between paints at once, as before.
+
+| Matched probe, 27 releases each | Releases with a task over 50 ms | Longest |
+|---|---:|---:|
+| Main `0a84eb5`, run 1 | 24 | 93 ms |
+| Main `0a84eb5`, run 2 | 13 | 76 ms |
+| Round 1: layout in its own task | 6 | 64 ms |
+| Round 2: render in its own task too | 0 | — |
+| Interleaved, host at 100% CPU: main | 7 | 76 ms |
+| Interleaved, host at 100% CPU: change | 7 | 69 ms |
+
+Every remaining task in the interleaved rounds followed a short glide that
+moved the full 600 px, on both builds. With the change it is the render task
+alone; under that load rendering the moved range by itself can exceed 50 ms.
+`test/browser/timeline-pan-continuity.mjs` now also requires no task over
+50 ms from release to the settled frame. The hosted run and ChurchTree's
+harness are the authority for that gate.
 
 ## Compact vertical phone layout
 

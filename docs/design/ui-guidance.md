@@ -123,6 +123,7 @@ Answer each for every UI change and note the answers, with screenshots, in the P
 - [ ] One continuous chart, one axis and one scrollbar per axis; time moves only by pan and
       zoom (9, 10).
 - [ ] Drag from anywhere stays fully drawn; a click without movement selects (11).
+      Pinned cards still in view stay drawn even if the overscan tile omits them.
 - [ ] Selecting never scrolls the page or host or moves focus away; no duplicate details
       panel (12).
 - [ ] Hover previews close on pan and pointer leave (13).

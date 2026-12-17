@@ -307,7 +307,7 @@ Scenario N at 1440x900 on the hosted Chromium runner in both orientations.
 | --- | --- |
 | Initial render | No main-thread task over 300 ms |
 | Pan gesture | No main-thread task over 50 ms; p95 frame interval under 20 ms |
-| Pan release (settle layout) | No main-thread task over 150 ms, as for a zoom step |
+| Pan release (settle layout) | No main-thread task over 150 ms, as for a zoom step; with glide (M8), no task over 50 ms from release to the settled layout |
 | Button, wheel and pinch zoom steps | First updated paint within 100 ms; no main-thread task over 150 ms |
 | Calendar level change | First updated level paint within 250 ms |
 
@@ -321,6 +321,8 @@ view) at that edge until their own start or end enters the view.
 **Content continuity while panning (Scenario N).** In every frame of a drag or
 glide along time, in either orientation and at every level, every card, group,
 route and label that the layout at rest would place in the visible view is drawn.
+A trail-pinned card still in view remains drawn if the later overscan tile
+does not replace it.
 Keep an overscan buffer of real layouts at least one view length beyond each edge,
 prepared at rest and extended in frame-budgeted steps (one layout or one drawing
 per task) as the moving view nears its edge. The range label, axis ticks and a
