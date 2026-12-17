@@ -43,7 +43,9 @@ for has merged (Graphiti #83, #84).
 5. **Interruptible.** Any new input cancels or retargets the running animation from its current
    value; no queued animations; motion never blocks input.
 6. **Reduced motion.** With `prefers-reduced-motion: reduce` or host `level: "reduced"`: no
-   movement; changes are instant or a 100 ms crossfade; playback steps discretely.
+   movement; changes are instant or a 100 ms crossfade; playback steps discretely. If the
+   effective level changes while playback runs, it pauses before the next tick paints, even when
+   the browser misses the media-query change event.
 7. **Autoplay limits.** Anything moving longer than 5 s has visible pause, stop and speed controls
    (WCAG 2.2.2); nothing autoplays unless the host opts in; the still-going cue stops after 3 s.
 8. **Truthful end states.** Temporal anchors, values and membership are exact at rest. Growth

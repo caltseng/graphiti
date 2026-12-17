@@ -180,6 +180,60 @@ for (const preference of ["system", "host"]) {
   });
 }
 
+for (const [start, missed] of [["native-key", true], ["host-key", true], ["pointer", true], ["native-key", false],
+  ["pointer", false]]) {
+  test(`M1: reduced motion mid-play pauses ${start}-started playback at 844x390${missed ? " when the change event is missed" : ""}`, async (t) => {
+    const page = await pageFor(t, { reducedMotion: "no-preference", viewport: { width: 844, height: 390 } });
+    if (missed) await page.evaluate(() => {
+      // Reproduce browsers that keep matches current but never deliver the change event.
+      const add = MediaQueryList.prototype.addEventListener;
+      MediaQueryList.prototype.addEventListener = function (type, ...rest) {
+        if (type === "change" && /prefers-reduced-motion/.test(this.media)) return;
+        return add.call(this, type, ...rest);
+      };
+    });
+    await setup(page, { playback: true, compactPlayback: true });
+    const root = page.locator("#playback-test");
+    const toggle = root.getByRole("button", { name: "Play history", exact: true });
+    const scrub = root.locator(".gt-playback input[type=range]");
+    await scrub.evaluate((node) => {
+      window.dateTicks = 0;
+      new MutationObserver(() => window.dateTicks++).observe(node, { attributeFilter: ["aria-valuetext"] });
+    });
+    if (start === "native-key") {
+      await toggle.focus();
+      await page.keyboard.press("Enter");
+    } else if (start === "host-key") {
+      await page.evaluate(() => {
+        const open = document.createElement("button");
+        open.textContent = "Playback";
+        open.addEventListener("click", () => {
+          const play = document.createElement("button");
+          play.textContent = "Play history";
+          play.addEventListener("click", () => window.probe.playback.play());
+          open.after(play);
+          play.focus();
+        });
+        document.body.prepend(open);
+      });
+      await page.getByRole("button", { name: "Playback", exact: true }).focus();
+      await page.keyboard.press("Enter");
+      await page.locator("body > button", { hasText: "Play history" }).press("Enter");
+    } else await toggle.click();
+    assert.equal(await toggle.getAttribute("aria-pressed"), "true");
+    await page.waitForFunction(() => window.dateTicks >= 2);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    assert.equal(await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches), true);
+    await nextFrame(page);
+    const paused = Number(await scrub.inputValue());
+    await nextFrame(page);
+    await page.waitForTimeout(600);
+    assert.equal(await toggle.getAttribute("aria-pressed"), "false");
+    assert.equal(Number(await scrub.inputValue()), paused);
+    assert.ok(paused < Number(await scrub.getAttribute("max")), "playback never jumps to the end");
+  });
+}
+
 test("M1 with M4: hiding a lane while paused never shows masked future labels", async (t) => {
   const page = await pageFor(t);
   await page.emulateMedia({ reducedMotion: "no-preference" });
