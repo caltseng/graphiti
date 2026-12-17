@@ -14,7 +14,7 @@ export const sampleInventory = {
     root("Samples from the coastal survey", 1000, "partial"),
     record("shallows", "root", "Shallow shelf", numeric(420), {
       breakdown: breakdown(420),
-      metadata: "Source: synthetic field register, shallow shelf.",
+      metadata: [{ marker: 1, name: "Synthetic field register, shallow shelf", href: "/demo/sample-register.html#shallow-shelf" }],
     }),
     ...[
       ["Open channel", 140], ["Tidal flats", 70], ["Outer reef", 48], ["North cove", 42],
@@ -28,7 +28,7 @@ export const sampleInventory = {
     record("shore", "shallows", "Rocky shore", numeric(201, "201 (rounded)"), { breakdown: breakdown(201, "partial") }),
     record("basin", "shallows", "Inshore basin", numeric(220, "220 (rounded)")),
     record("ridge", "shore", "Tide pool ridge", numeric(73), {
-      metadata: "Source: synthetic field register, ridge transect 04.",
+      metadata: [{ marker: 2, name: "Synthetic field register, ridge transect 04", href: "/demo/sample-register.html#ridge-transect-04" }],
     }),
     record("crevice", "shore", "Underwater crevice", {
       kind: "threshold", display: "Below reporting threshold", reason: "The synthetic register does not publish a count.",

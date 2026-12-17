@@ -373,6 +373,30 @@ lanes. See the [months](gallery/ww2-phone-horizontal-months.png),
 [years](gallery/ww2-phone-horizontal-years.png) and
 [decades](gallery/ww2-phone-horizontal-decades.png) captures.
 
+## Inline citation evidence
+
+On the 109-record, 90-relationship Observatory fixture with a synthetic
+calendar event, Chromium 145 with visible scrollbars rendered the full
+credit and `[8]` in one paragraph instead of a separate `Source:` paragraph.
+At 1440x900 and 1227x870 (1.5 device scale), the inspector used about 124 CSS
+pixels instead of 132; at 390x844 it used about 112 instead of 119. On the
+phone viewport the credit wrapped, but `[8]` stayed with its last word and
+the page did not overflow horizontally.
+
+Browser scenarios cover the event inspector and its fallback, Timeline
+detail/preview/list rendering and the shared 3D catalogue, Pie coverage and
+list rows in both modes, both Bars tables, and Network in both modes. They
+check adjacent marker text and destinations, source names, and placement on
+the same line; the calendar also checks visible keyboard focus and
+navigation. The Pie gallery fixture follows a linked marker to its synthetic
+register. Narrow Pie rows keep the first citation with the end of the
+cited value, even when the value wraps and later markers continue below.
+Pie and Timeline catalogues keep focus on a retained citation when rebuilt.
+Timeline's relationship preview keeps the focused source when markers are
+reordered, returns focus to the row action when that source is removed, and
+copies citation names and destinations.
+This is Chromium evidence, not physical-device or screen-reader certification.
+
 ## Fixed bars evidence
 
 Run `npm run build`, `node --test test/bars.test.mjs` and
@@ -1296,6 +1320,18 @@ The M0 local quick run (Windows / Ryzen 9 5900HS, Chromium 145.0.7632.6,
 SwiftShader, 1280 × 900) met the 3D targets on all six workloads: worst
 cold switch 138 ms, worst orbit p95 16.8 ms, and worst selection p95 50 ms.
 This is separate from the production timeline motion gate above.
+
+The inline-citation update's first local quick run on the same reported setup
+met the timing targets: 97.6 ms worst cold switch, 16.8 ms worst orbit p95,
+and 38.3 ms worst selection p95. After review fixes, one run met the timing
+targets but fell below the draw-count check on three workloads despite
+visible orbit movement. An isolated repeat passed, as did the run
+after the alignment and focus fixes: 155.9 ms worst cold switch, 16.8 ms
+worst orbit p95, and 61.8 ms worst selection p95 across six workloads.
+After preserving focus across default marker renumbering, all six workloads
+passed: 160.6 ms worst cold switch, 16.8 ms worst orbit p95, and 46 ms worst
+selection p95.
+These short samples do not establish a performance improvement.
 
 The [hosted SwiftShader run for shared camera controls](https://github.com/caltseng/graphiti/actions/runs/49696695814)
 met all three targets and retains raw JSON and captures in `gallery-3d-evidence`. Occlusion can hide

@@ -1,6 +1,7 @@
 import type { Result } from "./validation.js";
 
 export type { Result } from "./validation.js";
+export type { ChartCitation } from "./chart-citations.js";
 export { MotionOptionsError } from "./motion.js";
 export type { MotionCapability, MotionDiagnostic, MotionHandle, MotionLevel, MotionOption, MotionOptions } from "./motion.js";
 export type { StoryDiagnostic, StoryHandle, StoryOptions, StoryStep } from "./story.js";

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { useBrowser } from "./harness.mjs";
+import { assertCitations } from "./citations-helpers.mjs";
 
 const open = useBrowser({
   launchOptions: { args: ["--disable-features=SyntheticPointerActions", "--enable-unsafe-swiftshader"] },
@@ -318,7 +319,9 @@ test("3D-N: camera controls preserve selection; update, context retry and destro
     host.id = "network-spatial-probe";
     document.querySelector("main").prepend(host);
     const mounted = mountNetwork3D(host, frequency, { name: "Probe", layout: networkOptions,
-      describeObservation: ({ description }) => description });
+      describeObservation: ({ description }) => description,
+      citations: ({ record }) => record.id === "mira-north"
+        ? [{ marker: 3, name: "Frequency ledger", href: "#ledger" }] : undefined });
     if (!mounted.ok) throw new Error(JSON.stringify(mounted.diagnostics));
     window.networkProbe = { view: mounted.value, frequency };
   });
@@ -329,6 +332,7 @@ test("3D-N: camera controls preserve selection; update, context retry and destro
   const locate = () => page.evaluate(() => window.networkProbe.view.locate({ kind: "node", id: "mira-north" }));
   await stage.waitFor();
   await picker.selectOption(key("node", "mira-north"));
+  await assertCitations(root.locator(".gn-details h3"), [[3, "Frequency ledger", "#ledger"]]);
   const initial = await locate();
   assert.ok(initial);
   await stage.press("ArrowRight");
@@ -518,7 +522,8 @@ test("NET-E/G: atomic updates, serialized state, resize and independent cleanup"
     const host = document.createElement("div");
     host.id = "probe";
     document.querySelector("main").prepend(host);
-    const mounted = mountNetwork(host, frequency, { name: "Probe", layout: networkOptions });
+    const mounted = mountNetwork(host, frequency, { name: "Probe", layout: networkOptions,
+      citations: (_selection, observation) => [{ name: "Observation ledger", href: `#${observation.id}` }] });
     if (!mounted.ok) throw new Error(JSON.stringify(mounted.diagnostics));
     window.network = mounted.value;
     return mounted.value.getState();
@@ -563,6 +568,7 @@ test("NET-E/G: atomic updates, serialized state, resize and independent cleanup"
   assert.deepEqual(updated.roundTrip, before);
   assert.match(await root.locator(".gn-details").innerText(), /<img src=broken>/);
   assert.equal(await root.locator("img").count(), 0);
+  await assertCitations(root.locator(".gn-details h3"), [[1, "Observation ledger", "#replacement"]]);
 
   await root.getByRole("button", { name: "Clear selection" }).focus();
   await page.evaluate(() => {

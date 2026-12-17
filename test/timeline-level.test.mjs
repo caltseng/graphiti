@@ -153,7 +153,15 @@ test("P0-12 Scenario M: structured event citations reject invalid names and dest
   const annotations = timeAnnotations([], [getterEvent]);
   assert.equal(annotations.events[0].record, getterEvent);
   assert.equal(annotations.events[0].placement.date.precision, "year");
-  assert.deepEqual(annotations.eventSourceLinks.get(event.id), sourceLink);
+  assert.deepEqual(annotations.eventCitations.get(event.id),
+    [{ marker: "1", name: sourceLink.label, href: sourceLink.href }]);
+  const links = timeAnnotations([], [{ ...event, source: "Ledger", sourceLink: { label: "[8]", href: "#ledger" },
+    citations: [{ name: "Register", href: "#register" }] }]).eventCitations.get(event.id);
+  assert.deepEqual(links, [
+    { marker: "8", name: "Ledger", href: "#ledger" }, { marker: "2", name: "Register", href: "#register" },
+  ]);
+  assert.throws(() => timeAnnotations([], [{ ...event, citations: [{ name: "Register", href: "" }] }]),
+    /"cited" citations\[0\]\.href/);
   assert.throws(() => timeAnnotations([], [{ ...event, sourceLink: { ...sourceLink, label: " " } }]),
     /"cited" sourceLink\.label/);
   for (const href of ["", "https://[", "java\tscript:alert(1)", "data:text/html,test"]) {

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { useBrowser } from "./harness.mjs";
+import { assertCitations } from "./citations-helpers.mjs";
 
 const pageFor = useBrowser({
   ready: (page) => page.locator("#sample-inventory .gp-catalogue button").first().waitFor(),
@@ -85,10 +86,13 @@ test("PIE-A/B/E/F: rendered geometry, unavailable values and published versus ge
   await page.evaluate(() => {
     const { makeModel, mount, numeric, root, record } = window.pie;
     const model = makeModel([root("Circle", 12), record("only", "root", "Only value", numeric(12))]);
-    window.states = mount("states", model, { radii: { outer: Number.MAX_VALUE, inner: 0 } });
+    window.states = mount("states", model, { radii: { outer: Number.MAX_VALUE, inner: 0 },
+      citations: () => [{ marker: 8, name: "Sample ledger", href: "#sample-register" }] });
     window.circleModel = model;
   });
   const fullPath = () => slice(probe, "only").getAttribute("d");
+  await assertCitations(probe.locator(".gp-coverage"), [[8, "Sample ledger", "#sample-register"]]);
+  await assertCitations(probe.locator(".gp-catalogue .graphiti-cited-control"), [[8, "Sample ledger", "#sample-register"]]);
   assert.equal(await probe.locator(".gp-chart svg").getAttribute("viewBox"), "-1.06 -1.06 2.12 2.12");
   assert.match(await fullPath(), /^M 0 -1 A .* A .* 0 -1 Z$/);
   assert.doesNotMatch(await fullPath(), /NaN|Infinity| L /);
@@ -114,6 +118,12 @@ test("PIE-A/B/E/F: rendered geometry, unavailable values and published versus ge
     assert.match(await probe.locator(".gp-coverage").textContent(), missing ? /No numeric values/ : /All known numeric values are zero/);
     assert.match(await probe.locator(".gp-catalogue").textContent(), missing ? /<1.*Not reported.*Withheld.*Suppression.*No observation/ : /0\.00/);
   }
+
+  await row(gallery, "ridge").click();
+  const detail = page.locator("#sample-detail");
+  await assertCitations(detail, [[2, "Synthetic field register, ridge transect 04", "/demo/sample-register.html#ridge-transect-04"]]);
+  await detail.getByRole("link").press("Enter");
+  await page.getByRole("heading", { name: "[2] Ridge transect 04" }).waitFor();
 });
 
 test("PIE-C/D/H: narrow readable callouts, desktop connectors, all categories and synchronized keyboard targets", async (t) => {
@@ -135,6 +145,18 @@ test("PIE-C/D/H: narrow readable callouts, desktop connectors, all categories an
     a.bottom <= b.top || b.bottom <= a.top || a.right <= b.left || b.right <= a.left)));
   const catalogue = gallery.locator(".gp-row-action");
   assert.equal(await catalogue.count(), 17);
+  const citedGroup = gallery.locator(".gp-catalogue .graphiti-cited-control").first();
+  await assertCitations(citedGroup, [[1, "Synthetic field register, shallow shelf", "/demo/sample-register.html#shallow-shelf"]]);
+  assert.match(await citedGroup.textContent(), /Shallow shelf: 420\s*\[1\]$/);
+  const source = citedGroup.getByRole("link");
+  await source.focus();
+  await page.evaluate(async () => {
+    const { createPieModel } = await import("/dist/pie.js");
+    const { sampleInventory } = await import("/demo/pie-fixtures.mjs");
+    const result = window.graphitiPie.update(createPieModel(sampleInventory).value);
+    if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+  });
+  assert.equal(await source.evaluate((link) => document.activeElement === link), true);
   assert.equal(await gallery.locator('.gp-row-action[tabindex="0"]').count(), 1);
   assert.match(await row(gallery, "unavailable").evaluate((button) =>
     document.getElementById(button.getAttribute("aria-describedby")).textContent), /field log was incomplete/);
@@ -173,6 +195,37 @@ test("PIE-C/D/H: narrow readable callouts, desktop connectors, all categories an
     return panel.slices.find(({ record }) => record.id === "site-15").path;
   });
   assert.equal(d, expected);
+});
+
+test("PIE-H: many intact citation markers wrap without horizontal overflow", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 320, height: 900 } });
+  await setupProbes(page);
+  await page.evaluate(() => {
+    const { makeModel, mount, numeric, root, record } = window.pie;
+    const model = makeModel([root("Sample count", 5),
+      record("only", "root", "Only value from the shallow shelf survey with its exact published total", numeric(5))]);
+    mount("long-citations", model, { citations: () =>
+      Array.from({ length: 12 }, (_, i) => ({ marker: 100 + i, name: "Register", href: `#entry-${i}` })) });
+  });
+  for (const selector of [".gp-coverage", ".graphiti-cited-control"]) {
+    const line = page.locator(`#long-citations ${selector}`);
+    assert.equal(await line.locator("a").count(), 12);
+    assert.ok(await line.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+    assert.ok(await line.locator("a").evaluateAll((anchors) => anchors.every((link) => {
+      const text = document.createRange();
+      text.selectNodeContents(link);
+      return text.getClientRects().length === 1;
+    })));
+  }
+  const row = page.locator("#long-citations .graphiti-cited-control");
+  await assertCitations(row, Array.from({ length: 12 }, (_, i) => [100 + i, "Register", `#entry-${i}`]));
+  assert.ok(await row.evaluate((line) => {
+    const links = line.querySelectorAll("a");
+    const range = document.createRange();
+    range.selectNodeContents(line.querySelector("button"));
+    return range.getClientRects().length > 1 &&
+      links[0].getBoundingClientRect().top < links[links.length - 1].getBoundingClientRect().top;
+  }), "the cited value wraps and later markers continue below its last line");
 });
 
 test("PIE-G/H: slice and label drill, center/back/reset, leaf detail and restored host state", async (t) => {

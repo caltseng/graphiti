@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { useBrowser } from "./harness.mjs";
+import { assertCitations } from "./citations-helpers.mjs";
 
 const openPage = useBrowser({ launchOptions: { args: ["--enable-unsafe-swiftshader"] } });
 async function setup(t, viewport) {
@@ -20,6 +21,7 @@ async function setup(t, viewport) {
     const fallbacks = [];
     const view = unwrap(mountPie3D(host, model, {
       onDetail: (r) => details.push(r.id), onFallback: (e) => fallbacks.push(e.message),
+      citations: ({ id }) => id === "shallows" ? [{ name: "Shallow shelf survey", href: "#shelf-survey" }] : undefined,
     }));
     window.pie3d = { view, model, host, details, fallbacks, unwrap, mountPie3D, buildPieScene,
       createPieModel, root, record, numeric };
@@ -79,9 +81,12 @@ test("3D-P/01/02/03: real top/side/underside depth picks, open donut hole and no
     top: ["only", undefined], side: ["only"], underside: ["only"], solid: ["only"],
     gap: [undefined], front: ["z-front"],
   });
+  await assertCitations(page.locator("#probe3d .gp-catalogue .graphiti-cited-control"),
+    [[1, "Shallow shelf survey", "#shelf-survey"]]);
   await clickAnchor(page, "shallows");
   assert.equal(await page.locator("#probe3d .gp-title").textContent(), "Shallow shelf");
   assert.match(await page.locator("#probe3d .gp-coverage").textContent(), /421.*angles use the known total/);
+  await assertCitations(page.locator("#probe3d .gp-coverage"), [[1, "Shallow shelf survey", "#shelf-survey"]]);
 });
 
 test("3D-P/02/05: drill, leaf, Up/Back/reset, mode/variant state and atomic interrupted updates", async (t) => {

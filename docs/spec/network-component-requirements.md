@@ -35,6 +35,10 @@ network from scratch with the [shared boundaries](../architecture/README.md).
 | NET-07 | Keep multiple mounts independent across selection, camera, resize, update and cleanup. Use DOM-safe text and synthetic fixtures only. Provide explicit empty/partial states; no real contacts, messages, photos, source access, requests to collect data, persistence of private evidence or telemetry. |
 | NET-08 / M10 | Optionally scrub host-supplied dated periods in 2D via a keyboard-operable slider or exact-date host setter. Crossfade dated relationships and activity-band membership in fixed slots; undated relationships stay visible and labeled. No pulses or implied strength. Reduced motion is instant; off restores the static snapshot without capability controls, listeners or animations. |
 
+Linked sources for the current observation end the inspector heading as
+[named inline markers](../architecture/README.md#inline-citations) in both modes.
+Existing evidence keys remain available.
+
 ## Acceptance scenarios
 
 | Scenario | Requirements | Observable outcome |
