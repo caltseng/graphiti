@@ -436,8 +436,8 @@ have built-in transient inspection, not serialized IDs.
 
 ### Timeline playback
 
-Set `motion: { playback: true }` to show the keyboard-operable Play history,
-Pause, Stop, speed (0.5x to 4x) and date scrub controls in a dated 2D calendar.
+Set `motion: { playback: true }` to show the keyboard-operable Play history
+(play/pause) toggle, Stop, speed (0.5x to 4x) and date scrub controls in a dated 2D calendar.
 Enabling never starts playback. Hosts can explicitly call `browser.playback.play()`,
 `pause()`, `seek(day)` or `stop()`. A seek pauses and clamps a finite UTC epoch day
 to the visible domain; `play()` and `seek()` return `false` when the feature is
