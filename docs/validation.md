@@ -381,10 +381,10 @@ With refitting, the sparse window shows all members directly, and the dense
 window again summarizes on the return pan. At phone width the minimum lane
 tracks still use sideways overflow. The check compares exact record IDs,
 anchors to within 1px of proportional dates, settled card overlap, and
-overscan card widths during both drags. Two controlled Chromium cases also
-check expansion when larger probes overflow and when the previous pool
-exactly fills the width. Both previously left four groups; both now expand
-a group and keep the dense neighboring tile inside the paint's clip.
+overscan card widths during both drags. Controlled Chromium cases check
+expansion when larger probes overflow, at an exact fit, and when groups at
+the minimum overflow by one pixel. A dense neighbor case checks a 1325px
+clip where the minimum would clip a card but one more track fits.
 Set `GRAPHITI_TIMELINE_POOL_SCREENSHOTS`
 to an output directory to capture the settled sparse views. On the same local
 1440x900 vertical budget probe, pan p95 was 16.8ms before and 16.7ms after,

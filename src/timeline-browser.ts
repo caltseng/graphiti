@@ -1694,25 +1694,31 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       let pool = tile ? tile.fittedRowPool ?? rowPool :
         fitVertical && fittedPool?.key === poolKey ? Math.min(rowPool, fittedPool.pool) : rowPool;
       plotLayout = build(pool);
-      if (fitVertical) {
-        const trackPitch = 104;
-        const fitWidth = tile?.clipWidth ?? width;
-        const maxExtraBuilds = tile ? 2 : 3;
+      const trackPitch = 104;
+      if (fitVertical && tile && plotLayout.crossExtent > tile.clipWidth && pool > count) {
+        const estimated = pool - Math.ceil((plotLayout.crossExtent - tile.clipWidth) / trackPitch);
+        // The minimum can make groups wider. Sample the neighboring pool before falling back to it.
+        const smaller = new Set([Math.min(pool - 1, Math.max(count + 1, estimated)), count + 1, count]);
+        for (const next of smaller) {
+          if (next >= pool) continue;
+          const reduced = build(next);
+          if (reduced.crossExtent < plotLayout.crossExtent) plotLayout = reduced;
+          if (reduced.crossExtent <= tile.clipWidth) break;
+        }
+      } else if (fitVertical && !tile) {
         let ceiling = rowPool;
-        for (let tries = 0; tries < maxExtraBuilds; tries++) {
-          const spare = fitWidth - plotLayout.crossExtent;
-          const last = tries === maxExtraBuilds - 1;
-          if (spare < 0) {
-            if (pool <= count) break;
+        for (let tries = 0; tries < 3; tries++) {
+          const spare = width - plotLayout.crossExtent;
+          if (spare < 0 && pool > count) {
             ceiling = pool - 1;
-            pool = tile && last ? count : Math.max(count, pool - Math.ceil(-spare / trackPitch));
+            pool = Math.max(count, pool - Math.ceil(-spare / trackPitch));
             plotLayout = build(pool);
           } else {
-            if (tile || pool >= ceiling) break;
-            // Even at an exact fit, ungrouping may narrow the layout. Reserve the last probe for one more track.
-            const next = last ? pool + 1 : Math.min(ceiling, pool + Math.max(1, Math.floor(spare / trackPitch)));
+            if (pool >= ceiling) break;
+            // Ungrouping can narrow even an overflowing minimum. The last probe always tries just one track.
+            const next = tries === 2 ? pool + 1 : Math.min(ceiling, pool + Math.max(1, Math.floor(spare / trackPitch)));
             const grown = build(next);
-            if (grown.crossExtent > fitWidth) {
+            if (grown.crossExtent > width) {
               ceiling = next - 1;
             } else {
               pool = next;
@@ -1720,10 +1726,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
             }
           }
         }
-        if (!tile) {
-          fittedPool = { key: poolKey, pool };
-          fittedRowPool = pool;
-        }
+        fittedPool = { key: poolKey, pool };
+        fittedRowPool = pool;
       }
       if (fitVertical && plotLayout.crossExtent < width) plotLayout = { ...plotLayout, crossExtent: width };
     }

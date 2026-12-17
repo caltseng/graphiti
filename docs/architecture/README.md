@@ -386,10 +386,11 @@ The mount derives the pool from the free plot height (horizontal) or width
 same width, lane count and level. It drops tracks when the measured layout
 overflows, or probes back toward the width-derived pool, keeping only growth
 that fits. The last of at most three extra builds tries one more track when
-larger probes fail; even an exact fit can benefit if ungrouping narrows the
-layout. Overscan tiles start from that paint's final pool and shrink only if
-they overflow its clip, with at most two extra builds during preparation.
-Once laid out, a tile keeps its track widths throughout the paint.
+larger probes fail. At the minimum, this can remove a group wide enough to
+overflow where its individual cards fit. Overscan tiles start from that
+paint's final pool. If a tile overflows the clip, it samples up to three
+smaller pools during preparation, including one track above the minimum
+before the minimum itself. A tile keeps its track widths throughout the paint.
 Off-domain ports stay available to routes. Leaders connect displaced labels
 to unchanged time coordinates; overlapping durations use separate rails.
 

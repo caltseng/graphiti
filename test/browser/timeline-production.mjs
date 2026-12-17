@@ -1223,29 +1223,37 @@ for (const [width, height, deviceScaleFactor] of [[1440, 900, 1], [1227, 870, 1.
   });
 }
 
-for (const { name, width, sparseWidth, groupWidth } of [
-  { name: "larger fits overflow", width: 1420, sparseWidth: 226, groupWidth: 226 },
+for (const { name, width, sparseWidth, groupWidth, uneven = false } of [
+  { name: "larger probes overflow", width: 1420, sparseWidth: 226, groupWidth: 226 },
   { name: "the current pool exactly fits", width: 1376, sparseWidth: 115, groupWidth: 320 },
+  { name: "the minimum overflows by a pixel", width: 1375, sparseWidth: 115, groupWidth: 320 },
+  { name: "a dense neighbor fits only above the minimum", width: 1325, sparseWidth: 123, groupWidth: 153, uneven: true },
 ]) {
-  test(`UG-8: vertical lanes try one more track when ${name}`, async (t) => {
+  test(`UG-8: vertical lanes refit when ${name}`, async (t) => {
     const page = await pageFor(t, { viewport: { width: 1500, height: 900 } });
     await page.addStyleTag({ content: `
       #pool-probe .gt-viewport { width: ${width}px; border: 0; overflow: hidden; }
       #pool-probe .gt-measure .gt-date { width: 40px; }
       #pool-probe .gt-measure .gt-lane-title { width: 42px; height: 18px; }
       #pool-probe .gt-measure .gt-label { max-width: none !important; width: 90px; height: 80px; }
-      #pool-probe .gt-measure .gt-label[aria-label^="Dense"] { width: 320px; }
+      #pool-probe .gt-measure .gt-label[aria-label^="Dense"] { width: ${uneven ? 125 : 320}px; }
+      #pool-probe .gt-measure .gt-label[aria-label^="Dense A"] { width: ${uneven ? 115 : 320}px; }
+      #pool-probe .gt-measure .gt-group-label[aria-label^="Dense"] { width: 320px; }
       #pool-probe .gt-measure .gt-label[aria-label^="Sparse"] { width: ${sparseWidth}px; }
       #pool-probe .gt-measure .gt-group-label[aria-label^="Sparse"] { width: ${groupWidth}px; }
     ` });
-    const probe = await page.evaluateHandle(async () => {
+    const probe = await page.evaluateHandle(async (uneven) => {
       const { createTimeline } = await import("/dist/timeline.js");
       const { mountTimeline } = await import("/dist/timeline-browser.js");
       const day = (year, date = 1) => Date.UTC(year, 0, date) / 86_400_000;
       const lanes = ["A", "B", "C", "D"];
-      const nodes = lanes.flatMap((lane) => [1505, 1605, 1606, 1607, 1608, 1609, 1705, 1706, 1955]
-        .map((year) => ({ id: `${lane}-${year}`, kind: "event", lane, label: `${year < 1600 || year > 1800 ? "Outer" :
-          year < 1700 ? "Dense" : "Sparse"} ${lane} ${year}`, year })));
+      const nodes = lanes.flatMap((lane) => {
+        const dense = uneven ? (lane === "A" ? [1601, 1602] : [1601, 1602, 1604, 1608, 1616]) :
+          [1605, 1606, 1607, 1608, 1609];
+        const sparse = uneven ? [1701, 1702, 1704, 1708, 1716] : [1705, 1706];
+        return [["Outer", [1505, 1955]], ["Dense", dense], ["Sparse", sparse]].flatMap(([label, years]) =>
+          years.map((year) => ({ id: `${lane}-${year}`, kind: "event", lane, label: `${label} ${lane} ${year}`, year })));
+      });
       const model = createTimeline({ nodes, edges: [] }, {
         placementOf: ({ year }) => ({ kind: "point", date: { value: String(year) } }),
         edgePlacementOf: () => ({ kind: "unplaced" }),
@@ -1263,21 +1271,33 @@ for (const { name, width, sparseWidth, groupWidth } of [
           domain: { start: day(1600), end: day(1700) } },
       });
       return { chart, sparse: { start: day(1700), end: day(1800, 2) } };
-    });
+    }, uneven);
     const plot = page.locator("#pool-probe .gt-viewport");
     const groups = plot.locator(".gt-surface .gt-group-label");
-    assert.equal(await groups.count(), 4, "dense labels start at the minimum track pool");
+    const denseGroups = await groups.count();
+    assert.ok(denseGroups >= 3, "the dense window starts with grouped cards");
     assert.equal(await plot.evaluate((node) => node.clientWidth), width);
     await probe.evaluate(({ chart, sparse }) => chart.setView({ ...chart.getView(), domain: sparse }));
     await nextFrame(page);
-    assert.ok(await groups.count() < 4, "the refit expands a group rather than stranding the minimum pool");
+    if (!uneven) assert.ok(await groups.count() < denseGroups, "the refit expands a group rather than keeping the dense pool");
     const denseTile = plot.locator('[data-gt-tile="-1"] .gt-label[data-gt-tile-action]');
     await denseTile.first().waitFor({ state: "attached" });
-    const clipped = await denseTile.evaluateAll((cards) => {
-      const right = cards[0].closest(".gt-tiles").getBoundingClientRect().right;
-      return cards.filter((card) => card.getBoundingClientRect().right > right + 1).length;
+    const tile = await denseTile.evaluateAll((cards) => {
+      const clip = cards[0].closest(".gt-tiles").getBoundingClientRect();
+      return {
+        width: clip.width,
+        members: cards.flatMap((card) => JSON.parse(card.dataset.gtTileAction)[1]).sort(),
+        clipped: cards.filter((card) => card.getBoundingClientRect().right > clip.right + 1)
+          .map((card) => card.dataset.gtTileAction),
+      };
     });
-    assert.equal(clipped, 0, "the expanded paint prepares its dense neighbor inside the same clip");
+    assert.equal(tile.width, width, "the tile does not widen the paint's clip");
+    assert.deepEqual(tile.clipped, [], "the expanded paint prepares its dense neighbor inside the same clip");
+    if (uneven) {
+      const expected = ["A", "B", "C", "D"].flatMap((lane) =>
+        (lane === "A" ? [1601, 1602] : [1601, 1602, 1604, 1608, 1616]).map((year) => `${lane}-${year}`));
+      assert.deepEqual(tile.members, expected, "the tile represents every dense neighbor once");
+    }
   });
 }
 
