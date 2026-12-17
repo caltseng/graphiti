@@ -35,6 +35,21 @@ scope; consumer repositories own their integrations.
 | Graphiti network Chromium | 2D and 3D network, ordinal lineage and static reports |
 | Graphiti bars Chromium | Fixed bars and captures |
 
+**Diagnose the first unexpected performance miss.** Before another broad
+cohort, trace a small, matched baseline/candidate sample on the implicated
+runner classes. Use the same workload, sampler and browser settings. Record
+both commit SHAs, runner image and CPU model, and links to the runs and
+traces. Use the traces to decide what to change next, not to certify timing
+budgets: instrumentation can change the timings.
+
+**Declare release evidence separately.** Before dispatching, declare one
+final cohort without trace instrumentation on the proposed merge head: its
+size and required coverage of the implicated runner classes, the pass rule,
+and how missing runs or unsampled classes affect the decision. Size it for
+that coverage; 32 runs is not a general requirement. Report misses and missing
+samples rather than retrying until green. Keep the existing samplers and
+thresholds.
+
 ## Pie drill motion
 
 Headless Chromium 145.0.7632.6 on Windows (AMD Ryzen 9 5900HS) ran three
@@ -1867,6 +1882,22 @@ Chromium's lazily added style attribute keeps one place in the markup. In the sa
 profiled local test, the render task went from 119.7 to 55.7 ms; the
 relationships took a separate 22.2 ms task. Host load differed between the
 traces, so only the hosted cohort decides the gate.
+
+[r11](https://github.com/caltseng/graphiti/pull/113#issuecomment-7809772798)
+tested that material change on `d937fba`: 32 candidate first attempts met the
+predeclared rule of zero vertical M0 misses, with no reruns or replacements.
+Only five were on EPYC 7763. One baseline dispatch never produced a run; it
+was not replaced, and baseline results did not decide the gate. That result,
+green required CI and independent review of the exact head justified merging
+#113.
+
+The cost across [r9](https://github.com/caltseng/graphiti/pull/113#issuecomment-7804177839),
+[r10](https://github.com/caltseng/graphiti/pull/113#issuecomment-7804984182)
+and r11 was 96 candidate runs plus 47 completed baseline runs. The merge
+decision was sound; the process lesson is to trace the first unexpected miss
+before spending another broad batch, and to count coverage by runner class,
+not just total runs.
+
 #### Filtering during a timeline level change
 
 The follow-up restores the two `timeline ... interrupted` cases from `54b5af2`
