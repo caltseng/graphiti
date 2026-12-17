@@ -149,13 +149,13 @@ export function detailCaptionTexts<N extends GraphNode, E extends GraphEdge>(
   return texts;
 }
 
-export function renderDetailRelationships<N extends GraphNode, E extends GraphEdge>(
+export function* renderDetailRelationships<N extends GraphNode, E extends GraphEdge>(
   frame: PlotMarks, view: TimelineView, size: LabelSize, layout: ReturnType<typeof layoutTimeline<N, E>>,
   wires: SVGGElement, labels: HTMLElement, occupied: Rect[], action: PlotAction, fit: PlotLabel, measure: (text: string) => LabelSize,
   detail: DetailRelationships<N, E>, axisCross: number,
   memberOrigins: ReadonlyMap<string, Point>,
   measureBatch?: <T>(reads: readonly (() => T)[]) => T[],
-  plan = planDetailRelationships(view, frame.length, layout, detail),
+  plan = planDetailRelationships(view, frame.length, layout, detail), chunked = false,
 ) {
   const { element, vertical, point, within } = frame;
   const along = vertical ? "y" : "x", cross = vertical ? "x" : "y";
@@ -209,7 +209,10 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
   const captions: (() => void)[] = [];
   const permanentTips: (() => void)[] = [];
   const labelTexts = new Set<string>();
+  const batchSize = 12;
+  let processed = 0;
   for (const { edges, title, caption, spoken, ids, emphasis, putInOverflow } of branches) {
+    if (chunked && processed++ % batchSize === 0 && processed > 1) yield;
     const first = edges[0]!, { record, placement } = first;
     const key = JSON.stringify(ids);
     detail.register(key, edges, title);
@@ -347,11 +350,20 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
       }
     }
   }
+  if (chunked) yield;
   measureBatch?.([...labelTexts].map((text) => () => measure(text)));
   // The hidden endpoint is more useful than a second copy of the relationship caption.
-  if (view.focusedLane !== undefined) for (const tip of permanentTips) tip();
-  for (const caption of captions) caption();
-  if (view.focusedLane === undefined) for (const tip of permanentTips) tip();
+  const placeCaptions = function* (items: (() => void)[]) {
+    for (const place of items) {
+      if (chunked && processed++ % batchSize === 0 && processed > 1) yield;
+      place();
+    }
+  };
+  if (chunked) yield;
+  processed = 0;
+  if (view.focusedLane !== undefined) yield* placeCaptions(permanentTips);
+  yield* placeCaptions(captions);
+  if (view.focusedLane === undefined) yield* placeCaptions(permanentTips);
   const fixedRects = space.length, fixedOverflow = overflow.length;
   let prior = "";
   return { overflow, paintLaneContinuations: (scroll: number, near = scroll + axisCross, far = scroll + detail.viewportCross) => {

@@ -199,6 +199,8 @@ For the focused Chromium suite, install the browser with `npm exec -- playwright
 and run `npm run test:browser` for timeline (2D and 3D) or `npm run test:browser:pie` for pie.
 The [hosted timeline pan continuity gate](docs/validation.md#timeline-pan-continuity)
 also checks every card’s true start, rigid motion and continuity at settle.
+Run `node --test test/browser/timeline-phone-zoom.mjs` after building to exercise
+the [phone and 1280x720 calendar click-zoom long-task gate](docs/validation.md#phone-calendar-click-zoom).
 On Linux, install the browser's system dependencies
 as documented by Playwright, or use `npm exec -- playwright install --with-deps chromium`.
 Run `npm run test:browser:network` for 2D/3D network and static report coverage.

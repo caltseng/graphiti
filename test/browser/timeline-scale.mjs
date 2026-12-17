@@ -91,7 +91,8 @@ async function measureZoom(page, button) {
     }, { capture: true, once: true });
   });
   await button.click({ timeout: 120_000 });
-  await nextFrame(page);
+  // A vertical step zoom paints in tasks after the click, so wait for the repaint rather than one frame.
+  await page.waitForFunction(() => Number.isFinite(window.zoomPaint), null, { timeout: 30_000 }).catch(() => {});
   const elapsed = await page.evaluate(() => window.zoomPaint);
   assert.ok(Number.isFinite(elapsed), "the zoom click repainted the date axis and plot");
   return elapsed;
