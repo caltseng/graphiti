@@ -201,8 +201,34 @@
 .graphiti-timeline .gt-surface[data-page-scroll] { touch-action: pan-y; }
 .graphiti-timeline .gt-playback:not([hidden]) { flex: none; }
 .graphiti-timeline .gt-playback-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
+.graphiti-timeline .gt-playback-controls button { display: inline-flex; align-items: center; justify-content: center; gap: .35em; }
+.graphiti-timeline .gt-playback-icon { font-size: .8em; line-height: 1; }
+.graphiti-timeline .gt-playback-toggle[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--gt-accent); }
 .graphiti-timeline .gt-playback-controls input { flex: 1 1 8rem; min-width: 5rem; accent-color: var(--gt-accent); }
 .graphiti-timeline .gt-playback-date { min-inline-size: 7em; font-variant-numeric: tabular-nums; }
+/* Compact (icon) mode: one row of 44px targets for narrow or short layouts; names stay in the accessibility tree. */
+.graphiti-timeline .gt-playback[data-compact]:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: .45rem;
+}
+.graphiti-timeline .gt-playback[data-compact] .gt-playback-controls { grid-column: 1 / -1; flex-wrap: nowrap; gap: .3rem; }
+.graphiti-timeline .gt-playback[data-compact] :is(button, select, summary) { min-width: 44px; min-height: 44px; }
+.graphiti-timeline .gt-playback[data-compact] button { position: relative; padding: 0; }
+.graphiti-timeline .gt-playback[data-compact] .gt-playback-icon { font-size: 1rem; }
+.graphiti-timeline .gt-playback[data-compact] .gt-playback-controls input { flex-basis: 3rem; min-width: 3rem; min-height: 44px; }
+.graphiti-timeline .gt-playback[data-compact] .gt-playback-date { min-inline-size: 0; font-size: .8125rem; white-space: nowrap; }
+.graphiti-timeline .gt-playback[data-compact] .gt-playback-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.graphiti-timeline .gt-playback[data-compact] summary { line-height: 44px; white-space: nowrap; }
+.graphiti-timeline .gt-playback[data-compact] .gt-playback-steps[open] { grid-column: 1 / -1; }
 .graphiti-timeline .gt-playback-caption {
   block-size: 1.5em;
   contain: layout;

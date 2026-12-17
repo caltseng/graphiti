@@ -27,6 +27,13 @@ approved media. Set `PW_CHROME` only to use a custom Chromium executable.
 | Globe journey | [PNG](clips/globe-journey.png) | [WebM](clips/globe-journey.webm) |
 | Network over time | [PNG](clips/network-over-time.png) | [WebM](clips/network-over-time.webm) |
 
+Compact playback (`compactPlayback`) has no recording: it changes control layout, not motion.
+These Chromium stills of the World War II gallery are its layout reference: a
+[390 x 844 phone](compact-playback/phone-390x844.png) and a
+[1024 x 480 short layout](compact-playback/short-1024x480.png). Play/pause, Stop and
+speed sit on one row of 44 px targets beside the scrubber and date; the caption and
+Playback steps disclosure share the next row.
+
 Made with **Natural Earth**: the globe reference uses simplified
 [Admin 0 Countries, 1:110m, v5.1.2](https://github.com/nvkelso/natural-earth-vector/blob/v5.1.2/geojson/ne_110m_admin_0_countries.geojson)
 outlines under its [public-domain terms](https://www.naturalearthdata.com/about/terms-of-use/).

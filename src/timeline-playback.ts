@@ -6,6 +6,9 @@ import { actionKey, parseActionKey } from "./timeline-action.js";
 import { formatCalendarDay } from "./timeline-calendar.js";
 import type { TimeDomain, Timeline } from "./timeline.js";
 
+type Precision = "year" | "month" | "day";
+const finer: Record<Precision, number> = { year: 0, month: 1, day: 2 };
+
 export interface TimelinePlaybackHandle {
   /** Begin or resume playback. Returns false if playback is unavailable. */
   play(): boolean;
@@ -34,6 +37,11 @@ function startDay(placement: NormalizedPlacement): number | undefined {
   return date.anchorDay ?? date.firstDay;
 }
 
+function startPrecision(placement: Exclude<NormalizedPlacement, { kind: "unplaced" }>): Precision {
+  return placement.kind === "point" ? placement.date.precision :
+    placement.kind === "interval" ? placement.start.precision : placement.earliest.precision;
+}
+
 function after<T extends { day: number }>(items: readonly T[], day: number): number {
   let low = 0, high = items.length;
   while (low < high) {
@@ -51,7 +59,7 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
 ) {
   type Controls = ReturnType<typeof mountControls>;
   type Entry = { day: number; target: HTMLElement | SVGElement };
-  type Step = { day: number; captions: string[]; arrivals: string[] };
+  type Step = { day: number; precision: Precision; captions: string[]; arrivals: string[] };
   let controls: Controls | undefined;
   let model: Timeline<N, E> | undefined;
   let domain: TimeDomain | undefined;
@@ -66,6 +74,7 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
   let origin = 0, from = 0, lastDisplay = -Infinity;
   let motionLevel = settings.level();
   let steps: Step[] = [];
+  let precision: Precision = "day";
   let dates = new Map<string, number>();
   let entries: Entry[] = [];
   let visible = 0;
@@ -78,8 +87,17 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
     const bar = el(doc, "div", "gt-playback-controls");
     bar.setAttribute("role", "group");
     bar.setAttribute("aria-label", "Timeline playback");
-    const toggle = button(doc, "Play history", () => playing ? pause() : play(), signal);
-    const reset = button(doc, "Stop", stop, signal);
+    const toggle = button(doc, "", () => playing ? pause() : play(), signal);
+    const glyph = el(doc, "span", "gt-playback-icon", "\u25b6\ufe0e");
+    glyph.setAttribute("aria-hidden", "true");
+    toggle.append(glyph, el(doc, "span", "gt-playback-text", "Play history"));
+    toggle.className = "gt-playback-toggle";
+    toggle.setAttribute("aria-pressed", "false");
+    toggle.dataset.gtState = "paused";
+    const reset = button(doc, "", stop, signal);
+    const square = el(doc, "span", "gt-playback-icon", "\u25a0\ufe0e");
+    square.setAttribute("aria-hidden", "true");
+    reset.append(square, el(doc, "span", "gt-playback-text", "Stop"));
     const rate = el(doc, "select");
     for (const speed of [0.5, 1, 2, 4]) {
       const option = el(doc, "option", "", `${speed}\u00d7`);
@@ -87,8 +105,8 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
       rate.append(option);
     }
     rate.value = String(speed);
-    const rateLabel = el(doc, "label", "", "Speed ");
-    rateLabel.append(rate);
+    const rateLabel = el(doc, "label");
+    rateLabel.append(el(doc, "span", "gt-playback-text", "Speed "), rate);
     const scrub = el(doc, "input");
     scrub.type = "range";
     scrub.step = "any";
@@ -139,7 +157,7 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
     for (const type of ["pointerdown", "wheel", "keydown", "click"]) {
       root.addEventListener(type, interrupt, { signal, capture: true, passive: true });
     }
-    return { panel, toggle, scrub, date, caption, list, cursor, cursorDate, clip, rect, id, dispose: () => {
+    return { panel, toggle, glyph, scrub, date, caption, list, cursor, cursorDate, clip, rect, id, dispose: () => {
       abort.abort();
       panel.remove();
       cursor.remove();
@@ -147,8 +165,8 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
     } };
   }
 
-  function label(value: number) {
-    return formatCalendarDay(value);
+  function label(value: number, unit: Precision = precision) {
+    return formatCalendarDay(value, unit);
   }
 
   function updateControls() {
@@ -161,8 +179,12 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
       controls.date.textContent = text;
       controls.cursorDate.textContent = text;
     }
-    const action = playing ? "Pause" : "Play history";
-    if (controls.toggle.textContent !== action) controls.toggle.textContent = action;
+    const state = playing ? "playing" : "paused";
+    if (controls.toggle.dataset.gtState !== state) {
+      controls.toggle.dataset.gtState = state;
+      controls.toggle.setAttribute("aria-pressed", String(playing));
+      controls.glyph.textContent = playing ? "\u275a\u275a" : "\u25b6\ufe0e";
+    }
   }
 
   function clearCaption() {
@@ -178,8 +200,8 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
     const last = after(steps, day);
     if (first < last) {
       const crossed = steps.slice(first, last);
-      controls.caption.textContent = crossed.map(({ day, captions, arrivals }) =>
-        `${label(day)}: ${[...captions, ...arrivals].join("; ")}`).join(" \u00b7 ");
+      controls.caption.textContent = crossed.map(({ day, precision, captions, arrivals }) =>
+        `${label(day, precision)}: ${[...captions, ...arrivals].join("; ")}`).join(" \u00b7 ");
       captionUntil = now + captionDuration;
     } else if (captionUntil && now >= captionUntil) {
       clearCaption();
@@ -317,22 +339,27 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
   function refreshSteps(nextModel: Timeline<N, E>, span: TimeDomain) {
     const byDay = new Map<number, Step>();
     dates = new Map();
+    let finest: Precision | undefined;
     function add(kind: "node" | "edge", id: string, placement: NormalizedPlacement, name: () => string) {
       const day = startDay(placement);
-      if (day === undefined) return;
+      if (day === undefined || placement.kind === "unplaced") return;
+      const unit = startPrecision(placement);
+      if (!finest || finer[unit] > finer[finest]) finest = unit;
       dates.set(actionKey(kind, id), day);
       if (day < span.start || day > span.end) return;
       let step = byDay.get(day);
-      if (!step) byDay.set(day, step = { day, captions: [], arrivals: [] });
+      if (!step) byDay.set(day, step = { day, precision: unit, captions: [], arrivals: [] });
+      else if (finer[unit] > finer[step.precision]) step.precision = unit;
       (kind === "edge" ? step.captions : step.arrivals).push(name());
     }
     for (const { record, placement } of nextModel.nodes) add("node", record.id, placement, () => nodeLabel(record));
     for (const { record, placement } of nextModel.edges) add("edge", record.id, placement, () => edgeName(record));
+    precision = finest ?? "day";
     steps = [...byDay.values()].sort((a, b) => a.day - b.day);
     const list = controls!.list;
     const rows = root.ownerDocument.createDocumentFragment();
-    for (const { day, captions, arrivals } of steps) {
-      rows.append(el(root.ownerDocument, "li", "", `${label(day)}: ${[...captions, ...arrivals].join("; ")}`));
+    for (const { day, precision, captions, arrivals } of steps) {
+      rows.append(el(root.ownerDocument, "li", "", `${label(day, precision)}: ${[...captions, ...arrivals].join("; ")}`));
     }
     list.replaceChildren(rows);
   }
@@ -369,9 +396,12 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
       const nextLevel = settings.level();
       if (motionLevel !== nextLevel) pause();
       motionLevel = nextLevel;
+      controls?.panel.toggleAttribute("data-compact", enabled && settings.enabled("compactPlayback"));
       if (enabled === Boolean(controls)) return false;
-      if (enabled) controls = mountControls();
-      else {
+      if (enabled) {
+        controls = mountControls();
+        controls.panel.toggleAttribute("data-compact", settings.enabled("compactPlayback"));
+      } else {
         stop();
         const marks = plot?.marks;
         if (marks?.isConnected) {

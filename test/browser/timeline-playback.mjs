@@ -204,3 +204,90 @@ test("M1 with M4: hiding a lane while paused never shows masked future labels", 
   });
   assert.deepEqual(report, { columns: true, seeked: true, masked: true, leaked: false, exited: true });
 });
+
+async function mountDated(page, dates, motion = { playback: true }) {
+  await page.evaluate(async ({ dates, motion }) => {
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const { createTimeline } = await import("/dist/timeline.js");
+    const data = createTimeline({
+      nodes: dates.map((value, i) => ({ id: `Body ${i}`, label: `Body ${i}`, kind: "body",
+        placement: { kind: "interval", start: { value }, end: { kind: "ongoing" } } })),
+      edges: [],
+    }, { placementOf: ({ placement }) => placement, edgePlacementOf: ({ placement }) => placement,
+      isStructural: () => true });
+    if (!data.ok) throw new Error(JSON.stringify(data.diagnostics));
+    const host = document.createElement("main");
+    host.id = "playback-test";
+    document.body.replaceChildren(host);
+    window.probe = mountTimeline(host, data.value, { motion, nodeLabel: ({ label }) => label });
+  }, { dates, motion });
+  await nextFrame(page);
+}
+
+for (const [precision, dates, position, steps] of [
+  ["year", ["1054", "1100"], "1054", ["1054: Body 0", "1100: Body 1"]],
+  ["month", ["1054-07", "1100-03"], "Jul 1054", ["Jul 1054: Body 0", "Mar 1100: Body 1"]],
+  ["day", ["1054-07-04", "1100-03-15"], "1054-07-04", ["1054-07-04: Body 0", "1100-03-15: Body 1"]],
+  ["mixed", ["1054", "1100-03-15"], "1054-07-04", ["1054: Body 0", "1100-03-15: Body 1"]],
+]) {
+  test(`M1: ${precision}-precision data labels the playback position at its precision`, async (t) => {
+    const page = await pageFor(t);
+    await mountDated(page, dates);
+    const root = page.locator("#playback-test");
+    assert.equal(await page.evaluate((day) => window.probe.playback.seek(day), Date.parse("1054-07-04") / 86_400_000), true);
+    assert.equal(await root.getByRole("slider", { name: "Playback date" }).getAttribute("aria-valuetext"), position);
+    assert.equal(await root.locator(".gt-playback-date").textContent(), position);
+    assert.equal(await root.locator(".gt-playback-cursor span").textContent(), position);
+    assert.deepEqual(await root.locator(".gt-playback-steps li").allTextContents(), steps);
+  });
+}
+
+for (const [name, viewport, compactPlayback] of [
+  ["default controls", { width: 1280, height: 900 }, false],
+  ["compact controls on a 390x844 phone", { width: 390, height: 844 }, true],
+  ["compact controls in a 480px-tall layout", { width: 1024, height: 480 }, true],
+]) {
+  test(`M1: ${name} expose the toggle state with aria-pressed and a stable name`, async (t) => {
+    const page = await pageFor(t, { viewport });
+    await setup(page, { playback: true, compactPlayback });
+    const root = page.locator("#playback-test");
+    const panel = root.locator(".gt-playback");
+    const toggle = root.getByRole("button", { name: "Play history", exact: true });
+    assert.equal(await panel.evaluate((node) => node.hasAttribute("data-compact")), compactPlayback);
+    assert.equal(await toggle.getAttribute("aria-pressed"), "false");
+    assert.equal(await toggle.getAttribute("data-gt-state"), "paused");
+    await toggle.focus();
+    await page.keyboard.press("Space");
+    assert.equal(await toggle.getAttribute("aria-pressed"), "true");
+    assert.equal(await toggle.getAttribute("data-gt-state"), "playing");
+    assert.equal(await root.getByRole("button", { name: "Play history", exact: true, pressed: true }).count(), 1);
+    await page.keyboard.press("Enter");
+    assert.equal(await toggle.getAttribute("aria-pressed"), "false");
+    assert.equal(await toggle.getAttribute("data-gt-state"), "paused");
+    if (!compactPlayback) return;
+    const report = await panel.evaluate((node) => {
+      const box = (el) => el.getBoundingClientRect();
+      const targets = [...node.querySelectorAll("button, select, summary")].map((el) => {
+        const { width, height } = box(el);
+        return { name: el.textContent.trim() || el.localName, width, height };
+      });
+      const controls = [...node.querySelector(".gt-playback-controls").children].map((el) => {
+        const { top, bottom } = box(el);
+        return (top + bottom) / 2;
+      });
+      return { targets, rowSpread: Math.max(...controls) - Math.min(...controls), height: box(node).height,
+        overflow: node.scrollWidth - node.clientWidth };
+    });
+    for (const target of report.targets) {
+      assert.ok(target.width >= 44 && target.height >= 44, `${target.name} is ${target.width}x${target.height}`);
+    }
+    assert.ok(report.rowSpread < 1, "compact controls share one row");
+    assert.ok(report.height <= 100, `compact panel is ${report.height}px tall`);
+    assert.ok(report.overflow <= 0, "compact panel fits its width");
+    const compact = await panel.ariaSnapshot();
+    await page.evaluate(() => window.probe.setMotion({ playback: true }));
+    await nextFrame(page);
+    assert.equal(await panel.evaluate((node) => node.hasAttribute("data-compact")), false);
+    assert.equal(await panel.ariaSnapshot(), compact, "compact mode keeps the same accessibility tree");
+  });
+}

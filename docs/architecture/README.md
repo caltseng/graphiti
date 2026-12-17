@@ -49,7 +49,7 @@ corresponding implementation ignore the key after validating it.
 | --- | --- |
 | Full | `level`: `"full"`, `"reduced"`, or `"off"` |
 | On | `entrance`, `feedback`, `dataChanges`, `trace`, `glide`, `transitions`, `autoRotate` |
-| Off | `stillGoing`, `playback`, `journeys`, `networkTime`, `stories` |
+| Off | `stillGoing`, `playback`, `journeys`, `networkTime`, `stories`, `compactPlayback` |
 
 `setMotion(options)` replaces the current configuration without remounting:
 omit a key to restore its default, or call `setMotion()` to reset all of them.
@@ -436,13 +436,33 @@ have built-in transient inspection, not serialized IDs.
 
 ### Timeline playback
 
-Set `motion: { playback: true }` to show the keyboard-operable Play history,
-Pause, Stop, speed (0.5x to 4x) and date scrub controls in a dated 2D calendar.
+Set `motion: { playback: true }` to show the keyboard-operable Play history
+(play/pause) toggle, Stop, speed (0.5x to 4x) and date scrub controls in a dated 2D calendar.
 Enabling never starts playback. Hosts can explicitly call `browser.playback.play()`,
 `pause()`, `seek(day)` or `stop()`. A seek pauses and clamps a finite UTC epoch day
 to the visible domain; `play()` and `seek()` return `false` when the feature is
 disabled, the chart is undated or the calendar is not visible. The cursor is
 transient and is not included in `getView()` or emitted by `onViewChange`.
+
+Position labels (the date beside the scrubber, its `aria-valuetext` and the
+cursor) follow the finest start-date precision in the model: year-only data
+reads `1054`, month-only data `Jul 1054`, and any day-precision date keeps ISO
+`1054-07-04`. Each Playback steps entry and announcement uses the finest
+precision among the records starting on that date.
+
+The play/pause control is one toggle button whose accessible name stays
+"Play history"; `aria-pressed="true"` and `data-gt-state="playing"` mark it
+while playing (`"false"` and `"paused"` otherwise). Its glyph switches between
+play and pause, and hosts can style either state through the data attribute.
+
+Set `motion: { playback: true, compactPlayback: true }` for icon controls in
+narrow or short layouts (for example 390×844 phones or plots 500px tall or
+less). Play/pause, Stop, speed and the steps disclosure become at least
+44×44px targets on a single control row, with the caption and steps disclosure
+sharing the next row. Visible text labels are visually hidden, not removed, so
+names, keyboard order and screen-reader output are unchanged. `compactPlayback`
+is off by default, has no effect unless `playback` is on, and can be switched
+at runtime with `setMotion`.
 
 The sweep keeps the existing axis, layout, and selection. Dated bodies and
 routes are revealed using their plotted calendar dates; relationship sentences
