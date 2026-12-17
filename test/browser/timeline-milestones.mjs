@@ -243,6 +243,79 @@ for (const [orientation, annotation] of [
   });
 }
 
+test("P0-05 / N: a narrow explicit years window draws cards through a 600px earlier pan", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 390, height: 844 }, hasTouch: true },
+    { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+  const data = crowded.map(([lane, entries], i) => [lane, [
+    ...entries.filter(([, , year]) => year < 1940 || year > 1977),
+    ...([[], [], [], [1947, 1961], [1950], [1968, 1974], [1960, 1962], [1946, 1968],
+      [1959, 1968], [1970], [1974], [1958, 1973], [1957]][i] ?? [])
+      .map((year) => [`district-${i}-${year}`, `Regional Assembly ${i + 1}`, year]),
+  ]]);
+  await mountLanes(page, { orientation: "vertical", data, fullHeight: true,
+    domain: { start: days(1964), end: days(1976) } });
+  await nextFrame(page);
+  assert.equal(await page.evaluate(() => window.probe.getLevel()), "years");
+  const plot = page.locator("#milestone-probe .gt-viewport");
+  const origin = await plot.evaluate((node) => {
+    const box = node.getBoundingClientRect();
+    return { x: box.left + 20, y: box.top + 60 };
+  });
+  const initial = await cards(page);
+  const positions = () => plot.locator(".gt-lane .gt-label").evaluateAll((nodes) =>
+    nodes.map(({ dataset, style }) => [dataset.gtAction, style.left, style.top, style.width]));
+  const before = await positions();
+  const screenshots = process.env.GRAPHITI_TIMELINE_POOL_SCREENSHOTS;
+  if (screenshots) await page.screenshot({ path: join(screenshots, "explicit-years-phone.png") });
+  await plot.evaluate((node) => {
+    const frames = [];
+    const sample = () => {
+      const box = node.getBoundingClientRect();
+      const axis = node.parentElement.querySelector(".gt-axis").getBoundingClientRect();
+      const drawn = [...node.querySelectorAll(".gt-labels :is(.gt-node-label, .gt-group-label):not(.gt-hit)")].some((card) => {
+        const rect = card.getBoundingClientRect();
+        return rect.right > axis.right && rect.left < box.left + node.clientWidth &&
+          rect.bottom > box.top && rect.top < box.top + node.clientHeight &&
+          card.checkVisibility({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true });
+      });
+      frames.push({ start: Number(document.querySelector(".gt-range").dataset.gtStart), drawn, scroll: node.scrollLeft,
+        moving: Boolean(document.querySelector(".gt-surface:is(.is-panning, .is-gliding)")) });
+      handle = requestAnimationFrame(sample);
+    };
+    let handle = requestAnimationFrame(sample);
+    window.finishSampling = () => {
+      cancelAnimationFrame(handle);
+      return frames;
+    };
+  });
+  await nextFrame(page);
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, y) => cdp.send("Input.dispatchTouchEvent", {
+    type, touchPoints: y === undefined ? [] : [{ x: origin.x, y }],
+  });
+  await touch("touchStart", origin.y);
+  for (let step = 1; step <= 30; step++) {
+    await touch("touchMove", origin.y + step * 20);
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+  }
+  await nextFrame(page);
+  await touch("touchEnd");
+  await nextFrame(page);
+  await page.waitForFunction(() => !document.querySelector(".gt-surface:is(.is-panning, .is-gliding)"));
+  await nextFrame(page);
+  const frames = await page.evaluate(() => window.finishSampling());
+  const blank = frames.filter(({ drawn }) => !drawn);
+  t.diagnostic(`${blank.length}/${frames.length} blank frames at scroll=${initial.scroll}; ` +
+    `settled at ${new Date(frames.at(-1).start * 86_400_000).toISOString().slice(0, 10)}; ` +
+    `blank domain starts=${blank.map(({ start }) => start).join(",")}`);
+  assert.ok(frames.filter(({ moving }) => moving).length >= 30 && frames.at(-1).start < days(1954));
+  assert.ok(frames.every(({ scroll }) => scroll === initial.scroll), "time pans never change cross-scroll");
+  assert.deepEqual(await positions(), before, "the pan and settle reuse the same card layout");
+  assert.equal(blank.length, 0, "every sampled frame has a drawn card inside the plot");
+  assert.ok(initial.cards.some(({ fullyInPlot, visible }) => fullyInPlot && visible),
+    "the initial reveal fully fits a drawn card");
+});
+
 test("P0-04 / P0-12: initial reveal uses the milestone track after classic scrollbar layout settles", async (t) => {
   const page = await pageFor(t, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" },
     { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });

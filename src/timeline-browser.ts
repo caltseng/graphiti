@@ -2036,8 +2036,60 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       painting = false;
     }
   }
+  function yearsRevealOffset(marks: readonly TimelineMark<N>[], axisLength: number, axisCross: number,
+    visible: number, maxScroll: number, fallback: number) {
+    // Measure coverage of nearby time pans using the fixed card starts, not a second layout.
+    const reach = 2 * axisLength;
+    const nearby = marks.map(({ label }) => ({ x: label.x, right: label.x + label.width, y: label.y }))
+      .filter(({ y }) => y > -reach && y < reach + axisLength)
+      .sort((a, b) => a.y - b.y);
+    const offsets = new Set<number>([Math.round(fallback)]);
+    const inWindow: { min: number; max: number }[] = [];
+    for (const { x, right, y } of nearby) {
+      const min = Math.max(0, Math.ceil(right - visible));
+      const max = Math.min(maxScroll, Math.floor(x - axisCross));
+      if (min <= max) {
+        offsets.add(min);
+        offsets.add(max);
+        if (y >= 0 && y < axisLength) inWindow.push({ min, max });
+      }
+    }
+    const coverage = (offset: number, fullyVisible: boolean) => {
+      const leftEdge = offset + axisCross, rightEdge = offset + visible;
+      let start = 0, end = -Infinity;
+      for (const { x, right, y } of nearby) {
+        if (fullyVisible ? x < leftEdge || right > rightEdge : right <= leftEdge || x >= rightEdge) continue;
+        // A start at y is in view for camera starts between y - axisLength and y.
+        const from = y - axisLength;
+        if (from > end) {
+          if (end >= 0 || from >= 0) break;
+          start = from;
+        }
+        end = y;
+      }
+      return { earlier: end >= 0 ? Math.min(reach, -start) : 0, later: Math.max(0, Math.min(reach, end)) };
+    };
+    let best = fallback, bestNearestGap = -1, bestCoverage = -1, bestFullCoverage = -1;
+    for (const offset of offsets) {
+      if (!inWindow.some(({ min, max }) => offset >= min && offset <= max)) continue;
+      const { earlier, later } = coverage(offset, false);
+      const nearestGap = Math.min(earlier, later);
+      const span = earlier + later;
+      const fullCoverage = coverage(offset, true);
+      const full = fullCoverage.earlier + fullCoverage.later;
+      if (nearestGap > bestNearestGap || nearestGap === bestNearestGap && (span > bestCoverage ||
+          span === bestCoverage && (full > bestFullCoverage ||
+            full === bestFullCoverage && Math.abs(offset - fallback) < Math.abs(best - fallback)))) {
+        best = offset;
+        bestNearestGap = nearestGap;
+        bestCoverage = span;
+        bestFullCoverage = full;
+      }
+    }
+    return best;
+  }
   function revealLanesWithStarts(layout: ReturnType<typeof layoutPaint>["plotLayout"], axisCross: number,
-    { vertical, axisLength }: PaintFrame) {
+    { vertical, axisLength, shownLevel }: PaintFrame) {
     const axis = scrollAxis();
     if (viewport[axis]) return;
     const visible = vertical ? viewport.clientWidth : viewport.clientHeight;
@@ -2064,7 +2116,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const lane = target.entry.kind === "group" ? target.entry.lane : target.entry.node.lane;
     const band = layout.laneBands.find(band => band.id === lane);
     const align = !fittedMilestones.length && band ? band.cross[0] - axisCross : 0;
-    viewport[axis] = Math.max(0, Math.min(cross(target.label) - axisCross, Math.max(align, far(target.label) - visible)));
+    const offset = Math.max(0, Math.min(cross(target.label) - axisCross, Math.max(align, far(target.label) - visible)));
+    viewport[axis] = !fitAtMount && vertical && shownLevel === "years" && visible < 600
+      ? yearsRevealOffset(layout.marks, axisLength, axisCross, visible, scrollExtent - visible, offset)
+      : offset;
   }
   function paint() {
     selectionChanged = renderPending = false;

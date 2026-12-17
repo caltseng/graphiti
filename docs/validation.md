@@ -554,6 +554,14 @@ orbit, two picks; not a full distribution). Cold switch / orbit frame p95 /
 
 ### Milestones, lane fit and explicit windows (local development)
 
+The synthetic 16-lane years probe opens 1964–1976 at 390×844 with classic
+scrollbars and pans 600 px earlier by touch. Chromium on Windows measured
+20/71 blank frames at the original 972 px cross offset and 0/71 at the new
+1044 px offset; both runs settled on 1953-06-27. The new offset fully fits an
+initial card and stays fixed along with card identities, positions and widths
+through drag and settle. This fixture is independent of ChurchTree's data and
+host gesture timing.
+
 [Focused Chromium checks](../test/browser/timeline-milestones.mjs) use a synthetic
 two-lane denominational fixture (1814, 1845, 1880, 1895, 1897, 1907 and 1988 starts)
 at 1440x900, 1227x870 at 1.5x and 390x844 at 3x in both orientations. With the

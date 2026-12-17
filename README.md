@@ -82,6 +82,8 @@ Group and combined-route previews still let readers select an individual member.
 The timeline must preserve proportional elapsed time, variable actual durations,
 ongoing/unknown end distinctions and accessible short items without fake dates.
 Detail cards use [compact date captions](docs/architecture/timeline-levels.md#detail-card-dates).
+Narrow filtered years views use the [initial viewport alignment](docs/architecture/timeline-levels.md#initial-viewport)
+to expose nearby dated cards without changing lane positions during a pan.
 Zoom expands/collapses semantic groups. Dragging the plot or its marks pans
 the view and closes hover previews; a stationary click still activates the mark.
 [Trace and story dimming](docs/spec/motion-requirements.md#m2-trace-behavior)

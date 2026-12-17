@@ -86,7 +86,8 @@ continuation names) stays put. Earlier lifespans enter from the edge without doc
 Settling never reallocates rows, adds or drops marks or moves them more than 2 px.
 At narrow widths, wrap lane titles and narrow vertical cards, including milestone
 tracks, before scrolling. Opening a filtered window must not scroll away labels
-the reader can already see.
+the reader can already see. If a narrow years window needs an initial cross-scroll,
+fully fit an in-window card and favor columns that stay useful during nearby time pans.
 12. **Selection never moves the reader.** No scroll jumps or focus moves away from the chart;
     details appear in the host sidebar or next to the selection, never in a duplicate panel. "I
     clicked into something and this is super hard to understand what is going on here"
