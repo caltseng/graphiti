@@ -122,6 +122,31 @@ async function measurePan(page, plot, orientation, level) {
   }, orientation === "vertical");
   const initialPosition = await position();
   await page.mouse.move(x, y);
+  // Timestamped pointer and pan trace, reported only when the drawing fails to move (P0-11 drag investigation).
+  await plot.evaluate((viewport, point) => {
+    const t0 = performance.now();
+    const describe = (node) => {
+      if (!(node instanceof Element)) return String(node);
+      const name = node.getAttribute("class")?.trim();
+      return name ? `${node.localName}.${name.split(/\s+/).join(".")}` : node.localName;
+    };
+    const surface = viewport.querySelector(".gt-surface");
+    window.panTrace = [];
+    window.panTraceStop?.abort();
+    window.panTraceStop = new AbortController();
+    for (const type of ["pointerover", "pointerdown", "pointermove", "pointerup", "pointercancel", "pointerleave",
+      "gotpointercapture", "lostpointercapture"]) {
+      document.addEventListener(type, (event) => {
+        if (window.panTrace.length > 80) return;
+        const svg = surface.querySelector(":scope > svg");
+        window.panTrace.push({ ms: Math.round((performance.now() - t0) * 10) / 10, type, x: event.clientX, y: event.clientY,
+          target: describe(event.target), connected: surface.isConnected, surface: surface.className,
+          pan: getComputedStyle(surface).getPropertyValue("--gt-pan"), translate: svg && getComputedStyle(svg).translate,
+          svgs: surface.querySelectorAll(":scope > svg").length });
+      }, { capture: true, signal: window.panTraceStop.signal });
+    }
+    window.panTraceHit = describe(document.elementFromPoint(point.x, point.y));
+  }, point);
   await page.mouse.down();
   await page.evaluate(() => {
     window.panFrames = [];
@@ -141,7 +166,13 @@ async function measurePan(page, plot, orientation, level) {
     cancelAnimationFrame(window.panFrame);
     return window.panFrames;
   });
-  assert.ok(await position() - initialPosition > 1, `${level}: plotted data move before drag release`);
+  const moved = await position() - initialPosition;
+  if (!(moved > 1)) {
+    const trace = await page.evaluate(() => ({ hit: window.panTraceHit, events: window.panTrace }));
+    console.error(`P0-11 drag trace (${orientation} ${level}, moved ${moved}): ${JSON.stringify({ point, box, ...trace })}`);
+  }
+  await page.evaluate(() => window.panTraceStop?.abort());
+  assert.ok(moved > 1, `${level}: plotted data move before drag release`);
   const released = await time(page);
   await page.mouse.up();
   await nextFrame(page);
