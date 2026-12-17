@@ -259,11 +259,11 @@
 .graphiti-timeline .gt-frame[data-gt-overscan] .gt-tile-axis { visibility: visible; }
 .graphiti-timeline .gt-tile-axis .gt-overscan-date { display: none; }
 /* A record whose time runs past the painted span is drawn by the tile beside it too; one copy shows at a time. */
-.graphiti-timeline .gt-frame[data-gt-pan-side="1"] .gt-viewport [data-gt-straddle~="1"],
+.graphiti-timeline .gt-frame[data-gt-pan-side="1"] .gt-viewport [data-gt-straddle~="1"]:not([data-gt-pin-keep]),
 .graphiti-timeline .gt-frame[data-gt-pan-side="-1"] .gt-viewport [data-gt-straddle~="-1"],
 .graphiti-timeline .gt-frame:not([data-gt-pan-side="1"]) .gt-tile [data-gt-straddle-tile="1"],
 .graphiti-timeline .gt-frame:not([data-gt-pan-side="-1"]) .gt-tile [data-gt-straddle-tile="-1"],
-.graphiti-timeline :is(.is-panning, .is-gliding) [data-gt-beyond] { visibility: hidden; }
+.graphiti-timeline :is(.is-panning, .is-gliding) [data-gt-beyond]:not([data-gt-pin-keep]) { visibility: hidden; }
 .graphiti-timeline .gt-surface[data-page-scroll] { touch-action: pan-y; }
 /* Playback: a header toggle plus a slim strip that overlays the bottom edge of the frame (never moving layout). */
 .graphiti-timeline .gt-playback-toggle,

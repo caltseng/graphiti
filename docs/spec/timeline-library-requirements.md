@@ -321,6 +321,8 @@ view) at that edge until their own start or end enters the view.
 **Content continuity while panning (Scenario N).** In every frame of a drag or
 glide along time, in either orientation and at every level, every card, group,
 route and label that the layout at rest would place in the visible view is drawn.
+A trail-pinned card still in view remains drawn if the later overscan tile
+does not replace it.
 Keep an overscan buffer of real layouts at least one view length beyond each edge,
 prepared at rest and extended in frame-budgeted steps (one layout or one drawing
 per task) as the moving view nears its edge. The range label, axis ticks and a

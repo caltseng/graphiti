@@ -16,10 +16,10 @@ const mount = (page, orientation) => page.evaluate(async (orientation) => {
 const settledMotion = (page) => page.waitForFunction(() =>
   !document.querySelector("#scale-probe [data-graphiti-entrance-pending]") &&
   !document.querySelector("#scale-probe").getAnimations({ subtree: true }).length);
-const setSpan = (page, years) => page.evaluate((years) => {
-  const start = Date.UTC(1970, 0, 1) / 86_400_000 - years * 365.2425 / 2;
+const setSpan = (page, years, center = 1970) => page.evaluate(({ years, center }) => {
+  const start = Date.UTC(center, 0, 1) / 86_400_000 - years * 365.2425 / 2;
   window.production.setView({ ...window.production.getView(), domain: { start, end: start + years * 365.2425 } });
-}, years);
+}, { years, center });
 
 /**
  * Installed in the page: reads the records drawn in the view along time. Cards and groups of the painted drawing and
@@ -52,7 +52,8 @@ function installReader() {
         if (style.visibility !== "visible" || style.display === "none" || Number(style.opacity) === 0) continue;
         // An overscan tile away from the view skips drawing its contents.
         const tile = node.closest(".gt-tile");
-        if (tile && getComputedStyle(tile).contentVisibility === "hidden") continue;
+        if (tile && (getComputedStyle(tile).contentVisibility === "hidden" ||
+            Number(getComputedStyle(tile.closest(".gt-tiles")).opacity) === 0)) continue;
         const rect = node.getBoundingClientRect();
         if (!rect.width || !rect.height) continue;
         const [a, b] = span(rect);
@@ -197,6 +198,75 @@ for (const orientation of ["horizontal", "vertical"]) {
           }
         }
       }
+    }
+    assert.deepEqual(failures, []);
+  });
+}
+
+for (const orientation of ["horizontal", "vertical"]) {
+  test(`N / P0-06: later-date pans keep trail-pinned cards drawn (${orientation})`, async (t) => {
+    const page = await pageFor(t, { viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" });
+    await mount(page, orientation);
+    await page.evaluate(installReader);
+    const plot = page.locator("#scale-probe .gt-viewport");
+    const vertical = orientation === "vertical";
+    const failures = [];
+    for (const [level, years] of [["overview", 90], ["decades", 38], ["years", 12]]) {
+      // Leave room to get past the hand-over even at the widest span.
+      await setSpan(page, years, level === "overview" ? 1920 : 1970);
+      await nextFrame(page);
+      await settledMotion(page);
+      assert.equal(await page.locator("#scale-probe .graphiti-timeline").getAttribute("data-level"), level);
+      const box = await geometry(plot);
+      const origin = { x: box.x + box.width * (vertical ? 0.5 : 0.88), y: box.y + box.height * (vertical ? 0.88 : 0.5) };
+      await page.mouse.move(origin.x, origin.y);
+      await page.mouse.down();
+      await page.evaluate((vertical) => {
+        const viewport = document.querySelector("#scale-probe .gt-viewport");
+        const visibleAtRest = new Set(window.panReader.drawn(1).map(({ key }) => key));
+        const cards = [...viewport.querySelectorAll(".gt-labels .gt-view-pin.gt-trail-pin[data-gt-action]")]
+          .filter((card) => visibleAtRest.has(card.dataset.gtAction));
+        window.pinCoverage = { observed: 0, missing: new Set() };
+        const channel = new MessageChannel();
+        channel.port1.onmessage = () => {
+          if (!viewport.querySelector(".is-panning, .is-gliding")) return;
+          const box = viewport.getBoundingClientRect();
+          const drawn = new Set(window.panReader.drawn(1).flatMap(({ ids }) => ids));
+          for (const card of cards) {
+            const rect = card.getBoundingClientRect();
+            const overlap = vertical ? Math.min(rect.bottom, box.bottom) - Math.max(rect.top, box.top) :
+              Math.min(rect.right, box.right) - Math.max(rect.left, box.left);
+            if (overlap < 1) continue;
+            if (viewport.closest(".gt-frame").dataset.gtPanSide === "1") window.pinCoverage.observed++;
+            const [kind, payload] = JSON.parse(card.dataset.gtAction);
+            for (const id of kind === "group" ? payload : [payload]) {
+              if (!drawn.has(id)) window.pinCoverage.missing.add(
+                `${id} (straddle ${card.dataset.gtStraddle ?? "-"}, beyond ${card.dataset.gtBeyond ?? "-"})`);
+            }
+          }
+        };
+        const sample = () => {
+          channel.port2.postMessage(0);
+          window.pinSampler = requestAnimationFrame(sample);
+        };
+        window.pinSampler = requestAnimationFrame(sample);
+      }, vertical);
+      const distance = (vertical ? box.height : box.width) * 0.73;
+      const steps = Math.ceil(distance / 20);
+      for (let i = 1; i <= steps; i++) {
+        const offset = distance * i / steps;
+        await page.mouse.move(origin.x - (vertical ? 0 : offset), origin.y - (vertical ? offset : 0));
+        await page.evaluate(() => new Promise(requestAnimationFrame));
+      }
+      await page.mouse.up();
+      await page.waitForFunction(() => !document.querySelector("#scale-probe .is-panning, #scale-probe .is-gliding"),
+        null, { timeout: 5000 });
+      const { observed, missing } = await page.evaluate(() => {
+        cancelAnimationFrame(window.pinSampler);
+        return { observed: window.pinCoverage.observed, missing: [...window.pinCoverage.missing] };
+      });
+      if (!observed) failures.push(`${level}: did not exercise the later tile hand-over with in-view pinned cards`);
+      if (missing.length) failures.push(`${level}: pinned cards disappeared while still inside the view: ${missing.join(", ")}`);
     }
     assert.deepEqual(failures, []);
   });

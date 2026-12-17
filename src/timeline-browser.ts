@@ -2267,9 +2267,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
    * trail pin (a card placed inside the trailing edge) stays inside it until its start slides out.
    */
   type Pin = { node: HTMLElement | SVGElement; off: number; lead?: [number, number, number];
-    trail?: [number, number, number, number]; shown: number };
+    trail?: [number, number, number, number]; shown: number;
+    card?: { ids: string[]; at: number; size: number; tile: HTMLElement | undefined; handover: boolean }; kept?: boolean };
   let pins: Pin[] | undefined;
-  function collectPins(root: Element, off: number, into: Pin[]) {
+  const mainCardPins: Pin[] = [];
+  function collectPins(root: Element, off: number, into: Pin[], tile?: HTMLElement) {
     const num = (node: HTMLElement | SVGElement, name: string, fallback = 0) => {
       const value = parseFloat(node.style.getPropertyValue(name));
       return Number.isFinite(value) ? value : fallback;
@@ -2282,6 +2284,17 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         const along = host ? parseFloat(host.style.getPropertyValue("--gt-view-length")) : NaN;
         pin.trail = [num(node, "--gt-trail-at"), num(node, "--gt-trail-size"), num(node, "--gt-trail-start"),
           Number.isFinite(along) ? along : 1e6];
+        const later = node.matches('[data-gt-straddle~="1"]');
+        const beyond = node.hasAttribute("data-gt-beyond");
+        if (tile ? off > 0 && !node.closest(".gt-overscan") : later || beyond) {
+          const ids = keyIds(node.getAttribute(tile ? "data-gt-tile-action" : "data-gt-action"));
+          if (ids.length) {
+            const vertical = view.orientation === "vertical";
+            pin.card = { ids, at: num(node, vertical ? "top" : "left"), size: num(node, vertical ? "height" : "width"),
+              tile, handover: tile ? node.hasAttribute("data-gt-straddle-tile") : later && !beyond };
+            if (!tile) mainCardPins.push(pin);
+          }
+        }
       }
       into.push(pin);
     }
@@ -2291,10 +2304,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       pins = [];
       collectPins(surface, 0, pins);
       for (const tile of tileTrack.children as HTMLCollectionOf<HTMLElement>) {
-        collectPins(tile, Number(tile.dataset.gtTile) * (tileBase?.length ?? 0), pins);
+        collectPins(tile, Number(tile.dataset.gtTile) * (tileBase?.length ?? 0), pins, tile);
       }
     }
     const vertical = view.orientation === "vertical";
+    const handover = plotFrame.dataset.gtPanSide === "1";
+    const limit = (vertical ? paintedViewport?.height : paintedViewport?.width) ?? 0;
+    let visibleTileIds: Set<string> | undefined;
     for (const pin of pins) {
       const moved = offset + pin.off;
       const lead = pin.lead ? Math.max(pin.lead[0], Math.min(-moved - pin.lead[2], pin.lead[1])) : 0;
@@ -2303,20 +2319,45 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         const [at, size, start, along] = pin.trail;
         shift -= Math.max(0, at + size - Math.max(along, start + moved) + moved + lead);
       }
+      const card = pin.card;
+      if (card && offset < 0 && (!card.handover || handover)) {
+        const start = card.at + moved + shift;
+        const overlap = Math.min(start + card.size, limit) - Math.max(start, 0);
+        if (!card.tile && overlap > 0) {
+          // Main pins are visited before tile pins, so frames without a candidate skip tile coverage.
+          visibleTileIds ??= new Set();
+        } else if (visibleTileIds && overlap >= 1 && card.tile?.hasAttribute("data-gt-shown")) {
+          for (const id of card.ids) visibleTileIds.add(id);
+        }
+      }
       if (Math.abs(shift - pin.shown) < 0.01) continue;
       pin.shown = shift;
       // An eased translate would make a pinned card trail the pan.
       pin.node.style.transition = "none";
       pin.node.style.translate = vertical ? `0 ${shift}px` : `${shift}px 0`;
     }
+    // A tile can omit a card, regroup it, or put it outside the moving view. Use the same
+    // projected positions as pinning rather than reading layout after the transform writes.
+    for (const pin of mainCardPins) {
+      const card = pin.card!;
+      const start = card.at + offset + pin.shown;
+      const keep = Boolean(visibleTileIds && (!card.handover || handover) &&
+        start < limit && start + card.size > 0 &&
+        !card.ids.every((id) => visibleTileIds.has(id)));
+      if (keep === Boolean(pin.kept)) continue;
+      pin.kept = keep;
+      pin.node.toggleAttribute("data-gt-pin-keep", keep);
+    }
   }
   function releasePins() {
     for (const pin of pins ?? []) {
+      if (pin.kept) pin.node.removeAttribute("data-gt-pin-keep");
       if (!pin.node.style.translate) continue;
       pin.node.style.removeProperty("translate");
       pin.node.style.removeProperty("transition");
     }
     pins = undefined;
+    mainCardPins.length = 0;
   }
   function nextTile(): number | undefined {
     const base = tileBase;
@@ -2414,7 +2455,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }
       // A tile drawn mid-pan takes the moving view's pins at once.
       if (pins) {
-        collectPins(tile, k * base.length, pins);
+        collectPins(tile, k * base.length, pins, tile);
         placePins(tileOffset);
       }
       base.states.set(k, "drawn");
@@ -2462,7 +2503,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (!plotFrame.hasAttribute("data-gt-overscan")) plotFrame.setAttribute("data-gt-overscan", "");
     tileOffset = offset;
     showTiles();
-    placePins(offset);
     const half = (tileBase?.length ?? Infinity) / 2;
     const shown = plotFrame.dataset.gtPanSide ?? "";
     // Straddling records hand over to the nearer tile's copy past half a view; a copy keeps showing until the
@@ -2473,6 +2513,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (side) plotFrame.dataset.gtPanSide = side;
       else delete plotFrame.dataset.gtPanSide;
     }
+    placePins(offset);
     if (tileBase && tilesFor(offset).some((k) => tileBase!.states.get(k) !== "drawn")) scheduleTiles(true);
     // The range and paused playback date follow the moving view; ticks move with the drawing.
     if (dragDomain) showRange(dragDomain);
