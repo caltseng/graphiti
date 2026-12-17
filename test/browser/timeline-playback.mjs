@@ -53,6 +53,12 @@ test("M1: fit permits revealing the last card and a retained pan updates the pla
   await page.evaluate(day => window.probe.playback.seek(day), (after.start + after.end) / 2);
   const cursor = await root.locator(".gt-playback-cursor").boundingBox();
   assert.ok(Math.abs(cursor.x - box.x - box.width / 2) < 2);
+  await page.evaluate(() => {
+    window.probe.playback.stop();
+    window.probe.reveal({ kind: "node", id: "Accession" });
+  });
+  await nextFrame(page);
+  assert.deepEqual(await page.evaluate(() => window.probe.getView().domain), after);
 });
 
 test("M1: off and false add no resources; runtime disable restores the original chart", async (t) => {

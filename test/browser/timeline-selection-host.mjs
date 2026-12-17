@@ -652,6 +652,8 @@ for (const placement of ["inline", "external"]) test(`relationship index reveals
     } finally {
       await page.mouse.up();
     }
+    await nextFrame(page);
+    assert.equal(await marker.isVisible(), false, "offscreen date leaves no floating caption");
   }
 });
 

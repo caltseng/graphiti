@@ -822,6 +822,18 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     } else {
       const result = revealTimelineSelection(timeline, view, selection);
       ({ view: next, revealed } = result);
+      const card = presentation === "calendar" && paintedLayout?.marks.find(({ entry }) =>
+        entry.kind === "group" ? entry.members.some(m => m.record.id === selection.id) :
+          entry.node.record.id === selection.id);
+      if (card && paintedFrame && revealed) {
+        const { entry, label } = card;
+        const start = entry.kind === "group" ? entry.bounds.start : entry.node.bounds.start;
+        const width = view.orientation === "vertical" ? label.height : label.width;
+        const end = start + width * span() / paintedFrame.length;
+        if (end > extent().end || start >= view.domain.start && end <= view.domain.end) {
+          next = { ...next, domain: revealDomain(view.domain, { start, end }, panExtent()).domain };
+        }
+      }
     }
     const nodeId = selection.kind === "node" ? selection.id : timeline.graph.edge(selection.id)?.source;
     if (next.focusedLane !== undefined && nodeId !== undefined && nodeById(nodeId)?.lane !== next.focusedLane) {
@@ -1699,9 +1711,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const listEdge = view.selection?.kind === "edge" && revealedEdgeDate === view.selection.id
       ? view.selection.id : undefined;
     const date = listEdge && edgeDateBounds(listEdge);
-    const along = date ? (Math.max(date.start, view.domain.start) - view.domain.start) / span() : -1;
+    const along = date ? (date.start - view.domain.start) / span() : -1;
     // A route badge may be near either endpoint, not at the revealed relationship date.
-    relationshipMarker.hidden = !date || date.end <= view.domain.start || along >= 1;
+    relationshipMarker.hidden = !date;
+    markerDay = date ? date.start : undefined;
+    syncMarker(view.domain);
     if (!relationshipMarker.hidden && listEdge) {
       const edge = timeline.graph.edge(listEdge);
       if (edge) relationshipMarker.textContent = `Selected relationship: ${edgeName(edge)}`;
@@ -2072,6 +2086,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let caught = false;
   // Keep the same world under the camera at release. A later full paint rebases its origin.
   let committedOffset = 0;
+  let markerDay: number | undefined;
+  function syncMarker(domain: TimeDomain) {
+    if (markerDay === undefined) return;
+    // Keep the guide in world coordinates even when its fixed caption is out of range.
+    relationshipMarker.style.visibility = markerDay < domain.start || markerDay >= domain.end ? "hidden" : "";
+  }
   const setPan = (offset: number) => {
     routeStart?.();
     plotFrame.style.setProperty("--gt-pan", `${committedOffset + offset}px`);
@@ -2080,6 +2100,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (dragDomain) showRange(dragDomain);
   };
   const showRange = (domain: TimeDomain) => {
+    syncMarker(domain);
     const text = paintedUnit === undefined ? range.textContent : formatCalendarRange(domain, paintedUnit);
     if (range.textContent !== text) {
       range.textContent = text;
