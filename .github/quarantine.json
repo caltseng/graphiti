@@ -1,0 +1,25 @@
+{
+  "quarantined": [
+    {
+      "test": "test/browser/timeline-motion-budget.mjs::M0: production timeline motion budget (vertical)",
+      "item": "0e8ff811",
+      "date": "2026-12-16",
+      "runners": ["AMD EPYC 7763"],
+      "reenable": "Merge the root-cause fix and record at least 20 consecutive fresh hosted passes with unchanged assertions and budgets, including every listed runner class."
+    },
+    {
+      "test": "test/browser/data-motion.mjs::M4: timeline vertical gallery motion budget",
+      "item": "3b1683a4",
+      "date": "2026-12-16",
+      "runners": ["AMD EPYC 7763", "Intel Xeon Platinum 8573C"],
+      "reenable": "Merge the root-cause fix and record at least 20 consecutive fresh hosted passes with unchanged assertions and budgets, including every listed runner class."
+    },
+    {
+      "test": "test/browser/timeline-motion-budget.mjs::M8: largest network demo glide budget",
+      "item": "36f31832c2e0473598e175c311ce9cbb",
+      "date": "2026-12-17",
+      "runners": ["AMD EPYC 7763", "Intel Xeon Platinum 8573C"],
+      "reenable": "Merge the root-cause fix and record at least 20 consecutive fresh hosted passes with unchanged assertions and budgets, including every listed runner class."
+    }
+  ]
+}

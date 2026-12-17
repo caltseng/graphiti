@@ -129,18 +129,25 @@ desktop light, desktop dark and compact dark visual fixtures.
 
 ## Timeline browser quarantine
 
-The [quarantine registry](../test/browser/quarantine.json) records the exact
-test titles, failed and passing Actions runs, runner classes, and Phalanx
-investigation items. The required Chromium job skips only these titles. Its
-**Report quarantined Timeline browser tests** step runs them and records the
-results and runner model in the Actions summary without blocking the PR.
+The [quarantine registry](../.github/quarantine.json) records exact test
+identities, runner classes, and Phalanx investigation items. The required
+Chromium job skips only the registered tests. The separate **Graphiti timeline
+Chromium quarantine (non-blocking)** job runs them on pull requests and
+pushes to `main` and records results and runner model in the Actions summary.
 Assertions, fixtures, samplers and budgets are unchanged. Existing local test
 commands still run the complete suites, including quarantined tests.
 
-To re-enable a test, fix its root cause and record 20 consecutive passing
-fresh runs on the fix, including every listed failing runner class. A rerun
-can confirm a flake but does not count toward re-enabling it. Remove the
-registry entry to put the test back in the required gate.
+To re-enable a test, merge the root-cause fix and record at least 20
+consecutive passing fresh hosted runs on the fix, including every listed
+failing runner class. A rerun can confirm a flake but does not count toward
+re-enabling it. Remove the marker and registry entry together and link the
+evidence in the re-enabling PR.
+
+| Quarantined probe | Observed symptom | Hosted evidence |
+| --- | --- | --- |
+| Vertical production motion (M0) | 52-53 ms task against the 50 ms limit; frame p95 met budget | [Failure](https://github.com/caltseng/graphiti/actions/runs/49954820137), [failure](https://github.com/caltseng/graphiti/actions/runs/49954798497), [fresh pass](https://github.com/caltseng/graphiti/actions/runs/49974307089) |
+| Vertical gallery filter (M4) | About 33.3 ms frame p95 against the under-20 ms limit, no long task | [Failure](https://github.com/caltseng/graphiti/actions/runs/49954805762), [failure](https://github.com/caltseng/graphiti/actions/runs/49954813309), [fresh pass](https://github.com/caltseng/graphiti/actions/runs/49974307089) |
+| Largest network demo glide (M8) | About 33.3 ms frame p95 against the under-20 ms limit, no long task; Chromium 145.0.7632.6. Cadence cause not yet traced. | [Main failure on Xeon Platinum 8573C](https://github.com/caltseng/graphiti/actions/runs/50180103902/attempts/1), [#148 failure on EPYC 7763](https://github.com/caltseng/graphiti/actions/runs/50182562000/attempts/1) |
 
 The 1440x900 WWII calendar preview check returned to the required gate
 after [32 consecutive fresh passes on six hosted CPU models](timeline-wwii-preview-evidence.md),
