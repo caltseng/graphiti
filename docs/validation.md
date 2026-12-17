@@ -106,6 +106,49 @@ The scenario also focuses the badge between the early layout task and the
 render; that step failed 3 of 3 local runs without the fix. The original
 assertions are unchanged, and the scenario is back in the required gate.
 
+The fixed scenario passed in all **24 predeclared fresh Timeline browser runs**
+on `c06838354c8257002c4d20013faac65ce89669e7`, in the required gate step. All
+are first attempts, dispatched on 2026-12-17 08:45:06–08:45:54 UTC, and none
+were rerun. They include every runner class that had failed. Three runs
+(50013204666, 50013286766, 50013314671) failed the separate production motion
+gate on M8 glide or P0-11 selection budgets. Main at `2759ee6` failed the same
+gate in dispatch runs 50008637245 (M8 glide, M3 story) and 50008645082
+(M3 story).
+
+| Hosted CPU model | Attempt 1 run IDs (all L passes) |
+|---|---|
+| AMD EPYC 7763 | [50013204666], [50013247541], [50013254127], [50013269051], [50013298222], [50013314671] |
+| AMD EPYC 9V45 | [50013210058], [50013275015], [50013292922], [50013303639] |
+| AMD EPYC 9V74 | [50013217273], [50013228766], [50013241783], [50013262434], [50013281083], [50013325377] |
+| Intel Xeon 6975P-C | [50013222825], [50013235503], [50013309358], [50013319765], [50013338457] |
+| Intel Xeon Platinum 8370C | [50013286766] |
+| Intel Xeon Platinum 8573C | [50013331080], [50013343588] |
+
+[50013204666]: https://github.com/caltseng/graphiti/actions/runs/50013204666/attempts/1
+[50013210058]: https://github.com/caltseng/graphiti/actions/runs/50013210058/attempts/1
+[50013217273]: https://github.com/caltseng/graphiti/actions/runs/50013217273/attempts/1
+[50013222825]: https://github.com/caltseng/graphiti/actions/runs/50013222825/attempts/1
+[50013228766]: https://github.com/caltseng/graphiti/actions/runs/50013228766/attempts/1
+[50013235503]: https://github.com/caltseng/graphiti/actions/runs/50013235503/attempts/1
+[50013241783]: https://github.com/caltseng/graphiti/actions/runs/50013241783/attempts/1
+[50013247541]: https://github.com/caltseng/graphiti/actions/runs/50013247541/attempts/1
+[50013254127]: https://github.com/caltseng/graphiti/actions/runs/50013254127/attempts/1
+[50013262434]: https://github.com/caltseng/graphiti/actions/runs/50013262434/attempts/1
+[50013269051]: https://github.com/caltseng/graphiti/actions/runs/50013269051/attempts/1
+[50013275015]: https://github.com/caltseng/graphiti/actions/runs/50013275015/attempts/1
+[50013281083]: https://github.com/caltseng/graphiti/actions/runs/50013281083/attempts/1
+[50013286766]: https://github.com/caltseng/graphiti/actions/runs/50013286766/attempts/1
+[50013292922]: https://github.com/caltseng/graphiti/actions/runs/50013292922/attempts/1
+[50013298222]: https://github.com/caltseng/graphiti/actions/runs/50013298222/attempts/1
+[50013303639]: https://github.com/caltseng/graphiti/actions/runs/50013303639/attempts/1
+[50013309358]: https://github.com/caltseng/graphiti/actions/runs/50013309358/attempts/1
+[50013314671]: https://github.com/caltseng/graphiti/actions/runs/50013314671/attempts/1
+[50013319765]: https://github.com/caltseng/graphiti/actions/runs/50013319765/attempts/1
+[50013325377]: https://github.com/caltseng/graphiti/actions/runs/50013325377/attempts/1
+[50013331080]: https://github.com/caltseng/graphiti/actions/runs/50013331080/attempts/1
+[50013338457]: https://github.com/caltseng/graphiti/actions/runs/50013338457/attempts/1
+[50013343588]: https://github.com/caltseng/graphiti/actions/runs/50013343588/attempts/1
+
 ### B/C/F/G keyboard details and focus return
 
 Both original failures were at `test/browser/timeline.mjs:154`, immediately
