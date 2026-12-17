@@ -272,6 +272,38 @@ test("E: Chromium touch pinch, one-finger continuation, cancellation and fresh t
   assert.equal((await viewOf(page)).selection?.kind, "node");
 });
 
+test("E: adding and lifting a finger before the next paint does not change pinch scale", async (t) => {
+  const page = await pageFor(t, { hasTouch: true, isMobile: true, viewport: { width: 390, height: 780 } });
+  const plot = await mountProbe(page);
+  const spans = await plot.locator(".gt-surface").evaluate((surface) => {
+    // Synthetic pointer events cannot acquire native capture. Batch delivery before any paint.
+    surface.hasPointerCapture = () => true;
+    const { left, top } = surface.getBoundingClientRect();
+    const dispatch = (type, pointerId, x) => surface.dispatchEvent(new PointerEvent(`pointer${type}`, {
+      bubbles: true, pointerId, pointerType: "touch", clientX: left + x, clientY: top + 20,
+    }));
+    const width = () => {
+      const { start, end } = window.probe.getView().domain;
+      return end - start;
+    };
+    const initial = width();
+    dispatch("down", 1, 100);
+    dispatch("move", 1, 96); // Not far enough to start a drag.
+    dispatch("down", 2, 150);
+    dispatch("move", 1, 96); // A stationary sample from the new pair.
+    const added = width();
+    dispatch("move", 2, 165);
+    const zoomed = width();
+    dispatch("up", 2, 165);
+    dispatch("move", 1, 88);
+    dispatch("up", 1, 88);
+    return { initial, added, zoomed, lifted: width() };
+  });
+  assert.equal(spans.added, spans.initial, "adding a contact must use the existing finger's latest position");
+  assert.ok(spans.zoomed < spans.initial, "a change in the pair's physical separation still zooms");
+  assert.ok(Math.abs(spans.lifted - spans.zoomed) < 1e-8, "one-finger continuation must preserve the pinch scale");
+});
+
 test("G: desktop, short landscape and 320px portrait, dark mode and untruncated labels", async (t) => {
   const page = await pageFor(t, { colorScheme: "light" });
   await page.locator("#station-log .gt-window.gt-dashed").first().waitFor({ state: "attached" });

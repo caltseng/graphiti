@@ -34,6 +34,7 @@ export function bindPanZoomGestures<Sample extends object>(
   surface: HTMLElement, signal: AbortSignal, options: GestureOptions<Sample>,
 ) {
   const pointers = new Map<number, Sample>();
+  let press: Sample | undefined;
   let input = "";
   let dragging = false;
   let suppressClick = false;
@@ -76,6 +77,7 @@ export function bindPanZoomGestures<Sample extends object>(
     const ids = [...pointers.keys()];
     if (ids.length && options.suppressOnCancel) suppressClick = true;
     pointers.clear();
+    press = undefined;
     endPinch();
     const wasDragging = dragging;
     stopDrag();
@@ -87,12 +89,15 @@ export function bindPanZoomGestures<Sample extends object>(
   surface.addEventListener("pointerdown", (event) => {
     if (event.button !== 0 || pointers.size >= 2 ||
         (pointers.size > 0 && (input !== "touch" || event.pointerType !== "touch"))) return;
+    const sample = options.sample(event);
     if (!pointers.size) {
       suppressClick = false;
       input = event.pointerType;
+      press = sample;
     }
-    pointers.set(event.pointerId, options.sample(event));
+    pointers.set(event.pointerId, sample);
     if (pointers.size === 2) {
+      press = undefined;
       dragging = suppressClick = true;
       for (const id of pointers.keys()) capture(id);
       rebase();
@@ -102,12 +107,15 @@ export function bindPanZoomGestures<Sample extends object>(
   }, { signal });
   surface.addEventListener("pointermove", (event) => {
     const last = pointers.get(event.pointerId);
-    if (!last || (input === "touch" && !dragging && pointers.size === 1 && options.nativeTouchScroll?.())) return;
+    if (!last) return;
     const sample = options.sample(event);
-    const before = options.project(last);
+    // Keep the latest contact for a pinch even while measuring drag slop from the press.
+    pointers.set(event.pointerId, sample);
+    if (input === "touch" && !dragging && pointers.size === 1 && options.nativeTouchScroll?.()) return;
+    const before = options.project(press ?? last);
     const after = options.project(sample);
     if (!dragging && Math.hypot(after.x - before.x, after.y - before.y) < 5) return;
-    pointers.set(event.pointerId, sample);
+    press = undefined;
     dragging = suppressClick = true;
     capture(event.pointerId);
     surface.classList.add(options.draggingClass);
@@ -129,6 +137,7 @@ export function bindPanZoomGestures<Sample extends object>(
     if (event.type !== "pointerup" && options.suppressOnCancel) suppressClick = true;
     endPinch();
     if (!pointers.size) {
+      press = undefined;
       const wasDragging = dragging;
       stopDrag();
       if (wasDragging) options.endDrag?.(event.type === "pointerup");

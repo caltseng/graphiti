@@ -86,6 +86,8 @@ Narrow filtered years views use the [initial viewport alignment](docs/architectu
 to expose nearby dated cards without changing lane positions during a pan.
 Zoom expands/collapses semantic groups. Dragging the plot or its marks pans
 the view and closes hover previews; a stationary click still activates the mark.
+[Touch gestures](docs/architecture/README.md#calendar-rendering-and-integration) keep the current scale when a
+finger joins or leaves a pinch.
 [Trace and story dimming](docs/spec/motion-requirements.md#m2-trace-behavior)
 stays consistent as lifespans come into view during a drag or glide.
 Hosts retain control over content, sourcing, routing and details. No hosted
