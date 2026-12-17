@@ -50,6 +50,12 @@ fresh runs on the fix, including every listed failing runner class. A rerun
 can confirm a flake but does not count toward re-enabling it. Remove the
 registry entry to put the test back in the required gate.
 
+The 1440x900 WWII calendar preview check returned to the required gate
+after [32 consecutive fresh passes on six hosted CPU models](timeline-wwii-preview-evidence.md),
+including both models that had failed and AMD EPYC 7763. The product fix
+landed in [#99](https://github.com/caltseng/graphiti/pull/99); the probe and
+its timeout are unchanged.
+
 For CI triage, compare test-level results by exact head and runner class,
 including failed attempts before a green rerun and tests that passed on a
 rerun of a still-red job. Check the PR diff and test/setup logs before
