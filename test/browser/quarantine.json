@@ -26,17 +26,6 @@
       "investigation": "f5dbafc3f73f4f77b85967824f664009"
     },
     {
-      "test": "M0: production timeline motion budget (horizontal)",
-      "entrypoint": "test/browser/timeline-motion-budget.mjs",
-      "symptom": "Recorded a 54 ms task against the 50 ms limit; this test passed on rerun even though the job remained red.",
-      "failingRunners": ["AMD EPYC 7763"],
-      "evidence": [
-        "https://github.com/caltseng/graphiti/actions/runs/49922924807/attempts/1",
-        "https://github.com/caltseng/graphiti/actions/runs/49922924807/attempts/2"
-      ],
-      "investigation": "bec7ab0f057047c0a12b668c8f703e50"
-    },
-    {
       "test": "M0: production timeline motion budget (vertical)",
       "entrypoint": "test/browser/timeline-motion-budget.mjs",
       "symptom": "The longest task was 52-53 ms against the 50 ms limit; frame p95 met its budget. The same head passed in fresh runs.",
