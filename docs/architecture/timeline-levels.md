@@ -175,7 +175,8 @@ returns to the row. Hovering over phone rows while the inspector is open does
 not open a bottom sheet over its controls.
 After selection, F2 enters built-in details. On narrow screens the lane picker
 uses one scrollable row so its controls do not squeeze out the plot in a
-fixed-height host.
+fixed-height host. The picker row is superseded by clickable lane titles
+([UI guidance](../design/ui-guidance.md) rule 4).
 Other relationships remain available in the disclosure, node context and
 catalogue. The phone treatment does not set or change orientation at detail
 levels. Mixed, uncertain, month/year-precision, vertical and wide coarse-pointer

@@ -5,7 +5,9 @@
 semantic groups and viewport transforms; this is not browser acceptance.
 P0 denotes MVP scope;
 P1 denotes follow-on scope. Open choices remain recommendations until resolved
-and documented with the relevant implementation.
+and documented with the relevant implementation. The
+[UI guidance](../design/ui-guidance.md) applies to every requirement here and
+overrides conflicting presentation text, which is marked superseded.
 
 **Provenance:** adapted from the ChurchTree
 [timeline library RFC](https://github.com/caltseng/churchtree/blob/5befa67adf1a3b43a6ffad97dea3eed372a644d2/docs/spec/timeline-library-requirements.md),
@@ -226,6 +228,12 @@ A host filter may narrow the visible lane set. Wrap/truncate labels
 without losing reachable full accessible text.
 Use semantic theme tokens and non-color relationship cues.
 
+> **Superseded in part by the [UI guidance](../design/ui-guidance.md)
+> (rules 3, 4 and 14):** the key or legend, playback and relationship index
+> open behind compact buttons in the chart header row instead of resting in
+> the height budget below the plot, and lanes filter by clicking a lane title
+> (with a visible way out), not through a picker row.
+
 **Accept when:** host-composed compact controls and details remain keyboard/touch
 usable in both orientations at narrow and desktop sizes. The library imposes no
 site header or router. Default text rendering is DOM-safe; custom renderers have
@@ -318,7 +326,8 @@ and when zoomed in, in both orientations. This adds obligations; it does not rel
    names the most significant member plus the remainder (`Battle of France + 2 more`).
    Show the actual date range. A count may accompany the summary; `N entries` alone fails.
    - Where there is room, show member names directly inside or beside the group, for example
-     as a stacked list or chips.
+     as a stacked list or chips. A `+ N more` summary is only for when members do not fit
+     ([UI guidance](../design/ui-guidance.md) rule 8).
    - Every group provides an in-place preview of member names and dates on hover, keyboard
      focus and tap, without navigating away or changing the view. Activating a member in the
      preview selects or reveals it. Offer separate actions to open the group in place or zoom

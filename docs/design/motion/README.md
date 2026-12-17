@@ -32,7 +32,9 @@ These Chromium stills of the World War II gallery are its layout reference: a
 [390 x 844 phone](compact-playback/phone-390x844.png) and a
 [1024 x 480 short layout](compact-playback/short-1024x480.png). Play/pause, Stop and
 speed sit on one row of 44 px targets beside the scrubber and date; the caption and
-Playback steps disclosure share the next row.
+Playback steps disclosure share the next row. Rows like these under the chart are
+superseded by [UI guidance](../ui-guidance.md) rule 3: playback opens behind a compact
+button in the chart header row.
 
 Made with **Natural Earth**: the globe reference uses simplified
 [Admin 0 Countries, 1:110m, v5.1.2](https://github.com/nvkelso/natural-earth-vector/blob/v5.1.2/geojson/ne_110m_admin_0_countries.geojson)

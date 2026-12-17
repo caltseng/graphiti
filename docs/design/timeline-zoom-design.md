@@ -51,6 +51,16 @@ unexplained icons and `3 entries` groups that are "meaningless" zoomed out. Owne
 - **One color, one meaning.** Hue encodes kind (governments, relationships, time context,
   selection), never country; country identity comes from position and the lane title.
 - **One visible key per level**, listing only the encodings drawn at that level.
+  The key opens from a compact **Key** button in the chart header row, not as a
+  panel below the chart ([UI guidance](ui-guidance.md) rules 3 and 16).
+
+> **Superseded in part by the [UI guidance](ui-guidance.md):** where this page
+> or its mocks show a lane or country picker, a key, list or playback row below
+> the chart, a phone dated list stacked under the strips, or a separate story
+> panel, follow rules 3, 4, 12 and 14 instead: secondary content opens behind
+> compact header buttons or in a host element, lanes filter by clicking their
+> titles, and details stay beside the selection or in the host sidebar. The
+> mocks are not redrawn in this change.
 
 ## The zoom ladder
 
@@ -79,7 +89,8 @@ frame and lane titles stay pinned clear of cards as their lanes scroll into view
 At every level the frame fits time after borders and scrollbar space. Only
 overflowing lanes get a scrollbar; time moves by pan and zoom. Never nest
 vertical scrollers around the chart. In a definite-height host the frame
-shrinks to leave room for controls, range and key. The relationship index goes
+shrinks to leave room for the header-row controls and range (the key opens
+behind a button; see [UI guidance](ui-guidance.md) rule 3). The relationship index goes
 to `relationshipListHost` or a closed disclosure, not a grid beneath the chart.
 At every zoom, it starts with **Relationships · [date span]**, then dated
 sentences in one column and a separate **Undated or unverified relationships**
@@ -95,7 +106,8 @@ plot. A long story scrolls within the card. `F2` explicitly moves focus into
 details; `Escape` or **Close details** returns it to the mark. Host-owned
 details can replace the built-in card.
 The vertical mocks illustrate a visible slice, not a limit on lane count;
-the picker is an optional filter. Earlier fit-without-scroll guidance is superseded.
+the picker is an optional filter (superseded: filter by clicking a lane title,
+[UI guidance](ui-guidance.md) rule 4). Earlier fit-without-scroll guidance is superseded.
 While a card or label is dragged, the drawing and date labels move together;
 release without crossing the drag threshold still activates.
 

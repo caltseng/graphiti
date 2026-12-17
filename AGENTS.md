@@ -50,6 +50,10 @@ design, and evidence before changing behavior.
   Record measured results and unmet targets in [validation](docs/validation.md);
   don't claim accessibility conformance, capacity, latency guarantees or
   release readiness without evidence.
+- Follow the [UI guidance](docs/design/ui-guidance.md) for every UI change,
+  including chart chrome, controls, gallery pages and docs captures. Answer its
+  review checklist in the PR. It overrides conflicting older design or
+  requirements text; mark such text superseded when you find it.
 - Before visible chart design changes, agree on requirements and mocks for
   every applicable zoom level and phone layout. Keep mocks in `docs/design/`
   (see the [timeline example](docs/design/timeline-zoom-design.md)), not in

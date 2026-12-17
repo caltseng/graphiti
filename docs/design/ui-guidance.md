@@ -1,0 +1,131 @@
+# UI guidance
+
+**Status:** binding guidance for every Graphiti UI change, from owner feedback on 2026-12-16
+while using the live Main Branch site (Church History, Church in China and Prayer Globe pages).
+Quotes are the owner's words, verbatim. Graphiti renders the chart chrome hosts see (headers,
+footers, keys, lists, pickers and controls), so chart rules live here and hosts inherit them by
+default. Where older design or requirements text conflicts, this page wins; conflicting passages
+are marked superseded with a link here. Shipped behavior changes in later, focused PRs.
+
+> "This screen also has way too much filler. And not enough information desnity and poor use of
+> the screen real estate. I want you to update the ui guidance in this repo for the things I'm
+> telling you."
+
+## Host pages
+
+Graphiti does not render site headers, but chart chrome counts against the same page budget.
+Hosts embedding Graphiti should follow these rules; gallery pages follow them too.
+
+1. **One header.** The page name sits in the site header next to the site name
+   (for example Main Branch › Prayer globe). No second page-title band; one `h1` per page. No
+   tagline under the site name.
+   "Instead of havin ganother "Prayer Globe" header, add "Prayer Globe" next to Main Branch in th
+   eheader. Let's merge headers." / "Remove the "Histories Ideas Sources" annotation"
+   - **1a. One consistent, compact second-level row.** At most one row under the header, with
+     the same height, spacing, control style and order on every page: view switcher first, then
+     search and filters, then actions (info, share) at the end. No titles or descriptions in it.
+     "Make all the L2 headers consistent also. And more compact."
+
+## Screen real estate and density
+
+2. **Content over chrome.** The primary view (chart, globe, reader) fills the viewport. On
+   desktop, all chrome above it (site header, page toolbar, chart header) stays within about
+   15 percent of the viewport height. "way too much filler. And not enough information desnity
+   and poor use of the screen real estate."
+3. **No footers under charts.** Secondary controls (playback, key or legend, lists, help, notes)
+   sit behind compact buttons in the chart header row. "Get rid of this footer. Put it somewhere
+   else or hide it behind a button. I hate it. It takes too much vertical space"
+4. **No picker or chip rows that cost vertical space.** Prefer direct manipulation: clicking a
+   lane title shows only that lane, with a visible way out. "Remove this picker." / "Make these
+   top level labels clickable. When clicked, it shows only that denomination. With an option to
+   exit out of that filter."
+5. **No filler text on the surface.** No instructional sentences, captions that restate
+   controls, or methodology notes inline. Put them in a help or info popover or the Key panel.
+   Keep a description only if it states facts the view does not show.
+   - **5a. One short freshness note.** Show a single "Updated 10 Dec 2026" style note per
+     briefing or record (the latest review date), not per-section check stamps or
+     researched/reviewed pairs; keep detailed review history in source data, not on the surface.
+     "Remove all of these "Church context checked 15 Dec 2026. " ... Just keep the "Last updated"
+     note. --> Even "Researched 10 Dec 2026 · Last reviewed 10 Dec 2026" is too verbose."
+   - **5b. Inline citation markers.** Cite with a linked marker at the end of the sentence or
+     line it supports, for example `... no stated reference period. [8]`: no "Source:" label and
+     no separate line or block for the marker. The marker's accessible name names the source
+     (for example Source 8: Thai Bible Society), and the numbered source list keeps full credit
+     and provenance. Applies everywhere: pages, briefings, chart details, previews and lists.
+     "For this, just put [8] at the end of the line. Don't add the word "source" or add an
+     unnnecessary newline here. Apply this principal across all areas."
+6. **No duplicates.** One view switcher per surface; never two controls with the same label (for
+   example two Text view buttons); one range label in one format (not `635 – 2024` beside
+   `635-2025 CE`).
+7. **Compact controls.** About 32 px tall on desktop, grouped in one toolbar row; phones keep
+   44 px touch targets through hit area, not visual bulk.
+8. **Use free space for data.** Expand clusters into their members when there is room instead of
+   "+12 more"; size lanes to their content; open zoomed to the data extent; avoid large empty
+   regions.
+
+## Charts
+
+9. **One continuous chart.** Never split into stacked panels or repeated axes. "it got split
+   into 2 different charts instead of 1 big one, which is what I want"
+10. **One scrollbar.** Never nest scrollers on the same axis; the time axis moves by pan and zoom,
+    never by a native scrollbar. "Why are there 2 scrollbars. This seems wrong. Should only have
+    1 scroll bar"
+11. **Direct, continuous pan and zoom.** Content follows the pointer, stays fully drawn during
+    drag and glide (no blank regions or pop-in), drag works from anywhere including cards, and a
+    click without movement still selects. "I can't click and drag." / "When I pan the stuff is
+    not loaded in properly." / "The vertical pan being broken makes it unusable"
+12. **Selection never moves the reader.** No scroll jumps or focus moves away from the chart;
+    details appear in the host sidebar or next to the selection, never in a duplicate panel. "I
+    clicked into something and this is super hard to understand what is going on here"
+13. **Transient UI never sticks.** Hover previews close when a pan starts and when the pointer
+    leaves.
+14. **Readable text alternatives.** One titled list, one column, date order, one sentence per
+    entry, no meaning carried only by styling (such as outlines). Lists open behind a button
+    (rule 3) or in a host element, not stacked below the chart.
+15. **Dates at data precision.** `1054`, not `1054-01-01`.
+16. **Understandable marks and icons.** Every icon or mark has an obvious meaning or a visible
+    label and is in the key. "I also don't understand the icons."
+17. **Do not trade away clarity.** Compare against the previous version; the calendar timeline
+    stays the default view. "The previous graph was easier to understand."
+18. **Motion brings charts to life without getting in the way.** Every motion is
+    host-configurable on or off and respects reduced motion; motion never delays or hides
+    content. "all of these should be configurable by the integrator / host. so should be able to
+    be enable/disabled"
+
+## Delivery
+
+19. **Verify like a reader.** Check UI changes at production data scale in real browsers with
+    real (not hidden) scrollbars at 1440x900, 1227x870 at 1.5 device scale and phone width.
+    Measure what the reader sees (content drawn in every frame, scroll position, vertical space
+    used), not only long tasks, and include before/after screenshots. "the demo content in
+    graphiti repo needs to be able to handle this and have data at this aout of scale so that
+    it's tested properly."
+20. **Fix charts in Graphiti, then propagate; keep requirements current.** Chart fixes land
+    here first and reach hosts through releases; update the affected requirements, design and
+    this page in the same PR. "I want the fix to be made in graphiti and then propagated
+    through. Keep requirements up to date."
+
+## Review checklist
+
+Answer each for every UI change and note the answers, with screenshots, in the PR.
+
+- [ ] The chart fills the viewport; chrome above it stays within about 15% of desktop height (2).
+- [ ] Nothing sits below the chart: no footer, legend, playback row, list or notes (3, 14).
+- [ ] No picker or chip row; filtering is direct with a visible way out (4).
+- [ ] No instructional, caption or methodology text on the surface; at most one freshness note;
+      citations are inline `[n]` markers (5, 5a, 5b).
+- [ ] No duplicate controls, switchers or range labels (6).
+- [ ] Controls are about 32 px on desktop in one toolbar row; phone hit areas are 44 px (7).
+- [ ] Free space shows data, not "+N more" or empty regions (8).
+- [ ] One continuous chart, one axis and one scrollbar per axis; time moves only by pan and
+      zoom (9, 10).
+- [ ] Drag from anywhere stays fully drawn; a click without movement selects (11).
+- [ ] Selecting never scrolls the page or host or moves focus away; no duplicate details
+      panel (12).
+- [ ] Hover previews close on pan and pointer leave (13).
+- [ ] Dates show data precision; every mark and icon is labeled or in the key (15, 16).
+- [ ] Compared with the previous version, nothing is harder to understand (17).
+- [ ] Every new motion is host-configurable and respects reduced motion (18).
+- [ ] Verified at production scale with real scrollbars at 1440x900, 1227x870 at 1.5 scale and
+      phone width, with before/after screenshots (19).
+- [ ] Requirements, design and this page are updated in the same PR (20).
