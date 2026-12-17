@@ -180,10 +180,23 @@ for (const name of ["timeline horizontal", "timeline vertical", "timeline horizo
           { motion: interrupted ? motion : { ...motion, dataChanges: false } });
         chart.setView({ ...chart.getView(), domain: observatoryDomain(12) });
         const fixtures = [productionTimeline(109, true), productionTimeline()];
-        window.m4 = { host, ...(!interrupted && { ready: () => chart.setMotion(motion) }),
+        let flip;
+        const running = (animation) => animation?.playState === "running" && !animation.pending && animation.currentTime > 0;
+        const waitForFlip = async () => {
+          // A wire can fade before the two-frame hold ends. Wait for a moving card or lane instead.
+          const deadline = performance.now() + 1000;
+          do {
+            flip = host.getAnimations({ subtree: true }).find((animation) => running(animation) &&
+              animation.effect?.target?.matches(".gt-label[data-gt-action]:not(.gt-hit), [data-gt-motion-lane]") &&
+              animation.effect.getKeyframes().some(({ translate }) => translate !== undefined));
+            if (flip) return;
+            await new Promise(requestAnimationFrame);
+          } while (performance.now() < deadline);
+          throw new Error("the level-change FLIP did not start");
+        };
+        window.m4 = { host, ...(interrupted ? { waitForFlip } : { ready: () => chart.setMotion(motion) }),
           steps: fixtures.map((fixture, index) => () => {
-            if (interrupted && !index) window.m4.inFlight = host.getAnimations({ subtree: true }).some((animation) =>
-              animation.playState === "running" && animation.effect?.getTiming().iterations !== Infinity);
+            if (interrupted && !index) window.m4.inFlight = running(flip);
             chart.update(fixture);
           }) };
       } else if (name === "network") {
@@ -216,6 +229,7 @@ for (const name of ["timeline horizontal", "timeline vertical", "timeline horizo
       window.m4.host.scrollIntoView();
       await document.fonts.ready;
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      if (window.m4.waitForFlip) await window.m4.waitForFlip();
       window.m4.ready?.();
     }, name);
     const probe = await page.evaluate(async () => {

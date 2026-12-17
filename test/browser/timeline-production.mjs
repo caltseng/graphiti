@@ -72,35 +72,43 @@ test("F / M4: a vertical filter retains surviving controls and updates their geo
     await paint();
     const beforeCard = card(kept), beforeRow = row(kept), beforeX = beforeCard.style.left;
     beforeCard.focus({ preventScroll: true });
-    const filtered = productionTimeline(109, true);
-    chart.update(filtered);
+    const expanded = beforeCard.getAttribute("aria-expanded");
+    const remaining = productionTimeline(109, true);
+    const makeTimeline = (nodes, edges) => {
+      const result = createTimeline({ nodes, edges }, {
+        placementOf: (record) => record.placement,
+        edgePlacementOf: (record) => record.placement,
+        isStructural: (record) => record.phrase === "established",
+        lanes: { order: remaining.lanes, of: (record) => record.lane },
+      });
+      if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+      return result.value;
+    };
+    const edges = remaining.graph.edges.filter(({ source, target }) => source !== kept && target !== kept);
+    chart.update(makeTimeline(remaining.graph.nodes, edges));
     await paint();
     const afterFilter = {
       card: card(kept) === beforeCard, row: row(kept) === beforeRow,
       moved: card(kept).style.left !== beforeX,
       focused: document.activeElement === beforeCard,
       pressed: card(kept).getAttribute("aria-pressed"),
+      expanded: card(kept).getAttribute("aria-expanded"),
       removed: !card(removed) && !row(removed),
     };
 
     host.querySelector(".gt-catalogue").open = true;
     beforeRow.focus({ preventScroll: true });
-    const renamed = createTimeline({
-      nodes: filtered.graph.nodes.map((record) => record.id === kept ? { ...record, label: "Renamed station" } : record),
-      edges: filtered.graph.edges,
-    }, {
-      placementOf: (record) => record.placement,
-      edgePlacementOf: (record) => record.placement,
-      isStructural: (record) => record.phrase === "established",
-      lanes: { order: filtered.lanes, of: (record) => record.lane },
-    });
-    if (!renamed.ok) throw new Error(JSON.stringify(renamed.diagnostics));
-    chart.update(renamed.value);
+    chart.update(makeTimeline(
+      remaining.graph.nodes.map((record) => record.id === kept ? { ...record, label: "Renamed station" } : record), edges,
+    ));
     await paint();
-    return { afterFilter, renamedCard: card(kept).getAttribute("aria-label"),
+    return { expanded, afterFilter, renamedCard: card(kept).getAttribute("aria-label"),
       renamedRow: row(kept).getAttribute("aria-label"), rowFocused: document.activeElement === beforeRow };
   });
-  assert.deepEqual(report.afterFilter, { card: true, row: true, moved: true, focused: true, pressed: "true", removed: true });
+  assert.equal(report.expanded, "true");
+  assert.deepEqual(report.afterFilter, {
+    card: true, row: true, moved: true, focused: true, pressed: "true", expanded: null, removed: true,
+  });
   assert.match(report.renamedCard, /^Renamed station\./);
   assert.match(report.renamedRow, /^Renamed station\./);
   assert.ok(report.rowFocused);

@@ -1011,9 +1011,12 @@ also passed on EPYC 7763 twice and on EPYC 9V45 and Xeon 6975P.
 #### Filtering during a timeline level change
 
 The follow-up restores the two `timeline ... interrupted` cases from `54b5af2`
-in `test/browser/data-motion.mjs`. Each checks that the level-change FLIP is
-running when the filter starts. The fixture, sampler, frame p95 target
-(under 20 ms) and longest-task limit (50 ms) are unchanged.
+in `test/browser/data-motion.mjs`. Instead of accepting an in-flight wire fade,
+each waits for a card or lane FLIP to move and verifies it is still running
+when the filter starts. The fixture, sampler, frame p95 target (under 20 ms)
+and longest-task limit (50 ms) are unchanged. The earlier finite-animation
+check did not distinguish the wire fade from the FLIP, so those results are
+historical comparisons rather than proof of the strengthened start condition.
 
 The matched baseline is the interrupted run data above: vertical missed on
 all three EPYC 7763 samples at 33.3 ms p95 with no long task. The first

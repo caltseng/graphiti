@@ -280,10 +280,13 @@ export function renderVerticalMark<N extends GraphNode>(renderer: MarkRenderer<N
       ? reuseColumnControl(card, name, prior.pressed) : undefined;
     control = retained ?? action("node", node.record.id, name, text);
     if (!retained) decorateDatedCard(control, content);
-    else if (glyph.start >= 0 && control.classList.contains("gt-view-pin")) {
-      control.classList.remove("gt-view-pin");
-      control.style.removeProperty("--gt-pin-from");
-      control.style.removeProperty("--gt-pin-until");
+    else {
+      if (control.hasAttribute("aria-expanded")) control.removeAttribute("aria-expanded");
+      if (glyph.start >= 0 && control.classList.contains("gt-view-pin")) {
+        control.classList.remove("gt-view-pin");
+        control.style.removeProperty("--gt-pin-from");
+        control.style.removeProperty("--gt-pin-until");
+      }
     }
     noteDetailCardDates(node.placement, frame.noteEncoding);
     if (glyph.kind === "interval") {
