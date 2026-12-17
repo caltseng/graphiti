@@ -15,13 +15,15 @@ const lanes = [
 ];
 const baptist = lanes[0][1].map(([id]) => id);
 
-const mountLanes = (page, { orientation, presentationData, edges = [], data = lanes, domain, fullHeight = false, milestoneTitle }) =>
-  page.evaluate(async ({ lanes, orientation, presentationData, edges, domain, fullHeight, milestoneTitle }) => {
+const mountLanes = (page, { orientation, presentationData, edges = [], data = lanes, domain, fullHeight = false,
+  milestoneTitle, fixedPlot }) =>
+  page.evaluate(async ({ lanes, orientation, presentationData, edges, domain, fullHeight, milestoneTitle, fixedPlot }) => {
   const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
   const { mountTimeline } = await import("/dist/timeline-browser.js");
   const date = (year) => ({ value: String(year) });
   const nodes = lanes.flatMap(([lane, items]) => items.map(([id, label, start, end]) => ({ id, lane, kind: "body", label,
-    placement: { kind: "interval", start: date(start), end: end ? { kind: "known", date: date(end) } : { kind: "ongoing" } } })));
+    placement: fixedPlot ? { kind: "point", date: date(start) } :
+      { kind: "interval", start: date(start), end: end ? { kind: "known", date: date(end) } : { kind: "ongoing" } } })));
   const model = createTimeline({ nodes, edges: edges.map(([id, source, target, year]) => ({ id, source, target, kind: "split",
     placement: { kind: "point", date: date(year) } })) }, {
     placementOf: (record) => record.placement, edgePlacementOf: (record) => record.placement, isStructural: () => false,
@@ -34,16 +36,21 @@ const mountLanes = (page, { orientation, presentationData, edges = [], data = la
     // The production-shaped desktop embed shares width with a reader sidebar.
     host.style.cssText = `width:${innerWidth >= 1000 ? "69%" : "100%"};height:100vh;max-width:none;margin:0;padding:0`;
     document.body.style.margin = "0";
+  } else if (fixedPlot) {
+    host.style.cssText = `width:${fixedPlot.width};--gt-height:480px;max-width:none;margin:0;padding:0`;
+    document.body.style.margin = "0";
   }
   window.probe?.destroy();
   document.body.replaceChildren(host);
-  window.probe = mountTimeline(host, model.value, { nodeLabel: (record) => record.label, laneTitle: (lane) => lane,
-    ...(fullHeight ? { density: "compact", motion: { entrance: false } } : {}),
+  window.probe = mountTimeline(host, model.value, { nodeLabel: (record) => record.label,
+    ...(!fixedPlot && { laneTitle: (lane) => lane }),
+    ...(fullHeight || fixedPlot ? { motion: { entrance: false } } : {}),
+    ...(fullHeight ? { density: "compact" } : {}),
     ...(milestoneTitle && { groupTitle: (members) => members[0].record.id === "milestone" ? milestoneTitle : undefined }),
     ...(presentationData ? { presentationData: { ...presentationData, ...(presentationData.eras ? { eras:
       presentationData.eras.map((era) => ({ ...era, start: date(era.start), end: date(era.end) })) } : {}) } } : {}),
     initialView: { ...resetTimelineView(model.value), orientation, ...(domain && { domain }) } });
-}, { lanes: data, orientation, presentationData, edges, domain, fullHeight, milestoneTitle });
+}, { lanes: data, orientation, presentationData, edges, domain, fullHeight, milestoneTitle, fixedPlot });
 
 /** Card geometry along time beside the anchor geometry of the dated members, independent of printed dates. */
 const cards = (page) => page.evaluate(() => {
@@ -235,6 +242,40 @@ for (const [orientation, annotation] of [
     assert.ok(visible);
   });
 }
+
+test("P0-04 / P0-12: initial reveal uses the milestone track after classic scrollbar layout settles", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" },
+    { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+  const data = Array.from({ length: 10 }, (_, i) => [`Lane ${i}`, []]);
+  data[0][1].push(["early", "Station", 1054]);
+  data[6][1].push(["prior", "Assembly and Association", 1747], ["milestone", "Assembly and Association", 1907]);
+  data[9][1].push(["late", "Station", 2100]);
+  await mountLanes(page, { orientation: "vertical", data, fixedPlot: { width: "auto" },
+    presentationData: { milestones: ["milestone"] } });
+  await nextFrame(page);
+  const drawn = await cards(page);
+  const milestone = memberCard(drawn, "milestone");
+  t.diagnostic(`milestone x=${milestone.left.toFixed(1)}–${milestone.right.toFixed(1)}, plot right=${drawn.right}, scroll=${drawn.scroll}`);
+  assert.ok(milestone.fullyInPlot, "the later layout must not move the milestone offscreen");
+});
+
+test("P0-12: the extra milestone track shares available width before horizontal overflow", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" },
+    { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+  const data = [
+    ["A", [["early", "Station", 1054]]],
+    ["B", [["middle", "Station", 1700]]],
+    ["C", [["before", "Station", 1900], ["milestone", "Station", 1907], ["extent", "Station", 2016]]],
+  ];
+  await mountLanes(page, { orientation: "vertical", data, fixedPlot: { width: "490px" },
+    presentationData: { milestones: ["milestone"] } });
+  await nextFrame(page);
+  const drawn = await cards(page);
+  t.diagnostic(`cross-axis overflow=${drawn.overflow}, card widths=${drawn.cards.map(card => card.width).join(", ")}`);
+  assert.equal(drawn.overflow, 0, "narrowing single-track lanes can accommodate the second track");
+  assert.ok(memberCard(drawn, "milestone").right <= drawn.right, "the second track fits across the plot");
+  assert.deepEqual((await labelOverlaps(page.locator("#milestone-probe"))).overlaps, []);
+});
 
 for (const [name, viewport, extra] of [
   ["desktop 1440x900", { width: 1440, height: 900 }, {}],

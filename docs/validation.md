@@ -590,7 +590,7 @@ with a simulated sidebar; the 390 px run uses emulated touch.
 
 | Viewport and device scale | Milestone x bounds before → after (CSS px) | Plot right | Default fit scrollLeft | Blank pan frames after |
 | --- | ---: | ---: | ---: | ---: |
-| 1440 × 900, 1× | 1230–1362 → 845–917 | 980 | 0 | 0 / 138 |
+| 1440 × 900, 1× | 1230–1362 → 845–917 | 980 | 0 | 0 / 137 |
 | 1227 × 870, 1.5× | 1230–1362 → 761–833 | 833 | 84 | 0 / 137 |
 | 390 × 844, 1× | 1230–1362 → 304–376 | 376 | 541 | 0 / 139 |
 
@@ -606,6 +606,14 @@ In the 320 × 640 explicit-window fixtures, a visible in-window event (vertical)
 and period label (horizontal) now stay visible at cross-scroll 0 instead of
 scrolling 3462 and 1194 CSS px respectively to a later lane. The original
 no-visible-label fixture still reveals a lane with in-window starts.
+
+Two review fixtures compare this change with the first candidate (`986f4946`).
+After the classic scrollbar appeared in a 480 px-tall, 390 px-wide mount,
+the milestone used a second track and moved to x=384–456, beyond the right
+edge at x=376. Revealing after the scrollbar changes the layout keeps it
+at x=304–376. In a separate 462 px-wide plot, sharing the budget with the
+additional track brings overflow from 52 px to 0; all four tracks fit at
+72 px without overlaps.
 
 Scenario N's [classic scrollbar check](../test/browser/timeline-production.mjs)
 ran locally in Chromium 145 on Windows at 1.5 device scale (1280x720,

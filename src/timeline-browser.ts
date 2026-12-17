@@ -653,6 +653,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     intent?: TimeDomain | { selection: Selection; focus: boolean }) => {
     restoreDomain = intent && "start" in intent ? intent : undefined;
     pendingReveal = intent && "selection" in intent ? intent : undefined;
+    revealStartLanes = false;
     if (intent) queue();
     // A new range replaces a coasting pan instead of fighting it; a selection or orientation
     // change keeps the range the glide has reached.
@@ -1517,54 +1518,47 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     let inline = vertical ? Math.max(preferredVerticalCard, Math.min(230, laneWidth - headingWidth - 42))
       : Math.min(size.width, shownLevel === "overview" ? 158 : 184);
     const minCard = 72;
-    const headingSpace = (title: LabelSize | undefined) => title ? title.width + 4 : 0;
-    if (vertical && laneWidth - headingWidth - 42 < preferredVerticalCard) {
-      // Use the entire plot's budget rather than charging every lane for its widest heading.
-      const room = (sized: typeof titles) => Math.floor((laneBudget - anchoredLaneChrome * lanesShown -
-        sized.reduce((sum, title) => sum + headingSpace(title), 0)) / lanesShown);
-      let fit = room(titles);
+    const roomForTracks = (sized: typeof titles, extra = 0) => Math.floor(
+      (laneBudget - anchoredLaneChrome * lanesShown - anchoredTrackGap * extra -
+        sized.reduce((sum, title) => sum + (title ? title.width + 4 : 0), 0)) / (lanesShown + extra));
+    const fitTitles = (extra = 0) => {
+      let fit = roomForTracks(titles, extra);
       for (const max of [96, 72, 48]) {
         if (fit >= 120) break;
         const narrower = measureBatch(shownLanes.map(lane => () => measureTitle(lane, max)));
-        const next = room(narrower);
+        const next = roomForTracks(narrower, extra);
         if (next > fit) [titles, fit] = [narrower, next];
       }
-      inline = Math.max(minCard, Math.min(preferredVerticalCard, fit));
+      return Math.max(minCard, Math.min(preferredVerticalCard, fit));
+    };
+    if (vertical && laneWidth - headingWidth - 42 < preferredVerticalCard) {
+      inline = fitTitles();
     }
-    const headings = new Map(shownLanes.map((lane, i) => [lane, titles[i]]));
-    const cardWidths = new Map<string, number>();
-    const widthFor = (lane: string) => cardWidths.get(lane) ?? inline;
+    const laneIndices = new Map(shownLanes.map((lane, i) => [lane, i] as const));
     const milestoneIds = milestones();
     const layoutCards = () => anchoredLayout({ ...scoped, lanes: shownLanes }, view, frame.axisLength,
-      annotationLayout.crossStart, widthFor, members =>
-        nameCluster(members, cardLabel, widthFor(members[0]!.lane), laneTitle(members[0]!.lane)),
+      annotationLayout.crossStart, inline, members =>
+        nameCluster(members, cardLabel, inline, laneTitle(members[0]!.lane)),
       entries => measureBatch(entries.map(entry => () => {
-        const cardWidth = widthFor(entry.kind === "node" ? entry.node.lane : entry.lane);
         const text = entry.kind === "node" ? cardLabel(entry.node.record) : entry.title;
         const role = entry.kind === "node" ? options.presentationData?.role?.(entry.node.record) : undefined;
         const dates = entry.kind === "node" ? visibleContext(entry.node.placement) :
           `${entry.members.length}:${clusterSpan(entry.members, shownLevel)}`;
-        const compact = vertical && cardWidth < preferredVerticalCard;
-        return measureNode(JSON.stringify([entry.kind, cardWidth, text, dates, role, compact]), () => {
+        const compact = vertical && inline < preferredVerticalCard;
+        return measureNode(JSON.stringify([entry.kind, inline, text, dates, role]), () => {
           const probe = timelineButton(doc, text);
           dressCard(probe, entry, shownLevel, role, compact);
-          probe.style.inlineSize = probe.style.maxInlineSize = `${cardWidth}px`;
+          probe.style.inlineSize = probe.style.maxInlineSize = `${inline}px`;
           return probe;
         });
-      })), lane => headings.get(lane), milestoneIds);
+      })), lane => titles[laneIndices.get(lane)!], milestoneIds);
     let plotLayout = layoutCards();
-    while (vertical && plotLayout.crossExtent > width) {
-      let narrower = false;
-      for (const [lane, extra] of plotLayout.extraTracks) {
-        // Extra tracks use the same lane budget, including the space between tracks. Only remeasure
-        // when a track actually gets narrower; the card floor can still leave horizontal overflow.
-        const room = Math.max(inline, laneWidth - headingSpace(headings.get(lane)) - anchoredLaneChrome);
-        const next = Math.max(minCard, Math.floor((room - extra * anchoredTrackGap) / (extra + 1)));
-        if (next >= widthFor(lane)) continue;
-        cardWidths.set(lane, next);
-        narrower = true;
-      }
-      if (!narrower) break;
+    while (vertical && plotLayout.crossExtent > width && plotLayout.extraTracks > 0) {
+      // Share the remaining width across all tracks, including those in single-track lanes.
+      const before = titles;
+      const fit = fitTitles(plotLayout.extraTracks);
+      if (fit >= inline && titles === before) break;
+      inline = Math.min(fit, inline);
       plotLayout = layoutCards();
     }
     const plan = { plotLayout, scoped, axisCross, annotationLayout, inline, groupedDetail: true, measureNode, measureBatch };
@@ -2068,7 +2062,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       laneScroll = undefined;
       restoreLaneScroll = false;
     }
-    if (revealStartLanes) {
+    // A classic scrollbar can change the time-axis length and the milestone's track after the first paint.
+    const mountSize = revealStartLanes ? viewportSize() : undefined;
+    const mountResized = mountSize && (frame.width !== mountSize.width || frame.height !== mountSize.height);
+    if (mountSize && !mountResized) {
       revealStartLanes = false;
       revealLanesWithStarts(plotLayout, plan.axisCross, frame);
     }
@@ -2104,7 +2101,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }
     }
     // Legend wrapping and a newly needed lane scrollbar can change the available time span.
-    if (frame.vertical ? frame.height !== paintedViewport.height : frame.width !== paintedViewport.width) queue();
+    if (mountResized || (frame.vertical ? frame.height !== paintedViewport.height : frame.width !== paintedViewport.width)) queue();
     else if (pendingEntrance && presentation === "calendar") {
       pendingEntrance = false;
       entrance.play(() => {
@@ -2446,6 +2443,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         : { along: event.clientX - bounds.left - viewport.clientLeft - headingInset, cross: event.clientY - bounds.top };
     },
     move(from, to, cross) {
+      revealStartLanes = false;
       previewController.setPanning(true);
       // Reading the scroll offset would force a restyle of the whole plot just after the drag class changes it.
       if (cross) viewport[scrollAxis()] -= cross;
@@ -2971,6 +2969,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       dropGlide();
       trace.stop();
       pendingReveal = undefined;
+      revealStartLanes = false;
       if (measured.size > 4096) measured.clear();
       const previous = view;
       if (previous.focusedLane !== result.view.focusedLane) changeLaneFocus(result.view);

@@ -49,7 +49,7 @@ export function dressCard<N>(button: HTMLButtonElement, entry: TimelineEntry<N>,
  * records) at its true date, on the first card track of its lane that its footprint does not overlap.
  */
 export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
-  timeline: Timeline<N, E>, view: TimelineView, length: number, crossStart: number, width: (lane: string) => number,
+  timeline: Timeline<N, E>, view: TimelineView, length: number, crossStart: number, width: number,
   title: (members: Member<N>[]) => string,
   measure: (entries: TimelineEntry<N>[]) => LabelSize[], heading: (lane: string) => LabelSize | undefined,
   milestones: ReadonlySet<string> = new Set(),
@@ -89,7 +89,7 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
         const offset = (row[0]!.bounds.start - start.bounds.start) * pixels;
         if (batch.length && (row[0]!.lane !== start.lane || offset >= right + 8 - 1e-6 ||
           milestones.has(row[0]!.record.id))) break;
-        right = Math.max(right, offset + (vertical ? sizes[i]!.height : width(start.lane)));
+        right = Math.max(right, offset + (vertical ? sizes[i]!.height : width));
         batch.push(...row);
         i++;
       } while (i < entries.length);
@@ -105,7 +105,7 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
   }
   if (!vertical) sizes = measure(entries);
   let index = 0;
-  const extraTracks = new Map<string, number>();
+  let extraTracks = 0;
   for (const lane of lanes.keys()) {
     const top = cross;
     const h = heading(lane);
@@ -126,7 +126,7 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
       depths[track] = Math.max(depths[track] ?? 0, vertical ? size.width : size.height);
       placed.push({ entry, glyph, size, track });
     }
-    if (depths.length > 1) extraTracks.set(lane, depths.length - 1);
+    extraTracks += Math.max(0, depths.length - 1);
     let depth = 0;
     const offsets = depths.map((size, track) => {
       if (track) depth += anchoredTrackGap;
@@ -145,7 +145,7 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
           edges.get(n.record.id)?.filter(e => ids.has(e.record.target)) ?? []) });
       }
     }
-    cross = rail + (depths.length ? depth : vertical ? width(lane) : 0) + anchoredLaneChrome;
+    cross = rail + (depths.length ? depth : vertical ? width : 0) + anchoredLaneChrome;
     layout.laneBands.push({ id: lane, cross: [top, cross - 4], title: titleBox });
   }
   return { ...layout, crossExtent: cross, extraTracks };

@@ -185,12 +185,13 @@ Settling never reallocates rows, adds or drops marks or moves them more than 2 p
 
 Vertical lanes pin each title beside its rail. When preferred cards would overflow the plot,
 titles wrap between words and cards narrow down to 72 px, even when some lanes must still scroll.
-Additional milestone tracks share the lane's width budget and keep the same card floor.
+Additional milestone tracks share the whole plot's width budget and keep the same card floor.
 Narrowed cards wrap titles to two lines before shortening them; the full title remains in the
 accessible name and tooltip, and dates are not shortened to fit.
 On the initial full-data fit, a vertical plot can scroll across lanes just enough to expose a
-designated milestone if none is already fully visible. For a host-supplied time window, start at
-scroll origin if a card starting in-window or an event or context label is already visible there;
+designated milestone if none is fully visible after any scrollbar resize. For a host-supplied
+time window, start at scroll origin if a card starting in-window or an event or context label is
+already visible there;
 otherwise reveal the first lane in stored order with a card starting in-window. Never scroll a
 visible annotation out of view or override an initial selection or lane focus. This does not
 reorder lanes, move cards along time, or scroll across lanes while panning or settling.
