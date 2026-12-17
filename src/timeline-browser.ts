@@ -1600,6 +1600,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const listKey = focused instanceof HTMLElement && stubs.contains(focused) ? focused.dataset.gtListKey : undefined;
     let restoringListKey = listKey;
     const endpoints = updateEndpointVisibility = paintEndpoints();
+    // Trace decoration invalidates styles across the new plot. Apply it before the
+    // continuation pass reads viewport geometry. Traceable continuation strokes already exist.
+    trace.paint(true);
     disclosure.hidden = !timeline.edges.length;
     let keyFlags: number | undefined;
     const clips = showDetailRoutes ? ancestorClips.filter((clip) => vertical ? clip.x : clip.y).map(({ node }) => node) : [];
@@ -1866,7 +1869,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       ({ ...rest, carry: { ...frame.carry, previewState, remembered, key } }))(paintFocus()));
     const { plotLayout, marks } = renderPaint(frame, plan, data);
     stillGoing.painted();
-    trace.paint(true);
     paintStoryHighlights();
     restorePaintFocus(frame, plan, plotLayout);
     alignStoryFocus();

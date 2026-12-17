@@ -179,6 +179,25 @@ was **98.9 ms**, only 1.1 ms under budget on this run.
 | Horizontal | — | 16.7 / — | 30.9 / 63.8 / 44.2 | — | 44.7 / 114.5 / 32.9 / 70.9 |
 | Vertical | 60 | 16.7 / — | 58.6 / 98.9 / 62.6 | — | 53.7 / 80.6 / 49.7 / 73.7 |
 
+On the same revision of the [December 16 run](https://github.com/caltseng/graphiti/actions/runs/49828219747),
+vertical wheel paint took **104.9 ms** on AMD EPYC 7763 at 15:08:28 UTC
+([attempt 1](https://github.com/caltseng/graphiti/actions/runs/49828219747/attempts/1))
+and **96.4 ms** on Intel Xeon 6975P-C at 15:16:31 UTC
+([attempt 2](https://github.com/caltseng/graphiti/actions/runs/49828219747/attempts/2)).
+Neither wheel window reported a long task. The rerun changed CPUs and does
+not demonstrate a fix.
+
+On December 17 at 05:37 UTC, a local Chromium 145 trace on the Ryzen 9 5900HS
+showed that the wheel handler took 1.7 ms, but the plot replacement and the
+selected-node lineage decoration triggered separate style/layout passes
+of 16.4 ms and 11.1 ms before paint. The trace now decorates the new marks
+before the lane-continuation pass reads viewport geometry. At 05:38 UTC, the
+same local trace showed a single 14.7 ms style/layout pass and the paint
+callback fell from 48.9 to 38.5 ms. The two traced wheel samples were 66.3 and
+70.7 ms respectively; those end-to-end samples show frame scheduling variance,
+not a latency improvement by themselves. This isolates redundant rendering
+work locally, not the exact internal timing of the historical hosted miss.
+
 Independent review found that the pan window closed before pointer release, so
 the deferred settle layout was not measured. Scenario N now measures release to
 the next frame separately, with the zoom-step limit of no task over 150 ms. The
