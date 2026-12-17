@@ -43,6 +43,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     /** Marks come from `layoutVerticalColumns` and render as tracks with shared card columns. */
     columns?: boolean;
     reuseColumnControls?: boolean;
+    reuseMarkGraphics?: boolean;
     nodeContext?: (placement: NormalizedPlacement) => string;
     annotations: AnnotationLayout;
     headingInset?: number;
@@ -72,6 +73,24 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     ? { x: cross, y: along } : { x: along, y: cross };
   const line = (a: Point, b: Point, name: string, parent?: Node) =>
     element("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: name }, parent);
+  const graphicKey = (mark: string, tag: string, style: string, overscanned: boolean) =>
+    `${mark}:${tag}:${style}:${overscanned}`;
+  const isGraphic = <K extends keyof SVGElementTagNameMap>(
+    shape: SVGElement | undefined, tag: K,
+  ): shape is SVGElementTagNameMap[K] => shape?.localName === tag;
+  const priorGraphics = captions.reuseMarkGraphics ? new Map<string, SVGElement[]>() : undefined;
+  if (priorGraphics) {
+    for (const shape of svg.querySelectorAll<SVGElement>(
+      ":is(line, circle.gt-anchor, path.gt-column-leader)[data-gt-mark]:not([style])",
+    )) {
+      const mark = shape.dataset.gtMark!;
+      const style = shape.getAttribute("class") ?? "";
+      const key = graphicKey(mark, shape.localName, style, shape.parentElement?.classList.contains("gt-overscan") === true);
+      const bucket = priorGraphics.get(key);
+      if (bucket) bucket.push(shape);
+      else priorGraphics.set(key, [shape]);
+    }
+  }
   const translate = vertical ? `translate(0 ${axisInset})` : `translate(${inset} 0)`;
   const group = element("g", { transform: translate });
   const overscan = element("g", { class: "gt-overscan", "aria-hidden": "true" }, group);
@@ -92,13 +111,13 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     if (!layer) storyLayers.set(story, layer = element("g", { "data-story": story }, overscan));
     return layer;
   };
-  const bandIn = (target: Node, key?: string) => (start: number, end: number, cross: number, type: string) => {
+  const bandIn = (target: Node, key?: string, drawLine = line) => (start: number, end: number, cross: number, type: string) => {
     for (const [a, b] of outside(start, end)) {
-      const copy = line(point(a, cross), point(b, cross), type, overscanFor(target));
-      if (key !== undefined) copy.setAttribute("data-gt-mark", key);
+      const copy = drawLine(point(a, cross), point(b, cross), type, overscanFor(target));
+      if (key !== undefined && copy.dataset.gtMark !== key) copy.dataset.gtMark = key;
     }
     if (Math.max(start, end) < 0 || Math.min(start, end) > length) return;
-    return line(point(within(start), cross), point(within(end), cross), type, target);
+    return drawLine(point(within(start), cross), point(within(end), cross), type, target);
   };
   const band = bandIn(group);
   const fitLabel = (button: HTMLElement, x: number, y: number, label: LabelSize, parent: Node = buttons) => {
@@ -166,7 +185,8 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     fitLabel(target, hit.x, hit.y, hit, parent);
     hits.push(hit);
   };
-  const renderFoundation = ({ entry, glyph, origin, label, hit }: TimelineMark<N>, { group: target, band }: PlotMarks) => {
+  const renderFoundation = ({ entry, glyph, origin, label, hit }: TimelineMark<N>,
+    { group: target, band, element, line }: PlotMarks) => {
     const cross = vertical ? origin.x : origin.y;
     const isGroup = entry.kind === "group";
     if (glyph.end !== null && (glyph.kind !== "point")) {
@@ -236,8 +256,30 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     const emphasis = captions.story?.emphasis(entry.kind, id);
     const previousMark = markGroup.lastElementChild;
     const target = emphasis ? element("g", { "data-story": emphasis }, markGroup) : markGroup;
-    const markFrame = { ...frame, group: target, band: bandIn(target, key),
-      line: target === group ? line : (a: Point, b: Point, name: string, parent: Node = target) => line(a, b, name, parent) };
+    const draw = priorGraphics && entry.kind === "node" ? <K extends keyof SVGElementTagNameMap>(
+      tag: K, attrs: Record<string, string | number>, parent: Node = target,
+    ): SVGElementTagNameMap[K] => {
+      const style = attrs.class;
+      if (tag === "line" || tag === "circle" && style === "gt-anchor" ||
+          tag === "path" && style === "gt-leader gt-column-leader") {
+        const bucket = priorGraphics.get(graphicKey(key, tag, String(style), parent === overscan));
+        const shape = bucket?.shift();
+        if (isGraphic(shape, tag)) {
+          for (const name in attrs) {
+            const value = String(attrs[name]);
+            if (shape.getAttribute(name) !== value) shape.setAttribute(name, value);
+          }
+          if (shape.dataset.gtContext !== undefined) delete shape.dataset.gtContext;
+          parent.appendChild(shape);
+          return shape;
+        }
+      }
+      return element(tag, attrs, parent);
+    } : element;
+    const drawLine = draw === element && target === group ? line :
+      (a: Point, b: Point, name: string, parent: Node = target) =>
+        draw("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: name }, parent);
+    const markFrame = { ...frame, group: target, element: draw, band: bandIn(target, key, drawLine), line: drawLine };
     const renderer = { level: captions.level ?? "decades", frame: markFrame, mark, action,      role: record ? captions.role?.(record) : undefined,
       ...(record && fullName !== undefined ? { detail: { domain: view.domain, fullName,
         text: captions.cardLabel?.(record) ?? fullName } } : {}),
@@ -259,7 +301,9 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     if (emphasis) target.setAttribute("data-gt-mark", key);
     else {
       for (let mark = previousMark ? previousMark.nextElementSibling : markGroup.firstElementChild;
-        mark; mark = mark.nextElementSibling) mark.setAttribute("data-gt-mark", key);
+        mark; mark = mark.nextElementSibling) {
+        if (!priorGraphics || mark.getAttribute("data-gt-mark") !== key) mark.setAttribute("data-gt-mark", key);
+      }
     }
   }
   if (layout.overviewBands) drawOverviewLandmarks(frame, layout.overviewBands, action, fitLabel);

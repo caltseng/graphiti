@@ -1032,6 +1032,21 @@ plain vertical probe went from 33.3 ms p95 / 51 ms longest task to
 16.8 ms p95 / no long task. These are single local observations, not
 hosted runner evidence.
 
+On the first optimization head (`4bf6a6a`), the plain probes passed on
+EPYC 7763, but the original interrupted vertical probe still missed in both
+samples ([49946549843](https://github.com/caltseng/graphiti/actions/runs/49946549843),
+[49946553301](https://github.com/caltseng/graphiti/actions/runs/49946553301)):
+33.2 and 33.3 ms p95, with no long task. The first sample also missed the
+interrupted horizontal gate (33.3 ms p95). Both vertical misses were in the
+first filter window, on the update and the following frame.
+
+The second optimization retains keyed SVG bands, anchors and unpinned
+column leaders when a filter leaves the orientation and detail level
+unchanged. Geometry and draw order are recomputed; routes and decorated
+or pinned marks still use fresh graphics. The browser regression covers
+moving a retained card and leader, removing an entry, and clearing a stale
+preview disclosure when its last relationship disappears.
+
 ### Chart entrance and feedback (M5/M7)
 
 Run `node --test test/browser/chart-appearance.mjs` after building the site.

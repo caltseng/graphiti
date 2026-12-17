@@ -1495,6 +1495,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   }
 
   let paintedColumns = false;
+  let paintedGraphics: { level: TimelineLevel; vertical: boolean } | undefined;
   function renderPaint(frame: PaintFrame, plan: ReturnType<typeof layoutPaint>, data: boolean) {
     feedback.clear();
     const { win, flowing, shownLevel, storyPlot, vertical, columns, plotAction, anchoredDetail, visibleContext,
@@ -1539,6 +1540,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       });
     };
     const playbackEnabled = motionSettings.enabled("playback");
+    const plainPlot = !phone && !storyPlot && !playbackEnabled && shownLevel !== "overview";
+    const reuseMarkGraphics = data && plainPlot && paintedGraphics?.level === shownLevel && paintedGraphics.vertical === vertical;
     const captions = {
       axisCross,
       annotations: annotationLayout,
@@ -1553,6 +1556,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       groupedDetail,
       playback: playbackEnabled,
       ...(columns ? { columns, reuseColumnControls: data && paintedColumns && !playbackEnabled } : {}),
+      reuseMarkGraphics,
       cardLabel,
       ...(options.presentationData?.role ? { role: options.presentationData.role } : {}),
       showGroupContext: true,
@@ -1579,6 +1583,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         plotAction, ticks, laneTitle, captions);
     })();
     paintedColumns = columns && !playbackEnabled;
+    paintedGraphics = plainPlot ? { level: shownLevel, vertical } : undefined;
     let lastOverflow: readonly HTMLButtonElement[] | undefined;
     const drawn = new Set<TimelineKeyEntry>();
     for (const [entry, selector] of [

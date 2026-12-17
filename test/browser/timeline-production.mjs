@@ -52,7 +52,7 @@ test("F: production detail cards keep open-ended dates on one line", async (t) =
   }
 });
 
-test("F / M4: a vertical filter retains surviving controls and updates their geometry", async (t) => {
+test("F / M4: a vertical filter retains surviving controls and graphics and updates their geometry", async (t) => {
   const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
   const report = await page.evaluate(async () => {
     const { mountProductionTimeline, productionTimeline, observatoryDomain } =
@@ -64,6 +64,7 @@ test("F / M4: a vertical filter retains surviving controls and updates their geo
     const key = (id) => `[data-gt-action='["node","${id}"]']`;
     const card = (id) => host.querySelector(`.gt-dated-card${key(id)}`);
     const row = (id) => host.querySelector(`.gt-catalogue button${key(id)}`);
+    const leader = (id) => host.querySelector(`.gt-column-leader[data-node="${id}"]`);
     const paint = async () => {
       for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
     };
@@ -71,6 +72,7 @@ test("F / M4: a vertical filter retains surviving controls and updates their geo
     chart.setView({ ...chart.getView(), domain: observatoryDomain(12), selection: { kind: "node", id: kept } });
     await paint();
     const beforeCard = card(kept), beforeRow = row(kept), beforeX = beforeCard.style.left;
+    const beforeLeader = leader(kept), beforePath = beforeLeader.getAttribute("d");
     beforeCard.focus({ preventScroll: true });
     const expanded = beforeCard.getAttribute("aria-expanded");
     const remaining = productionTimeline(109, true);
@@ -90,10 +92,11 @@ test("F / M4: a vertical filter retains surviving controls and updates their geo
     const afterFilter = {
       card: card(kept) === beforeCard, row: row(kept) === beforeRow,
       moved: card(kept).style.left !== beforeX,
+      leader: leader(kept) === beforeLeader, pathChanged: leader(kept).getAttribute("d") !== beforePath,
       focused: document.activeElement === beforeCard,
       pressed: card(kept).getAttribute("aria-pressed"),
       expanded: card(kept).getAttribute("aria-expanded"),
-      removed: !card(removed) && !row(removed),
+      removed: !card(removed) && !row(removed) && !leader(removed),
     };
 
     host.querySelector(".gt-catalogue").open = true;
@@ -107,7 +110,8 @@ test("F / M4: a vertical filter retains surviving controls and updates their geo
   });
   assert.equal(report.expanded, "true");
   assert.deepEqual(report.afterFilter, {
-    card: true, row: true, moved: true, focused: true, pressed: "true", expanded: null, removed: true,
+    card: true, row: true, moved: true, leader: true, pathChanged: true,
+    focused: true, pressed: "true", expanded: null, removed: true,
   });
   assert.match(report.renamedCard, /^Renamed station\./);
   assert.match(report.renamedRow, /^Renamed station\./);
