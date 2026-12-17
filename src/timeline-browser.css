@@ -191,8 +191,12 @@
   scrollbar-gutter: auto;
 }
 
-.graphiti-timeline .gt-viewport[data-orientation="vertical"][data-gt-cross-gutter] {
+.graphiti-timeline .gt-viewport[data-orientation="vertical"][data-gt-cross-gutter=""] {
   overflow-x: scroll;
+}
+
+.graphiti-timeline .gt-viewport[data-orientation="vertical"][data-gt-cross-gutter="measure"] {
+  overflow-x: hidden;
 }
 
 .graphiti-timeline .gt-surface {

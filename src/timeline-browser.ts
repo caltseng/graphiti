@@ -539,10 +539,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     outer: LabelSize; view: TimelineView; timeline: Timeline<N, E>; lanes: string[];
     short: number; full: number; pinned: boolean;
   } | undefined;
-  const clearCrossGutter = () => {
-    if (crossGutter?.pinned) viewport.removeAttribute("data-gt-cross-gutter");
-    crossGutter = undefined;
-  };
+  let recheckCrossGutter = false;
   let crossScroll = 0;
   let zoomInput: ZoomInput = "step";
   let zoomAnchor: { domain: TimeDomain; vertical: boolean; pixel: number; date: number;
@@ -1364,9 +1361,15 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (vertical && flowing) viewport.style.height = `${Math.min(limit, Math.max(160, win.innerHeight - 130))}px`;
     else if (!flowing) viewport.style.removeProperty("height");
     const outer = vertical ? { width: viewport.offsetWidth, height: viewport.offsetHeight } : undefined;
-    if (crossGutter && (outer?.width !== crossGutter.outer.width || outer?.height !== crossGutter.outer.height ||
-        view !== crossGutter.view || timeline !== crossGutter.timeline || chosenLanes !== crossGutter.lanes)) {
-      clearCrossGutter();
+    const changedGutter = crossGutter && (recheckCrossGutter ||
+        outer?.width !== crossGutter.outer.width || outer?.height !== crossGutter.outer.height ||
+        view !== crossGutter.view || timeline !== crossGutter.timeline || chosenLanes !== crossGutter.lanes);
+    const trialGutter = Boolean(outer && changedGutter && crossGutter?.pinned);
+    recheckCrossGutter = false;
+    if (changedGutter) {
+      if (trialGutter) viewport.setAttribute("data-gt-cross-gutter", "measure");
+      else if (crossGutter?.pinned) viewport.removeAttribute("data-gt-cross-gutter");
+      crossGutter = undefined;
     }
     const { width, height } = viewportSize();
     headingInset = headingInsetFor(level, width, flowing, vertical);
@@ -1386,10 +1389,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     range.dataset.gtStart = String(view.domain.start);
     range.dataset.gtEnd = String(view.domain.end);
-    if (!sized) return;
+    if (!sized) {
+      if (trialGutter) viewport.removeAttribute("data-gt-cross-gutter");
+      return;
+    }
     size = nextSize;
     return { win, flowing, shownLevel, storyPlot, vertical, columns, plotAction, anchoredDetail, visibleContext,
-      showDetailRoutes, headlines, limit, width, height, outer, axisLength, ticks, focusedAction, priorGroup,
+      showDetailRoutes, headlines, limit, width, height, outer, trialGutter, axisLength, ticks, focusedAction, priorGroup,
       carry: { previewState, key, remembered, rebaseGesture, source } };
   }
   type PaintFrame = NonNullable<ReturnType<typeof preparePaint>>;
@@ -1942,6 +1948,27 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
 
   type BegunPaint = { data: boolean; level: boolean; previous: ReturnType<typeof changes.capture>;
     story: typeof storyStart; frame?: PaintFrame; plan?: ReturnType<typeof layoutPaint>; version: number };
+  function prepareLayout(suppressTransition: boolean, early = false) {
+    let frame = preparePaint(suppressTransition);
+    let plan = frame && layoutPaint(frame, early);
+    if (frame?.trialGutter && plan) {
+      const { outer, width, height: full, carry: { source } } = frame;
+      if (outer && plan.plotLayout.crossExtent > width) {
+        // Choose the scrollbar size before rendering, so a temporary split cannot close a surviving group.
+        viewport.setAttribute("data-gt-cross-gutter", "");
+        const short = viewport.clientHeight;
+        if (short < full) {
+          crossGutter = { outer, view, timeline, lanes: chosenLanes, short, full, pinned: true };
+          frame = preparePaint(true);
+          if (frame) frame.carry.source = source;
+          plan = frame && layoutPaint(frame, early);
+          return { frame, plan };
+        }
+      }
+      viewport.removeAttribute("data-gt-cross-gutter");
+    }
+    return { frame, plan };
+  }
   function beginPaint(carry?: BegunPaint, early = false): BegunPaint {
     const data = dataChanged || Boolean(carry?.data), levelMoved = levelChanged || Boolean(carry?.level);
     const storyMove = carry?.story ?? (presentation === "calendar" ? storyStart : undefined);
@@ -1955,8 +1982,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       motion.stop();
     }
     dataChanged = levelChanged = false;
-    let frame = preparePaint(data || Boolean(storyMove));
-    let plan = frame && layoutPaint(frame, early && levelMoved);
+    let { frame, plan } = prepareLayout(data || Boolean(storyMove), early && levelMoved);
     const target = pendingReveal?.selection;
     // Initial cameras and restored lanes have no usable previous measurements.
     if (frame && plan) {
@@ -1968,9 +1994,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         view = { ...view, domain };
         // Remeasure the destination without losing the pre-zoom animation snapshot.
         const { source } = frame.carry;
-        frame = preparePaint(true);
+        ({ frame, plan } = prepareLayout(true));
         if (frame) frame.carry.source = source;
-        plan = frame && layoutPaint(frame);
         notify();
       }
     }
@@ -2767,7 +2792,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     event.preventDefault();
   }, { signal });
   const resize = () => {
-    clearCrossGutter();
+    recheckCrossGutter = true;
     measured.clear();
     queue();
   };
