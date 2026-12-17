@@ -61,17 +61,27 @@ test("hosted selection retains focus and scroll; relationship index covers the f
       await nextFrame(page);
       const selector = `.gt-viewport button[data-gt-action^='["${kind}"']`;
       const control = host.locator(selector).filter({ visible: true }).and(host.locator("button:not([tabindex='-1'])"));
-      const findVisible = () => control.evaluateAll((buttons) => buttons.findIndex((button) => {
+      // A queued repaint can detach resolved buttons before evaluation; retry on the next frame.
+      const findVisibleOnce = () => control.evaluateAll((buttons) => buttons.some((button) => !button.isConnected) ? null :
+        buttons.findIndex((button) => {
         const r = button.getBoundingClientRect();
         const v = button.closest(".gt-viewport").getBoundingClientRect();
         const x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
         return r.width > 0 && r.height > 0 && x > v.left && x < v.right && y > v.top && y < v.bottom &&
           document.elementFromPoint(x, y)?.closest("button") === button;
       }));
+      const findVisible = async () => {
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const found = await findVisibleOnce();
+          if (found !== null) return found;
+          await nextFrame(page);
+        }
+        throw new Error(`${width}px ${selector}: controls kept repainting`);
+      };
       let index = await findVisible();
       if (index < 0) {
         const plot = host.locator(".gt-viewport");
-        const offsets = await control.evaluateAll((buttons) => buttons.map((button) => {
+        const offsets = await control.evaluateAll((buttons) => buttons.filter((button) => button.isConnected).map((button) => {
           const v = button.closest(".gt-viewport");
           const r = button.getBoundingClientRect(), b = v.getBoundingClientRect();
           return [v.scrollLeft + r.left + r.width / 2 - b.left - v.clientWidth / 2,

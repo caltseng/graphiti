@@ -1248,7 +1248,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const rangeText = ticks
       ? formatCalendarRange(view.domain, ticks.unit)
       : "No dated entries";
-    if (range.textContent !== rangeText) range.textContent = rangeText;
+    if (range.textContent !== rangeText) {
+      range.textContent = rangeText;
+      range.title = rangeText;
+    }
     if (!sized) return;
     size = nextSize;
     return { win, flowing, shownLevel, storyPlot, vertical, columns, plotAction, anchoredDetail, visibleContext,

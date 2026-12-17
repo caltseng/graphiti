@@ -143,6 +143,15 @@
 .graphiti-timeline :is(.gt-header, .gt-controls, .gt-range, .gt-calendar-help, .gt-lane-picker, summary) { flex: none; }
 /* The frame takes all remaining height in a definite-height host; nothing renders below it. */
 .graphiti-timeline :is(.gt-calendar, .gt-frame, .gt-frame > .gt-viewport):not([hidden]) { flex: 1 1 auto; }
+/* The range shrinks before it wraps, so the header height never depends on the range text. */
+.graphiti-timeline .gt-header > .gt-range {
+  flex: 1 1 7rem;
+  min-width: 0;
+  overflow: hidden;
+  text-align: end;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .graphiti-timeline .gt-presentation-switch { align-self: start; }
 .graphiti-timeline.gt-calendar-mount :is(.gt-inspector, details[open]) {
   max-height: 30vh;
