@@ -817,7 +817,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     apply({ ...view, domain: resetTimelineView(timeline, emptyDomain, view.orientation).domain });
   };
   const reveal = (selection: Selection, focus = false, preferDate = false) => {
-    haltGlide();
+    cancelCameraInput();
     let next: TimelineView;
     let revealed: boolean;
     if (selection.kind === "edge") {
@@ -2226,6 +2226,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       previewController.setPanning(false);
       settleDrag(false);
     }
+    syncMarker(view.domain);
     zoomAnchor = undefined;
   }
   /** Discard a running glide or pending snap when another source replaces the view. */

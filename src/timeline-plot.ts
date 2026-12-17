@@ -135,6 +135,21 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
       strokes.set(stroke.dataset.member!, stroke);
     }
   }
+  // Allocate the rail in date order across card boundaries, independently of clustering.
+  const railEnds = new Map<string, number[]>();
+  const tracks = new Map<string, number>();
+  for (const { entry } of layout.marks) {
+    for (const node of entry.kind === "group" ? entry.members : [entry.node]) {
+      const ends = railEnds.get(node.lane) ?? [];
+      const { start, end } = node.bounds!;
+      const available = ends.findIndex(until => until <= start);
+      const track = available < 0 ? ends.length : available;
+      ends[track] = node.placement.kind === "interval" && node.placement.end.kind === "ongoing"
+        ? captions.extentEnd : end;
+      railEnds.set(node.lane, ends);
+      tracks.set(node.record.id, track);
+    }
+  }
   for (const { entry, label, origin } of layout.marks) {
     const isGroup = entry.kind === "group";
     const id = isGroup ? entry.id : entry.node.record.id;
@@ -161,12 +176,13 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     const members = isGroup ? entry.members : [entry.node];
     const emphasis = captions.story?.emphasis(entry.kind, id);
     if (emphasis) button.dataset.story = emphasis;
-    for (const [index, node] of members.entries()) {
+    const pitch = Math.min(7, 11 / Math.max(1, railEnds.get(lane)!.length - 1));
+    for (const node of members) {
       const target = element("g", { "data-gt-mark": actionKey("node", node.record.id) }, marks ?? group);
       const story = captions.story?.emphasis("node", node.record.id);
       if (story) target.dataset.story = story;
       const glyph = glyphFor({ kind: "node", node }, scale.project);
-      const cross = (vertical ? origin.x : origin.y) + (index % 4) * 3;
+      const cross = (vertical ? origin.x : origin.y) + tracks.get(node.record.id)! * pitch;
       const at = point(glyph.start, cross);
       noteDetailCardDates(node.placement, frame.noteEncoding);
       const end = glyph.ending === "ongoing" ? scale.project(captions.extentEnd) :
@@ -189,8 +205,10 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
           target.append(previous);
         }
         stroke.dataset.member = node.record.id;
+        stroke.style.strokeWidth = pitch < 7 ? `${pitch * .8}px` : "";
         if (parallel) {
-          line(from, to, "gt-hollow-duration gt-track-inset", target);
+          const inset = line(from, to, "gt-hollow-duration gt-track-inset", target);
+          if (pitch < 7) inset.style.strokeWidth = `${pitch * .3}px`;
           frame.noteEncoding({ id: "parallel", label: "Hollow lifespan: parallel role" });
         }
         if (glyph.ending === "ongoing") {

@@ -100,6 +100,16 @@ test("M8: an explicit camera supersedes a held drag or running glide", async t =
   await page.mouse.up();
   await nextFrame(page);
   assert.deepEqual(await page.evaluate(() => window.probe.getView().domain), requested);
+  await page.mouse.move(x + width / 2, y + 8);
+  await page.mouse.down();
+  await page.mouse.move(x + width / 2 - 160, y + 8, { steps: 4 });
+  await page.evaluate(() => window.probe.reveal({ kind: "node", id: "shoal" }));
+  await nextFrame(page);
+  const revealed = await startOf(page);
+  assert.ok(revealed < requested.start);
+  await page.mouse.up();
+  await nextFrame(page);
+  assert.equal(await startOf(page), revealed);
   const plot = await mountGlideProbe(page, undefined);
   const original = await page.evaluate(() => window.probe.getView());
   await flick(page, plot);

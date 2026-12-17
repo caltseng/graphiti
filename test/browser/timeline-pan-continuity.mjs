@@ -9,8 +9,11 @@ test("P0-04: a partial set of occupation zones keeps its lane era across zoom le
     const { createTimeline } = await import("/dist/timeline.js");
     const { states, statesOptions, statesPresentation } = await import("/demo/ww2-fixtures.mjs");
     const nodes = states.nodes.filter(n => ["zone-us", "zone-uk", "de-empire", "fr-fifth"].includes(n.id));
-    const model = createTimeline({ nodes: nodes.map(n => n.id === "zone-us"
-      ? { ...n, at: { ...n.at, start: { value: "1945" } } } : n), edges: [] }, statesOptions);
+    const model = createTimeline({ nodes: nodes.map(n => {
+      if (n.id === "zone-us") return { ...n, at: { ...n.at, start: { value: "1945" } } };
+      if (n.id === "de-empire") return { ...n, at: { ...n.at, end: { kind: "known", date: { value: "1950" } } } };
+      return n;
+    }), edges: [] }, statesOptions);
     if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
     const host = document.createElement("main");
     host.id = "scale-probe";
@@ -26,6 +29,9 @@ test("P0-04: a partial set of occupation zones keeps its lane era across zoom le
     assert.equal(await group.evaluate(node => node.firstChild.textContent), "Allied occupation of Germany");
     assert.match(await group.getAttribute("aria-label"), /Allied occupation of Germany.*1945 to 1949/);
     const track = page.locator('.gt-duration[data-member="zone-us"]');
+    const offsets = await page.locator('.gt-duration:is([data-member="zone-us"], [data-member="zone-uk"], [data-member="de-empire"])')
+      .evaluateAll(lines => lines.map(line => line.getAttribute("y1")));
+    assert.equal(new Set(offsets).size, 3, "nested intervals have separate tracks across card boundaries");
     assert.ok(await track.evaluate(line => line.getAttribute("x1") === line.parentNode.querySelector(".gt-window").getAttribute("x2")),
       "the definite lifespan begins after the dashed year window");
   }
