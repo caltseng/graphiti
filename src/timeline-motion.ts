@@ -111,7 +111,7 @@ function reproject(old: MotionFrame, next: MotionFrame) {
   };
 }
 
-export function bindTimelineMotion(surface: HTMLElement, win: Window, motion: MotionController) {
+export function bindTimelineMotion(surface: HTMLElement, win: Window, motion: MotionController, settled?: () => void) {
   const doc = surface.ownerDocument;
   let overlay: HTMLElement | undefined;
   type Capture = { readonly from: MotionFrame; readonly parts: readonly Snapshot[]; readonly level: boolean;
@@ -130,12 +130,14 @@ export function bindTimelineMotion(surface: HTMLElement, win: Window, motion: Mo
     surface.removeAttribute("data-motion");
   };
   const stop = () => {
+    const ending = transition !== undefined || animations.length > 0;
     settle?.stop();
     settle = undefined;
     if (wheelEnd) win.clearTimeout(wheelEnd);
     wheelEnd = 0;
     transition = undefined;
     clearPaint();
+    if (ending) settled?.();
   };
   const seek = () => {
     if (!transition) return;
@@ -353,5 +355,5 @@ export function bindTimelineMotion(surface: HTMLElement, win: Window, motion: Mo
     else seek();
   };
   motion.observe("transitions", stop);
-  return { capture, paint, finish, stop };
+  return { capture, paint, finish, stop, active: () => animations.length > 0 };
 }

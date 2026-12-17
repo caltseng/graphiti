@@ -1674,6 +1674,44 @@ Xeon Platinum 8573C (3), EPYC 9V45 (3) and Xeon 6973P-C (1).
 | [49983114662](https://github.com/caltseng/graphiti/actions/runs/49983114662) | workflow_dispatch | 1 | EPYC 9V74 | 16.8 ms | 0 ms |
 | [49983186784](https://github.com/caltseng/graphiti/actions/runs/49983186784) | workflow_dispatch | 1 | EPYC 9V74 | 16.8 ms | 0 ms |
 
+#### Horizontal M0 misses on EPYC 7763 (overscan tiles)
+
+The #130 cohort had one first-attempt horizontal M0 miss on EPYC 7763: run
+[50040356275](https://github.com/caltseng/graphiti/actions/runs/50040356275)
+(`f94794f`), at a p95 of 33.3 ms with no long task. The main baseline missed
+the same way in [50022797974](https://github.com/caltseng/graphiti/actions/runs/50022797974)
+(`eb265a0`). Both runs dropped one vsync in every one of the six transitions,
+leaving 96 frames instead of the usual 101–102. Passing runs dropped one only
+in the cold first transition.
+
+We surveyed 885 hosted first-attempt Timeline browser logs from 17 Dec 2026
+onward and counted dropped frames per transition. On EPYC 7763, about 100 runs
+on heads up to `03578eb` dropped no frames after the first transition. From
+`2759ee6` (#124, overscan tiles) onward they dropped one or two per run. Other
+runner CPUs were unaffected. The p95 misses when five or more of the six
+transitions drop a frame; the tail of the per-run distribution reaches that
+rarely, so the miss looked intermittent. It is a regression from #124, not a
+flake, so it is fixed rather than quarantined.
+
+Cause: after every paint, #124 sets up overscan tiles and then lays out and
+draws them one whole tile per idle task. During a level change's zoom
+transition, these steps landed between transition frames. On slower runners
+one step could outlast the frame budget and delay the next frame. A local
+timestamped probe under 1.5× CPU throttling measured 3.7 s of tile work
+inside the transitions on `main`, against none before #124 or with the fix.
+Mean frames were 84.5 on `main`, 95.8 before #124 and 96.4 with the fix.
+
+Fix: tile set-up and idle steps now wait while a zoom transition runs or a
+paint is queued, and resume one frame after the transition settles, outside
+the frame M0 counts last. A pan that starts before tiles are ready draws any tile its first frame shows
+synchronously, so P0-06 still draws every mark. A press first starts undrawn
+tiles in urgent tasks of their own, so that synchronous draw is rarely needed.
+In the first matched cohort, one candidate run had a 51 ms task in the vertical
+glide budget (M8) on EPYC 7763. The test flicks 300 ms after a 220 ms level
+transition, so the idle steps had likely not drawn the tile the flick showed.
+Thresholds are unchanged. The hosted cohorts for the fix are recorded in its
+pull request.
+
 #### Round 2: prepare data changes in the same task
 
 Locally, the render frame after the probe's filter took 17–18 ms in traces,
