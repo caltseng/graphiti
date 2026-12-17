@@ -11,7 +11,6 @@ function unwrap(result) {
 
 const host = document.getElementById("sample-inventory");
 const trail = document.getElementById("sample-trail");
-const detail = document.getElementById("sample-detail");
 const variant = document.getElementById("sample-variant");
 const mode2d = document.getElementById("sample-2d");
 const mode3d = document.getElementById("sample-3d");
@@ -28,10 +27,13 @@ const browser = unwrap(mountPie3D(host, model, {
   onModeChange: showMode,
   citations: (record) => record.metadata,
   onStateChange: showPath,
-  onDetail(record) {
+  renderDetail(record) {
+    const detail = document.createElement("p");
+    detail.id = "sample-detail";
     const credits = record.metadata?.map(({ name }) => name).join("; ");
     detail.textContent = `${record.label}: ${record.value.display}. ${credits ? `${credits}.` : "No finer breakdown is recorded."}`;
     appendCitations(detail, record.metadata);
+    return detail;
   },
 }));
 
@@ -46,7 +48,6 @@ mode3d.addEventListener("click", () => browser.setMode("3d"));
 showMode(browser.getMode());
 
 function showPath(state) {
-  detail.textContent = "Select a leaf to read its field note.";
   trail.replaceChildren();
   state.path.forEach((id, index) => {
     const control = document.createElement("button");
@@ -58,7 +59,7 @@ function showPath(state) {
     }
     control.addEventListener("click", () => {
       unwrap(browser.setState({ ...state, path: state.path.slice(0, index + 1) }));
-      host.querySelector(".gp-title").focus();
+      host.querySelector(".gp-title").focus({ preventScroll: true });
     });
     trail.append(control);
   });

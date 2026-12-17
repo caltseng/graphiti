@@ -8,7 +8,7 @@ evaluation.
 | Contract | Targeted evidence | Unfulfilled or unverified |
 | --- | --- | --- |
 | [Timeline](spec/timeline-library-requirements.md) | Model and Chromium fixtures cover truthful dates and spans, ancestry, compact lanes, grouping and route details, input, resize and teardown. See [production-scale evidence](#production-scale-timeline) and [stress measurements](#timeline-scale-benchmark). | No physical-touch or screen-reader evaluation or cross-engine capacity claim. Rotated vertical labels have no reader-comprehension evaluation. See also [P0-12](#calendar-readability-results). |
-| [Pie/donut](spec/pie-component-requirements.md) | PIE-01 through PIE-07 / PIE-A through PIE-J cover geometry, missing values, drill and focus, label/list access, motion and mount isolation. | No physical-touch or assistive-technology evaluation, cross-engine results or supported scale. |
+| [Pie/donut](spec/pie-component-requirements.md) | PIE-01 through PIE-07 / PIE-A through PIE-J cover geometry, missing values, drill and focus, label/list access, [drill motion](#pie-drill-motion), and mount isolation. | No physical-touch or assistive-technology evaluation, cross-engine results or supported scale. |
 | [Network](spec/network-component-requirements.md) | NET-01 through NET-08 / NET-A through NET-I cover identity, typed edge evidence, bands and uncertainty, full cohort access, atomic replacement, input, and dated 2D observations. The package and Chromium checks also cover static SVG and strict CSP. | Live sources, access/ingest and recency/frequency computation are out of scope. No physical-touch or assistive-technology evaluation, cross-engine results or supported scale. |
 | [Globe (G1-G8)](architecture/globe.md#globe-contract-g1-g8) | G1-G4 and G6 cover projection, clipping, holes, hit testing and view bounds; the [globe Chromium fixture](../README.md#globe-browser-check) covers pointer, list and keyboard access, emulated pinch, labels and reduced motion. See [M6 journey motion](#m6-globe-journey-motion). | No physical-touch, assistive-technology, cross-engine, scale or real boundary-data evidence. Host token overrides are not measured. |
 | [Ordinal lineage](architecture/lineage.md) | LIN-A through LIN-G cover ordinal lanes, card-clear routing, hidden hops, scoped drill and focus, atomic updates and narrow layout. | No physical-touch, screen-reader, cross-engine or supported-capacity claim. Side channels may cross other edges and grow with edge count. Hosts compute scope/context, not the library. |
@@ -34,6 +34,27 @@ scope; consumer repositories own their integrations.
 | Graphiti pie Chromium | 2D and 3D pie |
 | Graphiti network Chromium | 2D and 3D network, ordinal lineage and static reports |
 | Graphiti bars Chromium | Fixed bars and captures |
+
+## Pie drill motion
+
+Headless Chromium 145.0.7632.6 on Windows (AMD Ryzen 9 5900HS) ran three
+cycles per viewport: drill into Shallow shelf and Rocky shore, then go up twice
+(12 transitions per viewport). The `transitions` key was on; entrance and
+feedback were off to isolate navigation. Frame intervals were sampled with
+`requestAnimationFrame` while the drill layer was active; the Long Tasks API
+reported no task over 50 ms.
+
+| Viewport and device scale | Frame intervals | p95 interval |
+| --- | ---: | ---: |
+| 1440 × 900, 1× | 264 | 16.8 ms |
+| 1227 × 870, 1.5× | 263 | 16.7 ms |
+| 390 × 844, 1× | 264 | 16.7 ms |
+
+This is evidence for the synthetic gallery, not a latency guarantee on other
+devices or hierarchies. The pie browser suite also exercises leaf dismissal,
+interruptions and the instant reduced/off paths. Set `GRAPHITI_PIE_SNAPSHOTS`
+to a writable directory when running `npm run test:browser:pie` to save the
+desktop light, desktop dark and compact dark visual fixtures.
 
 ## Timeline browser quarantine
 

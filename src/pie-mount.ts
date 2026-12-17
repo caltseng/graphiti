@@ -2,9 +2,9 @@ import { activeIn, button, el, svgEl } from "./dom.js";
 import { appendCitations, citedControl, matchingCitation, type ChartCitation } from "./chart-citations.js";
 import type { PieDiagnostic, PieModel, PiePanel, PieRadii, PieRecord, PieState } from "./pie.js";
 import type { Result } from "./validation.js";
-import { bindPieDataMotion } from "./pie-data-motion.js";
+import { bindPieDataMotion, type PieSector } from "./pie-data-motion.js";
 import { chartEntrance, chartFeedback } from "./chart-appearance.js";
-import { createMotion, motionEasing, motionTiming, validateMotion,
+import { createMotion, motionTiming, validateMotion,
   type MotionDiagnostic, type MotionHandle, type MotionOption } from "./motion.js";
 import { bindStory, type StoryHandle, type StoryStep } from "./story.js";
 
@@ -14,6 +14,8 @@ export interface PieBrowserOptions<R> {
   readonly initialState?: PieState;
   readonly onStateChange?: (state: PieState) => void;
   readonly onDetail?: (record: R) => void;
+  readonly onDetailClear?: () => void;
+  readonly renderDetail?: (record: R) => Node;
   readonly describeMetadata?: (record: R) => string | undefined;
   readonly citations?: (record: R) => readonly ChartCitation[] | undefined;
 }
@@ -41,6 +43,27 @@ const amount = ({ display, unit }: { display: string; unit?: string }) => unit ?
 const samePath = (a: PieState, b: PieState) =>
   a.hierarchyId === b.hierarchyId && a.path.length === b.path.length && a.path.every((id, i) => id === b.path[i]);
 const normalizedInnerRadius = ({ inner, outer }: PieRadii) => Math.min(inner / outer, 1 - Number.EPSILON / 2);
+const includesPath = (parent: PieState, child: PieState) =>
+  parent.hierarchyId === child.hierarchyId && parent.path.length < child.path.length &&
+  parent.path.every((id, i) => id === child.path[i]);
+
+function parentIcon(doc: Document) {
+  const control = button(doc, "");
+  control.setAttribute("aria-label", "Up one level");
+  const icon = svgEl(doc, "svg", { viewBox: "0 0 16 16", width: 16, height: 16, "aria-hidden": "true" });
+  icon.append(svgEl(doc, "path", { d: "m3 10 5-5 5 5", fill: "none", stroke: "currentColor",
+    "stroke-width": 1.75, "stroke-linecap": "round", "stroke-linejoin": "round" }));
+  control.append(icon);
+  return control;
+}
+
+function fitIntoWedge(sectors: ReadonlyMap<string, PieSector>, wedge: PieSector) {
+  const fraction = wedge.sweep / (2 * Math.PI);
+  return new Map([...sectors].map(([id, sector]) => [id, {
+    start: wedge.start + sector.start * fraction, sweep: sector.sweep * fraction,
+    fill: id === "gap" ? sector.fill : wedge.fill,
+  }] satisfies [string, PieSector]));
+}
 
 function browserPanel<R extends PieRecord>(model: PieModel<R>, state: PieState, radii: PieRadii) {
   const { outer, inner } = radii;
@@ -61,7 +84,7 @@ export interface PiePresentation<R extends PieRecord> {
 export function mountPieWithPresentation<R extends PieRecord>(
   host: HTMLElement, model: PieModel<R>, options: PieBrowserOptions<R> & MotionOption = {},
   createPresentation?: (context: {
-    root: HTMLElement; plot: HTMLElement; activate: (id: string) => void;
+    root: HTMLElement; plot: HTMLElement; activate: (id: string) => void; layout: () => void;
   }) => PiePresentation<R>,
 ): Result<PieBrowser<R>, PieDiagnostic | MotionDiagnostic> {
   const config = validateMotion(options.motion);
@@ -78,7 +101,8 @@ export function mountPieWithPresentation<R extends PieRecord>(
   const root = el(doc, "section", "graphiti-pie");
   root.setAttribute("aria-label", options.name ?? "Pie breakdown");
   const toolbar = el(doc, "div", "gp-controls");
-  const backButton = button(doc, "Back");
+  const backButton = parentIcon(doc);
+  backButton.className = "gp-back";
   const resetButton = button(doc, "Reset");
   toolbar.append(backButton, resetButton);
   const summary = el(doc, "div", "gp-summary");
@@ -90,10 +114,13 @@ export function mountPieWithPresentation<R extends PieRecord>(
   const plot = el(doc, "div", "gp-plot");
   const left = el(doc, "div", "gp-callouts gp-left");
   const right = el(doc, "div", "gp-callouts gp-right");
+  const rail = el(doc, "div", "gp-rail");
+  const detail = el(doc, "div", "gp-detail");
+  detail.setAttribute("aria-live", "polite");
+  rail.append(right, detail);
   const chart = el(doc, "div", "gp-chart");
-  const center = button(doc, "Up");
+  const center = parentIcon(doc);
   center.className = "gp-up";
-  center.setAttribute("aria-label", "Up one level");
   const svg = svgEl(doc, "svg");
   svg.setAttribute("aria-hidden", "true");
   svg.setAttribute("viewBox", `${-viewBoxSize / 2} ${-viewBoxSize / 2} ${viewBoxSize} ${viewBoxSize}`);
@@ -116,12 +143,12 @@ export function mountPieWithPresentation<R extends PieRecord>(
   const marks = svgEl(doc, "g");
   svg.append(defs, marks);
   chart.append(svg, center);
-  plot.append(left, chart, right, connectors);
+  plot.append(left, chart, rail, connectors);
   const catalogue = el(doc, "ol", "gp-catalogue");
   catalogue.setAttribute("aria-label", "All categories");
   root.append(toolbar, summary, plot, catalogue);
   host.append(root);
-  const presentation = createPresentation?.({ root, plot, activate(id) {
+  const presentation = createPresentation?.({ root, plot, layout: resize, activate(id) {
     hovered = focused = undefined;
     activate(id);
   } });
@@ -130,9 +157,10 @@ export function mountPieWithPresentation<R extends PieRecord>(
   const { signal } = abort;
   const motion = createMotion(win, config.value);
   const changes = bindPieDataMotion(marks, hatchId, motion);
+  const levelMotion = bindPieDataMotion(marks, `${hatchId}-level`, motion, "transitions");
   const sectors = (panel: PiePanel<R>) => {
     const indices = new Map(panel.rows.map(({ id }, index) => [id, index]));
-    const result = new Map<string, { start: number; sweep: number; fill: string }>(
+    const result = new Map<string, PieSector>(
       panel.slices.filter(({ path }) => path !== null).map(({ record, start, sweep }) => [
       `slice:${record.id}`, { start, sweep, fill: palette[(indices.get(record.id) ?? 0) % palette.length]! },
     ] as const));
@@ -161,13 +189,13 @@ export function mountPieWithPresentation<R extends PieRecord>(
     cleanup(() => { marks.removeAttribute("mask"); mask.remove(); });
     return [{ node: sweep, from: { strokeDashoffset: "1" }, delay: 0, duration: motionTiming.entrance }];
   });
-  let animation: Animation | undefined;
   let disposed = false;
   let elements = new Map<string, Element[]>();
   let anchors: { x: number; y: number; button: HTMLButtonElement }[] = [];
   let hovered: string | undefined;
   let focused: string | undefined;
   let selected: string | undefined;
+  let detailOpen = false;
   let highlighted: string | undefined;
   const lifts = new Map<SVGPathElement, number>();
   let sliceWidth = 0;
@@ -202,18 +230,31 @@ export function mountPieWithPresentation<R extends PieRecord>(
   };
   const highlight = () => {
     syncFeedback();
-    const next = hovered ?? focused ?? selected;
+    const next = selected ?? hovered ?? focused;
     if (highlighted === next) return;
     if (highlighted !== undefined) elements.get(highlighted)?.forEach((node) => node.classList.remove("gp-highlight"));
     if (next !== undefined) elements.get(next)?.forEach((node) => node.classList.add("gp-highlight"));
     highlighted = next;
     presentation?.highlight(next);
   };
-  const stopMotion = () => {
-    if (!animation) return;
-    animation.onfinish = null;
-    animation.cancel();
-    animation = undefined;
+  const syncSelection = () => {
+    for (const [id, linked] of elements) {
+      for (const node of linked) {
+        if (node.hasAttribute("aria-pressed")) node.setAttribute("aria-pressed", String(id === selected));
+      }
+    }
+    highlight();
+  };
+  const clearSelection = () => {
+    if (selected === undefined) return false;
+    selected = hovered = focused = undefined;
+    detail.replaceChildren();
+    syncSelection();
+    if (detailOpen) {
+      detailOpen = false;
+      options.onDetailClear?.();
+    }
+    return true;
   };
   const targetOf = (target: EventTarget | null) =>
     target instanceof win.Element && target.closest(".graphiti-pie") === root ? target.closest("[data-gp-id]") : null;
@@ -227,16 +268,27 @@ export function mountPieWithPresentation<R extends PieRecord>(
   function resize() {
     if (disposed) return;
     presentation?.resize();
+    const detailParent = plot.hidden ? root : rail;
+    if (detail.parentElement !== detailParent) {
+      if (plot.hidden) plot.after(detail);
+      else rail.append(detail);
+    }
     const bounds = plot.getBoundingClientRect();
-    if (!bounds.width) return;
+    if (!bounds.width) {
+      backButton.hidden = state.path.length === 1;
+      return;
+    }
     plot.dataset.compact = String(bounds.width < 620);
     const viewport = svg.getBoundingClientRect();
     sliceWidth = viewport.width;
     syncLift();
     const holeFraction = normalizedInnerRadius(radii) * 2 / viewBoxSize;
     const hideUp = state.path.length === 1 || viewport.width * holeFraction < minimumUpDiameter;
-    if (hideUp && !backButton.disabled && activeIn(root) === center) moveFocus(backButton);
+    const active = activeIn(root);
     center.hidden = hideUp;
+    backButton.hidden = state.path.length === 1 || !hideUp;
+    if (hideUp && !backButton.hidden && active === center) moveFocus(backButton);
+    if (!hideUp && active === backButton) moveFocus(center);
     center.style.setProperty("--gp-hole-inset", `${(1 - holeFraction) * 50}%`);
     connectors.setAttribute("viewBox", `0 0 ${bounds.width} ${bounds.height}`);
     connectors.replaceChildren();
@@ -247,18 +299,18 @@ export function mountPieWithPresentation<R extends PieRecord>(
       const y = viewport.top - bounds.top + viewport.height * (0.5 + anchor.y / viewBoxSize);
       const toX = (anchor.x < 0 ? target.right : target.left) - bounds.left;
       const toY = target.top + target.height / 2 - bounds.top;
-      const elbow = (anchor.x < 0 ? viewport.left : viewport.right) - bounds.left;
       const line = svgEl(doc, "polyline");
-      line.setAttribute("points", `${x},${y} ${elbow},${y} ${toX},${toY}`);
+      const elbow = toX + (anchor.x < 0 ? 7 : -7);
+      line.setAttribute("points", `${x},${y} ${elbow},${toY} ${toX},${toY}`);
       connectors.append(line);
     }
   }
 
-  function render(current: PiePanel<R>, direction?: "drill" | "up") {
+  function render(current: PiePanel<R>) {
     entrance.cancel();
     lifts.clear();
     lifted = undefined;
-    stopMotion();
+    levelMotion.stop();
     elements = new Map();
     anchors = [];
     hovered = focused = highlighted = undefined;
@@ -289,6 +341,7 @@ export function mountPieWithPresentation<R extends PieRecord>(
     const indices = new Map(current.rows.map((record, index) => [record.id, index]));
     const arcPath = (path: string) => {
       const node = svgEl(doc, "path");
+      node.classList.add("gp-sector");
       node.setAttribute("d", path);
       marks.append(node);
       return node;
@@ -316,6 +369,8 @@ export function mountPieWithPresentation<R extends PieRecord>(
       const displayed = candidates.slice(0, 4).sort((a, b) => a.y - b.y);
       for (const { slice: { record }, index, x, y } of displayed) {
         const control = button(doc, `${index + 1}. ${record.label}: ${amount(record.value)}`);
+        const kind = model.activate(state, record.id);
+        if (kind.ok && kind.value.kind === "detail") control.setAttribute("aria-pressed", "false");
         add(record.id, control);
         side.append(control);
         anchors.push({ x, y, button: control });
@@ -339,6 +394,7 @@ export function mountPieWithPresentation<R extends PieRecord>(
           entry.append(hint);
         }
       }
+      if (kind.ok && kind.value.kind === "detail") control.setAttribute("aria-pressed", "false");
       const metadata = options.describeMetadata?.(record);
       const notes = [record.value.kind !== "numeric" ? record.value.reason : undefined, metadata].filter(Boolean);
       if (notes.length) {
@@ -353,17 +409,9 @@ export function mountPieWithPresentation<R extends PieRecord>(
     const rowButtons = [...catalogue.querySelectorAll("button")];
     rowButtons.forEach((control, index) => { control.tabIndex = index === 0 ? 0 : -1; });
     for (const [index, { button: control }] of anchors.entries()) control.tabIndex = index === 0 ? 0 : -1;
-    highlight();
+    syncSelection();
     presentation?.render(current, radii, highlighted);
     resize();
-    if (direction && motion.enabled("transitions") && motion.level() === "full" && marks.childElementCount) {
-      // Keep the inner edge aligned with the Up hit area throughout the transition.
-      animation = marks.animate(!atRoot && radii.inner > 0 ? [{ opacity: 0.25 }, { opacity: 1 }] : [
-        { opacity: 0.25, transform: direction === "drill" ? "scale(.78)" : "scale(1.08)" },
-        { opacity: 1, transform: "scale(1)" },
-      ], { duration: motionTiming.drill, easing: motionEasing.legacyTransition });
-      animation.onfinish = () => { animation = undefined; };
-    }
   }
 
   const failure = (): Result<never, PieDiagnostic> => ({
@@ -374,6 +422,11 @@ export function mountPieWithPresentation<R extends PieRecord>(
     const result = browserPanel(nextModel, next, nextRadii);
     if (!result.ok) return result;
     const changed = !samePath(state, next);
+    direction = changed && nextModel === model ? direction ??
+      (includesPath(state, next) ? "drill" : includesPath(next, state) ? "up" : undefined) : undefined;
+    const oldInner = normalizedInnerRadius(radii);
+    const oldSectors = direction && !plot.hidden && levelMotion.enabled() ? sectors(rendered) : undefined;
+    const wedgeKey = `slice:${direction === "drill" ? next.path[state.path.length] : state.path[next.path.length]}`;
     const previous = !direction && changes.enabled() && !plot.hidden
       ? changes.sample(sectors(rendered), normalizedInnerRadius(radii)) : undefined;
     const priorValues = previous ? new Map([...countable(rendered), ...paintedValues]) : undefined;
@@ -383,11 +436,11 @@ export function mountPieWithPresentation<R extends PieRecord>(
     const oldCitation = wasInside ? oldFocus?.closest<HTMLAnchorElement>(".graphiti-citations a") : undefined;
     const oldRow = oldCitation?.closest("li")?.querySelector<HTMLButtonElement>(".gp-row-action");
     const oldId = idOf(oldRow ?? oldFocus);
-    if (changed || nextModel !== model) selected = undefined;
+    if (changed || nextModel !== model) clearSelection();
     model = nextModel;
     state = copyState(next);
     radii = { ...nextRadii };
-    render(result.value, changed ? direction : undefined);
+    render(result.value);
     rendered = result.value;
     const replacementCitation = oldCitation && !changed && matchingCitation(
       oldId === undefined ? coverage : rowFor(oldId)?.closest("li"), oldCitation);
@@ -400,6 +453,20 @@ export function mountPieWithPresentation<R extends PieRecord>(
       moveFocus(focus instanceof win.HTMLElement ? focus : heading);
     }
     const snapshot = copyState(state);
+    if (oldSectors && !plot.hidden) {
+      const nextSectors = sectors(rendered);
+      const wedge = (direction === "drill" ? oldSectors : nextSectors).get(wedgeKey);
+      if (wedge && oldSectors.size && nextSectors.size) {
+        const inner = normalizedInnerRadius(radii);
+        if (direction === "drill") {
+          const expanded = fitIntoWedge(nextSectors, wedge);
+          levelMotion.play(new Map([...oldSectors, ...expanded]), nextSectors, oldInner, inner);
+        } else {
+          const contracted = fitIntoWedge(oldSectors, wedge);
+          levelMotion.play(oldSectors, new Map([...nextSectors, ...contracted]), oldInner, inner);
+        }
+      }
+    }
     if (previous) {
       const nextSectors = sectors(rendered);
       const counters = previous.sectors.size || nextSectors.size ? rendered.rows.flatMap((record, index) => {
@@ -446,8 +513,14 @@ export function mountPieWithPresentation<R extends PieRecord>(
       if (!next.ok) throw new Error(JSON.stringify(next.diagnostics));
     } else {
       changes.stop();
+      if (selected === id) {
+        clearSelection();
+        return;
+      }
       selected = id;
-      highlight();
+      syncSelection();
+      if (options.renderDetail) detail.replaceChildren(options.renderDetail(result.value.record));
+      detailOpen = true;
       options.onDetail?.(result.value.record);
     }
   }
@@ -470,6 +543,8 @@ export function mountPieWithPresentation<R extends PieRecord>(
   root.addEventListener("click", (event) => {
     const id = idOf(event.target);
     if (id !== undefined) activate(id);
+    else if (event.target instanceof win.Element && event.target.closest(".graphiti-pie") === root &&
+      !event.target.closest("button, a, .gp-detail, .gp3d-stage")) clearSelection();
   }, { signal });
   root.addEventListener("pointerover", (event) => {
     hovered = idOf(event.target);
@@ -497,6 +572,11 @@ export function mountPieWithPresentation<R extends PieRecord>(
     highlight();
   }, { signal });
   root.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !event.defaultPrevented && !event.repeat &&
+      event.target instanceof win.Element && event.target.closest(".graphiti-pie") === root) {
+      if (clearSelection() || state.path.length > 1 && back(true).ok) event.preventDefault();
+      return;
+    }
     const node = targetOf(event.target);
     if (!(node instanceof win.HTMLButtonElement)) return;
     const peers = peersFor(node);
@@ -511,7 +591,6 @@ export function mountPieWithPresentation<R extends PieRecord>(
     event.preventDefault();
     peers[next]?.focus();
   }, { signal });
-  motion.observe("transitions", stopMotion);
   const isState = (value: unknown): value is PieState => {
     const { hierarchyId, path } = (value ?? {}) as Partial<PieState>;
     return typeof value === "object" && value !== null && typeof hierarchyId === "string" &&
@@ -547,22 +626,22 @@ export function mountPieWithPresentation<R extends PieRecord>(
       }
       if (step.selection !== undefined) {
         changes.stop();
+        clearSelection();
         selected = step.selection ?? undefined;
-        highlight();
+        syncSelection();
       }
     },
     interrupt() {
-      stopMotion();
+      levelMotion.stop();
       changes.stop();
     },
     release() {
-      if (selected === undefined) return;
-      selected = undefined;
-      highlight();
+      clearSelection();
     },
   }, (panel) => toolbar.after(panel), "gp");
   const observer = new win.ResizeObserver(resize);
   observer.observe(plot);
+  observer.observe(rail);
   render(initial.value);
   appear();
 
@@ -586,7 +665,7 @@ export function mountPieWithPresentation<R extends PieRecord>(
       disposed = true;
       changes.stop();
       entrance.cancel();
-      stopMotion();
+      levelMotion.stop();
       motion.destroy();
       observer.disconnect();
       abort.abort();

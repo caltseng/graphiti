@@ -1,19 +1,21 @@
 import { bindDataMotion } from "./data-motion.js";
 import { svgEl } from "./dom.js";
-import type { MotionController } from "./motion.js";
+import { motionTiming, type MotionController } from "./motion.js";
 
-type Sector = { start: number; sweep: number; fill: string };
+export type PieSector = { start: number; sweep: number; fill: string };
 const mix = (a: number, b: number, progress: number) => a + (b - a) * progress;
 const rotate = (angle: number): Keyframe => ({ transform: `rotate(${angle}rad)` });
 
-export function bindPieDataMotion(marks: SVGGElement, key: string, motion: MotionController) {
-  const effect = bindDataMotion(motion);
+export function bindPieDataMotion(marks: SVGGElement, key: string, motion: MotionController,
+  capability: "dataChanges" | "transitions" = "dataChanges") {
+  const drill = capability === "transitions";
+  const effect = bindDataMotion(motion, capability, drill ? motionTiming.drill : motionTiming.change);
   const doc = marks.ownerDocument;
-  let running: { clock: Animation; targets: Map<string, { from: Sector; to: Sector }>; from: number; to: number } | undefined;
+  let running: { clock: Animation; targets: Map<string, { from: PieSector; to: PieSector }>; from: number; to: number } | undefined;
   return {
     enabled: effect.enabled,
     stop: effect.stop,
-    sample(sectors: ReadonlyMap<string, Sector>, inner: number) {
+    sample(sectors: ReadonlyMap<string, PieSector>, inner: number) {
       if (!running) return { sectors, inner };
       const progress = running.clock.effect?.getComputedTiming().progress ?? 0;
       return {
@@ -23,7 +25,7 @@ export function bindPieDataMotion(marks: SVGGElement, key: string, motion: Motio
         inner: mix(running.from, running.to, progress),
       };
     },
-    play(previous: ReadonlyMap<string, Sector>, current: ReadonlyMap<string, Sector>, oldInner: number, inner: number,
+    play(previous: ReadonlyMap<string, PieSector>, current: ReadonlyMap<string, PieSector>, oldInner: number, inner: number,
       count?: { tick: (progress: number) => void; finish: () => void }) {
       effect.stop();
       if (!effect.enabled() || (!previous.size && !current.size)) return;
@@ -33,6 +35,7 @@ export function bindPieDataMotion(marks: SVGGElement, key: string, motion: Motio
       })) return;
 
       const layer = svgEl(doc, "g", { "pointer-events": "none" });
+      if (drill) layer.classList.add("gp-drill-motion");
       const clip = (suffix: string, x: number) => {
         const id = `${key}-m4-${suffix}`;
         const mask = svgEl(doc, "clipPath", { id });
@@ -50,7 +53,7 @@ export function bindPieDataMotion(marks: SVGGElement, key: string, motion: Motio
       layer.append(hole, disk);
       if (oldInner !== inner) effect.animate(cut, [{ transform: `scale(${oldInner})` },
         { transform: `scale(${inner})` }]);
-      const targets = new Map<string, { from: Sector; to: Sector }>();
+      const targets = new Map<string, { from: PieSector; to: PieSector }>();
       for (const id of new Set([...previous.keys(), ...current.keys()])) {
         const old = previous.get(id), next = current.get(id);
         const from = old ?? { ...next!, sweep: 0 };
@@ -78,6 +81,9 @@ export function bindPieDataMotion(marks: SVGGElement, key: string, motion: Motio
           }).sort((a, b) => a.offset - b.offset);
           moving.style.transform = `rotate(${angle(to.sweep)}rad)`;
           effect.animate(moving, [rotate(angle(from.sweep)), ...frames, rotate(angle(to.sweep))]);
+          if (drill && from.fill !== to.fill && !from.fill.startsWith("url(") && !to.fill.startsWith("url(")) {
+            effect.animate(shape, [{ fill: from.fill }, { fill: to.fill }]);
+          }
         }
       }
       marks.after(layer);

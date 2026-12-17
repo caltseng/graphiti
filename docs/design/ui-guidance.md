@@ -80,6 +80,12 @@ Hosts embedding Graphiti should follow these rules; gallery pages follow them to
 12. **Selection never moves the reader.** No scroll jumps or focus moves away from the chart;
     details appear in the host sidebar or next to the selection, never in a duplicate panel. "I
     clicked into something and this is super hard to understand what is going on here"
+12a. **Charts stay visible on selection.** Highlight a final-level item in the current chart
+     and put its details beside it. Animate drill in and out under the host's motion setting.
+     Use named icons or breadcrumbs for parent navigation, not visible "Up" text.
+12b. **One calm surface.** Put the chart, title and summary on the same background. Use thin
+     surface-colored separators, crisp edges and short aligned leaders, without obscuring
+     hatching. See the [pie layout mock](pie-drill-layout.svg).
 13. **Transient UI never sticks.** Hover previews close when a pan starts and when the pointer
     leaves.
 14. **Readable text alternatives.** One titled list, one column, date order, one sentence per

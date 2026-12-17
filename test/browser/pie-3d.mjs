@@ -111,7 +111,7 @@ test("3D-P/02/05: drill, leaf, Up/Back/reset, mode/variant state and atomic inte
   assert.deepEqual(await page.evaluate(() => window.pie3d.details), ["lagoon"]);
   await probe.getByRole("button", { name: "Up one level", exact: true }).click();
   assert.equal(await probe.locator(".gp-title").textContent(), "Shallow shelf");
-  await probe.getByRole("button", { name: "Back", exact: true }).click();
+  await probe.getByRole("button", { name: "Up one level", exact: true }).click();
   assert.equal(await page.locator(":focus").getAttribute("data-gp-id"), "shallows");
   await row(page, "shallows").press("Enter");
   await probe.getByRole("button", { name: "Reset", exact: true }).click();
@@ -154,7 +154,7 @@ test("3D-P/02/04: list-to-canvas focus keeps the first click/drag; fallback move
     "the first drag after leaving the list orbits the camera");
 
   await row(page, "shallows").click();
-  const up = probe.locator(".gp-controls button", { hasText: "Up one level" });
+  const up = probe.locator(".gp-back");
   await up.focus();
   await page.evaluate(() => {
     window.pie3d.host.querySelector("canvas").getContext("webgl2").getExtension("WEBGL_lose_context").loseContext();

@@ -11,6 +11,11 @@ run `node docs/design/motion/prototype/charts/record.mjs pie-entrance-and-update
 to write a new clip and still to `prototype/charts/out/` without replacing the
 approved media. Set `PW_CHROME` only to use a custom Chromium executable.
 
+The shipped 2D pie drill is separate from the entrance and data-update prototype:
+the selected wedge opens into the next ring and collapses back under `transitions`.
+See the [motion contract](../../spec/motion-requirements.md) and
+[drill evidence](../../validation.md#pie-drill-motion).
+
 | Reference | Still | Video |
 | --- | --- | --- |
 | Timeline entrance | [PNG](clips/timeline-entrance.png) | [WebM](clips/timeline-entrance.webm) |
