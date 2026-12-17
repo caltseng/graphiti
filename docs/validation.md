@@ -783,15 +783,16 @@ in ms:
 | 0, runs `update()` | 8.0 / 8.3 | 3.8 / 3.6 |
 | 1, renders the change | 14.6 / 14.4 | 11.9 / 12.3 |
 
-Both are real user paths, so both are now measured with the unchanged sampler
+Both are real user paths. This PR measured both with the unchanged sampler
 and limits:
 
 - `timeline horizontal` and `timeline vertical` reach Years with
   `dataChanges` off and turn it on before the first step. They measure a
   filter from rest, as the probe intended.
-- `timeline horizontal interrupted` and `timeline vertical interrupted` keep
-  the old setup. The filter starts in the first frame of the level-change FLIP
-  and asserts that the FLIP was running (`inFlight`).
+- `timeline horizontal interrupted` and `timeline vertical interrupted` kept
+  the old setup. The filter started in the first frame of the level-change
+  FLIP and asserted that the FLIP was running (`inFlight`). They are no longer
+  in this PR; see [The interrupted probes move to a follow-up](#the-interrupted-probes-move-to-a-follow-up).
 
 With a 1.3× local throttle, interleaved, the vertical gate failed 4 of 10 runs
 with the interrupted setup and 1 of 10 from rest. Horizontal failed none.
@@ -931,12 +932,67 @@ Round 2 uses the same early task for data changes. The request-time FLIP
 snapshot (`changeStart`) and any pending story move carry over to a re-run if
 new input lands before the frame. In matched local traces, 3–5 ms of filter
 script and about 2.5 ms of restore script now run before the render frame, so
-the render frame's script time drops. The hosted results for the merged head
-follow.
+the render frame's script time drops.
 
 Round 6's later start also applies to story moves, which share the deferred
 data flip, so the M3 retarget test now waits up to 10 frames for the step
 move's animations to start instead of reading them after exactly one.
+
+Hosted Timeline browser results for `54b5af2` (round 2 merged with `main`),
+one run each, none retried. Run 49938310790 is the pull request run; the other
+three are `workflow_dispatch` samples started together. M4 cells are frame
+p95, with the index and duration of each slow filter frame. No M4 window had
+a long task.
+
+| Run | Runner | M0 | M4 `timeline horizontal` | M4 `timeline vertical` | M4 `timeline vertical interrupted` | Other failures |
+|---|---|---|---:|---:|---:|---|
+| 49938310790 | EPYC 7763 | pass | 16.8 ms | 16.7 ms (1: 33.3) | **33.3 ms** (0 and 1) | none |
+| 49938384233 | EPYC 9V45 | pass | 16.7 ms | 16.8 ms | 16.8 ms | none |
+| 49938388272 | EPYC 7763 | pass | 16.8 ms | 16.8 ms (1: 33.3) | **33.3 ms** (0 and 1) | P0-11 vertical, 51 ms |
+| 49938392252 | Xeon 6975P | pass | 16.7 ms | 16.8 ms | 16.8 ms (1: 33.3) | none |
+
+`timeline horizontal interrupted` passed in all four (16.7–16.8 ms).
+
+Round 2 did not clear the interrupted vertical filter on EPYC 7763. Its
+filter window still has two misses of about 33 ms, at the frame that runs
+`update()` and the frame that renders it, and no long task. The from-rest
+vertical probe passes on 7763, but with one 33 ms miss in about 37 frames,
+which is the most the p95 tolerates. Every filter rebuilds about 500 plot
+marks. Locally that costs about 11 ms of script plus about 8 ms of garbage
+collection, which is the work 7763 can't fit in two frames.
+
+P0-11 is the unchanged selection gate from `main`. In run 49938388272, the
+first vertical node selection after mount had a 51 ms task; the limit is
+50 ms. The Long Tasks API reports only tasks over 50 ms. This branch
+reported none in that gate on its other seven Timeline browser runs, three of
+them on EPYC 7763, and nor did about 24 Timeline browser runs of other
+branches and `main` from the same day, five of them on 7763. This branch does
+not change the selection path. A selection is neither a level nor a data
+change, so the early preparation task returns without doing work. The single
+51 ms task is therefore recorded as a threshold crossing on the slowest class,
+not attributed. The gate is unchanged.
+
+#### The interrupted probes move to a follow-up
+
+The interrupted probes were added in this PR during Round 7 at the Captain's
+request; they are not on `main`. After two matched hosted rounds left
+`timeline vertical interrupted` failing on EPYC 7763 (p95 33.3 ms in runs
+49932884013, 49938310790 and 49938388272, no long task), the Captain decided
+on 17 December to remove both interrupted probes from this PR without
+changing any limit. Follow-up Phalanx item `28682224e7bc456b9d80fb987cf7b073`
+re-adds them under the same 20 ms p95 and 50 ms task limits. Its lever is
+updating plot marks in place instead of rebuilding them.
+
+This PR keeps the M0 preparation task, both data-change rounds, the
+from-rest `timeline horizontal` and `timeline vertical` probes, the M3
+retarget wait and every sampler, limit and threshold unchanged.
+
+The interrupted setup is the setup `main`'s two timeline probes used.
+`main` reached Years with `dataChanges` on, so its filter started during the
+level-change FLIP. The from-rest probes therefore measure a different start
+state from `main`'s probes, not the same one under looser limits. A filter
+that interrupts a running level-change FLIP is not covered on EPYC 7763
+until the follow-up lands.
 
 ### Chart entrance and feedback (M5/M7)
 
