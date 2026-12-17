@@ -189,9 +189,10 @@ Additional milestone tracks share the whole plot's width budget and keep the sam
 Narrowed cards wrap titles to two lines before shortening them; the full title remains in the
 accessible name and tooltip, and dates are not shortened to fit.
 On the initial full-data fit, a vertical plot can scroll across lanes just enough to expose a
-designated milestone if none is fully visible after any scrollbar resize. For a host-supplied
-time window, start at scroll origin if a card starting in-window or an event or context label is
-already visible there;
+designated milestone if none is fully visible after any scrollbar resize. If removing a classic
+horizontal scrollbar brings back the track that required it, retain the gutter until the view or
+plot size changes. For a host-supplied time window, start at scroll origin if a card starting
+in-window or an event or context label is already visible there;
 otherwise reveal the first lane in stored order with a card starting in-window. Never scroll a
 visible annotation out of view or override an initial selection or lane focus. This does not
 reorder lanes, move cards along time, or scroll across lanes while panning or settling.

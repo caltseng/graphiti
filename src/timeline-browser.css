@@ -191,6 +191,10 @@
   scrollbar-gutter: auto;
 }
 
+.graphiti-timeline .gt-viewport[data-orientation="vertical"][data-gt-cross-gutter] {
+  overflow-x: scroll;
+}
+
 .graphiti-timeline .gt-surface {
   width: max-content;
   position: relative;

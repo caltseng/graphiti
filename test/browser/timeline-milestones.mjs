@@ -259,6 +259,36 @@ test("P0-04 / P0-12: initial reveal uses the milestone track after classic scrol
   assert.ok(milestone.fullyInPlot, "the later layout must not move the milestone offscreen");
 });
 
+test("P0-12: classic scrollbars and milestone tracks reach a stable layout at rest", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" },
+    { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+  const data = [
+    ["A", [["early", "Station", 1054], ["near", "Station", 1165], ["first", "Station", 1267]]],
+    ["B", [["before", "Station", 1800], ["second", "Station", 1801], ["extent", "Station", 2016]]],
+  ];
+  await mountLanes(page, { orientation: "vertical", data, fixedPlot: { width: "auto" },
+    presentationData: { milestones: ["first", "second"] } });
+  const sample = () => page.locator("#milestone-probe .gt-viewport").evaluate(async (plot) => {
+    const frames = [];
+    for (let i = 0; i < 16; i++) {
+      await new Promise(requestAnimationFrame);
+      frames.push({ height: plot.clientHeight, overflow: plot.scrollWidth - plot.clientWidth,
+        cards: [...plot.querySelectorAll(".gt-lane [data-gt-action].gt-label")].map((card) =>
+          [card.dataset.gtAction, card.style.left, card.style.top]) });
+    }
+    return frames;
+  });
+  const idle = (await sample()).slice(4);
+  t.diagnostic(`idle plot height/overflow: ${[...new Set(idle.map(({ height, overflow }) => `${height}/${overflow}`))].join(", ")}`);
+  assert.ok(idle[0].cards.length > 0);
+  assert.ok(idle.every((frame) => JSON.stringify(frame) === JSON.stringify(idle[0])), "idle cards keep membership and position");
+  assert.ok(memberCard(await cards(page), "first").fullyInPlot);
+  await page.setViewportSize({ width: 900, height: 844 });
+  const wider = (await sample()).at(-1);
+  assert.ok(wider.height > idle[0].height, "a wider plot releases the classic scrollbar gutter");
+  assert.equal(wider.overflow, 0);
+});
+
 test("P0-12: the extra milestone track shares available width before horizontal overflow", async (t) => {
   const page = await pageFor(t, { viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" },
     { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });

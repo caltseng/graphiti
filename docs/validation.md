@@ -615,6 +615,18 @@ at x=304–376. In a separate 462 px-wide plot, sharing the budget with the
 additional track brings overflow from 52 px to 0; all four tracks fit at
 72 px without overlaps.
 
+A second 390 px-wide fixture reproduced a feedback loop on `8bac10e`: idle
+paints alternated between a 478 px client height with no horizontal overflow
+and 463 px with 74 px overflow. Holding the classic scrollbar gutter keeps
+client height at 463 px, with zero overflow and unchanged card geometry
+across the sampled idle frames. Widening the viewport releases the gutter.
+
+The downstream embed also checked `8bac10e` against its own fixture: the
+milestone was visible with 0 px date displacement at all three sizes, the
+320 × 640 filtered event labels stayed visible, and the 600 px overview pans
+had no blank frames. Its separate phone years-level pan still shows the same
+blank interval as `f3231fc1`; the overview result does not cover that level.
+
 Scenario N's [classic scrollbar check](../test/browser/timeline-production.mjs)
 ran locally in Chromium 145 on Windows at 1.5 device scale (1280x720,
 1440x900, 1920x1080 and 1227x870). In both orientations the definite-height

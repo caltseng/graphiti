@@ -535,6 +535,14 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let paintedFrame: MotionFrame | undefined;
   let paintedViewport: LabelSize | undefined;
   const viewportSize = () => ({ width: viewport.clientWidth, height: viewport.clientHeight });
+  let crossGutter: {
+    outer: LabelSize; view: TimelineView; timeline: Timeline<N, E>; lanes: string[];
+    short: number; full: number; pinned: boolean;
+  } | undefined;
+  const clearCrossGutter = () => {
+    if (crossGutter?.pinned) viewport.removeAttribute("data-gt-cross-gutter");
+    crossGutter = undefined;
+  };
   let crossScroll = 0;
   let zoomInput: ZoomInput = "step";
   let zoomAnchor: { domain: TimeDomain; vertical: boolean; pixel: number; date: number;
@@ -1355,8 +1363,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const limit = plotLimit();
     if (vertical && flowing) viewport.style.height = `${Math.min(limit, Math.max(160, win.innerHeight - 130))}px`;
     else if (!flowing) viewport.style.removeProperty("height");
-    const width = viewport.clientWidth;
-    const height = viewport.clientHeight;
+    const outer = vertical ? { width: viewport.offsetWidth, height: viewport.offsetHeight } : undefined;
+    if (crossGutter && (outer?.width !== crossGutter.outer.width || outer?.height !== crossGutter.outer.height ||
+        view !== crossGutter.view || timeline !== crossGutter.timeline || chosenLanes !== crossGutter.lanes)) {
+      clearCrossGutter();
+    }
+    const { width, height } = viewportSize();
     headingInset = headingInsetFor(level, width, flowing, vertical);
     const sized = width > headingInset + axisInset && (!vertical || height > axisInset * 2);
     const nextSize = vertical
@@ -1377,7 +1389,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (!sized) return;
     size = nextSize;
     return { win, flowing, shownLevel, storyPlot, vertical, columns, plotAction, anchoredDetail, visibleContext,
-      showDetailRoutes, headlines, limit, width, height, axisLength, ticks, focusedAction, priorGroup,
+      showDetailRoutes, headlines, limit, width, height, outer, axisLength, ticks, focusedAction, priorGroup,
       carry: { previewState, key, remembered, rebaseGesture, source } };
   }
   type PaintFrame = NonNullable<ReturnType<typeof preparePaint>>;
@@ -2062,6 +2074,17 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       laneScroll = undefined;
       restoreLaneScroll = false;
     }
+    const { outer } = frame;
+    if (outer && outer.width === viewport.offsetWidth && outer.height === viewport.offsetHeight) {
+      const { width, height } = viewportSize();
+      if (width === frame.width && height < frame.height && viewport.scrollWidth > width) {
+        crossGutter = { outer, view, timeline, lanes: chosenLanes, short: height, full: frame.height, pinned: false };
+      } else if (crossGutter && !crossGutter.pinned && frame.height === crossGutter.short && height === crossGutter.full) {
+        // Removing the scrollbar restores the scale that required it. Keep its gutter for this layout.
+        viewport.setAttribute("data-gt-cross-gutter", "");
+        crossGutter.pinned = true;
+      }
+    }
     // A classic scrollbar can change the time-axis length and the milestone's track after the first paint.
     const mountSize = revealStartLanes ? viewportSize() : undefined;
     const mountResized = mountSize && (frame.width !== mountSize.width || frame.height !== mountSize.height);
@@ -2744,6 +2767,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     event.preventDefault();
   }, { signal });
   const resize = () => {
+    clearCrossGutter();
     measured.clear();
     queue();
   };
