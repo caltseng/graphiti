@@ -115,8 +115,9 @@ export function pinEdgeCard(card: HTMLElement, glyph: TimelineGlyph, label: Poin
   const along = vertical ? label.y : label.x;
   const end = glyph.end ?? glyph.endPrecision?.[1] ?? (glyph.kind === "point" ? glyph.start : Infinity);
   // The layout at rest keeps an edge card while any of its interval remains in view, even if the card overhangs it:
-  // the card leaves the edge when the interval's end does.
-  const at = Math.max(0, glyph.start);
+  // the card leaves the edge when the interval's end does. A vertical card placed above its start reaches the edge
+  // first, and the layout at rest holds it there rather than above the view.
+  const at = Math.max(0, vertical ? Math.min(glyph.start, along) : glyph.start);
   const until = end - at;
   if (glyph.start >= 0 && until <= 0) return;
   for (const mark of leader ? [card, leader] : [card]) {

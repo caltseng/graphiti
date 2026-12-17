@@ -340,26 +340,30 @@ test("N / P0-06: a record moved inside the view drops its overscan hand-over on 
   assert.equal(report.stale, 0, JSON.stringify(report));
 });
 
-async function mountContinuationProbe(page, ongoing) {
-  await page.evaluate(async (ongoing) => {
+async function mountContinuationProbe(page, level) {
+  await page.evaluate(async (level) => {
     const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
     const { mountTimeline } = await import("/dist/timeline-browser.js");
     const host = document.createElement("main");
     host.id = "scale-probe";
     document.body.replaceChildren(host);
     const date = (year) => ({ value: `${year}-01-01` });
-    const node = (id, lane, year) => ({
+    const ongoing = level !== "overview";
+    const node = (id, lane, year, end = 1750) => ({
       id, lane, kind: "station", label: id,
       placement: { kind: "interval", start: date(year),
-        end: ongoing && id === "Continuation station" ? { kind: "ongoing" } : { kind: "known", date: date(1750) } },
+        end: ongoing && id === "Continuation station" ? { kind: "ongoing" } : { kind: "known", date: date(end) } },
     });
+    // At decades a curated set shares one card while all its members are in view. The ongoing member's card
+    // continues on its own once its partner leaves the view, as the span's start slides out.
+    const partner = level === "decades" ? [node("Partner station", "Network", 1520, 1540)] : [];
     const years = [1536, 1540, 1545, 1558, 1570, 1590, 1610];
     const edges = years.map((year) => ({
       id: `transfer-${year}`, source: "Continuation station", target: `Branch ${year}`,
       kind: "transfer", placement: { kind: "point", date: date(year) },
     }));
     const model = createTimeline({
-      nodes: [node("Regional station", "Region", 1400), node("Continuation station", "Network", 1534),
+      nodes: [node("Regional station", "Region", 1400), node("Continuation station", "Network", 1534), ...partner,
         ...[...years, 1800].map((year) => ({
           id: `Branch ${year}`, lane: "Region", kind: "station", label: `Branch ${year}`,
           placement: { kind: "point", date: date(year) },
@@ -374,6 +378,8 @@ async function mountContinuationProbe(page, ongoing) {
       name: "Continuation probe", density: "compact", maxPlotHeight: 710, nodeLabel: (record) => record.label,
       initialView: { ...resetTimelineView(model.value), orientation: "vertical" },
       motion: { entrance: false, feedback: false, stillGoing: false },
+      ...(partner.length && { presentationData: { curatedGroups: [{ title: "Continuation set",
+        members: ["Continuation station", "Partner station"] }] } }),
     });
     const viewport = host.querySelector(".gt-viewport");
     const surface = viewport.querySelector(".gt-surface");
@@ -386,11 +392,14 @@ async function mountContinuationProbe(page, ongoing) {
         if ((rect.width || rect.height) && rect.bottom >= box.top && rect.top < box.bottom &&
             rect.right >= box.left && rect.left < box.right) return rect;
       };
-      const key = JSON.stringify(["node", "Continuation station"]);
-      const cards = [...viewport.querySelectorAll(".gt-node-label:not(.gt-hit)")].flatMap((card) => {
-        if ((card.dataset.gtAction ?? card.dataset.gtTileAction) !== key) return [];
+      // The station's own card, or a group card that includes it.
+      const cards = [...viewport.querySelectorAll(":is(.gt-node-label, .gt-group-label):not(.gt-hit)")].flatMap((card) => {
+        const key = card.dataset.gtAction ?? card.dataset.gtTileAction;
+        if (!key) return [];
+        const [kind, payload] = JSON.parse(key);
+        if (!(kind === "node" ? [payload] : kind === "group" ? payload : []).includes("Continuation station")) return [];
         const rect = visible(card);
-        return rect ? [{ x: rect.x, y: rect.y }] : [];
+        return rect ? [{ kind, x: rect.x, y: rect.y }] : [];
       });
       const routes = [...viewport.querySelectorAll(".gt-route")].flatMap((path) => {
         const wire = path.closest("[data-route-ids], [data-gt-tile-route-ids]");
@@ -406,7 +415,7 @@ async function mountContinuationProbe(page, ongoing) {
         cards, routes: [...new Set(routes)],
       };
     };
-  }, ongoing);
+  }, level);
   await page.evaluate(installReader);
 }
 
@@ -415,8 +424,8 @@ for (const [level, years] of [["overview", 90], ["decades", 39], ["years", 12]])
     const viewport = { width: 1440, height: 900 };
     const page = await pageFor(t, { viewport, reducedMotion: "no-preference" });
     const reference = await pageFor(t, { viewport, reducedMotion: "reduce" });
-    await mountContinuationProbe(page, level !== "overview");
-    await mountContinuationProbe(reference, level !== "overview");
+    await mountContinuationProbe(page, level);
+    await mountContinuationProbe(reference, level);
     await setSpan(page, years, 1534);
     await setSpan(reference, years, 1534);
     await nextFrame(page);
@@ -476,8 +485,9 @@ for (const [level, years] of [["overview", 90], ["decades", 39], ["years", 12]])
     const misses = continuing.flatMap((frame, i) => {
       const rest = expected[i];
       const missing = rest.routes.filter((id) => !frame.routes.includes(id));
-      const position = rest.cards[0];
-      return position && frame.cards.some(({ x, y }) => Math.hypot(x - position.x, y - position.y) <= 2) && !missing.length
+      const placed = rest.cards.length > 0 && rest.cards.every((card) => frame.cards.some(({ kind, x, y }) =>
+        kind === card.kind && Math.hypot(x - card.x, y - card.y) <= 2));
+      return placed && !missing.length
         ? [] : [{ start: frame.start, gliding: frame.gliding, cards: frame.cards, expected: rest, missing }];
     });
     t.diagnostic(`${continuing.length} continuation frames, ${misses.filter(({ cards }) => !cards.length).length} missing cards, ` +

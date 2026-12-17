@@ -2341,7 +2341,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     for (const { entry, glyph } of plotLayout.marks) {
       const ids = entry.kind === "node" ? [entry.node.record.id] : entry.kind === "group" ? entry.members.map(({ record }) => record.id) : [];
       const low = Math.min(glyph.start, glyph.startPrecision?.[0] ?? glyph.start);
-      const high = glyph.endPrecision?.[1] ?? glyph.end ?? (glyph.kind === "point" ? glyph.start : Infinity);
+      // A group's bounds end where an ongoing member's start does, but that member runs on past any later edge.
+      const ongoing = entry.kind === "group" && entry.members.some(({ placement }) =>
+        placement.kind === "interval" && placement.end.kind === "ongoing");
+      const high = ongoing ? Infinity : glyph.endPrecision?.[1] ?? glyph.end ?? (glyph.kind === "point" ? glyph.start : Infinity);
       for (const id of ids) {
         // A record wholly outside the painted span is only overscan here: the tile beside it draws it instead.
         if (high <= 0 || low >= along) beyond.add(id);
