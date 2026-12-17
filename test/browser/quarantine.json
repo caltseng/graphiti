@@ -15,19 +15,6 @@
       "investigation": "dd01506360b64e58a8ebd3fb6df3c1af"
     },
     {
-      "test": "L/M: WWII calendar names, dates and plotted relationships at 1440x900",
-      "entrypoint": "test/browser/timeline.mjs",
-      "symptom": "Timed out waiting for the American occupation zone preview on unrelated globe CI work; passed on rerun.",
-      "failingRunners": ["Intel Xeon 6975P-C", "Intel Xeon Platinum 8573C"],
-      "evidence": [
-        "https://github.com/caltseng/graphiti/actions/runs/49884562350/attempts/1",
-        "https://github.com/caltseng/graphiti/actions/runs/49884562350/attempts/2",
-        "https://github.com/caltseng/graphiti/actions/runs/49883320142",
-        "https://github.com/caltseng/graphiti/actions/runs/49885022489"
-      ],
-      "investigation": "53787b98626d47a88eab486475e9ef11"
-    },
-    {
       "test": "N: production calendar stays responsive (vertical)",
       "entrypoint": "test/browser/timeline-production.mjs",
       "symptom": "Wheel-to-paint took 104.9 ms with no long task; passed on rerun.",
