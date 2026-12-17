@@ -668,14 +668,30 @@ only the painted window and laid out on settle.
 
 `test/browser/timeline-pan-continuity.mjs` (CI step *Gate content continuity
 while panning*) mounts the Observatory fixture at 1440x900 in both
-orientations, zooms to Overview, Decades and Years, and drags 600 px back and
-1,200 px forward along time with a held pointer, then releases into glide. Every
-frame it compares the records that a settled layout of the moving range
+orientations, zooms to Overview, Decades and Years, and drags 600 px toward
+later dates and 1,200 px toward earlier dates, then releases into glide. In
+sampled frames it compares the records that a settled layout of the moving range
 places inside the view (an off-screen probe chart) with drawn, visible marks, and checks that
 the range label matches the moving view. After release it requires the
 settled layout within 100 ms of the glide ending and settled marks within
 2 px of the last moving frame. On main `1918291` it fails with stale range
 labels and missing marks from the first drag; with the change it passes.
+
+A separate drag at each of those levels and orientations crosses the later
+tile hand-off. On each presented frame it checks that every initially visible
+trail-pinned card still inside the view is drawn in the main drawing or
+represented by the visible overscan tile, including when that tile omits the
+record or its copy is outside the visible plot, including behind the pinned
+time axis. The gate checks both viewport axes and repeats the hand-off at
+1000x720 for vertical Overview and horizontal Decades, including a scrolled
+Decades case in forced colors. The pan-budget gate remains p95 under 20 ms
+and no task over 50 ms.
+On Graphiti `2759ee67`, the new check reports missing Observatory cards in both
+orientations. In a separate matched vertical production budget run on Windows
+(Chromium 145.0.7632.6, Ryzen 9 5900HS, 1440x900), the prepared base and fix
+both measured 16.7 ms pan p95 and neither reported a pan long task. Both
+missed the local button-zoom budget (103 ms on the base, 111 ms with the fix);
+the hosted thresholds are unchanged.
 
 Budget work on the production fixture (Scenario N, 1440x900, Windows Ryzen 9
 5900HS):

@@ -231,9 +231,12 @@ one scrollable chart frame with a single date axis. Three seams are shared acros
   but transparent at rest, farther ones use `content-visibility: hidden`, and
   the layer becomes opaque during a pan, so starting a pan restyles no tile
   marks. Pinned cards move by script-set `translate` per pan frame (not a
-  cascading custom property), and the grabbing cursor follows a frame after
-  the drag starts. Paints slower than 150 ms skip tiles. Queries for the drawn
-  view should scope to `.gt-surface` or exclude `.gt-tiles`.
+  cascading custom property). While panning later, a trail-pinned card keeps
+  drawing until it leaves the view or visible tiles represent all its records.
+  The hand-off uses the pin positions without reading browser layout. The grabbing
+  cursor follows a frame after the drag starts. Paints slower than 150 ms skip
+  tiles. Queries for the drawn view should scope to `.gt-surface` or exclude
+  `.gt-tiles`.
 
 The [shared architecture](README.md) places selection identity and focus/list
 equivalents in shared browser primitives. At runtime the following exceptions apply:
