@@ -370,6 +370,7 @@ test("J / P0-08: lane focus scopes lane-owned periods and the Key and lists inde
         { label: "A era", lane: "A", start: year("1905"), end: year("1915") },
         { label: "B era", lane: "B", start: year("1935"), end: year("1945") },
         { label: "Shared era", start: year("1922"), end: year("1928") },
+        { label: "Cross era", lane: "cross", start: year("1946"), end: year("1949") },
       ] },
     });
   });
@@ -378,13 +379,13 @@ test("J / P0-08: lane focus scopes lane-owned periods and the Key and lists inde
   const periods = () => root.locator(".gt-period-label").allTextContents();
   const bands = () => root.locator(".gt-surface .gt-period-band").count();
   await root.locator(".gt-period-label").first().waitFor();
-  assert.deepEqual((await periods()).sort(), ["A era", "B era", "Shared era"]);
+  assert.deepEqual((await periods()).sort(), ["A era", "B era", "Cross era", "Shared era"]);
   const allBands = await bands();
   await root.getByRole("button", { name: "Show only Lane A", exact: true }).click();
   await root.locator(".gt-lane-focus-chip").waitFor();
   await nextFrame(page);
   assert.deepEqual((await periods()).sort(), ["A era", "Shared era"]);
-  assert.equal(await bands(), allBands * 2 / 3, "the other lane's era is not shaded");
+  assert.equal(await bands(), allBands / 2, "other lanes' and unknown-lane eras are not shaded");
   await root.locator(".gt-lists-toggle").click();
   const listed = () => root.locator(".gt-lists-index li > :is(button, span) [data-gt-action], .gt-lists-index li > button[data-gt-action]")
     .evaluateAll((controls) => [...new Set(controls.map((control) => control.dataset.gtAction))].sort());
@@ -405,6 +406,6 @@ test("J / P0-08: lane focus scopes lane-owned periods and the Key and lists inde
   await nextFrame(page);
   assert.equal(await page.evaluate(() => window.scoped.getView().focusedLane), undefined);
   assert.equal((await listed()).length, 7, "clearing focus restores the full index");
-  assert.deepEqual((await periods()).sort(), ["A era", "B era", "Shared era"]);
+  assert.deepEqual((await periods()).sort(), ["A era", "B era", "Cross era", "Shared era"]);
   await page.evaluate(() => window.scoped.destroy());
 });

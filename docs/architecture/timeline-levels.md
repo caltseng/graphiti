@@ -208,7 +208,8 @@ Focus also scopes annotations and the index. A context period or event with an
 optional `lane` (a lane ID) belongs to that lane: while another lane is focused
 it is neither laid out, shaded, labelled nor named in the vertical key, in
 either orientation. Periods and events without `lane` are shared context and
-stay visible. Hosts that derive a period from a record should pass that
+stay visible. A `lane` that matches no lane in the timeline hides under every
+focus. Hosts that derive a period from a record should pass that
 record's lane. Key and lists *Entries and relationships* shows only the
 focused lane's entries plus relationships with an endpoint in it; the other
 endpoint keeps its name, like the plot's stub chips, and the summary counts
