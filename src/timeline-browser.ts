@@ -2701,6 +2701,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       return;
     }
     if (tileBase && dragDomain) {
+      // The frame still reports how far the drawing has moved.
+      plotFrame.style.setProperty("--gt-pan", `${offset}px`);
       drawPanPlot(dragDomain, offset, tileBase);
       showRange(dragDomain);
       return;
