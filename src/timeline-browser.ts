@@ -3162,7 +3162,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       view = result.view;
       syncLaneChip();
       refreshCatalogue();
-      if (!pendingReveal?.activation) showSelection(hadDetailFocus);
+      if (pendingReveal?.activation) refreshStory();
+      else showSelection(hadDetailFocus);
       if (relationshipOrigin) {
         focusControl((relationshipKey && relationshipControl(relationshipKey, relationshipOrigin)) || picker);
       } else if (hadDetailFocus && inspector.hidden) {

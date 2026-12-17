@@ -806,21 +806,25 @@ test("selection card opened from Key and lists never covers the panel's controls
 });
 
 test("list activation settles the range before hosted details open and keeps it on close", async (t) => {
-  for (const width of [390, 1280]) {
+  for (const width of [390, 1280, 1440]) {
     const page = await pageFor(t, { viewport: { width, height: 844 }, reducedMotion: "reduce" });
-    await page.evaluate(async () => {
+    const storyLayout = width === 1440;
+    await page.evaluate(async (storyLayout) => {
       const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
       const { mountTimeline } = await import("/dist/timeline-browser.js");
       const nodes = [{ id: "Archive closes", year: "1900" }, { id: "Archive opens", year: "1400" }]
         .map((node) => ({ ...node, kind: "event" }));
+      if (storyLayout) nodes.push({ id: "Old predecessor", year: "1800", kind: "event" },
+        { id: "New predecessor", year: "1850", kind: "event" });
+      const edgesFrom = (source) => storyLayout ? [{ id: "predecessor", kind: "lineage", source, target: "Archive closes" }] : [];
       const options = {
         placementOf: (n) => ({ kind: "point", date: { value: n.year } }),
-        isStructural: () => false,
+        isStructural: () => true,
       };
-      const result = createTimeline({ nodes, edges: [] }, options);
+      const result = createTimeline({ nodes, edges: edgesFrom("Old predecessor") }, options);
       if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
       const replacement = createTimeline({ nodes: nodes.map((node) => ({ ...node, label: `${node.id} (updated)` })),
-        edges: [] }, options);
+        edges: edgesFrom("New predecessor") }, options);
       if (!replacement.ok) throw new Error(JSON.stringify(replacement.diagnostics));
       const host = document.createElement("main");
       host.style.height = "85dvh";
@@ -841,8 +845,9 @@ test("list activation settles the range before hosted details open and keeps it 
       let trigger;
       const chart = mountTimeline(host, result.value, {
         inspector: false,
+        ...(storyLayout ? { density: "compact", presentationData: {} } : {}),
         nodeLabel: (n) => n.label ?? n.id,
-        initialView: { ...resetTimelineView(result.value), orientation: narrow ? "horizontal" : "vertical",
+        initialView: { ...resetTimelineView(result.value), orientation: narrow || storyLayout ? "horizontal" : "vertical",
           domain: { start: day(1450), end: day(1690) } },
         onViewChange: ({ selection, domain }) => {
           if (!selection) return;
@@ -855,6 +860,11 @@ test("list activation settles the range before hosted details open and keeps it 
           });
           window.activationProbe.reveals.push({ domain, painted: range(),
             visible: visible.some((mark) => mark.textContent.includes(narrow ? selection.id : `${selection.id} (updated)`)) });
+          if (storyLayout) {
+            window.activationProbe.storyMembers = [...host.querySelectorAll('.gt-labels button[data-story="member"]')]
+              .map((mark) => JSON.parse(mark.dataset.gtAction))
+              .filter(([kind]) => kind === "node").map(([, id]) => id).sort();
+          }
           if (details.hidden) {
             trigger = document.activeElement;
             details.hidden = false;
@@ -876,7 +886,7 @@ test("list activation settles the range before hosted details open and keeps it 
         const target = trigger?.isConnected ? trigger : host.querySelector(".gt-viewport");
         target.focus({ preventScroll: true });
       });
-    });
+    }, storyLayout);
     await nextFrame(page);
     const range = () => page.evaluate(() => window.activationProbe.range());
     const initial = await range();
@@ -897,6 +907,10 @@ test("list activation settles the range before hosted details open and keeps it 
     assert.deepEqual(await page.evaluate(() => window.activationProbe.reveals),
       [{ domain: settled, painted: settled, visible: true }],
       `${width}px: the host receives only the painted, settled reveal range`);
+    if (storyLayout) {
+      assert.deepEqual(await page.evaluate(() => window.activationProbe.storyMembers),
+        ["Archive closes", "New predecessor"], "the host sees the refreshed story membership");
+    }
     await details.getByRole("button").click();
     await details.waitFor({ state: "hidden" });
     await nextFrame(page);
