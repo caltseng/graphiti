@@ -81,10 +81,14 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   const priorGraphics = captions.reuseMarkGraphics ? new Map<string, SVGElement[]>() : undefined;
   if (priorGraphics) {
     for (const shape of svg.querySelectorAll<SVGElement>(
-      ":is(line, circle.gt-anchor, path.gt-column-leader)[data-gt-mark]:not([style])",
+      ":is(line, circle.gt-anchor, path.gt-column-leader, path.gt-ongoing-tip)[data-gt-mark]",
     )) {
       const mark = shape.dataset.gtMark!;
       const style = shape.getAttribute("class") ?? "";
+      if (shape.hasAttribute("style") && !(captions.columns &&
+          (style === "gt-leader gt-column-leader gt-view-pin" || style === "gt-ongoing-tip gt-view-pin") &&
+          shape.style.length === 2 && shape.style.getPropertyValue("--gt-pin-from") &&
+          shape.style.getPropertyValue("--gt-pin-until"))) continue;
       const key = graphicKey(mark, shape.localName, style, shape.parentElement?.classList.contains("gt-overscan") === true);
       const bucket = priorGraphics.get(key);
       if (bucket) bucket.push(shape);
@@ -260,13 +264,16 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
       tag: K, attrs: Record<string, string | number>, parent: Node = target,
     ): SVGElementTagNameMap[K] => {
       const style = attrs.class;
+      const pinned = tag === "path" && captions.columns &&
+        (style === "gt-ongoing-tip" || style === "gt-leader gt-column-leader" && mark.glyph.start < 0);
       if (tag === "line" || tag === "circle" && style === "gt-anchor" ||
-          tag === "path" && style === "gt-leader gt-column-leader") {
-        const bucket = priorGraphics.get(graphicKey(key, tag, String(style), parent === overscan));
+          tag === "path" && (style === "gt-leader gt-column-leader" || pinned)) {
+        const className = pinned ? `${style} gt-view-pin` : String(style);
+        const bucket = priorGraphics.get(graphicKey(key, tag, className, parent === overscan));
         const shape = bucket?.shift();
         if (isGraphic(shape, tag)) {
           for (const name in attrs) {
-            const value = String(attrs[name]);
+            const value = name === "class" ? className : String(attrs[name]);
             if (shape.getAttribute(name) !== value) shape.setAttribute(name, value);
           }
           if (shape.dataset.gtContext !== undefined) delete shape.dataset.gtContext;

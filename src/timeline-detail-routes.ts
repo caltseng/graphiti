@@ -188,20 +188,30 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
     const stub = (at: Point, other: string, prefix: string, direction: number, edgeId: string, permanent = true) => {
       const tip = point(within(at[along] + (at[along] < length / 2 ? 18 : -18)), at[cross] + direction * 10);
       const segment = element("g", {}, wire);
-      stroke(`M ${coords(at)} L ${coords(tip)}`, segment);
-      const text = `${prefix} ${detail.label(other)}`;
+      const name = detail.label(other);
+      const text = `${prefix} ${name}`;
       if (emphasis !== "quiet") labelTexts.add(text);
-      const button = createButton(wire.ownerDocument, text);
-      button.setAttribute("aria-label", `Reveal ${detail.label(other)}. ${title}`);
-      button.className = "gt-wire-stub";
-      button.dataset.gtAction = memberActionKey("stub", [edgeId, prefix]);
-      button.addEventListener("click", (event) => { event.stopPropagation(); detail.reveal(other); });
+      const createTip = () => {
+        stroke(`M ${coords(at)} L ${coords(tip)}`, segment);
+        const button = createButton(wire.ownerDocument, text);
+        button.setAttribute("aria-label", `Reveal ${name}. ${title}`);
+        button.className = "gt-wire-stub";
+        button.dataset.gtAction = memberActionKey("stub", [edgeId, prefix]);
+        button.addEventListener("click", (event) => { event.stopPropagation(); detail.reveal(other); });
+        return button;
+      };
+      const fixed = permanent ? createTip() : undefined;
+      if (fixed && emphasis !== "quiet") permanentTips.push(() => { put(fixed, text, tip, wire); });
+      let button = fixed;
       let leader: SVGLineElement | undefined;
-      if (permanent && emphasis !== "quiet") permanentTips.push(() => { leader = put(button, text, tip, wire); });
-      else if (!permanent) segment.style.display = "none";
       let neededOverflow = false;
       return (state: ClipState) => {
         const show = state === "one-visible";
+        // Reserve draw order, but don't build hidden strokes and controls for an unclipped curve.
+        if (!button) {
+          if (!show) return;
+          button = createTip();
+        }
         segment.style.display = show ? "" : "none";
         leader?.remove();
         if (show && emphasis !== "quiet") {

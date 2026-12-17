@@ -1047,6 +1047,20 @@ or pinned marks still use fresh graphics. The browser regression covers
 moving a retained card and leader, removing an entry, and clearing a stale
 preview disclosure when its last relationship disappears.
 
+On the [second hosted batch](https://github.com/caltseng/graphiti/pull/108#issuecomment-7791784847),
+both verified interrupted probes passed all 13 runs. The unchanged plain
+vertical probe missed on one of two EPYC 7763 samples (33.3 ms p95, no
+long task). The first filter had two slow frames, on the update and the
+next frame, matching the stronger-probe control and an
+[earlier timeline run](https://github.com/caltseng/graphiti/actions/runs/49938294719/attempts/1).
+The follow-up route optimization builds conditional tip graphics and
+controls only when clipping hides one endpoint. An unclipped wire keeps
+its curve without allocating hidden alternatives; those alternatives
+still appear when scrolling, including in the relationship overflow.
+Vertical data paints also keep matching pinned leaders and ongoing
+arrows, updating their geometry and pin limits. A leader that changes
+from pinned to unpinned gets fresh graphics.
+
 ### Chart entrance and feedback (M5/M7)
 
 Run `node --test test/browser/chart-appearance.mjs` after building the site.
