@@ -61,6 +61,12 @@ test("M1: fit permits revealing the last card and a retained pan updates the pla
   await page.evaluate(day => window.probe.playback.seek(day), (after.start + after.end) / 2);
   const cursor = await root.locator(".gt-playback-cursor").boundingBox();
   assert.ok(Math.abs(cursor.x - box.x - box.width / 2) < 2);
+  const mask = await root.locator("clipPath rect").evaluate(rect => {
+    const matrix = new DOMMatrix(getComputedStyle(rect).transform);
+    return { start: matrix.e, end: matrix.e + matrix.a * rect.width.baseVal.value };
+  });
+  assert.ok(Math.abs(mask.start) < 1, "reverse pan can expose all original history");
+  assert.ok(Math.abs(mask.end - mask.start - (box.width - 32) / 2 - (origin.x - held.x)) < 2);
   await page.evaluate(() => {
     window.probe.playback.stop();
     window.probe.reveal({ kind: "node", id: "Accession" });

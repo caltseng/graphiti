@@ -822,15 +822,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     } else {
       const result = revealTimelineSelection(timeline, view, selection);
       ({ view: next, revealed } = result);
-      const card = presentation === "calendar" && paintedLayout?.marks.find(({ entry }) =>
-        entry.kind === "group" ? entry.members.some(m => m.record.id === selection.id) :
-          entry.node.record.id === selection.id);
-      if (card && paintedFrame && revealed) {
-        const { entry, label } = card;
-        const start = entry.kind === "group" ? entry.bounds.start : entry.node.bounds.start;
-        const width = view.orientation === "vertical" ? label.height : label.width;
-        const end = start + width * span() / paintedFrame.length;
-        next = { ...next, domain: revealDomain(view.domain, { start, end }, panExtent()).domain };
+      if (revealed && presentation === "calendar" && paintedLayout && paintedFrame) {
+        const domain = cardDomain(paintedLayout, selection.id, paintedFrame.length, view.orientation === "vertical");
+        if (domain) next = { ...next, domain };
       }
     }
     const nodeId = selection.kind === "node" ? selection.id : timeline.graph.edge(selection.id)?.source;
@@ -1871,9 +1865,21 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       motion.stop();
     }
     dataChanged = levelChanged = false;
-    const frame = preparePaint(data || Boolean(storyMove));
+    let frame = preparePaint(data || Boolean(storyMove));
+    let plan = frame && layoutPaint(frame, early && levelMoved);
+    const target = pendingReveal?.selection;
+    // A lane restored by layoutPaint was absent from the previous measurements.
+    if (frame && plan && target?.kind === "node" && sameSelection(view.selection, target)) {
+      const domain = cardDomain(plan.plotLayout, target.id, frame.axisLength, frame.vertical);
+      if (domain && Math.abs(domain.start - view.domain.start) * frame.axisLength / span() > 0.01) {
+        view = { ...view, domain };
+        frame = preparePaint(true);
+        plan = frame && layoutPaint(frame);
+        notify();
+      }
+    }
     return { data, level: levelMoved, previous, story: storyMove, version: paintVersion,
-      ...(frame && { frame, plan: layoutPaint(frame, early && levelMoved) }) };
+      ...(frame && plan && { frame, plan }) };
   }
   // A level or data change's paint can exceed a frame. Its preparation and measurement (which only read layout
   // and write state for this paint) run in a task of their own after the request, and the frame renders.
@@ -2036,12 +2042,21 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     routeChannel.port2.postMessage(undefined);
   }
-  function trailingRoom(days: number, axisLength: number, vertical: boolean) {
+  function cardDomain(layout: Layout<N, E>, id: string, axisLength: number, vertical: boolean) {
+    const card = layout.marks.find(({ entry }) => entry.kind === "group"
+      ? entry.members.some(m => m.record.id === id) : entry.node.record.id === id);
+    if (!card) return;
+    const { entry, label } = card;
+    const start = entry.kind === "group" ? entry.bounds.start : entry.node.bounds.start;
+    const end = start + (vertical ? label.height : label.width) * span() / axisLength;
+    return revealDomain(view.domain, { start, end }, panExtent(trailingRoom(span(), axisLength, vertical, layout))).domain;
+  }
+  function trailingRoom(days: number, axisLength: number, vertical: boolean, layout = paintedLayout) {
     // Allow the last card to scroll fully into view without changing fit, the data
     // extent or the scale used to determine collisions.
     let room = 0;
     const lastDay = extent().end;
-    for (const { entry, label } of paintedLayout?.marks ?? []) {
+    for (const { entry, label } of layout?.marks ?? []) {
       const start = entry.kind === "group" ? entry.bounds.start : entry.node.bounds.start;
       const footprint = vertical ? label.height : label.width;
       room = Math.max(room, start - lastDay + footprint * days / axisLength);

@@ -272,8 +272,11 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
     const amount = (day - domain.start) / (domain.end - domain.start);
     const { vertical, length, inset, marks } = plot;
     if (marks) {
-      const translate = cameraOffset ? `translate${vertical ? "Y" : "X"}(${-cameraOffset}px) ` : "";
-      controls.rect.style.transform = translate + (vertical ? `scaleY(${amount})` : `scaleX(${amount})`);
+      // The leading edge must include the retained past, even while dragging backwards.
+      const past = Math.max(0, domain.start - (model?.extent?.start ?? domain.start)) / (domain.end - domain.start);
+      const origin = -cameraOffset - past * length;
+      const axis = vertical ? "Y" : "X";
+      controls.rect.style.transform = `translate${axis}(${origin}px) scale${axis}(${past + amount})`;
       controls.cursor.style.transform = `${vertical ? "translateY" : "translateX"}(${inset + amount * length}px)`;
     }
     const next = after(entries, day);

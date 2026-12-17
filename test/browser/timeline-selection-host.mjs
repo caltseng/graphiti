@@ -495,7 +495,7 @@ async function assertHiddenLaneReveal(t, inspector) {
     const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
     const { mountTimeline } = await import("/dist/timeline-browser.js");
     const nodes = ["a", "b", "c"].map((id) => ({ id, kind: "station",
-      at: { kind: "point", date: { value: "1950-01-01" } } }));
+      at: { kind: "point", date: { value: !inspector && id === "b" ? "2050-01-01" : "1950-01-01" } } }));
     const result = createTimeline({ nodes, edges: [{ id: "ab", kind: "linked", source: "a", target: "b" }] }, {
       placementOf: (n) => n.at, isStructural: () => false, lanes: { order: ["a", "b", "c"], of: (n) => n.id },
     });
@@ -531,6 +531,8 @@ async function assertHiddenLaneReveal(t, inspector) {
   await nextFrame(page);
   assert.deepEqual(await page.evaluate(() => window.selectionProbe.getVisibleLanes()), ["a", "b"]);
   assert.equal(await mark.count(), 1);
+  assert.ok(await mark.evaluate(node => node.getBoundingClientRect().bottom <=
+    node.closest(".gt-viewport").getBoundingClientRect().bottom + 1));
   assert.ok(await endpoint.evaluate((button) => button === document.activeElement));
   assert.deepEqual(await scroll(), before);
   if (inspector) {
