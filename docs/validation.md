@@ -1483,7 +1483,31 @@ Two causes put motion work in frames 0 and 1:
   so the mount now reuses the ResizeObserver's reading.
 
 The remaining forced passes are `capture()` on the old scene and `play()` on
-the new one, whose layout motion-off rendering also pays.
+the new one, whose layout motion-off rendering also pays. A second round tried
+`contain: strict` on the surface; the new scene's layout still walked the whole
+document, so it was not kept.
+
+Release cohort, declared before dispatch: [run 50119045403](https://github.com/caltseng/graphiti/actions/runs/50119045403),
+hosted `ubuntu-24.04`, 12 shards each running `main` (`7a13c62`) and the fix
+(`fa55543`) on the same machine in alternating order, 3 untraced probes per SHA
+per shard. The workflow ran a verbatim copy of the probe with the unchanged
+sampler and limits. Pass rule: the fix has no budget failure and fewer slow
+(>17 ms) update frames (index 0 or 1) than `main`.
+
+| Runner CPU | Probes per SHA | `main` failures / slow update frames | Fix failures / slow update frames |
+|---|---:|---:|---:|
+| EPYC 9V74 | 18 | 0 / 9 | 0 / 6 |
+| EPYC 9V45 | 6 | 0 / 0 | 0 / 1 |
+| Xeon 6975P-C | 6 | 0 / 0 | 0 / 0 |
+| EPYC 7763 | 3 | 0 / 3 | 0 / 2 |
+| Xeon Platinum 8370C | 3 | 0 / 1 | 0 / 1 |
+| Total | 36 | 0 / 13 | 0 / 10 |
+
+Every slow frame in both builds was the drill's index 0, about 33 ms;
+none was at index 1, and no long task was reported. The cohort didn't sample Xeon
+8573C, and `main` itself had no failure in it. The drill frame still misses
+vsync in about a quarter of probes: that frame renders the new scope, which
+`main` pays too. Its index-0 miss alone stays within the p95 rule.
 
 #### Round 5: contained exit ghosts
 
