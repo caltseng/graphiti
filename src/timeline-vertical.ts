@@ -241,8 +241,16 @@ export function layoutVerticalColumns<N extends GraphNode, E extends GraphEdge>(
     unplaced: timeline.nodes.filter(({ bounds }) => bounds === null), laneBands, crossExtent, fits };
 }
 
+function reuseColumnControl(control: HTMLButtonElement | undefined, name: string, selected: boolean) {
+  if (!control || control.getAttribute("aria-label") !== name) return;
+  const pressed = String(selected);
+  if (control.getAttribute("aria-pressed") !== pressed) control.setAttribute("aria-pressed", pressed);
+  return control;
+}
+
 /** Draws a body or stacked group as a lifespan track and a card in its column's shared card column. */
-export function renderVerticalMark<N extends GraphNode>(renderer: MarkRenderer<N>, groupCaption?: string): void {
+export function renderVerticalMark<N extends GraphNode>(renderer: MarkRenderer<N>, groupCaption?: string,
+  prior?: { card?: HTMLButtonElement; hit?: HTMLButtonElement; pressed: boolean }): void {
   const { mark, frame, action, placeCard, placeHit } = renderer;
   const { entry, glyph, origin, label } = mark;
   const { element, group, band, visible, within, length } = frame;
@@ -264,8 +272,19 @@ export function renderVerticalMark<N extends GraphNode>(renderer: MarkRenderer<N
       renderer.level);
     name = [text === fullName ? text : `${text} (${fullName})`, describePlacement(node.placement), content.role]
       .filter(Boolean).join(". ");
-    control = action("node", node.record.id, name, text);
-    decorateDatedCard(control, content);
+    const card = prior?.card;
+    const retained = card && card.firstChild?.nodeValue === text &&
+      card.querySelector(".gt-qualifier")?.textContent === [content.dates, content.role].filter(Boolean).join(" \u00b7 ") &&
+      card.classList.contains("gt-context-card") === content.context &&
+      card.classList.contains("gt-parallel-card") === (content.role !== undefined)
+      ? reuseColumnControl(card, name, prior.pressed) : undefined;
+    control = retained ?? action("node", node.record.id, name, text);
+    if (!retained) decorateDatedCard(control, content);
+    else if (glyph.start >= 0 && control.classList.contains("gt-view-pin")) {
+      control.classList.remove("gt-view-pin");
+      control.style.removeProperty("--gt-pin-from");
+      control.style.removeProperty("--gt-pin-until");
+    }
     noteDetailCardDates(node.placement, frame.noteEncoding);
     if (glyph.kind === "interval") {
       const start = glyph.startPrecision?.[1] ?? glyph.start;
@@ -306,7 +325,10 @@ export function renderVerticalMark<N extends GraphNode>(renderer: MarkRenderer<N
     "data-node": entry.kind === "group" ? entry.id : entry.node.record.id }, group);
   placeCard(control, label);
   pinEdgeCard(control, glyph, label, true, leader);
-  if (visible(glyph.start)) placeHit(action(entry.kind, entry.kind === "group" ? entry.id : entry.node.record.id, name, ""));
+  if (visible(glyph.start)) {
+    const hit = prior && reuseColumnControl(prior.hit, name, prior.pressed);
+    placeHit(hit ?? action(entry.kind, entry.kind === "group" ? entry.id : entry.node.record.id, name, ""));
+  }
 }
 
 /** Curve from a source track at the relationship date to the near edge of the target card. */

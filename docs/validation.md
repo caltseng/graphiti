@@ -1008,6 +1008,27 @@ task (first vertical Decades maxFrame 33.4 ms), and P0-11 reported no
 selection task. The from-rest probes are unchanged from `54b5af2`, where they
 also passed on EPYC 7763 twice and on EPYC 9V45 and Xeon 6975P.
 
+#### Filtering during a timeline level change
+
+The follow-up restores the two `timeline ... interrupted` cases from `54b5af2`
+in `test/browser/data-motion.mjs`. Each checks that the level-change FLIP is
+running when the filter starts. The fixture, sampler, frame p95 target
+(under 20 ms) and longest-task limit (50 ms) are unchanged.
+
+The matched baseline is the interrupted run data above: vertical missed on
+all three EPYC 7763 samples at 33.3 ms p95 with no long task. The first
+optimization reuses retained catalogue rows and unchanged vertical column
+cards and hits, instead of creating new controls for every remaining record.
+Card geometry, routes, selection and accessible names still reflect the
+replacement model.
+
+On local Chromium 145.0.7632.6 (Windows, Ryzen 9 5900HS), both interrupted
+probes reported 16.8 ms p95 with no long task before and after the
+optimization, but each had one 33 ms frame before and none after. The
+plain vertical probe went from 33.3 ms p95 / 51 ms longest task to
+16.8 ms p95 / no long task. These are single local observations, not
+hosted runner evidence.
+
 ### Chart entrance and feedback (M5/M7)
 
 Run `node --test test/browser/chart-appearance.mjs` after building the site.

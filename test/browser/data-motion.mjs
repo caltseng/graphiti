@@ -162,7 +162,8 @@ test("M4: a globe update during the entrance cancels it before crossfading", asy
   assert.deepEqual({ layers: report.layers, animations: report.animations, crossfades: report.crossfades },
     { layers: 0, animations: 1, crossfades: 1 }, JSON.stringify(report));
 });
-for (const name of ["timeline horizontal", "timeline vertical", "pie", "bars", "network", "lineage", "globe"]) {
+for (const name of ["timeline horizontal", "timeline vertical", "timeline horizontal interrupted",
+  "timeline vertical interrupted", "pie", "bars", "network", "lineage", "globe"]) {
   test(`M4: ${name} gallery motion budget`, async (t) => {
     const page = await pageFor(t, { viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" },
       name === "globe" ? { url: "/globe" } : {});
@@ -171,14 +172,20 @@ for (const name of ["timeline horizontal", "timeline vertical", "pie", "bars", "
         const { mountProductionTimeline, productionTimeline, observatoryDomain } = await import("/demo/production-timeline.mjs");
         const host = document.createElement("main");
         document.body.replaceChildren(host);
-        // With transitions off, the level change to Years runs the same data-change FLIP. Reach Years without it
-        // and turn it on before the first step, so the probe measures a filter from rest.
+        // With transitions off, the level change to Years runs the same data-change FLIP. The plain probes reach
+        // Years without it; the interrupted probes filter while that FLIP has just started, so new input retargets it.
         const motion = { transitions: false };
-        const chart = mountProductionTimeline(host, name.split(" ")[1], { motion: { ...motion, dataChanges: false } });
+        const interrupted = name.endsWith("interrupted");
+        const chart = mountProductionTimeline(host, name.split(" ")[1],
+          { motion: interrupted ? motion : { ...motion, dataChanges: false } });
         chart.setView({ ...chart.getView(), domain: observatoryDomain(12) });
         const fixtures = [productionTimeline(109, true), productionTimeline()];
-        window.m4 = { host, ready: () => chart.setMotion(motion),
-          steps: fixtures.map((fixture) => () => chart.update(fixture)) };
+        window.m4 = { host, ...(!interrupted && { ready: () => chart.setMotion(motion) }),
+          steps: fixtures.map((fixture, index) => () => {
+            if (interrupted && !index) window.m4.inFlight = host.getAnimations({ subtree: true }).some((animation) =>
+              animation.playState === "running" && animation.effect?.getTiming().iterations !== Infinity);
+            chart.update(fixture);
+          }) };
       } else if (name === "network") {
         const { frequency, recency } = await import("/demo/network-fixtures.mjs");
         const chart = window.graphitiNetworks[0].view;
@@ -211,7 +218,7 @@ for (const name of ["timeline horizontal", "timeline vertical", "pie", "bars", "
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       window.m4.ready?.();
     }, name);
-    const samples = await page.evaluate(async () => {
+    const probe = await page.evaluate(async () => {
       const { host, steps } = window.m4;
       const tasks = [];
       const observer = new PerformanceObserver((list) => tasks.push(...list.getEntries()));
@@ -242,14 +249,15 @@ for (const name of ["timeline horizontal", "timeline vertical", "pie", "bars", "
       await new Promise((resolve) => setTimeout(resolve, 0));
       tasks.push(...observer.takeRecords());
       observer.disconnect();
-      return samples.map(({ start, end, ...sample }) => ({ ...sample,
+      return { inFlight: window.m4.inFlight, samples: samples.map(({ start, end, ...sample }) => ({ ...sample,
         maxTask: Math.max(0, ...tasks.filter((task) =>
-          task.startTime < end && task.startTime + task.duration > start).map((task) => task.duration)) }));
+          task.startTime < end && task.startTime + task.duration > start).map((task) => task.duration)) })) };
     });
+    const { inFlight, samples } = probe;
     const frames = samples.flatMap(({ seen, frames }) => seen ? frames : []).sort((a, b) => a - b);
     const frameP95 = frames[Math.ceil(frames.length * .95) - 1];
     const maxTask = Math.max(...samples.map((sample) => sample.maxTask));
-    const result = { name, frameP95, maxTask, frames: frames.length,
+    const result = { name, frameP95, maxTask, frames: frames.length, ...(inFlight !== undefined && { inFlight }),
       windows: samples.map((sample) => ({ seen: sample.seen, maxFrame: Math.max(...sample.frames), maxTask: sample.maxTask,
         // Frame index (0 is the update frame) and duration of each frame that missed vsync.
         slow: sample.frames.flatMap((frame, index) => frame > 17 ? [[index, Math.round(frame * 10) / 10]] : []) })),
@@ -257,6 +265,7 @@ for (const name of ["timeline horizontal", "timeline vertical", "pie", "bars", "
       platform: platform(), cpu: cpus()[0]?.model };
     t.diagnostic(JSON.stringify(result));
     assert.ok(samples.some(({ seen }) => seen), "no real update animation observed");
+    if (name.endsWith("interrupted")) assert.ok(inFlight, "the filter did not interrupt the level-change motion");
     assert.ok(frameP95 < 20 && maxTask <= 50, JSON.stringify(result));
   });
 }

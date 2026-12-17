@@ -52,6 +52,60 @@ test("F: production detail cards keep open-ended dates on one line", async (t) =
   }
 });
 
+test("F / M4: a vertical filter retains surviving controls and updates their geometry", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  const report = await page.evaluate(async () => {
+    const { mountProductionTimeline, productionTimeline, observatoryDomain } =
+      await import("/demo/production-timeline.mjs");
+    const { createTimeline } = await import("/dist/timeline.js");
+    const host = document.createElement("main");
+    document.body.replaceChildren(host);
+    const chart = mountProductionTimeline(host, "vertical", { motion: { level: "off" } });
+    const key = (id) => `[data-gt-action='["node","${id}"]']`;
+    const card = (id) => host.querySelector(`.gt-dated-card${key(id)}`);
+    const row = (id) => host.querySelector(`.gt-catalogue button${key(id)}`);
+    const paint = async () => {
+      for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+    };
+    const kept = "district-1-5", removed = "district-0-5";
+    chart.setView({ ...chart.getView(), domain: observatoryDomain(12), selection: { kind: "node", id: kept } });
+    await paint();
+    const beforeCard = card(kept), beforeRow = row(kept), beforeX = beforeCard.style.left;
+    beforeCard.focus({ preventScroll: true });
+    const filtered = productionTimeline(109, true);
+    chart.update(filtered);
+    await paint();
+    const afterFilter = {
+      card: card(kept) === beforeCard, row: row(kept) === beforeRow,
+      moved: card(kept).style.left !== beforeX,
+      focused: document.activeElement === beforeCard,
+      pressed: card(kept).getAttribute("aria-pressed"),
+      removed: !card(removed) && !row(removed),
+    };
+
+    host.querySelector(".gt-catalogue").open = true;
+    beforeRow.focus({ preventScroll: true });
+    const renamed = createTimeline({
+      nodes: filtered.graph.nodes.map((record) => record.id === kept ? { ...record, label: "Renamed station" } : record),
+      edges: filtered.graph.edges,
+    }, {
+      placementOf: (record) => record.placement,
+      edgePlacementOf: (record) => record.placement,
+      isStructural: (record) => record.phrase === "established",
+      lanes: { order: filtered.lanes, of: (record) => record.lane },
+    });
+    if (!renamed.ok) throw new Error(JSON.stringify(renamed.diagnostics));
+    chart.update(renamed.value);
+    await paint();
+    return { afterFilter, renamedCard: card(kept).getAttribute("aria-label"),
+      renamedRow: row(kept).getAttribute("aria-label"), rowFocused: document.activeElement === beforeRow };
+  });
+  assert.deepEqual(report.afterFilter, { card: true, row: true, moved: true, focused: true, pressed: "true", removed: true });
+  assert.match(report.renamedCard, /^Renamed station\./);
+  assert.match(report.renamedRow, /^Renamed station\./);
+  assert.ok(report.rowFocused);
+});
+
 test("N / P0-08: a fixed host scrolls only lanes with classic scrollbars", async (t) => {
   const page = await pageFor(t, { deviceScaleFactor: 1.5 }, { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
   await page.evaluate(async () => {

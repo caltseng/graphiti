@@ -42,6 +42,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     showGroupContext: boolean;
     /** Marks come from `layoutVerticalColumns` and render as tracks with shared card columns. */
     columns?: boolean;
+    reuseColumnControls?: boolean;
     nodeContext?: (placement: NormalizedPlacement) => string;
     annotations: AnnotationLayout;
     headingInset?: number;
@@ -210,6 +211,20 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   };
   const marks = captions.playback ? element("g", {}, group) : undefined;
   const markGroup = marks ?? group;
+  const columnControls = captions.reuseColumnControls ? new Map<string, {
+    card?: HTMLButtonElement; hit?: HTMLButtonElement;
+  }>() : undefined;
+  if (columnControls) {
+    for (const control of labels.querySelectorAll<HTMLButtonElement>(
+      `button[data-gt-action^='["node",']:is(.gt-dated-card, .gt-hit)`,
+    )) {
+      const key = control.dataset.gtAction!;
+      let pair = columnControls.get(key);
+      if (!pair) columnControls.set(key, pair = {});
+      if (control.classList.contains("gt-hit")) pair.hit = control;
+      else pair.card = control;
+    }
+  }
   for (const [index, mark] of layout.marks.entries()) {
     const { entry } = mark;
     const parent = (entry.kind === "node" ? containerOf.get(entry.node.record.id) : undefined) ??
@@ -232,9 +247,12 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
         occupied.push(rect);
       },
       renderFoundation: () => renderFoundation(mark, markFrame) } as const;
-    if (captions.columns) renderVerticalMark(renderer, entry.kind === "group"
-      ? groupCaption(entry.members, entry.bounds, captions.cardLabel ?? nodeLabel, true, view.domain) : undefined);
-    else if (layout.overviewBands) renderOverviewMark(renderer, layout.overviewBands.bands[index]);
+    if (captions.columns) {
+      const prior = columnControls?.get(key);
+      renderVerticalMark(renderer, entry.kind === "group"
+        ? groupCaption(entry.members, entry.bounds, captions.cardLabel ?? nodeLabel, true, view.domain) : undefined,
+      prior && { ...prior, pressed: view.selection?.kind === "node" && view.selection.id === id });
+    } else if (layout.overviewBands) renderOverviewMark(renderer, layout.overviewBands.bands[index]);
     else if (entry.kind === "group") renderGroupMark(renderer, captions.groupedDetail
       ? groupCaption(entry.members, entry.bounds, captions.cardLabel ?? nodeLabel, true, view.domain) : undefined);
     else renderDetailMark(renderer);
