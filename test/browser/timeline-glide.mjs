@@ -83,6 +83,32 @@ const yearStart = (day) => {
   return date.getUTCMonth() === 0 && date.getUTCDate() === 1 && date.getUTCHours() === 0 ? date.getUTCFullYear() : null;
 };
 
+test("M8: an explicit camera supersedes a held drag or running glide", async t => {
+  const page = await pageFor(t, { reducedMotion: "no-preference" });
+  const still = await mountGlideProbe(page, { glide: false });
+  const { x, y, width } = await geometry(still);
+  await page.mouse.move(x + width / 2, y + 8);
+  await page.mouse.down();
+  await page.mouse.move(x + width / 2 - 160, y + 8, { steps: 4 });
+  const requested = await page.evaluate(() => {
+    const view = window.probe.getView();
+    const domain = { start: view.domain.start, end: view.domain.start + 3650 };
+    window.probe.setView({ ...view, domain });
+    return domain;
+  });
+  await nextFrame(page);
+  await page.mouse.up();
+  await nextFrame(page);
+  assert.deepEqual(await page.evaluate(() => window.probe.getView().domain), requested);
+  const plot = await mountGlideProbe(page, undefined);
+  const original = await page.evaluate(() => window.probe.getView());
+  await flick(page, plot);
+  assert.ok(await glidingNow(page));
+  await page.evaluate(view => window.probe.setView(view), original);
+  await rest(page);
+  assert.deepEqual(await page.evaluate(() => window.probe.getView()), original);
+});
+
 test("M8: a released flick keeps gliding, then rests with its start on the axis's round unit", async (t) => {
   const page = await pageFor(t, { reducedMotion: "no-preference" });
   const still = await mountGlideProbe(page, { glide: false });

@@ -812,7 +812,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     edgeControl: ({ record, placement }, text) =>
       action("edge", record.id, `${edgeName(record)} \u00b7 ${spokenPlacement(placement)}`, text),
   }) : [];
-  const fit = () => apply({ ...view, domain: resetTimelineView(timeline, emptyDomain, view.orientation).domain });
+  const fit = () => {
+    cancelCameraInput();
+    apply({ ...view, domain: resetTimelineView(timeline, emptyDomain, view.orientation).domain });
+  };
   const reveal = (selection: Selection, focus = false, preferDate = false) => {
     haltGlide();
     let next: TimelineView;
@@ -2215,6 +2218,16 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (started) surface.classList.add("is-gliding");
     return started;
   };
+  function cancelCameraInput() {
+    caught = false;
+    gestures.clear();
+    clearSnap();
+    if (dragDomain || glide.active) {
+      previewController.setPanning(false);
+      settleDrag(false);
+    }
+    zoomAnchor = undefined;
+  }
   /** Discard a running glide or pending snap when another source replaces the view. */
   function dropGlide() {
     clearSnap();
@@ -2771,6 +2784,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     getLevel: () => level,
     setView: (next) => {
       const requested = parseTimelineView(next);
+      cancelCameraInput();
       let parsed = normalizeLaneFocus(updateTimelineView(requested, timeline).view);
       // A camera saved after panning to the final label must round-trip.
       const sameScale = paintedFrame && requested.orientation === paintedFrame.orientation &&
@@ -2797,6 +2811,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     reveal,
     fit,
     reset: () => {
+      cancelCameraInput();
       const resumeFocus = inspector.contains(active());
       pendingReveal = undefined;
       explicitOrientation = false;
@@ -2806,6 +2821,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     },
     resize,
     update(replacement) {
+      cancelCameraInput();
       restoreDomain = undefined;
       playback.handle.stop();
       const result = updateTimelineView(view, replacement);
