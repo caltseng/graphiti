@@ -257,7 +257,8 @@ one scrollable chart frame with a single date axis. Three seams are shared acros
 The [pan continuity gate](../validation.md#timeline-pan-continuity) compares
 leading-edge continuation cards and their visible routes against a settled
 layout of the same range, including the frames after a vertical drag crosses the
-span's start and releases into glide.
+span's start and releases into glide. Exact matching at Overview and Years is
+recorded as unmet there.
 
 The [shared architecture](README.md) places selection identity and focus/list
 equivalents in shared browser primitives. At runtime the following exceptions apply:

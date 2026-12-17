@@ -826,6 +826,26 @@ after the crossing, compares the continuation card's position to rest within
 2 px, and requires the same visible relationship strokes and terminals. A
 relationship chip does not count as a drawn route. The check also enforces
 100 ms from the last moving frame to the settled paint and no task over 50 ms.
+At Decades a curated group shares the span's card until its partner leaves the
+view, as with ChurchTree's Church of England on Graphiti `9ef7cc6`. On `main`
+`d92115a` the group card slid out and nothing replaced it: the Decades case
+missed 99/99 frames. A group with an ongoing member now hands over as a span
+running past the later edge, and a held vertical edge card stops where the
+settled layout places it; the case passes 100/100 frames. The live ChurchTree
+600 px drag and glide at 1440x900 and 1227x870@1.5 drew the card and its routes
+in every frame at Overview, Decades and Years, with no long task and 4 to 15 ms
+to settle.
+
+**Unmet:** exact rest matching at Overview (48/99 frames) and Years (one
+glide frame).
+At Overview the moving drawing carries a route stroke past the moving edge
+where rest ends it with an edge chevron, and in 3 hand-over frames rest moves
+the card to another column (x=486 at rest, 402 moving). At Years an edge
+arrowhead sits 3 px outside the view in one glide frame. The card and every
+route stroke are drawn in every frame. Clearing both needs a layout of the
+moving range, which P3 found over the pan budget. Those two comparisons run
+as `todo` subtests with unchanged assertions; their crossing, glide, settle and
+long-task checks still block.
 
 Budget work on the production fixture (Scenario N, 1440x900, Windows Ryzen 9
 5900HS):
