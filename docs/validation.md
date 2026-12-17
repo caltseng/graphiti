@@ -299,9 +299,12 @@ the [sparse long-span fixture](../demo/sparse-history.mjs) (76 year-precision
 records in four lanes, 635–2024, eleven clusters of 3–17 members separated by
 centuries of empty time) and the 109-record production fixture. Local Chromium
 at the initial overview drew every sparse cluster as members horizontally at
-1440x900 and at 1227x870 at 1.5 scale (previously 5 `+ N more` cards at
-1227x870), and vertically kept 3 small summaries instead of 15 while the lanes
-fit the plot width. Every record was drawn or counted exactly once, the mount
+1440x900 and at 1227x870 at 1.5 scale, and vertically at 1440x900 and 1227x870
+(previously 15 and 16 `+ N more` cards from one narrow track per lane), with
+the lanes fitting the plot width. With a wider fallback font (Verdana, close to
+the hosted Linux metrics) the shared pool still drew every horizontal cluster
+(previously 2 summaries at 1227x870) and kept 3 vertical summaries at 1440x900
+instead of 16. Every record was drawn or counted exactly once, the mount
 held one `635 – 2024` range label and no instructional sentences, and header
 buttons were 32px in one row. Production still summarizes its eighteen lanes in
 the 620px plot (18 groups), and filtering to nine lanes cuts that to 4 groups.

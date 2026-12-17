@@ -18,12 +18,12 @@ const clusters = [
   { lane: 3, years: [1949, 1950, 1951, 1954, 1958, 1966, 1976, 1979, 1980] },
   { lane: 3, years: [2005, 2018, 2024] },
 ];
-const subjects = ["arrival reported", "mission founded", "school opened", "press established", "synod convened",
-  "hospital opened", "translation printed", "community registered", "seminary founded"];
+const subjects = ["Arrival reported", "Mission founded", "School opened", "Press established", "Synod convened",
+  "Hospital opened", "Translation printed", "Community registered", "Seminary founded"];
 
 const nodes = clusters.flatMap(({ lane, years }, c) => years.map((value, i) => ({
   id: `sparse-${c}-${i}`, lane: lanes[lane], kind: "event",
-  label: `${lanes[lane].split(" ")[0]} ${subjects[(c + i) % subjects.length]} ${c + 1}.${i + 1}`,
+  label: `${subjects[(c + i) % subjects.length]} ${c + 1}.${i + 1}`,
   placement: { kind: "point", date: year(value) },
 })));
 
