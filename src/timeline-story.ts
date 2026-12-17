@@ -1,4 +1,5 @@
 import type { GraphEdge, GraphNode } from "./index.js";
+import { appendCitations, type ChartCitation } from "./chart-citations.js";
 import { actionKey } from "./timeline-action.js";
 import type { NormalizedPlacement } from "./temporal.js";
 import type { Timeline, TimelineEdge, TimelineNode } from "./timeline.js";
@@ -109,13 +110,14 @@ export interface StoryPanel<E extends GraphEdge> {
   readonly label: (id: string) => string;
   /** One selectable control per original edge; `text` is the visible target name. */
   readonly edgeControl: (edge: TimelineEdge<E>, text: string) => HTMLButtonElement;
+  readonly edgeCitations: ((edge: E) => readonly ChartCitation[] | undefined) | undefined;
   readonly element: <K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string) =>
     HTMLElementTagNameMap[K];
 }
 
 /** Chronological story panel: one sentence per bundle, each relationship separately selectable. */
 export function storySentences<E extends GraphEdge>(story: TimelineStory<E>, panel: StoryPanel<E>): Node[] {
-  const { element, label, edgeControl } = panel;
+  const { element, label, edgeControl, edgeCitations } = panel;
   const heading = element("h4", "gt-story-heading", "Selected story");
   const summary = element("p", "gt-story-summary",
     `${story.members.size} entries across ${story.lanes.size} ${story.lanes.size === 1 ? "lane" : "lanes"} \u00b7 ${
@@ -134,6 +136,7 @@ export function storySentences<E extends GraphEdge>(story: TimelineStory<E>, pan
     for (const part of list.formatToParts(controls.map(() => "\u0000"))) {
       item.append(part.type === "element" ? controls[next++]! : part.value);
     }
+    if (edgeCitations) appendCitations(item, edges.flatMap(({ record }) => edgeCitations(record) ?? []));
     items.append(item);
   }
   return [heading, summary, items];
@@ -142,7 +145,7 @@ export function storySentences<E extends GraphEdge>(story: TimelineStory<E>, pan
 export function nodeStory<N>(
   node: TimelineNode<N>, related: HTMLUListElement | undefined, reveal: HTMLButtonElement | undefined, text: StoryText,
   story: readonly Node[] = [],
-): Node[] {
+): [HTMLParagraphElement, ...Node[]] {
   return [text("p", describePlacement(node.placement)), ...story,
     ...(related ? [text("h4", story.length ? "Other relationships" : "Related entries"), related] : []),
     ...(reveal ? [reveal] : [])];
@@ -151,7 +154,7 @@ export function nodeStory<N>(
 export function edgeStory<E extends GraphEdge>(
   edge: TimelineEdge<E>, source: string, target: string, type: string | undefined, endpoints: HTMLUListElement,
   reveal: HTMLButtonElement | undefined, text: StoryText, story: readonly Node[] = [],
-): Node[] {
+): [HTMLParagraphElement, ...Node[]] {
   return [text("p", `${source} \u2192 ${target}`), ...(type ? [text("p", type)] : []),
     text("p", edge.record.id),
     ...(edge.placement.kind === "unplaced" ? [] : [text("p", describePlacement(edge.placement))]),

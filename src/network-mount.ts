@@ -1,4 +1,5 @@
 import { activeIn, button, el, svgEl } from "./dom.js";
+import { appendCitations, type ChartCitation } from "./chart-citations.js";
 import { chartEntrance, edgeFeedback, entranceSequence } from "./chart-appearance.js";
 import { createGlide, createMotion, glideTiming, interruptibleAnimation, motionEffect, roundScale, validateMotion,
   type MotionDiagnostic, type MotionHandle, type MotionOption } from "./motion.js";
@@ -34,6 +35,7 @@ export interface NetworkBrowserOptions<N extends NetworkNode, E extends NetworkE
   readonly layout: NetworkOptions;
   readonly state?: NetworkBrowserState;
   readonly describeObservation?: (observation: O) => string;
+  readonly citations?: (selection: NetworkSelection<N, E>, observation: O) => readonly ChartCitation[] | undefined;
   readonly renderDetails?: (container: HTMLElement, selection: NetworkSelection<N, E>, observation: O) => void;
 }
 
@@ -321,7 +323,9 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     inspector.hidden = !entry;
     details.replaceChildren();
     if (!entry) return;
-    details.append(el(doc, "h3", "", selectionText(entry)));
+    const heading = el(doc, "h3", "", selectionText(entry));
+    appendCitations(heading, options.citations?.(entry, layout.observation));
+    details.append(heading);
     if (entry.record.evidenceKeys?.length) {
       details.append(el(doc, "p", "", `Evidence: ${entry.record.evidenceKeys.join(", ")}`));
     }

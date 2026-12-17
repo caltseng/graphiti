@@ -37,6 +37,44 @@ and click suppression. Their adapters retain coordinate projection, camera
 updates and native scroll policies. Globe and spatial views share wheel-unit
 conversion with those adapters but keep their own gesture handling.
 
+## Inline citations
+
+Browser charts take ordered `ChartCitation` values (the type is exported from
+`graphiti`). For example:
+
+```ts
+const citations = [
+  { marker: 3, name: "Field register, folio 2", href: "#field-register" },
+  { marker: 8, name: "Published audit", href: "/sources/audit" },
+];
+```
+
+Graphiti appends `[3][8]` to the cited line. A marker is a short number or
+unbracketed label; if omitted, it defaults to the citation's 1-based position
+on that line. Supply explicit markers to match a shared source list across
+records. The source name or full credit is plain text in the accessible name
+and link tooltip. A destination is required; use a relative or HTTP(S) URL.
+Graphiti leaves source documents and source-list destinations to the host.
+At narrow widths long sequences may wrap between complete markers. Timeline's
+relationship preview includes the same markers, credits and destinations when
+copied as text. On refresh the preview keeps keyboard focus on the same source
+in its row, even if a default marker changes, when its name and destination
+uniquely identify it. If you serve chart CSS directly instead of bundling it, keep
+`citations-browser.css` alongside the chart stylesheets so their imports load.
+
+| Browser mount | Where to supply citations | Cited content |
+|---|---|---|
+| Timeline calendar | `presentationData.events[].citations` | Event detail line, including when the graph inspector is disabled |
+| Timeline 2D and 3D | `nodeCitations(record)`, `edgeCitations(record)` | Record details, preview rows and textual record/relationship lists where present |
+| Pie 2D and 3D | `citations(record)` | Group coverage and category list entries |
+| Bars, including text-only | `citations(record)` | Published values |
+| Network 2D and 3D | `citations(selection, observation)` | Inspector record in the current observation |
+
+Omit citations when there is no linked source. Existing plain credits, notes,
+network evidence keys and host-rendered details are not inferred to be links
+or rewritten. Globe and lineage do not emit source details; hosts that render
+their own details should follow [UI guidance rule 5b](../design/ui-guidance.md).
+
 ## Chart motion
 
 Set `motion: { level: "full", transitions: false }` in a chart's mount options.

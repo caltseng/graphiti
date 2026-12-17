@@ -16,3 +16,5 @@ These are quantitative bars, not part-whole hierarchies. Group headings do not
 imply totals. No ChurchTree migration, stacking or composition mode is included.
 See the [integration contract](../architecture/bars.md) and
 [recorded evidence and limitations](../validation.md#fixed-bars-evidence).
+Linked sources follow the published value as [named inline markers](../architecture/README.md#inline-citations)
+in graphical and text-only tables.

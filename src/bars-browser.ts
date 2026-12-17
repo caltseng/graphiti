@@ -1,4 +1,5 @@
 import { el } from "./dom.js";
+import { appendCitations, type ChartCitation } from "./chart-citations.js";
 import { bindDataFlip } from "./data-motion.js";
 import { chartEntrance, chartFeedback, entranceSequence } from "./chart-appearance.js";
 import { checkedMotion, createMotion, type MotionHandle, type MotionOption } from "./motion.js";
@@ -11,6 +12,7 @@ export interface BarsBrowserOptions<R> extends MotionOption {
   readonly detailsHeader?: string;
   readonly axisLabel?: (value: number) => string;
   readonly describeMetadata?: (record: R) => string | undefined;
+  readonly citations?: (record: R) => readonly ChartCitation[] | undefined;
   /** Render the complete table without decorative graphics. */
   readonly textOnly?: boolean;
 }
@@ -79,7 +81,9 @@ export function mountBars<R extends BarRecord>(
         const label = el(doc, "th", "", record.label);
         label.scope = "row";
         const value = el(doc, "td", "gb-value");
-        value.append(el(doc, "span", "gb-display", record.display));
+        const published = el(doc, "span", "gb-display", record.display);
+        appendCitations(published, options.citations?.(record));
+        value.append(published);
         if (fraction !== null && !options.textOnly) {
           const track = el(doc, "span", "gb-track");
           track.setAttribute("aria-hidden", "true");

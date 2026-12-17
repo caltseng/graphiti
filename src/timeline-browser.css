@@ -1,3 +1,5 @@
+@import "./citations-browser.css";
+
 .graphiti-timeline.gt-calendar-mount {
   box-sizing: border-box;
   max-height: 100%;
@@ -70,15 +72,6 @@
 .graphiti-timeline :where(button, summary, select, [tabindex]):focus-visible {
   outline: 2px solid var(--gt-focus);
   outline-offset: -2px;
-}
-
-.graphiti-timeline .gt-source-link {
-  color: var(--gt-accent);
-  text-decoration: underline;
-}
-.graphiti-timeline .gt-source-link:focus-visible {
-  outline: 2px solid var(--gt-focus);
-  outline-offset: 2px;
 }
 
 .graphiti-timeline button {

@@ -50,6 +50,12 @@ fresh runs on the fix, including every listed failing runner class. A rerun
 can confirm a flake but does not count toward re-enabling it. Remove the
 registry entry to put the test back in the required gate.
 
+The 1440x900 WWII calendar preview check returned to the required gate
+after [32 consecutive fresh passes on six hosted CPU models](timeline-wwii-preview-evidence.md),
+including both models that had failed and AMD EPYC 7763. The product fix
+landed in [#99](https://github.com/caltseng/graphiti/pull/99); the probe and
+its timeout are unchanged.
+
 For CI triage, compare test-level results by exact head and runner class,
 including failed attempts before a green rerun and tests that passed on a
 rerun of a still-red job. Check the PR diff and test/setup logs before
@@ -84,10 +90,12 @@ logged 0/40 focused failures under contention at 15:22:59.631 UTC on
 re-enabling the test.
 
 The fixed probe passed **32 consecutive fresh Timeline browser runs** on
-`5a6494b9db7b2ffae6983a5c1fc591427cf0474b`, with the same test and product
-code as the re-enabled gate. All are first attempts, dispatched on 2026-12-17
-04:54:47–04:55:39 UTC. The quarantine report was used to read the probe verdict;
-run 49979487790 passed this probe but failed the separate vertical M3 budget.
+`5a6494b9db7b2ffae6983a5c1fc591427cf0474b`, before re-enabling the unchanged
+probe. All are first attempts, dispatched on 2026-12-17 04:54:47–04:55:39 UTC.
+The quarantine report was used to read the probe verdict; run 49979487790
+passed this probe but failed the separate vertical M3 budget. The restored
+required gate also passed the probe at 05:51:41.580 UTC on 2026-12-17 after
+integrating the inline citations changes ([run 49986753396](https://github.com/caltseng/graphiti/actions/runs/49986753396/attempts/1)).
 
 | Hosted CPU model | Attempt 1 run IDs (all probe passes) |
 |---|---|
@@ -444,6 +452,30 @@ Choose **Horizontal** in the phone detail view to pan dates and scroll only
 lanes. See the [months](gallery/ww2-phone-horizontal-months.png),
 [years](gallery/ww2-phone-horizontal-years.png) and
 [decades](gallery/ww2-phone-horizontal-decades.png) captures.
+
+## Inline citation evidence
+
+On the 109-record, 90-relationship Observatory fixture with a synthetic
+calendar event, Chromium 145 with visible scrollbars rendered the full
+credit and `[8]` in one paragraph instead of a separate `Source:` paragraph.
+At 1440x900 and 1227x870 (1.5 device scale), the inspector used about 124 CSS
+pixels instead of 132; at 390x844 it used about 112 instead of 119. On the
+phone viewport the credit wrapped, but `[8]` stayed with its last word and
+the page did not overflow horizontally.
+
+Browser scenarios cover the event inspector and its fallback, Timeline
+detail/preview/list rendering and the shared 3D catalogue, Pie coverage and
+list rows in both modes, both Bars tables, and Network in both modes. They
+check adjacent marker text and destinations, source names, and placement on
+the same line; the calendar also checks visible keyboard focus and
+navigation. The Pie gallery fixture follows a linked marker to its synthetic
+register. Narrow Pie rows keep the first citation with the end of the
+cited value, even when the value wraps and later markers continue below.
+Pie and Timeline catalogues keep focus on a retained citation when rebuilt.
+Timeline's relationship preview keeps the focused source when markers are
+reordered, returns focus to the row action when that source is removed, and
+copies citation names and destinations.
+This is Chromium evidence, not physical-device or screen-reader certification.
 
 ## Fixed bars evidence
 
@@ -1368,6 +1400,18 @@ The M0 local quick run (Windows / Ryzen 9 5900HS, Chromium 145.0.7632.6,
 SwiftShader, 1280 × 900) met the 3D targets on all six workloads: worst
 cold switch 138 ms, worst orbit p95 16.8 ms, and worst selection p95 50 ms.
 This is separate from the production timeline motion gate above.
+
+The inline-citation update's first local quick run on the same reported setup
+met the timing targets: 97.6 ms worst cold switch, 16.8 ms worst orbit p95,
+and 38.3 ms worst selection p95. After review fixes, one run met the timing
+targets but fell below the draw-count check on three workloads despite
+visible orbit movement. An isolated repeat passed, as did the run
+after the alignment and focus fixes: 155.9 ms worst cold switch, 16.8 ms
+worst orbit p95, and 61.8 ms worst selection p95 across six workloads.
+After preserving focus across default marker renumbering, all six workloads
+passed: 160.6 ms worst cold switch, 16.8 ms worst orbit p95, and 46 ms worst
+selection p95.
+These short samples do not establish a performance improvement.
 
 The [hosted SwiftShader run for shared camera controls](https://github.com/caltseng/graphiti/actions/runs/49696695814)
 met all three targets and retains raw JSON and captures in `gallery-3d-evidence`. Occlusion can hide

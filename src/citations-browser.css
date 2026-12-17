@@ -1,0 +1,24 @@
+.graphiti-cited-control {
+  display: inline-flex;
+  align-items: baseline;
+  gap: .25em;
+  max-inline-size: 100%;
+}
+.graphiti-cited-action {
+  min-inline-size: 0;
+}
+.graphiti-cited-action > button {
+  /* The surrounding line box takes the button's last text baseline. */
+  display: inline-block;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+.graphiti-citations a {
+  white-space: nowrap;
+  color: inherit;
+  text-decoration: underline;
+}
+.graphiti-citations a:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+}

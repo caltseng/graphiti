@@ -1,9 +1,11 @@
 import { button, el } from "./dom.js";
+import { appendCitations, matchingCitation } from "./chart-citations.js";
 import { motionEasing, motionTiming, type MotionController } from "./motion.js";
 import type { GraphEdge, GraphNode } from "./index.js";
 import { describePlacement } from "./timeline-annotations.js";
 import { groupContext, groupRange } from "./timeline-groups.js";
 import type { TimeDomain, TimelineEdge, TimelineNode } from "./timeline.js";
+import type { TimelineSelectionOptions } from "./timeline-selection.js";
 
 export interface PreviewGroup<N> {
   readonly id: string;
@@ -28,6 +30,7 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
     readonly memberButton: (member: TimelineNode<N>) => HTMLButtonElement;
     readonly edgeButton: (edge: E) => HTMLButtonElement;
     readonly nodeLabel: (id: string) => string;
+    readonly citations: Pick<TimelineSelectionOptions<N, E>, "nodeCitations" | "edgeCitations">;
     readonly useNaturalTabOrder: (trigger: HTMLButtonElement) => boolean;
     readonly previewOnHover: (trigger: HTMLButtonElement) => boolean;
     readonly endpointButton: (id: string) => HTMLButtonElement;
@@ -121,11 +124,11 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
     const dates = [...new Set(edges.map(({ placement }) => describePlacement(placement)))];
     const rows = data.kind === "group" ? data.group.members.map((member) => ({
       name: options.nodeLabel(member.record.id), detail: describePlacement(member.placement),
-      label: "Show", control: options.memberButton(member),
+      label: "Show", control: options.memberButton(member), citations: options.citations.nodeCitations?.(member.record),
     })) : edges.map(({ record, placement }) => ({
       name: `${options.nodeLabel(record.source)} \u2192 ${options.nodeLabel(record.target)}`,
       detail: `${options.edgePhrase(record)} \u00b7 ${describePlacement(placement)}`,
-      label: "Select", control: options.edgeButton(record),
+      label: "Select", control: options.edgeButton(record), citations: options.citations.edgeCitations?.(record),
     }));
     if (!rows.length) return;
     trigger = target;
@@ -149,10 +152,19 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
     close.setAttribute("aria-label", "Close preview");
     header.append(el(doc, "strong", "", title), el(doc, "small", "", summary));
     const list = doc.createElement("ul");
-    for (const { control, name, detail, label } of rows) {
+    const copiedRows: string[] = [];
+    for (const { control, name, detail, label, citations } of rows) {
       const item = doc.createElement("li");
       const description = doc.createElement("span");
-      description.append(el(doc, "b", "", name), el(doc, "small", "", detail));
+      const line = el(doc, "small", "", detail);
+      appendCitations(line, citations);
+      if (!group) {
+        const links = Array.from(line.querySelectorAll("a"));
+        const markers = links.map((link) => link.textContent).join("");
+        const references = links.map((link) => `${link.textContent} ${link.title} (${link.href})`).join("; ");
+        copiedRows.push(`${name} \u00b7 ${detail}${links.length ? ` ${markers} \u2014 ${references}` : ""}`);
+      }
+      description.append(el(doc, "b", "", name), line);
       control.textContent = label;
       control.setAttribute("aria-label", `${label}: ${group ? `${name}. ${detail}` : `${name}, ${detail}`}`);
       item.append(description, control);
@@ -188,7 +200,7 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
       };
       setEndpoints(showEndpoints);
       footer.append(toggle, previewButton("Copy as text", "copy", () => {
-        const content = rows.map(({ name, detail }) => `${name} \u00b7 ${detail}`).join("\n");
+        const content = copiedRows.join("\n");
         const clipboard = win.navigator.clipboard;
         if (!clipboard) {
           status.textContent = "Clipboard unavailable.";
@@ -222,8 +234,10 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
     if (!trigger || (current !== trigger && !element.contains(current))) return false;
     const naturalTab = options.useNaturalTabOrder(trigger);
     if (event.key === "Escape") dismiss(true);
-    else if (!naturalTab && current === trigger && event.key === "Tab" && !event.shiftKey) rowButtons()[0]?.focus();
-    else if (element.contains(current) && event.key === "Tab" && event.shiftKey && current === rowButtons()[0]) {
+    else if (!naturalTab && current === trigger && event.key === "Tab" && !event.shiftKey) {
+      element.querySelector<HTMLElement>("li :is(a[href], button)")?.focus();
+    } else if (element.contains(current) && event.key === "Tab" && event.shiftKey &&
+        current === element.querySelector("li :is(a[href], button)")) {
       trigger.focus({ preventScroll: true });
     } else if (event.key === "ArrowDown" || (event.key === "ArrowUp" && (!naturalTab || current !== trigger))) {
       const rows = rowButtons();
@@ -236,9 +250,12 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
   };
   const snapshot = () => {
     const current = options.active();
-    const focused = current instanceof HTMLButtonElement && element.contains(current);
+    const focused = current instanceof HTMLElement && element.contains(current);
+    const citation = focused && current instanceof win.HTMLAnchorElement ? current : undefined;
+    const action = citation?.closest("li")?.querySelector<HTMLButtonElement>("button")?.dataset.gtAction ??
+      (focused ? current.dataset.gtAction : undefined);
     return { key: hovering && leaveTimer !== undefined ? undefined : trigger?.dataset.gtAction,
-      focused, hovering, selected, action: focused ? current.dataset.gtAction : undefined,
+      focused, hovering, selected, action, citation,
       control: focused ? current.dataset.gtPreviewKey : undefined, endpointsOpen,
       dismissedKey: suppressed?.dataset.gtAction };
   };
@@ -250,9 +267,11 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
     if (state.hovering && panState !== "idle") return;
     show(target, state.endpointsOpen, state.hovering, state.selected);
     if (state.focused) {
-      const replacement = Array.from(element.querySelectorAll("button")).find((control) =>
-        state.action ? control.dataset.gtAction === state.action : control.dataset.gtPreviewKey === state.control);
-      (replacement ?? target).focus({ preventScroll: true });
+      const replacement = Array.from(element.querySelectorAll<HTMLButtonElement>("button")).find((control) =>
+        state.action ? control.dataset.gtAction === state.action :
+          state.control !== undefined && control.dataset.gtPreviewKey === state.control);
+      const citation = state.citation && matchingCitation(replacement?.closest("li"), state.citation);
+      (citation || replacement || target).focus({ preventScroll: true });
     }
   };
   for (const scope of scopes) {

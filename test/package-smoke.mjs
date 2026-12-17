@@ -13,7 +13,7 @@ const npm = (args, cwd) => node([process.env.npm_execpath, ...args], cwd);
 try {
   const [{ filename, files }] = JSON.parse(npm(["pack", "--json", "--pack-destination", consumer]));
   for (const { path } of files) {
-    assert.match(path, /^(dist\/.+\.(?:js|cjs|d\.ts|d\.cts)|src\/(?:timeline|pie|network|bars|lineage|globe)-browser\.css|README\.md|package\.json|LICENSE|THIRD_PARTY_NOTICES\.md)$/);
+    assert.match(path, /^(dist\/.+\.(?:js|cjs|d\.ts|d\.cts)|src\/(?:timeline|pie|network|bars|lineage|globe|citations)-browser\.css|README\.md|package\.json|LICENSE|THIRD_PARTY_NOTICES\.md)$/);
   }
   for (const notice of ["LICENSE", "THIRD_PARTY_NOTICES.md"]) {
     assert.ok(files.some(({ path }) => path === notice), `Missing packed ${notice}`);
@@ -42,7 +42,7 @@ import { mountBars } from "graphiti/bars-browser";
 import { renderNetworkSvg, renderTimelineSvg, renderPieSvg, staticEnhancementScript, staticMarkKey } from "graphiti/static";
 `;
   writeFileSync(join(consumer, "types.mts"), `${imports}
-import type { GraphDiagnostic, MotionDiagnostic, MotionOption, Result } from "graphiti";
+import type { ChartCitation, GraphDiagnostic, MotionDiagnostic, MotionOption, Result } from "graphiti";
 import type { PieBrowserOptions } from "graphiti/pie-browser";
 import type { Pie3DOptions } from "graphiti/pie-3d";
 import type { LineageBrowserOptions } from "graphiti/lineage-browser";
@@ -68,7 +68,8 @@ const legacyPie3D: Result<unknown, PieDiagnostic> = mountPie3D(host, pie, depthP
 const legacyLineage: Result<unknown, LineageProblem> = mountLineage(host, lineage, lineageOptions);
 const legacyNetwork: Result<unknown, NetworkDiagnostic | GraphDiagnostic> = mountNetwork(host, snapshot, mountOptions);
 const legacyNetwork3D: Result<unknown, NetworkDiagnostic | GraphDiagnostic> = mountNetwork3D(host, snapshot, depthOptions);
-const optedIn: PieBrowserOptions<PieRecord> & MotionOption = { motion: { level: "off" } };
+const citation: ChartCitation = { marker: 8, name: "Sample ledger", href: "#ledger" };
+const optedIn: PieBrowserOptions<PieRecord> & MotionOption = { motion: { level: "off" }, citations: () => [citation] };
 const withMotion = mountPie(host, pie, optedIn);
 if (!withMotion.ok) {
   for (const problem of withMotion.diagnostics) {
@@ -145,6 +146,12 @@ for (const [path, selector] of [
   ["graphiti/lineage.css", ".graphiti-lineage"],
   ["graphiti/bars.css", ".graphiti-bars"],
 ]) assert.ok(readFileSync(new URL(import.meta.resolve(path)), "utf8").includes(selector), path);
+for (const name of ["timeline", "pie", "network", "bars"]) {
+  const css = new URL(import.meta.resolve("graphiti/" + name + ".css"));
+  const relative = "./citations-browser.css";
+  assert.ok(readFileSync(css, "utf8").includes('@import "' + relative + '"'), name);
+  assert.ok(readFileSync(new URL(relative, css), "utf8").includes(".graphiti-citations a:focus-visible"), name);
+}
 assert.equal(globalThis.document, undefined);
 const label = '<img src=x onerror="alert(1)"> & demo';
 const report = renderReport(label);

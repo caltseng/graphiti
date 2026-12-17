@@ -81,7 +81,7 @@ const presentationData: TimelinePresentationData<Body, Change> = {
     label: "Munich Agreement",
     placement: { kind: "point", date: { value: "1938-09-30" } },
     source: "Host-authored source credits",
-    sourceLink: { label: "Munich Agreement (host source page)", href: "sources/munich" },
+    citations: [{ marker: 8, name: "Munich Agreement (host source page)", href: "sources/munich" }],
   }],
 };
 ```
@@ -127,16 +127,14 @@ returns focus. Invalid annotations cause an actionable `TypeError` at mount.
 In wide horizontal flowing month views, a measured heading gutter aligns the
 event lane with graph lane titles; the date axis starts after that gutter.
 
-On `TimelineEvent` (exported from `graphiti/timeline-browser`), set
-`sourceLink: { label: string; href: string }` to show a native link in calendar
-details. Use a meaningful source title as `label` and a relative or HTTP(S)
-destination as `href`; relative links resolve against the host document's base
-URL. Both fields are required for a link; blank labels, empty or malformed
-destinations, control characters in the URL, and non-HTTP(S) schemes are rejected
-at mount. The link opens through normal browser navigation. When `source` is
-also supplied, details show the full credit as plain text after the link.
-Either `source` or `sourceLink` can be supplied alone; Graphiti does not
-auto-link the credit text.
+Use `TimelineEvent.citations` for [inline markers](README.md#inline-citations)
+in calendar details. A supplied `source` remains visible as plain credit on
+the detail line; markers follow it. Graphiti does not auto-link credit text.
+The legacy `sourceLink: { label, href }` still works and precedes any entries
+in `citations`. An already-bracketed legacy label retains its marker text and
+uses `source` (or the destination if no credit is supplied) as its accessible
+source name. Other legacy labels name the source and use the default `[1]`.
+Relative links resolve against the host document's base URL.
 
 The month axis uses calendar ticks, including two-month intervals when space
 permits. Plotted month labels never imply a day that the source did not give:

@@ -311,9 +311,11 @@ visible-span thresholds, hysteresis, and the light/dark token and key
 contracts, including host-supplied month events and context periods. Its
 fallback calendar does not claim the complete zoom ladder.
 
-Host-supplied event citations in calendar details are native, named links when
-the host supplies a structured destination. The full supplied credit remains
-visible as plain text with or without a link.
+Host-supplied citations in event and record details, previews and lists end
+the supported line as consecutive, named native links (`[3][8]`), not a
+separate `Source:` line. Each link has a visible keyboard focus indicator
+and names the source. Full event credits remain visible with or without a
+link. See [UI guidance rule 5b](../design/ui-guidance.md).
 
 The calendar timeline must be understandable without opening details, at the default fit
 and when zoomed in, in both orientations. This adds obligations; it does not relax P0-02
