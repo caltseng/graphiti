@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { appendFileSync } from "node:fs";
 import { cpus, platform, release } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { geometry, nextFrame, pageFor } from "./timeline-helpers.mjs";
 import "./timeline-selection-host.mjs";
@@ -1122,6 +1123,94 @@ for (const { name, viewport, deviceScaleFactor = 1, orientation } of [
     for (const { height, top } of metrics.controls) {
       assert.ok(height >= 30 && height <= 34, `header control height ${height}`);
       assert.ok(Math.abs(top - metrics.controls[0].top) < 1, "header controls share one row");
+    }
+  });
+}
+
+for (const [width, height, deviceScaleFactor] of [[1440, 900, 1], [1227, 870, 1.5], [390, 844, 1]]) {
+  test(`UG-8: vertical sparse history refits its lanes after panning at ${width}px`, async (t) => {
+    const page = await pageFor(t, { viewport: { width, height }, deviceScaleFactor },
+      { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+    await page.addStyleTag({ content: ".graphiti-timeline { font-family: Verdana, sans-serif; }" });
+    const plot = await page.evaluateHandle(async () => {
+      const { mountSparseHistory, sparseHistoryTimeline } = await import("/demo/sparse-history.mjs");
+      const { axisInset } = await import("/dist/timeline-plot.js");
+      const start = Date.UTC(1560, 0, 1) / 86_400_000;
+      const domain = { start, end: start + 420 * 365 };
+      const host = document.createElement("main");
+      host.id = "sparse-refit";
+      document.body.replaceChildren(host);
+      // Model a shorter embed where both dates and track availability affect grouping.
+      const chart = mountSparseHistory(host, { motion: { level: "off" }, maxPlotHeight: 480,
+        initialView: { version: 1, selection: null, domain, orientation: "vertical" } });
+      return { host, chart, axisInset, nodes: sparseHistoryTimeline().nodes };
+    });
+    const read = () => plot.evaluate(({ host, chart, axisInset, nodes }) => {
+      const viewport = host.querySelector(".gt-viewport");
+      const labels = host.querySelector(".gt-surface .gt-labels");
+      const { domain } = chart.getView();
+      const length = viewport.clientHeight - axisInset * 2;
+      const dates = new Map(nodes.map(({ record, bounds }) => [record.id, bounds]));
+      const members = (control) => [JSON.parse(control.dataset.gtAction)[1]].flat();
+      const cards = [...labels.querySelectorAll(".gt-label[data-gt-action]")];
+      const boxes = cards.map((card) => card.getBoundingClientRect());
+      const overlaps = boxes.some((a, i) => boxes.slice(i + 1).some((b) =>
+        a.left < b.right - .5 && b.left < a.right - .5 && a.top < b.bottom - .5 && b.top < a.bottom - .5));
+      const errors = [...labels.querySelectorAll(".gt-hit[data-gt-action]")].map((hit) => {
+        const start = Math.min(...members(hit).map((id) => dates.get(id).start));
+        const expected = axisInset + (start - domain.start) / (domain.end - domain.start) * length;
+        return Math.abs(parseFloat(hit.style.top) + parseFloat(hit.style.height) / 2 - expected);
+      });
+      return {
+        width: viewport.clientWidth, length, domain, level: chart.getLevel(), overlaps, errors,
+        overflow: host.querySelector(".gt-surface").getBoundingClientRect().width - viewport.clientWidth,
+        groups: cards.filter((card) => card.matches(".gt-group-label")).length,
+        summaries: cards.filter((card) => /\+ \d+ more/.test(card.textContent)).length,
+        shown: cards.flatMap(members).sort(),
+        expected: nodes.filter(({ bounds }) => bounds.start < domain.end && bounds.end > domain.start)
+          .map(({ record }) => record.id).sort(),
+      };
+    });
+    await nextFrame(page);
+    const before = await read();
+    const plotBox = await geometry(page.locator("#sparse-refit .gt-viewport"));
+    const x = plotBox.x + plotBox.width / 2, y = plotBox.y + plotBox.height / 2;
+    const days = before.domain.end - before.domain.start;
+    const travel = Math.round(before.length * 110 * 365.2425 / days);
+    const tileCards = page.locator('#sparse-refit [data-gt-tile="-1"] .gt-label[data-gt-tile-action]');
+    const tileGeometry = () => tileCards.evaluateAll((cards) =>
+      cards.map(({ dataset, style }) => [dataset.gtTileAction, style.left, style.width]));
+    await tileCards.first().waitFor({ state: "attached" });
+    const tiles = await tileGeometry();
+    const pan = async (offset) => {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x, y + offset, { steps: 6 });
+      if (offset > 0) assert.deepEqual(await tileGeometry(), tiles, "the current paint's overscan retains its track widths");
+      await page.mouse.up();
+      await nextFrame(page);
+      return read();
+    };
+    const sparse = await pan(travel);
+    const screenshots = process.env.GRAPHITI_TIMELINE_POOL_SCREENSHOTS;
+    if (screenshots) await page.screenshot({ path: join(screenshots, `vertical-refit-${width}.png`) });
+    const dense = await pan(-travel);
+    assert.ok(sparse.domain.start < before.domain.start - 100 * 365, "the drag pans the fixture to sparser dates");
+    assert.equal(dense.domain.start, before.domain.start);
+    for (const window of [before, sparse, dense]) {
+      assert.deepEqual(window.shown, window.expected, "every in-view record is represented exactly once");
+      assert.ok(window.errors.length && max(window.errors) < 1, `proportional date anchor error: ${max(window.errors)}px`);
+      assert.equal(window.width, before.width);
+      assert.equal(window.domain.end - window.domain.start, days);
+      assert.equal(window.level, "overview");
+      assert.ok(!window.overlaps, "settled cards do not overlap");
+      if (width > 390) assert.ok(window.overflow <= 1, `the plot overflows by ${window.overflow}px`);
+    }
+    t.diagnostic(JSON.stringify({ width, groups: [before.groups, sparse.groups, dense.groups],
+      summaries: [before.summaries, sparse.summaries, dense.summaries] }));
+    if (width > 390) {
+      assert.equal(sparse.groups, 0, "the sparse window replaces every cluster with its member cards");
+      assert.ok(before.summaries > 0 && dense.summaries > 0, "both dense views summarize where tracks run out");
     }
   });
 }

@@ -375,8 +375,9 @@ and when zoomed in, in both orientations. This adds obligations; it does not rel
    - Compact overviews size lanes to their content: lanes share the plot's free rows (height
      in horizontal plots, width in vertical plots), so a sparse lane takes one row while a
      dense lane wraps onto the rows it needs. Clusters are drawn as members whenever the
-     shared rows hold them and summarized only when the rows run out, without changing
-     membership, proportional dates or pan and zoom budgets.
+     shared rows hold them and summarized only when the rows run out. A settled vertical
+     pan returns rows to the pool when the new view has room, even without a resize or
+     zoom, without changing membership, proportional dates or pan and zoom budgets.
    - Every group provides an in-place preview of member names and dates on hover, keyboard
      focus and tap, without navigating away or changing the view. Activating a member in the
      preview selects or reveals it. Offer separate actions to open the group in place or zoom
@@ -469,7 +470,7 @@ Run graph scenarios in both orientations unless inherently nonvisual.
 | --- | --- | --- |
 | A: Split and merge | Parent splits into two and continues; multi-predecessor merger loses no parent or invents an ending. | P0-01, 03 |
 | B: Thirty same-date entries | All remain inspectable; no fabricated offsets to temporal anchors. | P0-02, 04, 07 |
-| C: Sparse centuries, dense recent period | Zoom in expands and zoom out collapses semantic groups without changing dates or membership. A sparse 635–2024 history with clusters of 3–17 members draws its clusters as members wherever the shared lane rows hold them, at the initial overview. | P0-02, 04, 11 |
+| C: Sparse centuries, dense recent period | Zoom in expands and zoom out collapses semantic groups without changing dates or membership. A sparse 635–2024 history with clusters of 3–17 members draws its clusters as members wherever the shared lane rows hold them, including after a vertical pan at fixed width and zoom. | P0-02, 04, 11 |
 | D: Zoom, rotate, resize, toggle details | Actual visible domain and selection persist within documented limits; pointer zoom retains its anchor. | P0-05, 08 |
 | E: Reverse/cancel pinch, change fingers; mouse drag | No jump/accidental selection; outside browser zoom remains available. Primary-button drag from the plot or its controls pans both orientations without release activation; cancellation ends cleanly. | P0-06 |
 | F: Lifespan, uncertainty, unknown dates | Distinct meanings/announcements; undated items stay listed. Long and short actual durations retain proportional lengths; short items stay accessible without duration inflation. Ongoing and unknown endings remain distinct. | P0-01, 02, 07, 10 |

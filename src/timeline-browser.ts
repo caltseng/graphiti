@@ -1485,7 +1485,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   }
 
   let fittedPool: { key: string; pool: number } | undefined;
-  function layoutPaint(frame: PaintFrame, tile = false) {
+  function layoutPaint(frame: PaintFrame, tile?: { fittedRowPool: number | undefined }) {
     const { win, flowing, shownLevel, storyPlot, vertical, columns, anchoredDetail, visibleContext,
       showDetailRoutes, limit, width, height } = frame;
     const coarse = coarsePointer.matches;
@@ -1573,9 +1573,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }));
       nodes.forEach(({ record }, i) => batchedNodes.set(record.id, sizes[i]!));
     }
+    const fitVertical = vertical && flowing && !columns;
+    // Measure the occupied cross extent before padding the rendered drawing to the viewport.
+    const layoutSize = flowing && !vertical ? { width: size.width, height: 1 } :
+      fitVertical ? { width: 1, height: size.height } : size;
     const build = (pool = rowPool) => overview ?? layoutTimeline(scoped, view, {
       ...(visible ? { visible } : {}),
-      size: flowing && !vertical ? { width: size.width, height: 1 } : size,
+      size: layoutSize,
       measureNode: ({ record, placement }) =>
         batchedNodes.get(record.id) ?? measureLabel(cardLabel(record), false, nodeQualifier(placement)),
       measureGroup: (title, members, bounds) => {
@@ -1613,6 +1617,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       previousGroups,
     });
     let plotLayout: Layout<N, E>;
+    let fittedRowPool: number | undefined;
     if (columns) {
       const selected = view.selection?.kind === "node" ? view.selection.id :
         view.selection ? timeline.graph.edge(view.selection.id)?.source : undefined;
@@ -1684,19 +1689,40 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         },
       });
     } else {
-      // Vertical tracks vary in width with their rails: drop whole tracks until the lanes fit the plot width, then reuse
-      // that pool for this width and level so pans and overscan tiles lay out once with stable lane widths.
+      // Vertical tracks vary in width with their rails. The last fit is a starting point, not a ceiling.
       const poolKey = `${width}|${count}|${shownLevel}`;
-      const fits = vertical && flowing && !overview;
-      let pool = fits && fittedPool?.key === poolKey ? Math.min(rowPool, fittedPool.pool) : rowPool;
+      let pool = tile ? tile.fittedRowPool ?? rowPool :
+        fitVertical && fittedPool?.key === poolKey ? Math.min(rowPool, fittedPool.pool) : rowPool;
       plotLayout = build(pool);
-      for (let tries = 0; fits && !tile && tries < 3 && plotLayout.crossExtent > width && pool > count; tries++) {
-        pool -= Math.max(1, Math.ceil((plotLayout.crossExtent - width) / 104));
-        plotLayout = build(pool);
+      if (fitVertical && !tile) {
+        const trackPitch = 104;
+        let ceiling = rowPool;
+        for (let tries = 0; tries < 3; tries++) {
+          const spare = width - plotLayout.crossExtent;
+          if (spare < 0) {
+            if (pool <= count) break;
+            ceiling = pool - 1;
+            pool = Math.max(count, pool - Math.ceil(-spare / trackPitch));
+            plotLayout = build(pool);
+          } else {
+            if (spare === 0 || pool >= ceiling) break;
+            const next = Math.min(ceiling, pool + Math.max(1, Math.floor(spare / trackPitch)));
+            const grown = build(next);
+            if (grown.crossExtent > width) {
+              ceiling = next - 1;
+            } else {
+              pool = next;
+              plotLayout = grown;
+            }
+          }
+        }
+        fittedPool = { key: poolKey, pool };
+        fittedRowPool = pool;
       }
-      if (fits && !tile) fittedPool = { key: poolKey, pool };
+      if (fitVertical && plotLayout.crossExtent < width) plotLayout = { ...plotLayout, crossExtent: width };
     }
-    return { plotLayout, phone, scoped, axisCross, annotationLayout, anchorCards, groupedDetail, measureNode, measureBatch };
+    return { plotLayout, phone, scoped, axisCross, annotationLayout, anchorCards, groupedDetail, measureNode, measureBatch,
+      fittedRowPool };
   }
 
   let paintedColumns = false;
@@ -2101,7 +2127,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     paintedViewport = viewportSize();
     finishPaint(frame, Boolean(plan.phone));
     if (!plan.phone && presentation === "calendar" && win!.performance.now() - paintStart < tilePaintLimit) {
-      startTiles(frame, frame.vertical ? frame.height : Math.max(64, plotLayout.crossExtent), plotLayout);
+      startTiles(frame, frame.vertical ? frame.height : Math.max(64, plotLayout.crossExtent), plotLayout, plan.fittedRowPool);
     }
     if (storyMove) storyFlip.play(storyMove);
     else if (previous && changes.play(previous)) {
@@ -2160,7 +2186,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   // view lengths along from the painted one, without the records the painted drawing or a nearer tile already shows.
   type TileState = { domain: TimeDomain; frame: PaintFrame; plan: ReturnType<typeof layoutPaint>;
     model: Timeline<N, E>; view: TimelineView };
-  type TileBase = { frame: PaintFrame; domain: TimeDomain; length: number; contentHeight: number;
+  type TileBase = { frame: PaintFrame; domain: TimeDomain; length: number; contentHeight: number; fittedRowPool: number | undefined;
     claimed: Set<string>; straddle: Map<number, Set<string>>; states: Map<number, TileState | "drawn"> };
   let tileBase: TileBase | undefined;
   let tileTask: { urgent: boolean; cancel: () => void } | undefined;
@@ -2202,7 +2228,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       node.removeAttribute("data-gt-beyond");
     }
   }
-  function startTiles(frame: PaintFrame, contentHeight: number, plotLayout: Layout<N, E>) {
+  function startTiles(frame: PaintFrame, contentHeight: number, plotLayout: Layout<N, E>, fittedRowPool: number | undefined) {
     clearTiles();
     const claimed = new Set<string>();
     claimTiles(labels, "data-gt-action", claimed);
@@ -2233,7 +2259,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     markStraddlers(svg, ["data-gt-mark"], away, "data-gt-beyond");
     tileLayer.style.width = `${svg.getAttribute("width") ?? 0}px`;
     tileLayer.style.height = `${svg.getAttribute("height") ?? 0}px`;
-    tileBase = { frame, domain: view.domain, length: along, contentHeight, claimed, straddle, states: new Map() };
+    tileBase = { frame, domain: view.domain, length: along, contentHeight, fittedRowPool, claimed, straddle, states: new Map() };
     scheduleTiles();
   }
   /** Tiles a drag at this offset needs: the view and at least one view length beyond each edge. */
@@ -2373,7 +2399,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         const shown = { ...view, domain };
         timeline = model;
         view = shown;
-        base.states.set(k, { domain, frame, plan: layoutPaint(frame, true), model, view: shown });
+        base.states.set(k, { domain, frame, plan: layoutPaint(frame, base), model, view: shown });
         return true;
       }
       if (state === "drawn") return nextTile() !== undefined;

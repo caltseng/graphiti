@@ -373,6 +373,19 @@ On the sparse fixture in both orientations at 1440x900, the UG-8 budget check
 measured a 16.8ms pan p95 with no long tasks during wheel zoom, pan or settle,
 within the 20ms p95, 50ms pan-task and 150ms settle and zoom-task budgets.
 
+The vertical refit regression uses a 480px-high embed of the same fixture.
+It drags a 420-year window from 1560 to about 1450 and back with real scrollbars,
+at 1440x900, 1227x870 (1.5 scale) and 390x844. Local Chromium previously kept
+four group cards (one `+ N more`) in the sparse window at both desktop sizes.
+With refitting, the sparse window shows all members directly, and the dense
+window again summarizes on the return pan. At phone width the minimum lane
+tracks still use sideways overflow. The check compares exact record IDs,
+anchors to within 1px of proportional dates, settled card overlap, and
+overscan card widths during the drag. Set `GRAPHITI_TIMELINE_POOL_SCREENSHOTS`
+to an output directory to capture the settled sparse views. On the same local
+1440x900 vertical budget probe, pan p95 was 16.8ms before and 16.7ms after,
+with no long tasks during pan, settle or wheel zoom in either run.
+
 ### No footer below the frame
 
 The [P0-08 footer checks](../test/browser/timeline-production.mjs) mount the
