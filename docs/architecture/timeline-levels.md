@@ -254,6 +254,11 @@ one scrollable chart frame with a single date axis. Three seams are shared acros
   tiles. Queries for the drawn view should scope to `.gt-surface` or exclude
   `.gt-tiles`.
 
+The [pan continuity gate](../validation.md#timeline-pan-continuity) compares
+leading-edge continuation cards and their visible routes against a settled
+layout of the same range, including the frames after a vertical drag crosses the
+span's start and releases into glide.
+
 The [shared architecture](README.md) places selection identity and focus/list
 equivalents in shared browser primitives. At runtime the following exceptions apply:
 

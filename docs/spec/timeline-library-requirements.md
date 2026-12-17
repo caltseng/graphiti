@@ -326,6 +326,9 @@ view) at that edge until their own start or end enters the view.
 **Content continuity while panning (Scenario N).** In every frame of a drag or
 glide along time, in either orientation and at every level, every card, group,
 route and label that the layout at rest would place in the visible view is drawn.
+A vertical continuation card for a span covering the view stays at the position
+the current range would use at rest, with its visible relationship routes, after
+the span's start crosses the leading edge at Overview, Decades and Years.
 A trail-pinned card still in view remains drawn if the later overscan tile
 does not replace it.
 Keep an overscan buffer of real layouts at least one view length beyond each edge,

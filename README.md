@@ -192,7 +192,8 @@ See the [focused globe browser check](#globe-browser-check).
 For the focused Chromium suite, install the browser with `npm exec -- playwright install chromium`
 and run `npm run test:browser` for timeline (2D and 3D) or `npm run test:browser:pie` for pie.
 The [hosted timeline pan continuity gate](docs/validation.md#timeline-pan-continuity)
-also checks that in-view pinned cards stay drawn across the overscan hand-off.
+also checks that pinned cards and their routes stay drawn through vertical drag
+and glide.
 On Linux, install the browser's system dependencies
 as documented by Playwright, or use `npm exec -- playwright install --with-deps chromium`.
 Run `npm run test:browser:network` for 2D/3D network and static report coverage.

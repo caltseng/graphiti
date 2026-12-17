@@ -339,3 +339,150 @@ test("N / P0-06: a record moved inside the view drops its overscan hand-over on 
   assert.ok(report.reused, "the update reuses the record's track");
   assert.equal(report.stale, 0, JSON.stringify(report));
 });
+
+async function mountContinuationProbe(page, ongoing) {
+  await page.evaluate(async (ongoing) => {
+    const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const host = document.createElement("main");
+    host.id = "scale-probe";
+    document.body.replaceChildren(host);
+    const date = (year) => ({ value: `${year}-01-01` });
+    const node = (id, lane, year) => ({
+      id, lane, kind: "station", label: id,
+      placement: { kind: "interval", start: date(year),
+        end: ongoing && id === "Continuation station" ? { kind: "ongoing" } : { kind: "known", date: date(1750) } },
+    });
+    const years = [1536, 1540, 1545, 1558, 1570, 1590, 1610];
+    const edges = years.map((year) => ({
+      id: `transfer-${year}`, source: "Continuation station", target: `Branch ${year}`,
+      kind: "transfer", placement: { kind: "point", date: date(year) },
+    }));
+    const model = createTimeline({
+      nodes: [node("Regional station", "Region", 1400), node("Continuation station", "Network", 1534),
+        ...[...years, 1800].map((year) => ({
+          id: `Branch ${year}`, lane: "Region", kind: "station", label: `Branch ${year}`,
+          placement: { kind: "point", date: date(year) },
+        }))],
+      edges,
+    }, {
+      placementOf: (record) => record.placement, edgePlacementOf: (record) => record.placement,
+      isStructural: () => true, lanes: { order: ["Region", "Network"], of: (record) => record.lane },
+    });
+    if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+    window.production = mountTimeline(host, model.value, {
+      name: "Continuation probe", density: "compact", maxPlotHeight: 710, nodeLabel: (record) => record.label,
+      initialView: { ...resetTimelineView(model.value), orientation: "vertical" },
+      motion: { entrance: false, feedback: false, stillGoing: false },
+    });
+    const viewport = host.querySelector(".gt-viewport");
+    const surface = viewport.querySelector(".gt-surface");
+    const range = host.querySelector(".gt-range");
+    window.readContinuation = () => {
+      const box = viewport.getBoundingClientRect();
+      const visible = (element) => {
+        if (!element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return;
+        const rect = element.getBoundingClientRect();
+        if ((rect.width || rect.height) && rect.bottom >= box.top && rect.top < box.bottom &&
+            rect.right >= box.left && rect.left < box.right) return rect;
+      };
+      const key = JSON.stringify(["node", "Continuation station"]);
+      const cards = [...viewport.querySelectorAll(".gt-node-label:not(.gt-hit)")].flatMap((card) => {
+        if ((card.dataset.gtAction ?? card.dataset.gtTileAction) !== key) return [];
+        const rect = visible(card);
+        return rect ? [{ x: rect.x, y: rect.y }] : [];
+      });
+      const routes = [...viewport.querySelectorAll(".gt-route")].flatMap((path) => {
+        const wire = path.closest("[data-route-ids], [data-gt-tile-route-ids]");
+        if (!wire || !visible(path)) return [];
+        const part = path.matches(".gt-route-arrow") ? "arrow" :
+          path.matches(".gt-route-continuation") ? "continuation" : "stroke";
+        return JSON.parse(wire.dataset.routeIds ?? wire.dataset.gtTileRouteIds).map((id) => `${id}:${part}`);
+      });
+      return {
+        time: performance.now(), start: Number(range.dataset.gtStart), end: Number(range.dataset.gtEnd),
+        panning: surface.classList.contains("is-panning"), gliding: surface.classList.contains("is-gliding"),
+        settled: window.production.getView().domain.start === Number(range.dataset.gtStart),
+        cards, routes: [...new Set(routes)],
+      };
+    };
+  }, ongoing);
+  await page.evaluate(installReader);
+}
+
+for (const [level, years] of [["overview", 90], ["decades", 39], ["years", 12]]) {
+  test(`N / M8: vertical ${level} keeps a continuation card and its routes through a 600px drag and glide`, async (t) => {
+    const viewport = { width: 1440, height: 900 };
+    const page = await pageFor(t, { viewport, reducedMotion: "no-preference" });
+    const reference = await pageFor(t, { viewport, reducedMotion: "reduce" });
+    await mountContinuationProbe(page, level !== "overview");
+    await mountContinuationProbe(reference, level !== "overview");
+    await setSpan(page, years, 1534);
+    await setSpan(reference, years, 1534);
+    await nextFrame(page);
+    await settledMotion(page);
+    assert.equal(await page.locator(".graphiti-timeline").getAttribute("data-level"), level);
+    const box = await geometry(page.locator("#scale-probe .gt-viewport"));
+    assert.ok(box.height >= 630, "the full drag fits inside the plot");
+    const x = box.x + 120, y = box.y + box.height - 30;
+    await page.mouse.move(x, y);
+    await page.evaluate(() => {
+      window.continuationFrames = [];
+      const channel = new MessageChannel();
+      channel.port1.onmessage = () => window.continuationFrames.push(window.readContinuation());
+      const sample = () => {
+        channel.port2.postMessage(0);
+        window.continuationSampler = requestAnimationFrame(sample);
+      };
+      window.continuationSampler = requestAnimationFrame(sample);
+    });
+    const began = await page.evaluate(() => performance.now());
+    await page.mouse.down();
+    for (let distance = 20; distance <= 600; distance += 20) {
+      await page.mouse.move(x, y - distance);
+      await page.evaluate(() => new Promise(requestAnimationFrame));
+    }
+    await page.mouse.up();
+    await page.waitForFunction(() => !document.querySelector("#scale-probe :is(.is-panning, .is-gliding)"),
+      null, { timeout: 5000 });
+    await nextFrame(page);
+    const { frames, longTasks, ended } = await page.evaluate(() => {
+      cancelAnimationFrame(window.continuationSampler);
+      return { frames: window.continuationFrames, longTasks: window.longTasks, ended: window.panEnded };
+    });
+    const moving = frames.filter(({ panning, gliding }) => panning || gliding);
+    const start = Date.UTC(1534, 0, 1) / 86_400_000;
+    const continuing = moving.filter((frame) => frame.start > start);
+    assert.ok(continuing.some(({ panning, gliding }) => panning && !gliding),
+      `crossed the start during the drag (${moving.length} moving frames)`);
+    assert.ok(continuing.some(({ gliding }) => gliding), "sampled the continuation during glide");
+    const last = moving.at(-1);
+    const settled = frames.find(({ time, panning, gliding, settled }) => time > last.time && !panning && !gliding && settled);
+    assert.ok(settled && settled.time - last.time <= 100 && settled.time - ended <= 100, "settled within 100ms");
+    const panTasks = longTasks.filter(({ startTime, duration }) => startTime < settled.time && startTime + duration > began);
+    assert.ok(panTasks.every(({ duration }) => duration <= 50), `long tasks during pan: ${JSON.stringify(panTasks)}`);
+    const expected = await reference.evaluate(async (domains) => {
+      const frames = [];
+      for (const domain of domains) {
+        if (domain.start !== frames.at(-1)?.start) {
+          window.production.setView({ ...window.production.getView(), domain });
+          await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          frames.push(window.readContinuation());
+        } else frames.push(frames.at(-1));
+      }
+      return frames;
+    }, continuing.map(({ start, end }) => ({ start, end })));
+    assert.ok(expected.some(({ routes }) => routes.length), "exercised visible routes to the continuation");
+    const misses = continuing.flatMap((frame, i) => {
+      const rest = expected[i];
+      const missing = rest.routes.filter((id) => !frame.routes.includes(id));
+      const position = rest.cards[0];
+      return position && frame.cards.some(({ x, y }) => Math.hypot(x - position.x, y - position.y) <= 2) && !missing.length
+        ? [] : [{ start: frame.start, gliding: frame.gliding, cards: frame.cards, expected: rest, missing }];
+    });
+    t.diagnostic(`${continuing.length} continuation frames, ${misses.filter(({ cards }) => !cards.length).length} missing cards, ` +
+      `${misses.filter(({ missing }) => missing.length).length} missing routes, ` +
+      `${(settled.time - last.time).toFixed(1)} ms to settle, ${panTasks.length} long tasks`);
+    assert.equal(misses.length, 0, `${misses.length}/${continuing.length} mismatched frames: ${JSON.stringify(misses.slice(0, 4))}`);
+  });
+}

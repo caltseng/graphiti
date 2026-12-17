@@ -820,6 +820,13 @@ both measured 16.7 ms pan p95 and neither reported a pan long task. Both
 missed the local button-zoom budget (103 ms on the base, 111 ms with the fix);
 the hosted thresholds are unchanged.
 
+A separate compact vertical fixture crosses the start of a long span during a
+600 px drag at Overview, Decades and Years. It reads every drag and glide frame
+after the crossing, compares the continuation card's position to rest within
+2 px, and requires the same visible relationship strokes and terminals. A
+relationship chip does not count as a drawn route. The check also enforces
+100 ms from the last moving frame to the settled paint and no task over 50 ms.
+
 Budget work on the production fixture (Scenario N, 1440x900, Windows Ryzen 9
 5900HS):
 
