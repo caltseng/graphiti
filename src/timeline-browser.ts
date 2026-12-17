@@ -1907,15 +1907,20 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         };
         const cards = entranceSequence(labels, ".gt-node-label, .gt-group-label, .gt-phone-row",
           { translate: "0 6px", opacity: 0 }, 130, 260, 0)
-          .sort((a, b) => date(a.node) - date(b.node));
+          .map((card) => ({ card, at: date(card.node) })).sort((a, b) => a.at - b.at).map(({ card }) => card);
         const step = Math.min(motionTiming.stagger, 260 / Math.max(1, cards.length - 1));
         const scale = frame.vertical ? "1 0" : "0 1";
+        // Fade each route layer once: a fade per route gave every route its own compositor layer, and
+        // committing those layers blocked the main thread past the 50 ms task budget on slower runners.
+        const routeLayers = ":is(.gt-calendar-wires, .gt-calendar-terminals, .gt-detail-terminals)";
+        const layers = [...surface.querySelectorAll(routeLayers)].filter((layer) => layer.querySelector("[data-route-ids]"));
         return [
           { node: axis, from: { scale, opacity: 0 }, delay: 0, duration: 200 },
           ...entranceSequence(surface, ":is(.gt-lane-title, .gt-grid):not(.gt-overscan *)", { opacity: 0 }, 55, 190, 75),
           ...cards.map((card, i) => ({ ...card, delay: card.delay + step * i })),
           ...entranceSequence(svg, ".gt-duration:not(.gt-overscan *)", { scale, opacity: 0 }, 130, 260, 260),
-          ...entranceSequence(surface, "[data-route-ids]", { opacity: 0 }, 430, 200, 80),
+          ...layers.map((node) => ({ node, from: { opacity: 0 }, delay: 430, duration: 200 })),
+          ...entranceSequence(surface, `[data-route-ids]:not(${routeLayers} *)`, { opacity: 0 }, 430, 200, 80),
         ];
       }, true);
     }

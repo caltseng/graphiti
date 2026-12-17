@@ -176,7 +176,7 @@ export function renderTimelineRoutes<E extends GraphEdge>(
 ): { overflow: HTMLButtonElement[]; paintLaneContinuations: (scroll: number) => void } {
   const { vertical, length, group, element, visible } = marks;
   const doc = group.ownerDocument;
-  const terminals = element("g", {}, group);
+  const terminals = element("g", { class: "gt-calendar-terminals" }, group);
   const cards = [...occupied];
   occupied.push(...hits);
   const dateAxis = vertical ? "y" : "x";

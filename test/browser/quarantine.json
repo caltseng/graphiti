@@ -25,17 +25,6 @@
       "investigation": "0e8ff811"
     },
     {
-      "test": "M5: timeline-horizontal entrance budget on the gallery fixture",
-      "entrypoint": "test/browser/chart-appearance.mjs",
-      "symptom": "Entrance reported a 51 ms long task; on another run of the same head it passed even though the job remained red.",
-      "failingRunners": ["AMD EPYC 7763"],
-      "evidence": [
-        "https://github.com/caltseng/graphiti/actions/runs/49946549843",
-        "https://github.com/caltseng/graphiti/actions/runs/49946553301"
-      ],
-      "investigation": "a1a7a7ff0ce54a2993160fd9f7f1eaf4"
-    },
-    {
       "test": "M4: timeline vertical gallery motion budget",
       "entrypoint": "test/browser/data-motion.mjs",
       "symptom": "The plain vertical filter reported about 33.3 ms frame p95 against the under-20 ms limit, with no long task. The same head passed in fresh runs.",
