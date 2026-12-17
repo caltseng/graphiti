@@ -194,8 +194,13 @@ horizontal scrollbar brings back the track that required it, retain the gutter. 
 recheck the fit before replacing cards so details for surviving groups stay open. For a
 host-supplied time window, start at scroll origin if a card starting in-window or an event or
 context label is already visible there;
-otherwise reveal the first lane in stored order with a card starting in-window. Never scroll a
-visible annotation out of view or override an initial selection or lane focus. This does not
+otherwise reveal the first lane in stored order with a card starting in-window. In narrow
+vertical years views, compare offsets that fully fit an in-window card and prefer the one
+that puts the nearest gap in visible starts farthest from the initial window. The search
+looks up to two window lengths in either direction and breaks ties by uninterrupted
+coverage, then by coverage from fully visible cards.
+Partly visible neighbors count toward coverage, but at least one initial card must fit fully.
+Never scroll a visible annotation out of view or override an initial selection or lane focus. This does not
 reorder lanes, move cards along time, or scroll across lanes while panning or settling.
 
 After selection, F2 enters built-in details. The phone overview section title

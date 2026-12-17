@@ -184,7 +184,9 @@ schema for host history/deep links. Dataset updates follow documented clamp/rese
 rules and report selection invalidation instead of inheriting stale globals.
 An explicit time-window mount keeps its cross-scroll origin if an in-window card,
 event label or context label is already visible. Otherwise it may reveal a lane
-with a true start in the window, without hiding visible annotations.
+with a true start in the window, without hiding visible annotations. At narrow
+vertical years layouts, favor an alignment that fully fits an in-window card and
+keeps starts visible over nearby time pans without further cross-scroll.
 The host, not the library, owns routing.
 Evidence: explorer `changeOrientation`, renderer controls and horizontal state.
 
