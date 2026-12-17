@@ -29,7 +29,8 @@ const browser = unwrap(mountPie3D(host, model, {
   citations: (record) => record.metadata,
   onStateChange: showPath,
   onDetail(record) {
-    detail.textContent = `${record.label}: ${record.value.display}. No finer breakdown is recorded.`;
+    const credits = record.metadata?.map(({ name }) => name).join("; ");
+    detail.textContent = `${record.label}: ${record.value.display}. ${credits ? `${credits}.` : "No finer breakdown is recorded."}`;
     appendCitations(detail, record.metadata);
   },
 }));
