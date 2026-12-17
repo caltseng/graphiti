@@ -168,24 +168,26 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
       noteDetailCardDates(node.placement, frame.noteEncoding);
       const end = glyph.ending === "ongoing" ? scale.project(captions.extentEnd) :
         glyph.end ?? glyph.endPrecision?.[0];
-      if (end !== undefined && glyph.kind !== "point") {
+      const definiteStart = glyph.startPrecision?.[1] ?? glyph.start;
+      if (end !== undefined && end > definiteStart && glyph.kind !== "point") {
+        const from = point(definiteStart, cross);
         const parallel = captions.role?.(node.record);
         const type = glyph.kind === "uncertain" ? "gt-window gt-dashed" : parallel ?
           "gt-duration gt-column-track gt-parallel-track" : "gt-duration gt-column-track";
         const to = point(end, cross);
         const previous = strokes.get(node.record.id);
-        const stroke = previous ?? line(at, to, type, target);
+        const stroke = previous ?? line(from, to, type, target);
         if (previous) {
           previous.setAttribute("class", type);
-          previous.setAttribute("x1", String(at.x));
-          previous.setAttribute("y1", String(at.y));
+          previous.setAttribute("x1", String(from.x));
+          previous.setAttribute("y1", String(from.y));
           previous.setAttribute("x2", String(to.x));
           previous.setAttribute("y2", String(to.y));
           target.append(previous);
         }
         stroke.dataset.member = node.record.id;
         if (parallel) {
-          line(at, to, "gt-hollow-duration gt-track-inset", target);
+          line(from, to, "gt-hollow-duration gt-track-inset", target);
           frame.noteEncoding({ id: "parallel", label: "Hollow lifespan: parallel role" });
         }
         if (glyph.ending === "ongoing") {

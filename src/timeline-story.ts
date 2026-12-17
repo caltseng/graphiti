@@ -75,7 +75,7 @@ export function selectedStory<N extends GraphNode, E extends GraphEdge>(
     const { record, placement } = edge;
     const text = phrase(record);
     const key = placement.kind === "unplaced" ? actionKey("edge", record.id) :
-      JSON.stringify([record.source, text, describePlacement(placement)]);
+      JSON.stringify([record.source, text, placement]);
     const sentence = sentences.get(key);
     if (sentence) sentence.edges.push(edge);
     else sentences.set(key, { edges: [edge], source: record.source, phrase: text, day: firstDay(placement) });

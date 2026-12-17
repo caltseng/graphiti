@@ -9,7 +9,8 @@ test("P0-04: a partial set of occupation zones keeps its lane era across zoom le
     const { createTimeline } = await import("/dist/timeline.js");
     const { states, statesOptions, statesPresentation } = await import("/demo/ww2-fixtures.mjs");
     const nodes = states.nodes.filter(n => ["zone-us", "zone-uk", "de-empire", "fr-fifth"].includes(n.id));
-    const model = createTimeline({ nodes, edges: [] }, statesOptions);
+    const model = createTimeline({ nodes: nodes.map(n => n.id === "zone-us"
+      ? { ...n, at: { ...n.at, start: { value: "1945" } } } : n), edges: [] }, statesOptions);
     if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
     const host = document.createElement("main");
     host.id = "scale-probe";
@@ -24,6 +25,9 @@ test("P0-04: a partial set of occupation zones keeps its lane era across zoom le
     const group = page.locator(".gt-group-label[data-gt-action*='zone-us']");
     assert.equal(await group.evaluate(node => node.firstChild.textContent), "Allied occupation of Germany");
     assert.match(await group.getAttribute("aria-label"), /Allied occupation of Germany.*1945 to 1949/);
+    const track = page.locator('.gt-duration[data-member="zone-us"]');
+    assert.ok(await track.evaluate(line => line.getAttribute("x1") === line.parentNode.querySelector(".gt-window").getAttribute("x2")),
+      "the definite lifespan begins after the dashed year window");
   }
 });
 
@@ -117,6 +121,12 @@ function installReader() {
         const ids = kind === "group" ? value : [value];
         const first = Math.min(...ids.map(id => window.starts.get(id)));
         const rect = node.getBoundingClientRect();
+        if (!surface.matches(".is-panning, .is-gliding")) {
+          const box = plot.getBoundingClientRect();
+          const offscreen = vertical() ? rect.bottom <= box.top || rect.top >= box.bottom
+            : rect.right <= box.left || rect.left >= box.right;
+          if (offscreen && node.tabIndex >= 0) errors.push(`offscreen tab stop: ${node.textContent}`);
+        }
         if (!(Math.abs(rect[axis] - origin - (first - start) * pixels) <= 2)) errors.push(`date: ${node.textContent}`);
         if (cards.some(b => b.left < rect.right && rect.left < b.right && b.top < rect.bottom && rect.top < b.bottom))
           errors.push(`overlap: ${node.textContent}`);

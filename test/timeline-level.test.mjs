@@ -216,6 +216,12 @@ test("S: a selected story follows structural lineage, names contributors without
   }
   const zones = story.sentences.find(({ source, edges }) => source === "nazi" && edges.length > 1);
   assert.equal(zones.edges.length, 4);
+  const split = createTimeline({ ...states, edges: states.edges.map(edge =>
+    edge.id === "nazi>zone-us" ? { ...edge, date: "1945-06-06" } : edge) }, statesOptions);
+  assert.ok(split.ok);
+  const occupation = selectedStory(split.value, "de-empire", phrase).sentences.filter(s =>
+    s.source === "nazi" && s.phrase === zones.phrase);
+  assert.deepEqual(occupation.map(s => s.edges.length), [3, 1], "same-year events on distinct days stay separate");
   assert.equal(storyEmphasis(story, "node", "pl-exile"), "quiet");
   assert.equal(storyEmphasis(story, "route", JSON.stringify(zones.edges.map(({ record }) => record.id))), "member");
   assert.equal(selectedStory(model, "missing", phrase), undefined);

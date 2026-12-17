@@ -1948,9 +1948,26 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   }
 
   let paintedUnit: CalendarTicks["unit"] | undefined;
+  // The retained world extends beyond the time viewport. Use the measured boxes
+  // rather than forcing layout or changing tab order on every animation frame.
+  function syncCalendarTabStops() {
+    if (!paintedFrame || presentation !== "calendar") return;
+    const vertical = paintedFrame.orientation === "vertical";
+    const limit = paintedFrame.inset + paintedFrame.length + axisInset;
+    const focused = active();
+    for (const button of surface.querySelectorAll<HTMLButtonElement>("button[data-gt-action]:not(.gt-hit)")) {
+      const start = parseFloat(vertical ? button.style.top : button.style.left) + committedOffset;
+      const extent = parseFloat(vertical ? button.style.height : button.style.width);
+      const clipped = start >= limit || start + extent <= 0;
+      const tabIndex = clipped ? -1 : 0;
+      if (button.tabIndex !== tabIndex) button.tabIndex = tabIndex;
+      if (clipped && button === focused) viewport.focus({ preventScroll: true });
+    }
+  }
   function finishPaint({ shownLevel, axisLength, vertical, carry: { source, rebaseGesture } }: PaintFrame, phone: boolean) {
     paintedFrame = { level: shownLevel, domain: view.domain, orientation: view.orientation, length: axisLength,
       inset: vertical ? axisInset : headingInset, phone };
+    syncCalendarTabStops();
     if (presentation === "calendar" && !panned && !playback.active()) motion.paint(source, paintedFrame, zoomInput);
     else motion.stop();
     if (!pinching && zoomInput === "pinch") motion.finish();
@@ -2022,6 +2039,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       notify();
     } else showRange(view.domain);
     clearPan();
+    syncCalendarTabStops();
     markOnScreen();
     if (Math.abs(committedOffset) > 3 * length()) {
       panned = true;
