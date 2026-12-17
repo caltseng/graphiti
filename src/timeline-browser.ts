@@ -1220,7 +1220,15 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (!endpointActions.length) return;
       const visible = new Set<string>();
       for (const [id, card] of cards) {
-        if (visibleTriggerBounds(card)) visible.add(id);
+        const shown = visibleTriggerBounds(card);
+        if (!shown) continue;
+        if (!card.classList.contains("gt-phone-row")) {
+          const start = nodeById(id)?.bounds?.start;
+          const leading = view.orientation === "vertical" ? "top" : "left";
+          if (start === undefined || start < view.domain.start || start >= view.domain.end ||
+            shown[leading] > card.getBoundingClientRect()[leading] + .5) continue;
+        }
+        visible.add(id);
       }
       const focused = activeIn(stubs);
       for (const { id, control } of endpointActions) {
