@@ -59,6 +59,38 @@ does not qualify for quarantine. The M3 story-scroll race was fixed in
 The plain M4 vertical filter entry does not match the interrupted-FLIP probes
 in [#108](https://github.com/caltseng/graphiti/pull/108).
 
+### Vertical P0-11 selection investigation
+
+Both historical runs tested `54b5af25a6eb6292b7b3a38f90875bf188cf2378`,
+attempt 1, Chromium 145.0.7632.6. The Actions log timestamp is when the
+probe result was printed, not the browser task's start time.
+
+| Result (UTC, 2026-12-17) | Run | Runner | Vertical probe |
+| --- | --- | --- | --- |
+| 00:20:13.959 | [49938388272](https://github.com/caltseng/graphiti/actions/runs/49938388272) | AMD EPYC 7763 | 51 ms on the first node; all other selections applied without a reported long task |
+| 00:19:17.244 | [49938392252](https://github.com/caltseng/graphiti/actions/runs/49938392252) | Intel Xeon 6975P-C | All selections applied without a reported long task |
+
+A local Chromium trace reproduced the threshold crossing on the same
+Observatory Decades first-node interaction: the click opened the inspector
+in 14.7–16.6 ms, then a separate animation-frame task rebuilt the plot and
+consumed 49–54.9 ms (05:29:59–05:30:03 UTC). Styles, DOM/SVG replacement,
+layout and garbage collection were in that second task. The hosted logs do
+not include a trace of the historical 51 ms task.
+
+Paired local traces on Windows / AMD Ryzen 9 5900HS, Chromium 145.0.7632.6,
+1440 × 900, no CPU throttling (2026-12-17 UTC):
+
+| Round | Local trace window | Baseline maximums | Candidate maximums | Change |
+| --- | --- | --- | --- | --- |
+| 1 | 05:33:53–05:34:04 | 118 / 75 / 61 ms | 61 / none / none | Update settled vertical node selection in place; eliminate the full plot repaint |
+| 2 | 05:34:49–05:35:04 | 107 / 118 / 110 ms | 50 / none / 50 ms | Avoid invalidating plot styles for a story that is shown only in the inspector |
+
+`none` means the Long Tasks API reported no entry, not that the interaction
+used zero time. The round-1 full local budget probe still missed on this
+Windows host (124 ms vertical, 95 ms horizontal), although all selections
+applied. The instrumented first-node samples are diagnostic, not fresh CI
+runs or evidence for removing quarantine.
+
 ## M6 globe journey motion
 
 The required [Graphiti globe Chromium workflow](../.github/workflows/globe-browser.yml)

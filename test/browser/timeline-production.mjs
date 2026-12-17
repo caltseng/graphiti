@@ -14,6 +14,43 @@ const duration = ({ domain }) => domain.end - domain.start;
 const p95 = (values) => [...values].sort((a, b) => a - b)[Math.ceil(values.length * .95) - 1];
 const max = (values) => Math.max(0, ...values);
 
+test("P0-11: vertical node selection keeps the settled plot and updates its controls", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  const result = await page.evaluate(async () => {
+    const { mountProductionTimeline, observatoryDomain } = await import("/demo/production-timeline.mjs");
+    const host = document.createElement("main");
+    document.body.replaceChildren(host);
+    const chart = mountProductionTimeline(host, "vertical", { motion: { level: "off" } });
+    chart.setView({ ...chart.getView(), domain: observatoryDomain(38) });
+    const paint = async () => {
+      for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+    };
+    await paint();
+    const cards = [...host.querySelectorAll(".gt-surface .gt-dated-card")].slice(0, 2);
+    const wire = host.querySelector(".gt-surface .gt-calendar-route");
+    const select = async (card) => {
+      card.click();
+      await paint();
+      return {
+        id: chart.getView().selection?.id,
+        pressed: cards.map((item) => item.getAttribute("aria-pressed")),
+        focused: document.activeElement === card,
+        inspector: host.querySelector(".gt-inspector:not([hidden]) h3")?.textContent,
+      };
+    };
+    const first = await select(cards[0]);
+    const second = await select(cards[1]);
+    return { first, second, ids: cards.map(({ dataset }) => JSON.parse(dataset.gtAction)[1]),
+      retained: cards.every((card) => card.isConnected) && wire === host.querySelector(".gt-surface .gt-calendar-route") };
+  });
+  assert.equal(result.retained, true);
+  assert.deepEqual([result.first.id, result.second.id], result.ids);
+  assert.deepEqual(result.first.pressed, ["true", "false"]);
+  assert.deepEqual(result.second.pressed, ["false", "true"]);
+  assert.ok(result.first.focused && result.second.focused);
+  assert.ok(result.first.inspector && result.second.inspector && result.first.inspector !== result.second.inspector);
+});
+
 test("F: production detail cards keep open-ended dates on one line", async (t) => {
   const page = await pageFor(t, { viewport: { width: 1280, height: 900 } });
   await page.evaluate(async () => {

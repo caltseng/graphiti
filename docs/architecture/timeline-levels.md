@@ -50,6 +50,12 @@ bundled relationship uses its route, and a temporarily absent control uses
 the plot. When the original becomes available, it regains focus if the
 reader is still on the replacement. Selection is unchanged.
 
+Selecting an already plotted node in settled vertical detail columns updates
+pressed state and the inspector without rebuilding the plot when lineage
+tracing is off and no relationship selection needs to be cleared. Reveals,
+geometry changes and route-priority changes still go through the full paint.
+Enabling lineage tracing repaints the selected node's continuation strokes.
+
 ## Host data
 
 Import `TimelinePresentationData<N, E>` from `graphiti/timeline-browser`; the

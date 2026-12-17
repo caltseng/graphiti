@@ -229,7 +229,7 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
   const getView = () => parseTimelineView(readView());
   return {
     inspector, catalogue, summary, active, focusedKey, findButton, focusControl, action, list,
-    labelOf, nodeName, node: (id: string) => nodes.get(id), edgeType, phrase, edgeTitle, edgeName, edgeButton, incident,
+    labelOf, nodeName, node: (id: string) => nodes.get(id), edgeType, phrase, edgeTitle, edgeName, edgeButton, incident, setPressed,
     closeDetails, openDetails, showSelection, refreshCatalogue, getView,
     notify: () => options.onViewChange?.(getView()),
     setOrigin: (control: HTMLElement | undefined) => { origin = control; },
