@@ -273,8 +273,8 @@ shipped typed contract and a checked example are in the
 | `role` text ("in exile", "Axis puppet state", "four-power occupation") | Bodies that run beside the governing line; shown as words on the card and as a hollow line | Treat as governing; overlaps go to extra rows |
 | Curated groups `{ title, members }` | Names crowded periods at coarse zoom ("Allied occupation of Germany") | Derived summary from member names (shared stems collapse: "US, British, French and Soviet zones") |
 | Headline relationships `{ edgeId, name }` | Names an existing dated edge as one of the few landmarks shown at overview ("Anschluss") | None drawn at overview; all appear from decades down |
-| Context periods `{ label, start, end, source? }` | Shaded background periods ("Second World War"); `source` is plain text | None |
-| Events `{ id, label, placement, source?, citations?, sourceLink? }` and `eventHeading` | Independent month-level event lane (points and bounded spans), not graph records; details retain plain `source` credit and end the same line with [linked markers](../architecture/README.md#inline-citations) | No event lane; heading defaults to "Events" |
+| Context periods `{ label, start, end, source?, lane? }` | Shaded background periods ("Second World War"); `source` is plain text; `lane` hides it while another lane is focused | None |
+| Events `{ id, label, placement, source?, lane?, citations?, sourceLink? }` and `eventHeading` | Independent month-level event lane (points and bounded spans), not graph records; `lane` scopes them like periods; details retain plain `source` credit and end the same line with [linked markers](../architecture/README.md#inline-citations) | No event lane; heading defaults to "Events" |
 
 For ChurchTree this means, for example: everyday short names instead of `MEC`/`MECS`, the existing
 curated cluster names as group titles, sourced relationship names ("Split over slavery") as

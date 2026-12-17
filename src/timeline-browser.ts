@@ -34,6 +34,7 @@ import { bindDataFlip } from "./data-motion.js";
 import { bindStory, type StoryHandle, type StoryStep } from "./story.js";
 import { decorateDatedCard, decorateDetailCard, detailCardContent, detailCardLabel, usesDetailCards } from "./timeline-detail-cards.js";
 import { decorateEventLabel, layoutTimeAnnotations, timeAnnotations, timelineAxis, trimAxisEnd } from "./timeline-months.js";
+import type { TimeAnnotations } from "./timeline-months.js";
 import type { DetailRelationships } from "./timeline-detail-routes.js";
 import { layoutOverview, overviewLabel, overviewRouteOverflow } from "./timeline-overview.js";
 import { allowsCalendarPageFlow, isPhoneOverview, renderPhoneOverview } from "./timeline-phone-overview.js";
@@ -184,8 +185,20 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   if (root.dataset.level !== level) root.dataset.level = level;
   const density = options.density ?? "comfortable";
   const uprightCompact = density === "compact" && !options.rotateLabels;
-  const annotations = timeAnnotations(options.presentationData?.contextPeriods, options.presentationData?.events,
+  const allAnnotations = timeAnnotations(options.presentationData?.contextPeriods, options.presentationData?.events,
     options.presentationData?.eventHeading);
+  let laneAnnotations: { lane: string; value: TimeAnnotations } | undefined;
+  // Lane focus hides periods and events owned by other lanes; unowned ones stay shared context.
+  const scopedAnnotations = (): TimeAnnotations => {
+    const lane = view.focusedLane;
+    if (lane === undefined) return allAnnotations;
+    if (laneAnnotations?.lane !== lane) {
+      const owned = ({ record }: { record: { lane?: string } }) => record.lane === undefined || record.lane === lane;
+      laneAnnotations = { lane, value: { ...allAnnotations,
+        periods: allAnnotations.periods.filter(owned), events: allAnnotations.events.filter(owned) } };
+    }
+    return laneAnnotations.value;
+  };
   const cardLabel = (node: N) => detailCardLabel(options.nodeLabel(node), options.presentationData?.shortLabel?.(node));
   if (density !== "comfortable" && density !== "compact") {
     throw new TypeError(`Unknown timeline density ${JSON.stringify(density)}.`);
@@ -278,6 +291,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   };
   let dataChanged = false;
   let levelChanged = false;
+  let selectionChanged = false;
   let changeStart: ReturnType<typeof changes.capture>;
   // Positions of the moving drawing's cards when a pan settles, so the settled layout eases in from them.
   let settleStart: ReturnType<typeof changes.capture>;
@@ -598,18 +612,28 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   // A glide settle's render runs in a task after its layout, before the frame that shows it.
   const settleRender = new win.MessageChannel();
   settleRender.port1.onmessage = () => flushSettle();
+  // So does a selection repaint's, so the frame task only styles, lays out and paints the new plot (P0-11).
+  // A frame that arrives before that render waits for the next one rather than rendering the plot itself.
+  const selectionRender = new win.MessageChannel();
+  selectionRender.port1.onmessage = () => renderAhead();
+  let renderPending = false;
+  const paintFrame = () => {
+    if (renderPending) {
+      frame = win.requestAnimationFrame(paintFrame);
+      return;
+    }
+    frame = null;
+    painting = true;
+    try {
+      paint();
+    } finally {
+      painting = false;
+    }
+  };
   const queue = () => {
     paintVersion++;
     if (destroyed || frame !== null) return;
-    frame = win.requestAnimationFrame(() => {
-      frame = null;
-      painting = true;
-      try {
-        paint();
-      } finally {
-        painting = false;
-      }
-    });
+    frame = win.requestAnimationFrame(paintFrame);
     early.port2.postMessage(null);
   };
   const capturable = () => !panned && !playback.active() && presentation === "calendar" && paintedFrame !== undefined &&
@@ -666,7 +690,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       viewport.scrollTo(0, 0);
       measured.clear();
     }
-    if (changedSelection) showSelection(restoreFocus || inspector.contains(active()));
+    if (changedSelection) {
+      selectionChanged = true;
+      showSelection(restoreFocus || inspector.contains(active()));
+    }
     queue();
     notify();
     if (!storyStart && !pendingCapture && !painting && capturable()) {
@@ -1009,6 +1036,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   // List controls by action key: entries and relationships share one merged, date-ordered list.
   const listControls = new Map<string, HTMLButtonElement>();
   let indexedTimeline: Timeline<N, E> | undefined;
+  let indexedLane: string | undefined;
   let endpointActions: { id: string; control: HTMLButtonElement }[] = [];
   let listRoutes = new Map<string, Element[]>();
   let listRows: { row: HTMLLIElement; kind: "node" | "edge"; id: string }[] = [];
@@ -1041,8 +1069,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }
       return;
     }
-    if (indexedTimeline === timeline) return;
+    if (indexedTimeline === timeline && indexedLane === view.focusedLane) return;
     indexedTimeline = timeline;
+    indexedLane = view.focusedLane;
+    const focusedLane = indexedLane;
+    const inLane = (id: string) => focusedLane === undefined || nodeById(id)?.lane === focusedLane;
     // Surviving rows keep their elements across updates so focus and identity persist through filters.
     const previous = new Map(listRows.map(({ row, kind, id }) => [actionKey(kind, id), row]));
     listControls.clear();
@@ -1050,8 +1081,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     listRows = [];
     const dated = el(doc, "ol"), uncertain = el(doc, "ul");
     const rows = [
-      ...timeline.nodes.map(({ record, placement }) => ({ kind: "node" as const, id: record.id, placement, edge: undefined, node: record })),
-      ...timeline.edges.map(({ record, placement }) => ({ kind: "edge" as const, id: record.id, placement, edge: record, node: undefined })),
+      ...timeline.nodes.filter(({ record }) => inLane(record.id))
+        .map(({ record, placement }) => ({ kind: "node" as const, id: record.id, placement, edge: undefined, node: record })),
+      ...timeline.edges.filter(({ record }) => inLane(record.source) || inLane(record.target))
+        .map(({ record, placement }) => ({ kind: "edge" as const, id: record.id, placement, edge: record, node: undefined })),
     ].map((row) => ({ ...row, ...placementDates(row.placement) }))
       .sort((a, b) => (a.date?.firstDay ?? Infinity) - (b.date?.firstDay ?? Infinity) ||
         (a.kind === b.kind ? 0 : a.kind === "node" ? -1 : 1));
@@ -1129,9 +1162,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     const title = dated.childElementCount ? `Entries and relationships \u00b7 ${groupRange({ start, end })}`
       : "Entries and relationships \u00b7 no verified dates";
-    stubs.replaceChildren(el(doc, "h3", "", title),
-      el(doc, "p", "", `${timeline.nodes.length} entries and ${timeline.edges.length} relationships across the full timeline. ` +
-        "Zoom changes the chart, not this list."));
+    const counts = focusedLane === undefined
+      ? `${timeline.nodes.length} entries and ${timeline.edges.length} relationships across the full timeline. `
+      : `${rows.filter(({ kind }) => kind === "node").length} entries and ` +
+        `${rows.filter(({ kind }) => kind === "edge").length} relationships in ${laneTitle(focusedLane) ?? focusedLane}. `;
+    stubs.replaceChildren(el(doc, "h3", "", title), el(doc, "p", "", `${counts}Zoom changes the chart, not this list.`));
     listGroups = [];
     for (const [name, items] of [["Dated", dated], ["Undated or unverified", uncertain]] as const) {
       if (!items.childElementCount) continue;
@@ -1217,8 +1252,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let headingInset = axisInset;
   const headingInsetFor = (nextLevel: TimelineLevel, width: number, flowing: boolean, vertical: boolean) => {
     let inset = axisInset;
-    if (!vertical && flowing && nextLevel === "months" && width >= 900 && annotations.events.length) {
-      const headings = [el(doc, "span", "gt-event-heading", annotations.eventHeading),
+    if (!vertical && flowing && nextLevel === "months" && width >= 900 && scopedAnnotations().events.length) {
+      const headings = [el(doc, "span", "gt-event-heading", allAnnotations.eventHeading),
         ...timeline.lanes.flatMap((lane) => {
           const title = laneTitle(lane);
           return title ? [el(doc, "h3", "gt-lane-title", title)] : [];
@@ -1465,7 +1500,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         styleMeasurement(node, max, true);
         return node;
       });
-    const headingCross = vertical ? Math.max(65, measureHeading(annotations.eventHeading, headingMaxWidth).width + 4) : 0;
+    const headingCross = vertical ? Math.max(65, measureHeading(allAnnotations.eventHeading, headingMaxWidth).width + 4) : 0;
     const measureAnnotation = (text: string, kind: "period" | "event" | "heading", date?: string): LabelSize => {
         if (kind === "heading") return measureHeading(text);
         const maxInline = columns && kind === "event" ? eventInline : Math.max(1, Math.min(300,
@@ -1483,7 +1518,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         });
       };
     const arrangeAnnotations = () => measureBatch([() =>
-      layoutTimeAnnotations(annotations, view.domain, axisLength, axisCross, level, vertical,
+      layoutTimeAnnotations(scopedAnnotations(), view.domain, axisLength, axisCross, level, vertical,
         measureAnnotation, headingInset > axisInset, columns, axisInset)])[0]!;
     return { axisCross, maxWidth, measureNode, measureBatch, measureLabel, measureLabels, measureTitle, measureTitleMinimum, arrangeAnnotations,
       setColumn(width: number, titleLimit = 0) { column = width; wordLimit = titleLimit; } };
@@ -2098,7 +2133,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   // A level or data change's paint can exceed a frame. Its preparation and measurement (which only read layout
   // and write state for this paint) run in a task of their own after the request, and the frame renders.
   function prepareEarly() {
-    if (destroyed || frame === null || painting || prepared || !levelChanged && !dataChanged && !settling) return;
+    const selectionOnly = selectionChanged && !levelChanged && !dataChanged && !settling && paintedFrame !== undefined &&
+      paintedFrame.orientation === view.orientation &&
+      paintedFrame.domain.start === view.domain.start && paintedFrame.domain.end === view.domain.end;
+    if (destroyed || frame === null || painting || prepared || !levelChanged && !dataChanged && !settling && !selectionOnly) return;
     painting = true;
     try {
       prepared = beginPaint();
@@ -2109,8 +2147,26 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       painting = false;
     }
     if (settling) settleRender.port2.postMessage(null);
+    else if (selectionOnly) {
+      renderPending = true;
+      selectionRender.port2.postMessage(null);
+    }
+  }
+  /** Renders a prepared selection repaint in its own task; the frame that follows only shows it. */
+  function renderAhead() {
+    renderPending = false;
+    if (destroyed || frame === null || painting || !prepared) return;
+    win!.cancelAnimationFrame(frame);
+    frame = null;
+    painting = true;
+    try {
+      paint();
+    } finally {
+      painting = false;
+    }
   }
   function paint() {
+    selectionChanged = renderPending = false;
     const early = prepared;
     prepared = undefined;
     const fresh = early?.version === paintVersion;
@@ -2984,7 +3040,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (!action) return;
     const { kind, id } = action;
     if (kind === "event") {
-      const event = annotations.events.find(({ record }) => record.id === id);
+      const event = allAnnotations.events.find(({ record }) => record.id === id);
       if (!event) return;
       dismiss();
       clearAggregate();
@@ -2994,7 +3050,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const { source } = event.record;
       const line = el(doc, "p", "", describePlacement(event.placement));
       if (source) line.append(` \u2014 ${source}`);
-      appendCitations(line, annotations.eventCitations.get(id));
+      appendCitations(line, allAnnotations.eventCitations.get(id));
       if (!detailsEnabled && !inspector.isConnected) {
         inspector.classList.remove("gt-inspector");
         inspector.classList.add("gt-event-details");
@@ -3034,7 +3090,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           laneRevealKey = key;
           foldedFocus = undefined;
           setPressed(surface);
-        } else queue();
+        } else {
+          selectionChanged = true;
+          queue();
+        }
       }
       const inRelationshipPanel = presentation === "relationships" && context.contains(target);
       const navigate = kind === "node" && inRelationshipPanel;
@@ -3413,6 +3472,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (frame !== null) win.cancelAnimationFrame(frame);
       early.port1.close();
       settleRender.port1.close();
+    selectionRender.port1.close();
       tileChannel?.port1.close();
       root.remove();
       listRoot?.remove();

@@ -259,9 +259,14 @@ calendar axis, host-supplied accessible lane titles and an opt-in compact densit
 No calendar level or orientation renders a lane picker row. Lane title buttons
 have visible hover and focus states and focus one lane without changing the
 domain, zoom or an in-lane selection. Focused columns use the freed width;
-relationships to hidden lanes keep named endpoint stubs. The header's
+relationships to hidden lanes keep named endpoint stubs. In both orientations,
+the plot, axis and annotation layout drop context periods and events owned by
+another lane (their `lane` field); unowned ones stay as shared context. Key and
+lists then lists only the focused lane's entries and relationships touching it,
+still naming cross-lane endpoints. The header's
 **Showing [lane] only** chip, Escape (after any open details or preview), or
-activating the title again restores all lanes and their previous lane scroll.
+activating the title again restores all lanes, periods, events, the full list
+and the previous lane scroll.
 Focus and exit use M4 data-change motion only when enabled and not reduced.
 
 ### P0-09: Integration and lifecycle contract
