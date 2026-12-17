@@ -268,7 +268,7 @@ test("3D-T/02/04/05: density collapse and expansion, keyboard, isolated lifecycl
     assert.equal(await edge.evaluate((node) => node === document.activeElement), true);
     await link.focus();
     await mount.evaluate((host) => window.catalogueProbes[host.id].update(window.uncitedModel));
-    assert.equal(await link.count(), 0);
+    await link.waitFor({ state: "detached" });
     assert.equal(await edge.evaluate((node) => node === document.activeElement), true,
       "focus returns to the retained row when its citation is removed");
   }
