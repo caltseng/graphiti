@@ -92,7 +92,8 @@ fully fit an in-window card and favor columns that stay useful during nearby tim
     details appear in the host sidebar or next to the selection, never in a duplicate panel. "I
     clicked into something and this is super hard to understand what is going on here"
 12a. **Charts stay visible on selection.** Highlight a final-level item in the current chart
-     and put its details beside it. Animate drill in and out under the host's motion setting.
+     and put its details beside it. Re-activating that item keeps its details open without
+     restarting motion. Animate drill in and out under the host's motion setting.
      Use named icons or breadcrumbs for parent navigation, not visible "Up" text.
 12b. **One calm surface.** Put the chart, title and summary on the same background. Use thin
      surface-colored separators, crisp edges and short aligned leaders, without obscuring

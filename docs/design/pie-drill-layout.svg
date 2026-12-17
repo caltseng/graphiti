@@ -68,7 +68,7 @@
       <text x="889" y="311" font-size="10">Field note [2]</text>
     </g>
     <text x="20" y="343">Drill in: the chosen wedge opens into the next ring. Drill out reverses it; reduced motion snaps.</text>
-    <text x="20" y="364">Final slice: select again, click the chart background, or press Escape to clear without changing levels.</text>
+    <text x="20" y="364">Final slice: selecting it again keeps details open. Click the chart background or press Escape to clear.</text>
     <text x="20" y="385">Center chevron goes to the parent. A toolbar chevron replaces it for a solid pie or undersized hole.</text>
   </g>
 </svg>

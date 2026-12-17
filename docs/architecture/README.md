@@ -254,9 +254,10 @@ invalid on the replacement. Pass an explicit state to switch hierarchies and
 new radii to switch variants (`inner: 0` is solid). `onStateChange` runs only
 when the path or hierarchy changes. The browser uses the inner/outer radius
 ratio in a unit SVG; the host controls rendered size through CSS. Leaf selection
-leaves the path unchanged. `renderDetail` may return a DOM node for an in-chart
-detail, or use `onDetail` and `onDetailClear` to show and clear details in the
-host's adjacent panel. Both leaf callbacks that render the selection receive the
+leaves the path unchanged. Re-activating a leaf whose detail is already open
+does not recreate detail or fire callbacks. `renderDetail` may return a DOM
+node for an in-chart detail, or use `onDetail` and `onDetailClear` to show and
+clear details in the host's adjacent panel. Both leaf callbacks that render the selection receive the
 original typed record. Metadata descriptions are plain text, not injected
 markup; hosts own source links and the safety of any custom detail nodes.
 `resize` refreshes connector placement after a host style change, and `destroy`
