@@ -58,8 +58,6 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   const length = vertical ? size.height : size.width;
   const width = vertical ? layout.crossExtent : size.width + inset + axisInset;
   const height = vertical ? size.height + axisInset * 2 : layout.crossExtent;
-  svg.setAttribute("width", String(width));
-  svg.setAttribute("height", String(height));
   const graphics = doc.createDocumentFragment();
   const buttons = doc.createDocumentFragment();
   const element = <K extends keyof SVGElementTagNameMap>(
@@ -332,8 +330,12 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     routes.overflow.push(...overviewRouteOverflow(layout.routes, drawn, action, captions.routeName, captions.routeCaption));
   }
   for (const lane of lanes.values()) if (lane.hasChildNodes()) buttons.appendChild(lane);
-  svg.replaceChildren(graphics);
+  // Removing the focused old label can flush layout. Do it before mounting
+  // new graphics, and keep SVG size writes out of the route measurement pass.
   labels.replaceChildren(buttons);
+  if (svg.getAttribute("width") !== String(width)) svg.setAttribute("width", String(width));
+  if (svg.getAttribute("height") !== String(height)) svg.setAttribute("height", String(height));
+  svg.replaceChildren(graphics);
   // The caller trims the end tick with its other layout reads.
   mountAxisLabels(axis, axisLabels, false);
   return { ...routes, key, marks };

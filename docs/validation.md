@@ -1244,6 +1244,41 @@ long task.
 Local M0 zoom-transition runs on this shared machine are noisy; the hosted
 run is authoritative.
 
+#### Vertical glide commit quarantine
+
+The original [failure](https://github.com/caltseng/graphiti/actions/runs/49922924807/attempts/1)
+at 22:45:23 UTC on 16 Dec 2026 measured 16.8 ms p95, no long task during
+glide, and a 52 ms commit on AMD EPYC 7763. The [rerun](https://github.com/caltseng/graphiti/actions/runs/49922924807/attempts/2)
+at 22:53:54 UTC on the same CPU model measured 16.7 ms p95 and no long
+task at commit. A missing Long Tasks entry does not mean the commit cost 0 ms:
+it means no task reached the reporting floor. The rerun does not count
+toward re-enabling the gate.
+
+Chromium traces of the same vertical production flick on Windows / AMD
+Ryzen 9 5900HS, 1440 × 900, show forced style and layout in the synchronous
+resting repaint. The old focused label is removed after new SVG graphics
+have been inserted, so its focus teardown flushes layout before all plot
+writes are finished. The first continuation geometry read triggers another
+flush. Tick measurement and focus restoration also run in the same commit.
+The historical hosted run did not capture a trace, so the exact breakdown
+of its 52 ms task is unknown.
+
+| Trace (17 Dec 2026 UTC) | Render change | Style/layout at label replacement | Whole commit task |
+| --- | --- | ---: | ---: |
+| 05:30:16 | Baseline | 6.5 ms | 117.8 ms |
+| 05:31:31 | Replace labels before mounting SVG; avoid redundant sizing and level writes | 0.6 ms | 121.8 ms |
+| 05:32:46 | Also exclude hidden overscan from layout | 0.8 ms | 117.1 ms |
+
+Keep the write-order fix: the trace shows it removes the expensive
+intermediate layout, although the loaded local host did not show a total
+task improvement. Do not retain the overscan experiment: it did not clear
+the commit budget and its sample also missed the in-motion task budget.
+Without tracing, the retained patch measured 33.4 ms p95 on both
+orientations locally, with 86 ms horizontal and 102 ms vertical commit
+tasks. Those are misses, not hosted qualification evidence.
+Keep the original probe, limits and quarantine until 20 consecutive fresh
+hosted passes include AMD EPYC 7763.
+
 #### Pulled back to the extent (owner report)
 
 The owner reported that, zoomed in on the live church-history timeline,
