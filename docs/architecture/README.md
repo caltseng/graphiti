@@ -382,9 +382,15 @@ first to lanes whose clusters would otherwise merge (fewest missing rows first)
 and then to lanes whose cards would otherwise leave their dates. Sparse lanes
 take one row and dense lanes wrap, and groups form only when the pool runs out.
 The mount derives the pool from the free plot height (horizontal) or width
-(vertical), and relayouts a vertical plot with fewer rows if its measured
-tracks would overflow the width. It reuses that fitted pool for the same width
-and level, so pans and overscan tiles lay out once with stable lane widths.
+(vertical). A flowing vertical paint starts from the last fitted pool for the
+same width, lane count and level. It drops tracks when the measured layout
+overflows, or probes back toward the width-derived pool, keeping only growth
+that fits. The last of at most three extra builds tries one more track when
+larger probes fail. At the minimum, this can remove a group wide enough to
+overflow where its individual cards fit. Overscan tiles start from that
+paint's final pool. If a tile overflows the clip, it samples up to three
+smaller pools during preparation, including one track above the minimum
+before the minimum itself. A tile keeps its track widths throughout the paint.
 Off-domain ports stay available to routes. Leaders connect displaced labels
 to unchanged time coordinates; overlapping durations use separate rails.
 

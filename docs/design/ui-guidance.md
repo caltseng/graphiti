@@ -63,8 +63,8 @@ Hosts embedding Graphiti should follow these rules; gallery pages follow them to
 7. **Compact controls.** About 32 px tall on desktop, grouped in one toolbar row; phones keep
    44 px touch targets through hit area, not visual bulk.
 8. **Use free space for data.** Expand clusters into their members when there is room instead of
-   "+12 more"; size lanes to their content; open zoomed to the data extent; avoid large empty
-   regions.
+   "+12 more", including when a settled vertical pan frees space at the same zoom; size lanes
+   to their content; open zoomed to the data extent; avoid large empty regions.
 
 ## Charts
 

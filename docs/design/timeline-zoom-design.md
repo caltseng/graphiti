@@ -111,6 +111,9 @@ Their picker chrome (including m7, m8 and dark phone m14) is superseded by
 direct lane focus ([UI guidance](ui-guidance.md) rule 4).
 While a card or label is dragged, the drawing and date labels move together;
 release without crossing the drag threshold still activates.
+In the compact vertical overview, a settled pan can reclaim spare width for
+member cards. Their dates stay on the same proportional scale; only the
+allocation of tracks to lanes changes.
 
 **Lane focus (all levels).** Titles are buttons, including phone overview
 section titles. There is no separate filter row. The focused lane uses the

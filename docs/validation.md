@@ -190,6 +190,26 @@ on both baseline and candidate: this loaded host is not qualification
 evidence. The pan continuity, glide, playback, story, main, production,
 levels, framework and touch suites pass with the change.
 
+The predeclared hosted cohort ran 32 first attempts of the fix
+(`29ecbe5`, before integrating #129) and reused the 16 first attempts #113
+dispatched on `main` `eb265a0` as its baseline. There were no reruns.
+
+| Probe | `eb265a0` runs missing (16) | `29ecbe5` runs missing (32) |
+|---|---:|---:|
+| M8 timeline glide and commit | 2 (EPYC 7763: commits 51 and 57 ms, glide p95 33.3 ms) | 0 |
+| M3 production story | 0 | 0 |
+| P0-11 production selection | 3 (EPYC 7763: 52–54 ms) | 1 ([50026148227], EPYC 9V74) |
+
+The candidate covered seven CPU classes, including four EPYC 7763 runs.
+The remaining P0-11 miss was 61 ms on the first vertical relationship
+selection. Baseline run 50022819875 missed that same first vertical selection
+at 53 ms, so its cost comes before the tile set-up and is tracked as a
+separate investigation. That probe stays in the required gate. The
+predeclared zero-miss rule was not met, so this is partial progress, not a
+re-enable. M8 and M3 had no misses.
+
+[50026148227]: https://github.com/caltseng/graphiti/actions/runs/50026148227/attempts/1
+
 [50018341160]: https://github.com/caltseng/graphiti/actions/runs/50018341160/attempts/1
 [50018323888]: https://github.com/caltseng/graphiti/actions/runs/50018323888/attempts/1
 [50018312537]: https://github.com/caltseng/graphiti/actions/runs/50018312537/attempts/1
@@ -418,6 +438,23 @@ the 620px plot (18 groups), and filtering to nine lanes cuts that to 4 groups.
 On the sparse fixture in both orientations at 1440x900, the UG-8 budget check
 measured a 16.8ms pan p95 with no long tasks during wheel zoom, pan or settle,
 within the 20ms p95, 50ms pan-task and 150ms settle and zoom-task budgets.
+
+The vertical refit regression uses a 480px-high embed of the same fixture.
+It drags a 420-year window from 1560 to about 1450 and back with real scrollbars,
+at 1440x900, 1227x870 (1.5 scale) and 390x844. Local Chromium previously kept
+four group cards (one `+ N more`) in the sparse window at both desktop sizes.
+With refitting, the sparse window shows all members directly, and the dense
+window again summarizes on the return pan. At phone width the minimum lane
+tracks still use sideways overflow. The check compares exact record IDs,
+anchors to within 1px of proportional dates, settled card overlap, and
+overscan card widths during both drags. Controlled Chromium cases check
+expansion when larger probes overflow, at an exact fit, and when groups at
+the minimum overflow by one pixel. A dense neighbor case checks a 1325px
+clip where the minimum would clip a card but one more track fits.
+Set `GRAPHITI_TIMELINE_POOL_SCREENSHOTS`
+to an output directory to capture the settled sparse views. On the same local
+1440x900 vertical budget probe, pan p95 was 16.8ms before and 16.7ms after,
+with no long tasks during pan, settle or wheel zoom in either run.
 
 ### No footer below the frame
 
