@@ -1481,6 +1481,63 @@ window missed vsync. Main's unchanged M0 production gate also failed on that run
 `transitions` is on). The gate report now lists each slow frame's index and
 duration. Locally, index 1 (the frame that renders the change) is the slow one.
 
+#### Lineage drill update frame
+
+Pre-existing on `main` at `7a13c62`, the lineage gallery probe missed on a
+hosted EPYC 7763 runner. A matched diagnosis cohort
+([run 50115284846](https://github.com/caltseng/graphiti/actions/runs/50115284846))
+saw 1 miss in 24 untraced probes (p95 33.3 ms), with no script or long task.
+Its slow frames were index 0 (the drill update frame) and 1. Drill and up
+together sample about 31 frames, so two misses push p95 over 20 ms.
+
+Local Chromium traces of the gallery drill and up steps, 4× CPU throttle,
+1440 × 900, median of 7, in ms (main-thread `BeginMainFrame`):
+
+| Build | Drill update frame (layout) | Up update frame (layout) | Animation start frame |
+|---|---:|---:|---:|
+| `main`, motion on | 176 (66) | 89 (15) | 18, the frame after the update |
+| `main`, `dataChanges` off | 148 (46) | 96 (21) | — |
+| Fix, motion on | 159 (48) | 71 (9) | 20–22, two frames after the update |
+
+Two causes put motion work in frames 0 and 1:
+
+- Lineage started its FLIP animations and exit-copy fades inside the update
+  frame. The first animated frame then painted and layerized the SVG (about
+  15 ms at 4×) in the frame an overrun spills into. Lineage now uses the
+  same `deferStart` as the timeline: marks hold their first keyframe inline
+  for the update frame and the frame after it, then animate.
+- `reveal()` and `fit()` read `clientWidth`/`clientHeight` after `render()`.
+  That forced layout of the new scene at the old zoom, and `play()` laid out all
+  SVG text again at the new zoom. The surface size doesn't depend on the scene,
+  so the mount now reuses the ResizeObserver's reading.
+
+The remaining forced passes are `capture()` on the old scene and `play()` on
+the new one, whose layout motion-off rendering also pays. A second round tried
+`contain: strict` on the surface; the new scene's layout still walked the whole
+document, so it was not kept.
+
+Release cohort, declared before dispatch: [run 50119045403](https://github.com/caltseng/graphiti/actions/runs/50119045403),
+hosted `ubuntu-24.04`, 12 shards each running `main` (`7a13c62`) and the fix
+(`fa55543`) on the same machine in alternating order, 3 untraced probes per SHA
+per shard. The workflow ran a verbatim copy of the probe with the unchanged
+sampler and limits. Pass rule: the fix has no budget failure and fewer slow
+(>17 ms) update frames (index 0 or 1) than `main`.
+
+| Runner CPU | Probes per SHA | `main` failures / slow update frames | Fix failures / slow update frames |
+|---|---:|---:|---:|
+| EPYC 9V74 | 18 | 0 / 9 | 0 / 6 |
+| EPYC 9V45 | 6 | 0 / 0 | 0 / 1 |
+| Xeon 6975P-C | 6 | 0 / 0 | 0 / 0 |
+| EPYC 7763 | 3 | 0 / 3 | 0 / 2 |
+| Xeon Platinum 8370C | 3 | 0 / 1 | 0 / 1 |
+| Total | 36 | 0 / 13 | 0 / 10 |
+
+Every slow frame in both builds was the drill's index 0, about 33 ms;
+none was at index 1, and no long task was reported. The cohort didn't sample Xeon
+8573C, and `main` itself had no failure in it. The drill frame still misses
+vsync in about a quarter of probes: that frame renders the new scope, which
+`main` pays too. Its index-0 miss alone stays within the p95 rule.
+
 #### Round 5: contained exit ghosts
 
 Inside the paint frame, M4 adds about 0.8 ms in `play()` and about 2 ms of

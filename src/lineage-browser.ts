@@ -122,7 +122,7 @@ export function mountLineage<N extends LineageNode, E extends LineageEdge>(
     for (const node of scene.querySelectorAll<SVGElement>("[data-lineage-node]")) {
       yield [node.dataset.lineageNode!, node] as const;
     }
-  }, undefined, scene);
+  }, undefined, scene, { deferStart: true });
   drawing.append(scene);
   surface.append(drawing);
   const help = document.createElement("p");
@@ -145,7 +145,11 @@ export function mountLineage<N extends LineageNode, E extends LineageEdge>(
     }));
   const elements = new Map<string, SVGElement>();
   let zoom = 1, cx = layout.bounds.width / 2, cy = layout.bounds.height / 2;
-  const size = () => ({ width: Math.max(1, surface.clientWidth), height: Math.max(1, surface.clientHeight) });
+  // The surface's size doesn't depend on the scene, so the ResizeObserver's reading is reused. Reading
+  // clientWidth mid-update would force layout of the new scene at the old zoom, then again at the new one.
+  let surfaceSize: { width: number; height: number } | undefined;
+  const measure = () => ({ width: Math.max(1, surface.clientWidth), height: Math.max(1, surface.clientHeight) });
+  const size = () => surfaceSize ??= measure();
   function paintCamera() {
     const { width, height } = size();
     drawing.setAttribute("viewBox", `0 0 ${width} ${height}`);
@@ -410,6 +414,7 @@ export function mountLineage<N extends LineageNode, E extends LineageEdge>(
   appear();
   status.textContent = `${data.scope ?? options.name}: ${layout.nodes.length} cards, ${layout.edges.length} connections.`;
   const resize = new ResizeObserver(() => {
+    surfaceSize = measure();
     paintCamera();
     const focused = focusedMark();
     if (focused?.dataset.lineageNode !== undefined) reveal("node", focused.dataset.lineageNode);
