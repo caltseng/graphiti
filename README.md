@@ -213,6 +213,8 @@ the production timeline workload with fictional data. Choose 1,000 or 10,000
 records in the gallery to try denser timelines. After building and installing
 Chromium, run `node --test test/browser/timeline-production.mjs` for the production
 gates and `npm run benchmark:timeline` for the [full scale matrix](docs/validation.md#timeline-scale-benchmark).
+The [free-space checks](docs/validation.md#free-space-for-data) cover cluster expansion
+when a vertical pan makes room at the same zoom.
 The [compact vertical phone comparison](docs/validation.md#compact-vertical-phone-layout)
 reports matched mount and button-zoom geometry costs.
 After a build and Chromium installation, use `npm run benchmark` to reproduce
