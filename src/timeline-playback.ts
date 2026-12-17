@@ -338,19 +338,30 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
     }
   }
 
+  // Browsers can miss the media-query change event, so each tick re-reads the live level and
+  // pauses on a change before painting, matching sync().
+  function levelChanged() {
+    const level = settings.level();
+    if (level === motionLevel) return false;
+    motionLevel = level;
+    pause();
+    return true;
+  }
+
   function schedule() {
     if (settings.level() === "reduced") {
       const day = steps[after(steps, time!)]?.day ?? domain!.end;
       const delay = Math.max(500, duration / Math.max(1, steps.length)) / speed;
       timer = win.setTimeout(() => {
         timer = undefined;
+        if (levelChanged()) return;
         advance(day, win.performance.now());
         if (playing) schedule();
       }, delay);
     } else {
       frame = win.requestAnimationFrame((now) => {
         frame = undefined;
-        if (!domain) return;
+        if (!domain || levelChanged()) return;
         advance(Math.min(domain.end, from + Math.max(0, now - origin) / duration * speed * (domain.end - domain.start)), now);
         if (playing) schedule();
       });
@@ -365,6 +376,7 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
     captionTimer = undefined;
     stopTransition();
     playing = true;
+    motionLevel = settings.level();
     from = time!;
     origin = win.performance.now();
     updateControls();
