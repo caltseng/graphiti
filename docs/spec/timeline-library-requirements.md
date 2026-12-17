@@ -260,6 +260,8 @@ a separate group for undated or unverified records, counts covering the full
 model and an **On screen now** filter with the count drawn at the current zoom
 and lane position. Label actions that reveal offscreen endpoints. List activation
 selects and reveals on the plot by moving the chart, not the host or page.
+The reveal settles before presenting details; closing details and returning focus
+must preserve that range.
 Wheel zoom works anywhere over the plot, including parts a narrow drawing leaves bare.
 Pointer, touch and keyboard selection retain focus and highlighting on the
 activated chart control and announce the selection politely. Show built-in

@@ -477,7 +477,9 @@ selection is highlighted and announced in a polite live region. The inspector
 uses the preview card beside the selected mark, or a bottom sheet below
 600 CSS px, without taking layout space. It can scroll its own longer content.
 Set `inspector: false` to omit it entirely while keeping selection and
-`onViewChange` available for a host-owned details panel. Hover previews and the
+`onViewChange` available for a host-owned details panel. A calendar list reveal
+commits its measured range before opening the inspector or notifying the host,
+so a host may open a modal directly from the callback. Hover previews and the
 Key and lists merged list are independent of this option. Group and combined-route
 previews still provide member selection, and annotation events keep access to
 their citations because they are not graph selections.
