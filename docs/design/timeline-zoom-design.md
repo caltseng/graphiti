@@ -29,6 +29,43 @@ unexplained icons and `3 entries` groups that are "meaningless" zoomed out. Owne
    beside the mocks and states any deliberate difference.
 5. **Keep mocks current.** A change to the design updates the mocks in the same PR.
 
+## Owner-approved true-date layout
+
+The [mock matrix](mocks/timeline/true-date-cases.json) covers overview, decades,
+years and months in both orientations, plus phone overview, phone detail,
+and the phone cluster preview. [Regional church history](mocks/timeline/true-history-overview.png)
+shows the same rules against synthetic church-history-shaped data. These are
+design captures, not runtime or performance evidence.
+
+| View | Horizontal | Vertical |
+| --- | --- | --- |
+| Overview | [Desktop](mocks/timeline/true-overview.png) | [Desktop](mocks/timeline/true-vertical-overview.png) · [Phone](mocks/timeline/true-phone-overview.png) |
+| Decades | [Desktop](mocks/timeline/true-decades.png) | [Desktop](mocks/timeline/true-vertical-decades.png) · [Phone](mocks/timeline/true-phone-decades.png) |
+| Years | [Desktop](mocks/timeline/true-years.png) | [Desktop](mocks/timeline/true-vertical-years.png) · [Phone](mocks/timeline/true-phone-years.png) |
+| Months | [Desktop](mocks/timeline/true-months.png) | [Desktop](mocks/timeline/true-vertical-months.png) · [Phone](mocks/timeline/true-phone-detail.png) · [Preview](mocks/timeline/true-group-preview.png) |
+
+- Use the earlier of the real member starts as the cluster card's start edge.
+  At any zoom where cards fit at their own starts, show them separately.
+  A cluster names the era using curated titles or member names, shows the member count and span, and
+  lists all members in its preview. A preview never forces overlapping cards
+  open at the current scale.
+- Render every member's lifespan at its own dates; never substitute a cluster
+  span for its member lifespans. Dates retain data precision: `1054`,
+  `1814–1846`, `1935–now`, `1517–?`; accessible names spell out the range and
+  ending. At phone widths use the same proportional calendar, not a row
+  of cards laid out independently of date.
+- Place cards, markers, and routes in timeline coordinates before clipping to
+  the viewport. A pan changes only the visible slice, including during glide
+  and settle. An earlier body's line enters from the viewport edge; any
+  continuing name belongs in fixed lane chrome, not in an edge card.
+
+The approved 2026-12-15 visuals below remain useful for relationship labels
+and other unaffected details, but are not the reference for card
+packing, spans, or panning. In the reported overview, a `1907–1924` entry
+appears beside the 1600 tick. In the regional-history view the body
+starting in 1907 sits between 1800 and 2000, and a dense group near 1606 starts
+at 1606 rather than occupying that space with displaced cards.
+
 ## Principles
 
 - **Every mark says what it is.** No bare counts (`3 entries`, `4 × split`), no `Link`, no `↗`.
@@ -66,20 +103,13 @@ unexplained icons and `3 entries` groups that are "meaningless" zoomed out. Owne
 
 Levels switch on visible span (thresholds are starting points, to be tuned with hysteresis).
 
-| Level | Visible span (1440 px) | Bodies | Groups | Relationships | Mock |
-| --- | --- | --- | --- | --- | --- |
-| 1 · Overview | > ~60 years | One band per lane for the governing line; two-line label inside (name, years) or below with a leader; exiled, rival and occupying bodies as hollow bars on a thin track beneath, stacked when they overlap. Successive governing bands alternate two AA teal shades. | Curated groups become tinted, outlined **named eras** with tick marks at member start dates ("Allied occupation of Germany 1945–49"). | Only **landmark** events by name ("Anschluss · 1938"); adjacent lanes get a short arrow, distant lanes a stub ("Munich Agreement · 1938 → Nazi Germany"). | [m1](mocks/timeline/m1-overview.png) |
-| 2 · Decades | ~20–60 years | **Card** at start date (name + dates) with the true lifespan line beneath; exiled, rival and occupying bodies have a hollow lifespan and their role as text on the card ("in exile", "Axis puppet state"); long-running earlier bodies as context lines. | **Stacked cards**: title + member list ("US, British, French and Soviet zones, Bizone and Trizone"), dates. | Curves from the source lifespan at the relationship date to the target card, labeled phrase · year; bundled by source, phrase and date; plain "became" successions are arrows without labels; distant lanes as named stubs. | [m2](mocks/timeline/m2-decades.png) |
-| 3 · Years | ~4–20 years | Every body is a card or named context line. | Groups **open into titled containers** holding their member cards. | Every non-trivial relationship labeled; bundles keep one sentence for a fan-out. | [m3](mocks/timeline/m3-years.png) |
-| 4 · Months | < ~4 years | Month-precision cards; context lines for earlier bodies. | Containers. | All relationships labeled, including "became"; month dates. A wartime-events lane (points and spans) sits on top. | [m4](mocks/timeline/m4-months.png) |
-| Selected story | any | The selected lineage is fully labeled across lanes; everything else fades to grey lines. | Members shown individually. | A story panel lists each relationship in order as a sentence, bundled ("1945 Nazi Germany occupied as American, British, French and Soviet occupation zones"). | [m5](mocks/timeline/m5-focus.png) |
-| Phone overview | 390 px | Compact strip per lane, then a dated list of every era and body (secondary bodies muted). | Named eras in the list. | Landmark events listed as dated sentences. | [m6](mocks/timeline/m6-phone-overview.png) |
-| Vertical · decades | ~20–60 years, time runs down | Each lane has an upright title button and thin 12 px lifespan tracks. Cards share a column, wrapping sideways when full, with leaders to true starts. | Stacked cards, as at decades. | Labeled curves and named stubs, as at decades. | [m7, historical chrome](mocks/timeline/m7-vertical.png) |
-| Phone vertical | 390 px, one visible slice | The same cards, tracks and leaders; scroll sideways for the remaining lanes or choose a country to filter. | Stacked cards. | Labeled curves. | [m8](mocks/timeline/m8-phone-vertical.png) |
-| Group preview | any level with a group | Unchanged. | Hover, focus or tap opens an in-place popover listing every member with dates, with **Show** per member, **Open group in place** and **Zoom to** the group's dates. | Unchanged. | [m9](mocks/timeline/m9-preview-group.png) |
-| Route preview | any level with a combined route | Unchanged. | Unchanged. | The combined route opens a popover listing each relationship as source → target with its phrase and exact date, a **Select** action per relationship, **Show all endpoints** and **Copy as text**. | [m10](mocks/timeline/m10-preview-route.png) |
-| Phone preview | 390 px | Unchanged. | The same group or route preview opens as a bottom sheet on tap. | As route preview. | [m11](mocks/timeline/m11-phone-preview.png) |
-| Dark theme | any | Same meanings and shapes with re-measured tokens (see *Dark theme* under the visual design system). | As the matching light level. | As the matching light level. | [m12](mocks/timeline/m12-dark-overview.png), [m13](mocks/timeline/m13-dark-decades-preview.png), [m14](mocks/timeline/m14-dark-phone-vertical.png) |
+The historical m1–m14 matrix is superseded by the true-date matrix above. At every zoom in both orientations, each card starts within 2 px of its date;
+clusters start at the earliest member. Measure wrapped cards across the complete lane.
+Only collisions at the current scale and lane width create clusters; only split when
+members fit at their own dates. Keep individual lifespan lines. Drag and glide translate
+cards, tracks, routes, labels and markers together. Only fixed chrome (axis, headings,
+continuation names) stays put. Earlier lifespans enter from the edge without docked cards.
+Settling never reallocates rows, adds or drops marks or moves them more than 2 px.
 
 **One chart at every level.** Desktop and phone use one date axis and one plot,
 even when event tracks and lane columns do not fit side by side. At desktop
@@ -111,9 +141,7 @@ Their picker chrome (including m7, m8 and dark phone m14) is superseded by
 direct lane focus ([UI guidance](ui-guidance.md) rule 4).
 While a card or label is dragged, the drawing and date labels move together;
 release without crossing the drag threshold still activates.
-In the compact vertical overview, a settled pan can reclaim spare width for
-member cards. Their dates stay on the same proportional scale; only the
-allocation of tracks to lanes changes.
+Lane allocations never depend on pan position.
 
 **Lane focus (all levels).** Titles are buttons, including phone overview
 section titles. There is no separate filter row. The focused lane uses the
@@ -136,26 +164,15 @@ Germany                         Date | Germany          |
         To [named endpoint]         | To [named endpoint] |
 ```
 
-**The chart stays drawn while it moves.** A drag or glide along time never shows a
-blank region where records exist. Beside the painted view the renderer keeps inert
-layouts of the neighbouring spans (one view length or more on each side), prepared
-in small steps while the chart is at rest and extended as the moving view nears
-their edge, so content arrives already laid out. Cards whose dates run past the
-leading edge stay pinned there, and cards placed inside the trailing edge stay
-inside it until their start slides out, exactly as the layout at rest would place
-them. A record that runs across a view boundary is drawn once: the painted copy
-until the view has moved half a length toward the neighbour, then the
-neighbour's. The range label, ticks and a paused playback date follow the moving
-view. On release the settled layout takes over in the frame after the glide stops,
-and anything it places differently eases there with the 220 ms keyed move instead
-of jumping.
+**One moving drawing.** At every zoom in both orientations, each card starts within 2 px of its date;
+clusters start at the earliest member. Measure wrapped cards across the complete lane.
+Only collisions at the current scale and lane width create clusters; only split when
+members fit at their own dates. Keep individual lifespan lines. Drag and glide translate
+cards, tracks, routes, labels and markers together. Only fixed chrome (axis, headings,
+continuation names) stays put. Earlier lifespans enter from the edge without docked cards.
+Settling never reallocates rows, adds or drops marks or moves them more than 2 px.
 
-**Phones use vertical for detail levels.** Horizontal decades, years and months were mocked at
-390 px and rejected: about 11 px per year cannot hold 150 px cards, so cards and sentences
-overlapped. On viewports narrower than about 600 px, the overview keeps its strip-and-list layout
-(`m6`) and every detail level defaults to vertical; at phone width only part
-of the scrollable chart may be visible (`m8`, `m14`). Users may still choose
-horizontal; the domain then fits the width and extra rows scroll vertically.
+Phones default to vertical at every level unless explicitly oriented.
 
 ### Transitions between levels
 

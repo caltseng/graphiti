@@ -62,9 +62,13 @@ Hosts embedding Graphiti should follow these rules; gallery pages follow them to
    `635-2025 CE`).
 7. **Compact controls.** About 32 px tall on desktop, grouped in one toolbar row; phones keep
    44 px touch targets through hit area, not visual bulk.
-8. **Use free space for data.** Expand clusters into their members when there is room instead of
-   "+12 more", including when a settled vertical pan frees space at the same zoom; size lanes
-   to their content; open zoomed to the data extent; avoid large empty regions.
+8. **Name the era, not the lane.** In 2D, 3D and previews use exact curated
+   membership first, then the first lane era containing every start. If none
+   covers the cluster, use host `groupTitle` for
+   the members; otherwise use names that fit, a shared stem, or significant member names.
+   Count and span are secondary. Reject bare counts, lane names and lane-plus-count labels.
+   Owner: “Even "Germany - 9 bodies" isn't meaningful because it's in the germany swimlane so it's obvoius. It should actulaly be a meaningful representation of the era if possible.”
+   Cluster only when cards collide at their true dates; zoom opens only those that fit.
 
 ## Charts
 
@@ -73,10 +77,13 @@ Hosts embedding Graphiti should follow these rules; gallery pages follow them to
 10. **One scrollbar.** Never nest scrollers on the same axis; the time axis moves by pan and zoom,
     never by a native scrollbar. "Why are there 2 scrollbars. This seems wrong. Should only have
     1 scroll bar"
-11. **Direct, continuous pan and zoom.** Content follows the pointer, stays fully drawn during
-    drag and glide (no blank regions or pop-in), drag works from anywhere including cards, and a
-    click without movement still selects. "I can't click and drag." / "When I pan the stuff is
-    not loaded in properly." / "The vertical pan being broken makes it unusable"
+11. **Direct, continuous pan and zoom.** Drag from any card; a click still selects. At every zoom in both orientations, each card starts within 2 px of its date;
+clusters start at the earliest member. Measure wrapped cards across the complete lane.
+Only collisions at the current scale and lane width create clusters; only split when
+members fit at their own dates. Keep individual lifespan lines. Drag and glide translate
+cards, tracks, routes, labels and markers together. Only fixed chrome (axis, headings,
+continuation names) stays put. Earlier lifespans enter from the edge without docked cards.
+Settling never reallocates rows, adds or drops marks or moves them more than 2 px.
 12. **Selection never moves the reader.** No scroll jumps or focus moves away from the chart;
     details appear in the host sidebar or next to the selection, never in a duplicate panel. "I
     clicked into something and this is super hard to understand what is going on here"
@@ -85,7 +92,9 @@ Hosts embedding Graphiti should follow these rules; gallery pages follow them to
 14. **Readable text alternatives.** One titled list, one column, date order, one sentence per
     entry, no meaning carried only by styling (such as outlines). Lists open behind a button
     (rule 3) or in a host element, not stacked below the chart.
-15. **Dates at data precision.** `1054`, not `1054-01-01`.
+15. **Compact dates.** Wrap names to a second line before shortening. Never truncate dates. Show `1814–1846`,
+   `1935–now`, `1517–?` or `1054`; at months use at most abbreviated month and year.
+   Speak ranges and endings in accessible names, e.g. “1935 to present”.
 16. **Understandable marks and icons.** Every icon or mark has an obvious meaning or a visible
     label and is in the key. "I also don't understand the icons."
 17. **Do not trade away clarity.** Compare against the previous version; the calendar timeline
@@ -123,7 +132,7 @@ Answer each for every UI change and note the answers, with screenshots, in the P
 - [ ] One continuous chart, one axis and one scrollbar per axis; time moves only by pan and
       zoom (9, 10).
 - [ ] Drag from anywhere stays fully drawn; a click without movement selects (11).
-      Pinned cards still in view stay drawn even if the overscan tile omits them.
+      Earlier lifespans enter at the edge without pinned cards or a jump at settle.
 - [ ] Selecting never scrolls the page or host or moves focus away; no duplicate details
       panel (12).
 - [ ] Hover previews close on pan and pointer leave (13).

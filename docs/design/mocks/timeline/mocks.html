@@ -90,6 +90,10 @@ import { states, statesLanes, war } from "/demo/ww2-fixtures.mjs";
 import { shortLabels, secondary, roles, groups, headlines, periods } from "./ww2-presentation.mjs";
 
 const q = new URLSearchParams(location.search);
+if (q.has("true")) {
+  const { renderTrueDateMock } = await import("./true-date.mjs");
+  renderTrueDateMock(q);
+} else {
 const level = q.get("level") ?? "overview";
 const LEVELS = {
   overview: { range: [1860, 1993], name: "1 · Overview", title: "A century of states, 1860–1990",
@@ -819,6 +823,7 @@ plot.style.height = `${bottom + 8}px`;
 plot.style.width = `${right + 8}px`;
 svg.setAttribute("width", Math.max(W, right + 8)); svg.setAttribute("height", bottom + 8);
 window.ready = true;
+}
 </script>
 </body>
 </html>

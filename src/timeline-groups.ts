@@ -39,7 +39,7 @@ export function groupCaption<N>(members: readonly TimelineNode<N>[], bounds: Tim
     (b.end > domain.start || placement.kind === "interval" && placement.end.kind === "ongoing")).length;
   const count = visible === members.length ? `${members.length} members` : `${visible} of ${members.length} members in view`;
   const summary = [count, groupRange(bounds), ...qualifiers].join(" \u00b7 ");
-  return stacked ? `${members.map(({record}) => name(record)).join(", ")} \u00b7 ${summary}` : summary;
+  return `${members.map(({record}) => name(record)).join(", ")} \u00b7 ${summary}`;
 }
 
 export function decorateDetailGroup(button: HTMLElement, caption: string, stacked: boolean): void {
@@ -51,20 +51,12 @@ export function decorateDetailGroup(button: HTMLElement, caption: string, stacke
   button.append(sub);
 }
 
-export function curatedGroupTitle(groups: readonly TimelineCuratedGroup[] | undefined, ids: readonly string[]) {
-  const members = new Set(ids);
-  return groups?.find((group) => group.members.length === members.size &&
-    new Set(group.members).size === members.size && group.members.every((id) => members.has(id)))?.title.trim();
-}
+export { curatedGroupTitle } from "./timeline-names.js";
 
 export function groupRange(bounds: TimeDomain): string {
   const start = formatCalendarDay(bounds.start, "year");
   const end = formatCalendarDay(bounds.end - 1, "year");
-  return start === end ? start : `${start} \u2013 ${end}`;
-}
-
-export function groupContext(count: number, bounds: TimeDomain): string {
-  return `${count} entries \u00b7 ${groupRange(bounds)}`;
+  return start === end ? start : `${start}–${end}`;
 }
 
 export function addGroupContext(button: HTMLButtonElement, context: string): void {

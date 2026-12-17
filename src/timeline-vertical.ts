@@ -39,7 +39,7 @@ export function narrowDetailOrientation(
   level: TimelineLevel, width: number, current: TimelineOrientation, explicit: boolean,
 ): TimelineOrientation {
   if (explicit || width <= 0 || width >= narrowPlotWidth) return current;
-  return level === "overview" ? "horizontal" : "vertical";
+  return "vertical";
 }
 
 /** Reserve space for later labels before placing each one near its date. Grow sideways, never down. */

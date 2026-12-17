@@ -6,24 +6,27 @@ import { timeScale, type TimeDomain } from "./timeline-viewport.js";
 const unpadded = (value: string) => value.replace(/^0+(?=\d)/, "");
 
 export const describeDate = ({ original }: NormalizedDate): string =>
-  `${original.approximate ? "About " : ""}${unpadded(original.value)}`;
+  `${original.approximate ? "About " : ""}${unpadded(original.value.slice(0, 4))}`;
 
 export const describeMonthDate = (date: NormalizedDate): string =>
   `${date.original.approximate ? "About " : ""}${date.precision === "year"
     ? unpadded(date.original.value) : formatCalendarDay(date.firstDay, "month")}`;
 
 export function describePlacement(
-  placement: NormalizedPlacement, date: (value: NormalizedDate) => string = describeDate,
+  placement: NormalizedPlacement, date: (value: NormalizedDate) => string = describeDate, spoken = false,
 ): string {
+  const range = (a: string, b: string) => a === b ? a : `${a}${spoken ? " to " : "–"}${b}`;
   switch (placement.kind) {
     case "point": return date(placement.date);
-    case "uncertain": return `Uncertain: ${date(placement.earliest)} to ${date(placement.latest)}`;
+    case "uncertain": return `Uncertain: ${range(date(placement.earliest), date(placement.latest))}`;
     case "unplaced": return "Date not supplied";
-    case "interval": return `${date(placement.start)} to ${
-      placement.end.kind === "known" ? date(placement.end.date) :
-        placement.end.kind === "ongoing" ? "ongoing" : "an unknown end"}`;
+    case "interval": return range(date(placement.start), placement.end.kind === "known"
+      ? date(placement.end.date) : placement.end.kind === "ongoing" ? spoken ? "present" : "now" : spoken ? "unknown" : "?");
   }
 }
+
+export const spokenPlacement = (placement: NormalizedPlacement) =>
+  describePlacement(placement, describeMonthDate, true);
 
 export const startDay = (placement: NormalizedPlacement) =>
   placement.kind === "point" ? placement.date.firstDay :
@@ -39,7 +42,7 @@ export function describeDateRange(
     .sort((a, b) => startDay(a.placement) - startDay(b.placement) ||
       (a.record.id < b.record.id ? -1 : a.record.id > b.record.id ? 1 : 0))
     .map(({ placement }) => describePlacement(placement)))];
-  return dates.length === 1 ? dates[0]! : `${dates[0]} \u2013 ${dates.at(-1)}`;
+  return dates.length === 1 ? dates[0]! : `${dates[0]}–${dates.at(-1)}`;
 }
 
 export function formatDay(day: number): string {

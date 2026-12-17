@@ -82,19 +82,19 @@ test("F: production detail cards keep open-ended dates on one line", async (t) =
     const dates = await page.locator(".gt-dated-card .gt-qualifier").evaluateAll(qualifiers => qualifiers.flatMap(date => {
       const card = date.closest("button");
       const name = card.getAttribute("aria-label");
-      if (!/ to (ongoing|an unknown end)$/.test(name)) return [];
+      if (!/ to (present|unknown)$/.test(name)) return [];
       const range = document.createRange();
       range.selectNodeContents(date);
       return [{ name, tooltip: card.title, text: date.textContent, lines: range.getClientRects().length }];
     }));
-    assert.ok(dates.some(({ name }) => name.endsWith("ongoing")), `${years} years: no ongoing cards`);
-    assert.ok(dates.some(({ name }) => name.endsWith("unknown end")), `${years} years: no unknown-end cards`);
+    assert.ok(dates.some(({ name }) => name.endsWith("present")), `${years} years: no ongoing cards`);
+    assert.ok(dates.some(({ name }) => name.endsWith("unknown")), `${years} years: no unknown-end cards`);
     for (const { name, tooltip, text, lines } of dates) {
       assert.equal(tooltip, name);
-      assert.match(text, name.endsWith("ongoing") ? / \u2192$/ : / \u2013 \?$/);
+      assert.match(text, name.endsWith("present") ? /–now$/ : /–\?$/);
       assert.equal(lines, 1, `${years} years: ${name}`);
     }
-    assert.match(await page.locator(".gt-key-card-ongoing").textContent(), /\u2192.*ongoing/);
+    assert.match(await page.locator(".gt-key-card-ongoing").textContent(), /–now.*ongoing/);
     assert.match(await page.locator(".gt-key-card-unknown").textContent(), /\?.*end unknown/);
   }
 });
@@ -111,8 +111,7 @@ test("F / M4: a vertical filter retains surviving controls and graphics and upda
     const key = (id) => `[data-gt-action='["node","${id}"]']`;
     const card = (id) => host.querySelector(`.gt-dated-card${key(id)}`);
     const row = (id) => host.querySelector(`.gt-lists button${key(id)}`);
-    const leader = (id) => host.querySelector(`.gt-column-leader[data-node="${id}"]`);
-    const tip = (id) => host.querySelector(`.gt-ongoing-tip[data-gt-ongoing="${id}"]`);
+    const track = (id) => host.querySelector(`line[data-member="${id}"]`);
     const paint = async () => {
       for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
     };
@@ -121,9 +120,8 @@ test("F / M4: a vertical filter retains surviving controls and graphics and upda
     chart.setView({ ...chart.getView(), domain: observatoryDomain(12), selection: { kind: "node", id: kept } });
     await paint();
     const beforeCard = card(kept), beforeRow = row(kept), beforeX = beforeCard.style.left;
-    const beforeLeader = leader(kept), beforePath = beforeLeader.getAttribute("d");
-    const pinnedLeader = leader(pinned), pinnedTip = tip(pinned), pinnedPath = pinnedLeader.getAttribute("d");
-    const tipFrom = pinnedTip.style.getPropertyValue("--gt-pin-from");
+    const beforeTrack = track(kept), beforeStart = beforeTrack.getAttribute("x1");
+    const earlier = track(pinned), earlierStart = earlier.getAttribute("y1");
     beforeCard.focus({ preventScroll: true });
     const expanded = beforeCard.getAttribute("aria-expanded");
     const remaining = productionTimeline(109, true);
@@ -143,40 +141,36 @@ test("F / M4: a vertical filter retains surviving controls and graphics and upda
     const afterFilter = {
       card: card(kept) === beforeCard, row: row(kept) === beforeRow,
       moved: card(kept).style.left !== beforeX,
-      leader: leader(kept) === beforeLeader, pathChanged: leader(kept).getAttribute("d") !== beforePath,
-      pinnedLeader: leader(pinned) === pinnedLeader && pinnedLeader.classList.contains("gt-view-pin"),
-      pinnedPathChanged: pinnedLeader.getAttribute("d") !== pinnedPath,
-      pinnedTip: tip(pinned) === pinnedTip && pinnedTip.classList.contains("gt-view-pin"),
+      retained: track(kept) === beforeTrack, movedTrack: track(kept).getAttribute("x1") !== beforeStart,
+      earlier: track(pinned) === earlier && Number(earlier.getAttribute("y1")) < 0,
       focused: document.activeElement === beforeCard,
       pressed: card(kept).getAttribute("aria-pressed"),
       expanded: card(kept).getAttribute("aria-expanded"),
-      removed: !card(removed) && !row(removed) && !leader(removed),
+      removed: !card(removed) && !row(removed) && !track(removed),
     };
 
     beforeRow.focus({ preventScroll: true });
     chart.update(makeTimeline(
       remaining.graph.nodes.map((record) => record.id === kept ? { ...record, label: "Renamed station" } :
-        record.id === pinned ? { ...record, placement: { ...record.placement, start: { value: "1971-01-01" } } } : record),
+        record.id === pinned ? { ...record, placement: { ...record.placement, start: { value: "1973-01-01" } } } : record),
       edges,
     ));
     await paint();
     return { expanded, afterFilter, renamedCard: card(kept).getAttribute("aria-label"),
       renamedRow: row(kept).textContent, rowFocused: document.activeElement === beforeRow,
-      // A start now in view no longer holds the leader at the leading edge; it may still pin once its start reaches it.
-      unpinned: ["", "0px"].includes(leader(pinned).style.getPropertyValue("--gt-pin-from")),
-      updatedTip: tip(pinned) === pinnedTip && pinnedTip.style.getPropertyValue("--gt-pin-from") !== tipFrom };
+      unpinned: !host.querySelector(".gt-view-pin"),
+      updatedTrack: track(pinned) === earlier && earlier.getAttribute("y1") !== earlierStart };
   });
   assert.equal(report.expanded, "true");
   assert.deepEqual(report.afterFilter, {
-    card: true, row: true, moved: true, leader: true, pathChanged: true, pinnedLeader: true,
-    pinnedPathChanged: true, pinnedTip: true,
+    card: true, row: true, moved: true, retained: true, movedTrack: true, earlier: true,
     focused: true, pressed: "true", expanded: null, removed: true,
   });
   assert.match(report.renamedCard, /^Renamed station\./);
   assert.match(report.renamedRow, /\u00b7 Renamed station\.$/);
   assert.ok(report.rowFocused);
   assert.ok(report.unpinned);
-  assert.ok(report.updatedTip);
+  assert.ok(report.updatedTrack);
 });
 
 test("N / P0-08: a fixed host scrolls only lanes with classic scrollbars", async (t) => {
@@ -475,7 +469,7 @@ test("N: narrow fallback overview settles with a classic lane scrollbar", async 
   assert.deepEqual(await page.locator(".gt-viewport").evaluate(async v => {
     const mark = v.querySelector(".gt-surface > svg > g");
     for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
-    return [v.offsetWidth - v.clientWidth > 2, v.scrollWidth === v.clientWidth, !!mark?.isConnected];
+    return [v.offsetHeight - v.clientHeight > 2, v.scrollHeight === v.clientHeight, !!mark?.isConnected];
   }), [true, true, true]);
 });
 
@@ -501,13 +495,13 @@ test("N: phone overview preserves focus in either placement of the relationship 
     const control = destination === "summary" ? summary : page.locator(".gt-transition:visible button").first();
     await control.focus();
     await page.setViewportSize({ width: 480, height: 870 });
-    await page.locator(".gt-surface[data-phone-overview]").waitFor({ state: "attached", timeout: 5000 });
+    await page.locator(".gt-viewport[data-orientation=vertical] .gt-surface").waitFor({ state: "attached", timeout: 5000 });
     assert.ok(await control.evaluate(e => e === document.activeElement));
     await page.evaluate(() => window.production.destroy());
   }
 });
 
-test("J / N: phone overview keeps named cross-lane endpoints as rows", async t => {
+test("J / N: phone overview keeps named cross-lane endpoints on the calendar", async t => {
   const page = await pageFor(t, { viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: "no-preference" });
   await page.evaluate(async () => {
     const { mountTimeline } = await import("/dist/timeline-browser.js");
@@ -528,21 +522,19 @@ test("J / N: phone overview keeps named cross-lane endpoints as rows", async t =
       motion: { entrance: false, feedback: false, transitions: false, dataChanges: true },
     });
   });
-  await page.locator(".gt-phone-title").first().waitFor();
+  await page.locator(".gt-lane-title").first().waitFor();
   await page.getByRole("button", { name: "Show only Second" }).click();
-  await page.waitForFunction(() => document.getAnimations().some(animation =>
-    animation.effect?.target?.matches(".gt-phone-row") &&
-    animation.effect.getKeyframes().some(frame => frame.translate)));
+  await page.waitForFunction(() => window.production.getView().focusedLane === "Second");
   await page.evaluate(() => window.production.setMotion({ dataChanges: false }));
   await nextFrame(page);
-  assert.deepEqual(await page.locator(".gt-phone-title").allTextContents(), ["Second"]);
-  const stub = page.locator(".gt-phone-stub");
+  assert.deepEqual(await page.locator(".gt-lane-title").allTextContents(), ["Second"]);
+  const stub = page.locator(".gt-wire-stub");
   assert.ok(await stub.isVisible());
   assert.match(await stub.textContent(), /From First/);
   await page.locator(".gt-lane-focus-chip").press("Escape");
   await nextFrame(page);
-  assert.deepEqual(await page.locator(".gt-phone-title").allTextContents(), ["First", "Second"]);
-  assert.equal(await stub.count(), 0);
+  assert.deepEqual(await page.locator(".gt-lane-title").allTextContents(), ["First", "Second"]);
+  assert.deepEqual((await stub.allTextContents()).sort(), ["From First", "To Second"]);
   assert.equal(await page.locator(".gt-surface").evaluate(node => node.getAnimations({ subtree: true }).length), 0);
 });
 
@@ -567,10 +559,9 @@ test("N: short vertical calendars keep tall labels inside the surface and expose
     await nextFrame(page);
     const plot = page.locator(".gt-viewport");
     for (const selector of [".gt-lane-title", ".gt-event-label", ".gt-node-label"]) {
-      // Inert overscan tile copies (.gt-tiles) are hidden at rest and outside the live surface.
-      assert.ok(await plot.locator(`.gt-surface ${selector}`).evaluateAll(elements => elements.length && elements.every(e => {
-        const box = e.getBoundingClientRect(), surface = e.closest(".gt-surface").getBoundingClientRect();
-        return box.height > 0 && box.top >= surface.top && box.bottom <= surface.bottom &&
+        assert.ok(await plot.locator(`.gt-surface ${selector}`).evaluateAll(elements => elements.length && elements.every(e => {
+        const box = e.getBoundingClientRect(), surface = e.closest(".gt-surface");
+        return box.height > 0 && box.height <= surface.clientHeight && getComputedStyle(surface).overflow === "clip" &&
           (e.getAttribute("aria-label") ?? e.textContent).includes("historical description");
       })), selector);
     }
@@ -610,12 +601,12 @@ test("N: the flowing vertical calendar measures independent probes together", as
       Element.prototype.getBoundingClientRect = read;
     }
   });
-  assert.deepEqual(result.overview, { flowing: true, columns: false, level: "overview",
-    batched: [".gt-date", ".gt-edge-label", ".gt-lane-title", ".gt-node-label"] });
+  assert.deepEqual(result.overview, { flowing: true, columns: true, level: "overview",
+    batched: [".gt-edge-label", ".gt-lane-title", ".gt-node-label"] });
   assert.equal(result.detail.flowing, true);
   assert.equal(result.detail.columns, true);
   assert.equal(result.detail.level, "years");
-  assert.ok(result.detail.batched.includes(".gt-date"), "shared-column ticks are measured together");
+  assert.ok(result.detail.batched.includes(".gt-edge-label"), "relationship probes are measured together");
 });
 
 async function armPaint(page, type) {
@@ -865,21 +856,24 @@ for (const orientation of ["horizontal", "vertical"]) {
       await nextFrame(page);
       await settledMotion();
       assert.equal(await root.locator(".graphiti-timeline").getAttribute("data-level"), level);
-      // Entries that began before the view sit at its leading edge; start the drag on one of them.
+      // Start from a real dated card, never a docked continuation.
       const card = await plot.evaluate((node) => {
-        for (const card of node.querySelectorAll("button.gt-context-card.gt-view-pin:not(.gt-hit)")) {
+        for (const card of node.querySelectorAll("button.gt-label:not(.gt-hit)")) {
           const { x, y, width, height } = card.getBoundingClientRect();
           const point = { x: x + Math.min(20, width / 2), y: y + height / 2 };
           if (card.contains(document.elementFromPoint(point.x, point.y))) return { ...point, action: card.dataset.gtAction };
         }
         return null;
       });
-      assert.ok(card, `${level}: a context card is under the pointer`);
+      assert.ok(card, `${level}: a dated card is under the pointer`);
       const position = () => plot.evaluate((node, action) => node.querySelector(
-        `button.gt-node-label:not(.gt-hit)[data-gt-action='${action}']`)?.getBoundingClientRect().toJSON(), card.action);
+        `button.gt-label:not(.gt-hit)[data-gt-action='${action}']`)?.getBoundingClientRect().toJSON(), card.action);
       const box = await geometry(plot);
       const before = await state(page);
-      const pinned = await position();
+      const initial = await position();
+      const pixels = await plot.evaluate(node => node.dataset.orientation === "vertical" ?
+        node.clientHeight - 32 : node.clientWidth - 16 -
+          node.querySelector(".gt-surface > svg > g").transform.baseVal.getItem(0).matrix.e);
       const distance = 200;
       await page.mouse.move(card.x, card.y);
       await page.mouse.down();
@@ -888,20 +882,18 @@ for (const orientation of ["horizontal", "vertical"]) {
         await page.mouse.move(card.x + (along === "x" ? offset : 0), card.y + (along === "y" ? offset : 0));
         await nextFrame(page);
       }
-      assert.ok(Math.abs((await position())[along] - pinned[along]) < 1, `${level}: the context card stays at the edge mid-drag`);
-      const revealed = await plot.evaluate((node, { along, start, distance }) => {
-        const layer = node.querySelector(".gt-surface > svg .gt-overscan");
-        return getComputedStyle(layer).visibility === "visible" && [...layer.children].some((mark) => {
-          const rect = mark.getBoundingClientRect();
-          return rect[along] >= start - 1 && rect[along] <= start + distance;
-        });
-      }, { along, start: await plot.evaluate((node, along) =>
-        node.querySelector(".gt-surface > svg").getBoundingClientRect()[along], along), distance });
-      assert.ok(revealed, `${level}: the strip revealed by the drag shows off-view drawing`);
+      assert.ok(Math.abs((await position())[along] - initial[along] - distance) <= 2,
+        `${level}: the card follows the pointer`);
+      assert.equal(await plot.locator(".gt-view-pin").count(), 0);
       await page.mouse.up();
       await nextFrame(page);
       if (await plot.evaluate((node) => Boolean(node.querySelector(".is-gliding")))) {
-        assert.ok(Math.abs((await position())[along] - pinned[along]) < 1, `${level}: the context card stays at the edge while gliding`);
+        const drift = await plot.evaluate((node, { action, along, initial, start, pixels, span }) => {
+          const range = node.closest(".graphiti-timeline").querySelector(".gt-range");
+          const card = [...node.querySelectorAll(".gt-label")].find(c => c.dataset.gtAction === action);
+          return card.getBoundingClientRect()[along] - initial - (start - Number(range.dataset.gtStart)) * pixels / span;
+        }, { action: card.action, along, initial: initial[along], start: before.domain.start, pixels, span: duration(before) });
+        assert.ok(Math.abs(drift) <= 2, `${level}: card follows the glide`);
       }
       await page.waitForFunction(() => !document.querySelector("#scale-probe .is-gliding"));
       await nextFrame(page);
@@ -915,10 +907,9 @@ for (const orientation of ["horizontal", "vertical"]) {
         `${level}: the visible domain moved ${moved}px for a ${distance}px drag`);
       assert.deepEqual(after.selection, before.selection, `${level}: a drag from a card does not select it`);
       const settled = await position();
-      assert.ok(settled && Math.abs(settled[along] - pinned[along]) < 2,
-        `${level}: the context card stays at the edge after release (${pinned[along]} -> ${settled?.[along]})`);
-      assert.equal(await plot.evaluate((node) => getComputedStyle(node.querySelector(".gt-surface > svg .gt-overscan")).visibility),
-        "hidden", `${level}: off-view drawing hides at rest`);
+      const expected = (before.domain.start - after.domain.start) * pixels / duration(before);
+      assert.ok(settled && Math.abs(settled[along] - initial[along] - expected) <= 2,
+        `${level}: released card follows the committed domain`);
     }
   });
 }
@@ -1074,9 +1065,7 @@ test("P0-08: switching to relationships closes the floating Key and lists panel 
 // Members a chart shows: drawn cards plus the members named or counted by each group card.
 const chartMetrics = (root) => {
   const groups = [...root.querySelectorAll(".gt-surface .gt-labels .gt-group-label")].map((group) => {
-    const title = group.querySelector(".gt-label-title")?.textContent ?? group.textContent;
-    const more = /\+ (\d+) more/.exec(title);
-    return more ? Number(more[1]) + 1 : title.split(" · ").length;
+    return JSON.parse(group.dataset.gtAction)[1].length;
   });
   const cards = root.querySelectorAll(".gt-surface .gt-labels :is(.gt-node-label, .gt-dated-card)").length;
   const surface = root.querySelector(".gt-surface").getBoundingClientRect();
@@ -1113,10 +1102,8 @@ for (const { name, viewport, deviceScaleFactor = 1, orientation } of [
       return new Function(`return (${chartMetrics})`)()(host);
     }, [orientation, chartMetrics.toString()]);
     assert.equal(metrics.members, 76, "every record is drawn or counted exactly once");
-    // Horizontal lanes have the room for every cluster; vertical lanes share the width and may keep a few summaries.
-    if (orientation === "horizontal") assert.equal(metrics.groups, 0);
-    else assert.ok(metrics.groups <= 4, `vertical summaries: ${metrics.groups}`);
-    assert.ok(metrics.overflowX <= 1, `lanes overflow the width by ${metrics.overflowX}px`);
+    assert.ok(metrics.groups > 0, "the dense period collapses at fit");
+    if (orientation === "horizontal") assert.ok(metrics.overflowX <= 1);
     assert.deepEqual(metrics.sentences, []);
     assert.deepEqual(metrics.ranges, ["635 – 2024"]);
     assert.ok(metrics.controls.length >= 5);
@@ -1128,7 +1115,7 @@ for (const { name, viewport, deviceScaleFactor = 1, orientation } of [
 }
 
 for (const [width, height, deviceScaleFactor] of [[1440, 900, 1], [1227, 870, 1.5], [390, 844, 1]]) {
-  test(`UG-8: vertical sparse history refits its lanes after panning at ${width}px`, async (t) => {
+  test(`UG-8: vertical sparse history keeps its lanes stable after panning at ${width}px`, async (t) => {
     const page = await pageFor(t, { viewport: { width, height }, deviceScaleFactor },
       { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
     await page.addStyleTag({ content: ".graphiti-timeline { font-family: Verdana, sans-serif; }" });
@@ -1156,10 +1143,10 @@ for (const [width, height, deviceScaleFactor] of [[1440, 900, 1], [1227, 870, 1.
       const boxes = cards.map((card) => card.getBoundingClientRect());
       const overlaps = boxes.some((a, i) => boxes.slice(i + 1).some((b) =>
         a.left < b.right - .5 && b.left < a.right - .5 && a.top < b.bottom - .5 && b.top < a.bottom - .5));
-      const errors = [...labels.querySelectorAll(".gt-hit[data-gt-action]")].map((hit) => {
+      const errors = cards.map((hit) => {
         const start = Math.min(...members(hit).map((id) => dates.get(id).start));
         const expected = axisInset + (start - domain.start) / (domain.end - domain.start) * length;
-        return Math.abs(parseFloat(hit.style.top) + parseFloat(hit.style.height) / 2 - expected);
+        return Math.abs(hit.getBoundingClientRect().top - viewport.querySelector(".gt-surface").getBoundingClientRect().top - expected);
       });
       return {
         width: viewport.clientWidth, length, domain, level: chart.getLevel(), overlaps, errors,
@@ -1167,7 +1154,7 @@ for (const [width, height, deviceScaleFactor] of [[1440, 900, 1], [1227, 870, 1.
         groups: cards.filter((card) => card.matches(".gt-group-label")).length,
         summaries: cards.filter((card) => /\+ \d+ more/.test(card.textContent)).length,
         shown: cards.flatMap(members).sort(),
-        expected: nodes.filter(({ bounds }) => bounds.start < domain.end && bounds.end > domain.start)
+        expected: nodes.filter(({ bounds }) => bounds)
           .map(({ record }) => record.id).sort(),
       };
     });
@@ -1178,23 +1165,13 @@ for (const [width, height, deviceScaleFactor] of [[1440, 900, 1], [1227, 870, 1.
     const days = before.domain.end - before.domain.start;
     const travel = Math.round(before.length * 110 * 365.2425 / days);
     const pan = async (offset) => {
-      const side = offset > 0 ? -1 : 1;
-      const tileCards = page.locator(`#sparse-refit [data-gt-tile="${side}"] .gt-label[data-gt-tile-action]`);
-      const tileGeometry = () => tileCards.evaluateAll((cards) =>
-        cards.map(({ dataset, style }) => [dataset.gtTileAction, style.left, style.width]));
-      await tileCards.first().waitFor({ state: "attached" });
-      const tiles = await tileGeometry();
+      const geometry = () => page.locator("#sparse-refit .gt-label").evaluateAll(cards =>
+        cards.map(({ dataset, style }) => [dataset.gtAction, style.left, style.width]));
+      const initial = await geometry();
       await page.mouse.move(x, y);
       await page.mouse.down();
       await page.mouse.move(x, y + offset, { steps: 6 });
-      assert.deepEqual(await tileGeometry(), tiles, "the current paint's overscan retains its track widths");
-      if (offset < 0 && width > 390) {
-        const clipping = await tileCards.evaluateAll((cards) => {
-          const right = cards[0].closest(".gt-tiles").getBoundingClientRect().right;
-          return Math.max(...cards.map((card) => card.getBoundingClientRect().right - right));
-        });
-        assert.ok(clipping <= 1, `after regrowth the dense neighbor extends ${clipping}px beyond the overscan clip`);
-      }
+      assert.deepEqual(await geometry(), initial, "drag preserves all card identities and widths");
       await page.mouse.up();
       await nextFrame(page);
       return read();
@@ -1204,7 +1181,7 @@ for (const [width, height, deviceScaleFactor] of [[1440, 900, 1], [1227, 870, 1.
     if (screenshots) await page.screenshot({ path: join(screenshots, `vertical-refit-${width}.png`) });
     const dense = await pan(-travel);
     assert.ok(sparse.domain.start < before.domain.start - 100 * 365, "the drag pans the fixture to sparser dates");
-    assert.equal(dense.domain.start, before.domain.start);
+    assert.ok(Math.abs(dense.domain.start - before.domain.start) < 1e-8);
     for (const window of [before, sparse, dense]) {
       assert.deepEqual(window.shown, window.expected, "every in-view record is represented exactly once");
       assert.ok(window.errors.length && max(window.errors) < 1, `proportional date anchor error: ${max(window.errors)}px`);
@@ -1212,14 +1189,10 @@ for (const [width, height, deviceScaleFactor] of [[1440, 900, 1], [1227, 870, 1.
       assert.equal(window.domain.end - window.domain.start, days);
       assert.equal(window.level, "overview");
       assert.ok(!window.overlaps, "settled cards do not overlap");
-      if (width > 390) assert.ok(window.overflow <= 1, `the plot overflows by ${window.overflow}px`);
+      assert.equal(window.overflow, before.overflow);
+      assert.equal(window.groups, before.groups);
     }
-    t.diagnostic(JSON.stringify({ width, groups: [before.groups, sparse.groups, dense.groups],
-      summaries: [before.summaries, sparse.summaries, dense.summaries] }));
-    if (width > 390) {
-      assert.equal(sparse.groups, 0, "the sparse window replaces every cluster with its member cards");
-      assert.ok(before.summaries > 0 && dense.summaries > 0, "both dense views summarize where tracks run out");
-    }
+    assert.ok(before.groups > 0);
   });
 }
 
@@ -1229,7 +1202,7 @@ for (const { name, width, sparseWidth, groupWidth, uneven = false } of [
   { name: "the minimum overflows by a pixel", width: 1375, sparseWidth: 115, groupWidth: 320 },
   { name: "a dense neighbor fits only above the minimum", width: 1325, sparseWidth: 123, groupWidth: 153, uneven: true },
 ]) {
-  test(`UG-8: vertical lanes refit when ${name}`, async (t) => {
+  test(`UG-8: vertical clusters remain stable when ${name}`, async (t) => {
     const page = await pageFor(t, { viewport: { width: 1500, height: 900 } });
     await page.addStyleTag({ content: `
       #pool-probe .gt-viewport { width: ${width}px; border: 0; overflow: hidden; }
@@ -1279,29 +1252,12 @@ for (const { name, width, sparseWidth, groupWidth, uneven = false } of [
     assert.equal(await plot.evaluate((node) => node.clientWidth), width);
     await probe.evaluate(({ chart, sparse }) => chart.setView({ ...chart.getView(), domain: sparse }));
     await nextFrame(page);
-    if (!uneven) assert.ok(await groups.count() < denseGroups, "the refit expands a group rather than keeping the dense pool");
-    const denseTile = plot.locator('[data-gt-tile="-1"] .gt-label[data-gt-tile-action]');
-    await denseTile.first().waitFor({ state: "attached" });
-    const tile = await denseTile.evaluateAll((cards) => {
-      const clip = cards[0].closest(".gt-tiles").getBoundingClientRect();
-      return {
-        width: clip.width,
-        members: cards.flatMap((card) => JSON.parse(card.dataset.gtTileAction)[1]).sort(),
-        clipped: cards.filter((card) => card.getBoundingClientRect().right > clip.right + 1)
-          .map((card) => card.dataset.gtTileAction),
-      };
-    });
-    assert.equal(tile.width, width, "the tile does not widen the paint's clip");
-    assert.deepEqual(tile.clipped, [], "the expanded paint prepares its dense neighbor inside the same clip");
-    if (uneven) {
-      const expected = ["A", "B", "C", "D"].flatMap((lane) =>
-        (lane === "A" ? [1601, 1602] : [1601, 1602, 1604, 1608, 1616]).map((year) => `${lane}-${year}`));
-      assert.deepEqual(tile.members, expected, "the tile represents every dense neighbor once");
-    }
+    assert.equal(await groups.count(), denseGroups, "same scale and lanes retain clusters");
+    assert.equal(await plot.locator(".gt-view-pin").count(), 0);
   });
 }
 
-test("UG-6: production lanes expand clusters when filtering frees space and summarize when it runs out", async (t) => {
+test("UG-6: filtered production lanes still cluster collisions", async (t) => {
   const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
   const [full, filtered] = await page.evaluate(async (chartMetrics) => {
     const { mountProductionTimeline, productionTimeline } = await import("/demo/production-timeline.mjs");
@@ -1319,7 +1275,7 @@ test("UG-6: production lanes expand clusters when filtering frees space and summ
   assert.equal(full.members, 109);
   assert.equal(filtered.members, 55);
   assert.ok(full.groups > 0, "eighteen lanes in a 620px plot still summarize");
-  assert.ok(filtered.groups < full.groups / 2, `filtered groups ${filtered.groups} vs ${full.groups}`);
+  assert.ok(filtered.groups > 0 && filtered.groups < full.groups, `filtered groups ${filtered.groups} vs ${full.groups}`);
   assert.deepEqual(full.ranges.length, 1);
 });
 

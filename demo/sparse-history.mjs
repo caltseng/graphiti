@@ -47,6 +47,12 @@ export function mountSparseHistory(host, { orientation = "horizontal", ...option
   const model = sparseHistoryTimeline();
   return mountTimeline(host, model, {
     name: "Sparse regional history",
+    presentationData: { eras: [
+      { lane: lanes[0], title: "First missions and schools", start: year(635), end: year(782) },
+      { lane: lanes[1], title: "Reform and renewal", start: year(1582), end: year(1724) },
+      { lane: lanes[2], title: "Nineteenth-century revival", start: year(1807), end: year(1895) },
+      { lane: lanes[3], title: "Local congregations and unions", start: year(1900), end: year(2024) },
+    ] },
     density: "compact",
     nodeLabel: (record) => record.label,
     laneTitle: (lane) => lane,

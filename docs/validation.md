@@ -467,6 +467,55 @@ configuration changes, and the OS preference.
 
 ## Production-scale timeline
 
+### True-date calendar (local development)
+
+Chromium 145.0.7632.6, Windows 10.0.26300, Ryzen 9 5900HS, 16 logical CPUs,
+1440x900, compact density, 18 lanes / 109 records / 90 relationships / 40 events.
+The initial redraw on release produced 51 and 55 ms long tasks. Retaining the
+translated scene removed those tasks on the measured pans. The frame checks
+passed in both orientations for 600 and 1200 px gestures. The separate sparse
+history vertical run measured 16.8 ms pan p95 and no observed long tasks.
+
+| Production zoom paint (ms, button / wheel / pinch) | Horizontal | Vertical |
+| --- | --- | --- |
+| Retained scene | 68.5 / 82 / 64.3 | 82.6 / 115.2 / 81.9 |
+| Cached probes and separate lane headings | 108.6 / 86.8 / 102 | 132.8 / 125.6 / 97.9 |
+| After correcting heading width and exact-date bundling | 62.4 / 69.7 / 63.7 | 67.5 / 82.7 / 72.3 |
+
+The first two rounds missed the 100 ms zoom limit on this shared machine.
+The subsequent correctness build passed locally with 16.7 ms pan p95 in
+both orientations. These are development samples,
+not a comparison with unchanged main or evidence of a hosted performance pass.
+
+One later vertical button sample took 114.7 ms. After correcting the focused
+lane width and relationship marker the vertical paints were 75.8 / 69.4 / 65.7
+ms. Horizontal / vertical glide p95 was 16.8 / 16.7 ms without long tasks.
+Selection (55 / 61 ms), story (84 / 79 ms) and motion (82 / 73 ms) missed
+the 50 ms task limit locally; motion also missed frame p95 (33.3 / 33.4 ms).
+The unrelated network glide also measured 33.3 ms. No limits were changed.
+
+Scale exercise, same machine, milliseconds. Sequences are overview, decades,
+years and months. All interactions took effect; retaining the world scene is
+expensive at high magnification on the stress tiers.
+
+| Records / orientation | First render | Zoom paints | Pan frame p95 |
+| --- | ---: | --- | --- |
+| 109 horizontal | 37.5 | 53 / 68 / 117.4 / 111.4 | 16.7 / 16.7 / 16.7 / 16.7 |
+| 109 vertical | 99.8 | 97.5 / 90.2 / 99.4 / 98.9 | 16.7 / 16.7 / 16.8 / 16.7 |
+| 1,000 horizontal | 89.8 | 320.9 / 309.7 / 423.8 / 394.5 | 16.7 / 16.8 / 50.1 / 33.3 |
+| 1,000 vertical | 136.1 | 311.2 / 318.1 / 364.1 / 365 | 16.8 / 16.7 / 16.7 / 16.7 |
+| 10,000 horizontal | 461.6 | 330.9 / 324.7 / 796.9 / 3672.8 | 16.8 / 16.8 / 50 / 166.7 |
+| 10,000 vertical | 712.9 | 395.5 / 614.3 / 2202.9 / 3686 | 33.3 / 16.7 / 66.8 / 149.9 |
+
+The integrated 3D suite passed all six cases. The full benchmark initially
+could not select a second isolated station label after clustering. The corrected
+2D comparison alternates between a card and a preview member. In PR quick
+mode all six exhibits met the sampled targets (one cold switch, one short
+orbit, two picks; not a full distribution). Cold switch / orbit frame p95 /
+3D selection p95 in ms: station log 136.6 / 16.7 / 46, long view 97 / 16.7 /
+22.6, donut 64.1 / 16.7 / 23.6, solid pie 72.4 / 16.7 / 24, frequency map
+63.1 / 16.7 / 26.7 and recency map 63.7 / 16.7 / 36.
+
 Scenario N's [classic scrollbar check](../test/browser/timeline-production.mjs)
 ran locally in Chromium 145 on Windows at 1.5 device scale (1280x720,
 1440x900, 1920x1080 and 1227x870). In both orientations the definite-height

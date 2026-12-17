@@ -9,7 +9,7 @@ test("L: detail wires retain dated fan-outs and name both tips of a distant conn
   await page.locator("#states-period").selectOption("1936-01-01/1950-01-01");
   await nextFrame(page);
   const badge = root.locator('.gt-edge-label[data-gt-action*="nazi>zone-us"][data-gt-action*="nazi>zone-su"]');
-  assert.match(await badge.innerText(), /Nazi Germany.*four Allied occupation zones.*1945-06-05/);
+  assert.match(await badge.innerText(), /Nazi Germany.*four Allied occupation zones.*1945/);
   const [, members] = JSON.parse(await badge.getAttribute("data-gt-action"));
   assert.deepEqual(members, ["nazi>zone-fr", "nazi>zone-su", "nazi>zone-uk", "nazi>zone-us"]);
   const actual = await root.locator('.gt-calendar-route[data-route-ids*="nazi>zone-us"] circle').first()
@@ -61,7 +61,7 @@ async function mountHiddenWireProbe(compact = false) {
     } } });
 }
 
-test("L: wire tips reveal an individual grouped target and an absent source at their real dates", async (t) => {
+test("L: world routes retain grouped targets and offscreen sources at their real dates", async (t) => {
   const page = await pageFor(t);
   await page.evaluate(mountHiddenWireProbe);
   await nextFrame(page);
@@ -69,17 +69,22 @@ test("L: wire tips reveal an individual grouped target and an absent source at t
   const initial = await viewOf(page);
   assert.equal(await root.locator('.gt-labels [data-gt-action=\'["node","member"]\']').count(), 0);
   assert.equal(await root.locator('.gt-labels .gt-label[data-gt-action=\'["node","solo"]\']').count(), 1);
-  const tip = (edge, name) => root.locator(`.gt-wire-stub[data-gt-action*="${edge}"]`).filter({ hasText: name });
-  await tip("inside-member", "To member").focus();
+  for (const edge of ["inside-member", "earlier-solo"]) {
+    const curve = root.locator(`.gt-calendar-route[data-route-ids*="${edge}"] path.gt-route[d*=" C "]`);
+    assert.ok(await curve.evaluate(p => p.getTotalLength() > 0));
+  }
+  await root.locator('.gt-group-label[data-gt-action*="member"]').focus();
+  await root.locator(".gt-preview").getByRole("button", { name: /^Show: member\./ }).focus();
   await page.keyboard.press("Enter");
   await nextFrame(page);
-  assert.equal(await focusedMark(page, "#hidden-wire-probe"), '["node","member"]');
+  assert.deepEqual((await viewOf(page)).selection, { kind: "node", id: "member" });
+  await page.keyboard.press("Escape");
   await page.evaluate((view) => window.probe.setView(view), initial);
   await nextFrame(page);
-  await tip("earlier-solo", "From earlier").focus();
-  await page.keyboard.press("Enter");
+  await page.evaluate(() => window.probe.reveal({ kind: "node", id: "earlier" }));
   await nextFrame(page);
-  assert.equal(await focusedMark(page, "#hidden-wire-probe"), '["node","earlier"]');
+  assert.ok((await viewOf(page)).domain.start < initial.domain.start);
+  assert.deepEqual((await viewOf(page)).selection, { kind: "node", id: "earlier" });
 });
 
 test("L: an ongoing detail lifespan remains a visible wire source after its start date leaves the plot", async (t) => {
@@ -92,7 +97,7 @@ test("L: an ongoing detail lifespan remains a visible wire source after its star
   assert.ok(await root.locator('.gt-calendar-route[data-route-ids*="ongoing-solo"] path.gt-route[d*=" C "]')
     .evaluate(p => p.getBoundingClientRect().height > 0));
   assert.equal(await root.locator('.gt-wire-stub[data-gt-action*="ongoing-solo"]').count(), 0);
-  assert.equal(await root.locator('.gt-wire-stub[data-gt-action*="earlier-solo"]').filter({ hasText: "From earlier" }).count(), 1);
+  assert.equal(await root.locator('.gt-calendar-route[data-route-ids*="earlier-solo"] path.gt-route[d*=" C "]').count(), 1);
 });
 
 function inspectWirePaint(path) {
@@ -144,7 +149,7 @@ test("L: page scrolling swaps an adjacent-lane curve for named tips and restores
       assert.ok(crossings.includes(true), "at least one visible curve crosses a lifespan");
       assert.ok(!crossings.includes(false), "a lifespan must not cover the crossing gap");
     }
-    assert.deepEqual((await tips.allTextContents()).sort(), clipped ? ["From Nazi Germany"] : [], position);
+    assert.deepEqual(await tips.allTextContents(), clipped ? ["From Nazi Germany"] : [], position);
   }
   await page.evaluate((y) => window.scrollTo(0, y), positions.onlyTarget);
   await nextFrame(page);
@@ -187,8 +192,9 @@ test("L / M2: clipping a traced curve keeps its pulse on the visible continuatio
     window.scrollTo(0, positions(curve()).both);
     await observe();
     await observe();
-    const card = root.querySelector(`.gt-label[data-gt-action='["node","at-second"]']:not(.gt-hit)`);
-    card.click();
+    const card = root.querySelector('.gt-group-label[data-gt-action*="at-second"]');
+    card.focus();
+    root.querySelector('.gt-preview button[aria-label*="Second Austrian Republic"]').click();
     await observe();
     window.scrollTo(0, positions(curve()).both);
     const pulses = () => [...root.querySelectorAll(`.graphiti-trace-pulse[data-trace-edge="${edge}"]`)];
@@ -217,8 +223,8 @@ test("L: a simple succession preserves its dated action when its decades caption
     const sentence = scope.locator(`${plotted ? ".gt-labels" : ".gt-lists"} ${edge}`);
     assert.match(await sentence.textContent(), plotted
       ? /Democratic Federal Yugoslavia became Federal People's Republic of Yugoslavia.*Nov 1945/
-      : /1945-11-29.*Democratic Federal Yugoslavia became Federal People's Republic of Yugoslavia/);
-    if (plotted) assert.match(await sentence.getAttribute("aria-label"), /1945-11-29/);
+      : /1945.*Democratic Federal Yugoslavia became Federal People's Republic of Yugoslavia/);
+    if (plotted) assert.match(await sentence.getAttribute("aria-label"), /Nov 1945/);
     if (!plotted) {
       await scope.getByRole("button", { name: "Key and lists", exact: true }).click();
       const tip = scope.locator('.gt-labels .gt-wire-stub[data-gt-action*="nazi>zone-us"]').filter({ hasText: "To American occupation zone" });
@@ -318,7 +324,8 @@ async function mountNamedHistory(t) {
     const register = { marker: 8, name: "Heath transfer register", href: "/#transfer" };
     const audit = { marker: 3, name: "Heath transfer audit", href: "/#transfer-audit" };
     let transferCitations = [register];
-    window.probe = mountTimeline(host, model.value, {
+    const padded = { ...model.value, extent: { ...model.value.extent, end: Date.UTC(2080, 0, 1) / 86400000 } };
+    window.probe = mountTimeline(host, padded, {
       name: "Named history", density: "compact",
       nodeLabel: ({ label }) => label,
       laneTitle: (lane) => lane,
@@ -334,7 +341,7 @@ async function mountNamedHistory(t) {
       const entries = sources === "both" ? [register, audit] :
         sources === "reordered" ? [audit, register] : sources === "audit" ? [audit] : [register];
       transferCitations = useDefaultMarkers ? entries.map(({ name, href }) => ({ name, href })) : entries;
-      window.probe.update(model.value);
+      window.probe.update(padded);
     };
   });
   return page;
@@ -354,8 +361,8 @@ test("L: calendar names groups, fits route badges and preserves exact relationsh
     assert.deepEqual((await labelOverlaps(root)).overlaps, []);
     assert.ok(await root.locator(".gt-labels :is(.gt-label, .gt-lane-title, .gt-edge-label)").evaluateAll((labels) =>
       labels.every((e) => e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1)));
-    assert.ok(await plot.locator(".gt-calendar-route path[d*=' Q ']").count(), "sweeping bends remain on the plot");
-    const group = plot.getByRole("button", { name: /Inland signal service.*2 entries.*2000.*2001/ });
+    assert.ok(await plot.locator(".gt-calendar-route path[d*=' C ']").count(), "sweeping bends remain on the plot");
+    const group = plot.getByRole("button", { name: /Inland signal service.*2 members.*2000.*2001/ });
     const preview = root.locator(".gt-preview");
     const unchanged = await viewOf(page);
     await group.hover();
@@ -365,7 +372,7 @@ test("L: calendar names groups, fits route badges and preserves exact relationsh
     await group.tap();
     await preview.waitFor();
     assert.deepEqual(await viewOf(page), unchanged);
-    assert.ok(await preview.getByRole("button", { name: "Show: Heath Watch. 2001-01-02" }).isVisible());
+    assert.ok(await preview.getByRole("button", { name: "Show: Heath Watch. Jan 2001" }).isVisible());
     await assertCitations(preview.locator("li").filter({ hasText: "Heath Watch" }).locator("small"),
       [["A", "Heath station register", "/#register"]]);
     if (width < 600) {
@@ -398,8 +405,8 @@ test("L: calendar names groups, fits route badges and preserves exact relationsh
       visible: !element.hidden, focused: document.activeElement?.getAttribute("aria-label"),
       rows: [...element.querySelectorAll("li button")].map((button) => button.getAttribute("aria-label")),
     }));
-    assert.deepEqual(restored, { visible: true, focused: "Show: Fern Watch. 2000-12-31",
-      rows: ["Show: Fern Watch. 2000-12-31", "Show: Heath Watch. 2001-01-02"] });
+    assert.deepEqual(restored, { visible: true, focused: "Show: Fern Watch. Dec 2000",
+      rows: ["Show: Fern Watch. Dec 2000", "Show: Heath Watch. Jan 2001"] });
     await page.evaluate(() => window.refreshNamedHistory());
     await nextFrame(page);
     assert.ok(await member.evaluate((button) => button === document.activeElement));
@@ -410,7 +417,7 @@ test("L: calendar names groups, fits route badges and preserves exact relationsh
     await group.focus();
     await preview.getByRole("button", { name: "Open group in place" }).focus();
     await page.keyboard.press("Enter");
-    await detail.getByRole("button", { name: "Fern Watch. 2000-12-31" }).waitFor();
+    await detail.getByRole("button", { name: "Fern Watch. Dec 2000" }).waitFor();
     await assertCitations(detail.locator("li").filter({ hasText: "Heath Watch." }).locator(".graphiti-cited-control").first(),
       [["A", "Heath station register", "/#register"]]);
     await page.keyboard.press("Escape");
@@ -428,7 +435,7 @@ test("L: calendar names groups, fits route badges and preserves exact relationsh
 
     const name = /2 Split relationships: Original Maritime.*\u2192 Inland signal service/;
     const badge = root.getByRole("button", { name });
-    assert.match(await badge.textContent(), /Original Maritime.*Fern Watch.*Split.*1952/);
+    assert.match(await badge.textContent(), /Original Maritime.*Split.*Fern Watch.*1952/);
     await badge.hover();
     await preview.getByRole("button", { name: /Select: Original Maritime.*Heath Watch.*Transfer of the Heath service.*1952/ }).waitFor();
     await page.keyboard.press("Escape");
@@ -509,20 +516,20 @@ async function assertClippedRoutes(page, root, plot) {
     window.probe.setView({ ...window.probe.getView(), domain: { start: day(1900), end: day(1980) } });
   });
   await nextFrame(page);
-  assert.ok(await plot.locator(".gt-route-continuation:not(.gt-lane-continuation)").count() >= 2);
-  await root.getByRole("button", { name: /Split relationships.*Source before this date range.*Target after/ }).waitFor();
+  const route = plot.locator('.gt-calendar-route[data-route-ids*="fern-split"] path.gt-route[d*=" C "]').first();
+  const points = await route.evaluate(path => {
+    const rect = path.closest(".gt-viewport").getBoundingClientRect();
+    const end = path.getPointAtLength(path.getTotalLength()).matrixTransform(path.getScreenCTM());
+    return { end: end.x, right: rect.right };
+  });
+  assert.ok(points.end > points.right, "offscreen destination stays beyond the moving plot");
   assert.deepEqual((await labelOverlaps(root)).overlaps, []);
-  await root.evaluate((e) => e.style.setProperty("--gt-height", "100px"));
+  await root.evaluate(e => e.style.setProperty("--gt-height", "100px"));
   await page.evaluate(() => window.probe.fit());
   await nextFrame(page);
-  await plot.evaluate((e) => { e.scrollTop = (e.scrollHeight - e.clientHeight) / 2; });
-  await plot.locator(".gt-lane-continuation").first().waitFor({ state: "attached" });
-  const markerPositions = () => plot.locator(".gt-lane-continuation").evaluateAll((markers) =>
-    markers.map((e) => e.getAttribute("transform")));
-  const before = await markerPositions();
-  await plot.evaluate((e) => { e.scrollTop = e.scrollHeight; });
+  await plot.evaluate(e => { e.scrollTop = e.scrollHeight; });
   await nextFrame(page);
-  assert.notDeepEqual(await markerPositions(), before);
+  assert.ok(await root.locator(".gt-wire-stub").count(), "named tips preserve cross-lane navigation");
 }
 
 test("L: preview controls work in shadow roots and survive group and route membership updates", async (t) => {

@@ -114,6 +114,8 @@ export function mountProductionTimeline(host, orientation = "horizontal", {
       shortLabel: (record) => record.label.replace(/^Observatory district \d+ /, ""),
       relationshipPhrase: (edge) => edge.phrase,
       curatedGroups,
+      eras: lanes.map(lane => ({ lane, title: "From signals to weather forecasting",
+        start: date(1850), end: date(1970, 12, 31) })),
       events,
       eventHeading: "Survey bulletins",
       contextPeriods: [

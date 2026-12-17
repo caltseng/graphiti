@@ -3,7 +3,8 @@ import { appendCitations, citedControl, matchingCitation, resolveCitations, type
 import type { GraphEdge, GraphNode } from "./index.js";
 import { actionKey, parseActionKey } from "./timeline-action.js";
 import { parseTimelineView, type Timeline, type TimelineView } from "./timeline.js";
-import { describePlacement, placementQualifier } from "./timeline-plot.js";
+import { placementQualifier } from "./timeline-plot.js";
+import { describeDate, describePlacement } from "./timeline-annotations.js";
 import { edgeStory, nodeStory } from "./timeline-story.js";
 import type { TimelinePresentationData } from "./timeline-presentation.js";
 
@@ -112,9 +113,9 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
     const node = nodes.get(id);
     return node ? options.nodeLabel(node.record) : id;
   };
-  const nodeName = (id: string) => {
+  const nodeName = (id: string, spoken = true) => {
     const node = nodes.get(id);
-    return node ? `${options.nodeLabel(node.record)}. ${describePlacement(node.placement)}` : id;
+    return node ? `${options.nodeLabel(node.record)}. ${describePlacement(node.placement, describeDate, spoken)}` : id;
   };
   const edgeType = (edge: E) => meaningful(options.edgeTypeLabel?.(edge)?.trim() || kindLabel(edge.kind)) || "Relationship";
   const phrase = (edge: E) => meaningful(options.presentationData?.relationshipPhrase?.(edge)?.trim() ?? "");
@@ -127,12 +128,12 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
     return `${labelOf(edge.source)} \u2192 ${labelOf(edge.target)} (${options.edgeTypeLabel && type !== title
       ? `${type}: ${title}` : title})`;
   };
-  const edgeControlName = (edge: E) => {
+  const edgeControlName = (edge: E, spoken = true) => {
     const entry = edges.get(edge.id);
     const name = edgeName(edge);
-    return entry ? `${name} \u00b7 ${describePlacement(entry.placement)}` : name;
+    return entry ? `${name} \u00b7 ${describePlacement(entry.placement, describeDate, spoken)}` : name;
   };
-  const edgeButton = (edge: E) => action("edge", edge.id, edgeControlName(edge));
+  const edgeButton = (edge: E) => action("edge", edge.id, edgeControlName(edge), edgeControlName(edge, false));
   const incident = (id: string) => model.edges.filter(({ record }) => record.source === id || record.target === id);
 
   const closeDetails = (returnFocus: boolean) => {
@@ -206,7 +207,7 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
     }
   };
   function syncRows<R extends { id: string }>(parent: HTMLUListElement, rows: Map<string, CatalogueRow>,
-    kind: Selection["kind"], records: readonly R[], hasRecord: (id: string) => boolean, nameOf: (record: R) => string,
+    kind: Selection["kind"], records: readonly R[], hasRecord: (id: string) => boolean, nameOf: (record: R, spoken: boolean) => string,
     citationsOf?: (record: R) => readonly ChartCitation[] | undefined) {
     for (const [id, row] of rows) {
       if (hasRecord(id)) continue;
@@ -216,15 +217,16 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
     let cursor = parent.firstElementChild;
     for (const record of records) {
       const { id } = record;
-      const name = nameOf(record);
+      const name = nameOf(record, true);
+      const text = nameOf(record, false);
       const citations = citationsOf?.(record);
       const resolved = citations?.length ? resolveCitations(citations) : undefined;
       const citationKey = resolved && JSON.stringify(resolved);
       const existing = rows.get(id);
-      const row = existing ?? { item: el(doc, "li"), control: action(kind, id, name), citationKey };
-      if (row.control.getAttribute("aria-label") !== name) {
+      const row = existing ?? { item: el(doc, "li"), control: action(kind, id, name, text), citationKey };
+      if (row.control.getAttribute("aria-label") !== name || row.control.textContent !== text) {
         row.control.setAttribute("aria-label", name);
-        row.control.textContent = name;
+        row.control.textContent = text;
       }
       if (!existing || row.citationKey !== citationKey) {
         row.item.replaceChildren(citedControl(row.control, resolved));
@@ -240,7 +242,7 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
     const citation = catalogueBody.contains(previous) ? previous?.closest<HTMLAnchorElement>(".graphiti-citations a") : undefined;
     const key = citation?.closest("li")?.querySelector<HTMLButtonElement>("button")?.dataset.gtAction ?? focusedKey(catalogueBody);
     syncRows(entries, entryRows, "node", model.nodes.map(({ record }) => record),
-      (id) => nodes.has(id), ({ id }) => nodeName(id), options.nodeCitations);
+      (id) => nodes.has(id), ({ id }, spoken) => nodeName(id, spoken), options.nodeCitations);
     syncRows(relationships, relationshipRows, "edge", model.graph.edges, (id) => edges.has(id), edgeControlName,
       options.edgeCitations);
     if (key && active() !== previous) {

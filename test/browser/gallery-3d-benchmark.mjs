@@ -338,7 +338,12 @@ try {
             nodes.map((node) => node.getAttribute("data-gt-action") ?? ""));
           const others = actions.flatMap((action, k) =>
             before !== undefined && action.includes(JSON.stringify(before)) ? [] : [k]);
-          target = page.locator(locator).nth(others[i % Math.min(2, others.length)]);
+          if (others.length) target = page.locator(locator).nth(others[i % Math.min(2, others.length)]);
+          else {
+            // Station log has only one isolated card. Pick another record via its cluster.
+            await page.locator(`#${workload.id} .gt-group-label[data-gt-action*="east"]`).focus();
+            target = page.locator(`#${workload.id} .gt-preview`).getByRole("button", { name: /^Show: East Beacon Lab/ });
+          }
         }
         const expected = workload.chart === "timeline" ? undefined
           : workload.chart === "pie" ? `site-${1 + i % 2}` : workload.picks[i % 2].id;

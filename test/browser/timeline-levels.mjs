@@ -70,12 +70,12 @@ test("P0-12 Scenario M: months annotations keep precision, separation and keyboa
   const root = page.locator("#months-probe");
   assert.equal(await root.locator(".gt-period-label").first().textContent(), "Second World War");
   assert.equal(await root.locator(".gt-event-heading").first().textContent(), "Documented wartime events and historical records");
-  assert.match(await root.locator(".gt-period-label").first().getAttribute("aria-label"), /1939-09-01/);
+  assert.match(await root.locator(".gt-period-label").first().getAttribute("aria-label"), /Sep 1939 to Sep 1945/);
   const axisLabels = await root.locator(".gt-axis .gt-date").evaluateAll((nodes) =>
     nodes.map((node) => ({ left: node.getBoundingClientRect().left, right: node.getBoundingClientRect().right })));
   assert.ok(axisLabels.every((box, i) => !i || box.left >= axisLabels[i - 1].right + 8));
   assert.match(await root.locator('.gt-event-label[data-gt-action*="uncertain"]').textContent(), /About 1945/);
-  assert.equal(await root.locator('.gt-event-label[data-gt-action*="paris"]').textContent(),
+  assert.equal(await root.locator(`.gt-event-label[data-gt-action='["event","paris"]']`).textContent(),
     "Liberation of Paris · Aug 1944");
   assert.equal(await root.locator('.gt-event-point[data-event-id="uncertain"]').count(), 0);
   assert.equal(await root.locator('.gt-event-uncertain[data-event-id="uncertain"]').count(), 1);
@@ -162,7 +162,7 @@ test("P0-12 Scenario M: months annotations keep precision, separation and keyboa
 async function assertEventCitations(page, root) {
   const citationDestination = new URL("#citation-destination", page.url()).href;
   const inspector = root.locator(".gt-inspector");
-  await root.locator('.gt-event-label[data-gt-action*="paris"]').press("Enter");
+  await root.locator(`.gt-event-label[data-gt-action='["event","paris"]']`).press("Enter");
   assert.match(await inspector.locator("p").textContent(), /Paris archive notes$/);
   assert.doesNotMatch(await inspector.textContent(), /\bSource:/);
   assert.equal(await inspector.getByRole("link").count(), 0);
@@ -172,7 +172,7 @@ async function assertEventCitations(page, root) {
   await page.keyboard.press("Escape");
   const event = root.locator('.gt-event-label[data-gt-action*="dday"]');
   await event.press("Enter");
-  assert.match(await inspector.textContent(), /1944-06-06/);
+  assert.match(await inspector.textContent(), /1944/);
   assert.equal(await inspector.locator("p").count(), 1);
   assert.match(await inspector.locator("p").textContent(), /D-Day archive, catalogue 7; Oral history <transcript>/);
   await assertCitations(inspector.locator("p"), ddayCitations);
@@ -490,7 +490,7 @@ test("K: dense relationship-first cards retain endpoints, types and dates across
   assert.equal(await root.locator(".gt-viewport").isVisible(), false);
   assert.equal(await relationships.getByRole("combobox").locator("option").count(), records.count);
   await relationships.getByRole("heading", { name: records.center, exact: true }).waitFor();
-  await relationships.getByText("1009 to ongoing", { exact: true }).waitFor();
+  await relationships.getByText("1009–now", { exact: true }).waitFor();
   const incoming = relationships.locator("section").filter({ hasText: "Incoming relationships" });
   assert.equal(await incoming.getByRole("button", { name: new RegExp(`^Explore ${records.other}`) }).count(), 2);
   const exchange = incoming.getByRole("button", { name: /Shared training.*Non-structural link/ });

@@ -9,6 +9,8 @@ export interface TimelinePresentationData<N, E> {
   /** Reads between the source and target names. Dating comes from the temporal model. */
   readonly relationshipPhrase?: (edge: E) => string | undefined;
   readonly curatedGroups?: readonly TimelineCuratedGroup[];
+  /** First same-lane era containing every member start, inclusive at the supplied precision. */
+  readonly eras?: readonly TimelineEra[];
   readonly headlineRelationships?: readonly TimelineHeadlineRelationship[];
   readonly contextPeriods?: readonly TimelineContextPeriod[];
   /** Named host-authored events, independent of graph membership. */
@@ -20,6 +22,14 @@ export interface TimelinePresentationData<N, E> {
 export interface TimelineCuratedGroup {
   readonly title: string;
   readonly members: readonly string[];
+}
+
+export interface TimelineEra {
+  readonly lane: string;
+  readonly title: string;
+  readonly start: CalendarDate;
+  readonly end: CalendarDate;
+  readonly source?: string;
 }
 
 export interface TimelineHeadlineRelationship {

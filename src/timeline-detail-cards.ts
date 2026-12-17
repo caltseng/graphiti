@@ -55,32 +55,15 @@ export function usesDetailCards(level: TimelineLevel, horizontalFlow: boolean): 
 
 export function detailCardContent(placement: NormalizedPlacement, domain: TimeDomain, role?: string, level?: TimelineLevel) {
   const date = level === "months" ? describeMonthDate : describeDate;
-  const context = placement.kind === "interval" &&
-    (placement.start.anchorDay ?? placement.start.firstDay) < domain.start - (domain.end - domain.start) / 2;
-  let dates: string;
-  if (placement.kind !== "interval") {
-    dates = describePlacement(placement, date);
-  } else {
-    const start = date(placement.start);
-    switch (placement.end.kind) {
-      case "known": {
-        const end = date(placement.end.date);
-        dates = context ? `Since ${start} \u00b7 until ${end}` : `${start} \u2013 ${end}`;
-        break;
-      }
-      case "ongoing": dates = `${start} \u2192`; break;
-      case "unknown": dates = `${start} \u2013 ?`; break;
-    }
-  }
-  return { context, dates, role: role?.trim() || undefined };
+  return { context: false, dates: describePlacement(placement, date), role: role?.trim() || undefined };
 }
 
 export function noteDetailCardDates(placement: NormalizedPlacement, noteEncoding: PlotMarks["noteEncoding"]): void {
   if (placement.kind !== "interval") return;
   if (placement.end.kind === "ongoing") {
-    noteEncoding({ id: "card-ongoing", label: "\u2192 after a date: ongoing" });
+    noteEncoding({ id: "card-ongoing", label: "–now after a date: ongoing" });
   } else if (placement.end.kind === "unknown") {
-    noteEncoding({ id: "card-unknown", label: "\u2013 ? after a date: end unknown" });
+    noteEncoding({ id: "card-unknown", label: "–? after a date: end unknown" });
   }
 }
 

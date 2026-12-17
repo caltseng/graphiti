@@ -225,7 +225,7 @@ test("hosted selection retains focus and scroll; relationship index covers the f
 test("phone overview omits Show on chart for a visible endpoint", async (t) => {
   const page = await pageFor(t, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const root = page.locator("#states");
-  const row = root.locator(`.gt-phone-row[data-gt-action='["node","de-empire"]']`);
+  const row = root.locator(`.gt-label[data-gt-action='["node","de-empire"]']`);
   await row.scrollIntoViewIfNeeded();
   await nextFrame(page);
   assert.ok(await row.evaluate((node) => {
@@ -358,7 +358,7 @@ test("vertical endpoint reveal clears the pinned axis without scrolling the host
       if (!endpoints.has(id)) continue;
       const rect = card.getBoundingClientRect();
       const offset = plot.scrollLeft + rect.right - axis.right + 4;
-      if (rect.height && rect.width < axis.width - 8 && offset > 0 && offset <= plot.scrollWidth - plot.clientWidth) {
+      if (rect.height && offset > 0 && offset <= plot.scrollWidth - plot.clientWidth) {
         plot.scrollLeft = offset;
         return id;
       }
@@ -593,9 +593,9 @@ for (const placement of ["inline", "external"]) test(`relationship index reveals
     node.querySelector(".gt-stubs").style.paddingBottom = "160px";
   });
   await index.getByRole("heading", { name: "Undated or unverified (2)" }).waitFor();
-  assert.deepEqual(await index.locator("ol .gt-transition time").allTextContents(), ["1970-06-10", "1990-06-10"]);
+  assert.deepEqual(await index.locator("ol .gt-transition time").allTextContents(), ["1970", "1990"]);
   assert.equal(await index.locator("ul li").count(), 2);
-  const choice = index.getByRole("button", { name: /^1990-06-10.*Station A.*Station B/ });
+  const choice = index.getByRole("button", { name: /^1990.*Station A.*Station B/ });
   await choice.focus();
   const before = await host.evaluate((h) => [h.scrollTop, scrollY, window.selectionProbe.getView().domain]);
   await page.keyboard.press("Enter");
@@ -691,7 +691,7 @@ test("relationship-first opt-out preserves focus and announces same-named entrie
     await nextFrame(page);
   }
   assert.deepEqual(await page.evaluate(() => window.announcements), [
-    "Selected: Central Station. 1960-01-01", "Selected: Central Station. 1970-01-01",
+    "Selected: Central Station. Jan 1960", "Selected: Central Station. Jan 1970",
   ]);
 });
 

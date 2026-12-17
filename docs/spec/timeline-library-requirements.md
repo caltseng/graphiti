@@ -114,7 +114,13 @@ inclusivity and date interpretation, independent of the viewer's timezone.
 Preserve original date values and qualifications.
 
 **Accept when:** equal elapsed spans have equal distances in either orientation;
-labels may move with leaders but temporal anchors never move to resolve collisions.
+At every zoom in both orientations, each card starts within 2 px of its date;
+clusters start at the earliest member. Measure wrapped cards across the complete lane.
+Only collisions at the current scale and lane width create clusters; only split when
+members fit at their own dates. Keep individual lifespan lines. Drag and glide translate
+cards, tracks, routes, labels and markers together. Only fixed chrome (axis, headings,
+continuation names) stays put. Earlier lifespans enter from the edge without docked cards.
+Settling never reallocates rows, adds or drops marks or moves them more than 2 px.
 Long-running and short actual durations coexist with truthful proportional
 lengths. Short items remain accessible through separate hit targets, leaders or
 list access without inflating their temporal duration. Lifespan, ongoing/unknown
@@ -143,7 +149,13 @@ Base collision decisions on screen-space rendered bounds, including actual fonts
 and wrapping, rather than fixed year buckets. Group only compatible
 lanes/partitions. Allow host-provided meaningful titles; expose counts and actual
 date ranges. A cluster is a presentation object, never a domain entity.
-Zooming in expands semantic groups; zooming out collapses compatible groups.
+**Name the era, not the lane.** In 2D, 3D and previews, prefer exact curated
+membership, then the first `presentationData.eras` span in the same lane
+containing every start (inclusive at the end's precision). If a cluster
+straddles eras without a containing span, use host `groupTitle` for
+   the members; otherwise use names that fit, a shared stem, or significant member names.
+   Count and span are secondary. Reject bare counts, lane names and lane-plus-count labels.
+   Owner: “Even "Germany - 9 bodies" isn't meaningful because it's in the germany swimlane so it's obvoius. It should actulaly be a meaningful representation of the era if possible.”
 
 **Accept when:** every in-scope member appears exactly once, every member remains
 inspectable even at maximum zoom, and aggregate connections retain types, counts
@@ -316,29 +328,15 @@ Scenario N at 1440x900 on the hosted Chromium runner in both orientations.
 | Button, wheel and pinch zoom steps | First updated paint within 100 ms; no main-thread task over 150 ms |
 | Calendar level change | First updated level paint within 250 ms |
 
-During drag, move the current drawing by transform and lay out when the
-gesture settles, or use an equivalent incremental update. A translated drawing
-must not reveal a blank strip or snap back on release: draw up to one view length
-of axis ticks, gridlines, shading and lifespans beyond each edge, shown only while
-translated, and keep cards pinned at the leading edge (entries that began before the
-view) at that edge until their own start or end enters the view.
-
-**Content continuity while panning (Scenario N).** In every frame of a drag or
-glide along time, in either orientation and at every level, every card, group,
-route and label that the layout at rest would place in the visible view is drawn.
-A trail-pinned card still in view remains drawn if the later overscan tile
-does not replace it.
-Keep an overscan buffer of real layouts at least one view length beyond each edge,
-prepared at rest and extended in frame-budgeted steps (one layout or one drawing
-per task) as the moving view nears its edge. The range label, axis ticks and a
-paused playback date follow the moving view live, not only after it settles. The
-settled layout replaces the moving one within 100 ms of the glide ending, and a
-record already on screen does not jump more than 2 px in that frame; any remaining
-difference eases in as a keyed move. Moving the drawing must stay within the pan
-gate above: per-frame work may not restyle every mark (pinned cards move by their
-own transforms, not a cascading style). When the painted layout itself takes
-150 ms or more, as in the 1,000- and 10,000-record stress fixtures, the buffer is
-skipped and the earlier one-view overscan applies.
+**Content continuity while panning (Scenario N).** At every zoom in both orientations, each card starts within 2 px of its date;
+clusters start at the earliest member. Measure wrapped cards across the complete lane.
+Only collisions at the current scale and lane width create clusters; only split when
+members fit at their own dates. Keep individual lifespan lines. Drag and glide translate
+cards, tracks, routes, labels and markers together. Only fixed chrome (axis, headings,
+continuation names) stays put. Earlier lifespans enter from the edge without docked cards.
+Settling never reallocates rows, adds or drops marks or moves them more than 2 px.
+The range, ticks and paused playback date follow the view live. Settle within 100 ms
+after glide. Keep the pan gate above; never restyle every mark per frame.
 Publish timings,
 hardware/runner context, browser, viewport, fixture counts and density in
 [integrated validation](../validation.md). These are regression gates for that
@@ -370,40 +368,27 @@ The calendar timeline must be understandable without opening details, at the def
 and when zoomed in, in both orientations. This adds obligations; it does not relax P0-02
 (proportional time, unmoved anchors) or P0-04 (exact membership).
 
-1. **A group summarizes its members.** The visible label uses the host `groupTitle`
-   (exposed through `mountTimeline`, receiving the members) when supplied. Otherwise it lists
-   member names while they fit (`Battle of France · Paris occupied · Battle of Britain`),
-   collapses a shared name stem (`American, British, French and Soviet occupation zones`), or
-   names the most significant member plus the remainder (`Battle of France + 2 more`).
-   Show the actual date range. A count may accompany the summary; `N entries` alone fails.
-   - Where there is room, show member names directly inside or beside the group, for example
-     as a stacked list or chips. A `+ N more` summary is only for when members do not fit
-     ([UI guidance](../design/ui-guidance.md) rule 8).
-   - Compact overviews size lanes to their content: lanes share the plot's free rows (height
-     in horizontal plots, width in vertical plots), so a sparse lane takes one row while a
-     dense lane wraps onto the rows it needs. Clusters are drawn as members whenever the
-     shared rows hold them and summarized only when the rows run out. A settled vertical
-     pan returns rows to the pool when the new view has room, even without a resize or
-     zoom, without changing membership, proportional dates or pan and zoom budgets.
+1. **A group summarizes its members.** **Name the era, not the lane.** Use an exact curated era or host `groupTitle` for
+   the members; otherwise use names that fit, a shared stem, or significant member names.
+   Count and span are secondary. Reject bare counts, lane names and lane-plus-count labels.
+   Owner: “Even "Germany - 9 bodies" isn't meaningful because it's in the germany swimlane so it's obvoius. It should actulaly be a meaningful representation of the era if possible.”
    - Every group provides an in-place preview of member names and dates on hover, keyboard
      focus and tap, without navigating away or changing the view. Activating a member in the
      preview selects or reveals it. Offer separate actions to open the group in place or zoom
      to its dates. Hover is not required.
    - The summary describes membership only; it must not imply that members are related to
      each other or that category membership is ancestry.
-   - In horizontal page-flow detail, show complete editorial sets as named
-     stacks at decades; at years and months an open group is a region around
-     individual cards, not an aggregate that hides them.
-2. **Expand before grouping.** Within a lane, place entries in additional rows, up to a row
-   budget derived from available space, before collapsing anything. Collapse only entries that
-   cannot be placed without label overlap. Same-date entries stack into rows; a group that
-   fits in the available rows at the current zoom must render as individual entries, and
-   zooming in may never leave a group whose members would fit.
-3. **No avoidable truncation.** A label may use the free run along the time axis up to the next
-   occupied label in its row. Truncate only when blocked, and keep the full name accessible.
-4. **Entries read as name plus dates.** Where room allows, an entry shows its name and date
-   range (for example `Vichy France 1940-1944`), with ongoing/unknown endings and uncertainty
-   distinguishable as text, not color alone.
+2. **Cluster at collisions.** At every zoom in both orientations, each card starts within 2 px of its date;
+clusters start at the earliest member. Measure wrapped cards across the complete lane.
+Only collisions at the current scale and lane width create clusters; only split when
+members fit at their own dates. Keep individual lifespan lines. Drag and glide translate
+cards, tracks, routes, labels and markers together. Only fixed chrome (axis, headings,
+continuation names) stays put. Earlier lifespans enter from the edge without docked cards.
+Settling never reallocates rows, adds or drops marks or moves them more than 2 px.
+3. **No avoidable truncation.** Wrap names to a second line before shortening. Never truncate dates. Show `1814–1846`,
+   `1935–now`, `1517–?` or `1054`; at months use at most abbreviated month and year.
+   Speak ranges and endings in accessible names, e.g. “1935 to present”.
+4. **Entries read as name plus dates.** Distinguish uncertainty in text, not color alone.
 5. **Relationship meaning is visible, including for combined routes.**
    - In an upright detail calendar a marker names the source, relationship, target and recorded
      date. The short type (`edgeTypeLabel`, e.g. `split`) does not replace a host-supplied
@@ -477,7 +462,7 @@ Run graph scenarios in both orientations unless inherently nonvisual.
 | --- | --- | --- |
 | A: Split and merge | Parent splits into two and continues; multi-predecessor merger loses no parent or invents an ending. | P0-01, 03 |
 | B: Thirty same-date entries | All remain inspectable; no fabricated offsets to temporal anchors. | P0-02, 04, 07 |
-| C: Sparse centuries, dense recent period | Zoom in expands and zoom out collapses semantic groups without changing dates or membership. A sparse 635–2024 history with clusters of 3–17 members draws its clusters as members wherever the shared lane rows hold them, including after a vertical pan at fixed width and zoom. | P0-02, 04, 11 |
+| C: Sparse centuries, dense recent period | Named clusters split only at true dates when footprints fit. Preserve member identity, search and selection through zoom. | P0-02, 04, 11 |
 | D: Zoom, rotate, resize, toggle details | Actual visible domain and selection persist within documented limits; pointer zoom retains its anchor. | P0-05, 08 |
 | E: Reverse/cancel pinch, change fingers; mouse drag | No jump/accidental selection; outside browser zoom remains available. Primary-button drag from the plot or its controls pans both orientations without release activation; cancellation ends cleanly. | P0-06 |
 | F: Lifespan, uncertainty, unknown dates | Distinct meanings/announcements; undated items stay listed. Long and short actual durations retain proportional lengths; short items stay accessible without duration inflation. Ongoing and unknown endings remain distinct. | P0-01, 02, 07, 10 |
@@ -488,11 +473,11 @@ Run graph scenarios in both orientations unless inherently nonvisual.
 | K: Relationship-first exploration | In the opt-in presentation, find a named dated or undated entry and explore explicitly directed incident edges without interpreting geometric distance or crossings. Retain all original edge identities, endpoint names, date qualifiers, selection, and the calendar domain when switching presentations. | P0-04, 07, 08, 10 |
 | L: Readable proportional calendar | Summarize group members and combined relationship routes, with in-place previews reachable without hover. At desktop and narrow widths, fit labels in either orientation, mark crossings and continuations beyond visible dates or lanes, and provide keyboard-accessible fallback for badges that cannot fit. Keep dated anchors, group membership and original directed edges. Meet the WWII succession criteria below. | P0-02, 03, 04, 07, 08, 10, 12 |
 | M: Dense dated events | Distinguish concurrent campaigns and nearby point events at fit and in the final months of WWII. | P0-02, 04, 12 |
-| N: Production-scale exploration | At 1440x900 on hosted Chromium, explore the scale fixture in both orientations: scroll its lanes under a pinned date axis, drag from cards and labels, zoom through all four levels with button, wheel and pinch coverage, select without dragging, and open an in-place preview. Meet P0-11. Content continuity: drag 600 px and 1,200 px along time at overview, decades and years in both orientations, sampling each frame while the pointer is held and through the glide; every record the layout at rest places in the view is drawn, the range label matches the moving view, and the settled layout arrives within 100 ms of the glide ending without moving on-screen records more than 2 px. With classic scrollbars at 1280x720, 1440x900, 1920x1080 and 1227x870 (1.5 device scale), verify both orientations in a definite-height auto-overflow host: only lanes scroll, no time or host overflow, no title/card overlap before or after scrolling. Exercise the external dated list and compact fallback. | P0-02, 04, 06, 07, 08, 11, 12 |
+| N: Production-scale exploration | At 1440x900 on hosted Chromium, explore the scale fixture in both orientations: scroll its lanes under a pinned date axis, drag from cards and labels, zoom through all four levels with button, wheel and pinch coverage, select without dragging, and open an in-place preview. Meet P0-11. Content continuity: at overview, decades and years check all start edges within 2 px. Sample 600 and 1,200 px drags through hold, glide and settle; require rigid translation, no docking or overlap, no pop-in except at viewport crossings, live range, settle within 100 ms and drift at most 2 px. With classic scrollbars at 1280x720, 1440x900, 1920x1080 and 1227x870 (1.5 device scale), verify both orientations in a definite-height auto-overflow host: only lanes scroll, no time or host overflow, no title/card overlap before or after scrolling. Exercise the external dated list and compact fallback. | P0-02, 04, 06, 07, 08, 11, 12 |
 
 For L and M use the [gallery fixtures](../../demo/ww2-fixtures.mjs) in compact
-calendar mode. Count only individually drawn entry names, not a member mentioned
-in a group title, inspector or list. Apply unqualified rows at both viewport sizes.
+calendar mode. Verify the complete member set exactly once, including records whose
+true positions are outside the camera. Apply unqualified rows at both viewport sizes.
 
 ### Scenario L: Real-history succession, zoomed out and in (WWII states)
 
@@ -501,11 +486,11 @@ dates recorded, no copied dataset or prose).
 
 | View | Required outcome |
 | --- | --- |
-| Fit 1861-1990, 1440x900 | All 10 lanes visible without nested scroll. No count-only `N entries`, `Link`, `↗` or bare-number marker. Combined relationship markers summarize their endpoints and types (no type-and-count-only label such as `4 × split`) and preview every relationship. Every visible group label is a member summary, and its in-place preview lists every member with dates. At least 25 of 58 entries named individually. |
-| Fit, 390x844 | All lanes reachable by page scroll only, with proportional strips, every dated era and body, and dated landmark sentences. Named eras retain their exact dated members on tap; parallel bodies are visually muted and identified by role. List controls follow reading order, coarse-pointer targets are at least 44×44 CSS pixels, and the page does not overflow horizontally. |
-| 1936-1950 | Every entry intersecting the domain is either named individually or in a group whose title names it; at least 80% named individually at 1440. Relationship markers show phrases or types. |
-| 1943-1946 | No groups at 1440x900; no truncated label with sufficient free run. |
-| Apr-Oct 1945 and maximum zoom (5 June 1945) | The four occupation zones are named individually; `Nazi Germany occupied as American occupation zone` (or equivalent) is visible or one action away. |
+| Fit 1861-1990, 1440x900 | All 10 lanes reachable without nested scroll. No count-only `N entries`, `Link`, `↗` or bare-number marker. Combined relationship markers summarize their endpoints and types and preview every relationship. Each collision cluster names its era or members and previews all dated members. |
+| Fit, 390x844 | The same proportional calendar, with scrolling across lanes only. Named eras retain their exact dated members on tap; parallel bodies are visually muted and identified by role. List controls follow reading order, coarse-pointer targets are at least 44×44 CSS pixels, and the page does not overflow horizontally. |
+| 1936-1950 | Every separate footprint gets a card. Overlapping starts share an era card. Relationship markers show phrases or types. |
+| 1943-1946 | Split clusters as soon as their members fit at their dates; no truncated label with sufficient free run. |
+| Apr-Oct 1945 and maximum zoom (5 June 1945) | The four occupation zones share a start and stay clustered. Preview all four by name; `Nazi Germany occupied as American occupation zone` (or equivalent) is visible or one action away. |
 
 A reviewer must answer from the canvas, without the details panel:
 
@@ -520,8 +505,8 @@ Fixture: 23 day-precision events and campaigns in 5 theater lanes, 1939-1945.
 
 | View | Required outcome |
 | --- | --- |
-| Fit, 1440x900 | At least 20 of 23 events named individually; any remaining group summarizes its members (e.g. `Battle of France · Paris occupied · Battle of Britain`); no truncated label with sufficient free run; plot height fits its five lanes. |
-| Apr 1944-Sep 1945 | Every event named individually, including VE Day, Potsdam Conference and Japanese surrender. |
+| Fit, 1440x900 | All 23 events represented at their dates in five lanes. Each collision cluster summarizes its members; no truncated label with sufficient free run. |
+| Apr 1944-Sep 1945 | Name each event that fits independently. Keep VE Day, Potsdam Conference and Japanese surrender selectable even when clustered. |
 
 ## MVP release bar
 

@@ -642,43 +642,15 @@ years, decades, centuries or millennia, chosen by zoom. Year-scale views label
 years, not ISO days. Display years at or before astronomical year 0 read as
 `1 BCE`, `2 BCE` and so on; input dates remain 0001-9999. The optional
 `laneTitle(lane)` option returns a title per lane. Each non-blank title renders
-as an `h3` lane heading in the accessible order. `density: "compact"` (default
-`"comfortable"`) packs wrapped labels beside their anchors. The packed tracks
-account for labels fitted back inside the time axis without moving dated marks.
-On coarse
-pointers, compact targets stay at least 44px. Compact density also groups
-interval and uncertain entries, not just points: entries in the same lane and
-partition whose drawn extent (label, visible span and precision windows)
-overlaps collapse into one group whose bounds span every member. An optional
-`groupTitle(members)` names a group from the original timeline nodes (use
-`members.map(({ record }) => record)` for host records). Return `undefined`
-for measured member names or the first chronological name plus the remainder.
-The calendar adds inclusive years and announces the count. Group details show the extent and
-each original record. Spans
-anchored off screen group by their label only, so visible entries are never
-hidden in an off-screen group. Members
-keep their own placement and ending in the inspector and merged list, and
-relationships to them route to the group. Overlapping spans never separate by
-zooming alone, so once a group's extent exceeds half the time axis it falls back
-to label-collision grouping, and further zooming separates every label.
-Comfortable density still groups only points. The compact span-collapse policy
-above applies to fixed `--gt-height` hosts and explicit `rotateLabels: true`
-(vertical writing for narrow tracks). Otherwise compact calendars use measured
-rows and upright names. `maxPlotHeight` (finite CSS pixels, at least 64) caps
-the plot; the browser also bounds its height to keep lane overflow inside the
-chart. In both orientations one continuous plot shares one time axis. At
-decades, years and months, upright vertical calendars read time downward at one
-proportional scale: each chosen lane is a column of thin lifespan tracks with
-shared card columns, and leaders join each card to its true start.
-`initialLanes` and `setVisibleLanes` still configure the vertical column subset.
-Lane focus temporarily overrides that subset. `getVisibleLanes` reports the
-focused lane while active. The calendar exposes the optional `focusedLane`
-ID through its normal view-state API; hosts can disable it with `laneFocus: false`.
-See [lane focus](timeline-levels.md#lane-focus) for selection, reveal and scroll
-behavior. Below 600px plot width
-these detail levels default to vertical and the overview to horizontal until
-the reader or host chooses an orientation (toolbar, `setOrientation`, a
-`setView` orientation change or a vertical `initialView`).
+as an `h3` lane heading in the accessible order. `density: "compact"` changes card styling, not temporal positions.
+Use `groupTitle(members)` to supply an era name from the original nodes.
+At every zoom in both orientations, each card starts within 2 px of its date;
+clusters start at the earliest member. Measure wrapped cards across the complete lane.
+Only collisions at the current scale and lane width create clusters; only split when
+members fit at their own dates. Keep individual lifespan lines. Drag and glide translate
+cards, tracks, routes, labels and markers together. Only fixed chrome (axis, headings,
+continuation names) stays put. Earlier lifespans enter from the edge without docked cards.
+Settling never reallocates rows, adds or drops marks or moves them more than 2 px.
 Only overflowing lanes get a native scrollbar (down for horizontal time,
 sideways for vertical time). The pinned date axis fits the viewport's client
 box after borders and any scrollbar; pan and zoom move time. Lane headings

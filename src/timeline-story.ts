@@ -98,10 +98,12 @@ export function storyEmphasis<E>(
 ): "member" | "quiet" {
   if (kind === "node") return story.members.has(id) ? "member" : "quiet";
   if (kind === "edge") return story.edges.has(id) ? "member" : "quiet";
-  if (kind === "route") {
+  if (kind === "route" || kind === "group") {
     let ids: unknown;
     try { ids = JSON.parse(id); } catch { return "quiet"; }
-    return Array.isArray(ids) && ids.length > 0 && ids.every((edge) => story.edges.has(String(edge))) ? "member" : "quiet";
+    return Array.isArray(ids) && ids.length > 0 && (kind === "group"
+      ? ids.some(node => story.members.has(String(node)))
+      : ids.every(edge => story.edges.has(String(edge)))) ? "member" : "quiet";
   }
   return "quiet";
 }
