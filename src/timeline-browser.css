@@ -407,6 +407,10 @@
     padding-bottom: calc(.75rem + env(safe-area-inset-bottom));
     border-radius: 1rem 1rem 0 0;
   }
+  /* An open selection card stacks above the lists sheet instead of covering it. */
+  .graphiti-timeline.gt-calendar-mount:has(> .gt-selection-card:not([hidden])) > .gt-lists:not([hidden]) {
+    max-height: 45dvh;
+  }
 }
 @media (pointer: coarse) {
   .graphiti-timeline .gt-lists button { min-height: 44px; }

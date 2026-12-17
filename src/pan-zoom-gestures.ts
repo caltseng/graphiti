@@ -14,6 +14,8 @@ interface GestureOptions<Sample> {
   endPinch?(): void;
   zoom(event: WheelEvent, factor: number): void;
   ignoreWheel(event: WheelEvent): boolean;
+  /** Receives wheel zoom; defaults to the surface. */
+  wheelTarget?: HTMLElement;
   captureOnDown?(event: PointerEvent): boolean;
   nativeTouchScroll?(): boolean;
   suppressOnCancel?: boolean;
@@ -145,7 +147,7 @@ export function bindPanZoomGestures<Sample extends object>(
     event.preventDefault();
     event.stopImmediatePropagation();
   }, { capture: true, signal });
-  surface.addEventListener("wheel", (event) => {
+  (options.wheelTarget ?? surface).addEventListener("wheel", (event) => {
     if (!event.cancelable || event.shiftKey || !event.deltaY || options.ignoreWheel(event)) return;
     event.preventDefault();
     const delta = wheelDeltaPixels(event, 240);

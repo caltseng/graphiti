@@ -257,10 +257,14 @@ a separate group for undated or unverified records, counts covering the full
 model and an **On screen now** filter with the count drawn at the current zoom
 and lane position. Label actions that reveal offscreen endpoints. List activation
 selects and reveals on the plot by moving the chart, not the host or page.
+Wheel zoom works anywhere over the plot, including parts a narrow drawing leaves bare.
 Pointer, touch and keyboard selection retain focus and highlighting on the
 activated chart control and announce the selection politely. Show built-in
 details beside the mark or in a phone bottom sheet, without moving either
-scroll position. Document an explicit key to enter details and return focus to
+scroll position. While the floating Key and lists panel is open, details never
+cover its controls: on desktop they sit beside the panel, and on phones the
+lists sheet shortens so the details sheet stacks above it. Document an explicit
+key to enter details and return focus to
 the selected control on close. Let hosts opt out of the inspector without
 opting out of selection, highlighting, announcements or callbacks.
 A host filter may narrow the visible lane set. Wrap/truncate labels

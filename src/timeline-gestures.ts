@@ -45,6 +45,8 @@ export function bindTimelineGestures(surface: HTMLElement, camera: GestureCamera
       (surface.hasAttribute("data-page-scroll") &&
         (surface.hasAttribute("data-phone-overview") || !surface.contains(surface.ownerDocument.activeElement)))
     ),
+    // The whole plot, not just the drawing: a drawing narrower than the plot leaves part of it bare.
+    ...(surface.parentElement ? { wheelTarget: surface.parentElement } : {}),
     draggingClass: "is-panning",
     grabbingClass: "is-grabbing",
   });

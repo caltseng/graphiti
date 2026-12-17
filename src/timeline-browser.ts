@@ -341,6 +341,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     onToggle: (open) => {
       if (listRoot) listRoot.hidden = !open || calendar.hidden;
       renderRelationshipIndex();
+      if (!inspector.hidden) {
+        lists.position();
+        positionDetails();
+      }
       if (!open) return;
       updateEndpointVisibility = paintEndpoints();
       updateEndpointVisibility();
@@ -459,7 +463,16 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     card.style.removeProperty("--gt-sheet-bottom");
     anchored &&= visibleAnchor(anchor);
     const above = anchor.top - minY - gap, below = maxY - anchor.bottom - gap;
+    // The floating Key and lists panel stays usable beside the card: the card never covers its controls.
+    const listsBox = !listRoot && lists.isOpen() ? lists.panel.getBoundingClientRect() : undefined;
+    const obstacle = listsBox && listsBox.width > 0 && listsBox.height > 0 ? listsBox : undefined;
     if (win.innerWidth < 600) {
+      if (obstacle) {
+        // Both are bottom sheets here; the stylesheet shortens the lists sheet and the card stacks above it.
+        card.style.setProperty("--gt-sheet-bottom", `${Math.max(0, win.innerHeight - obstacle.top) + gap}px`);
+        card.style.maxHeight = `min(50dvh, ${Math.max(1, obstacle.top - 2 * gap)}px)`;
+        return;
+      }
       if (!anchored) return;
       const useAbove = below < 104 && above > below;
       if (useAbove) card.style.setProperty("--gt-sheet-bottom", `${win.innerHeight - anchor.top + gap}px`);
@@ -467,17 +480,24 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       return;
     }
     const width = card.offsetWidth;
-    const left = anchor.left - width - gap, right = anchor.right + gap;
-    const side = anchored ? (right + width <= maxX ? right : left >= minX ? left : undefined) : undefined;
+    const fits = (x: number) => x >= minX && x + width <= maxX;
+    const clampY = (y: number, height: number) => Math.max(minY, Math.min(maxY - height, y));
+    const clear = (x: number, y: number, height: number) => !obstacle || x >= obstacle.right + gap ||
+      x + width <= obstacle.left - gap || y >= obstacle.bottom + gap || y + height <= obstacle.top - gap;
+    const besideObstacle = obstacle ? [obstacle.right + gap, obstacle.left - width - gap] : [];
+    const natural = card.offsetHeight;
+    const side = anchored ? [anchor.right + gap, anchor.left - width - gap, ...besideObstacle]
+      .find((x) => fits(x) && clear(x, clampY(anchor.top, natural), natural)) : undefined;
     const useAbove = anchored && side === undefined && card.offsetHeight > below && above > below;
     if (anchored && side === undefined) {
       card.style.maxHeight = `min(50dvh, 28rem, ${Math.max(1, useAbove ? above : below)}px)`;
     }
     const height = card.offsetHeight;
-    const x = side ?? anchor.left;
-    const y = side !== undefined ? anchor.top : useAbove ? anchor.top - height - gap : anchor.bottom + gap;
-    card.style.left = `${Math.max(minX, Math.min(maxX - width, x))}px`;
-    card.style.top = `${Math.max(minY, Math.min(maxY - height, y))}px`;
+    const y = clampY(side !== undefined ? anchor.top : useAbove ? anchor.top - height - gap : anchor.bottom + gap, height);
+    let x = Math.max(minX, Math.min(maxX - width, side ?? anchor.left));
+    if (!clear(x, y, height)) x = besideObstacle.find((candidate) => fits(candidate) && clear(candidate, y, height)) ?? x;
+    card.style.left = `${x}px`;
+    card.style.top = `${y}px`;
   }
   function showSelection(focus: boolean) {
     if (!detailsEnabled && inspector.isConnected) {

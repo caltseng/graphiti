@@ -743,3 +743,106 @@ test("details escape a transformed scroll host and return to the outgoing self-l
   assert.ok(await outgoing.evaluate((button) => button === document.activeElement));
   assert.deepEqual(await scroll(), before);
 });
+
+// Anonymized from a downstream regional-history host: vertical lanes per region, the lists panel open
+// from the header, and Enter on the first entry. The selection card must stay clear of the panel.
+test("selection card opened from Key and lists never covers the panel's controls", async (t) => {
+  const regions = ["Northern Realm", "Eastern Isles", "Southern Coast", "Western Plains", "Central Valley", "River Delta"];
+  for (const [width, height, scale, touch] of [[1440, 900, 1, false], [1227, 870, 1.5, false], [390, 844, 3, true]]) {
+    for (const orientation of ["vertical", "horizontal"]) {
+      const page = await pageFor(t, { viewport: { width, height }, deviceScaleFactor: scale, hasTouch: touch, isMobile: touch });
+      await page.evaluate(async ({ regions, orientation }) => {
+        const { createTimeline } = await import("/dist/timeline.js");
+        const { mountTimeline } = await import("/dist/timeline-browser.js");
+        const nodes = regions.flatMap((lane, index) => [
+          { id: `${index}-founding`, label: `${lane} founded`, lane, kind: "event", at: { kind: "point", date: { value: `${1400 + index * 37}` } } },
+          { id: `${index}-reign`, label: `${lane} dynasty`, lane, kind: "era", at: { kind: "interval",
+            start: { value: `${1450 + index * 41}` }, end: { kind: "known", date: { value: `${1610 + index * 29}` } } } },
+          { id: `${index}-reform`, label: `${lane} reform`, lane, kind: "event", at: { kind: "point", date: { value: `${1700 + index * 23}` } } },
+        ]);
+        const result = createTimeline({ nodes, edges: [
+          { id: "treaty", source: "0-reign", target: "1-reign", kind: "treaty" },
+        ] }, { placementOf: (node) => node.at, isStructural: () => false, lanes: { order: regions, of: (node) => node.lane } });
+        if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+        const host = Object.assign(document.createElement("div"), { id: "regions" });
+        host.style.cssText = "height: calc(100dvh - 48px); margin-top: 48px";
+        document.body.replaceChildren(host);
+        window.regions = mountTimeline(host, result.value, { name: "Regional history", nodeLabel: (node) => node.label });
+        window.regions.setOrientation(orientation);
+      }, { regions, orientation });
+      await nextFrame(page);
+      const host = page.locator("#regions");
+      const panel = host.locator(".gt-lists");
+      const card = host.locator(".gt-selection-card");
+      const label = `${width}px ${orientation}`;
+      await host.getByRole("button", { name: "Key and lists", exact: true }).click();
+      await panel.locator(".gt-entry button").first().focus();
+      await page.keyboard.press("Enter");
+      await nextFrame(page);
+      assert.ok(await card.isVisible(), `${label}: card opens`);
+      const layout = await page.evaluate(() => {
+        const box = (e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
+        const card = document.querySelector("#regions .gt-selection-card");
+        const panel = document.querySelector("#regions .gt-lists");
+        const covered = [...panel.querySelectorAll("button")].filter((button) => {
+          const r = button.getBoundingClientRect();
+          const x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
+          return r.width > 0 && y > 0 && y < innerHeight && card.contains(document.elementFromPoint(x, y));
+        }).map((button) => button.getAttribute("aria-label") ?? button.textContent);
+        return { card: box(card), panel: box(panel), covered, viewport: [document.documentElement.clientWidth, innerHeight] };
+      });
+      const { card: c, panel: p, viewport: [vw, vh] } = layout;
+      assert.deepEqual(layout.covered, [], `${label}: ${JSON.stringify(layout)}`);
+      assert.ok(c.r <= p.l || c.l >= p.r || c.b <= p.t || c.t >= p.b, `${label}: card overlaps panel ${JSON.stringify(layout)}`);
+      assert.ok(c.l >= 0 && c.t >= 0 && c.r <= vw && c.b <= vh && c.b - c.t >= 120 && c.r - c.l >= 280,
+        `${label}: card stays readable on screen ${JSON.stringify(layout)}`);
+      await panel.getByRole("button", { name: "Close key and lists" }).click({ timeout: 2000 });
+      assert.ok(await panel.isHidden(), `${label}: Close key and lists closes the panel`);
+      assert.ok(await card.isVisible(), `${label}: the card stays open`);
+      await card.getByRole("button", { name: "Close details" }).click();
+      assert.ok(await card.isHidden(), `${label}: the card closes`);
+    }
+  }
+});
+
+// Anonymized from a downstream history host: after a search reveals an entry, a short lane set leaves
+// the drawing narrower than the plot, and Ctrl+wheel over the bare part of the plot must still zoom.
+test("Ctrl+wheel zooms anywhere over the plot after a revealed selection", async (t) => {
+  for (const orientation of ["vertical", "horizontal"]) {
+    const page = await pageFor(t, { viewport: { width: 1280, height: 1000 } });
+    await page.evaluate(async (orientation) => {
+      const { createTimeline } = await import("/dist/timeline.js");
+      const { mountTimeline } = await import("/dist/timeline-browser.js");
+      const { stationLog, timelineOptions } = await import("/demo/fixtures.mjs");
+      const result = createTimeline(stationLog, timelineOptions);
+      if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+      const host = Object.assign(document.createElement("div"), { id: "search-host" });
+      host.style.height = "90dvh";
+      document.body.replaceChildren(host);
+      window.searchProbe = mountTimeline(host, result.value, { name: "Search probe", nodeLabel: (node) => node.label });
+      window.searchProbe.setOrientation(orientation);
+    }, orientation);
+    await nextFrame(page);
+    const span = () => page.evaluate(() => { const { start, end } = window.searchProbe.getView().domain; return end - start; });
+    const wheel = async () => {
+      const box = await page.locator("#search-host .gt-viewport").boundingBox();
+      const [x, y] = [box.x + box.width * .65, box.y + box.height * .6];
+      const bare = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.classList.contains("gt-viewport"), [x, y]);
+      await page.mouse.move(x, y);
+      const before = await span();
+      await page.keyboard.down("Control");
+      await page.mouse.wheel(0, -300);
+      await page.keyboard.up("Control");
+      await nextFrame(page);
+      return { bare, ratio: before / await span() };
+    };
+    await page.evaluate(() => window.searchProbe.reveal({ kind: "node", id: "west" }));
+    await nextFrame(page);
+    const first = await wheel();
+    assert.ok(first.bare, `${orientation}: the wheel point is outside the narrower drawing`);
+    assert.ok(Math.abs(first.ratio - Math.E) < .01, `${orientation}: zoomed by ${first.ratio}`);
+    await page.keyboard.press("Escape");
+    const again = await wheel();
+    assert.ok(Math.abs(again.ratio - Math.E) < .01, `${orientation}: zoomed again by ${again.ratio}`);
+  }
+});
