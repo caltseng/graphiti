@@ -6,6 +6,7 @@ import { geometry, nextFrame, pageFor, span } from "./timeline-helpers.mjs";
 
 const recordsByTier = [109, 1_000, 10_000];
 const viewport = { width: 1440, height: 900 };
+const hostedVerticalZoomBudgetMs = { overview: 450, decades: 850, years: 2800, months: 2550 };
 const metrics = [];
 const chartShape = (root) => root.evaluate(async (host) => {
   const count = (selector) => host.querySelectorAll(selector).length;
@@ -71,25 +72,29 @@ const markGeometry = (drawing) => drawing.evaluate((svg) => {
   }) };
 });
 
-async function measureZoom(page, button) {
-  await button.evaluate((button) => {
+async function measureZoom(page, button, trace) {
+  await button.evaluate((button, trace) => {
     const chart = button.closest(".graphiti-timeline");
     const axis = chart.querySelector(".gt-axis");
     const drawing = chart.querySelector(".gt-surface > svg");
     button.addEventListener("click", ({ timeStamp }) => {
       window.zoomPaint = null;
+      if (trace) performance.mark("scale-zoom-click");
       let axisPainted = false, drawingPainted = false;
       const observer = new MutationObserver((records) => {
         axisPainted ||= records.some(({ target }) => target === axis);
         drawingPainted ||= records.some(({ target }) => target === drawing);
         if (!axisPainted || !drawingPainted) return;
         observer.disconnect();
-        requestAnimationFrame(() => { window.zoomPaint = performance.now() - timeStamp; });
+        requestAnimationFrame(() => {
+          window.zoomPaint = performance.now() - timeStamp;
+          if (trace) performance.mark("scale-zoom-axis-and-plot");
+        });
       });
       observer.observe(axis, { childList: true });
       observer.observe(drawing, { childList: true });
     }, { capture: true, once: true });
-  });
+  }, trace);
   await button.click({ timeout: 120_000 });
   // A vertical step zoom paints in tasks after the click, so wait for the repaint rather than one frame.
   await page.waitForFunction(() => Number.isFinite(window.zoomPaint), null, { timeout: 30_000 }).catch(() => {});
@@ -245,7 +250,15 @@ for (const records of recordsByTier) {
         await nextFrame(page);
         const before = span((await view(page)).domain);
         const beforeMarks = await markGeometry(drawing);
-        const zoomPaintMs = await measureZoom(page, zoomIn);
+        const trace = records === 10_000 && orientation === "vertical" &&
+          (level === "years" || level === "months") && process.env.GRAPHITI_SCALE_ZOOM_TRACE;
+        const browser = page.context().browser();
+        if (trace) await browser.startTracing(page, { path: `${trace}-${level}.json`, categories: [
+          "devtools.timeline", "disabled-by-default-devtools.timeline", "blink.user_timing", "v8.execute",
+        ] });
+        const zoomPaintMs = await measureZoom(page, zoomIn, Boolean(trace)).finally(async () => {
+          if (trace) await browser.stopTracing();
+        });
         const afterMarks = await markGeometry(drawing);
         assert.ok(span((await view(page)).domain) < before, `${level}: zoom reduced the visible span`);
         assert.equal(await timeline.getAttribute("data-level"), level);
@@ -257,6 +270,13 @@ for (const records of recordsByTier) {
       const result = { records, orientation, chromium: page.context().browser().version(), firstRenderMs, levels };
       metrics.push(result);
       t.diagnostic(JSON.stringify(result));
+      if (records === 10_000 && orientation === "vertical" && process.env.GRAPHITI_TIMELINE_ZOOM_BUDGET === "1") {
+        const misses = Object.entries(hostedVerticalZoomBudgetMs).flatMap(([level, budget]) => {
+          const elapsed = levels[level]?.zoomPaintMs;
+          return Number.isFinite(elapsed) && elapsed <= budget ? [] : [`${level}: ${elapsed ?? "missing"} ms > ${budget} ms`];
+        });
+        assert.deepEqual(misses, [], "10k vertical axis and plot must repaint within each hosted zoom budget");
+      }
     });
   }
 }

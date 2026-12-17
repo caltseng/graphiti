@@ -974,6 +974,42 @@ Timings are single samples, not input-to-display or supported-capacity claims.
 The matrix checks for actual render, zoom and pan effects; Scenario N above
 still enforces the production latency budgets separately.
 
+For a diagnostic trace, set `GRAPHITI_SCALE_ZOOM_TRACE` to an output path
+prefix and pass `--test-name-pattern="10000 records, vertical"` to the Node
+test runner. Chromium records separate Years and Months traces between the
+settled starting view and the first frame with the new axis and plot. Do not
+use traced times to set budgets. `zoomPaintMs` is not relationship-layer
+completion time; the click-zoom long-task check observes that layer separately.
+
+For the retained-scene renderer, use `bc214263` as the comparison baseline.
+The [older `b93f6640` run](https://github.com/caltseng/graphiti/actions/runs/50076032920)
+used the tiled renderer; high 10,000-record Years and Months times were already
+visible [before #146](https://github.com/caltseng/graphiti/actions/runs/50164913059).
+On Windows Chromium 145.0.7632.6, the same isolated 10,000-record vertical
+workload measured 5,568 / 5,917 ms for Years / Months on `bc214263` and
+2,107 / 2,605 ms with deferred caption measurement for dense level changes.
+These are single samples. Pan p95 was higher in Years (233 vs. 167 ms) and
+lower in Months (200 vs. 300 ms); the zoom result does not establish a pan
+improvement or 50 ms responsiveness for the stress fixture.
+
+The hosted check sets `GRAPHITI_TIMELINE_ZOOM_BUDGET=1` to enforce the
+10,000-record vertical budget. Before dispatch, calibration called for six
+untraced first attempts on `bc214263` with both AMD EPYC and Intel Xeon
+coverage. All six produced measurements (Chromium 145.0.7632.6, Ubuntu
+24.04, 1440x900). Each ceiling is 10% above that level's slowest sample,
+rounded up to the next 50 ms, to allow for runner variation. Every level
+must meet its ceiling; failed measurements are still uploaded for diagnosis.
+
+| First attempt | Runner CPU | Overview | Decades | Years | Months |
+| --- | --- | ---: | ---: | ---: | ---: |
+| [50180055300](https://github.com/caltseng/graphiti/actions/runs/50180055300) | EPYC 7763 | 329.6 | 730.3 | 2536.0 | 2291.0 |
+| [50180077515](https://github.com/caltseng/graphiti/actions/runs/50180077515) | EPYC 9V74 | 281.0 | 615.2 | 2102.9 | 2076.1 |
+| [50180088320](https://github.com/caltseng/graphiti/actions/runs/50180088320) | EPYC 9V74 | 285.8 | 569.7 | 2074.6 | 1954.9 |
+| [50180103902](https://github.com/caltseng/graphiti/actions/runs/50180103902) | Xeon Platinum 8573C | 370.3 | 734.1 | 2338.8 | 2153.8 |
+| [50180115995](https://github.com/caltseng/graphiti/actions/runs/50180115995) | EPYC 9V74 | 292.2 | 606.0 | 2233.5 | 2236.6 |
+| [50180123331](https://github.com/caltseng/graphiti/actions/runs/50180123331) | Xeon 6975P-C | 255.6 | 559.2 | 1954.4 | 1952.2 |
+| **Hosted ceiling (ms)** | | **450** | **850** | **2800** | **2550** |
+
 Local baseline: Chromium 145.0.7632.6 on Windows 11 build 26300, AMD Ryzen 9
 5900HS (16 logical CPUs), using the same viewport and workloads described
 above. All times are in milliseconds. Per-level columns show **pan p95 /

@@ -354,6 +354,10 @@ from the fitted vertical calendar at 390x844 and at 1280x720 at 1.5x scale,
 or when a second click lands before the first renders, including deferred relationship drawing.
 The same holds for a click and then a Ctrl+wheel notch over the plot background at 1440x900 and 390x844.
 
+The [10,000-record scale benchmark](../validation.md#timeline-scale-benchmark)
+separately gates the click-to-axis-and-plot repaint time per vertical zoom level
+on hosted Chromium. It does not replace the click-zoom long-task check.
+
 **Content continuity while panning (Scenario N).** At every zoom in both orientations, each card starts within 2 px of its date;
 clusters start at the earliest member. Measure wrapped cards across the complete lane.
 Only collisions at the current scale and lane width create clusters; only split when

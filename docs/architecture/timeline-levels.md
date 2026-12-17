@@ -257,21 +257,25 @@ one scrollable chart frame with a single date axis. Three seams are shared acros
   the viewport, focus and motion; `measurePaint` reuses measurements keyed by
   their sizing constraints; `layoutPaint` produces one layout for all visible
   lanes and event tracks. When a vertical column level change prepares early,
-  it also plans relationship bundles and measures route captions in the
+  it also plans relationship bundles and normally measures route captions in the
   measurement container; `renderPaint` still places and mounts all marks,
   using the same measurement fallback if preparation was invalidated. When
   such an animated level change has no plot selection, focus or preview, and
   is not a selected story or playback paint, its relationship wires and captions
-  are drawn in a message task after the paint; a pan draws
-  them first and a newer paint drops them. Scroll-story camera changes use
-  the same scheduling and reapply highlights when the routes arrive.
+  are drawn in a message task after the paint. A newer paint drops pending
+  work. Scroll-story camera changes use the same scheduling and reapply
+  highlights when the routes arrive. A pan flushes unbatched route work
+  before moving the plot.
   Vertical calendar zoom steps (a button press or a discrete Ctrl+wheel notch,
   not a pinch) that keep the level, with no selection or lane
   focus change, prepare layout and build the plot in separate tasks before the
   browser paints; level changes keep their in-frame FLIP paint. When no
   plot focus, preview, story or playback cursor needs the relationship layer
   immediately, route controls and wires are built off-DOM in slices of about
-  20 ms and mounted together a few frames after the plot.
+  20 ms and mounted together. Dense vertical steps that change levels also
+  use these slices, starting after the marks and axis get a frame. They
+  measure the captions they actually draw instead of probing all possible
+  captions before the plot.
   A drag keeps those slices yielding under its pan transform instead of
   drawing them in the input handler. A second step before the frame prepares
   the newest view in its own task again.
