@@ -33,21 +33,28 @@ test("L: detail wires retain dated fan-outs and name both tips of a distant conn
 });
 
 test("L: grouped sources connect from their own lifespan tracks in both orientations", async t => {
-  const page = await pageFor(t);
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
   await page.evaluate(async () => {
     const { createTimeline } = await import("/dist/timeline.js");
     const { mountTimeline } = await import("/dist/timeline-browser.js");
     const { states, statesOptions } = await import("/demo/ww2-fixtures.mjs");
-    const model = createTimeline(states, statesOptions);
+    const ids = new Set(["zone-uk", "zone-us", "bizone"]);
+    const model = createTimeline({
+      nodes: states.nodes.filter(n => ids.has(n.id)),
+      edges: states.edges.filter(e => ids.has(e.source) && ids.has(e.target)),
+    }, { ...statesOptions, lanes: { ...statesOptions.lanes, order: ["germany"] } });
     if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
     const host = document.createElement("main");
     document.body.replaceChildren(host);
-    window.probe = mountTimeline(host, model.value, { nodeLabel: n => n.label, motion: { level: "off" } });
+    window.probe = mountTimeline(host, model.value, { nodeLabel: n => n.label, motion: { level: "off" },
+      maxPlotHeight: 800 });
   });
   for (const orientation of ["horizontal", "vertical"]) {
     await page.evaluate(orientation => window.probe.setView({ ...window.probe.getView(), orientation,
-      domain: { start: Date.parse("1944-01-01") / 86400000, end: Date.parse("1948-01-01") / 86400000 } }), orientation);
+      domain: { start: Date.parse("1945-06-05") / 86400000, end: Date.parse("1947-06-05") / 86400000 } }), orientation);
     await nextFrame(page);
+    assert.equal(await page.locator('.gt-group-label[data-gt-action*="zone-uk"][data-gt-action*="zone-us"]').count(), 1, orientation);
+    assert.equal(await page.locator('.gt-node-label[data-gt-action*= "bizone"]').count(), 1, orientation);
     const cross = orientation === "vertical" ? "x" : "y";
     for (const zone of ["zone-uk", "zone-us"]) {
       const track = await page.locator(`line[data-member="${zone}"]`).getAttribute(`${cross}1`);
