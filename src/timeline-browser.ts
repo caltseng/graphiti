@@ -34,7 +34,7 @@ import { bindStillGoing } from "./timeline-still-going.js";
 import { bindDataFlip } from "./data-motion.js";
 import { bindStory, type StoryHandle, type StoryStep } from "./story.js";
 import { detailCardLabel } from "./timeline-detail-cards.js";
-import { decorateEventLabel, layoutTimeAnnotations, timeAnnotations, timelineAxis } from "./timeline-months.js";
+import { annotationBounds, decorateEventLabel, layoutTimeAnnotations, timeAnnotations, timelineAxis } from "./timeline-months.js";
 import type { TimeAnnotations } from "./timeline-months.js";
 import { detailCaptionTexts, planDetailRelationships, type DetailRelationships } from "./timeline-detail-routes.js";
 import { anchoredLayout, clusterSpan, dressCard } from "./timeline-anchored.js";
@@ -1501,7 +1501,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       relationshipPlan = planDetailRelationships(view, size.height, plotLayout, relationships);
       measureBatch(Array.from(detailCaptionTexts(relationshipPlan, relationships), text => () => measureRoute(text)));
     }
-    return { ...plan, relationshipPlan };
+    const room = trailingRoom(plotLayout, annotationLayout, frame.axisLength, vertical);
+    return { ...plan, relationshipPlan, room };
   }
 
   function detailCaptioning(frame: PaintFrame, plan: {
@@ -1873,8 +1874,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     // Initial cameras and restored lanes have no usable previous measurements.
     if (frame && plan) {
       const domain = target?.kind === "node" && sameSelection(view.selection, target)
-        ? cardDomain(plan.plotLayout, target.id, frame.axisLength, frame.vertical)
-        : restoreDomain && restoredCamera(restoreDomain, plan.plotLayout, frame.axisLength, frame.vertical);
+        ? cardDomain(plan.plotLayout, target.id, frame.axisLength, frame.vertical, plan.room)
+        : restoreDomain && restoredCamera(restoreDomain, plan.room);
       restoreDomain = undefined;
       if (domain && Math.abs(domain.start - view.domain.start) * frame.axisLength / span() > 0.01) {
         view = { ...view, domain };
@@ -1962,6 +1963,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     alignStoryFocus();
     paintedViewport = viewportSize();
     crossScroll = viewport[scrollAxis()];
+    trailingDays = plan.room;
     finishPaint(frame, false);
     if (storyMove) storyFlip.play(storyMove);
     else if (previous && changes.play(previous)) {
@@ -2047,26 +2049,34 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     routeChannel.port2.postMessage(undefined);
   }
-  function restoredCamera(requested: TimeDomain, layout: Layout<N, E>, axisLength: number, vertical: boolean) {
+  function restoredCamera(requested: TimeDomain, room: number) {
     const days = requested.end - requested.start;
     if (requested.end <= extent().end || requested.start >= extent().end || days > extent().end - extent().start) return;
-    return clampDomain(requested, panExtent(trailingRoom(days, axisLength, vertical, layout))).domain;
+    return clampDomain(requested, panExtent(room)).domain;
   }
-  function cardDomain(layout: Layout<N, E>, id: string, axisLength: number, vertical: boolean) {
+  function cardDomain(layout: Layout<N, E>, id: string, axisLength: number, vertical: boolean, room = trailingDays) {
     const card = layout.marks.find(({ entry }) => entry.kind === "group"
       ? entry.members.some(m => m.record.id === id) : entry.node.record.id === id);
     if (!card) return;
     const { entry, label } = card;
     const start = entry.kind === "group" ? entry.bounds.start : entry.node.bounds.start;
     const end = start + (vertical ? label.height : label.width) * span() / axisLength;
-    return revealDomain(view.domain, { start, end }, panExtent(trailingRoom(span(), axisLength, vertical, layout))).domain;
+    return revealDomain(view.domain, { start, end }, panExtent(room)).domain;
   }
-  function trailingRoom(days: number, axisLength: number, vertical: boolean, layout = paintedLayout) {
+  function trailingRoom(layout: Layout<N, E>, annotations: ReturnType<typeof layoutTimeAnnotations>,
+    axisLength: number, vertical: boolean) {
     // Allow the last card to scroll fully into view without changing fit, the data
     // extent or the scale used to determine collisions.
     let room = 0;
     const lastDay = extent().end;
-    for (const { entry, label } of layout?.marks ?? []) {
+    const days = span();
+    for (const { event, size } of annotations.events) {
+      const start = annotationBounds(event.placement)?.[0];
+      if (start !== undefined && start <= lastDay) {
+        room = Math.max(room, start - lastDay + (vertical ? size.height : size.width) * days / axisLength);
+      }
+    }
+    for (const { entry, label } of layout.marks) {
       const start = entry.kind === "group" ? entry.bounds.start : entry.node.bounds.start;
       const footprint = vertical ? label.height : label.width;
       room = Math.max(room, start - lastDay + footprint * days / axisLength);
@@ -2074,7 +2084,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     return room;
   }
   function finishPaint({ shownLevel, axisLength, vertical, carry: { source, rebaseGesture } }: PaintFrame, phone: boolean) {
-    trailingDays = trailingRoom(span(), axisLength, vertical);
     paintedFrame = { level: shownLevel, domain: view.domain, orientation: view.orientation, length: axisLength,
       inset: vertical ? axisInset : headingInset, phone };
     syncCalendarTabStops();
@@ -2762,13 +2771,15 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const requested = parseTimelineView(next);
       let parsed = normalizeLaneFocus(updateTimelineView(requested, timeline).view);
       // A camera saved after panning to the final label must round-trip.
-      restoreDomain = paintedFrame ? undefined : requested.domain;
-      const domain = paintedFrame && paintedLayout && restoredCamera(requested.domain, paintedLayout,
-        paintedFrame.length, requested.orientation === "vertical");
+      const sameScale = paintedFrame && requested.orientation === paintedFrame.orientation &&
+        requested.domain.end - requested.domain.start === span() && requested.focusedLane === view.focusedLane;
+      restoreDomain = requested.domain.end > extent().end ? requested.domain : undefined;
+      const domain = sameScale && restoredCamera(requested.domain, trailingDays);
       if (domain) parsed = { ...parsed, domain };
       if (parsed.orientation !== view.orientation) explicitOrientation = true;
       if (!sameSelection(parsed.selection, view.selection)) setOrigin(undefined);
       apply(parsed);
+      if (restoreDomain) queue();
     },
     setOrientation: (orientation) => {
       explicitOrientation = true;

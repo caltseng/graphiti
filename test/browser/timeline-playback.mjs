@@ -74,6 +74,15 @@ test("M1: fit permits revealing the last card and a retained pan updates the pla
   await nextFrame(page);
   assert.deepEqual(await page.evaluate(() => window.probe.getView().domain), after);
   await page.evaluate(() => {
+    const view = window.probe.getView();
+    window.savedCamera = view;
+    window.probe.setView({ ...view, domain: { start: view.domain.start, end: view.domain.start + 365 } });
+  });
+  await nextFrame(page);
+  await page.evaluate(() => window.probe.setView(window.savedCamera));
+  await nextFrame(page);
+  assert.deepEqual(await page.evaluate(() => window.probe.getView().domain), after);
+  await page.evaluate(() => {
     const saved = window.probe.getView();
     window.probe.destroy();
     window.probe = window.mountProbe({ playback: true }, saved);
