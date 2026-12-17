@@ -91,8 +91,11 @@ an unobserved residual to a named category.
 
 Selecting a slice or its external label drills into known children. Selecting a
 leaf keeps the current pie visible at the same path, highlights the leaf and
-shows its detail alongside the chart. Select it again, click the chart
-background, or press Escape to clear the selection without leaving the level.
+shows its detail alongside the chart. Activating the same leaf again by
+pointer or keyboard leaves its selection and detail unchanged, without
+restarting motion or firing the detail callback again. Activating a different
+leaf switches selection. Click the chart background or press Escape to clear
+the selection without leaving the level.
 Provide parent/reset and host breadcrumb composition for ancestor navigation,
 selection callbacks and a versioned serializable path/state contract.
 Hosts own router/history/search and alternate hierarchy choice.

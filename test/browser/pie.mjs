@@ -449,8 +449,10 @@ test("PIE-G/H: leaf stays selected on the same pie until dismissed", async (t) =
     await devtools.detach();
   }
   await svg.scrollIntoViewIfNeeded();
-  await selectMark();
-  await cleared();
+  for (let i = 0; i < 2; i++) {
+    await selectMark();
+    await selected();
+  }
   await ridge.focus();
   await page.keyboard.press("Enter");
   await selected();
@@ -463,6 +465,43 @@ test("PIE-G/H: leaf stays selected on the same pie until dismissed", async (t) =
   await ridge.focus();
   await page.keyboard.press("Escape");
   assert.equal(await title(gallery), "Shallow shelf");
+});
+
+test("PIE-G: repeat keyboard activation preserves detail and does not notify the host again", async (t) => {
+  const page = await pageFor(t);
+  await setupProbes(page);
+  await page.evaluate(() => {
+    const { mount, model } = window.pie;
+    window.leafEvents = [];
+    mount("leaf-probe", model, {
+      initialState: { ...model.initialState, path: ["root", "shallows", "shore"] },
+      renderDetail: (record) => {
+        const detail = document.createElement("p");
+        detail.textContent = record.id;
+        return detail;
+      },
+      onDetail: (record) => window.leafEvents.push(record.id),
+      onDetailClear: () => window.leafEvents.push("clear"),
+    });
+  });
+  const probe = page.locator("#leaf-probe");
+  const ridge = row(probe, "ridge");
+  const detail = probe.locator(".gp-detail p");
+  await ridge.press("Enter");
+  const original = await detail.elementHandle();
+  for (const key of ["Enter", "Space"]) {
+    await ridge.press(key);
+    assert.equal(await ridge.getAttribute("aria-pressed"), "true");
+    assert.equal(await detail.textContent(), "ridge");
+    assert.ok(await original.evaluate((node) => node.isConnected));
+    assert.deepEqual(await page.evaluate(() => window.leafEvents), ["ridge"]);
+  }
+  const lagoon = row(probe, "lagoon");
+  await lagoon.press("Enter");
+  assert.equal(await ridge.getAttribute("aria-pressed"), "false");
+  assert.equal(await lagoon.getAttribute("aria-pressed"), "true");
+  assert.equal(await detail.textContent(), "lagoon");
+  assert.deepEqual(await page.evaluate(() => window.leafEvents), ["ridge", "lagoon"]);
 });
 
 test("PIE-I/J: interrupted animation, reduced motion, safe text and independent lifecycle", async (t) => {
