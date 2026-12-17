@@ -168,6 +168,21 @@ export interface RouteCaptions<E> {
   readonly routeName: (route: TimelineRoute<E>) => string;
   readonly measureRoute: (text: string) => LabelSize;
   readonly measureRouteBatch?: (texts: readonly string[]) => void;
+  /** A moving frame's routes, carried along from its previous frame where the layout only moves them. */
+  readonly movingRoutes?: MovingRoutes;
+}
+
+interface MovingRoute {
+  readonly signature: string;
+  readonly wire: SVGGElement;
+  readonly ends: SVGGElement;
+  readonly label?: HTMLButtonElement | undefined;
+}
+/** Routes of a moving drawing, drawn in content coordinates (content = view + shift) into layers kept mounted. */
+export interface MovingRoutes {
+  readonly shift: number;
+  readonly layer: { readonly wires: SVGGElement; readonly ends: SVGGElement; readonly labels: HTMLElement };
+  routes: Map<string, MovingRoute>;
 }
 
 export function renderTimelineRoutes<E extends GraphEdge>(
@@ -194,6 +209,10 @@ export function renderTimelineRoutes<E extends GraphEdge>(
   let selectedGraphics: { wire: SVGGElement; ends: SVGGElement } | undefined;
   const captionTexts = new Set<string>();
   const pendingCaptions: (() => void)[] = [];
+  const moving = captions.movingRoutes;
+  const movingCards = moving && cards.map((rect) =>
+    ({ ...rect, [dateAxis]: Math.round((rect[dateAxis] + moving.shift) * 100) / 100 }));
+  const nextRoutes = moving && new Map<string, MovingRoute>();
   for (const route of orderedRoutes) {
     const runs = visibleRoute(route.points, dateAxis, length);
     const edge = route.edges[0];
@@ -202,19 +221,18 @@ export function renderTimelineRoutes<E extends GraphEdge>(
     const sourceContinues = !visible(source[dateAxis]), targetContinues = !visible(target[dateAxis]);
     const ids = route.edges.map(({ record }) => record.id);
     const selected = view.selection?.kind === "edge" && ids.includes(view.selection.id);
-    const wire = element("g", { class: "gt-calendar-route" }, wires);
-    const ends = element("g", { class: "gt-calendar-route" }, terminals);
-    for (const part of [wire, ends]) part.dataset.routeIds = JSON.stringify(ids);
     const shapes = runs.map((points) => routeShape(points, cards, vertical));
     const d = shapes.map((shape) => shape.d).join(" ");
     const geometry = polylineGeometry(shapes.map((shape) => shape.samples));
-    element("path", { d, class: "gt-route-gap" }, wire);
-    element("path", { d, class: route.structural ? "gt-route gt-structural" : "gt-route gt-reference" }, wire);
-    const at = (p: Point, angle: number, continues: boolean) => element("path", {
-      d: continues ? chevrons : "M -9,-4 L 0,0 L -9,4",
-      transform: `translate(${p.x} ${p.y}) rotate(${angle})`,
-      class: continues ? "gt-route gt-route-continuation" : "gt-route gt-route-arrow",
-    }, ends);
+    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+    for (const { samples } of shapes) {
+      for (const p of samples) {
+        left = Math.min(left, p.x); top = Math.min(top, p.y); right = Math.max(right, p.x); bottom = Math.max(bottom, p.y);
+      }
+    }
+    const extent = { x: left, y: top, width: right - left, height: bottom - top };
+    const endMarks: { at: Point; angle?: number; continues?: boolean }[] = [];
+    const at = (p: Point, angle: number, continues: boolean) => endMarks.push({ at: p, angle, continues });
     const continuation = (p: Point) => at(p, vertical ? p.y === 0 ? -90 : 90 : p.x === 0 ? 180 : 0, true);
     for (const [i, run] of runs.entries()) {
       const entry = run[0]!, exit = run.at(-1)!;
@@ -224,13 +242,32 @@ export function renderTimelineRoutes<E extends GraphEdge>(
         crossing.push({ stroke: piece, first: entry, last: exit, distance });
       }
       if (i > 0 || sourceContinues) continuation(entry);
-      else element("circle", { cx: source.x, cy: source.y, r: 2.5, class: "gt-route-source" }, ends);
+      else endMarks.push({ at: source });
       if (i < runs.length - 1 || targetContinues) continuation(exit);
       else {
         const prev = piece.getPointAtLength(Math.max(0, distance - 2));
         at(target, Math.atan2(target.y - prev.y, target.x - prev.x) * 180 / Math.PI, false);
       }
     }
+    const draw = (path: string, marksAt: (p: Point) => Point, wireParent: Node, endsParent: Node) => {
+      const wire = element("g", { class: "gt-calendar-route" }, wireParent);
+      const ends = element("g", { class: "gt-calendar-route" }, endsParent);
+      for (const part of [wire, ends]) part.dataset.routeIds = JSON.stringify(ids);
+      element("path", { d: path, class: "gt-route-gap" }, wire);
+      element("path", { d: path, class: route.structural ? "gt-route gt-structural" : "gt-route gt-reference" }, wire);
+      for (const { at: p, angle, continues } of endMarks) {
+        const { x, y } = marksAt(p);
+        if (angle === undefined) element("circle", { cx: x, cy: y, r: 2.5, class: "gt-route-source" }, ends);
+        else element("path", {
+          d: continues ? chevrons : "M -9,-4 L 0,0 L -9,4",
+          transform: `translate(${x} ${y}) rotate(${angle})`,
+          class: continues ? "gt-route gt-route-continuation" : "gt-route gt-route-arrow",
+        }, ends);
+      }
+      return { wire, ends };
+    };
+    // Drawn now unless a moving frame may carry an earlier frame's drawing of this route along.
+    const drawn = moving ? undefined : draw(d, (p) => p, wires, terminals);
     const name = [
       captions.routeName(route),
       ...(sourceContinues ? [`Source ${source[dateAxis] < 0 ? "before" : "after"} this date range.`] : []),
@@ -240,14 +277,8 @@ export function renderTimelineRoutes<E extends GraphEdge>(
     const type = captions.routeType(route);
     const aggregated = ids.length > 1;
     const caption = captions.routeCaption?.(route) ?? type;
-    const placeCaption = () => {
-      let text = caption;
-      const blocked = (rect: Rect) => occupied.some((other) => routeLabelOverlaps(rect, other));
-      let label = placeRouteLabel(geometry, captions.measureRoute(text), bounds, blocked, size);
-      if (!label && !aggregated && text !== type) {
-        text = type;
-        label = placeRouteLabel(geometry, captions.measureRoute(text), bounds, blocked, size);
-      }
+    const attach = ({ wire, ends }: { wire: SVGGElement; ends: SVGGElement }, label: Rect | undefined, text: string,
+      parent?: Node) => {
       const button = action(aggregated ? "route" : "edge", aggregated ? JSON.stringify(ids) : edge.record.id,
         name, label || aggregated ? text : name);
       button.title = name;
@@ -257,12 +288,54 @@ export function renderTimelineRoutes<E extends GraphEdge>(
       const sync = () => emphasize(button.matches(":focus-visible, :hover"));
       for (const event of ["focus", "blur", "mouseenter", "mouseleave"]) button.addEventListener(event, sync);
       emphasize(false);
-      if (selected) selectedGraphics = { wire, ends };
       if (label) {
         button.classList.add("gt-edge-label", "gt-edge-label-text");
-        fitLabel(button, label.x, label.y, label);
-        occupied.push(label);
+        fitLabel(button, label.x, label.y, label, parent);
       } else overflow.push(button);
+      return button;
+    };
+    const placeCaption = () => {
+      let text = caption;
+      const sizes = [captions.measureRoute(text), ...!aggregated && text !== type ? [captions.measureRoute(type)] : []];
+      // A label is centred on a sample of the wire, so only rects within the largest label of it can block one.
+      const reachX = Math.max(...sizes.map((s) => s.width)), reachY = Math.max(...sizes.map((s) => s.height));
+      const near = { x: Math.max(bounds.x, extent.x - reachX), y: Math.max(bounds.y, extent.y - reachY) };
+      const area = { ...near, width: Math.min(bounds.x + bounds.width, extent.x + extent.width + reachX) - near.x,
+        height: Math.min(bounds.y + bounds.height, extent.y + extent.height + reachY) - near.y };
+      const nearby = occupied.filter((other) => routeLabelOverlaps(area, other));
+      const blocked = (rect: Rect) => nearby.some((other) => routeLabelOverlaps(rect, other));
+      let label = placeRouteLabel(geometry, sizes[0]!, bounds, blocked, size);
+      if (!label && !aggregated && text !== type) {
+        text = type;
+        label = placeRouteLabel(geometry, sizes[1]!, bounds, blocked, size);
+      }
+      if (label) occupied.push(label);
+      if (!moving) {
+        attach(drawn!, label, text);
+        if (selected) selectedGraphics = drawn;
+        return;
+      }
+      // A moving frame draws in content coordinates, in layers that move with the pan: a route the layout only
+      // carries along keeps its nodes, so they are not restyled.
+      const content = <P extends Point>(p: P): P => ({ ...p, [dateAxis]: Math.round((p[dateAxis] + moving.shift) * 100) / 100 });
+      const path = runs.map((points) => routeShape(points.map(content), movingCards!, vertical).d).join(" ");
+      const placed = label && content(label);
+      const signature = JSON.stringify([route.structural, selected, path, text, name,
+        endMarks.map((mark) => [content(mark.at), mark.angle, mark.continues]), placed]);
+      const key = JSON.stringify(ids);
+      const cached = moving.routes.get(key);
+      let kept: MovingRoute;
+      if (cached?.signature === signature) kept = cached;
+      else {
+        const graphics = draw(path, content, moving.layer.wires, moving.layer.ends);
+        kept = { signature, ...graphics, label: placed && attach(graphics, placed, text, moving.layer.labels) };
+      }
+      if (!label) attach(kept, label, text);
+      if (selected) {
+        moving.layer.wires.append(kept.wire);
+        moving.layer.ends.append(kept.ends);
+      }
+      nextRoutes!.set(key, kept);
     };
     if (captions.measureRouteBatch) {
       captionTexts.add(caption);
@@ -273,6 +346,15 @@ export function renderTimelineRoutes<E extends GraphEdge>(
   captions.measureRouteBatch?.([...captionTexts]);
   // Only sizing is independent. A label still claims its space before the next route is placed.
   for (const placeCaption of pendingCaptions) placeCaption();
+  if (moving) {
+    for (const [key, kept] of moving.routes) {
+      if (nextRoutes!.get(key) === kept) continue;
+      kept.wire.remove();
+      kept.ends.remove();
+      kept.label?.remove();
+    }
+    moving.routes = nextRoutes!;
+  }
   if (selectedGraphics) {
     wires.append(selectedGraphics.wire);
     terminals.append(selectedGraphics.ends);

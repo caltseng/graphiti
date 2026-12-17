@@ -6,7 +6,7 @@ import type { CalendarTicks, LabelSize, Point, TimelineMark, TimelineView, layou
 import { describePlacement } from "./timeline-annotations.js";
 import { renderTimelineRoutes } from "./timeline-route-plot.js";
 import { renderDetailRelationships, type DetailRelationships } from "./timeline-detail-routes.js";
-import type { RouteCaptions } from "./timeline-route-plot.js";
+import type { MovingRoutes, RouteCaptions } from "./timeline-route-plot.js";
 import type { PlotAction, PlotMarks } from "./timeline-plot-contract.js";
 import { decorateDetailGroup, decorateGroupCard, groupCaption, groupContext, renderGroupMark } from "./timeline-groups.js";
 import { decorateDetailCard, pinEdgeCard, placementQualifier, renderDetailMark } from "./timeline-detail-cards.js";
@@ -45,6 +45,9 @@ export interface MovingMarks {
   shift: number;
   marks: Map<string, MovingMark>;
   layers?: { readonly svg: SVGGElement; readonly html: HTMLElement };
+  /** Routes kept the same way, below the kept marks; see `MovingRoutes`. */
+  routes?: MovingRoutes["routes"];
+  routeLayer?: { readonly root: SVGGElement; readonly wires: SVGGElement; readonly ends: SVGGElement };
 }
 
 export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
@@ -470,11 +473,26 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     buttons.append(routeLabels);
     group.append(wires);
   }
+  const routeLayer = reuse && !captions.relationships ? reuse.routeLayer ??= (() => {
+    const wires = svgEl(doc, "g", {}), ends = svgEl(doc, "g", {});
+    const root = svgEl(doc, "g", { class: "gt-pan-kept" });
+    root.append(wires, ends);
+    return { root, wires, ends };
+  })() : undefined;
+  const movingRoutes: MovingRoutes | undefined = routeLayer && {
+    shift: reuse!.shift, layer: { wires: routeLayer.wires, ends: routeLayer.ends, labels: layers!.html },
+    routes: reuse!.routes ?? new Map(),
+  };
+  if (routeLayer) {
+    routeLayer.root.setAttribute("transform", translate);
+    routeLayer.root.style.translate = shiftBy(-reuse!.shift);
+  }
   const routes = captions.relationships
     ? renderDetailRelationships(frame, view, size, layout, wires, routeLabels, [...occupied, ...hits],
       action, fitLabel, captions.measureRoute, captions.relationships, captions.axisCross, captions.measureBatch)
     : renderTimelineRoutes(frame, view, size, layout.crossExtent, layout.overviewBands ? [] : layout.routes,
-      wires, occupied, hits, action, fitLabel, captions);
+      wires, occupied, hits, action, fitLabel, movingRoutes ? { ...captions, movingRoutes } : captions);
+  if (movingRoutes) reuse!.routes = movingRoutes.routes;
   if (layout.overviewBands) {
     const drawn = new Set(layout.overviewBands.landmarks.map(l => l.id));
     routes.overflow.push(...overviewRouteOverflow(layout.routes, drawn, action, captions.routeName, captions.routeCaption));
@@ -483,16 +501,22 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   // Removing the focused old label can flush layout. Do it before mounting
   // new graphics, and keep SVG size writes out of the route measurement pass.
   // Kept layers stay mounted, so their marks are not restyled or laid out again.
-  const mount = (parent: Element, content: DocumentFragment, layer: Element | undefined) => {
-    if (!layer) return parent.replaceChildren(content);
-    for (const child of [...parent.childNodes]) if (child !== layer) child.remove();
-    if (layer.parentNode !== parent) parent.append(layer);
-    parent.insertBefore(content, layer);
+  const mount = (parent: Element, content: DocumentFragment, kept: readonly (Element | undefined)[]) => {
+    const keep = kept.filter((layer): layer is Element => !!layer);
+    if (!keep.length) return parent.replaceChildren(content);
+    for (const child of [...parent.childNodes]) if (!keep.includes(child as Element)) child.remove();
+    // Only layers out of place move, so a kept layer is not taken out of the document.
+    for (const [index, layer] of keep.entries()) {
+      if (layer.parentNode !== parent || index && layer.previousSibling !== keep[index - 1]) {
+        parent.insertBefore(layer, keep[index + 1]?.parentNode === parent ? keep[index + 1]! : null);
+      }
+    }
+    parent.insertBefore(content, keep[0]!);
   };
-  mount(labels, buttons, layers?.html);
+  mount(labels, buttons, [layers?.html]);
   if (svg.getAttribute("width") !== String(width)) svg.setAttribute("width", String(width));
   if (svg.getAttribute("height") !== String(height)) svg.setAttribute("height", String(height));
-  mount(svg, graphics, layers?.svg);
+  mount(svg, graphics, [routeLayer?.root, layers?.svg]);
   labels.style.setProperty("--gt-view-length", `${length}px`);
   // The caller trims the end tick with its other layout reads.
   mountAxisLabels(axis, axisLabels, false);
