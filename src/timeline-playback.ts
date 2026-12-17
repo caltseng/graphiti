@@ -455,6 +455,10 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
   return {
     handle: { play, pause, seek, stop } satisfies TimelinePlaybackHandle,
     active,
+    translateCursor(offset: number) {
+      if (!controls || !plot) return;
+      controls.cursor.style.translate = !offset ? "" : plot.vertical ? `0 ${offset}px` : `${offset}px 0`;
+    },
     commitPan(span: TimeDomain, offset: number) {
       if (!controls || !model || !plot || !available) return;
       this.refresh(model, span, plot, true, offset);

@@ -830,9 +830,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         const start = entry.kind === "group" ? entry.bounds.start : entry.node.bounds.start;
         const width = view.orientation === "vertical" ? label.height : label.width;
         const end = start + width * span() / paintedFrame.length;
-        if (end > extent().end || start >= view.domain.start && end <= view.domain.end) {
-          next = { ...next, domain: revealDomain(view.domain, { start, end }, panExtent()).domain };
-        }
+        next = { ...next, domain: revealDomain(view.domain, { start, end }, panExtent()).domain };
       }
     }
     const nodeId = selection.kind === "node" ? selection.id : timeline.graph.edge(selection.id)?.source;
@@ -2094,6 +2092,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   }
   const setPan = (offset: number) => {
     routeStart?.();
+    playback.translateCursor(offset);
     plotFrame.style.setProperty("--gt-pan", `${committedOffset + offset}px`);
     if (!plotFrame.hasAttribute("data-gt-overscan")) plotFrame.setAttribute("data-gt-overscan", "");
     // The range and paused playback date follow the moving view; ticks move with the drawing.
@@ -2111,6 +2110,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     playback.previewStart(domain.start);
   };
   const clearPan = () => {
+    playback.translateCursor(0);
     if (committedOffset) plotFrame.style.setProperty("--gt-pan", `${committedOffset}px`);
     else plotFrame.style.removeProperty("--gt-pan");
     plotFrame.toggleAttribute("data-gt-overscan", committedOffset !== 0);
