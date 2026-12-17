@@ -52,8 +52,25 @@ function after<T extends { day: number }>(items: readonly T[], day: number): num
   return low;
 }
 
+/** Where the playback controls live in the chart. */
+export interface PlaybackPlacement {
+  /** Header row that receives the Play toggle. */
+  readonly header: HTMLElement;
+  /** Header control the Play toggle precedes. */
+  readonly before: HTMLElement;
+  /** Set false to keep the Play toggle out of the header. */
+  readonly button: boolean;
+  /** Positioned plot frame that the strip overlays. */
+  readonly frame: HTMLElement;
+  readonly viewport: HTMLElement;
+  /** Receives the Playback steps section, or undefined when it is removed. */
+  readonly steps: (section: HTMLElement | undefined) => void;
+  /** Focus target when the strip disappears while it holds focus. */
+  readonly fallbackFocus: () => HTMLElement;
+}
+
 export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
-  win: Window, root: HTMLElement, toolbar: HTMLElement, surface: HTMLElement, svg: SVGSVGElement,
+  win: Window, root: HTMLElement, place: PlaybackPlacement, surface: HTMLElement, svg: SVGSVGElement,
   settings: MotionController, edgeName: (edge: E) => string, nodeLabel: (node: N) => string,
   stopTransition: () => void,
 ) {
@@ -63,6 +80,7 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
   let controls: Controls | undefined;
   let model: Timeline<N, E> | undefined;
   let domain: TimeDomain | undefined;
+  let available = false;
   let plot: PlaybackPlot | undefined;
   let time: number | undefined;
   let playing = false;
@@ -83,17 +101,30 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
     const doc = root.ownerDocument;
     const abort = new AbortController();
     const { signal } = abort;
-    const panel = el(doc, "div", "gt-playback");
-    const bar = el(doc, "div", "gt-playback-controls");
-    bar.setAttribute("role", "group");
-    bar.setAttribute("aria-label", "Timeline playback");
-    const toggle = button(doc, "", () => playing ? pause() : play(), signal);
+    const toggleState = () => playing ? pause() : play();
+    // The header toggle keeps the stable name "Play history"; aria-pressed carries play/pause.
+    const toggle = button(doc, "", toggleState, signal);
     const glyph = el(doc, "span", "gt-playback-icon", "\u25b6\ufe0e");
     glyph.setAttribute("aria-hidden", "true");
-    toggle.append(glyph, el(doc, "span", "gt-playback-text", "Play history"));
+    toggle.append(glyph, el(doc, "span", "gt-playback-text", "Play"));
     toggle.className = "gt-playback-toggle";
+    toggle.setAttribute("aria-label", "Play history");
     toggle.setAttribute("aria-pressed", "false");
     toggle.dataset.gtState = "paused";
+    if (place.button) place.header.insertBefore(toggle, place.before);
+
+    // The strip overlays the bottom edge of the plot frame, so showing it never moves layout.
+    const strip = el(doc, "div", "gt-playback");
+    strip.setAttribute("role", "group");
+    strip.setAttribute("aria-label", "Timeline playback");
+    strip.hidden = true;
+    const bar = el(doc, "div", "gt-playback-controls");
+    const resume = button(doc, "", toggleState, signal);
+    resume.className = "gt-playback-pause";
+    const resumeGlyph = el(doc, "span", "gt-playback-icon", "\u275a\u275a");
+    resumeGlyph.setAttribute("aria-hidden", "true");
+    const resumeText = el(doc, "span", "gt-playback-text", "Pause");
+    resume.append(resumeGlyph, resumeText);
     const reset = button(doc, "", stop, signal);
     const square = el(doc, "span", "gt-playback-icon", "\u25a0\ufe0e");
     square.setAttribute("aria-hidden", "true");
@@ -116,12 +147,16 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
     const caption = el(doc, "div", "gt-playback-caption");
     caption.setAttribute("aria-live", "polite");
     caption.setAttribute("aria-atomic", "true");
-    const details = el(doc, "details", "gt-playback-steps");
+    bar.append(resume, reset, rateLabel, scrub, date);
+    strip.append(bar);
+    // The live region stays outside the strip so announcements survive it hiding.
+    place.frame.append(strip, caption);
+
+    const steps = el(doc, "section", "gt-playback-steps");
+    steps.setAttribute("aria-label", "Playback steps");
     const list = el(doc, "ol");
-    details.append(el(doc, "summary", "", "Playback steps"), list);
-    bar.append(toggle, reset, rateLabel, scrub, date);
-    panel.append(bar, caption, details);
-    toolbar.after(panel);
+    steps.append(el(doc, "h4", "", "Playback steps"), list);
+    place.steps(steps);
 
     const cursor = el(doc, "div", "gt-playback-cursor");
     const cursorDate = el(doc, "span");
@@ -140,7 +175,6 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
       speed = Number(rate.value);
       if (resume) play();
     }, { signal });
-    details.addEventListener("toggle", pause, { signal });
     scrub.addEventListener("pointerdown", pause, { signal });
     scrub.addEventListener("input", () => seek(Number(scrub.value)), { signal });
     scrub.addEventListener("keydown", (event) => {
@@ -152,17 +186,23 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
       seek(next);
     }, { signal });
     const interrupt = (event: Event) => {
-      if (!event.composedPath().includes(panel)) pause();
+      const path = event.composedPath();
+      if (!path.includes(strip) && !path.includes(toggle)) pause();
     };
     for (const type of ["pointerdown", "wheel", "keydown", "click"]) {
       root.addEventListener(type, interrupt, { signal, capture: true, passive: true });
     }
-    return { panel, toggle, glyph, scrub, date, caption, list, cursor, cursorDate, clip, rect, id, dispose: () => {
-      abort.abort();
-      panel.remove();
-      cursor.remove();
-      clip.remove();
-    } };
+    return { strip, toggle, glyph, resume, resumeGlyph, resumeText, scrub, date, caption, steps, list, cursor, cursorDate,
+      clip, rect, id, dispose: () => {
+        abort.abort();
+        toggle.remove();
+        strip.remove();
+        caption.remove();
+        steps.remove();
+        place.steps(undefined);
+        cursor.remove();
+        clip.remove();
+      } };
   }
 
   function label(value: number, unit: Precision = precision) {
@@ -170,7 +210,27 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
   }
 
   function updateControls() {
-    if (!controls || !domain) return;
+    if (!controls) return;
+    const hidden = !available || time === undefined;
+    if (controls.strip.hidden !== hidden) {
+      const focused = controls.strip.contains(root.ownerDocument.activeElement);
+      controls.strip.hidden = hidden;
+      if (hidden && focused) {
+        (controls.toggle.isConnected && !controls.toggle.hidden ? controls.toggle : place.fallbackFocus())
+          .focus({ preventScroll: true });
+      }
+    }
+    controls.toggle.hidden = !available;
+    controls.steps.hidden = !available;
+    const state = playing ? "playing" : "paused";
+    if (controls.toggle.dataset.gtState !== state) {
+      controls.toggle.dataset.gtState = state;
+      controls.toggle.setAttribute("aria-pressed", String(playing));
+      controls.glyph.textContent = playing ? "\u275a\u275a" : "\u25b6\ufe0e";
+      controls.resumeGlyph.textContent = playing ? "\u275a\u275a" : "\u25b6\ufe0e";
+      controls.resumeText.textContent = playing ? "Pause" : "Resume";
+    }
+    if (!domain) return;
     const value = time ?? domain.start;
     const text = label(value);
     controls.scrub.value = String(value);
@@ -178,12 +238,6 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
     if (controls.date.textContent !== text) {
       controls.date.textContent = text;
       controls.cursorDate.textContent = text;
-    }
-    const state = playing ? "playing" : "paused";
-    if (controls.toggle.dataset.gtState !== state) {
-      controls.toggle.dataset.gtState = state;
-      controls.toggle.setAttribute("aria-pressed", String(playing));
-      controls.glyph.textContent = playing ? "\u275a\u275a" : "\u25b6\ufe0e";
     }
   }
 
@@ -304,7 +358,7 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
   }
 
   function play(): boolean {
-    if (!controls || controls.panel.hidden || toolbar.parentElement?.hidden || !domain) return false;
+    if (!controls || !available || !domain) return false;
     if (playing) return true;
     if (time === undefined || time >= domain.end) seek(domain.start);
     if (captionTimer !== undefined) win.clearTimeout(captionTimer);
@@ -320,7 +374,7 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
 
   function seek(day: number): boolean {
     if (!Number.isFinite(day)) throw new RangeError("Playback date must be a finite UTC epoch day.");
-    if (!controls || controls.panel.hidden || toolbar.parentElement?.hidden || !domain) return false;
+    if (!controls || !available || !domain) return false;
     halt(false);
     clearCaption();
     stopTransition();
@@ -396,11 +450,15 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
       const nextLevel = settings.level();
       if (motionLevel !== nextLevel) pause();
       motionLevel = nextLevel;
-      controls?.panel.toggleAttribute("data-compact", enabled && settings.enabled("compactPlayback"));
+      const compact = enabled && settings.enabled("compactPlayback");
+      controls?.strip.toggleAttribute("data-compact", compact);
+      controls?.toggle.toggleAttribute("data-compact", compact);
       if (enabled === Boolean(controls)) return false;
       if (enabled) {
         controls = mountControls();
-        controls.panel.toggleAttribute("data-compact", settings.enabled("compactPlayback"));
+        controls.strip.toggleAttribute("data-compact", compact);
+        controls.toggle.toggleAttribute("data-compact", compact);
+        updateControls();
       } else {
         stop();
         const marks = plot?.marks;
@@ -411,6 +469,7 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
         }
         controls?.dispose();
         controls = model = domain = plot = undefined;
+        available = false;
         entries = [];
         steps = [];
         dates.clear();
@@ -420,8 +479,7 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
     refresh(nextModel: Timeline<N, E>, span: TimeDomain, nextPlot: PlaybackPlot, calendar: boolean) {
       if (!controls) return;
       const changed = model !== nextModel || domain?.start !== span.start || domain.end !== span.end;
-      const available = calendar && Boolean(nextModel.extent);
-      controls.panel.hidden = !available;
+      available = calendar && Boolean(nextModel.extent);
       if (!available || model !== nextModel) stop();
       else if (changed) {
         if (time !== undefined && (time < span.start || time > span.end)) stop();
@@ -434,11 +492,23 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
         model = domain = undefined;
         entries = [];
         visible = 0;
+        updateControls();
         return;
       }
       model = nextModel;
       domain = span;
       indexTargets();
+      // Keep the strip inside the frame's client box, clear of the lane scrollbar.
+      const frame = place.frame.getBoundingClientRect();
+      const box = place.viewport.getBoundingClientRect();
+      const { clientLeft, clientTop, clientWidth, clientHeight } = place.viewport;
+      const { style } = controls.strip;
+      style.left = `${Math.max(0, box.left + clientLeft - frame.left)}px`;
+      style.right = `${Math.max(0, frame.right - (box.left + clientLeft + clientWidth))}px`;
+      style.bottom = `${Math.max(0, frame.bottom - (box.top + clientTop + clientHeight))}px`;
+      controls.caption.style.left = style.left;
+      controls.caption.style.right = style.right;
+      controls.caption.style.bottom = `calc(${style.bottom} + 44px)`;
       controls.scrub.min = String(span.start);
       controls.scrub.max = String(span.end);
       if (time !== undefined && time < domain.end) {

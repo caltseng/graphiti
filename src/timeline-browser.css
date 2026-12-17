@@ -2,6 +2,8 @@
 
 .graphiti-timeline.gt-calendar-mount {
   box-sizing: border-box;
+  /* Fills a definite-height host; resolves to auto (page flow) otherwise. */
+  height: 100%;
   max-height: 100%;
   display: flex;
   flex-direction: column;
@@ -115,12 +117,21 @@
   gap: .3rem;
 }
 
+.graphiti-timeline .gt-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .3rem .5rem;
+  margin-block-end: .5rem;
+}
+.graphiti-timeline .gt-header-actions { display: flex; flex-wrap: wrap; gap: .3rem; }
+.graphiti-timeline .gt-header > :is(.gt-controls, .gt-header-actions) { flex: 0 1 auto; min-width: 0; }
 .graphiti-timeline .gt-range {
   display: block;
   color: var(--gt-muted);
   font-size: .85em;
   font-variant-numeric: tabular-nums;
-  margin: .5rem 0;
+  margin: 0 0 0 auto;
 }
 
 .graphiti-timeline :is(.gt-calendar, .gt-frame):not([hidden]) {
@@ -129,14 +140,15 @@
   min-height: 0;
   min-width: 0;
 }
-.graphiti-timeline :is(.gt-controls, .gt-range, .gt-calendar-help, .gt-lane-picker, summary) { flex: none; }
+.graphiti-timeline :is(.gt-header, .gt-controls, .gt-range, .gt-calendar-help, .gt-lane-picker, summary) { flex: none; }
+/* The frame takes all remaining height in a definite-height host; nothing renders below it. */
+.graphiti-timeline :is(.gt-calendar, .gt-frame, .gt-frame > .gt-viewport):not([hidden]) { flex: 1 1 auto; }
 .graphiti-timeline .gt-presentation-switch { align-self: start; }
 .graphiti-timeline.gt-calendar-mount :is(.gt-inspector, details[open]) {
   max-height: 30vh;
   overflow: auto;
   flex: none;
 }
-.graphiti-timeline .gt-dated-relationships summary { cursor: pointer; color: var(--gt-accent); }
 .graphiti-timeline .gt-viewport {
   box-sizing: border-box;
   min-height: 0;
@@ -192,27 +204,62 @@
   translate: 0 clamp(var(--gt-pin-from, 0px), calc(-1 * var(--gt-pan, 0px)), var(--gt-pin-until, 0px));
 }
 .graphiti-timeline .gt-surface[data-page-scroll] { touch-action: pan-y; }
-.graphiti-timeline .gt-playback:not([hidden]) { flex: none; }
-.graphiti-timeline .gt-playback-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
-.graphiti-timeline .gt-playback-controls button { display: inline-flex; align-items: center; justify-content: center; gap: .35em; }
-.graphiti-timeline .gt-playback-icon { font-size: .8em; line-height: 1; }
-.graphiti-timeline .gt-playback-toggle[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--gt-accent); }
-.graphiti-timeline .gt-playback-controls input { flex: 1 1 8rem; min-width: 5rem; accent-color: var(--gt-accent); }
-.graphiti-timeline .gt-playback-date { min-inline-size: 7em; font-variant-numeric: tabular-nums; }
-/* Compact (icon) mode: one row of 44px targets for narrow or short layouts; names stay in the accessibility tree. */
-.graphiti-timeline .gt-playback[data-compact]:not([hidden]) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: .45rem;
+/* Playback: a header toggle plus a slim strip that overlays the bottom edge of the frame (never moving layout). */
+.graphiti-timeline .gt-playback-toggle,
+.graphiti-timeline .gt-lists-toggle { display: inline-flex; align-items: center; gap: .35em; white-space: nowrap; }
+.graphiti-timeline :is(.gt-playback-icon, .gt-lists-icon) {
+  display: inline-block;
+  inline-size: 1.1em;
+  text-align: center;
+  font-size: .8em;
+  line-height: 1;
 }
-.graphiti-timeline .gt-playback[data-compact] .gt-playback-controls { grid-column: 1 / -1; flex-wrap: nowrap; gap: .3rem; }
-.graphiti-timeline .gt-playback[data-compact] :is(button, select, summary) { min-width: 44px; min-height: 44px; }
-.graphiti-timeline .gt-playback[data-compact] button { position: relative; padding: 0; }
+.graphiti-timeline .gt-playback-toggle[aria-pressed="true"],
+.graphiti-timeline .gt-lists-toggle[aria-expanded="true"] { box-shadow: inset 0 0 0 2px var(--gt-accent); }
+.graphiti-timeline .gt-playback:not([hidden]) {
+  position: absolute;
+  z-index: 5;
+  inset: auto 0 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  block-size: 40px;
+  max-block-size: 40px;
+  padding: 0 .4rem;
+  background: color-mix(in srgb, var(--gt-panel) 94%, transparent);
+  border-block-start: 1px solid var(--gt-border);
+  border-radius: 0 0 .6rem .6rem;
+}
+.graphiti-timeline .gt-playback-controls {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: .35rem;
+  min-inline-size: 0;
+  font-size: .8125rem;
+}
+.graphiti-timeline .gt-playback-controls :is(button, select) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .35em;
+  flex: none;
+  box-sizing: border-box;
+  block-size: 32px;
+  padding-block: 0;
+  white-space: nowrap;
+}
+.graphiti-timeline .gt-playback-controls label { display: inline-flex; align-items: center; flex: none; white-space: nowrap; }
+.graphiti-timeline .gt-playback-controls input { flex: 1 1 6rem; min-inline-size: 3rem; accent-color: var(--gt-accent); }
+.graphiti-timeline .gt-playback-date { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Compact (icon) mode and phones: names stay in the accessibility tree; targets reach 44px via the hit area. */
+.graphiti-timeline .gt-playback[data-compact] .gt-playback-controls :is(button, select) { block-size: 38px; min-inline-size: 44px; }
+.graphiti-timeline .gt-playback[data-compact] .gt-playback-controls button { position: relative; padding: 0; }
+.graphiti-timeline .gt-playback[data-compact] .gt-playback-controls button::after { content: ""; position: absolute; inset: -3px 0; }
 .graphiti-timeline .gt-playback[data-compact] .gt-playback-icon { font-size: 1rem; }
-.graphiti-timeline .gt-playback[data-compact] .gt-playback-controls input { flex-basis: 3rem; min-width: 3rem; min-height: 44px; }
-.graphiti-timeline .gt-playback[data-compact] .gt-playback-date { min-inline-size: 0; font-size: .8125rem; white-space: nowrap; }
-.graphiti-timeline .gt-playback[data-compact] .gt-playback-text {
+.graphiti-timeline .gt-playback[data-compact] :is(.gt-playback-text),
+.graphiti-timeline .gt-playback-toggle[data-compact] .gt-playback-text {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -220,16 +267,114 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
-.graphiti-timeline .gt-playback[data-compact] summary { line-height: 44px; white-space: nowrap; }
-.graphiti-timeline .gt-playback[data-compact] .gt-playback-steps[open] { grid-column: 1 / -1; }
+@media (max-width: 599px) {
+  .graphiti-timeline .gt-playback .gt-playback-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .graphiti-timeline .gt-playback-controls button { padding-inline: .5rem; }
+}
 .graphiti-timeline .gt-playback-caption {
-  block-size: 1.5em;
+  position: absolute;
+  z-index: 5;
+  inset: auto 0 44px;
+  margin-inline: .5rem;
   contain: layout;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+  font-size: .8125rem;
+  pointer-events: none;
+}
+.graphiti-timeline .gt-playback-caption:not(:empty) {
+  padding: .15em .4em;
+  border-radius: .3rem;
+  background: color-mix(in srgb, var(--gt-panel) 94%, transparent);
 }
 .graphiti-timeline .gt-playback-steps ol { max-block-size: 10em; overflow: auto; }
+/* Key and lists: one panel anchored to its header button (a bottom sheet on phones, or in a host element). */
+.graphiti-timeline .gt-lists-toggle[data-gt-visually-hidden]:not(:focus, :focus-visible) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.graphiti-timeline .gt-lists:not([hidden]) {
+  box-sizing: border-box;
+  font-size: .875rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.graphiti-timeline.gt-calendar-mount > .gt-lists:not([hidden]) {
+  position: fixed;
+  inset: auto;
+  z-index: 6;
+  margin: 0;
+  width: min(26rem, calc(100vw - 16px));
+  max-height: min(70dvh, 36rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 .75rem .75rem;
+  color: inherit;
+  border: 1px solid var(--gt-border);
+  border-radius: .75rem;
+  background: var(--gt-card, var(--gt-paper));
+  box-shadow: 0 .5rem 1.5rem #0002;
+}
+.graphiti-timeline .gt-lists-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .5rem 0;
+  background: var(--gt-card, var(--gt-paper));
+}
+.graphiti-timeline .gt-lists-title { margin: 0; font-size: 1rem; }
+.graphiti-timeline .gt-lists :is(section > h4) { margin: .5rem 0 .35rem; font-size: .875rem; }
+.graphiti-timeline .gt-lists .gt-stubs { padding: 0; }
+/* Large timelines list tens of thousands of rows; skip layout for rows outside the panel's scrollport. */
+.graphiti-timeline .gt-lists .gt-stubs li { content-visibility: auto; contain-intrinsic-size: auto 2em; }
+.graphiti-timeline .gt-lists .gt-calendar-help { font-size: inherit; }
+.graphiti-timeline .gt-on-screen-filter { display: flex; align-items: center; gap: .35rem; margin: .5rem 0 0; }
+.graphiti-timeline .gt-on-screen-count { color: var(--gt-muted); font-variant-numeric: tabular-nums; }
+.graphiti-timeline .gt-entry { border-block-start: 1px solid var(--gt-border); padding: .3em 0; }
+.graphiti-timeline .gt-entry :is(time, .gt-undated) { color: var(--gt-muted); }
+.graphiti-timeline .gt-entry-name { color: var(--gt-ink); font-weight: 600; }
+.graphiti-timeline .gt-entry button {
+  max-width: 100%;
+  padding: .1em .2em;
+  background: transparent;
+  border-color: transparent;
+  text-align: start;
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+.graphiti-timeline .gt-entry button:hover { text-decoration: underline; }
+@media (max-width: 599px) {
+  .graphiti-timeline.gt-calendar-mount > .gt-lists:not([hidden]) {
+    inset: auto 0 0 !important;
+    width: 100%;
+    max-height: 75dvh;
+    padding-bottom: calc(.75rem + env(safe-area-inset-bottom));
+    border-radius: 1rem 1rem 0 0;
+  }
+}
+@media (pointer: coarse) {
+  .graphiti-timeline .gt-lists button { min-height: 44px; }
+}
 .graphiti-timeline .gt-playback-cursor {
   position: absolute;
   z-index: 4;
@@ -433,7 +578,7 @@
 }
 @media (pointer: coarse) {
   .graphiti-timeline .gt-relationships :is(button, select),
-  .graphiti-timeline :is(.gt-edge-label, .gt-presentation-switch, .gt-route-overflow button) { min-height: 44px; }
+  .graphiti-timeline :is(.gt-edge-label, .gt-presentation-switch) { min-height: 44px; }
   .graphiti-timeline :is(.gt-edge-label, .gt-presentation-switch) { min-width: 44px; }
 }
 .graphiti-timeline .gt-frame { position: relative; }
@@ -737,8 +882,8 @@
 .graphiti-timeline .gt-inspector h4,
 .graphiti-timeline .gt-catalogue h3 { margin: 0 0 .45rem; overflow-wrap: anywhere; }
 .graphiti-timeline .gt-inspector > button { margin: 0 .4rem .2rem 0; }
-.graphiti-timeline :is(.gt-catalogue, .gt-route-overflow) { margin: .65rem 0 0; }
-.graphiti-timeline :is(.gt-catalogue, .gt-route-overflow) summary { cursor: pointer; color: var(--gt-accent); }
+.graphiti-timeline .gt-catalogue { margin: .65rem 0 0; }
+.graphiti-timeline .gt-catalogue summary { cursor: pointer; color: var(--gt-accent); }
 .graphiti-timeline .gt-catalogue-body { padding-top: .6rem; }
 .graphiti-timeline ul { margin: .2rem 0 .7rem; padding-inline-start: 1.4rem; }
 .graphiti-timeline li + li { margin-top: .25rem; }

@@ -116,7 +116,7 @@ function inspectWirePaint(path) {
 
 test("L: page scrolling swaps an adjacent-lane curve for named tips and restores it", async (t) => {
   const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
-  // Force one conditional tip into the disclosure regardless of platform font metrics.
+  // Force one conditional tip off the plot regardless of platform font metrics; Key and lists keeps it reachable.
   await page.addStyleTag({ content: '#states .gt-measure [aria-label="To Second Austrian Republic"] { min-width: 2000px; }' });
   await page.locator("#states-period").selectOption("1936-01-01/1950-01-01");
   await nextFrame(page);
@@ -144,27 +144,22 @@ test("L: page scrolling swaps an adjacent-lane curve for named tips and restores
       assert.ok(crossings.includes(true), "at least one visible curve crosses a lifespan");
       assert.ok(!crossings.includes(false), "a lifespan must not cover the crossing gap");
     }
-    assert.deepEqual((await tips.allTextContents()).sort(), clipped ? ["From Nazi Germany", "To Second Austrian Republic"] : [], position);
-    const count = await root.locator(".gt-route-overflow button").count();
-    assert.match(await root.locator(".gt-route-overflow summary").textContent(),
-      new RegExp(`\\(${count} at this zoom and lane position\\)$`));
+    assert.deepEqual((await tips.allTextContents()).sort(), clipped ? ["From Nazi Germany"] : [], position);
   }
   await page.evaluate((y) => window.scrollTo(0, y), positions.onlyTarget);
   await nextFrame(page);
   const from = tips.filter({ hasText: "From Nazi Germany" });
-  const listTip = root.locator('.gt-route-overflow .gt-wire-stub[data-gt-action*="nazi>at-second"]').filter({ hasText: "To Second Austrian Republic" });
-  assert.equal(await listTip.count(), 1);
-  const disclosure = root.locator(".gt-route-overflow summary");
-  await disclosure.scrollIntoViewIfNeeded();
-  await nextFrame(page);
-  await disclosure.focus();
-  await page.keyboard.press("Enter");
-  await listTip.focus();
+  // Relationships whose tips are clipped stay reachable from the merged list in Key and lists.
+  const lists = root.getByRole("button", { name: "Key and lists", exact: true });
+  await lists.click();
+  const listed = root.locator(`.gt-lists .gt-transition button[data-gt-action='["edge","nazi>at-second"]']`);
+  assert.equal(await listed.count(), 1);
+  await listed.focus();
   await page.keyboard.press("Enter");
   await nextFrame(page);
-  assert.equal(await focusedMark(page, "#states"), '["node","at-second"]');
-  // The selected story re-lays the plot; the remaining checks use the unselected geometry measured above.
+  assert.equal(await listed.getAttribute("aria-pressed"), "true");
   await page.keyboard.press("Escape");
+  await lists.click();
   await page.locator("#states-period").selectOption("1936-01-01/1950-01-01");
   await nextFrame(page);
   await page.evaluate((y) => window.scrollTo(0, y), positions.onlyTarget);
@@ -218,18 +213,21 @@ test("L: a simple succession preserves its dated action when its decades caption
     }, range);
     await nextFrame(page);
     assert.equal(await scope.locator(`.gt-labels ${edge}`).count(), Number(plotted));
-    const sentence = scope.locator(`${plotted ? ".gt-labels" : ".gt-route-overflow"} ${edge}`);
+    if (!plotted) await scope.getByRole("button", { name: "Key and lists", exact: true }).click();
+    const sentence = scope.locator(`${plotted ? ".gt-labels" : ".gt-lists"} ${edge}`);
     assert.match(await sentence.textContent(), plotted
       ? /Democratic Federal Yugoslavia became Federal People's Republic of Yugoslavia.*Nov 1945/
-      : /Democratic Federal Yugoslavia became Federal People's Republic of Yugoslavia.*1945-11-29/);
+      : /1945-11-29.*Democratic Federal Yugoslavia became Federal People's Republic of Yugoslavia/);
     if (plotted) assert.match(await sentence.getAttribute("aria-label"), /1945-11-29/);
     if (!plotted) {
-      const tip = scope.locator('.gt-wire-stub[data-gt-action*="nazi>zone-us"]').filter({ hasText: "To American occupation zone" });
-      if (await tip.evaluate(b => Boolean(b.closest(".gt-route-overflow")))) await scope.locator(".gt-route-overflow summary").click();
-      await tip.focus();
-      await page.keyboard.press("Enter");
-      await page.waitForFunction(() => document.activeElement?.dataset.gtAction === '["node","zone-us"]');
-      await page.keyboard.press("Escape");
+      await scope.getByRole("button", { name: "Key and lists", exact: true }).click();
+      const tip = scope.locator('.gt-labels .gt-wire-stub[data-gt-action*="nazi>zone-us"]').filter({ hasText: "To American occupation zone" });
+      if (await tip.count()) {
+        await tip.focus();
+        await page.keyboard.press("Enter");
+        await page.waitForFunction(() => document.activeElement?.dataset.gtAction === '["node","zone-us"]');
+        await page.keyboard.press("Escape");
+      }
     }
   }
 });
@@ -428,11 +426,7 @@ test("L: calendar names groups, fits route badges and preserves exact relationsh
     await nextFrame(page);
     await plot.focus();
 
-    const more = root.locator(".gt-route-overflow");
     const name = /2 Split relationships: Original Maritime.*\u2192 Inland signal service/;
-    if (await more.getByRole("button", { name, includeHidden: true }).count() && !await more.evaluate((e) => e.open)) {
-      await more.locator("summary").click();
-    }
     const badge = root.getByRole("button", { name });
     assert.match(await badge.textContent(), /Original Maritime.*Fern Watch.*Split.*1952/);
     await badge.hover();
@@ -483,9 +477,11 @@ test("L: calendar names groups, fits route badges and preserves exact relationsh
     await page.keyboard.press("Escape");
   }
   const list = root.locator(".gt-stubs");
-  await list.locator("xpath=ancestor::details").evaluate((details) => { details.open = true; });
-  await assertCitations(list.locator("li").filter({ hasText: "Heath Watch" }).locator(".graphiti-cited-control"),
+  const listsButton = root.getByRole("button", { name: "Key and lists", exact: true });
+  await listsButton.click();
+  await assertCitations(list.locator("li.gt-transition").filter({ hasText: "Heath Watch" }).locator(".graphiti-cited-control"),
     [[8, "Heath transfer register", "/#transfer"]]);
+  await listsButton.click();
   await assertClippedRoutes(page, root, plot);
 });
 
@@ -496,11 +492,6 @@ async function assertClippedRoutes(page, root, plot) {
   });
   await nextFrame(page);
   assert.ok(await plot.locator(".gt-route-continuation:not(.gt-lane-continuation)").count() >= 2);
-  const more = root.locator(".gt-route-overflow");
-  if (await more.isVisible() && !await more.evaluate((e) => e.open)) {
-    if (await root.locator(".gt-preview").isVisible()) await page.keyboard.press("Escape");
-    await more.locator("summary").click();
-  }
   await root.getByRole("button", { name: /Split relationships.*Source before this date range.*Target after/ }).waitFor();
   assert.deepEqual((await labelOverlaps(root)).overlaps, []);
   await root.evaluate((e) => e.style.setProperty("--gt-height", "100px"));

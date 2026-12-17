@@ -271,6 +271,28 @@ visible and focused without changing page or host scroll offsets. The fixture
 checks the polite status, keyboard entry and focus return, inspector opt-out,
 chronological groups in both list placements, and chart-only reveal.
 
+### No footer below the frame
+
+The [P0-08 footer checks](../test/browser/timeline-production.mjs) mount the
+109-record production fixture with playback enabled in a definite-height host
+with real scrollbars at 1440x900, 1227x870 at 1.5 and a 390x844 phone. Local
+Chromium found no element below the frame other than the lane scrollbar, no
+host scroll, Play and Key and lists in the header row, a playback strip at most
+40px tall inside the frame whose pause/stop left frame and header geometry
+unchanged, and a Key and lists panel that opened and closed with Escape or the
+button without moving the page, host or lanes. The merged list held all 109
+entries and 90 relationships in date order, matching the previous catalogue and
+relationship list, and **On screen now** filtered to its reported count. A
+second check hides both header buttons and reaches Key and lists with
+Shift+Tab from the plot.
+
+In a host reserving 138px of page chrome (`height: calc(100vh - 138px)`), the
+frame grew from 460 to 693px at 1440x900, 408 to 663px at 1227x870 at 1.5 and
+307 to 597px on the phone once the footer (playback bar, key link and three
+disclosures, about 150px) moved behind the header buttons. Opening Key and
+lists at 10,000 records takes about 2s locally; rows use
+`content-visibility: auto`, and the list is discarded while the panel is closed.
+
 The public [Church History explorer](https://main-branch.com/church-history/)
 rendered 18 lane columns. Its [published graph payload](https://main-branch.com/data/data.js)
 contained 92 records, 78 relationships and 37 presentation events, with record
@@ -564,7 +586,7 @@ the same line; the calendar also checks visible keyboard focus and
 navigation. The Pie gallery fixture follows a linked marker to its synthetic
 register. Narrow Pie rows keep the first citation with the end of the
 cited value, even when the value wraps and later markers continue below.
-Pie and Timeline catalogues keep focus on a retained citation when rebuilt.
+Pie and Timeline catalogues, and the Timeline Key and lists merged list, keep focus on a retained citation when rebuilt.
 Timeline's relationship preview keeps the focused source when markers are
 reordered, returns focus to the row action when that source is removed, and
 copies citation names and destinations.
