@@ -20,7 +20,8 @@
   charts and reader-level verification for every UI change, with a review
   checklist) and [timeline zoom design and mocks](design/timeline-zoom-design.md) (the
   target for P0-12 at every zoom level, orientation, preview and phone width).
-- **Validation:** [integrated evidence, benchmark and release limits](validation.md).
+- **Validation:** [integrated evidence, benchmark and release limits](validation.md),
+  and the [Timeline browser quarantine](validation.md#timeline-browser-quarantine).
 - **Static reports:** [pinning the tarball, CSP-safe selection and classic-script redraws](../README.md#static-reports).
 - **Interactive 3D (experimental timeline, pie/donut and network):**
   [requirements](spec/interactive-3d-requirements.md),

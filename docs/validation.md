@@ -35,6 +35,30 @@ scope; consumer repositories own their integrations.
 | Graphiti network Chromium | 2D and 3D network, ordinal lineage and static reports |
 | Graphiti bars Chromium | Fixed bars and captures |
 
+## Timeline browser quarantine
+
+The [quarantine registry](../test/browser/quarantine.json) records the exact
+test titles, failed and passing Actions runs, runner classes, and Phalanx
+investigation items. The required Chromium job skips only these titles. Its
+**Report quarantined Timeline browser tests** step runs them and records the
+results and runner model in the Actions summary without blocking the PR.
+Assertions, fixtures, samplers and budgets are unchanged. Existing local test
+commands still run the complete suites, including quarantined tests.
+
+To re-enable a test, fix its root cause and record 20 consecutive passing
+fresh runs on the fix, including every listed failing runner class. A rerun
+can confirm a flake but does not count toward re-enabling it. Remove the
+registry entry to put the test back in the required gate.
+
+For CI triage, compare test-level results by exact head and runner class,
+including failed attempts before a green rerun and tests that passed on a
+rerun of a still-red job. Check the PR diff and test/setup logs before
+classifying an unrelated failure. A setup failure or a reproducible regression
+does not qualify for quarantine. The M3 story-scroll race was fixed in
+[#107](https://github.com/caltseng/graphiti/pull/107), so it stays blocking.
+The plain M4 vertical filter entry does not match the interrupted-FLIP probes
+in [#108](https://github.com/caltseng/graphiti/pull/108).
+
 ## M6 globe journey motion
 
 The required [Graphiti globe Chromium workflow](../.github/workflows/globe-browser.yml)
