@@ -712,6 +712,39 @@ preparation that the settle FLIP waits behind. Zoom paint budgets failed on
 to 213 ms), so they were not attributed to the change; the hosted run is the
 authority for those budgets.
 
+### Glide settle task split
+
+ChurchTree #336's strict 600 px pan check (`checkContinuousPan`, Chromium at
+1440x900, 1227x870 at 1.5x and 390x844 touch) reported 50 to 87 ms tasks
+near settle and one missed 100 ms settle. A timestamped trace of the same
+gesture on the production fixture (vertical, Overview, Decades and Years, three
+runs each per viewport, Windows Ryzen 9 5900HS, Chromium 145) put every long
+task in the glide's final animation frame. That one callback captured the
+moving marks for the settle FLIP (7 to 19 ms), laid out the committed range
+(7 to 15 ms), rendered it (16 to 25 ms), started tiles and the FLIP, then
+restyled (about 6 ms).
+
+The glide end now commits the range and captures the FLIP in its last frame
+but keeps the moving drawing on screen. The settled layout runs in the existing
+early-preparation task and its render in the next task, both before the frame
+that shows it. Input in between paints at once, as before.
+
+| Matched probe, 27 releases each | Releases with a task over 50 ms | Longest |
+|---|---:|---:|
+| Main `0a84eb5`, run 1 | 24 | 93 ms |
+| Main `0a84eb5`, run 2 | 13 | 76 ms |
+| Round 1: layout in its own task | 6 | 64 ms |
+| Round 2: render in its own task too | 0 | — |
+| Interleaved, host at 100% CPU: main | 7 | 76 ms |
+| Interleaved, host at 100% CPU: change | 7 | 69 ms |
+
+Every remaining task in the interleaved rounds followed a short glide that
+moved the full 600 px, on both builds. With the change it is the render task
+alone; under that load rendering the moved range by itself can exceed 50 ms.
+`test/browser/timeline-pan-continuity.mjs` now also requires no task over
+50 ms from release to the settled frame. The hosted run and ChurchTree's
+harness are the authority for that gate.
+
 ## Compact vertical phone layout
 
 The public [ChurchTree #296](https://github.com/caltseng/churchtree/pull/296)
