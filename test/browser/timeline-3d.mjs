@@ -55,8 +55,8 @@ test("3D-T/01/03/06: gallery 2D to 3D and back keeps selection and domain; canva
   await frames(page);
   const shoal = await canvasOnly(page, async () => {
     for (const [id, name, dates] of [
-      ["buoy", "Overnight buoy calibration", "1958"],
-      ["shoal", "Shoal Observatory", "1870–1969"],
+      ["buoy", "Overnight buoy calibration", "10 Aug 1958–11 Aug 1958"],
+      ["shoal", "Shoal Observatory", "2 Apr 1870–20 Jun 1969"],
     ]) {
       const at = await markAt(page, view, canvas, { kind: "node", id });
       assert.ok(at, `${id} is in view`);

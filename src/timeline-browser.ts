@@ -636,8 +636,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     restoreLaneScroll = next.focusedLane === undefined;
   };
-  const apply = (next: TimelineView, restoreFocus = false, input: ZoomInput = "step", restore?: TimeDomain) => {
-    restoreDomain = restore;
+  const apply = (next: TimelineView, restoreFocus = false, input: ZoomInput = "step",
+    intent?: TimeDomain | { selection: Selection; focus: boolean }) => {
+    restoreDomain = intent && "start" in intent ? intent : undefined;
+    pendingReveal = intent && "selection" in intent ? intent : undefined;
+    if (intent) queue();
     // A new range replaces a coasting pan instead of fighting it; a selection or orientation
     // change keeps the range the glide has reached.
     if (next.domain.start === view.domain.start && next.domain.end === view.domain.end && haltGlide()) {
@@ -835,11 +838,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const { focusedLane: _hidden, ...rest } = next;
       next = rest;
     }
-    if (revealed && (presentation === "calendar" || focus)) {
-      pendingReveal = { selection, focus };
-      queue();
-    }
-    apply(next);
+    apply(next, false, "step", revealed && (presentation === "calendar" || focus) ? { selection, focus } : undefined);
     return revealed;
   };
   // Relative steps start from where a running glide is now, not from where it began.
@@ -2160,6 +2159,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     panOffset = 0;
     if (moved) {
       restoreDomain = undefined;
+      pendingReveal = undefined;
       committedOffset += (view.domain.start - domain.start) * length() / span();
       view = { ...view, domain };
       if (paintedFrame) paintedFrame = { ...paintedFrame, domain };
@@ -2781,7 +2781,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (parsed.orientation !== view.orientation) explicitOrientation = true;
       if (!sameSelection(parsed.selection, view.selection)) setOrigin(undefined);
       apply(parsed, false, "step", restore);
-      if (restoreDomain) queue();
     },
     setOrientation: (orientation) => {
       explicitOrientation = true;
