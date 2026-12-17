@@ -552,6 +552,35 @@ orbit, two picks; not a full distribution). Cold switch / orbit frame p95 /
 22.6, donut 64.1 / 16.7 / 23.6, solid pie 72.4 / 16.7 / 24, frequency map
 63.1 / 16.7 / 26.7 and recency map 63.7 / 16.7 / 36.
 
+### Milestones, lane fit and explicit windows (local development)
+
+[Focused Chromium checks](../test/browser/timeline-milestones.mjs) use a synthetic
+two-lane denominational fixture (1814, 1845, 1880, 1895, 1897, 1907 and 1988 starts)
+at 1440x900, 1227x870 at 1.5x and 390x844 at 3x in both orientations. With the
+1907 record listed in `milestones`, its card
+starts within 2 px of its drawn 1907 date in every case, and that date is
+proportional to the 1814 and 1968 dates. Every earlier member appears exactly once
+on a card starting at its own earliest member, with no label overlaps. A milestone
+era (checked horizontally at 1440x900) likewise starts its own card at 1907, and the
+older cluster is not named after it. Without
+milestones the 1907 record still joins the cluster anchored earlier. During a
+600 px vertical-orientation drag every frame keeps the milestone at its date, and
+the settled membership matches the start. Both relationships stay actionable, and
+the card activates from the keyboard.
+
+A window fixture with twelve leading lanes whose only starts precede 1964 had no
+visible card at rest in the 1964–1976 years view before this change. It now opens
+on the later lanes with in-window starts. When those lanes also have starts before
+the window, every frame of a 600 px drag shows a card, and the lane scroll is unchanged after settling.
+In a separate local probe, a pan into an interval with no starts in any lane
+(1944–1956) showed no card, as expected. Six-lane vertical
+plots with the Cambodia-like and Thailand-like lane titles in a 1394 px host now fit
+without horizontal overflow, with every title unclipped inside the plot and no label
+overlaps. On that development build the cards narrowed to about 92–94 px with titles
+wrapped between words (80–82 px with Verdana substituted, which approximates the
+wider Linux CI fonts; an earlier 88 px floor failed in hosted CI). The matching country calendars had overflowed to 1725 and
+1604 px at the previous release.
+
 Scenario N's [classic scrollbar check](../test/browser/timeline-production.mjs)
 ran locally in Chromium 145 on Windows at 1.5 device scale (1280x720,
 1440x900, 1920x1080 and 1227x870). In both orientations the definite-height

@@ -109,7 +109,20 @@ entry in declaration order. Each `TimelineEra` has `lane` (ID), `title`,
 Every member must start in that lane and span, including the full end year,
 month or day. Lifespans may continue past the era. A cluster straddling eras
 without a containing span falls back to `groupTitle(members)`, then member
-names. Lane names and counts are not titles. `role(node)` and `headlineRelationships`
+names. Lane names and counts are not titles.
+
+Hosts may keep chosen records visible at their true dates where cards would
+otherwise collide. List record IDs in `presentationData.milestones`, or set
+`milestone: true` on an era so that the era's earliest same-lane record
+starting inside its span becomes a milestone. A milestone never joins an earlier
+card: it starts its own card, or a cluster of later colliding records named as
+usual, exactly at its date. When its footprint overlaps an earlier card, the
+lane opens another card track across time (below in horizontal views, beside in
+vertical ones); nothing moves along time, overlaps, docks or is omitted, and an
+earlier cluster keeps its own start and name. Without milestones a lane keeps
+one card track, so other hosts see no change. Milestones apply to the 2D
+calendar at every level; 3D and static exports cluster as before.
+`role(node)` and `headlineRelationships`
 are read by their owning layers. Each headline pairs an original `edgeId`
 with a landmark `name`; the overview layers below draw or list only dated
 headline edges and keep the edge's own identity, endpoints and date. In the detail cards, a nonblank
@@ -167,6 +180,15 @@ members fit at their own dates. Keep individual lifespan lines. Drag and glide t
 cards, tracks, routes, labels and markers together. Only fixed chrome (axis, headings,
 continuation names) stays put. Earlier lifespans enter from the edge without docked cards.
 Settling never reallocates rows, adds or drops marks or moves them more than 2 px.
+
+Vertical lanes pin each title beside its rail. When the preferred cards (at least 132 px) would
+overflow the plot, titles wrap between words and cards narrow to no less than 72 px so that every
+lane fits; a plot that cannot fit at that width keeps the preferred sizes and scrolls across lanes.
+When a host mounts with an explicit `initialView.domain` and neither a selection nor a focused lane,
+and none of the lanes initially scrolled into view has a card starting in that window, the plot
+scrolls across lanes to the first lane, in stored order, with such a card. Lane order and
+positions are unchanged, later pans never scroll across lanes, and a window without any starts
+stays empty.
 
 After selection, F2 enters built-in details. The phone overview section title
 is also a lane focus button; a focused section lists named stubs for
@@ -249,7 +271,8 @@ equivalents in shared browser primitives. At runtime the following exceptions ap
 - The 3D mount reuses selection and action keys, but draws its own scene
   through the `spatial-view` camera and controls shared with the pie and
   network 3D mounts, not the 2D paint phases, calendar levels or motion. Its
-  `presentationData` accepts `relationshipPhrase`, `curatedGroups` and `eras`.
+  `presentationData` accepts `relationshipPhrase`, `curatedGroups` and `eras`;
+  `milestones` and era `milestone` apply only to the 2D calendar.
 - Motion runs only for the calendar presentation; the relationships
   presentation stops it.
 

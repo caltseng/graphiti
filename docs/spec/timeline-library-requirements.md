@@ -159,7 +159,11 @@ straddles eras without a containing span, use host `groupTitle` for
 
 **Accept when:** every in-scope member appears exactly once, every member remains
 inspectable even at maximum zoom, and aggregate connections retain types, counts
-and original IDs. Internal edges remain accessible through details even when not
+and original IDs. A host-designated milestone record, or the earliest record of a
+milestone era, keeps its own card (or a cluster it starts) at its true date on
+another card track of its lane instead of joining an earlier card; earlier
+members keep their own start and name, and hosts that designate nothing keep one
+card track per lane. Internal edges remain accessible through details even when not
 drawn. Expansion preserves dates and membership; repeated small threshold
 crossings do not cause distracting flicker. Geometry, hysteresis and the exact
 deterministic algorithm remain implementation decisions.

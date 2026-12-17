@@ -11,6 +11,12 @@ export interface TimelinePresentationData<N, E> {
   readonly curatedGroups?: readonly TimelineCuratedGroup[];
   /** First same-lane era containing every member start, inclusive at the supplied precision. */
   readonly eras?: readonly TimelineEra[];
+  /**
+   * Opt-in: record IDs whose cards stay at their true start when they collide with an earlier card. Such a record
+   * never joins an earlier cluster; it starts its own card (or a cluster of later colliding records) on another
+   * card track of its lane. Unlisted records cluster as usual.
+   */
+  readonly milestones?: readonly string[];
   readonly headlineRelationships?: readonly TimelineHeadlineRelationship[];
   readonly contextPeriods?: readonly TimelineContextPeriod[];
   /** Named host-authored events, independent of graph membership. */
@@ -30,6 +36,8 @@ export interface TimelineEra {
   readonly start: CalendarDate;
   readonly end: CalendarDate;
   readonly source?: string;
+  /** Opt-in: the era's earliest same-lane record starting within it is a milestone (see `milestones`). */
+  readonly milestone?: boolean;
 }
 
 export interface TimelineHeadlineRelationship {
