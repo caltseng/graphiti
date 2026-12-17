@@ -835,10 +835,10 @@ test("list activation settles the range before hosted details open and keeps it 
       };
       window.activationProbe = { range, reveals: [] };
       let trigger;
-      mountTimeline(host, result.value, {
+      const chart = mountTimeline(host, result.value, {
         inspector: false,
         nodeLabel: (n) => n.id,
-        initialView: { ...resetTimelineView(result.value), orientation: "horizontal",
+        initialView: { ...resetTimelineView(result.value), orientation: narrow ? "horizontal" : "vertical",
           domain: { start: day(1450), end: day(1690) } },
         onViewChange: ({ selection, domain }) => {
           if (!selection) return;
@@ -860,6 +860,9 @@ test("list activation settles the range before hosted details open and keeps it 
           }
         },
       });
+      host.addEventListener("click", (event) => {
+        if (event.target.closest(".gt-entry button")) chart.setOrientation(chart.getView().orientation);
+      });
       close.addEventListener("click", () => {
         if (narrow) details.close();
         details.hidden = true;
@@ -871,7 +874,14 @@ test("list activation settles the range before hosted details open and keeps it 
     const range = () => page.evaluate(() => window.activationProbe.range());
     const initial = await range();
     await openLists(page);
-    await page.locator(".gt-entry button").filter({ hasText: "Archive closes" }).press("Enter");
+    const openedBeforeNextTask = await page.locator(".gt-entry button").filter({ hasText: "Archive closes" })
+      .evaluate(async (button) => {
+        button.focus();
+        button.click();
+        await Promise.resolve();
+        return window.activationProbe.reveals.length === 1;
+      });
+    assert.ok(openedBeforeNextTask, `${width}px: host details open before the next browser task`);
     const details = page.locator(width < 1100 ? "#record-dialog" : "#selection");
     await details.waitFor();
     await nextFrame(page);
@@ -909,7 +919,7 @@ test("a newer plot activation wins over a queued calendar list reveal", async (t
         placement: { kind: "point", date: { value: "1500-01-10" } } }] },
       onViewChange: ({ selection, domain }) => { if (selection) notified.push({ id: selection.id, domain }); },
     });
-    window.supersessionProbe = { notified, initialDomain: initialView.domain, reset: () => chart.setView(initialView) };
+    window.supersessionProbe = { notified, initialDomain: initialView.domain, view: () => chart.getView() };
   });
   await nextFrame(page);
   const activateBoth = (kind, id) => page.evaluate(([kind, id]) => {
@@ -923,12 +933,20 @@ test("a newer plot activation wins over a queued calendar list reveal", async (t
   await activateBoth("node", "visible");
   await nextFrame(page);
   const { notified, initialDomain } = await page.evaluate(() => window.supersessionProbe);
-  await page.evaluate(() => window.supersessionProbe.reset());
-  await nextFrame(page);
+  assert.deepEqual(notified, [{ id: "visible", domain: initialDomain }]);
   await activateBoth("event", "annotation");
   await nextFrame(page);
-  assert.deepEqual({ notified, details: await page.locator(".gt-selection-card h3").textContent() },
-    { notified: [{ id: "visible", domain: initialDomain }], details: "Annotation" });
+  assert.equal(await page.locator(".gt-selection-card h3").textContent(), "Annotation");
+  const committed = await page.evaluate(() => {
+    const { notified, view } = window.supersessionProbe;
+    const { gtStart, gtEnd } = document.querySelector("[data-gt-start][data-gt-end]").dataset;
+    return { selected: view().selection.id, lastNotification: notified.at(-1),
+      painted: { start: Number(gtStart), end: Number(gtEnd) } };
+  });
+  assert.equal(committed.selected, "offscreen");
+  assert.deepEqual(committed.lastNotification, { id: "offscreen", domain: committed.painted });
+  assert.equal(await page.locator(".gt-entry button").filter({ hasText: "visible" }).getAttribute("aria-pressed"), "false");
+  assert.equal(await page.locator(".gt-entry button").filter({ hasText: "offscreen" }).getAttribute("aria-pressed"), "true");
 });
 
 // Anonymized from a downstream history host: after a search reveals an entry, a short lane set leaves

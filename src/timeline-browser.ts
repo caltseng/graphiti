@@ -505,15 +505,18 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       closeDetails(false);
       inspector.remove();
     }
-    const { selection } = view;
     clearAggregate();
     announceViewSelection();
+    syncListSelection();
+    renderSelection(focus);
+  }
+  function syncListSelection() {
+    const { selection } = view;
     const listKey = selection && (selection.kind === "node" || selection.kind === "edge")
       ? actionKey(selection.kind, selection.id) : undefined;
     if (listSelection && listSelection !== listKey) listControls.get(listSelection)?.setAttribute("aria-pressed", "false");
     if (listKey) listControls.get(listKey)?.setAttribute("aria-pressed", "true");
     listSelection = listKey;
-    renderSelection(focus);
   }
   let announcedKey: string | null | undefined;
   function announceSelection(key: string | null, label: string) {
@@ -655,6 +658,15 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     frame = win.requestAnimationFrame(paintFrame);
     early.port2.postMessage(null);
   };
+  const settleListActivation = () => {
+    // Let newer input in the same dispatch win, without making hosts wait for an animation frame.
+    // An extra pass accounts for a scrollbar or wrapped legend changing the time-axis length.
+    for (let pass = 0; pass < 2 && !destroyed && frame !== null && pendingReveal?.activation; pass++) {
+      win.cancelAnimationFrame(frame);
+      renderPending = false;
+      paintFrame();
+    }
+  };
   const capturable = () => !panned && !pendingReveal?.activation && !playback.active() &&
     presentation === "calendar" && paintedFrame !== undefined &&
     (paintedFrame.domain.start !== view.domain.start || paintedFrame.domain.end !== view.domain.end);
@@ -686,18 +698,20 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   };
   const apply = (next: TimelineView, restoreFocus = false, input: ZoomInput = "step",
     intent?: TimeDomain | RevealIntent) => {
-    restoreDomain = intent && "start" in intent ? intent : undefined;
-    pendingReveal = intent && "selection" in intent ? intent : undefined;
-    revealStartLanes = false;
-    if (intent) queue();
     // A new range replaces a coasting pan instead of fighting it; a selection or orientation
     // change keeps the range the glide has reached.
     if (next.domain.start === view.domain.start && next.domain.end === view.domain.end && haltGlide()) {
       next = { ...next, domain: view.domain };
     } else dropGlide();
-    if (next.orientation === view.orientation && next.domain.start === view.domain.start &&
+    const unchanged = next.orientation === view.orientation && next.domain.start === view.domain.start &&
         next.domain.end === view.domain.end && sameSelection(next.selection, view.selection) &&
-        next.focusedLane === view.focusedLane) return;
+        next.focusedLane === view.focusedLane;
+    if (unchanged && !intent) return;
+    restoreDomain = intent && "start" in intent ? intent : undefined;
+    pendingReveal = intent && "selection" in intent ? intent : undefined;
+    revealStartLanes = false;
+    if (intent) queue();
+    if (unchanged) return;
     const changedLane = view.focusedLane !== next.focusedLane;
     if (changedLane) changeLaneFocus(next);
     entrance.cancel();
@@ -900,6 +914,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       motion.stop();
     } else if (activateFromList && sameSelection(view.selection, selection)) showSelection(false);
     apply(next, false, "step", intent);
+    if (intent?.activation) queueMicrotask(settleListActivation);
     return revealed;
   };
   // Relative steps start from where a running glide is now, not from where it began.
@@ -2281,6 +2296,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (!resized && reveal?.activation && sameSelection(view.selection, reveal.selection)) {
       // The DOM range and measured card are now committed; a host may open a modal synchronously.
       if (!reveal.activation.suppressDetails) showSelection(reveal.activation.focusDetails);
+      else syncListSelection();
       if (reveal.activation.previousLevel !== undefined) notify(reveal.activation.previousLevel);
     }
   }
