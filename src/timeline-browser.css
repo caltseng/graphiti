@@ -126,6 +126,23 @@
 }
 .graphiti-timeline .gt-header-actions { display: flex; flex-wrap: wrap; gap: .3rem; }
 .graphiti-timeline .gt-header > :is(.gt-controls, .gt-header-actions) { flex: 0 1 auto; min-width: 0; }
+/* One compact toolbar row: 32px controls. Coarse pointers reach 44px through the hit area, not visual bulk. */
+.graphiti-timeline .gt-header button:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  block-size: 32px;
+  min-block-size: 32px;
+  padding-block: 0;
+  font-size: .875rem;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+@media (pointer: coarse) {
+  .graphiti-timeline .gt-header { row-gap: .75rem; }
+  .graphiti-timeline .gt-header button { position: relative; min-inline-size: 44px; }
+  .graphiti-timeline .gt-header button::after { content: ""; position: absolute; inset: -6px 0; }
+}
 .graphiti-timeline .gt-range {
   display: block;
   color: var(--gt-muted);
@@ -1114,7 +1131,7 @@
 }
 .graphiti-timeline button.gt-lane-focus-chip:is(:hover, :focus-visible) { border-color: var(--gt-accent); }
 @media (pointer: coarse) {
-  .graphiti-timeline .gt-lane-focus-chip, .graphiti-timeline button.gt-phone-title { min-block-size: 44px; }
+  .graphiti-timeline button.gt-phone-title { min-block-size: 44px; }
   .graphiti-timeline[data-lane-focus] .gt-lane-title { min-height: 44px; }
 }
 .graphiti-timeline[data-theme] .gt-route.gt-reference { stroke-dasharray: 1 3; stroke-linecap: round; }

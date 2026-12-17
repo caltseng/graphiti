@@ -453,6 +453,24 @@ test("L/M / P0-12: measured rows expand coincident calls without moving anchors 
   }
 });
 
+test("UG-6: a shared compact row pool goes to the lanes whose clusters need it", () => {
+  const nodes = [...["a", "b", "c", "d"].map((id) => point(id, "1945-06-05")), point("lone", "1700-01-01", "other")];
+  const timeline = model(nodes, [], categories);
+  for (const orientation of orientations) {
+    const options = { density: "compact", size: { width: 90, height: 90 }, compactRows: 1,
+      measureNode: () => ({ width: 80, height: 80 }) };
+    const fixed = layout(timeline, orientation, options);
+    assert.equal(fixed.groups.length, 1, "one row per lane summarizes the dense lane");
+    const shared = layout(timeline, orientation, { ...options, compactRowPool: 5 });
+    assert.equal(shared.groups.length, 0, "spare rows from the sparse lane expand the dense cluster");
+    assert.equal(shared.marks.length, 5);
+    const tight = layout(timeline, orientation, { ...options, compactRowPool: 3 });
+    assert.equal(tight.groups.length, 1, "the summary returns when the pool runs out");
+    assert.equal(tight.marks.reduce((sum, { entry }) => sum + (entry.kind === "group" ? entry.members.length : 1), 0), 5);
+    assert.throws(() => layout(timeline, orientation, { ...options, compactRowPool: -1 }), RangeError);
+  }
+});
+
 test("L / P0-02,07,12: anchored detail rows fit boundary cards and separate ongoing bodies", () => {
   const timeline = model([
     interval("ongoing", "1900-01-01", { kind: "ongoing" }),

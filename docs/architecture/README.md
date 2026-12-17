@@ -376,6 +376,14 @@ and enclosing nominal day bounds. Even at maximum zoom, coincident entries
 have list access through `members`, or individual geometry via `expandGroups`.
 With `density: "compact"` and a positive integer `compactRows`, layout packs
 measured names across that many rows per lane before combining adjacent dates.
+A nonnegative integer `compactRowPool` turns that per-lane split into a shared
+pool: each lane keeps up to `compactRows` rows it needs, then spare rows go
+first to lanes whose clusters would otherwise merge (fewest missing rows first)
+and then to lanes whose cards would otherwise leave their dates. Sparse lanes
+take one row and dense lanes wrap, and groups form only when the pool runs out.
+The mount derives the pool from the free plot height (horizontal) or width
+(vertical), and relayouts a vertical plot with fewer rows if its measured
+tracks would overflow the width.
 Off-domain ports stay available to routes. Leaders connect displaced labels
 to unchanged time coordinates; overlapping durations use separate rails.
 

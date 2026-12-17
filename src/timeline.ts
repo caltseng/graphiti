@@ -226,6 +226,12 @@ export interface TimelineLayoutOptions<N> {
   readonly expandGroups?: boolean;
   /** Pack measured compact callouts into this many rows per lane before grouping. */
   readonly compactRows?: number;
+  /**
+   * Compact rows shared by all lanes, with `compactRows` as each lane's share when it needs that many. Lanes take rows
+   * by content: a sparse lane keeps only the rows its entries need and dense lanes take the spare rows, so names
+   * merge into a group only when the pool runs out.
+   */
+  readonly compactRowPool?: number;
   /** Compact horizontal detail: keep visible named cards at their dates (clamped at plot edges), using more rows. */
   readonly anchorCards?: boolean;
   /** Cross-axis space for measured relationship callouts beneath each compact lane. */
@@ -322,6 +328,35 @@ function clearTransit(goal: number, obstacles: readonly PixelRange[]): number {
   return right - goal < goal - left ? right : left;
 }
 
+/**
+ * Shares a compact row pool by lane demand. `fit` rows keep every name unmerged; `dated` rows also keep each card at
+ * its date. Each lane keeps up to `floor` rows if it needs them; spare rows first end merges (cheapest lanes first),
+ * then go round-robin to lanes whose cards would otherwise move off their dates.
+ */
+function shareCompactRows(demands: readonly { readonly fit: number; readonly dated: number }[],
+  floor: number, pool: number): number[] {
+  const shares = demands.map(({ dated }) => Math.max(1, Math.min(dated, floor)));
+  let spare = pool - shares.reduce((sum, share) => sum + share, 0);
+  const order = demands.map((_, i) => i).sort((a, b) =>
+    demands[a]!.fit - shares[a]! - (demands[b]!.fit - shares[b]!) || a - b);
+  for (const i of order) {
+    const add = Math.max(0, Math.min(spare, demands[i]!.fit - shares[i]!));
+    shares[i]! += add;
+    spare -= add;
+  }
+  for (let given = true; spare > 0 && given;) {
+    given = false;
+    for (let i = 0; i < shares.length && spare > 0; i++) {
+      if (shares[i]! < demands[i]!.dated) {
+        shares[i]!++;
+        spare--;
+        given = true;
+      }
+    }
+  }
+  return shares;
+}
+
 export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
   timeline: Timeline<N, E>, view: TimelineView, options: TimelineLayoutOptions<N>,
 ) {
@@ -362,9 +397,13 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
   }>();
   const compact = options.density === "compact";
   const anchorCards = compact && !vertical && options.anchorCards;
-  const budget = compact && !anchorCards ? options.compactRows : undefined;
-  if (budget !== undefined && (!Number.isSafeInteger(budget) || budget < 1)) {
+  const rowBudget = compact && !anchorCards ? options.compactRows : undefined;
+  if (rowBudget !== undefined && (!Number.isSafeInteger(rowBudget) || rowBudget < 1)) {
     throw new RangeError("Expected a positive integer compact row budget.");
+  }
+  const rowPool = rowBudget === undefined ? undefined : options.compactRowPool;
+  if (rowPool !== undefined && (!Number.isSafeInteger(rowPool) || rowPool < 0)) {
+    throw new RangeError("Expected a nonnegative integer compact row pool.");
   }
   const target = compact ? options.minTarget ?? compactTarget : 2 * hitHalf;
   const crossStart = options.crossStart ?? 0;
@@ -385,8 +424,36 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
     const label = labelStart(start, along, visible);
     return [Math.min(start - target / 2, label), Math.max(start + target / 2, label + along)];
   };
+  // Rows each lane needs in view: `fit` packs names without merging (the merge test below), `dated` also keeps
+  // each card at its date (the track rule below).
+  const rowDemand = (lane: string) => {
+    const items = (lanes.get(lane) ?? [])
+      .filter(({ bounds }) => bounds.end > view.domain.start && bounds.start < view.domain.end)
+      .sort((a, b) => a.bounds.start - b.bounds.start || compare(a.record.id, b.record.id));
+    const titleSize = options.measureLaneTitle?.(lane);
+    const title = titleSize ? labelAxes(titleSize, vertical, lane).along + compactInset : 0;
+    const used = [title];
+    const ends = titleSize ? [title] : [];
+    for (const node of items) {
+      const { along } = labelAxes(options.measureNode(node), vertical, node.record.id);
+      const need = along + compactGap;
+      const row = used.findIndex((end) => end + need <= length);
+      if (row < 0) used.push(need); else used[row]! += need;
+      const glyph = glyphFor({ kind: "node", node }, project);
+      const [left, claimed] = claim(glyph.start, along, visibleGlyph(glyph));
+      const right = Math.max(claimed, glyph.end ?? -Infinity, glyph.startPrecision?.[1] ?? -Infinity,
+        glyph.endPrecision?.[1] ?? -Infinity);
+      const track = ends.findIndex((end) => end < left);
+      if (track < 0) ends.push(right); else ends[track] = right;
+    }
+    return { fit: used.length, dated: Math.max(used.length, ends.length) };
+  };
+  const shares = rowBudget !== undefined && rowPool !== undefined
+    ? new Map(shareCompactRows(timeline.lanes.map(rowDemand), rowBudget, rowPool)
+      .map((share, i) => [timeline.lanes[i]!, share])) : undefined;
   let cross = layoutCoordinate(crossStart + (compact ? compactLaneGap : gutter + hitHalf));
   for (const lane of timeline.lanes) {
+    const budget = shares?.get(lane) ?? rowBudget;
     const laneStart = compact ? cross : cross - hitHalf;
     const items = lanes.get(lane) ?? [];
     // `range` is the label claim; `extent` adds the drawn span and precision windows of non-point entries.

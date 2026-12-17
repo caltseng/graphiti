@@ -1070,3 +1070,80 @@ test("P0-08: switching to relationships closes the floating Key and lists panel 
   assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Show calendar timeline",
     "focus moves to the visible switch, not the hidden toggle");
 });
+// Members a chart shows: drawn cards plus the members named or counted by each group card.
+const chartMetrics = (root) => {
+  const groups = [...root.querySelectorAll(".gt-surface .gt-labels .gt-group-label")].map((group) => {
+    const title = group.querySelector(".gt-label-title")?.textContent ?? group.textContent;
+    const more = /\+ (\d+) more/.exec(title);
+    return more ? Number(more[1]) + 1 : title.split(" · ").length;
+  });
+  const cards = root.querySelectorAll(".gt-surface .gt-labels :is(.gt-node-label, .gt-dated-card)").length;
+  const surface = root.querySelector(".gt-surface").getBoundingClientRect();
+  const viewport = root.querySelector(".gt-viewport");
+  const controls = [...root.querySelectorAll(".gt-header button")].filter((button) => button.getClientRects().length)
+    .map((button) => { const box = button.getBoundingClientRect(); return { height: box.height, top: box.top }; });
+  const sentences = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let text; (text = walker.nextNode());) {
+    if (text.parentElement.closest("[hidden], .gt-measure, [popover], .gt-key, .gt-lists-panel")) continue;
+    const words = text.textContent.trim();
+    if (/[.!?]$/.test(words) && words.split(/\s+/).length > 3) sentences.push(words);
+  }
+  return {
+    groups: groups.length, members: cards + groups.reduce((sum, count) => sum + count, 0),
+    overflowX: surface.width - viewport.clientWidth, controls, sentences,
+    ranges: [...root.querySelectorAll(".gt-range")].map((range) => range.textContent),
+  };
+};
+
+for (const { name, viewport, deviceScaleFactor = 1, orientation } of [
+  { name: "desktop", viewport: { width: 1440, height: 900 }, orientation: "horizontal" },
+  { name: "scaled laptop", viewport: { width: 1227, height: 870 }, deviceScaleFactor: 1.5, orientation: "horizontal" },
+  { name: "desktop", viewport: { width: 1440, height: 900 }, orientation: "vertical" },
+]) {
+  test(`UG-6/7/8: a sparse long-span ${orientation} history on a ${name} draws clusters in free space with minimal chrome`, async (t) => {
+    const page = await pageFor(t, { viewport, deviceScaleFactor });
+    const metrics = await page.evaluate(async ([orientation, chartMetrics]) => {
+      const { mountSparseHistory } = await import("/demo/sparse-history.mjs");
+      const host = document.createElement("main");
+      document.body.replaceChildren(host);
+      mountSparseHistory(host, { orientation, motion: { level: "off" } });
+      for (let frame = 0; frame < 4; frame++) await new Promise(requestAnimationFrame);
+      return new Function(`return (${chartMetrics})`)()(host);
+    }, [orientation, chartMetrics.toString()]);
+    assert.equal(metrics.members, 76, "every record is drawn or counted exactly once");
+    // Horizontal lanes have the room for every cluster; vertical lanes share the width and may keep a few summaries.
+    if (orientation === "horizontal") assert.equal(metrics.groups, 0);
+    else assert.ok(metrics.groups <= 4, `vertical summaries: ${metrics.groups}`);
+    assert.ok(metrics.overflowX <= 1, `lanes overflow the width by ${metrics.overflowX}px`);
+    assert.deepEqual(metrics.sentences, []);
+    assert.deepEqual(metrics.ranges, ["635 – 2024"]);
+    assert.ok(metrics.controls.length >= 5);
+    for (const { height, top } of metrics.controls) {
+      assert.ok(height >= 30 && height <= 34, `header control height ${height}`);
+      assert.ok(Math.abs(top - metrics.controls[0].top) < 1, "header controls share one row");
+    }
+  });
+}
+
+test("UG-6: production lanes expand clusters when filtering frees space and summarize when it runs out", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  const [full, filtered] = await page.evaluate(async (chartMetrics) => {
+    const { mountProductionTimeline, productionTimeline } = await import("/demo/production-timeline.mjs");
+    const host = document.createElement("main");
+    document.body.replaceChildren(host);
+    const chart = mountProductionTimeline(host, "horizontal", { motion: { level: "off" } });
+    const read = new Function(`return (${chartMetrics})`)();
+    const settle = async () => { for (let frame = 0; frame < 4; frame++) await new Promise(requestAnimationFrame); };
+    await settle();
+    const full = read(host);
+    chart.update(productionTimeline(109, true));
+    await settle();
+    return [full, read(host)];
+  }, chartMetrics.toString());
+  assert.equal(full.members, 109);
+  assert.equal(filtered.members, 55);
+  assert.ok(full.groups > 0, "eighteen lanes in a 620px plot still summarize");
+  assert.ok(filtered.groups < full.groups / 2, `filtered groups ${filtered.groups} vs ${full.groups}`);
+  assert.deepEqual(full.ranges.length, 1);
+});
