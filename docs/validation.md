@@ -1790,6 +1790,62 @@ task (first vertical Decades maxFrame 33.4 ms), and P0-11 reported no
 selection task. The from-rest probes are unchanged from `54b5af2`, where they
 also passed on EPYC 7763 twice and on EPYC 9V45 and Xeon 6975P.
 
+#### First vertical Decades after the prepare-task split
+
+The [PR #108 batch](https://github.com/caltseng/graphiti/pull/108#issuecomment-7792507570)
+measured 52 and 53 ms on EPYC 7763. Those runs were not on `main`.
+The follow-up uses the unchanged vertical M0 sampler and assertions from
+`5a6494b`; under #112, the hosted workflow runs them in the non-blocking
+quarantine report. Compare the subtest measurements, not the job conclusion.
+
+A local Chromium trace on Windows (Ryzen 9 5900HS, Chromium 145.0.7632.6)
+placed the longest first-Decades task in the render frame, not the early
+prepare task. The first forced layout in that frame came from measuring
+route captions, after changing the dimensions of the still-mounted SVG.
+Committing the dimensions with the new plot (now on `main` from #115) keeps
+caption measurement from also laying out the resized old plot. In a traced sample per build,
+the caption style/layout flush went from 7.4 to 5.3 ms and the first task
+from 110 to 107 ms. Both instrumented samples missed the budget; they show
+where the work occurs, not whether the uninstrumented hosted gate passes.
+
+The [first candidate cohort](https://github.com/caltseng/graphiti/pull/113#issuecomment-7796608604)
+still recorded 51 ms on one of three EPYC 7763 samples. The second change
+plans the routes and measures their captions in the existing early task.
+The first Decades caption style/layout flush moved out of the render task:
+the Windows trace records 4.3 ms of caption style/layout in the 42.7 ms
+prepare task, versus a 32.1 ms prepare task before the change. The sampled
+first transition still took 113 ms locally, versus 107 ms before the
+change. This confirms the work moved, not that the whole transition got
+faster. Only the fixed hosted cohort can establish the hosted budget result.
+
+Overscan tiles (#124) brought the miss back on `main`: `2759ee6` recorded
+52 ms on both sampled EPYC 7763 runs, against 5/5 passes on `03578eb`.
+The ported planning change alone passed 3 of 5 (51 and 57 ms misses). Each
+paint ran `startTiles` in the render task, so marking straddling records
+across every painted card and mark, and the style work it invalidates,
+landed in the first-Decades frame. The CPU profile put about 2 ms of script
+in `startTiles` alone. #130 now runs tile set-up in its own message task
+after every paint but the mount paint, which covers this first Decades
+paint. With deferral limited to early-prepared paints, in six interleaved
+local runs each of the unchanged vertical M0 test, first Decades went from
+63, 53, 0, 52, 55 and 0 ms on `2759ee6` to 0, 0, 0, 0, 0 and 54 ms.
+
+The [r10 cohort](https://github.com/caltseng/graphiti/pull/113#issuecomment-7804984182)
+still missed once (51 ms on EPYC 9V74). A CPU-profiled trace of that head
+attributed 11% of the first-Decades render task to drawing relationship
+wires and captions, and most of the rest to the forced layout of the motion
+FLIP and the frame-end style, layout and paint of the moved cards. The third
+change draws the relationship layer in a message task after that frame when
+an early-prepared, animated level change has nothing selected, focused or previewed in
+the plot. Story, playback and phone paints still draw it in the
+paint. The new wires appear one task later and skip the paint's fade. A pan
+or tile set-up draws them first, and a newer paint drops them.
+Because that task can now run after the next paint, tile set-up reads a
+card's inline style before it marks the card as straddling a tile edge, so
+Chromium's lazily added style attribute keeps one place in the markup. In the same
+profiled local test, the render task went from 119.7 to 55.7 ms; the
+relationships took a separate 22.2 ms task. Host load differed between the
+traces, so only the hosted cohort decides the gate.
 #### Filtering during a timeline level change
 
 The follow-up restores the two `timeline ... interrupted` cases from `54b5af2`
