@@ -9,6 +9,10 @@ import type { TimelineLevel } from "./timeline-level.js";
 
 type Member<N> = Extract<TimelineEntry<N>, { kind: "node" }>["node"];
 
+export const anchoredLaneChrome = 32;
+export const anchoredTrackGap = 8;
+export const preferredVerticalCard = 132;
+
 export function clusterSpan<N>(members: readonly Member<N>[], level: TimelineLevel, spoken = false) {
   const date = level === "months" ? describeMonthDate : describeDate;
   const first = members[0]!.placement;
@@ -23,7 +27,14 @@ export function clusterSpan<N>(members: readonly Member<N>[], level: TimelineLev
   return start === end ? start : `${start}${spoken ? " to " : "–"}${end}`;
 }
 
-export function dressCard<N>(button: HTMLButtonElement, entry: TimelineEntry<N>, level: TimelineLevel, role?: string) {
+export function dressCard<N>(button: HTMLButtonElement, entry: TimelineEntry<N>, level: TimelineLevel,
+  role?: string, compact = false) {
+  if (compact) {
+    const title = button.ownerDocument.createElement("span");
+    title.className = "gt-fit-card-title";
+    title.append(...button.childNodes);
+    button.append(title);
+  }
   if (entry.kind === "group") {
     decorateDetailGroup(button, `${entry.members.length} members · ${clusterSpan(entry.members, level)}`, true);
   } else {
@@ -38,11 +49,11 @@ export function dressCard<N>(button: HTMLButtonElement, entry: TimelineEntry<N>,
  * records) at its true date, on the first card track of its lane that its footprint does not overlap.
  */
 export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
-  timeline: Timeline<N, E>, view: TimelineView, length: number, crossStart: number, width: number,
+  timeline: Timeline<N, E>, view: TimelineView, length: number, crossStart: number, width: (lane: string) => number,
   title: (members: Member<N>[]) => string,
   measure: (entries: TimelineEntry<N>[]) => LabelSize[], heading: (lane: string) => LabelSize | undefined,
   milestones: ReadonlySet<string> = new Set(),
-): ReturnType<typeof layoutTimeline<N, E>> {
+) {
   const vertical = view.orientation === "vertical";
   const scale = timeScale(view.domain, length);
   const pixels = length / (view.domain.end - view.domain.start);
@@ -78,7 +89,7 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
         const offset = (row[0]!.bounds.start - start.bounds.start) * pixels;
         if (batch.length && (row[0]!.lane !== start.lane || offset >= right + 8 - 1e-6 ||
           milestones.has(row[0]!.record.id))) break;
-        right = Math.max(right, offset + (vertical ? sizes[i]!.height : width));
+        right = Math.max(right, offset + (vertical ? sizes[i]!.height : width(start.lane)));
         batch.push(...row);
         i++;
       } while (i < entries.length);
@@ -94,6 +105,7 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
   }
   if (!vertical) sizes = measure(entries);
   let index = 0;
+  const extraTracks = new Map<string, number>();
   for (const lane of lanes.keys()) {
     const top = cross;
     const h = heading(lane);
@@ -111,10 +123,17 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
       const free = ends.findIndex(end => end + 8 - 1e-6 <= glyph.start);
       const track = free < 0 ? ends.length : free;
       ends[track] = glyph.start + (vertical ? size.height : size.width);
-      depths[track] = Math.max(depths[track] ?? (vertical ? width : 0), vertical ? size.width : size.height);
+      depths[track] = Math.max(depths[track] ?? 0, vertical ? size.width : size.height);
       placed.push({ entry, glyph, size, track });
     }
-    const offsets = depths.map((_, track) => depths.slice(0, track).reduce((sum, depth) => sum + depth + 8, 0));
+    if (depths.length > 1) extraTracks.set(lane, depths.length - 1);
+    let depth = 0;
+    const offsets = depths.map((size, track) => {
+      if (track) depth += anchoredTrackGap;
+      const offset = depth;
+      depth += size;
+      return offset;
+    });
     for (const { entry, glyph, size, track } of placed) {
       const mark: TimelineMark<N> = { entry, glyph, origin: point(glyph.start, rail + 6),
         label: { ...point(glyph.start, card + offsets[track]!), ...size },
@@ -126,9 +145,8 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
           edges.get(n.record.id)?.filter(e => ids.has(e.record.target)) ?? []) });
       }
     }
-    const depth = depths.length ? offsets.at(-1)! + depths.at(-1)! : vertical ? width : 0;
-    cross = card + depth + 12;
+    cross = rail + (depths.length ? depth : vertical ? width(lane) : 0) + anchoredLaneChrome;
     layout.laneBands.push({ id: lane, cross: [top, cross - 4], title: titleBox });
   }
-  return { ...layout, crossExtent: cross };
+  return { ...layout, crossExtent: cross, extraTracks };
 }

@@ -181,14 +181,19 @@ cards, tracks, routes, labels and markers together. Only fixed chrome (axis, hea
 continuation names) stays put. Earlier lifespans enter from the edge without docked cards.
 Settling never reallocates rows, adds or drops marks or moves them more than 2 px.
 
-Vertical lanes pin each title beside its rail. When the preferred cards (at least 132 px) would
-overflow the plot, titles wrap between words and cards narrow to no less than 72 px so that every
-lane fits; a plot that cannot fit at that width keeps the preferred sizes and scrolls across lanes.
-When a host mounts with an explicit `initialView.domain` and neither a selection nor a focused lane,
-and none of the lanes initially scrolled into view has a card starting in that window, the plot
-scrolls across lanes to the first lane, in stored order, with such a card. Lane order and
-positions are unchanged, later pans never scroll across lanes, and a window without any starts
-stays empty.
+### Initial viewport
+
+Vertical lanes pin each title beside its rail. When preferred cards would overflow the plot,
+titles wrap between words and cards narrow down to 72 px, even when some lanes must still scroll.
+Additional milestone tracks share the lane's width budget and keep the same card floor.
+Narrowed cards wrap titles to two lines before shortening them; the full title remains in the
+accessible name and tooltip, and dates are not shortened to fit.
+On the initial full-data fit, a vertical plot can scroll across lanes just enough to expose a
+designated milestone if none is already fully visible. For a host-supplied time window, start at
+scroll origin if a card starting in-window or an event or context label is already visible there;
+otherwise reveal the first lane in stored order with a card starting in-window. Never scroll a
+visible annotation out of view or override an initial selection or lane focus. This does not
+reorder lanes, move cards along time, or scroll across lanes while panning or settling.
 
 After selection, F2 enters built-in details. The phone overview section title
 is also a lane focus button; a focused section lists named stubs for

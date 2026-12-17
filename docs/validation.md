@@ -581,6 +581,32 @@ wrapped between words (80–82 px with Verdana substituted, which approximates t
 wider Linux CI fonts; an earlier 88 px floor failed in hosted CI). The matching country calendars had overflowed to 1725 and
 1604 px at the previous release.
 
+On Windows Chromium 145 with classic scrollbars, a synthetic 16-lane overview
+matched the crowded milestone's lane index and start-date density. Compared with
+[`f3231fc`](https://github.com/caltseng/graphiti/commit/f3231fc189b53b3b31e9b6426f76ea077909f843),
+the 1907 card stays at its true date (within 2 CSS px of its glyph), with its date
+inside the card and no overlapping labels. Desktop plots share the viewport
+with a simulated sidebar; the 390 px run uses emulated touch.
+
+| Viewport and device scale | Milestone x bounds before → after (CSS px) | Plot right | Default fit scrollLeft | Blank pan frames after |
+| --- | ---: | ---: | ---: | ---: |
+| 1440 × 900, 1× | 1230–1362 → 845–917 | 980 | 0 | 0 / 138 |
+| 1227 × 870, 1.5× | 1230–1362 → 761–833 | 833 | 84 | 0 / 137 |
+| 390 × 844, 1× | 1230–1362 → 304–376 | 376 | 541 | 0 / 139 |
+
+Both milestone tracks narrowed to 72 px in this fixture; the 1.5× case also
+kept a host-supplied cluster title in the accessible name. The 600 CSS px
+overview gestures started at 1925–2015 and sampled the move and settle.
+Card identities, positions, widths and cross-scroll were unchanged after
+the pan. The baseline also drew cards in every sampled frame for this
+synthetic dataset; this does not reproduce the downstream blank frames or
+establish a downstream pan improvement.
+
+In the 320 × 640 explicit-window fixtures, a visible in-window event (vertical)
+and period label (horizontal) now stay visible at cross-scroll 0 instead of
+scrolling 3462 and 1194 CSS px respectively to a later lane. The original
+no-visible-label fixture still reveals a lane with in-window starts.
+
 Scenario N's [classic scrollbar check](../test/browser/timeline-production.mjs)
 ran locally in Chromium 145 on Windows at 1.5 device scale (1280x720,
 1440x900, 1920x1080 and 1227x870). In both orientations the definite-height
