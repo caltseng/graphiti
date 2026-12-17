@@ -22,10 +22,16 @@ for has merged (Graphiti #83, #84).
    data or controls). Disabled capabilities add no listeners, timers or DOM.
    Motion that already ships comes under the same contract with its own key, on by default and
    unchanged when on: `transitions` for the timeline zoom-level transitions
-   (`src/timeline-motion.ts`) and the pie drill/up transition (`src/pie-mount.ts`), and
+   (`src/timeline-motion.ts`) and the 2D pie drill/up transition, and
    `autoRotate` for the globe's auto-rotate control (`false` hides the control and never
    rotates). Both are subject to `prefers-reduced-motion`; the lineage `reducedMotion` option
    maps onto `level: "reduced"` and stays accepted.
+
+   Pie drill expands the activated wedge into the next ring and reverses on the
+   way out (360 ms ease-in-out). New navigation cancels the old effect and
+   starts from the committed level. Reduced motion and an off `transitions`
+   key snap immediately. Leaf selection is not navigation and never animates
+   the ring out of view.
 2. **Motion carries meaning.** Every animation shows order, change, connection or orientation.
    No decorative loops.
 3. **Performance first.** Animate only `transform` and `opacity` (SVG `stroke-dashoffset` is

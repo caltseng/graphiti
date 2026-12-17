@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 420" role="img" aria-labelledby="title description">
+  <title id="title">Pie drill and leaf detail layout</title>
+  <desc id="description">Desktop root, drilled and selected states use one surface. A parent chevron is centered in the drilled donut. Leaf detail sits beside the selected slice on desktop and beside the callouts on phone. The donut stays visible.</desc>
+  <defs>
+    <g id="ring" fill="none" stroke-width="24">
+      <circle r="44" stroke="#227c83" stroke-dasharray="111 277" transform="rotate(-90)"/>
+      <circle r="44" stroke="#6756a0" stroke-dasharray="94 277" stroke-dashoffset="-113" transform="rotate(-90)"/>
+      <circle r="44" stroke="#92536f" stroke-dasharray="66 277" stroke-dashoffset="-209" transform="rotate(-90)"/>
+    </g>
+    <g id="parent" fill="none" stroke="currentColor" stroke-width="2">
+      <circle r="20" opacity=".22"/>
+      <path d="m-6 3 6-6 6 6" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <path id="selected" d="M0-56 A56 56 0 0 1 33 45 L19 26 A32 32 0 0 0 0-32 Z" fill="none" stroke="currentColor" stroke-width="2"/>
+  </defs>
+  <rect width="1000" height="420" fill="#e8ecee"/>
+  <g font-family="system-ui,sans-serif" font-size="13" fill="#182a32" color="#182a32">
+    <text x="20" y="30" font-size="18" font-weight="700">Pie drill and leaf detail</text>
+    <text x="20" y="61">Desktop / root</text>
+    <text x="270" y="61">Desktop / drilled</text>
+    <text x="520" y="61">Desktop / final slice selected</text>
+    <text x="795" y="61">Phone / final slice selected</text>
+    <g fill="#fff" stroke="#c0ced1">
+      <rect x="20" y="72" width="234" height="240" rx="10"/>
+      <rect x="270" y="72" width="234" height="240" rx="10"/>
+      <rect x="520" y="72" width="259" height="240" rx="10"/>
+    </g>
+    <g font-weight="700">
+      <text x="34" y="98">Coastal samples</text>
+      <text x="284" y="98">Shallow shelf</text>
+      <text x="534" y="98">Shallow shelf</text>
+    </g>
+    <g font-size="11">
+      <text x="34" y="117">Partial breakdown · 1,000 samples</text>
+      <text x="284" y="117">Complete breakdown · 420 samples</text>
+      <text x="534" y="117">Complete breakdown · 420 samples</text>
+    </g>
+    <use href="#ring" x="137" y="207"/>
+    <use href="#ring" x="387" y="207" transform="rotate(35 387 207)"/>
+    <use href="#parent" x="387" y="207"/>
+    <use href="#ring" x="605" y="207"/>
+    <use href="#parent" x="605" y="207"/>
+    <use href="#selected" x="605" y="207"/>
+    <g fill="none" stroke="#72868a" stroke-width="1">
+      <path d="M172 174h23m-102 65H70m352-65h23m-102 65h-23m320-65h18"/>
+    </g>
+    <g font-size="10">
+      <text x="198" y="178">Shelf</text>
+      <text x="40" y="243">Inlet</text>
+      <text x="448" y="178">Ridge</text>
+      <text x="290" y="243">Inlet</text>
+      <text x="664" y="178">8. Tide pool ridge</text>
+    </g>
+    <path d="M671 189v46" fill="none" stroke="#227c83" stroke-width="2"/>
+    <text x="679" y="204" font-size="11" font-weight="700">154 samples</text>
+    <text x="679" y="223" font-size="10">Field note [2]</text>
+    <g fill="#172b30" color="#edf6ef" stroke="#687f81">
+      <rect x="795" y="72" width="185" height="302" rx="10"/>
+      <use href="#ring" x="887" y="204" stroke="none"/>
+      <use href="#parent" x="887" y="204"/>
+      <use href="#selected" x="887" y="204"/>
+    </g>
+    <g fill="#edf6ef">
+      <text x="810" y="101" font-weight="700">Shallow shelf</text>
+      <text x="810" y="121" font-size="11">420 samples</text>
+      <text x="810" y="294" font-size="10">Ridge: 154</text>
+      <text x="889" y="294" font-size="10">Tide pool ridge</text>
+      <text x="889" y="311" font-size="10">Field note [2]</text>
+    </g>
+    <text x="20" y="343">Drill in: the chosen wedge opens into the next ring. Drill out reverses it; reduced motion snaps.</text>
+    <text x="20" y="364">Final slice: select again, click the chart background, or press Escape to clear without changing levels.</text>
+    <text x="20" y="385">Center chevron goes to the parent. A toolbar chevron replaces it for a solid pie or undersized hole.</text>
+  </g>
+</svg>

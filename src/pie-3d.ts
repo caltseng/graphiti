@@ -1,4 +1,4 @@
-import { activeIn, button, el } from "./dom.js";
+import { activeIn, el } from "./dom.js";
 import { mountPieWithPresentation } from "./pie-mount.js";
 import type { PieBrowser, PieBrowserOptions } from "./pie-browser.js";
 import type { PieDiagnostic, PieModel, PiePanel, PieRecord } from "./pie.js";
@@ -46,7 +46,7 @@ export function mountPie3D<R extends PieRecord>(
   let displayMode = () => {};
   let refresh = () => {};
   let focusEquivalent = () => {};
-  const result = mountPieWithPresentation(host, model, options, ({ root, plot, activate }) => {
+  const result = mountPieWithPresentation(host, model, options, ({ root, plot, activate, layout }) => {
     const abort = new AbortController();
     const help = el(doc, "p", "gp3d-help",
       "Drag to orbit; Shift+drag to pan; wheel to zoom. One touch orbits; two pan/pinch. "
@@ -99,15 +99,18 @@ export function mountPie3D<R extends PieRecord>(
     focusEquivalent = focusList;
     displayMode = () => {
       const spatialMode = mode === "3d" && available;
+      const switched = plot.hidden !== spatialMode;
       plot.hidden = spatialMode;
       stage.hidden = controls.hidden = help.hidden = truth.hidden = !spatialMode;
-      exact.hidden = up.hidden = !spatialMode;
+      exact.hidden = !spatialMode;
       spatial?.setActive(spatialMode);
       spatial?.resize();
+      if (switched) layout();
     };
     function fallback(error: Error) {
       const active = activeIn(root);
-      const restore = stage.contains(active) || controls.contains(active) || active === retry || active === up;
+      const restore = stage.contains(active) || controls.contains(active) || active === retry ||
+        active === root.querySelector(".gp-back");
       available = false;
       mode = "2d";
       status.show(`3D view unavailable: ${error.message} The same breakdown remains in 2D and the exact-value list.`);
@@ -152,18 +155,12 @@ export function mountPie3D<R extends PieRecord>(
     bindSpatialControls(() => spatial, controls, stage, abort.signal, {
       home: { label: "Reset camera", run: () => spatial?.reset() },
     });
-    const up = button(doc, "Up one level", () => {
-      const back = result.ok ? result.value.back() : undefined;
-      if (back && !back.ok) throw new Error(JSON.stringify(back.diagnostics));
-    }, abort.signal);
-    root.querySelector(".gp-controls")?.append(up);
     return {
       render(next, nextRadii, id) {
         panel = next;
         radii = nextRadii;
         highlighted = id;
         showExact();
-        up.disabled = next.group.parentId === null;
         draw();
       },
       highlight(id) {

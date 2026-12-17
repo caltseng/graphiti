@@ -29,8 +29,8 @@ const exhibits = [
     name: "sample register", section: 'section[aria-labelledby="inventory-title"]', root: "#sample-inventory",
     flat: "#sample-inventory .gp-plot", stage: "#sample-inventory .gp3d-stage", enter: "#sample-3d", leave: "#sample-2d",
     handle: "window.graphitiPie", active: "window.graphitiPie.available && window.graphitiPie.getMode() === '3d'",
-    selected: "(() => { const text = document.querySelector('#sample-detail').textContent; "
-      + "return Object.keys(window.pieLabels).find((id) => text.startsWith(`${window.pieLabels[id]}:`)); })()",
+    selected: "(() => { const text = document.querySelector('#sample-detail')?.textContent; "
+      + "return Object.keys(window.pieLabels).find((id) => text?.startsWith(`${window.pieLabels[id]}:`)); })()",
     anchor: "shallows", pick: "site-1", reset: "Reset camera",
   },
   {

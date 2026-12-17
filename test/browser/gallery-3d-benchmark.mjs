@@ -16,8 +16,8 @@ const runs = quick ? 1 : 3;
 const runMs = Number(process.env.GRAPHITI_RUN_MS ?? (quick ? 1000 : 10_000));
 const selections = quick ? 2 : 20;
 
-const pieSelected = "(() => { const text = document.querySelector('#sample-detail').textContent; "
-  + "return Object.keys(window.pieLabels).find((id) => text.startsWith(`${window.pieLabels[id]}:`)); })()";
+const pieSelected = "(() => { const text = document.querySelector('#sample-detail')?.textContent; "
+  + "return Object.keys(window.pieLabels).find((id) => text?.startsWith(`${window.pieLabels[id]}:`)); })()";
 const timeline = (index, id, group, records) => ({
   id, chart: "timeline", records, group,
   button: `.mode-switch[aria-label="${group}"] button:last-child`, stage: `#${id}-3d .gt3d-stage`,

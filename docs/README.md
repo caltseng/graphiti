@@ -103,6 +103,9 @@ at the full survey and lets readers drill into individual categories.
 The **2D / 3D** and **Solid pie** controls preserve the current drill path and
 leaf selection. In 3D, orbit/zoom/pan the constant-thickness sectors, then read
 the exact labels and missing-value explanations in the shared list.
+The final choice stays highlighted with details beside the pie. See the
+[pie interaction contract](spec/pie-component-requirements.md#pie-04-drill-navigation-and-host-owned-state)
+for dismissal and parent navigation.
 
 [Open-hole 3D donut screenshot](gallery/pie-3d.png)
 

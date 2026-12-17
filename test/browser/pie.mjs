@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { test } from "node:test";
 import { useBrowser } from "./harness.mjs";
 import { assertCitations } from "./citations-helpers.mjs";
@@ -48,7 +49,9 @@ test("M0: the gallery motion panel switches pie drill motion without replacing t
     const instance = control.closest(".graphiti-pie");
     control.click();
     const chart = window.graphitiPie;
-    return { path: chart.getState().path, animations: instance.getAnimations({ subtree: true }).length };
+    const layer = instance.querySelector(".gp-drill-motion");
+    return { path: chart.getState().path, animations: instance.getAnimations({ subtree: true }).length,
+      duration: layer?.getAnimations({ subtree: true })[0]?.effect.getTiming().duration };
   });
   const off = await drill();
   assert.equal(off.animations, 0);
@@ -57,8 +60,19 @@ test("M0: the gallery motion panel switches pie drill motion without replacing t
   const full = await drill();
   assert.deepEqual(full.path, off.path);
   assert.ok(full.animations > 0);
+  assert.ok(full.duration >= 300 && full.duration <= 400);
+  const up = await root.locator(".gp-up").evaluate((control) => {
+    const previousLayer = control.closest(".graphiti-pie").querySelector(".gp-drill-motion");
+    control.click();
+    return { removed: !previousLayer?.isConnected, active: !!control.closest(".graphiti-pie").querySelector(".gp-drill-motion") };
+  });
+  assert.deepEqual(up, { removed: true, active: true });
   await panel.getByRole("combobox", { name: "Motion level" }).selectOption("off");
   assert.equal(await root.evaluate((host) => host.getAnimations({ subtree: true }).length), 0);
+  await panel.getByRole("combobox", { name: "Motion level" }).selectOption("full");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.waitForFunction(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
+  assert.equal((await drill()).animations, 0);
   assert.ok(await instance.evaluate((node) => node.isConnected));
 });
 
@@ -93,7 +107,7 @@ test("PIE-A/B/E/F: rendered geometry, unavailable values and published versus ge
   const fullPath = () => slice(probe, "only").getAttribute("d");
   await assertCitations(probe.locator(".gp-coverage"), [[8, "Sample ledger", "#sample-register"]]);
   await assertCitations(probe.locator(".gp-catalogue .graphiti-cited-control"), [[8, "Sample ledger", "#sample-register"]]);
-  assert.equal(await probe.locator(".gp-chart svg").getAttribute("viewBox"), "-1.06 -1.06 2.12 2.12");
+  assert.equal(await probe.locator(".gp-chart > svg").getAttribute("viewBox"), "-1.06 -1.06 2.12 2.12");
   assert.match(await fullPath(), /^M 0 -1 A .* A .* 0 -1 Z$/);
   assert.doesNotMatch(await fullPath(), /NaN|Infinity| L /);
   await page.evaluate(() => window.pie.unwrap(window.states.update(window.circleModel, undefined, { outer: 1, inner: 0.5 })));
@@ -177,7 +191,7 @@ test("PIE-C/D/H: narrow readable callouts, desktop connectors, all categories an
   assert.equal(await page.locator(":focus").getAttribute("data-gp-id"), "shallows");
   await page.keyboard.press("Enter");
   assert.equal(await title(gallery), "Shallow shelf");
-  await gallery.getByRole("button", { name: "Back", exact: true }).click();
+  await gallery.getByRole("button", { name: "Up one level", exact: true }).click();
   assert.equal(await page.locator(":focus").getAttribute("data-gp-id"), "shallows");
 
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -280,7 +294,7 @@ test("PIE-G/H: slice and label drill, center/back/reset, leaf detail and restore
   assert.equal(await title(page.locator("#restored")), "Alternate classification");
 });
 
-test("PIE-H: Up fills the 2D donut hole without intercepting wedges", async (t) => {
+test("PIE-H: the icon fills the 2D donut hole without intercepting wedges", async (t) => {
   const page = await pageFor(t, { hasTouch: true });
   const gallery = page.locator("#sample-inventory");
   const up = gallery.getByRole("button", { name: "Up one level" });
@@ -290,6 +304,8 @@ test("PIE-H: Up fills the 2D donut hole without intercepting wedges", async (t) 
   for (const [width, activate] of [[1280, "click"], [390, "tap"]]) {
     await page.setViewportSize({ width, height: 900 });
     await row(gallery, "shallows").click();
+    assert.equal(await up.count(), 1);
+    assert.equal((await up.textContent()).trim(), "");
     await chart.scrollIntoViewIfNeeded();
     const edge = await chart.evaluate((svg) => {
       const up = svg.nextElementSibling;
@@ -342,9 +358,9 @@ test("PIE-H: Up fills the 2D donut hole without intercepting wedges", async (t) 
     });
   });
   const narrow = page.locator("#narrow-hole");
-  const narrowUp = narrow.getByRole("button", { name: "Up one level" });
-  assert.equal(await narrowUp.count(), 0);
-  const back = narrow.getByRole("button", { name: "Back", exact: true });
+  const narrowUp = narrow.locator(".gp-up");
+  assert.equal(await narrowUp.isVisible(), false);
+  const back = narrow.getByRole("button", { name: "Up one level", exact: true });
   assert.ok((await back.boundingBox()).height >= 44);
   const updateRadius = (inner) => page.evaluate((inner) => {
     const { unwrap, model } = window.pie;
@@ -354,9 +370,99 @@ test("PIE-H: Up fills the 2D donut hole without intercepting wedges", async (t) 
   const svgWidth = (await narrow.locator(".gp-chart > svg").boundingBox()).width;
   assert.ok(Math.abs((await narrowUp.boundingBox()).width - svgWidth * 0.8 / 2.12) < 1);
   await updateRadius(0);
-  assert.equal(await narrowUp.count(), 0);
+  assert.equal(await narrowUp.isVisible(), false);
   await back.click();
   assert.equal(await title(narrow), "Samples from the coastal survey");
+});
+
+test("PIE-G/H: leaf stays selected on the same pie until dismissed", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  const gallery = page.locator("#sample-inventory");
+  const svg = gallery.locator(".gp-chart > svg");
+  const original = await svg.elementHandle();
+  await row(gallery, "shallows").click();
+  await row(gallery, "shore").click();
+  const ridge = row(gallery, "ridge");
+  const mark = slice(gallery, "ridge");
+  const detail = gallery.locator(".gp-detail");
+  const levelPath = await mark.getAttribute("d");
+  const view = () => page.evaluate(() => window.graphitiPie.getState().path);
+  const selected = async () => {
+    assert.equal(await ridge.getAttribute("aria-pressed"), "true");
+    assert.match(await mark.getAttribute("class"), /gp-highlight/);
+    assert.equal(await detail.isVisible(), true);
+    assert.equal(await mark.getAttribute("d"), levelPath);
+    assert.deepEqual(await view(), ["root", "shallows", "shore"]);
+    assert.ok(await original.evaluate((node) => node.isConnected));
+  };
+  const cleared = async () => {
+    assert.equal(await ridge.getAttribute("aria-pressed"), "false");
+    assert.doesNotMatch(await mark.getAttribute("class"), /gp-highlight/);
+    assert.equal(await detail.isVisible(), false);
+    assert.equal(await title(gallery), "Rocky shore");
+  };
+  const selectMark = async () => {
+    const position = await mark.evaluate((node) => {
+      const p = new DOMPoint(.02, -.75).matrixTransform(node.getScreenCTM());
+      return [p.x, p.y];
+    });
+    await page.mouse.click(...position);
+  };
+  await svg.scrollIntoViewIfNeeded();
+  await selectMark();
+  await selected();
+  for (const { name, width, height, scale, dark } of [
+    { name: "desktop-light", width: 1440, height: 900, scale: 1, dark: false },
+    { name: "desktop-dark", width: 1227, height: 870, scale: 1.5, dark: true },
+    { name: "phone-dark", width: 390, height: 844, scale: 1, dark: true },
+  ]) {
+    await page.setViewportSize({ width, height });
+    // Chromium device scale is set explicitly for the alternate desktop capture.
+    const devtools = await page.context().newCDPSession(page);
+    await devtools.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: scale, mobile: false });
+    await page.evaluate((dark) => { document.documentElement.dataset.theme = dark ? "dark" : "light"; }, dark);
+    const surface = await gallery.locator(".graphiti-pie").evaluate((root) => {
+      const bg = getComputedStyle(root).backgroundColor;
+      const gap = root.querySelector('.gp-sector[fill^="url("]');
+      const rail = root.querySelector(".gp-detail");
+      return { bg, stroke: getComputedStyle(gap).stroke, hatch: getComputedStyle(root.querySelector("pattern path")).stroke,
+        railWidth: rail.clientWidth,
+        viewWidth: root.clientWidth, fits: root.scrollWidth <= root.clientWidth };
+    });
+    assert.equal(surface.bg, dark ? "rgb(23, 43, 48)" : "rgb(255, 255, 255)");
+    assert.equal(surface.stroke, surface.bg);
+    assert.notEqual(surface.hatch, surface.bg);
+    assert.ok(surface.fits && surface.railWidth < surface.viewWidth);
+    if (width > 620) {
+      await page.waitForFunction(() => {
+        const plot = document.querySelector("#sample-inventory .gp-plot");
+        const button = plot.querySelector(".gp-right button").getBoundingClientRect();
+        const connector = plot.querySelector(".gp-connectors polyline").points.getItem(2);
+        return Math.abs(plot.getBoundingClientRect().top + connector.y - button.top - button.height / 2) < 1;
+      });
+    }
+    if (process.env.GRAPHITI_PIE_SNAPSHOTS) {
+      await page.locator('section[aria-labelledby="inventory-title"]').screenshot({
+        path: join(process.env.GRAPHITI_PIE_SNAPSHOTS, `pie-${name}.png`),
+      });
+    }
+    await devtools.detach();
+  }
+  await svg.scrollIntoViewIfNeeded();
+  await selectMark();
+  await cleared();
+  await ridge.focus();
+  await page.keyboard.press("Enter");
+  await selected();
+  await page.keyboard.press("Escape");
+  await cleared();
+  assert.equal(await ridge.evaluate((node) => node === document.activeElement), true);
+  await page.keyboard.press("Enter");
+  await gallery.locator(".gp-title").click();
+  await cleared();
+  await ridge.focus();
+  await page.keyboard.press("Escape");
+  assert.equal(await title(gallery), "Shallow shelf");
 });
 
 test("PIE-I/J: interrupted animation, reduced motion, safe text and independent lifecycle", async (t) => {

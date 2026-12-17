@@ -121,7 +121,9 @@ Globe feature updates crossfade the old and new projected canvas without rerunni
 projection per frame. The experimental 3D views continue to update instantly.
 M4 uses 220 ms ease-in-out in full motion and snaps for reduced motion. Legacy
 timeline zoom takes precedence when `transitions` is enabled. Pie drill/up
-uses only `transitions`; `dataChanges` does not override its opt-out.
+uses only `transitions`; `dataChanges` does not override its opt-out. The drill
+effect shares the clipped-sector renderer but maps child start angles and sweeps
+into the parent wedge for its 360 ms expand/collapse.
 
 The 2D timeline, pie, bars, lineage, network and globe use `entrance` on mount
 and data replacement, not on camera or layout changes. When `dataChanges` is
@@ -251,10 +253,12 @@ default, returning diagnostics without visual or state changes if either is
 invalid on the replacement. Pass an explicit state to switch hierarchies and
 new radii to switch variants (`inner: 0` is solid). `onStateChange` runs only
 when the path or hierarchy changes. The browser uses the inner/outer radius
-ratio in a unit SVG; the host controls rendered size through CSS. `onDetail`
-receives the original typed leaf record. Metadata descriptions are plain text,
-not injected markup; hosts
-own source links and the rendering and sanitization of any custom details.
+ratio in a unit SVG; the host controls rendered size through CSS. Leaf selection
+leaves the path unchanged. `renderDetail` may return a DOM node for an in-chart
+detail, or use `onDetail` and `onDetailClear` to show and clear details in the
+host's adjacent panel. Both leaf callbacks that render the selection receive the
+original typed record. Metadata descriptions are plain text, not injected
+markup; hosts own source links and the safety of any custom detail nodes.
 `resize` refreshes connector placement after a host style change, and `destroy`
 disconnects observation, cancels motion and removes only this mount.
 

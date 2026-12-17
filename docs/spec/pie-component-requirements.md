@@ -89,23 +89,29 @@ an unobserved residual to a named category.
 
 ### PIE-04: Drill navigation and host-owned state
 
-Selecting a slice or its external label drills into known children. Leaf selection
-opens host-owned detail via a callback, not a fabricated deeper breakdown.
-Provide center/up, back/reset and host breadcrumb composition for ancestor
-navigation, selection callbacks and a versioned serializable path/state contract.
+Selecting a slice or its external label drills into known children. Selecting a
+leaf keeps the current pie visible at the same path, highlights the leaf and
+shows its detail alongside the chart. Select it again, click the chart
+background, or press Escape to clear the selection without leaving the level.
+Provide parent/reset and host breadcrumb composition for ancestor navigation,
+selection callbacks and a versioned serializable path/state contract.
 Hosts own router/history/search and alternate hierarchy choice.
 
 **Accept when:** three levels, leaf detail, back/reset and restored paths behave
 consistently by keyboard and pointer; invalidated paths are explicitly reported.
-In 2D below the root, Up covers the full circular hole without intercepting
-sectors. Below a 44 CSS pixel hole diameter (including a solid pie), use Back.
+Below the root, the icon button is named **Up one level** to assistive technology
+and has no visible text label. In 2D it covers the full circular hole without
+intercepting sectors. Below a 44 CSS pixel hole diameter (including a solid pie)
+or in 3D, use the toolbar icon instead. Enter or Space activates the focused
+button. Escape goes up when there is no active leaf selection.
 Drill navigation is semantic zoom. Spatial pan/zoom is not required for pie;
 timeline's drag-pan requirement must not be imposed on this component.
 
 ### PIE-05: Safe transitions
 
-Provide custom transition into child data and collapse back. Respect reduced
-motion. Interrupted navigation, a new update or destruction must settle/cancel
+In 2D, open the activated wedge into the child ring and collapse it back under
+`transitions` (360 ms, ease-in-out). With reduced motion or the key disabled,
+show the committed level immediately. Interrupted navigation, a new update or destruction must settle/cancel
 safely to the correct final geometry without stale classes/listeners/animation.
 Selected slice color/context may carry through; exact timings are recommendations,
 not compatibility requirements.
@@ -116,6 +122,8 @@ produce the final selected path and geometry without orphaned frames or DOM.
 ### PIE-06: Labels, access and responsive presentation
 
 Use readable collision-aware labels/callouts/connectors recomputed on resize.
+Use one title, summary and plot surface, thin separators in its surface color,
+and short aligned leaders; hatching remains readable in light and dark themes.
 Synchronize hover/focus highlighting between slices, labels and list. Preserve full
 accessible text/values, source metadata, visible focus and non-color equivalents.
 Linked sources end the cited coverage or category line as
@@ -155,8 +163,8 @@ separate from Graphiti's release scope; Graphiti owns no consumer migration or h
 | PIE-D | Tiny slice and long labels at 320px, resized and desktop; readable collision-aware callouts/list without angle inflation. | PIE-02, 06 |
 | PIE-E | Partial parent with unknown/threshold children; hatched unitemized/rounding gap, no fabricated residual category. | PIE-02, 03 |
 | PIE-F | Rounded child sum above parent; explicit normalization disclosure with unchanged published strings/denominator. | PIE-02 |
-| PIE-G | Three-level drill, leaf detail, back/reset/path restore and alternate host hierarchy; invalid path diagnostics. | PIE-01, 04 |
-| PIE-H | Pointer/slice, external label, keyboard and list equivalents, source access and focus return; radius-matched Up hit testing and small-hole fallback. | PIE-03, 04, 06 |
+| PIE-G | Three-level drill, persistent leaf highlight and adjacent detail, all three dismissal paths, parent/reset/path restore and alternate host hierarchy; invalid path diagnostics. | PIE-01, 04 |
+| PIE-H | Pointer/slice, external label, keyboard and list equivalents, source access and focus return; icon-only radius-matched parent hit testing, small-hole fallback and responsive light/dark captures. | PIE-03, 04, 06 |
 | PIE-I | Rapid interrupted transition, update/destroy and reduced motion; correct final geometry and no stale work. | PIE-05, 07 |
 | PIE-J | Two instances, resize/update/destroy, scoped IDs, DOM-safe labels and independent state. | PIE-07 |
 
