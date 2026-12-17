@@ -95,6 +95,17 @@ paint brought the longest renderer task in the candidate trace to 26.3 ms.
 Use `GRAPHITI_PHONE_ZOOM_TRACE` with a writable JSON path to collect one
 diagnostic trace instead of the untraced cohort.
 
+A fifth case, at 1440x900 without touch and at 390x844 with touch, clicks
+Zoom in and then sends one Ctrl+wheel notch (delta -40) over the plot
+background, 5 trials each, with the same sampler and window per input. Base
+`bc214263` limited bounded step paint to button input, so every notch painted
+in one frame task: 3/3 trials at each viewport reported one 69-91 ms long task,
+with no CPU throttling, while the clicks reported none. Treating a discrete
+wheel notch as a step (pinch is unchanged) failed 0/5 at each viewport. Wheel
+first axis paint took 58.1-79.8 ms and relationships rendered by 82.8-124.1 ms;
+clicks took 34.9-48.1 ms and 74.2-112.9 ms. Same machine and fixture caveats
+apply.
+
 ## Pie drill motion
 
 Headless Chromium 145.0.7632.6 on Windows (AMD Ryzen 9 5900HS) ran three

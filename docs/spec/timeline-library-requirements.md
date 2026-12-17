@@ -352,6 +352,7 @@ The [click-zoom long-task regression](../validation.md#phone-calendar-click-zoom
 also requires no main-thread task of 50 ms or more during the first click zoom
 from the fitted vertical calendar at 390x844 and at 1280x720 at 1.5x scale,
 or when a second click lands before the first renders, including deferred relationship drawing.
+The same holds for a click and then a Ctrl+wheel notch over the plot background at 1440x900 and 390x844.
 
 **Content continuity while panning (Scenario N).** At every zoom in both orientations, each card starts within 2 px of its date;
 clusters start at the earliest member. Measure wrapped cards across the complete lane.
