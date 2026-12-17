@@ -88,16 +88,17 @@ horizontal charts and sideways in vertical charts. The axis stays in the
 frame and lane titles stay pinned clear of cards as their lanes scroll into view.
 At every level the frame fits time after borders and scrollbar space. Only
 overflowing lanes get a scrollbar; time moves by pan and zoom. Never nest
-vertical scrollers around the chart. In a definite-height host the frame
-shrinks to leave room for the header-row controls and range (the key opens
-behind a button; see [UI guidance](ui-guidance.md) rule 3). The relationship index goes
-to `relationshipListHost` or a closed disclosure, not a grid beneath the chart.
-At every zoom, it starts with **Relationships · [date span]**, then dated
-sentences in one column and a separate **Undated or unverified relationships**
-group. Each sentence starts with the date, then subject, phrase and object.
+vertical scrollers around the chart. In a definite-height host the frame takes
+all height below the header row; nothing renders beneath the frame except the
+lane scrollbar. The key, playback steps and one merged list of entries and
+relationships live behind the header **Key and lists** button (or in
+`relationshipListHost`), not a grid or footer beneath the chart.
+At every zoom, the list starts with **Entries and relationships · [date span]**,
+then dated entries and sentences in one column and a separate **Undated or
+unverified** group. Each sentence starts with the date, then subject, phrase and object.
 Both names use the same emphasis, and offscreen endpoints have labeled
 **Show … on chart** actions. Rows wrap naturally on phones. Totals refer to
-the full timeline; only plot overflow counts change with zoom and lane position.
+the full timeline; only the **On screen now** count changes with zoom and lane position.
 
 **Selection and details.** Activation keeps the mark highlighted and focused
 without scrolling the page or host. Open details in the existing card beside

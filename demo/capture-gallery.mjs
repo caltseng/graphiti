@@ -162,13 +162,10 @@ try {
         }
         const kind = mobile ? "node" : name.endsWith("-group") ? "group" : "route";
         await page.locator("#states").evaluate((root, { kind, mobile }) => {
-          const controls = [...root.querySelectorAll(kind === "route" ? ".gt-edge-label" :
-            ".gt-label, .gt-edge-label, .gt-route-overflow button")];
+          const controls = [...root.querySelectorAll(kind === "route" ? ".gt-edge-label" : ".gt-label, .gt-edge-label")];
           const control = controls.find((button) => button.dataset.gtAction.includes("zone-us") &&
             JSON.parse(button.dataset.gtAction)[0] === kind);
           if (!control) throw new Error(`No American occupation zone ${kind} control`);
-          const overflow = control.closest("details");
-          if (overflow) overflow.open = true;
           if (!mobile) control.scrollIntoView({ block: "nearest" });
           control.focus({ preventScroll: true });
         }, { kind, mobile });
@@ -177,6 +174,10 @@ try {
         await page.locator("#motion-panel summary").click();
         await page.locator("#motion-panel").getByRole("checkbox", { name: "playback", exact: true }).check();
         await page.mouse.move(0, 0);
+        // Play then pause from the header so the strip's scrubber is available.
+        const play = page.locator("#states").getByRole("button", { name: "Play history", exact: true });
+        await play.click();
+        await play.click();
         await page.locator("#states").getByRole("slider", { name: "Playback date" }).evaluate((slider) => {
           slider.value = String(Date.parse("1944-06-01") / 86_400_000);
           slider.dispatchEvent(new Event("input"));

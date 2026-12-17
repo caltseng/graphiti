@@ -246,17 +246,19 @@ test("3D-T/02/04/05: density collapse and expansion, keyboard, isolated lifecycl
   await plain.locator(".gt-catalogue").getByRole("button", { name: "Alpha survey. 2000-01-01", exact: true }).click();
   assert.equal(await plain.getByRole("button", { name: "Reveal in 3D" }).isDisabled(), true);
   const flat = page.locator("#probe-flat");
-  await flat.locator(".gt-catalogue summary").click();
-  for (const mount of [flat, plain]) {
-    const edge = mount.locator(".gt-catalogue").getByRole("button", { name: edgeName, exact: true });
-    await assertCitations(mount.locator(".gt-catalogue .graphiti-cited-control"),
+  // The 2D mount lists relationships in Key and lists; the 3D fallback keeps its catalogue.
+  await flat.getByRole("button", { name: "Key and lists", exact: true }).click();
+  for (const [mount, scope] of [[flat, ".gt-lists"], [plain, ".gt-catalogue"]]) {
+    const edge = mount === flat ? flat.locator(".gt-lists .gt-transition button[data-gt-action]")
+      : plain.locator(".gt-catalogue").getByRole("button", { name: edgeName, exact: true });
+    await assertCitations(mount.locator(`${scope} .graphiti-cited-control`),
       [[3, "Field register", "/#field-register"]]);
-    const link = mount.locator(".gt-catalogue").getByRole("link", { name: "Source 3: Field register" });
+    const link = mount.locator(scope).getByRole("link", { name: "Source 3: Field register" });
     await link.focus();
     const originalLink = await link.elementHandle();
     await mount.evaluate((host) => window.catalogueProbes[host.id].update(window.citationModel));
     assert.equal(await originalLink.evaluate((node) => node === document.activeElement), true,
-      "an unchanged catalogue citation keeps its anchor and focus");
+      "an unchanged list citation keeps its anchor and focus");
     await originalLink.dispose();
     await edge.click();
     await mount.getByRole("heading", { name: "Relationship: Field citation", exact: true }).waitFor();

@@ -458,7 +458,7 @@ uses the preview card beside the selected mark, or a bottom sheet below
 600 CSS px, without taking layout space. It can scroll its own longer content.
 Set `inspector: false` to omit it entirely while keeping selection and
 `onViewChange` available for a host-owned details panel. Hover previews and the
-full catalogue are independent of this option. Group and combined-route
+Key and lists merged list are independent of this option. Group and combined-route
 previews still provide member selection, and annotation events keep access to
 their citations because they are not graph selections.
 `resize` remeasures after host font/style changes. `fit` resets the domain only;
@@ -478,19 +478,25 @@ have built-in transient inspection, not serialized IDs.
 
 ### Timeline playback
 
-Set `motion: { playback: true }` to show the keyboard-operable Play history
-(play/pause) toggle, Stop, speed (0.5x to 4x) and date scrub controls in a dated 2D calendar.
-Enabling never starts playback. Hosts can explicitly call `browser.playback.play()`,
+Set `motion: { playback: true }` to add a compact **Play** button (accessible
+name "Play history") to the chart header row, beside the range and zoom
+controls, in a dated 2D calendar. Enabling never starts playback. While playing
+or paused mid-way, a slim strip at most 40px tall overlays the bottom edge of
+the chart frame with pause/resume, Stop, speed (0.5x to 4x) and the date
+scrubber; it never changes layout and disappears when playback stops (focus in
+the strip returns to the header button). Nothing renders below the frame. Hosts can explicitly call `browser.playback.play()`,
 `pause()`, `seek(day)` or `stop()`. A seek pauses and clamps a finite UTC epoch day
 to the visible domain; `play()` and `seek()` return `false` when the feature is
 disabled, the chart is undated or the calendar is not visible. The cursor is
 transient and is not included in `getView()` or emitted by `onViewChange`.
 
-Position labels (the date beside the scrubber, its `aria-valuetext` and the
+Position labels (the date on the strip, its `aria-valuetext` and the
 cursor) follow the finest start-date precision in the model: year-only data
 reads `1054`, month-only data `Jul 1054`, and any day-precision date keeps ISO
 `1054-07-04`. Each Playback steps entry and announcement uses the finest
-precision among the records starting on that date.
+precision among the records starting on that date. The Playback steps list is
+in the **Key and lists** panel; the polite live-region caption overlays the
+frame above the strip, so announcements survive the strip hiding.
 
 The play/pause control is one toggle button whose accessible name stays
 "Play history"; `aria-pressed="true"` and `data-gt-state="playing"` mark it
@@ -499,9 +505,9 @@ play and pause, and hosts can style either state through the data attribute.
 
 Set `motion: { playback: true, compactPlayback: true }` for icon controls in
 narrow or short layouts (for example 390×844 phones or plots 500px tall or
-less). Play/pause, Stop, speed and the steps disclosure become at least
-44×44px targets on a single control row, with the caption and steps disclosure
-sharing the next row. Visible text labels are visually hidden, not removed, so
+less). Pause, Stop and speed become at least 44px wide and 38px tall with a
+44px hit area, still inside the 40px strip; below 600px the strip always uses
+icons. Visible text labels are visually hidden, not removed, so
 names, keyboard order and screen-reader output are unchanged. `compactPlayback`
 is off by default, has no effect unless `playback` is on, and can be switched
 at runtime with `setMotion`.
@@ -566,8 +572,8 @@ font and width for the current orientation. Native SVG draws proportional
 durations, precision/uncertainty, relationship rails and directions, while DOM
 buttons handle access to nodes, groups and routes. All visible text is inserted
 as text, not HTML. Visible label qualifiers distinguish date precision,
-approximation, uncertainty, and open ends. The full catalogue covers offscreen, grouped and undated
-records and edges with no plotted route. Press `F2` on the current selection
+approximation, uncertainty, and open ends. The merged list in **Key and lists**
+covers offscreen, grouped and undated records and edges with no plotted route. Press `F2` on the current selection
 (including one set by the host) to reach the inspector heading. Calendar and
 relationship-first details both open beside the selection or as a phone sheet.
 On browsers with the Popover API, the inspector and activated aggregate previews
@@ -607,8 +613,9 @@ targets with dots and arrows. Double chevrons mark routes continuing beyond the
 visible date range. A badge shows the short type and, for an aggregate, its
 count. Its name describes both endpoints. Aggregate details list the original
 relationships, including their titles and individual endpoints. Badges that
-cannot fit clear of labels remain accessible under **More plotted relationships**;
-focus or selection emphasizes the corresponding wire. Cross-axis lanes remain
+cannot fit clear of labels stay reachable in the **Key and lists** merged list
+(use **On screen now** to narrow it to what is drawn); focus or selection
+emphasizes the corresponding wire. Cross-axis lanes remain
 scrollable, and a route can lead to a lane outside the current scroll position.
 
 The date axis is a non-scrolling overlay pinned to the top (horizontal) or left
@@ -635,7 +642,7 @@ The calendar adds inclusive years and announces the count. Group details show th
 each original record. Spans
 anchored off screen group by their label only, so visible entries are never
 hidden in an off-screen group. Members
-keep their own placement and ending in the inspector and catalogue, and
+keep their own placement and ending in the inspector and merged list, and
 relationships to them route to the group. Overlapping spans never separate by
 zooming alone, so once a group's extent exceeds half the time axis it falls back
 to label-collision grouping, and further zooming separates every label.
@@ -660,25 +667,39 @@ Only overflowing lanes get a native scrollbar (down for horizontal time,
 sideways for vertical time). The pinned date axis fits the viewport's client
 box after borders and any scrollbar; pan and zoom move time. Lane headings
 stay clear of cards. Give the mount a definite height to bound the complete
-calendar, including controls, range and key, even with `overflow: auto`. Allow
-space for those controls and a readable plot; do not add a vertical scroller
-around the chart. With auto height the phone overview follows page flow.
-The [UI guidance](../design/ui-guidance.md) (rules 3 and 14) supersedes keys,
-playback rows and lists that rest below the plot; they move behind compact
-header-row buttons in later changes.
+calendar, even with `overflow: auto`: the header row (orientation, zoom,
+**Play**, **Key and lists** and the range) sits above the frame, and the frame
+takes all remaining height. Nothing renders below the frame other than the lane
+scrollbar. Do not add a vertical scroller around the chart. With auto height
+the phone overview follows page flow.
 
-Pass `relationshipListHost: HTMLElement` to `mountTimeline` to place the
-relationship index in a separate sibling outside the height budget. The mount
-appends its own themed list, updates it with the chart, hides it in relationship
-mode and removes only that list on `destroy()`. Otherwise **Relationships**
-is a closed disclosure with its own bounded content, not an ancestor of the plot.
-The title shows the verified date span. Dated sentences are oldest first in one
-column; undated and uncertain/approximate records have their own heading and
-count. Totals cover the model, not the zoom window. The separate **More plotted
-relationships** control describes overflow at the current zoom and lane position.
-Activating a sentence reveals the recorded date (or endpoint bounds when
-undated) on the chart without scrolling
-the host or page, and **Show … on chart** reveals a dated offscreen endpoint.
+The header **Key and lists** button (`.gt-lists-toggle`, `aria-expanded`) opens
+one panel (`role="dialog"`, named "Key and lists"): a popover anchored to the
+button on desktop and a bottom sheet below 600px. It holds the timeline key,
+the Playback steps when playback is enabled, and one merged list of entries
+and relationships. The panel never scrolls the page or the chart; Escape,
+**Close key and lists** or the button close it and return focus to the button.
+The list is rendered only while the panel is open.
+
+Pass `relationshipListHost: HTMLElement` to `mountTimeline` to render the same
+panel inside a host element instead of floating it, outside the height budget.
+The mount appends its own themed container, shows it while the panel is open,
+hides it in relationship mode and removes only that container on `destroy()`.
+
+Pass `headerButtons: { play: false }` to omit the Play button (the
+`playback` handle still works) and `headerButtons: { lists: false }` to keep
+**Key and lists** in the keyboard order but visually hidden until it has focus:
+Shift+Tab from the plot reaches it, so the lists stay accessible.
+
+The merged list title shows the verified date span. Entries and relationships
+are oldest first in one column (an entry before a relationship on the same
+date); undated and uncertain/approximate records have their own heading and
+count. Totals cover the model, not the zoom window. **On screen now** shows how
+many rows are drawn in the visible plot at the current zoom and lane position
+and, when checked, filters the list to them. Activating an entry or sentence
+reveals the recorded date (or endpoint bounds when undated) on the chart
+without scrolling the host or page, and **Show … on chart** reveals a dated
+offscreen endpoint.
 
 Upright compact vertical views size ticks together, including shared card
 columns. Views without shared columns also batch node labels and lane titles
@@ -738,7 +759,7 @@ inspection, measured duration, domain/zoom, pointer drag and CDP touch transitio
 and focus, three viewport sizes, themes, and independent mounts. This is not
 physical touch-device, assistive-technology, cross-browser or WCAG evidence.
 The renderer still recomputes whole-snapshot layout. Dense wires can share
-segments; use badges, the overflow list, or the full catalogue for exact reading.
+segments; use badges or the Key and lists merged list for exact reading.
 Supported workload sizes and latency have not been measured.
 # Private package boundary
 

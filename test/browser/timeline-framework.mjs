@@ -265,7 +265,7 @@ async function assertFrameworkInteractions(page, root, key, mock) {
     await page.evaluate(changeFanout, "split");
     await nextFrame(page);
     assert.equal(await root.locator(`button[data-gt-action='["edge","nazi>zone-fr"]']`)
-      .and(root.locator(".gt-labels button, .gt-route-overflow button")).count(), 1);
+      .and(root.locator(".gt-labels button")).count(), 1);
     assert.ok(await root.locator(".gt-preview").isHidden());
     await page.evaluate(changeFanout, "restore");
     await nextFrame(page);
@@ -291,7 +291,7 @@ async function assertFrameworkInteractions(page, root, key, mock) {
   }
 
   if (mock === "m1") {
-    await root.locator(".gt-dated-relationships summary").click();
+    await root.getByRole("button", { name: "Key and lists", exact: true }).click();
     const ordinary = root.locator('.gt-transition button[data-gt-action*="weimar>nazi"]');
     await ordinary.focus();
     await page.keyboard.press("Enter");
@@ -360,7 +360,7 @@ for (const [mock, theme, width, height, start, end, orientation, expected] of [
       });
       assert.ok(headings.length > 1 && headings.every((heading) => !heading.clipped &&
         heading.right <= heading.origin && Math.abs(heading.left - headings[0].left) < 1));
-      const occupation = root.locator('.gt-edge-label[data-gt-action*="nazi>zone-us"][data-gt-action*="nazi>zone-su"], .gt-route-overflow button[data-gt-action*="nazi>zone-us"][data-gt-action*="nazi>zone-su"]');
+      const occupation = root.locator('.gt-edge-label[data-gt-action*="nazi>zone-us"][data-gt-action*="nazi>zone-su"]');
       assert.match(await occupation.textContent(), /Jun 1945/);
       assert.match(await occupation.getAttribute("aria-label"), /1945-06-05/);
     }
@@ -378,9 +378,10 @@ for (const [mock, theme, width, height, start, end, orientation, expected] of [
       const card = root.locator('.gt-node-label[data-gt-action*="gdr"]');
       assert.match(await card.textContent(), /^East Germany/);
       assert.match(await card.getAttribute("aria-label"), /^East Germany \(German Democratic Republic\)\. 1949-10-07/);
-      await root.locator(".gt-dated-relationships summary").click();
+      const lists = root.getByRole("button", { name: "Key and lists", exact: true });
+      await lists.click();
       await root.locator(".gt-transition").filter({ hasText: "occupied as" }).first().waitFor();
-      await root.locator(".gt-dated-relationships summary").click();
+      await lists.click();
       // V: one shared card column, thin tracks, upright text and leaders from true start dates at one scale.
       assert.equal(await root.getAttribute("data-columns"), "");
       assert.deepEqual((await labelOverlaps(root)).overlaps, []);

@@ -1,5 +1,5 @@
 import { activeIn, button, el, svgEl } from "./dom.js";
-import { appendCitations, citedControl } from "./chart-citations.js";
+import { appendCitations, citedControl, resolveCitations } from "./chart-citations.js";
 import { bindLineageTrace, isTentativeLink } from "./lineage-trace.js";
 import type { TraceMark } from "./lineage-trace.js";
 import type { GraphEdge, GraphNode } from "./index.js";
@@ -14,6 +14,7 @@ import type {
 import { bindTimelineGestures } from "./timeline-gestures.js";
 import { bindTimelineMotion, type MotionFrame, type ZoomInput } from "./timeline-motion.js";
 import { bindTimelinePlayback, type TimelinePlaybackHandle } from "./timeline-playback.js";
+import { bindListsPanel } from "./timeline-lists.js";
 import {
   addQualifier, axisInset, describePlacement, placementQualifier, renderTimelinePlot,
 } from "./timeline-plot.js";
@@ -80,9 +81,14 @@ export interface TimelineBrowserOptions<N, E extends GraphEdge = GraphEdge> exte
   readonly edgeGroupTitle?: (edges: readonly E[]) => string | undefined;
   /** Limit content-sized compact plots in CSS pixels. Overrides --gt-height. */
   readonly maxPlotHeight?: number;
-  /** Separate host for dated relationships. Otherwise shown in a closed disclosure.
-   * Only the mounted list is removed on destroy; use a sibling outside the chart host. */
+  /** Host element for the Key and lists panel, outside the chart's height budget. Otherwise the panel
+   * floats from the header button (a bottom sheet below 600px). Only the mounted panel is removed on destroy. */
   readonly relationshipListHost?: HTMLElement;
+  /**
+   * Header buttons. `play: false` omits the Play toggle (playback stays scriptable through `playback`);
+   * `lists: false` keeps Key and lists in the keyboard order but visually hidden until it has focus.
+   */
+  readonly headerButtons?: { readonly play?: boolean; readonly lists?: boolean };
   /** Set false when the host renders details from onViewChange. Default: true. */
   readonly inspector?: boolean;
   /** Opt into rotated compact vertical names for narrow fixed tracks. */
@@ -270,11 +276,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   relationshipGuide.setAttribute("aria-hidden", "true");
   const plotFrame = el(doc, "div", "gt-frame");
   plotFrame.append(viewport, axis, relationshipGuide, relationshipMarker);
-  const routeOverflow = el(doc, "details", "gt-route-overflow");
-  const routeSummary = el(doc, "summary");
-  const routeOverflowList = el(doc, "div");
-  routeOverflow.append(routeSummary, routeOverflowList);
-  routeOverflow.hidden = true;
   const calendarHelp = el(doc, "div", "gt-calendar-help");
   const stubs = el(doc, "div", "gt-stubs");
   const selectionStatus = el(doc, "span", "gt-selection-status");
@@ -287,25 +288,40 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let revealedOrigin: HTMLElement | undefined;
   let aggregateKey: string | undefined;
   let listSelection: string | undefined;
+  // One header row holds the view controls, header buttons and range; nothing renders below the frame.
+  const header = el(doc, "div", "gt-header");
+  const headerActions = el(doc, "div", "gt-header-actions");
+  header.append(toolbar, headerActions, range);
   const calendar = el(doc, "div", "gt-calendar");
-  calendar.append(toolbar, lanePicker, range, plotFrame, calendarHelp, routeOverflow);
-  const disclosure = el(doc, "details", "gt-dated-relationships");
+  calendar.append(header, lanePicker, plotFrame);
   const listRoot = options.relationshipListHost ? el(doc, "div", "graphiti-timeline gt-external-list") : undefined;
   if (listRoot) {
     listRoot.dataset.theme = theme;
-    listRoot.append(stubs);
+    listRoot.hidden = true;
     options.relationshipListHost!.append(listRoot);
-  } else {
-    disclosure.append(el(doc, "summary", "", "Relationships"), stubs);
-    calendar.append(disclosure);
   }
+  const lists = bindListsPanel(win, {
+    root, header: headerActions, ...(listRoot ? { external: listRoot } : {}),
+    visuallyHidden: options.headerButtons?.lists === false, signal,
+    canEscape: () => inspector.hidden && preview.hidden,
+    onToggle: (open) => {
+      if (listRoot) listRoot.hidden = !open || calendar.hidden;
+      renderRelationshipIndex();
+      if (!open) return;
+      updateEndpointVisibility = paintEndpoints();
+      updateEndpointVisibility();
+      markOnScreen();
+    },
+  });
+  lists.key.append(calendarHelp);
+  lists.index.append(stubs);
   const measure = el(doc, "div", "gt-measure");
   measure.setAttribute("aria-hidden", "true");
   const {
-    inspector, catalogue, active, focusedKey, findButton, focusControl, getView: clone,
+    inspector, active, focusedKey, findButton, focusControl, getView: clone,
     action, closeDetails, openDetails, setOrigin: rememberOrigin, labelOf, edgeType, phrase,
     edgeTitle, edgeName, edgeButton, node: nodeById, list, incident, setPressed, showSelection: renderSelection,
-    refreshCatalogue: refreshSelectionCatalogue, replaceModel,
+    replaceModel,
   } = bindTimelineSelection(root, model, options, () => view, {
     fallbackFocus: () => presentation === "relationships" ? picker : viewport,
     findOrigin: (key, origin): HTMLElement | undefined =>
@@ -340,7 +356,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   inspector.setAttribute("role", "region");
   inspector.setAttribute("aria-label", "Timeline selection details");
   if (detailsEnabled) root.append(inspector);
-  root.append(catalogue, measure, selectionStatus);
+  root.append(measure, selectionStatus);
 
   let revealedEdgeDate: string | undefined;
   function setOrigin(control: HTMLElement | undefined, selectionKey?: string) {
@@ -437,13 +453,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const { selection } = view;
     clearAggregate();
     announceViewSelection();
-    const nextButton = selection?.kind === "edge"
-      ? relationshipControls.get(selection.id) : undefined;
-    if (listSelection && (selection?.kind !== "edge" || listSelection !== selection.id)) {
-      relationshipControls.get(listSelection)?.setAttribute("aria-pressed", "false");
-    }
-    nextButton?.setAttribute("aria-pressed", "true");
-    listSelection = selection?.kind === "edge" ? selection.id : undefined;
+    const listKey = selection && (selection.kind === "node" || selection.kind === "edge")
+      ? actionKey(selection.kind, selection.id) : undefined;
+    if (listSelection && listSelection !== listKey) listControls.get(listSelection)?.setAttribute("aria-pressed", "false");
+    if (listKey) listControls.get(listKey)?.setAttribute("aria-pressed", "true");
+    listSelection = listKey;
     renderSelection(focus);
   }
   let announcedKey: string | null | undefined;
@@ -464,7 +478,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   }
   function clearAggregate() {
     if (!aggregateKey) return;
-    const control = findButton(surface, aggregateKey) ?? findButton(routeOverflowList, aggregateKey);
+    const control = findButton(surface, aggregateKey);
     aggregateKey = undefined;
     control?.removeAttribute("aria-pressed");
     if (control && isPhoneRow(control)) control.setAttribute("aria-keyshortcuts", "ArrowDown");
@@ -521,15 +535,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       });
     }, plotMarks, win);
   const measured = new Map<string, LabelSize>();
-  const findPlotControl = (key: string) => {
-    const control = findButton(surface, key);
-    if (control) return control;
-    const overflow = findButton(routeOverflowList, key);
-    if (overflow) routeOverflow.open = true;
-    return overflow;
-  };
+  const findPlotControl = (key: string) => findButton(surface, key);
   const extent = () => timeline.extent ?? view.domain;
-  const playback = bindTimelinePlayback(win, root, toolbar, surface, svg, motionSettings,
+  const playback = bindTimelinePlayback(win, root, {
+    header: headerActions, before: lists.button, button: options.headerButtons?.play !== false,
+    frame: plotFrame, viewport, steps: (section) => lists.steps(section), fallbackFocus: () => viewport,
+  }, surface, svg, motionSettings,
     edgeName, options.nodeLabel, () => { motion.stop(); entrance.cancel(); });
   const span = () => view.domain.end - view.domain.start;
   const length = () => view.orientation === "vertical" ? size.height : size.width;
@@ -642,7 +653,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const memberButton = ({ record, placement }: TimelineNode<N>) =>
     action("node", record.id, `${options.nodeLabel(record)}. ${describePlacement(placement)}`);
   const isPhoneRow = (trigger: HTMLButtonElement) => trigger.classList.contains("gt-phone-row");
-  const previewController = bindTimelinePreview(root, [surface, routeOverflowList], signal, motionSettings, {
+  const previewController = bindTimelinePreview(root, [surface], signal, motionSettings, {
     active, memberButton, edgeButton, nodeLabel: labelOf,
     citations: options,
     useNaturalTabOrder: isPhoneRow,
@@ -698,7 +709,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     return [...surface.querySelectorAll<SVGElement>("[data-route-ids]")].map((wire) =>
       [wire, (JSON.parse(wire.dataset.routeIds!) as string[]).some((id) => ids.has(id))] as const);
   });
-  root.insertBefore(preview, detailsEnabled ? inspector : catalogue);
+  root.insertBefore(preview, detailsEnabled ? inspector : measure);
   const refreshStory = () => {
     const selection = view.selection;
     if (!options.presentationData || presentation !== "calendar" || !selection) story = undefined;
@@ -746,7 +757,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     apply({ ...view, domain: panDomain(view.domain, span() * fraction, extent()).domain });
   };
   function refreshCatalogue() {
-    refreshSelectionCatalogue();
     if (switchable) {
       picker.replaceChildren(...timeline.nodes.map(({ record, placement }) => {
         const option = el(doc, "option", "", `${options.nodeLabel(record)} — ${describePlacement(placement)}`);
@@ -872,10 +882,17 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const changePresentation = (next: TimelinePresentation) => {
     trace.clear();
     if (next !== "calendar") playback.handle.stop();
+    if (next !== "calendar" && lists.isOpen()) {
+      // The toggle hides with the calendar, so focus inside the panel moves to the visible switch.
+      const focused = activeIn(lists.panel);
+      const hadFocus = focused instanceof Node && lists.panel.contains(focused);
+      lists.close(false);
+      if (hadFocus && switchButton.isConnected) switchButton.focus({ preventScroll: true });
+    }
     presentation = next;
     relationships.hidden = next !== "relationships";
     calendar.hidden = next !== "calendar";
-    if (listRoot) listRoot.hidden = calendar.hidden;
+    if (listRoot) listRoot.hidden = calendar.hidden || !lists.isOpen();
     const label = next === "relationships" ? "Show calendar timeline" : "Explore relationships";
     switchButton.title = label;
     switchButton.setAttribute("aria-label", label);
@@ -915,84 +932,174 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const orientationButton = toolButtons[5];
   const listControl = (key: string) => [...stubs.querySelectorAll<HTMLButtonElement>("button[data-gt-list-key]")]
     .find(control => control.dataset.gtListKey === key && control.getClientRects().length);
-  const relationshipControls = new Map<string, HTMLButtonElement>();
+  // List controls by action key: entries and relationships share one merged, date-ordered list.
+  const listControls = new Map<string, HTMLButtonElement>();
   let indexedTimeline: Timeline<N, E> | undefined;
   let endpointActions: { id: string; control: HTMLButtonElement }[] = [];
   let listRoutes = new Map<string, Element[]>();
+  let listRows: { row: HTMLLIElement; kind: "node" | "edge"; id: string }[] = [];
+  let listGroups: { heading: HTMLElement; items: HTMLElement }[] = [];
+  const onScreenToggle = el(doc, "input");
+  onScreenToggle.type = "checkbox";
+  onScreenToggle.className = "gt-on-screen";
+  const onScreenCount = el(doc, "span", "gt-on-screen-count");
+  const onScreenLabel = el(doc, "label", "gt-on-screen-filter");
+  onScreenLabel.append(onScreenToggle, " On screen now ", onScreenCount);
+  lists.index.prepend(onScreenLabel);
+  onScreenToggle.addEventListener("change", () => markOnScreen(), { signal });
+  const placementDates = (placement: TimelineNode<N>["placement"]) => {
+    const date = placement.kind === "point" ? placement.date :
+      placement.kind === "interval" ? placement.start : placement.kind === "uncertain" ? placement.earliest : undefined;
+    const verified = date && placement.kind !== "uncertain" && !date.original.approximate &&
+      !(placement.kind === "interval" && placement.end.kind === "known" && placement.end.date.original.approximate);
+    const end = placement.kind === "interval" && placement.end.kind === "known" ? placement.end.date : date;
+    return { date, verified, end };
+  };
   function renderRelationshipIndex() {
-    if (indexedTimeline === timeline) return;
-    if (!listRoot && !disclosure.open) {
+    if (!lists.isOpen()) {
       if (indexedTimeline) {
         indexedTimeline = undefined;
         stubs.replaceChildren();
         endpointActions = [];
-        relationshipControls.clear();
+        listRows = [];
+        listGroups = [];
+        listControls.clear();
       }
       return;
     }
+    if (indexedTimeline === timeline) return;
     indexedTimeline = timeline;
-    relationshipControls.clear();
+    // Surviving rows keep their elements across updates so focus and identity persist through filters.
+    const previous = new Map(listRows.map(({ row, kind, id }) => [actionKey(kind, id), row]));
+    listControls.clear();
     endpointActions = [];
+    listRows = [];
     const dated = el(doc, "ol"), uncertain = el(doc, "ul");
-    const rows = timeline.edges.map(({ record, placement }) => {
-      const date = placement.kind === "point" ? placement.date :
-        placement.kind === "interval" ? placement.start : placement.kind === "uncertain" ? placement.earliest : undefined;
-      const verified = date && placement.kind !== "uncertain" && !date.original.approximate &&
-        !(placement.kind === "interval" && placement.end.kind === "known" && placement.end.date.original.approximate);
-      const end = placement.kind === "interval" && placement.end.kind === "known" ? placement.end.date : date;
-      return { record, placement, date, verified, end };
-    }).sort((a, b) => (a.date?.firstDay ?? Infinity) - (b.date?.firstDay ?? Infinity));
+    const rows = [
+      ...timeline.nodes.map(({ record, placement }) => ({ kind: "node" as const, id: record.id, placement, edge: undefined, node: record })),
+      ...timeline.edges.map(({ record, placement }) => ({ kind: "edge" as const, id: record.id, placement, edge: record, node: undefined })),
+    ].map((row) => ({ ...row, ...placementDates(row.placement) }))
+      .sort((a, b) => (a.date?.firstDay ?? Infinity) - (b.date?.firstDay ?? Infinity) ||
+        (a.kind === b.kind ? 0 : a.kind === "node" ? -1 : 1));
     let start = Infinity, end = -Infinity;
-    for (const { record, placement, date, verified, end: last } of rows) {
-      const row = el(doc, "li", "gt-transition");
-      const control = action("edge", record.id, "", "");
-      control.dataset.gtListKey = record.id;
-      if (detailsEnabled) control.setAttribute("aria-keyshortcuts", "F2");
-      relationshipControls.set(record.id, control);
-      const time = date ? el(doc, "time", "", describePlacement(placement)) : el(doc, "span", "gt-undated", "Undated");
-      if (date && time instanceof HTMLTimeElement) {
-        if (placement.kind === "point" && !date.original.approximate) time.dateTime = date.original.value;
-        if (verified) time.dataset.day = String(date.firstDay);
-      }
-      control.append(time, " \u00b7 ", el(doc, "span", "gt-relationship-name", labelOf(record.source)),
-        ` ${phrase(record) || edgeTitle(record)} `, el(doc, "span", "gt-relationship-name", labelOf(record.target)), ".");
-      row.append(citedControl(control, options.edgeCitations?.(record)));
-      for (const id of new Set([record.source, record.target])) {
-        if (!nodeById(id)?.bounds) continue;
-        const label = `Show ${labelOf(id)} on chart`;
-        const endpoint = timelineButton(doc, label);
-        endpoint.className = "gt-show-endpoint";
-        endpoint.hidden = true;
-        endpoint.dataset.gtListKey = JSON.stringify([record.id, id]);
-        if (detailsEnabled) endpoint.setAttribute("aria-keyshortcuts", "F2");
-        endpoint.addEventListener("click", () => {
-          endpoint.focus({ preventScroll: true });
-          const selection = { kind: "node" as const, id };
-          setOrigin(endpoint, actionKey(selection.kind, id));
-          if (sameSelection(view.selection, selection)) showSelection(false);
-          reveal(selection);
-        });
-        endpointActions.push({ id, control: endpoint });
-        row.append(" ", endpoint);
-      }
-      const highlight = () => {
-        for (const part of listRoutes.get(record.id) ?? []) {
-          part.toggleAttribute("data-preview", row.matches(":hover, :focus-within"));
+    const focused = activeIn(stubs);
+    const refocus = focused instanceof HTMLElement && stubs.contains(focused) ? focused : undefined;
+    const refocusRow = refocus?.closest("li");
+    for (const { kind, id, edge: record, node, placement, date, verified, end: last } of rows) {
+      const key = actionKey(kind, id);
+      const reused = previous.get(key);
+      const citations = record ? options.edgeCitations?.(record) : node ? options.nodeCitations?.(node) : undefined;
+      const resolved = citations?.length ? resolveCitations(citations) : undefined;
+      const endpointIds = record ? [...new Set([record.source, record.target])].filter((endpointId) => nodeById(endpointId)?.bounds) : [];
+      const content = JSON.stringify([describePlacement(placement), record
+        ? [labelOf(record.source), phrase(record) || edgeTitle(record), labelOf(record.target)] : labelOf(id),
+      resolved, endpointIds.map((endpointId) => labelOf(endpointId)), detailsEnabled]);
+      const row = reused ?? el(doc, "li", kind === "edge" ? "gt-transition" : "gt-entry");
+      const control = reused?.querySelector<HTMLButtonElement>("button[data-gt-action]") ?? action(kind, id, "", "");
+      if (reused) control.setAttribute("aria-pressed", String(sameSelection({ kind, id }, view.selection)));
+      listControls.set(key, control);
+      // Unchanged rows stay intact, so a focused citation or endpoint keeps its element.
+      const unchanged = reused?.dataset.gtContent === content;
+      if (unchanged) {
+        for (const endpoint of row.querySelectorAll<HTMLButtonElement>(".gt-show-endpoint")) {
+          endpointActions.push({ id: (JSON.parse(endpoint.dataset.gtListKey!) as string[])[1]!, control: endpoint });
         }
-      };
-      for (const event of ["mouseenter", "mouseleave", "focusin", "focusout"]) row.addEventListener(event, highlight);
+      } else {
+        row.dataset.gtContent = content;
+        control.replaceChildren();
+        row.replaceChildren();
+        control.dataset.gtListKey = kind === "edge" ? id : key;
+        if (detailsEnabled) control.setAttribute("aria-keyshortcuts", "F2");
+        const time = date ? el(doc, "time", "", describePlacement(placement)) : el(doc, "span", "gt-undated", "Undated");
+        if (date && time instanceof HTMLTimeElement) {
+          if (placement.kind === "point" && !date.original.approximate) time.dateTime = date.original.value;
+          if (verified) time.dataset.day = String(date.firstDay);
+        }
+        if (record) {
+          control.append(time, " \u00b7 ", el(doc, "span", "gt-relationship-name", labelOf(record.source)),
+            ` ${phrase(record) || edgeTitle(record)} `, el(doc, "span", "gt-relationship-name", labelOf(record.target)), ".");
+        } else control.append(time, " \u00b7 ", el(doc, "span", "gt-entry-name", labelOf(id)), ".");
+        row.append(citedControl(control, resolved));
+        for (const endpointId of endpointIds) {
+          const label = `Show ${labelOf(endpointId)} on chart`;
+          const endpoint = timelineButton(doc, label);
+          endpoint.className = "gt-show-endpoint";
+          endpoint.hidden = true;
+          endpoint.dataset.gtListKey = JSON.stringify([id, endpointId]);
+          if (detailsEnabled) endpoint.setAttribute("aria-keyshortcuts", "F2");
+          endpoint.addEventListener("click", () => {
+            endpoint.focus({ preventScroll: true });
+            const selection = { kind: "node" as const, id: endpointId };
+            setOrigin(endpoint, actionKey(selection.kind, endpointId));
+            if (sameSelection(view.selection, selection)) showSelection(false);
+            reveal(selection);
+          });
+          endpointActions.push({ id: endpointId, control: endpoint });
+          row.append(" ", endpoint);
+        }
+      }
+      if (record && !reused) {
+        const highlight = () => {
+          for (const part of listRoutes.get(id) ?? []) {
+            part.toggleAttribute("data-preview", row.matches(":hover, :focus-within"));
+          }
+        };
+        for (const event of ["mouseenter", "mouseleave", "focusin", "focusout"]) row.addEventListener(event, highlight);
+      }
+      listRows.push({ row, kind, id });
       if (verified && date && last) {
         start = Math.min(start, date.firstDay);
         end = Math.max(end, last.afterLastDay);
         dated.append(row);
       } else uncertain.append(row);
     }
-    const title = dated.childElementCount ? `Relationships \u00b7 ${groupRange({ start, end })}` : "Relationships \u00b7 no verified dates";
+    const title = dated.childElementCount ? `Entries and relationships \u00b7 ${groupRange({ start, end })}`
+      : "Entries and relationships \u00b7 no verified dates";
     stubs.replaceChildren(el(doc, "h3", "", title),
-      el(doc, "p", "", `${rows.length} across the full timeline. Zoom changes the chart, not this list.`));
-    for (const [name, items] of [["Dated relationships", dated], ["Undated or unverified relationships", uncertain]] as const) {
-      if (items.childElementCount) stubs.append(el(doc, "h4", "", `${name} (${items.childElementCount})`), items);
+      el(doc, "p", "", `${timeline.nodes.length} entries and ${timeline.edges.length} relationships across the full timeline. ` +
+        "Zoom changes the chart, not this list."));
+    listGroups = [];
+    for (const [name, items] of [["Dated", dated], ["Undated or unverified", uncertain]] as const) {
+      if (!items.childElementCount) continue;
+      const heading = el(doc, "h4", "", `${name} (${items.childElementCount})`);
+      stubs.append(heading, items);
+      listGroups.push({ heading, items });
     }
+    // A removed citation or endpoint hands focus back to its retained row's control.
+    const restore = refocus?.isConnected ? refocus : refocusRow?.isConnected
+      ? refocusRow.querySelector<HTMLButtonElement>("button[data-gt-action]") : undefined;
+    if (restore && activeIn(stubs) !== restore) restore.focus({ preventScroll: true });
+  }
+  // "On screen now" counts list rows whose entry or relationship is drawn inside the visible plot.
+  function markOnScreen() {
+    if (!lists.isOpen() || !listRows.length) return;
+    const box = visiblePlotBounds();
+    const nodes = new Set<string>(), edges = new Set<string>();
+    for (const element of surface.querySelectorAll<HTMLElement | SVGElement>("[data-gt-action], [data-route-ids]")) {
+      if (element.closest(".gt-overscan")) continue;
+      const action = parseActionKey(element.dataset.gtAction ??
+        (element.dataset.routeIds === undefined ? undefined : `["route",${element.dataset.routeIds}]`));
+      if (!action || action.kind === "event") continue;
+      const rect = element.getBoundingClientRect();
+      if (rect.right < box.left || rect.left > box.right || rect.bottom < box.top || rect.top > box.bottom ||
+          (!rect.width && !rect.height)) continue;
+      const ids = "members" in action ? action.members : [action.id];
+      for (const id of ids) (action.kind === "node" || action.kind === "group" ? nodes : edges).add(id);
+    }
+    const filter = onScreenToggle.checked;
+    let count = 0;
+    for (const { row, kind, id } of listRows) {
+      const shown = (kind === "node" ? nodes : edges).has(id);
+      if (shown) count++;
+      const hidden = filter && !shown && !row.contains(activeIn(stubs));
+      if (row.hidden !== hidden) row.hidden = hidden;
+    }
+    for (const { heading, items } of listGroups) {
+      const empty = filter && [...items.children].every((item) => (item as HTMLElement).hidden);
+      heading.hidden = items.hidden = empty;
+    }
+    const text = `(${count})`;
+    if (onScreenCount.textContent !== text) onScreenCount.textContent = text;
   }
   const paintEndpoints = () => {
     renderRelationshipIndex();
@@ -1027,9 +1134,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }
     };
   };
-  disclosure.addEventListener("toggle", () => {
-    if (disclosure.open) paintEndpoints()();
-  }, { signal });
   stubs.addEventListener("focusout", ({ target }) => {
     if (target instanceof HTMLButtonElement && target.classList.contains("gt-show-endpoint")) {
       queueMicrotask(() => { if (!signal.aborted) updateEndpointVisibility?.(); });
@@ -1064,7 +1168,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const previewState = previewController.snapshot();
     const remembered = foldedFocus?.control === active() ? foldedFocus.key : undefined;
     const key = previewState.focused ? previewState.key :
-      focusedKey(surface) ?? focusedKey(routeOverflowList) ?? remembered;
+      focusedKey(surface) ?? remembered;
     const focusedAction = parseActionKey(key);
     const priorGroup = focusedAction?.kind === "group" ? layout?.groups.find(({ mark }) =>
       mark.entry.kind === "group" && mark.entry.id === focusedAction.id) : undefined;
@@ -1144,7 +1248,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const rangeText = ticks
       ? formatCalendarRange(view.domain, ticks.unit)
       : "No dated entries";
-    if (range.textContent !== rangeText) range.textContent = rangeText;
+    if (range.textContent !== rangeText) {
+      range.textContent = rangeText;
+      range.title = rangeText;
+    }
     if (!sized) return;
     size = nextSize;
     return { win, flowing, shownLevel, storyPlot, vertical, columns, plotAction, anchoredDetail, visibleContext,
@@ -1516,8 +1623,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     root.toggleAttribute("data-phone-overview", Boolean(phone));
     surface.toggleAttribute("data-phone-overview", Boolean(phone));
     surface.toggleAttribute("data-page-scroll", Boolean(phone));
-    if (phone && calendarHelp.nextSibling !== plotFrame) plotFrame.before(calendarHelp);
-    if (!phone && calendarHelp.nextSibling === plotFrame) plotFrame.after(calendarHelp);
     const relationships: DetailRelationships<N, E> = {
       timeline: columns ? { ...timeline, lanes: shownLanes } : timeline, phrase, title: edgeTitle, type: edgeType, label: labelOf,
       viewportCross: vertical ? width : flowing ? Math.min(limit, contentHeight) : height,
@@ -1587,7 +1692,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     })();
     paintedColumns = columns && !playbackEnabled;
     paintedGraphics = plainPlot ? { level: shownLevel, vertical } : undefined;
-    let lastOverflow: readonly HTMLButtonElement[] | undefined;
     const drawn = new Set<TimelineKeyEntry>();
     for (const [entry, selector] of [
       ["duration", ".gt-duration, .gt-anchor, .gt-hollow-duration"], ["group", ".gt-group-label:not(.gt-overview-label)"],
@@ -1599,11 +1703,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     const contributions = plot.key;
     const focused = activeIn(stubs);
-    const disclosureFocused = disclosure.contains(focused);
     const listKey = focused instanceof HTMLElement && stubs.contains(focused) ? focused.dataset.gtListKey : undefined;
     let restoringListKey = listKey;
     const endpoints = updateEndpointVisibility = paintEndpoints();
-    disclosure.hidden = !timeline.edges.length;
     let keyFlags: number | undefined;
     const clips = showDetailRoutes ? ancestorClips.filter((clip) => vertical ? clip.x : clip.y).map(({ node }) => node) : [];
     paintLaneContinuations = (scroll, fromScroll) => {
@@ -1620,19 +1722,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }
       plot.paintLaneContinuations(scroll, near, far);
       if (fromScroll) playback.refreshTargets();
-      const overflow = plot.overflow;
-      if (!lastOverflow || overflow.length !== lastOverflow.length || overflow.some((b, i) => b !== lastOverflow![i])) {
-        routeOverflow.hidden = overflow.length === 0;
-        routeSummary.textContent = `More plotted relationships (${overflow.length} at this zoom and lane position)`;
-        routeOverflowList.replaceChildren(...(overflow.length ? [list(overflow)] : []));
-        lastOverflow = [...overflow];
-      }
-      if (focus instanceof HTMLButtonElement && focus.isConnected && active() !== focus &&
-          (surface.contains(focus) || routeOverflowList.contains(focus))) {
-        (routeOverflowList.contains(focus) && !routeOverflow.open ? routeSummary : focus).focus({ preventScroll: true });
+      if (focus instanceof HTMLButtonElement && focus.isConnected && active() !== focus && surface.contains(focus)) {
+        focus.focus({ preventScroll: true });
       }
       endpoints(restoringListKey);
       restoringListKey = undefined;
+      markOnScreen();
       // The initial paint positions details after focus and reveal have been restored.
       if (fromScroll) positionDetails();
       const continued = Boolean(surface.querySelector(".gt-route-continuation"));
@@ -1647,8 +1742,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     };
     paintLaneContinuations(viewport[scrollAxis()]);
     if (!phone) trimAxisEnd(axis);
-    if (listKey) (listControl(listKey) ?? viewport).focus({ preventScroll: true });
-    else if (disclosureFocused && disclosure.hidden) viewport.focus({ preventScroll: true });
+    if (listKey) (listControl(listKey) ?? lists.panel.querySelector<HTMLElement>(".gt-lists-title") ?? viewport)
+      .focus({ preventScroll: true });
     return { plotLayout, marks: plot.marks };
   }
 
@@ -1717,7 +1812,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         (focus ? findPlotControl(key) : findButton(surface, key));
       if (focus) {
         if (target && !inspector.hidden) previewController.suppress(target);
-        focusControl(target ?? viewport);
+        // A relationship whose label is not drawn keeps focus on its list row while Key and lists is open.
+        const origin = detailOrigin?.dataset.gtListKey && detailOrigin.isConnected && detailOrigin.getClientRects().length
+          ? detailOrigin : undefined;
+        focusControl(target ?? origin ?? viewport);
       }
       if (target) revealInViewport(target);
       if (target && detailOrigin?.dataset.gtListKey) revealedOrigin = target;
@@ -1778,7 +1876,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }
     }
     if (aggregateKey) {
-      const control = findButton(surface, aggregateKey) ?? findButton(routeOverflowList, aggregateKey);
+      const control = findButton(surface, aggregateKey);
       if (!control || (inspector.hidden && previewController.selectedTrigger !== control)) {
         clearAggregate();
         if (!inspector.hidden) closeDetails(inspector.contains(active()));
@@ -2245,7 +2343,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         inspector.classList.remove("gt-inspector");
         inspector.classList.add("gt-event-details");
         inspector.setAttribute("aria-label", "Timeline event details");
-        root.insertBefore(inspector, catalogue);
+        root.insertBefore(inspector, measure);
       }
       openDetails(event.record.label, [line], false);
       inspector.dataset.eventDetail = "";
@@ -2545,7 +2643,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       storyHighlights = storyFocus = storyStart = undefined;
       for (const element of surface.querySelectorAll("[data-gt-story-step]")) element.removeAttribute("data-gt-story-step");
     },
-  }, (panel) => toolbar.after(panel), "gt");
+  }, (panel) => header.after(panel), "gt");
   motionSettings.observe("playback", () => {
     const enabled = motionSettings.enabled("playback");
     if (playback.sync(enabled) && enabled && paintedFrame) queue();

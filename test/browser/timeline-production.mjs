@@ -109,13 +109,14 @@ test("F / M4: a vertical filter retains surviving controls and graphics and upda
     const chart = mountProductionTimeline(host, "vertical", { motion: { level: "off" } });
     const key = (id) => `[data-gt-action='["node","${id}"]']`;
     const card = (id) => host.querySelector(`.gt-dated-card${key(id)}`);
-    const row = (id) => host.querySelector(`.gt-catalogue button${key(id)}`);
+    const row = (id) => host.querySelector(`.gt-lists button${key(id)}`);
     const leader = (id) => host.querySelector(`.gt-column-leader[data-node="${id}"]`);
     const tip = (id) => host.querySelector(`.gt-ongoing-tip[data-gt-ongoing="${id}"]`);
     const paint = async () => {
       for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
     };
     const kept = "district-1-5", pinned = "district-1-0", removed = "district-0-5";
+    host.querySelector(".gt-lists-toggle").click();
     chart.setView({ ...chart.getView(), domain: observatoryDomain(12), selection: { kind: "node", id: kept } });
     await paint();
     const beforeCard = card(kept), beforeRow = row(kept), beforeX = beforeCard.style.left;
@@ -151,7 +152,6 @@ test("F / M4: a vertical filter retains surviving controls and graphics and upda
       removed: !card(removed) && !row(removed) && !leader(removed),
     };
 
-    host.querySelector(".gt-catalogue").open = true;
     beforeRow.focus({ preventScroll: true });
     chart.update(makeTimeline(
       remaining.graph.nodes.map((record) => record.id === kept ? { ...record, label: "Renamed station" } :
@@ -160,7 +160,7 @@ test("F / M4: a vertical filter retains surviving controls and graphics and upda
     ));
     await paint();
     return { expanded, afterFilter, renamedCard: card(kept).getAttribute("aria-label"),
-      renamedRow: row(kept).getAttribute("aria-label"), rowFocused: document.activeElement === beforeRow,
+      renamedRow: row(kept).textContent, rowFocused: document.activeElement === beforeRow,
       unpinned: leader(pinned) !== pinnedLeader && !leader(pinned).classList.contains("gt-view-pin"),
       updatedTip: tip(pinned) === pinnedTip && pinnedTip.style.getPropertyValue("--gt-pin-from") !== tipFrom };
   });
@@ -171,7 +171,7 @@ test("F / M4: a vertical filter retains surviving controls and graphics and upda
     focused: true, pressed: "true", expanded: null, removed: true,
   });
   assert.match(report.renamedCard, /^Renamed station\./);
-  assert.match(report.renamedRow, /^Renamed station\./);
+  assert.match(report.renamedRow, /\u00b7 Renamed station\.$/);
   assert.ok(report.rowFocused);
   assert.ok(report.unpinned);
   assert.ok(report.updatedTip);
@@ -240,6 +240,8 @@ test("N / P0-08: a fixed host scrolls only lanes with classic scrollbars", async
     await nextFrame(page);
     assert.ok(await row.locator("[data-gt-action]").evaluate(e => e === document.activeElement));
   };
+  const lists = page.getByRole("button", { name: "Key and lists", exact: true });
+  await lists.click();
   await checkListFocus(page.locator("aside"));
   await page.evaluate(() => window.production.destroy());
   assert.equal(await page.locator("aside > *").count(), 0);
@@ -247,14 +249,13 @@ test("N / P0-08: a fixed host scrolls only lanes with classic scrollbars", async
     const { mountProductionTimeline } = await import("/demo/production-timeline.mjs");
     window.production = mountProductionTimeline(host);
   });
-  const summary = host.locator(".gt-dated-relationships summary");
-  assert.ok(await host.locator(".gt-stubs").isHidden());
-  await summary.click();
+  assert.ok(await host.locator(".gt-lists").isHidden());
+  await lists.click();
   await nextFrame(page);
   assert.ok(await host.locator(".gt-stubs").isVisible());
   assert.equal(await host.evaluate(h => h.scrollHeight - h.clientHeight), 0);
   await checkListFocus(host);
-  await summary.click();
+  await lists.click();
   await setSpan(page, 16);
   await page.evaluate(() => {
     window.production.setOrientation("vertical");
@@ -389,8 +390,8 @@ test("N: phone overview preserves focus in either placement of the relationship 
         relationshipListHost: external ? list : undefined, presentationData: { curatedGroups: [] },
       });
     }, destination === "external");
-    const summary = page.locator(".gt-dated-relationships summary");
-    if (destination === "inline") await summary.click();
+    const summary = page.getByRole("button", { name: "Key and lists", exact: true });
+    if (destination !== "summary") await summary.click();
     const control = destination === "summary" ? summary : page.locator(".gt-transition:visible button").first();
     await control.focus();
     await page.setViewportSize({ width: 480, height: 870 });
@@ -773,3 +774,152 @@ for (const orientation of ["horizontal", "vertical"]) {
     }
   });
 }
+
+for (const [width, height, scale, phone] of [[1440, 900, 1, false], [1227, 870, 1.5, false], [390, 844, 3, true]]) {
+  test(`P0-08: no footer below the frame; header Play and Key and lists (${width}x${height} @${scale})`, async (t) => {
+    const page = await pageFor(t, { viewport: { width, height }, deviceScaleFactor: scale, isMobile: phone, hasTouch: phone },
+      { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+    await page.evaluate(async () => {
+      const { mountProductionTimeline } = await import("/demo/production-timeline.mjs");
+      const host = document.createElement("div");
+      host.id = "footer-host";
+      host.style.cssText = "height: calc(100vh - 40px); overflow: auto; min-width: 0";
+      document.body.replaceChildren(host);
+      window.production = mountProductionTimeline(host, "horizontal", { motion: { playback: true } });
+    });
+    await nextFrame(page);
+    const host = page.locator("#footer-host");
+    const layout = () => host.evaluate((host) => {
+      const frame = host.querySelector(".gt-frame").getBoundingClientRect();
+      const header = host.querySelector(".gt-header").getBoundingClientRect();
+      const below = [...host.querySelectorAll(".graphiti-timeline *")].filter((node) => {
+        if (node.closest(".gt-frame, .gt-measure, .gt-lists")) return false;
+        const rect = node.getBoundingClientRect();
+        return rect.width > 0 && rect.height > 0 && rect.top >= frame.bottom - 0.5;
+      }).map((node) => node.className || node.tagName);
+      return { frame: frame.toJSON(), header: header.toJSON(), below, scroll: [scrollY, host.scrollTop, host.scrollHeight - host.clientHeight],
+        lanes: host.querySelector(".gt-viewport").scrollTop, bottomGap: host.getBoundingClientRect().bottom - frame.bottom };
+    });
+    const before = await layout();
+    assert.deepEqual(before.below, [], "nothing renders below the frame other than the lane scrollbar");
+    assert.equal(before.scroll[2], 0, "the definite-height host does not scroll");
+    assert.ok(before.bottomGap >= 0 && before.bottomGap <= 16, `the frame fills the host (${before.bottomGap}px left)`);
+    const play = host.getByRole("button", { name: "Play history", exact: true });
+    const lists = host.getByRole("button", { name: "Key and lists", exact: true });
+    for (const control of [play, lists]) {
+      const box = await control.boundingBox();
+      assert.ok(box && box.y + box.height <= before.frame.y + 1, "header buttons sit above the frame");
+    }
+
+    await play.click();
+    const strip = host.getByRole("group", { name: "Timeline playback" });
+    await strip.waitFor();
+    const playing = await strip.boundingBox();
+    assert.ok(playing.height <= 40 && playing.y >= before.frame.y && playing.y + playing.height <= before.frame.y + before.frame.height + 0.5,
+      "the playback strip overlays the bottom of the frame");
+    await strip.getByRole("button", { name: "Pause", exact: true }).click();
+    const paused = await layout();
+    assert.deepEqual([paused.frame, paused.header, paused.below], [before.frame, before.header, []], "playback never changes layout");
+    await strip.getByRole("button", { name: "Stop", exact: true }).click();
+    assert.ok(await strip.isHidden());
+    assert.ok(await play.evaluate((button) => button === document.activeElement));
+    assert.deepEqual((await layout()).frame, before.frame);
+
+    const scrolls = () => host.evaluate((host) => [scrollX, scrollY, host.scrollLeft, host.scrollTop,
+      host.querySelector(".gt-viewport").scrollLeft, host.querySelector(".gt-viewport").scrollTop]);
+    const resting = await scrolls();
+    await lists.click();
+    const panel = page.getByRole("dialog", { name: "Key and lists" });
+    await panel.waitFor();
+    assert.deepEqual(await scrolls(), resting, "opening the panel scrolls neither the page nor the chart");
+    assert.ok(await panel.getByRole("region", { name: "Timeline key" }).isVisible());
+    assert.equal(await panel.getByRole("region", { name: "Playback steps" }).count(), 1);
+    const box = await panel.boundingBox();
+    assert.ok(box.y >= 0 && box.y + box.height <= height + 0.5 && box.x >= 0 && box.x + box.width <= width + 0.5);
+    // The merged list covers every entry and relationship, as the separate lists did.
+    const listed = await panel.evaluate((node) => ({
+      entries: new Set([...node.querySelectorAll(".gt-entry > button[data-gt-action]")].map((b) => b.dataset.gtAction)).size,
+      relationships: new Set([...node.querySelectorAll(".gt-transition > button[data-gt-action]")].map((b) => b.dataset.gtAction)).size,
+      dates: [...node.querySelectorAll("ol > li time[data-day]:first-child")].map((time) => Number(time.dataset.day)),
+    }));
+    assert.deepEqual([listed.entries, listed.relationships], [109, 90]);
+    assert.ok(listed.dates.every((day, i) => !i || day >= listed.dates[i - 1]), "the list is in date order");
+    const filter = panel.getByRole("checkbox", { name: /On screen now/ });
+    const onScreen = Number((await filter.evaluate((input) => input.labels[0].textContent)).match(/\((\d+)\)/)[1]);
+    assert.ok(onScreen > 0 && onScreen < 199);
+    await filter.check();
+    assert.equal(await panel.locator(":is(.gt-entry, .gt-transition):visible").count(), onScreen);
+    await filter.uncheck();
+    assert.deepEqual(await scrolls(), resting);
+    await page.keyboard.press("Escape");
+    assert.ok(await panel.isHidden());
+    assert.ok(await lists.evaluate((button) => button === document.activeElement));
+    await lists.click();
+    await panel.waitFor();
+    await lists.click();
+    assert.ok(await panel.isHidden());
+    assert.deepEqual(await scrolls(), resting);
+    assert.deepEqual((await layout()).below, []);
+  });
+}
+
+test("P0-08: hosts can hide both header buttons and keep a keyboard path to the lists", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  await page.evaluate(async () => {
+    const { mountProductionTimeline } = await import("/demo/production-timeline.mjs");
+    const host = document.createElement("div");
+    host.id = "quiet-host";
+    host.style.cssText = "height: 700px";
+    document.body.replaceChildren(host);
+    window.production = mountProductionTimeline(host, "horizontal", { motion: { playback: true },
+      headerButtons: { play: false, lists: false } });
+  });
+  await nextFrame(page);
+  const host = page.locator("#quiet-host");
+  assert.equal(await host.getByRole("button", { name: "Play history" }).count(), 0);
+  const lists = host.getByRole("button", { name: "Key and lists", exact: true });
+  assert.equal(await lists.count(), 1);
+  assert.ok((await lists.boundingBox()).width <= 1, "visually hidden until focused");
+  await page.evaluate(() => document.querySelector("#quiet-host .gt-viewport").focus());
+  for (let i = 0; i < 40 && !await lists.evaluate((button) => button === document.activeElement); i++) {
+    await page.keyboard.press("Shift+Tab");
+  }
+  assert.ok(await lists.evaluate((button) => button === document.activeElement), "Key and lists is in the tab order");
+  assert.ok((await lists.boundingBox()).width > 20, "the focused button is visible");
+  await page.keyboard.press("Enter");
+  const panel = page.getByRole("dialog", { name: "Key and lists" });
+  await panel.waitFor();
+  assert.ok(await page.evaluate(() => window.production.playback.play()), "playback stays available to the host API");
+  await page.keyboard.press("Escape");
+  assert.ok(await panel.isHidden());
+  assert.ok(await lists.evaluate((button) => button === document.activeElement));
+});
+test("P0-08: switching to relationships closes the floating Key and lists panel and keeps focus visible", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  await page.evaluate(async () => {
+    const { mountProductionTimeline } = await import("/demo/production-timeline.mjs");
+    const host = document.createElement("div");
+    host.id = "switch-host";
+    host.style.cssText = "height: 700px";
+    document.body.replaceChildren(host);
+    mountProductionTimeline(host, "horizontal", { initialPresentation: "calendar" });
+  });
+  await nextFrame(page);
+  const host = page.locator("#switch-host");
+  await host.getByRole("button", { name: "Key and lists", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "Key and lists" });
+  await panel.waitFor();
+  await host.getByRole("button", { name: "Explore relationships" }).click();
+  assert.ok(await panel.isHidden(), "the panel closes with the calendar");
+  await page.evaluate(() => document.querySelector("#switch-host .gt-lists .gt-lists-close")?.focus());
+  await host.getByRole("button", { name: "Show calendar timeline" }).click();
+  await host.getByRole("button", { name: "Key and lists", exact: true }).click();
+  await panel.waitFor();
+  await page.keyboard.press("Tab");
+  assert.ok(await panel.evaluate((node) => node.contains(document.activeElement)), "focus is inside the panel");
+  await page.evaluate(() => [...document.querySelectorAll("#switch-host button")]
+    .find((button) => button.getAttribute("aria-label") === "Explore relationships").click());
+  assert.ok(await panel.isHidden());
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Show calendar timeline",
+    "focus moves to the visible switch, not the hidden toggle");
+});

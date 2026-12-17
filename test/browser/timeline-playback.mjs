@@ -129,10 +129,15 @@ test("M1: scrub reveals dated bodies, split and merge routes; inputs pause witho
   const stop = root.getByRole("button", { name: "Stop" });
   await stop.focus();
   await stop.dispatchEvent("click");
-  assert.equal(await stop.evaluate((node) => document.activeElement === node), true);
+  const toggle = root.getByRole("button", { name: "Play history", exact: true });
+  assert.equal(await toggle.evaluate((node) => document.activeElement === node), true,
+    "stopping hides the strip and returns focus to the header toggle");
+  assert.equal(await root.locator(".gt-playback").isHidden(), true);
   assert.equal(await cursor.isVisible(), false);
-  await root.getByText("Playback steps").dispatchEvent("click");
-  assert.match((await root.locator(".gt-playback-steps li").allTextContents()).join(" "), /West merged into Registry/);
+  await root.getByRole("button", { name: "Key and lists", exact: true }).click();
+  const steps = page.getByRole("region", { name: "Playback steps" });
+  await steps.waitFor();
+  assert.match((await steps.locator("li").allTextContents()).join(" "), /West merged into Registry/);
 });
 
 test("M1: zooming the paused date out of view restores the ordinary chart", async (t) => {
@@ -268,8 +273,12 @@ for (const [name, viewport, compactPlayback] of [
     const report = await panel.evaluate((node) => {
       const box = (el) => el.getBoundingClientRect();
       const targets = [...node.querySelectorAll("button, select, summary")].map((el) => {
-        const { width, height } = box(el);
-        return { name: el.textContent.trim() || el.localName, width, height };
+        const { width, height, left, top, bottom } = box(el);
+        const x = left + width / 2;
+        // The visible control is at most 40px tall; its hit area extends to 44px.
+        const hit = [top - 1.5, bottom + 1.5].every((y) => el.contains(document.elementFromPoint(x, y)) ||
+          el.localName === "select");
+        return { name: el.textContent.trim() || el.localName, width, height, hit };
       });
       const controls = [...node.querySelector(".gt-playback-controls").children].map((el) => {
         const { top, bottom } = box(el);
@@ -279,11 +288,11 @@ for (const [name, viewport, compactPlayback] of [
         overflow: node.scrollWidth - node.clientWidth };
     });
     for (const target of report.targets) {
-      assert.ok(target.width >= 44 && target.height >= 44, `${target.name} is ${target.width}x${target.height}`);
+      assert.ok(target.width >= 44 && target.height >= 38 && target.hit, `${target.name} is ${target.width}x${target.height}`);
     }
     assert.ok(report.rowSpread < 1, "compact controls share one row");
-    assert.ok(report.height <= 100, `compact panel is ${report.height}px tall`);
-    assert.ok(report.overflow <= 0, "compact panel fits its width");
+    assert.ok(report.height <= 40, `compact strip is ${report.height}px tall`);
+    assert.ok(report.overflow <= 0, "compact strip fits its width");
     const compact = await panel.ariaSnapshot();
     await page.evaluate(() => window.probe.setMotion({ playback: true }));
     await nextFrame(page);

@@ -181,8 +181,8 @@ After selection, F2 enters built-in details. On narrow screens the lane picker
 uses one scrollable row so its controls do not squeeze out the plot in a
 fixed-height host. The picker row is superseded by clickable lane titles
 ([UI guidance](../design/ui-guidance.md) rule 4).
-Other relationships remain available in the disclosure, node context and
-catalogue. The phone treatment does not set or change orientation at detail
+Other relationships remain available in the Key and lists merged list and
+node context. The phone treatment does not set or change orientation at detail
 levels. Mixed, uncertain, month/year-precision, vertical and wide coarse-pointer
 timelines retain the foundation representation.
 

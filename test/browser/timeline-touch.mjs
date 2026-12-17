@@ -140,13 +140,14 @@ test("B/C/F/G: measured grouping, keyboard details and focus return, internal ed
   await page.keyboard.press("Shift+Equal");
   await page.waitForFunction((range) => document.querySelector("#station-log output").textContent !== range, oldRange);
   await root.getByRole("button", { name: "Fit timeline" }).click();
-  await root.locator(".gt-catalogue summary").click();
-  await root.getByRole("button", { name: /Undated field notebook\. Date not supplied/ }).click();
+  await root.getByRole("button", { name: "Key and lists", exact: true }).click();
+  const lists = root.getByRole("dialog", { name: "Key and lists", exact: true });
+  await lists.getByRole("button", { name: /· Undated field notebook\.$/ }).click();
   await details.getByText("Date not supplied", { exact: true }).waitFor();
   await details.getByRole("button", { name: /Undated field notebook.*Atlas Field Program.*references/ }).click();
   await details.getByText("No plotted route: an endpoint is undated.", { exact: true }).waitFor();
   assert.equal(await details.getByRole("button", { name: "Reveal on timeline" }).count(), 0);
-  const catalogueEntry = root.locator(".gt-catalogue").getByRole("button", { name: /^Shoal Observatory\./ });
+  const catalogueEntry = lists.getByRole("button", { name: /· Shoal Observatory\.$/ });
   await catalogueEntry.focus();
   await page.keyboard.press("Enter");
   await details.getByRole("button", { name: "Reveal on timeline" }).focus();
@@ -285,10 +286,9 @@ test("G: desktop, short landscape and 320px portrait, dark mode and untruncated 
   await page.getByRole("button", { name: "Dark theme" }).click();
   assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
   const station = page.locator("#station-log");
-  const catalogue = station.locator(".gt-catalogue");
-  await catalogue.locator("summary").click();
-  await catalogue.getByRole("button", {
-    name: longNodeName, exact: true,
+  await station.getByRole("button", { name: "Key and lists", exact: true }).click();
+  await station.getByRole("dialog", { name: "Key and lists", exact: true }).getByRole("button", {
+    name: `2020-01-09 · ${longLabel}.`, exact: true,
   }).click();
   assert.equal(await station.locator(".gt-inspector h3").textContent(), longLabel);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth === window.innerWidth));
@@ -417,10 +417,12 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
             }
             await root.getByRole("button", { name: "Close preview" }).click();
           } else if (id === "states" && !period) {
-            await root.locator(".gt-dated-relationships summary").click();
+            const lists = root.getByRole("button", { name: "Key and lists", exact: true });
+            await lists.click();
             await root.locator(".gt-stubs h3").waitFor();
-            const strip = await root.locator(".gt-stubs").innerText();
-            await root.locator(".gt-dated-relationships summary").click();
+            // Offscreen list rows skip rendering (content-visibility), so read text rather than innerText.
+            const strip = await root.locator(".gt-stubs").textContent();
+            await lists.click();
             for (const edge of states.edges.filter(({ source, target }) => target === "cfln" ||
               source === "gdr" || (source === "pl-exile" && target === "trjn") || target.startsWith("zone-"))) {
               for (const text of [names.get(edge.source), edge.phrase, names.get(edge.target), edge.date]) {
