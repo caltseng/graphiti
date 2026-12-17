@@ -62,6 +62,11 @@ export function timeAnnotations(
     if (links.length) eventCitations.set(event.id, resolveCitations(links, `${field} citations`));
   }
   if (named.some((period) => !period.label.trim())) throw new TypeError("Timeline context periods require labels.");
+  for (const { lane } of [...periods, ...events]) {
+    if (lane !== undefined && (typeof lane !== "string" || !lane.trim())) {
+      throw new TypeError("Timeline annotation lanes must be nonblank lane IDs.");
+    }
+  }
   const normalizedPeriods = normalizeTemporal(named, (period) => ({
     kind: "interval", start: period.start, end: { kind: "known", date: period.end },
   }));

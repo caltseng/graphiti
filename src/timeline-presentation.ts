@@ -32,6 +32,8 @@ export interface TimelineContextPeriod {
   readonly start: CalendarDate;
   readonly end: CalendarDate;
   readonly source?: string;
+  /** Owning lane ID. A lane-owned period is hidden while another lane is focused. */
+  readonly lane?: string;
 }
 
 export interface TimelineEvent {
@@ -40,6 +42,8 @@ export interface TimelineEvent {
   readonly placement: Extract<TemporalPlacement, { kind: "point" }> |
     (Extract<TemporalPlacement, { kind: "interval" }> & { readonly end: { readonly kind: "known"; readonly date: CalendarDate } });
   readonly source?: string;
+  /** Owning lane ID. A lane-owned event is hidden while another lane is focused. */
+  readonly lane?: string;
   /** Ordered citations for the event detail line. */
   readonly citations?: readonly ChartCitation[];
   /** Legacy primary citation. Use `citations` to supply multiple markers. */

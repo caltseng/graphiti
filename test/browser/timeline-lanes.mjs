@@ -343,3 +343,68 @@ test("J: compact density keeps 44px touch targets on a coarse-pointer phone", as
   assert.deepEqual((await labelOverlaps(root)).overlaps, []);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
 });
+
+test("J / P0-08: lane focus scopes lane-owned periods and the Key and lists index", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+  await page.evaluate(async () => {
+    const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const day = (value) => ({ kind: "point", date: { value } });
+    const nodes = [["a1", "A", "1900"], ["a2", "A", "1920"], ["b1", "B", "1930"], ["b2", "B", "1950"]]
+      .map(([id, lane, year]) => ({ id, kind: "body", lane, year, label: `${lane} body ${id}` }));
+    const edges = [["a1", "a2", "1920"], ["a1", "b1", "1930"], ["b1", "b2", "1950"]]
+      .map(([source, target, year]) => ({ id: `${source}>${target}`, source, target, year, kind: "split" }));
+    const result = createTimeline({ nodes, edges }, {
+      placementOf: (node) => day(node.year), edgePlacementOf: (edge) => day(edge.year), isStructural: () => true,
+      lanes: { order: ["A", "B"], of: (node) => node.lane },
+    });
+    if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+    const host = document.createElement("div");
+    host.id = "scoped";
+    document.querySelector("main").prepend(host);
+    const year = (value) => ({ value });
+    window.scoped = mountTimeline(host, result.value, {
+      name: "Scoped lanes", nodeLabel: (node) => node.label, laneTitle: (lane) => `Lane ${lane}`,
+      initialView: { ...resetTimelineView(result.value), orientation: "horizontal" },
+      presentationData: { contextPeriods: [
+        { label: "A era", lane: "A", start: year("1905"), end: year("1915") },
+        { label: "B era", lane: "B", start: year("1935"), end: year("1945") },
+        { label: "Shared era", start: year("1922"), end: year("1928") },
+      ] },
+    });
+  });
+  const root = page.locator("#scoped");
+  await root.scrollIntoViewIfNeeded();
+  const periods = () => root.locator(".gt-period-label").allTextContents();
+  const bands = () => root.locator(".gt-surface .gt-period-band").count();
+  await root.locator(".gt-period-label").first().waitFor();
+  assert.deepEqual((await periods()).sort(), ["A era", "B era", "Shared era"]);
+  const allBands = await bands();
+  await root.getByRole("button", { name: "Show only Lane A", exact: true }).click();
+  await root.locator(".gt-lane-focus-chip").waitFor();
+  await nextFrame(page);
+  assert.deepEqual((await periods()).sort(), ["A era", "Shared era"]);
+  assert.equal(await bands(), allBands * 2 / 3, "the other lane's era is not shaded");
+  await root.locator(".gt-lists-toggle").click();
+  const listed = () => root.locator(".gt-lists-index li > :is(button, span) [data-gt-action], .gt-lists-index li > button[data-gt-action]")
+    .evaluateAll((controls) => [...new Set(controls.map((control) => control.dataset.gtAction))].sort());
+  await root.locator(".gt-lists-index li").first().waitFor();
+  assert.deepEqual(await listed(), ['["edge","a1>a2"]', '["edge","a1>b1"]', '["node","a1"]', '["node","a2"]']);
+  assert.match(await root.locator(".gt-lists-index p").first().textContent(), /^2 entries and 2 relationships in Lane A\./);
+  const shaded = () => root.locator(".gt-surface .gt-period-band > title").evaluateAll((titles) =>
+    [...new Set(titles.map((title) => title.textContent.split(" \u00b7 ")[0]))].sort());
+  await page.evaluate(() => window.scoped.setView({ ...window.scoped.getView(), orientation: "vertical" }));
+  await nextFrame(page);
+  await nextFrame(page);
+  assert.equal(await page.evaluate(() => window.scoped.getView().focusedLane), "A");
+  assert.deepEqual(await shaded(), ["A era", "Shared era"], "vertical focus shades only owned and shared eras");
+  assert.doesNotMatch(await root.textContent(), /B era/, "the vertical key omits the other lane's era");
+  await page.evaluate(() => window.scoped.setView({ ...window.scoped.getView(), orientation: "horizontal" }));
+  await nextFrame(page);
+  await root.locator(".gt-lane-focus-chip").click();
+  await nextFrame(page);
+  assert.equal(await page.evaluate(() => window.scoped.getView().focusedLane), undefined);
+  assert.equal((await listed()).length, 7, "clearing focus restores the full index");
+  assert.deepEqual((await periods()).sort(), ["A era", "B era", "Shared era"]);
+  await page.evaluate(() => window.scoped.destroy());
+});
