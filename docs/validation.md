@@ -664,9 +664,11 @@ A separate drag at each of those levels and orientations crosses the later
 tile hand-off. On each presented frame it checks that every initially visible
 trail-pinned card still inside the view is drawn in the main drawing or
 represented by the visible overscan tile, including when that tile omits the
-record or its copy is clipped across lanes. The gate checks both viewport axes
-and repeats the hand-off at 1000x720 for vertical Overview and horizontal
-Decades. The pan-budget gate remains p95 under 20 ms and no task over 50 ms.
+record or its copy is outside the visible plot, including behind the pinned
+time axis. The gate checks both viewport axes and repeats the hand-off at
+1000x720 for vertical Overview and horizontal Decades, including a scrolled
+Decades case in forced colors. The pan-budget gate remains p95 under 20 ms
+and no task over 50 ms.
 On Graphiti `2759ee67`, the new check reports missing Observatory cards in both
 orientations. In a separate matched vertical production budget run on Windows
 (Chromium 145.0.7632.6, Ryzen 9 5900HS, 1440x900), the prepared base and fix

@@ -36,16 +36,21 @@ function installReader() {
     window.panMoving = moving;
   }).observe(document.querySelector("#scale-probe"), { subtree: true, attributes: true, attributeFilter: ["class"] });
   window.panReader = {
-    view() {
+    view(excludeAxis = false) {
       const viewport = document.querySelector("#scale-probe .gt-viewport");
       const rect = viewport.getBoundingClientRect();
       const left = rect.left + viewport.clientLeft, top = rect.top + viewport.clientTop;
       const box = { left, top, right: left + viewport.clientWidth, bottom: top + viewport.clientHeight };
+      if (excludeAxis) {
+        const axis = viewport.closest(".gt-frame").querySelector(".gt-axis").getBoundingClientRect();
+        if (vertical()) box.left = Math.max(box.left, axis.right);
+        else box.top = Math.max(box.top, axis.bottom);
+      }
       const [start, end] = span(box);
       return { start, end, box };
     },
-    drawn(minimum) {
-      const { start, end, box } = this.view();
+    drawn(minimum, excludeAxis = false) {
+      const { start, end, box } = this.view(excludeAxis);
       const marks = [];
       for (const node of document.querySelectorAll(
         "#scale-probe :is(.gt-labels, .gt-tile-labels) :is(.gt-node-label, .gt-group-label):not(.gt-hit)")) {
@@ -213,29 +218,36 @@ for (const orientation of ["horizontal", "vertical"]) {
     const plot = page.locator("#scale-probe .gt-viewport");
     const vertical = orientation === "vertical";
     const failures = [];
-    for (const [level, years, narrow] of [["overview", 90], ["decades", 38], ["years", 12],
-      vertical ? ["overview", 90, true] : ["decades", 38, true]]) {
+    const cases = [["overview", 90], ["decades", 38], ["years", 12],
+      vertical ? ["overview", 90, true] : ["decades", 38, true]];
+    if (!vertical) cases.push(["decades", 38, true, true]);
+    for (const [level, years, narrow, axisOcclusion] of cases) {
       if (narrow) await page.setViewportSize({ width: 1000, height: 720 });
+      if (axisOcclusion) await page.emulateMedia({ forcedColors: "active" });
       // Leave room to get past the hand-over even at the widest span.
       await setSpan(page, years, level === "overview" ? 1920 : 1970);
       await nextFrame(page);
       await settledMotion(page);
       assert.equal(await page.locator("#scale-probe .graphiti-timeline").getAttribute("data-level"), level);
+      if (axisOcclusion) {
+        await plot.evaluate((node) => { node.scrollTop = 616; });
+        await nextFrame(page);
+      }
       const box = await geometry(plot);
       const origin = { x: box.x + box.width * (vertical ? 0.5 : 0.88), y: box.y + box.height * (vertical ? 0.88 : 0.5) };
       await page.mouse.move(origin.x, origin.y);
       await page.mouse.down();
       await page.evaluate((vertical) => {
         const viewport = document.querySelector("#scale-probe .gt-viewport");
-        const visibleAtRest = new Set(window.panReader.drawn(1).filter(({ onScreen }) => onScreen).map(({ key }) => key));
+        const visibleAtRest = new Set(window.panReader.drawn(1, true).filter(({ onScreen }) => onScreen).map(({ key }) => key));
         const cards = [...viewport.querySelectorAll(".gt-labels .gt-view-pin.gt-trail-pin[data-gt-action]")]
           .filter((card) => visibleAtRest.has(card.dataset.gtAction));
         window.pinCoverage = { observed: 0, missing: new Set() };
         const channel = new MessageChannel();
         channel.port1.onmessage = () => {
           if (!viewport.querySelector(".is-panning, .is-gliding")) return;
-          const { box } = window.panReader.view();
-          const drawn = new Set(window.panReader.drawn(1).filter(({ onScreen }) => onScreen).flatMap(({ ids }) => ids));
+          const { box } = window.panReader.view(true);
+          const drawn = new Set(window.panReader.drawn(1, true).filter(({ onScreen }) => onScreen).flatMap(({ ids }) => ids));
           for (const card of cards) {
             const rect = card.getBoundingClientRect();
             const overlap = vertical ? Math.min(rect.bottom, box.bottom) - Math.max(rect.top, box.top) :
@@ -271,7 +283,7 @@ for (const orientation of ["horizontal", "vertical"]) {
         cancelAnimationFrame(window.pinSampler);
         return { observed: window.pinCoverage.observed, missing: [...window.pinCoverage.missing] };
       });
-      const label = narrow ? `${level} (narrow viewport)` : level;
+      const label = axisOcclusion ? `${level} (scrolled beneath the pinned axis)` : narrow ? `${level} (narrow viewport)` : level;
       if (!observed) failures.push(`${label}: did not exercise the later tile hand-over with in-view pinned cards`);
       if (missing.length) failures.push(`${label}: pinned cards disappeared while still inside the view: ${missing.join(", ")}`);
     }

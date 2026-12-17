@@ -532,6 +532,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let paintedViewport: LabelSize | undefined;
   const viewportSize = () => ({ width: viewport.clientWidth, height: viewport.clientHeight });
   let crossScroll = 0;
+  let paintedAxisCross = 0;
   let zoomInput: ZoomInput = "step";
   let zoomAnchor: { domain: TimeDomain; vertical: boolean; pixel: number; date: number;
     length: number; origin: number; input: ZoomInput } | undefined;
@@ -2101,6 +2102,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     alignStoryFocus();
     paintedViewport = viewportSize();
     crossScroll = viewport[scrollAxis()];
+    paintedAxisCross = plan.axisCross;
     finishPaint(frame, Boolean(plan.phone));
     if (!plan.phone && presentation === "calendar" && win!.performance.now() - paintStart < tilePaintLimit) {
       startTiles(frame, frame.vertical ? frame.height : Math.max(64, plotLayout.crossExtent), plotLayout);
@@ -2314,6 +2316,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const vertical = view.orientation === "vertical";
     const handover = plotFrame.dataset.gtPanSide === "1";
     const limit = (vertical ? paintedViewport?.height : paintedViewport?.width) ?? 0;
+    const crossStart = crossScroll + paintedAxisCross;
     const crossEnd = crossScroll + ((vertical ? paintedViewport?.width : paintedViewport?.height) ?? 0);
     let visibleTileIds: Set<string> | undefined;
     for (const pin of pins) {
@@ -2332,7 +2335,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           // Main pins are visited before tile pins, so frames without a candidate skip tile coverage.
           visibleTileIds ??= new Set();
         } else if (visibleTileIds && overlap >= 1 && card.tile?.hasAttribute("data-gt-shown") &&
-            card.cross < crossEnd && card.cross + card.crossSize > crossScroll) {
+            card.cross < crossEnd && card.cross + card.crossSize > crossStart) {
           for (const id of card.ids) visibleTileIds.add(id);
         }
       }
