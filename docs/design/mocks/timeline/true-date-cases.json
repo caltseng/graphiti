@@ -1,0 +1,16 @@
+[
+  ["true-overview", "true=overview"],
+  ["true-decades", "true=decades"],
+  ["true-years", "true=years"],
+  ["true-months", "true=months"],
+  ["true-vertical-overview", "true=overview&vertical=1"],
+  ["true-vertical-decades", "true=decades&vertical=1"],
+  ["true-vertical-years", "true=years&vertical=1"],
+  ["true-vertical-months", "true=months&vertical=1"],
+  ["true-phone-overview", "true=overview&vertical=1", 390],
+  ["true-phone-decades", "true=decades&vertical=1", 390],
+  ["true-phone-years", "true=years&vertical=1", 390],
+  ["true-phone-detail", "true=months&vertical=1", 390],
+  ["true-history-overview", "true=overview&vertical=1&history=1", 1440, false],
+  ["true-group-preview", "true=months&vertical=1&preview=1", 390, false]
+]

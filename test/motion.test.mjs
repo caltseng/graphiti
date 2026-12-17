@@ -113,6 +113,24 @@ test("M8: a released flick coasts, bounces back inside its bounds and eases onto
   assert.equal(clock.frames.size, 0);
 });
 
+test("M8: a skipped easing frame still paints the destination before settlement", () => {
+  const clock = frameClock();
+  const glide = createGlide(clock.win);
+  const moving = [];
+  let rested;
+  glide.release({ x: 30, y: 0 }, {
+    bounds: { minX: 0, maxX: 100, minY: 0, maxY: 0 },
+    settle: () => ({ x: 50, y: 0 }),
+    paint: point => { if (glide.active) moving.push(point.x); },
+    done: point => { rested = point.x; },
+  });
+  clock.advance(16);
+  clock.advance(1000);
+  clock.advance(16);
+  assert.equal(rested, 50);
+  assert.equal(moving.at(-1), rested);
+});
+
 test("M8: a still release past the extent springs straight back onto it, never past it inward", () => {
   const clock = frameClock();
   const glide = createGlide(clock.win);

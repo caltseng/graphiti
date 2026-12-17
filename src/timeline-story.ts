@@ -3,7 +3,7 @@ import { appendCitations, type ChartCitation } from "./chart-citations.js";
 import { actionKey } from "./timeline-action.js";
 import type { NormalizedPlacement } from "./temporal.js";
 import type { Timeline, TimelineEdge, TimelineNode } from "./timeline.js";
-import { describePlacement } from "./timeline-annotations.js";
+import { describeExactDate, describePlacement } from "./timeline-annotations.js";
 import { formatCalendarDay } from "./timeline-calendar.js";
 
 type StoryText = <K extends "p" | "h4">(tag: K, text: string) => HTMLElementTagNameMap[K];
@@ -75,7 +75,7 @@ export function selectedStory<N extends GraphNode, E extends GraphEdge>(
     const { record, placement } = edge;
     const text = phrase(record);
     const key = placement.kind === "unplaced" ? actionKey("edge", record.id) :
-      JSON.stringify([record.source, text, describePlacement(placement)]);
+      JSON.stringify([record.source, text, placement]);
     const sentence = sentences.get(key);
     if (sentence) sentence.edges.push(edge);
     else sentences.set(key, { edges: [edge], source: record.source, phrase: text, day: firstDay(placement) });
@@ -98,10 +98,12 @@ export function storyEmphasis<E>(
 ): "member" | "quiet" {
   if (kind === "node") return story.members.has(id) ? "member" : "quiet";
   if (kind === "edge") return story.edges.has(id) ? "member" : "quiet";
-  if (kind === "route") {
+  if (kind === "route" || kind === "group") {
     let ids: unknown;
     try { ids = JSON.parse(id); } catch { return "quiet"; }
-    return Array.isArray(ids) && ids.length > 0 && ids.every((edge) => story.edges.has(String(edge))) ? "member" : "quiet";
+    return Array.isArray(ids) && ids.length > 0 && (kind === "group"
+      ? ids.some(node => story.members.has(String(node)))
+      : ids.every(edge => story.edges.has(String(edge)))) ? "member" : "quiet";
   }
   return "quiet";
 }
@@ -126,7 +128,7 @@ export function storySentences<E extends GraphEdge>(story: TimelineStory<E>, pan
   const list = new Intl.ListFormat("en", { type: "conjunction" });
   for (const { edges, source, phrase, day } of story.sentences) {
     const item = element("li", "gt-story-sentence");
-    const dates = [...new Set(edges.map(({ placement }) => describePlacement(placement)))].join("; ");
+    const dates = [...new Set(edges.map(({ placement }) => describePlacement(placement, describeExactDate)))].join("; ");
     const time = element("time", "gt-story-year", day === null ? "Undated" : formatCalendarDay(day, "year"));
     time.title = dates;
     if (day !== null) time.dateTime = formatCalendarDay(day, "day");
@@ -146,7 +148,7 @@ export function nodeStory<N>(
   node: TimelineNode<N>, related: HTMLUListElement | undefined, reveal: HTMLButtonElement | undefined, text: StoryText,
   story: readonly Node[] = [],
 ): [HTMLParagraphElement, ...Node[]] {
-  return [text("p", describePlacement(node.placement)), ...story,
+  return [text("p", describePlacement(node.placement, describeExactDate)), ...story,
     ...(related ? [text("h4", story.length ? "Other relationships" : "Related entries"), related] : []),
     ...(reveal ? [reveal] : [])];
 }
@@ -157,6 +159,6 @@ export function edgeStory<E extends GraphEdge>(
 ): [HTMLParagraphElement, ...Node[]] {
   return [text("p", `${source} \u2192 ${target}`), ...(type ? [text("p", type)] : []),
     text("p", edge.record.id),
-    ...(edge.placement.kind === "unplaced" ? [] : [text("p", describePlacement(edge.placement))]),
+    ...(edge.placement.kind === "unplaced" ? [] : [text("p", describePlacement(edge.placement, describeExactDate))]),
     endpoints, reveal ?? text("p", "No plotted route: an endpoint is undated."), ...story];
 }

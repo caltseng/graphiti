@@ -252,10 +252,11 @@ export function createGlide(win: Pick<Window, "requestAnimationFrame" | "cancelA
         const tick = (now: number) => {
           const progress = Math.min(1, (now - time) / glideTiming.settle);
           const eased = 1 - (1 - progress) ** 3;
-          if (progress === 1) return finish(to);
-          current = { x: from.x + (to.x - from.x) * eased, y: from.y + (to.y - from.y) * eased };
+          // A missed frame can skip the whole tail of the ease. Paint the exact
+          // destination while still moving, then retire it on the next frame.
+          current = progress === 1 ? to : { x: from.x + (to.x - from.x) * eased, y: from.y + (to.y - from.y) * eased };
           target.paint(current);
-          frame = win.requestAnimationFrame(tick);
+          frame = win.requestAnimationFrame(progress === 1 ? () => finish(to) : tick);
         };
         frame = win.requestAnimationFrame(tick);
       };

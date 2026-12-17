@@ -9,10 +9,9 @@ import type { TimelineContextPeriod } from "./timeline-presentation.js";
 import type { TimelineEvent } from "./timeline-presentation.js";
 import { normalizeTemporal } from "./temporal.js";
 import type { NormalizedPlacement, TemporalRecord } from "./temporal.js";
-import { describeMonthDate, describePlacement } from "./timeline-annotations.js";
+import { describeMonthDate, describePlacement, spokenPlacement } from "./timeline-annotations.js";
 import type { LabelSize } from "./timeline.js";
 import { timeScale } from "./timeline-viewport.js";
-import { packVerticalLabels } from "./timeline-vertical.js";
 import type { PlotMarks } from "./timeline-plot-contract.js";
 import { isNavigationHref } from "./validation.js";
 
@@ -149,7 +148,7 @@ export function layoutTimeAnnotations(
   let periodCross = 0;
   const periods = annotations.periods.filter(({ placement }) => {
     const range = annotationBounds(placement);
-    return range !== undefined && range[0] <= domain.end && range[1] >= domain.start;
+    return range !== undefined;
   }).map((period) => {
     const size = measure(period.record.label, "period");
     const cross = periodCross;
@@ -158,28 +157,13 @@ export function layoutTimeAnnotations(
   });
   const candidates = level === "months" ? annotations.events.flatMap((event) => {
     const range = annotationBounds(event.placement);
-    if (!range || range[0] > domain.end || range[1] < domain.start) return [];
-    const start = Math.max(0, scale.project(range[0]));
-    const end = Math.min(length, scale.project(range[1]));
+    if (!range) return [];
+    const start = scale.project(range[0]);
+    const end = scale.project(range[1]);
     const size = measure(event.record.label, "event", eventDate(event.placement));
-    const labelLength = vertical ? size.height : size.width;
-    const labelAlong = Math.max(0, Math.min(start + (vertical ? 0 : 10), Math.max(0, length - labelLength)));
+    const labelAlong = start;
     return [{ event, start, end, size, labelAlong }];
   }).sort((a, b) => a.start - b.start || a.event.record.id.localeCompare(b.event.record.id)) : [];
-  if (stacked && vertical) {
-    const heading = candidates.length ? measure(annotations.eventHeading, "heading") : { width: 0, height: 0 };
-    const eventHeadingSize = { width: heading.width, height: Math.min(heading.height, length + inset) };
-    const positions = packVerticalLabels(candidates.map(({ start, size }) => ({ start, height: size.height })),
-      length, eventHeadingSize.height + 8, 6, inset);
-    const events = candidates.map((candidate, i) =>
-      ({ ...candidate, size: { ...candidate.size, height: positions[i]!.height },
-        labelAlong: positions[i]!.y, row: positions[i]!.column }));
-    const eventRowCross = events.length
-      ? Math.max(64, eventHeadingSize.width + 20, ...events.map(({ size }) => size.width + 20)) : 0;
-    return { periods, events, periodCross, eventHeadingCross: 0, eventRowCross,
-      eventHeading: annotations.eventHeading, eventHeadingSize, sharedHeading: false, stacked: true,
-      crossStart: axisCross + periodCross + eventRowCross * ((positions.at(-1)?.column ?? 0) + 1) };
-  }
   const occupied: number[] = [];
   const events = candidates.map((candidate) => {
     const labelLength = vertical ? candidate.size.height : candidate.size.width;
@@ -214,8 +198,8 @@ export function renderTimeAnnotations(
   for (const { period } of layout.periods) {
     const range = annotationBounds(period.placement);
     if (!range) continue;
-    const start = Math.max(0, scale.project(range[0]));
-    const end = Math.min(length, scale.project(range[1]));
+    const start = scale.project(range[0]);
+    const end = scale.project(range[1]);
     const rect = vertical
       ? { x: 0, y: start, width: crossExtent, height: end - start }
       : { x: start, y: 0, width: end - start, height: crossExtent };
@@ -238,14 +222,14 @@ export function renderTimeAnnotations(
   for (const { period, size, cross } of vertical ? [] : layout.periods) {
     const range = annotationBounds(period.placement);
     if (!range) continue;
-    const labelLength = vertical ? size.height : size.width;
-    const along = Math.max(0, Math.min(scale.project(range[0]), length - labelLength));
+    const along = scale.project(range[0]);
     const label = doc.createElement("span");
     label.className = "gt-period-label";
     label.textContent = period.record.label;
     label.title = [describePlacement(period.placement), period.record.source].filter(Boolean).join(" · ");
     label.setAttribute("role", "note");
-    label.setAttribute("aria-label", [period.record.label, label.title].filter(Boolean).join(". "));
+    label.setAttribute("aria-label", [period.record.label, spokenPlacement(period.placement), period.record.source]
+      .filter(Boolean).join(". "));
     label.style.left = `${vertical ? axisCross + cross : along + inset}px`;
     label.style.top = `${vertical ? along + inset : axisCross + cross}px`;
     label.style.width = `${size.width}px`;
@@ -296,7 +280,7 @@ export function renderTimeAnnotations(
     control.className = "gt-event-label";
     if (layout.periods.length <= 1) control.dataset.unbacked = "";
     decorateEventLabel(control, event.record.label, eventDate(placement));
-    control.setAttribute("aria-label", `${event.record.label}. ${describePlacement(placement)}`);
+    control.setAttribute("aria-label", `${event.record.label}. ${spokenPlacement(placement)}`);
     control.title = [event.record.label, describePlacement(placement), event.record.source].filter(Boolean).join(" · ");
     control.dataset.gtAction = actionKey("event", event.record.id);
     control.style.left = `${vertical ? cross + 14 : labelAlong + inset}px`;
@@ -333,13 +317,13 @@ export function renderTimeAxis(
     if (vertical) tick.style.top = `${axisInset + along}px`;
     else {
       tick.style.left = `${axisInset + along}px`;
-      if (along > length - 88) tick.dataset.end = "";
     }
     labels.append(tick);
   }
   if (ticks?.ticks.length) {
     const span = domain.end - domain.start;
-    for (const side of [{ start: domain.start - span, end: domain.start }, { start: domain.end, end: domain.end + span }]) {
+    for (const offset of [-5, -4, -3, -2, -1, 1, 2, 3, 4, 5]) {
+      const side = { start: domain.start + offset * span, end: domain.end + offset * span };
       for (const { day, label } of calendarTicks(side, Math.max(1, length)).ticks) {
         const along = scale.project(day);
         if (along >= 0 && along < length) continue;

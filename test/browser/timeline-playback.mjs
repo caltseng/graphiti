@@ -22,14 +22,82 @@ async function setup(page, motion, fakeClock = false) {
     const host = document.createElement("main");
     host.id = "playback-test";
     document.body.replaceChildren(host);
-    window.mountProbe = (motion) => mountTimeline(host, data.value, {
-      motion, nodeLabel: ({ label }) => label, presentationData: { relationshipPhrase: ({ phrase }) => phrase },
+    window.mountProbe = (motion, initialView) => mountTimeline(host, data.value, {
+      motion, initialView, nodeLabel: ({ label }) => label, presentationData: { relationshipPhrase: ({ phrase }) => phrase },
     });
     window.probe = window.mountProbe(motion);
   }, motion);
   if (fakeClock) await page.clock.runFor(64);
   else await nextFrame(page);
 }
+
+test("M1: fit permits revealing the last card and a retained pan updates the playback camera", async t => {
+  const page = await pageFor(t, { reducedMotion: "reduce" });
+  await setup(page, { playback: true });
+  const root = page.locator("#playback-test");
+  const plot = root.locator(".gt-viewport");
+  const before = await page.evaluate(() => window.probe.getView().domain);
+  const box = await plot.boundingBox();
+  await page.evaluate(day => window.probe.playback.seek(day), (before.start + before.end) / 2);
+  const line = root.locator(".gt-playback-cursor");
+  const origin = await line.boundingBox();
+  await page.mouse.move(box.x + box.width * 0.8, box.y + 30);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 10, box.y + 30, { steps: 8 });
+  await nextFrame(page);
+  const held = await line.boundingBox();
+  assert.ok(held.x < origin.x - 20);
+  await page.mouse.up();
+  await nextFrame(page);
+  assert.ok(Math.abs((await line.boundingBox()).x - held.x) < 2);
+  await page.evaluate(() => window.probe.playback.stop());
+  const after = await page.evaluate(() => window.probe.getView().domain);
+  assert.ok(after.start > before.start);
+  const last = await plot.locator('.gt-node-label[data-gt-action*="Accession"]').boundingBox();
+  assert.ok(last.x + last.width <= box.x + box.width);
+  const scrub = root.locator(".gt-playback input");
+  assert.equal(Number(await scrub.getAttribute("min")), after.start);
+  assert.equal(Number(await scrub.getAttribute("max")), after.end);
+  await page.evaluate(day => window.probe.playback.seek(day), (after.start + after.end) / 2);
+  const cursor = await root.locator(".gt-playback-cursor").boundingBox();
+  assert.ok(Math.abs(cursor.x - box.x - box.width / 2) < 2);
+  const mask = await root.locator("clipPath rect").evaluate(rect => {
+    const matrix = new DOMMatrix(getComputedStyle(rect).transform);
+    return { start: matrix.e, end: matrix.e + matrix.a * rect.width.baseVal.value };
+  });
+  assert.ok(Math.abs(mask.start) < 1, "reverse pan can expose all original history");
+  assert.ok(Math.abs(mask.end - mask.start - (box.width - 32) / 2 - (origin.x - held.x)) < 2);
+  await page.evaluate(() => {
+    window.probe.playback.stop();
+    window.probe.reveal({ kind: "node", id: "Accession" });
+  });
+  await nextFrame(page);
+  assert.deepEqual(await page.evaluate(() => window.probe.getView().domain), after);
+  await page.evaluate(() => {
+    const view = window.probe.getView();
+    window.savedCamera = view;
+    window.probe.reveal(view.selection);
+    window.probe.setView({ ...view, domain: { start: view.domain.start, end: view.domain.start + 365 } });
+  });
+  await nextFrame(page);
+  assert.equal(await page.evaluate(() => window.probe.getView().domain.start), after.start);
+  await page.evaluate(() => window.probe.setView(window.savedCamera));
+  await nextFrame(page);
+  assert.deepEqual(await page.evaluate(() => window.probe.getView().domain), after);
+  await page.evaluate(() => {
+    window.probe.setView(window.savedCamera);
+    window.probe.fit();
+  });
+  await nextFrame(page);
+  assert.deepEqual(await page.evaluate(() => window.probe.getView().domain), before);
+  await page.evaluate(() => {
+    const saved = window.savedCamera;
+    window.probe.destroy();
+    window.probe = window.mountProbe({ playback: true }, saved);
+  });
+  await nextFrame(page);
+  assert.deepEqual(await page.evaluate(() => window.probe.getView().domain), after);
+});
 
 test("M1: off and false add no resources; runtime disable restores the original chart", async (t) => {
   const page = await pageFor(t);

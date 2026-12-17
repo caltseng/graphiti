@@ -83,6 +83,42 @@ const yearStart = (day) => {
   return date.getUTCMonth() === 0 && date.getUTCDate() === 1 && date.getUTCHours() === 0 ? date.getUTCFullYear() : null;
 };
 
+test("M8: an explicit camera supersedes a held drag or running glide", async t => {
+  const page = await pageFor(t, { reducedMotion: "no-preference" });
+  const still = await mountGlideProbe(page, { glide: false });
+  const { x, y, width } = await geometry(still);
+  await page.mouse.move(x + width / 2, y + 8);
+  await page.mouse.down();
+  await page.mouse.move(x + width / 2 - 160, y + 8, { steps: 4 });
+  const requested = await page.evaluate(() => {
+    const view = window.probe.getView();
+    const domain = { start: view.domain.start, end: view.domain.start + 3650 };
+    window.probe.setView({ ...view, domain });
+    return domain;
+  });
+  await nextFrame(page);
+  await page.mouse.up();
+  await nextFrame(page);
+  assert.deepEqual(await page.evaluate(() => window.probe.getView().domain), requested);
+  await page.mouse.move(x + width / 2, y + 8);
+  await page.mouse.down();
+  await page.mouse.move(x + width / 2 - 160, y + 8, { steps: 4 });
+  await page.evaluate(() => window.probe.reveal({ kind: "node", id: "shoal" }));
+  await nextFrame(page);
+  const revealed = await startOf(page);
+  assert.ok(revealed < requested.start);
+  await page.mouse.up();
+  await nextFrame(page);
+  assert.equal(await startOf(page), revealed);
+  const plot = await mountGlideProbe(page, undefined);
+  const original = await page.evaluate(() => window.probe.getView());
+  await flick(page, plot);
+  assert.ok(await glidingNow(page));
+  await page.evaluate(view => window.probe.setView(view), original);
+  await rest(page);
+  assert.deepEqual(await page.evaluate(() => window.probe.getView()), original);
+});
+
 test("M8: a released flick keeps gliding, then rests with its start on the axis's round unit", async (t) => {
   const page = await pageFor(t, { reducedMotion: "no-preference" });
   const still = await mountGlideProbe(page, { glide: false });
@@ -100,10 +136,12 @@ test("M8: a released flick keeps gliding, then rests with its start on the axis'
   assert.ok(glided > plain * 1.3, `inertia carried the pan beyond the drag: ${glided} vs ${plain} days`);
   const year = yearStart(initial + glided);
   assert.ok(year !== null && year % 5 === 0, `rest start ${new Date((initial + glided) * 86_400_000).toISOString()}`);
-  // The settled layout eases out of the moving one's positions (a short keyed flip), then nothing keeps animating.
+  // A settled camera can retain a translation, but must stop moving.
   await page.waitForFunction(() => !document.querySelector("#glide-probe .gt-surface").getAnimations({ subtree: true }).length,
     null, { timeout: 1000 });
-  assert.equal(await page.locator("#glide-probe .gt-frame").evaluate((node) => node.style.getPropertyValue("--gt-pan")), "");
+  const offset = await panNow(page);
+  await nextFrame(page);
+  assert.equal(await panNow(page), offset);
 });
 
 test("M8: a press during a glide stops it where it is and only a later still click activates", async (t) => {
@@ -133,7 +171,9 @@ test("M8: a press during a glide stops it where it is and only a later still cli
   await rest(page);
   const stopped = await startOf(page);
   assert.ok(stopped > initial, "lifting settles from the held value, not the release point");
-  assert.equal(await pan(), "");
+  const snapped = await pan();
+  await nextFrame(page);
+  assert.equal(await pan(), snapped);
   assert.equal((await page.evaluate(() => window.probe.getView())).selection, null, "the stopping tap does not activate");
   // The rest repaint can move cards, so target one that is under the pointer now.
   const still = await findCard();
@@ -161,12 +201,12 @@ test("M8: the pan bounces softly at the extent and settles inside it", async (t)
     await rest(page);
   }
   const atEdge = await startOf(page);
+  const edgeOffset = await panNow(page);
   const box = await geometry(plot);
   await page.mouse.move(box.x + box.width * .2, box.y + 8);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width * .6, box.y + 8, { steps: 4 });
-  const overshoot = await plot.evaluate((node) => Number.parseFloat(
-    node.closest("#glide-probe").querySelector(".gt-frame").style.getPropertyValue("--gt-pan")) || 0);
+  const overshoot = await panNow(page) - edgeOffset;
   await page.mouse.up();
   assert.ok(overshoot > 0 && overshoot < box.width * .4 * .6, `rubber band resists past the edge: ${overshoot}px`);
   await rest(page);
@@ -236,7 +276,7 @@ test("M9: each ongoing body's end arrow shimmers once for 3 s when it comes into
     }).observe(host, { childList: true, subtree: true });
     window.observatoryDomain = observatoryDomain;
     window.probe = mountProductionTimeline(host, "horizontal", { motion: { stillGoing: true } });
-    window.probe.setView({ ...window.probe.getView(), domain: observatoryDomain(38) });
+    // Ongoing arrows live at the actual extent, not at the moving edge of a zoomed window.
   });
   const surface = surfaceOf(page);
   const glints = surface.locator(".gt-still-going");
@@ -442,7 +482,9 @@ test("M8: a wheel zoom after a glide settles from where it zoomed, not from the 
   const width = zoomed.end - zoomed.start;
   assert.ok(Math.abs(settled.start - zoomed.start) < width * .1,
     `the snap stays near the zoomed view: moved ${settled.start - zoomed.start} of ${width} days`);
-  assert.equal(await page.locator("#glide-probe .gt-frame").evaluate((node) => node.style.getPropertyValue("--gt-pan")), "");
+  const settledOffset = await panNow(page);
+  await nextFrame(page);
+  assert.equal(await panNow(page), settledOffset);
 });
 
 test("M8: destroying while a press holds a glide does not commit it to the host", async (t) => {
@@ -483,6 +525,8 @@ test("M8: a toolbar pan during a glide steps from where the glide is, not from w
   assert.ok(await glidingNow(page));
   await page.locator("#glide-probe button", { hasText: /^Later$/ }).click();
   await rest(page);
+  // Stopping the glide commits its offset; the queued toolbar paint then rebases it.
+  await nextFrame(page);
   const stepped = await startOf(page) - initial.start;
   const dragged = 180 / width * span;
   assert.ok(stepped > span * .25 + dragged * .8,

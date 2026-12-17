@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { normalizeTemporal } from "../dist/temporal.js";
 import { timelineLevel } from "../dist/timeline-level.js";
 import { curatedGroupTitle, detailMembership } from "../dist/timeline-groups.js";
+import { clusterNamer } from "../dist/timeline-names.js";
 import { layoutTimeAnnotations, timeAnnotations } from "../dist/timeline-months.js";
 import { describeDateRange, describeMonthDate } from "../dist/timeline-annotations.js";
 import { detailCardContent } from "../dist/timeline-detail-cards.js";
@@ -16,13 +17,27 @@ import { states, statesOptions, statesPresentation } from "../demo/ww2-fixtures.
 
 const domain = (years) => ({ start: 0, end: years * 365.2425 });
 
+test("P0-04: exact set, containing lane era, callback, then meaningful members", () => {
+  const model = createTimeline(states, statesOptions).value;
+  const members = (...ids) => model.nodes.filter(n => ids.includes(n.record.id));
+  const title = (nodes, custom) => clusterNamer(statesPresentation, () => custom)(nodes, n => n.label, 220, "Germany");
+  assert.equal(title(members("frg", "gdr"), "Other"), "The two German states");
+  assert.equal(title(members("zone-uk", "gdr"), "Other"), "Allied occupation of Germany");
+  assert.equal(title(members("nazi", "gdr"), "Regime change"), "Regime change");
+  for (const invalid of ["Germany", "Germany - 2 bodies", "2 entries", "2 members", "2"]) {
+    assert.match(title(members("nazi", "gdr"), invalid), /Nazi Germany.*German Democratic Republic/);
+  }
+  assert.throws(() => clusterNamer({ eras: [{ lane: "germany", title: "Invalid",
+    start: { value: "1950" }, end: { value: "1949" } }] }), /Invalid timeline era/);
+});
+
 test("F: detail cards distinguish known, ongoing, unknown and uncertain dates", () => {
   const date = value => ({ value });
   const cases = [
-    [{ kind: "interval", start: date("1850"), end: { kind: "ongoing" } }, "1850 \u2192"],
-    [{ kind: "interval", start: date("1831"), end: { kind: "unknown" } }, "1831 \u2013 ?"],
-    [{ kind: "interval", start: date("1606"), end: { kind: "known", date: date("1609") } }, "1606 \u2013 1609"],
-    [{ kind: "uncertain", earliest: date("1831"), latest: date("1850") }, "Uncertain: 1831 to 1850"],
+    [{ kind: "interval", start: date("1850"), end: { kind: "ongoing" } }, "1850–now"],
+    [{ kind: "interval", start: date("1831"), end: { kind: "unknown" } }, "1831–?"],
+    [{ kind: "interval", start: date("1606"), end: { kind: "known", date: date("1609") } }, "1606–1609"],
+    [{ kind: "uncertain", earliest: date("1831"), latest: date("1850") }, "Uncertain: 1831–1850"],
   ];
   for (const [original, expected] of cases) {
     const result = normalizeTemporal([{ id: "card" }], () => original);
@@ -31,7 +46,7 @@ test("F: detail cards distinguish known, ongoing, unknown and uncertain dates", 
     assert.equal(detailCardContent(placement, { start: -200000, end: 0 }).dates, expected);
     if (original.kind === "interval" && original.end.kind !== "known") {
       const context = detailCardContent(placement, domain(4));
-      assert.equal(context.context, true);
+      assert.equal(context.context, false);
       assert.equal(context.dates, expected);
     }
   }
@@ -118,12 +133,9 @@ test("P0-12 Scenario M: event tracks retain source precision and reserve labels 
   // Vertical labels wrap across lanes rather than extending the time axis.
   const stacked = layoutTimeAnnotations(annotations, domain, 100, 20, "months", true,
     () => ({ width: 130, height: 24 }), false, true);
-  assert.deepEqual(stacked.events.map(({ row }) => row), [0, 0, 1]);
-  assert.equal(stacked.crossStart, 20 + 2 * stacked.eventRowCross);
-  for (const [i, { row, labelAlong }] of stacked.events.entries()) {
-    assert.ok(labelAlong >= 32 && labelAlong + 24 <= 100);
-    if (i && row === stacked.events[i - 1].row) assert.ok(labelAlong >= stacked.events[i - 1].labelAlong + 24 + 6);
-  }
+  assert.deepEqual(stacked.events.map(({ row }) => row), [0, 1, 2]);
+  assert.equal(stacked.crossStart, 20 + stacked.eventHeadingCross + 3 * stacked.eventRowCross);
+  for (const event of stacked.events) assert.equal(event.labelAlong, event.start);
   assert.equal(layoutTimeAnnotations(annotations, domain, 1000, 20, "years", false,
     () => ({ width: 130, height: 24 })).events.length, 0);
   assert.throws(() => timeAnnotations([], [events[0], events[0]]), /unique nonempty/);
@@ -137,7 +149,7 @@ test("L: an aggregated route caption ranges mixed-precision dates chronologicall
     ({ record: { id }, placement: { kind: "point", date: { firstDay, original: { value, approximate } } } });
   const unplaced = { record: { id: "a" }, placement: { kind: "unplaced" } };
   assert.equal(describeDateRange([point("b", "1950", 7305), unplaced, point("c", "1940", 3652, true)]),
-    "About 1940 \u2013 1950");
+    "About 1940–1950");
   assert.equal(describeDateRange([unplaced, point("b", "1950", 7305)]), "1950");
 });
 
@@ -204,6 +216,12 @@ test("S: a selected story follows structural lineage, names contributors without
   }
   const zones = story.sentences.find(({ source, edges }) => source === "nazi" && edges.length > 1);
   assert.equal(zones.edges.length, 4);
+  const split = createTimeline({ ...states, edges: states.edges.map(edge =>
+    edge.id === "nazi>zone-us" ? { ...edge, date: "1945-06-06" } : edge) }, statesOptions);
+  assert.ok(split.ok);
+  const occupation = selectedStory(split.value, "de-empire", phrase).sentences.filter(s =>
+    s.source === "nazi" && s.phrase === zones.phrase);
+  assert.deepEqual(occupation.map(s => s.edges.length), [3, 1], "same-year events on distinct days stay separate");
   assert.equal(storyEmphasis(story, "node", "pl-exile"), "quiet");
   assert.equal(storyEmphasis(story, "route", JSON.stringify(zones.edges.map(({ record }) => record.id))), "member");
   assert.equal(selectedStory(model, "missing", phrase), undefined);
@@ -256,7 +274,7 @@ test("P0-12: actual CSS tokens meet text and meaningful-mark contrast in both th
 
 test("V: narrow detail levels read top to bottom unless the reader chose an orientation", () => {
   assert.equal(narrowDetailOrientation("decades", 390, "horizontal", false), "vertical");
-  assert.equal(narrowDetailOrientation("overview", 390, "vertical", false), "horizontal");
+  assert.equal(narrowDetailOrientation("overview", 390, "vertical", false), "vertical");
   assert.equal(narrowDetailOrientation("months", 390, "horizontal", true), "horizontal");
   assert.equal(narrowDetailOrientation("years", 1440, "horizontal", false), "horizontal");
   assert.deepEqual(chooseColumns(["a", "b", "c"], [], 2, (lane) => lane !== "a"), ["b", "c"]);

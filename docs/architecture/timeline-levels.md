@@ -101,14 +101,15 @@ the full name and placement. A
 does not replace the edge type, identity, or normalized date. Missing dates
 stay unplaced; the framework does not infer dates from targets.
 
-In horizontal page-flow detail views `curatedGroups` supply exact editorial sets.
-The first complete, disjoint set of at least two placed IDs in the same lane wins;
-missing, duplicate, overlapping or cross-lane sets cannot supply a partial title.
-Without a host set, only starts sharing a day and lane beyond the available row
-budget group together. This does not imply ancestry or replace edge identities.
-Other presentations use curated titles only for exact measured sets.
-When no curated label matches, the existing `groupTitle` callback and
-member-name summary still apply. `role(node)` and `headlineRelationships`
+Collision membership is independent of naming metadata. In 2D and 3D, an exact
+`curatedGroups` member set wins, then the first matching `presentationData.eras`
+entry in declaration order. Each `TimelineEra` has `lane` (ID), `title`,
+`start` and `end` (`CalendarDate`), and optional `source` (string). For example:
+`{ lane: "germany", title: "Allied occupation of Germany", start: { value: "1945" }, end: { value: "1949" } }`.
+Every member must start in that lane and span, including the full end year,
+month or day. Lifespans may continue past the era. A cluster straddling eras
+without a containing span falls back to `groupTitle(members)`, then member
+names. Lane names and counts are not titles. `role(node)` and `headlineRelationships`
 are read by their owning layers. Each headline pairs an original `edgeId`
 with a landmark `name`; the overview layers below draw or list only dated
 headline edges and keep the edge's own identity, endpoints and date. In the detail cards, a nonblank
@@ -147,38 +148,26 @@ Relative links resolve against the host document's base URL.
 The month axis uses calendar ticks, including two-month intervals when space
 permits. Plotted month labels never imply a day that the source did not give:
 year-only and approximate values remain qualified, while exact-day events
-retain their original dates in accessible names and details. A true day
+retain their original anchors even when labels show only the month. A true day
 anchor has a diamond, a bounded event has a proportional line, and an
 imprecise date uses a dashed window without an invented point. Measured event
 tracks reserve both text and span space in either orientation.
-Vertical event labels occupy columns before the lanes. Labels can move up or
-down with leaders back to their dates, wrapping sideways when a column fills.
+Vertical event labels occupy separate tracks before the lanes. A body card
+never moves along time to make room for an event or another body.
 The domain fits the client height after borders and lane scrollbar. Wheel and
 pinch zoom use the pointer date, not a native scroll offset.
 Month-level relationship captions use the recorded date's month when known,
-without changing source dates in accessible names, details, anchors or bundles.
+without changing source dates in anchors or bundles.
 
-On horizontal desktop overview, supplying role, era or landmark metadata enables
-the band layout for exact-day interval histories. It packs labels separately
-from their projected dates. Overlapping bodies get additional tracks; only an
-explicit role draws a hollow bar. Ongoing intervals reach the camera boundary,
-not a fabricated end date. Named eras require a complete, distinct, same-lane
-member set with known ends. Their ticks use actual starts; selecting the era
-still opens its members. Only dated, named landmark edges are drawn. A distant
-target is named on a short stub rather than connected across intervening lanes.
-The relationship disclosure retains combined edges and their original records.
-In a horizontal plot narrower than 600 CSS pixels, the same interval overview
-uses page flow even on coarse pointers. Each lane has a proportional strip
-followed by chronological era and body rows (including individual era members)
-and dated, named landmark sentences. The strip is decorative to assistive
-technology; native list controls carry the original identities and full dates,
-and use the same selection, reveal and preview actions as the desktop plot.
-Authored role labels apply to individual members as well as standalone bodies.
-Standalone bodies on secondary bands without an authored role are labelled
-“Parallel body”; membership in a named era does not assign a role.
-Tab follows the list; Down Arrow enters a focused row's preview, and Escape
-returns to the row. Hovering over phone rows while the inspector is open does
-not open a bottom sheet over its controls.
+`timeline-anchored.ts` measures the whole calendar before projection and clipping.
+At every zoom in both orientations, each card starts within 2 px of its date;
+clusters start at the earliest member. Measure wrapped cards across the complete lane.
+Only collisions at the current scale and lane width create clusters; only split when
+members fit at their own dates. Keep individual lifespan lines. Drag and glide translate
+cards, tracks, routes, labels and markers together. Only fixed chrome (axis, headings,
+continuation names) stays put. Earlier lifespans enter from the edge without docked cards.
+Settling never reallocates rows, adds or drops marks or moves them more than 2 px.
+
 After selection, F2 enters built-in details. The phone overview section title
 is also a lane focus button; a focused section lists named stubs for
 relationships that cross out of it.
@@ -237,34 +226,20 @@ one scrollable chart frame with a single date axis. Three seams are shared acros
   measurement container; `renderPaint` still places and mounts all marks,
   using the same measurement fallback if preparation was invalidated. When
   such an animated level change has no plot selection, focus or preview, and
-  is neither a story nor playback paint, its relationship wires and captions
-  are drawn in a message task after the paint; a pan or tile set-up draws
-  them first and a newer paint drops them.
+  is not a selected story or playback paint, its relationship wires and captions
+  are drawn in a message task after the paint; a pan draws
+  them first and a newer paint drops them. Scroll-story camera changes use
+  the same scheduling and reapply highlights when the routes arrive.
   `restorePaintFocus`
   and `finishPaint` restore focus and hand the frame to motion. Drag offsets
   transform the drawing and tick labels, leaving lane headers pinned along time;
-  layout runs on settle instead of on each pointer sample. The inert overscan
-  layer uses the same mark keys for off-view lifespan segments, so the existing
-  trace and story-step paint passes dim them before they are revealed. After
-  every paint but the mount paint (level changes, glide commits, story steps
-  and selection repaints), a separate message task runs `startTiles`; a pan
-  that starts first runs it before its first frame, and the mount paint runs
-  it at once. It marks straddling records and prepares inert, `aria-hidden` layouts of the neighbouring
-  spans (`.gt-tiles`) one layout or drawing per idle task; a drag needing an
-  unprepared tile schedules it on a timer. Neither set-up nor idle steps run
-  during a zoom transition or before a queued paint; they resume a frame after
-  the transition settles. A press starts any undrawn tiles in urgent tasks of
-  their own, and a pan frame that already shows an undrawn tile draws it
-  synchronously first. Tiles beside the view stay rendered
-  but transparent at rest, farther ones use `content-visibility: hidden`, and
-  the layer becomes opaque during a pan, so starting a pan restyles no tile
-  marks. Pinned cards move by script-set `translate` per pan frame (not a
-  cascading custom property). While panning later, a trail-pinned card keeps
-  drawing until it leaves the view or visible tiles represent all its records.
-  The hand-off uses the pin positions without reading browser layout. The grabbing
-  cursor follows a frame after the drag starts. Paints slower than 150 ms skip
-  tiles. Queries for the drawn view should scope to `.gt-surface` or exclude
-  `.gt-tiles`.
+  settlement commits the domain, playback mask and tab stops and retains the
+  drawing's translation. Panning permits just enough trailing space to expose
+  the final measured card without stretching the data extent or changing fit. The
+  next paint projects the same data against the committed domain. Beyond
+  three viewport lengths the camera rebases to refresh the tick buffer.
+  Cards, lifespans and routes have a single representation in `.gt-surface`;
+  use the viewport rectangle, not DOM presence, to determine visibility.
 
 The [shared architecture](README.md) places selection identity and focus/list
 equivalents in shared browser primitives. At runtime the following exceptions apply:
@@ -274,7 +249,7 @@ equivalents in shared browser primitives. At runtime the following exceptions ap
 - The 3D mount reuses selection and action keys, but draws its own scene
   through the `spatial-view` camera and controls shared with the pie and
   network 3D mounts, not the 2D paint phases, calendar levels or motion. Its
-  `presentationData` accepts only `relationshipPhrase`.
+  `presentationData` accepts `relationshipPhrase`, `curatedGroups` and `eras`.
 - Motion runs only for the calendar presentation; the relationships
   presentation stops it.
 

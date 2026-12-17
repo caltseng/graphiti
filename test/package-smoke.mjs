@@ -161,7 +161,7 @@ assert.match(report.html, /Signal sent/);
 assert.match(report.html, /data-graphiti-ring-caption="thread"[^>]*>Threads/);
 assert.match(report.html, /clip-path="url\\(#signal-network-network-node-1\\)"/);
 assert.ok(report.csp.includes("img-src 'self' data:"));
-assert.match(report.html, /2026-01-31/);
+assert.match(report.html, /1 Jan 2026 to 31 Jan 2026/);
 assert.match(report.html, /Date not supplied: East relay/);
 assert.match(report.html, /2\\.00/);
 assert.match(report.html, /fill="url\\(#inventory-gap\\)"/);

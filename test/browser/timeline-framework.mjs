@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { states, statesPresentation } from "../../demo/ww2-fixtures.mjs";
+import { states, statesOptions, war } from "../../demo/ww2-fixtures.mjs";
 import { test } from "node:test";
-import { focusedMark, labelOverlaps, nextFrame, pageFor, viewOf } from "./timeline-helpers.mjs";
+import { labelOverlaps, nextFrame, pageFor } from "./timeline-helpers.mjs";
 
 async function mountFramework(t, mock, theme, width, height, start, end, orientation) {
   const page = await pageFor(t, { viewport: { width, height }, hasTouch: mock === "m14" });
@@ -64,149 +64,32 @@ async function mountFramework(t, mock, theme, width, height, start, end, orienta
   return { page, domain };
 }
 
-async function assertPhoneOverview(page, root, domain, day) {
-  const plot = root.locator(".gt-viewport");
-  const strips = plot.locator(".gt-phone-strip");
-  assert.equal(await strips.count(), 10);
-  const first = strips.first();
-  const era = statesPresentation.curatedGroups[0];
-  const members = era.members.map((id) => states.nodes.find((node) => node.id === id));
-  const mark = first.locator(".gt-overview-era");
-  const band = await mark.evaluate((node) => ({
-    start: Number(node.getAttribute("x")) / node.ownerSVGElement.clientWidth,
-    end: (Number(node.getAttribute("x")) + Number(node.getAttribute("width"))) / node.ownerSVGElement.clientWidth,
+async function assertCalendarCards(root, domain, orientation, mock) {
+  const cards = await root.locator(".gt-labels .gt-label").evaluateAll(elements => elements.map(card => {
+    const [kind, key] = JSON.parse(card.dataset.gtAction);
+    const svg = card.closest(".gt-surface").querySelector("svg");
+    const origin = svg.querySelector("g").getScreenCTM();
+    const box = card.getBoundingClientRect();
+    return { ids: kind === "node" ? [key] : key, text: card.innerText,
+      x: box.left - origin.e, y: box.top - origin.f,
+      width: Number(svg.getAttribute("width")) - origin.e + svg.getBoundingClientRect().left - 16,
+      height: Number(svg.getAttribute("height")) - 32,
+      clipped: card.scrollWidth > card.clientWidth + 1 || card.scrollHeight > card.clientHeight + 1 };
   }));
-  const days = domain.end - domain.start;
-  const a = Math.min(...members.map((node) => day(node.at.start.value)));
-  const b = Math.max(...members.map((node) => day(node.at.end.date.value)));
-  assert.ok(Math.abs(band.start - (a - domain.start) / days) < 1e-8);
-  assert.ok(Math.abs(band.end - (b - domain.start) / days) < 1e-8);
-  const ticks = await first.locator(".gt-overview-tick").evaluateAll(nodes =>
-    nodes.map(node => Number(node.getAttribute("x1")) / node.ownerSVGElement.clientWidth));
-  assert.equal(ticks.length, members.length);
-  for (const { at } of members) {
-    assert.ok(ticks.some(x => Math.abs(x - (day(at.start.value) - domain.start) / days) < 1e-8));
+  const nodes = states.nodes.filter(n => mock !== "m14" || statesOptions.lanes.of(n) === "germany");
+  assert.deepEqual(cards.flatMap(card => card.ids).sort(), nodes.map(node => node.id).sort());
+  for (const card of cards) {
+    const start = Math.min(...card.ids.map(id => Date.parse(nodes.find(n => n.id === id).at.start.value) / 86400000));
+    const vertical = orientation === "vertical";
+    const expected = (start - domain.start) / (domain.end - domain.start) * (vertical ? card.height : card.width);
+    assert.ok(Math.abs((vertical ? card.y : card.x) - expected) <= 2, card.text);
+    assert.ok(!card.clipped && /\d{4}/.test(card.text) && !/\d{4}-\d\d-\d\d/.test(card.text), card.text);
   }
-  const row = (id) => plot.locator(`[data-gt-action='${JSON.stringify(["node", id])}']`);
-  const empire = row("de-empire");
-  const weimar = row("weimar");
-  const roles = {
-    gdr: "Parallel body", "zone-us": "occupation administration", "zone-uk": "occupation administration",
-    "zone-fr": "occupation administration", "zone-su": "occupation administration",
-    usamgik: "southern occupation government", sca: "northern occupation administration",
-    "free-france": "in exile",
-  };
-  for (const [id, role] of Object.entries(roles)) {
-    const accessible = await row(id).getAttribute("aria-label");
-    assert.match(accessible, /\d{4}-\d{2}-\d{2}/);
-    assert.ok(accessible.endsWith(`. ${role}`), accessible);
-    assert.equal(await row(id).evaluate((node) => node.hasAttribute("data-parallel")), true);
-    assert.equal((await row(id).locator(".gt-phone-context").innerText()).trim(), `· ${role}`);
-  }
-  assert.match(await row("gdr").getAttribute("aria-label"), /1949-10-07 to 1990-10-03/);
-  assert.equal(await row("rtrp").evaluate((node) => node.hasAttribute("data-parallel")), false);
-  assert.equal(await row("rtrp").locator(".gt-phone-context").count(), 0);
-  await empire.focus();
-  await page.keyboard.press("Tab");
-  assert.equal(await weimar.evaluate((node) => node === document.activeElement), true);
-  const member = row("zone-us");
-  const eraRow = plot.getByRole("button", { name: /^Named era: Allied occupation of Germany/ });
-  await eraRow.focus();
-  await page.keyboard.press("Tab");
-  assert.equal(await member.evaluate((node) => node === document.activeElement), true);
-  await eraRow.focus();
-  await page.keyboard.press("ArrowDown");
-  const preview = root.getByRole("region", { name: /^Timeline preview: Allied occupation of Germany$/ });
-  const firstPreviewMember = preview.getByRole("button", { name: /^Show: American occupation zone/ });
-  assert.equal(await firstPreviewMember.evaluate((node) => node === document.activeElement), true);
-  await page.keyboard.press("Shift+Tab");
-  assert.equal(await eraRow.evaluate((node) => node === document.activeElement), true);
-  await page.keyboard.press("ArrowDown");
-  assert.equal(await firstPreviewMember.evaluate((node) => node === document.activeElement), true);
-  await page.keyboard.press("Escape");
-  assert.equal(await eraRow.evaluate((node) => node === document.activeElement), true);
-  assert.equal(await preview.isVisible(), false);
-  await member.focus();
-  await page.keyboard.press("Enter");
-  const selected = await viewOf(page);
-  assert.deepEqual(selected.domain, domain);
-  assert.deepEqual(selected.selection, { kind: "node", id: "zone-us" });
-  await root.getByRole("button", { name: "Reveal on timeline" }).click();
-  await nextFrame(page);
-  assert.equal(await member.evaluate((node) => node === document.activeElement), true);
-  await plot.getByRole("button", { name: /^Named era: Free French/ }).hover();
-  assert.equal(await root.locator(".gt-preview").isVisible(), false);
-  await root.getByRole("button", { name: "Close details" }).click();
-  await nextFrame(page);
-  assert.equal(await member.evaluate((node) => node === document.activeElement), true);
-  await page.evaluate(() => {
-    document.activeElement.blur();
-    window.scrollTo(0, 0);
-  });
-}
-
-async function assertCalendarCards(page, root, key, domain, mock) {
-  const expectedIds = states.nodes.filter(({ at }) =>
-    Date.parse(at.start.value) / 86_400_000 < domain.end &&
-    (at.end.kind === "ongoing" || Date.parse((at.end.date ?? at.start).value) / 86_400_000 + 1 > domain.start))
-    .map(({ id }) => id).sort();
-  const cards = root.locator(".gt-labels .gt-dated-card");
-  const actual = await cards.evaluateAll((elements) => elements.map((card) => ({
-    id: JSON.parse(card.dataset.gtAction)[1], label: card.innerText,
-    clipped: card.scrollWidth > card.clientWidth + 1 || card.scrollHeight > card.clientHeight + 1,
-  })));
-  const stacks = root.locator(".gt-labels .gt-group-stack");
-  const folded = await stacks.evaluateAll((buttons) =>
-    buttons.flatMap(button => JSON.parse(button.dataset.gtAction)[1]));
-  assert.deepEqual(actual.map(({ id }) => id).concat(folded).sort(), expectedIds);
-  if (mock === "m2") {
-    const occupation = stacks.filter({ hasText: "Allied occupation of Germany" });
-    assert.match(await occupation.innerText(), /American occupation zone/);
-    assert.match(await occupation.innerText(), /6 members.*1945.*1949/s);
-  } else {
-    const heading = root.locator(".gt-labels .gt-group-heading").filter({ hasText: "Allied occupation of Germany" });
-    assert.match(await heading.innerText(), /6 members/);
-    const contained = await root.locator("rect.gt-group-region").evaluateAll(regions => regions.map(region => {
-      const box = region.getBoundingClientRect();
-      return [...region.closest(".gt-surface").querySelectorAll(".gt-dated-card")].filter(card => {
-        const r = card.getBoundingClientRect();
-        return r.x >= box.x - 1 && r.right <= box.right + 1 && r.y >= box.y && r.bottom <= box.bottom;
-      }).map(card => JSON.parse(card.dataset.gtAction)[1]).sort();
-    }));
-    assert.ok(contained.some(ids => JSON.stringify(ids) === JSON.stringify(
-      ["bizone", "trizone", "zone-fr", "zone-su", "zone-uk", "zone-us"])));
-  }
-  assert.ok(actual.every(({ label, clipped }) => !clipped && /\d{4}-\d{2}-\d{2}/.test(label)));
+  const zones = cards.find(card => card.ids.includes("zone-us"));
+  assert.ok(["zone-uk", "zone-su", "zone-fr"].every(id => zones.ids.includes(id)));
+  assert.match(zones.text, /members/);
   assert.deepEqual((await labelOverlaps(root)).overlaps, []);
-  assert.match(await root.locator(".gt-context-card").first().innerText(), /Since \d{4}/);
-  const exile = root.locator('.gt-parallel-card[data-gt-action*="pl-exile"]');
-  assert.match(await exile.innerText(), /in exile/);
-  assert.ok(await root.locator(".gt-hollow-duration").count() > 0);
-  assert.ok(await key.locator(".gt-key-parallel").count());
-  const start = Date.UTC(1945, 5, 5) / 86_400_000;
-  const span = domain.end - domain.start;
-  const starts = await root.locator(".gt-surface .gt-anchor").evaluateAll((dots) =>
-    dots.map((dot) => Number(dot.getAttribute("cx")) / (Number(dot.ownerSVGElement.getAttribute("width")) - 32)));
-  if (mock === "m3") {
-    assert.ok(starts.filter((x) => Math.abs(x - (start - domain.start) / span) < 1e-8).length >= 4);
-    await exile.focus();
-    await page.keyboard.press("Enter");
-    assert.deepEqual((await viewOf(page)).selection, { kind: "node", id: "pl-exile" });
-    await exile.focus();
-    await page.evaluate(() => {
-      const view = window.probe.getView();
-      window.probe.setView({ ...view, domain: { start: view.domain.start + 1, end: view.domain.end + 1 } });
-    });
-    await nextFrame(page);
-    assert.equal(await exile.getAttribute("aria-pressed"), "true");
-    assert.equal(await focusedMark(page, "#framework-probe"), '["node","pl-exile"]');
-    await page.evaluate(({ start, end }) => {
-      const view = window.probe.getView();
-      window.probe.setView({ ...view, domain: { start, end }, selection: null });
-      document.activeElement?.blur();
-      window.scrollTo(0, 0);
-    }, domain);
-  }
+  assert.equal(await root.locator(".gt-column-leader, .gt-context-card").count(), 0);
 }
 
 async function assertFrameworkInteractions(page, root, key, mock) {
@@ -256,12 +139,15 @@ async function assertFrameworkInteractions(page, root, key, mock) {
       if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
       window.probe.update(model.value);
     };
+    await page.evaluate(() => window.probe.setView({ ...window.probe.getView(), domain: {
+      start: Date.UTC(1936, 0, 1) / 86400000, end: Date.UTC(1950, 0, 1) / 86400000,
+    } }));
+    await nextFrame(page);
     await badge.focus();
     await copy.focus();
     await page.evaluate(changeFanout, "split");
     await nextFrame(page);
-    assert.equal(await root.locator(`button[data-gt-action='["edge","nazi>zone-fr"]']`)
-      .and(root.locator(".gt-labels button")).count(), 1);
+    assert.equal(await root.locator(`.gt-calendar-route[data-route-ids='["nazi>zone-fr"]'] path.gt-route:not(.gt-route-arrow)`).count(), 1);
     assert.ok(await root.locator(".gt-preview").isHidden());
     await page.evaluate(changeFanout, "restore");
     await nextFrame(page);
@@ -294,8 +180,10 @@ async function assertFrameworkInteractions(page, root, key, mock) {
     await root.getByRole("button", { name: "Reveal on timeline" }).focus();
     await page.keyboard.press("Enter");
     await nextFrame(page);
-    assert.deepEqual(await page.evaluate(() => JSON.parse(document.activeElement.dataset.gtAction)),
-      ["edge", "weimar>nazi"]);
+    const [kind, members] = await page.evaluate(() => JSON.parse(document.activeElement.dataset.gtAction));
+    assert.equal(kind, "group");
+    assert.ok(members.includes("weimar") && members.includes("nazi"));
+    assert.deepEqual(await page.evaluate(() => window.probe.getView().selection), { kind: "edge", id: "weimar>nazi" });
   }
   if (mock === "m12") {
     await page.evaluate(() => {
@@ -343,7 +231,7 @@ for (const [mock, theme, width, height, start, end, orientation, expected] of [
       (label) => Number.parseFloat(getComputedStyle(label).fontSize)));
     assert.ok(fontSizes.length && Math.min(...fontSizes) >= 12, `${mock}: ${Math.min(...fontSizes)}px`);
     if (mock === "m4") {
-      assert.equal(await root.locator(".gt-event-label:not(.gt-tiles *)").count(), 11);
+      assert.equal(await root.locator(".gt-event-label:not(.gt-tiles *)").count(), war.nodes.length);
       assert.match(await key.locator(".gt-key-period").textContent(), /Shaded period/);
       assert.equal(await root.locator(".gt-event-heading").textContent(), "Events");
       const headings = await root.locator(".gt-viewport").evaluate((plot) => {
@@ -358,10 +246,10 @@ for (const [mock, theme, width, height, start, end, orientation, expected] of [
         heading.right <= heading.origin && Math.abs(heading.left - headings[0].left) < 1));
       const occupation = root.locator('.gt-edge-label[data-gt-action*="nazi>zone-us"][data-gt-action*="nazi>zone-su"]');
       assert.match(await occupation.textContent(), /Jun 1945/);
-      assert.match(await occupation.getAttribute("aria-label"), /1945-06-05/);
+      assert.match(await occupation.getAttribute("aria-label"), /Jun 1945/);
     }
     if (mock === "m6") {
-      assert.ok(await root.locator(".gt-phone-strip .gt-period-band").count() > 0);
+      assert.ok(await root.locator(".gt-period-band").count() > 0);
       assert.match(await key.locator(".gt-key-period").textContent(), /Second World War/);
     }
     for (const [entry, selector] of [
@@ -372,52 +260,25 @@ for (const [mock, theme, width, height, start, end, orientation, expected] of [
     }
     if (mock === "m14") {
       assert.match(await root.locator(".gt-lane-focus-chip").textContent(), /Showing Germany only/i);
-      const card = root.locator('.gt-node-label[data-gt-action*="gdr"]');
-      assert.match(await card.textContent(), /^East Germany/);
-      assert.match(await card.getAttribute("aria-label"), /^East Germany \(German Democratic Republic\)\. 1949-10-07/);
+      assert.equal(await root.getAttribute("data-columns"), "");
+      assert.equal(await root.locator(".gt-anchor[data-node='gdr']").count(), 1);
       const lists = root.getByRole("button", { name: "Key and lists", exact: true });
       await lists.click();
       await root.locator(".gt-transition").filter({ hasText: "occupied as" }).first().waitFor();
       await lists.click();
-      // V: one shared card column, thin tracks, upright text and leaders from true start dates at one scale.
-      assert.equal(await root.getAttribute("data-columns"), "");
-      assert.deepEqual((await labelOverlaps(root)).overlaps, []);
-      const geometry = await root.evaluate((node) => {
-        const starts = Object.fromEntries([...node.querySelectorAll(".gt-anchor[data-node]:not(.gt-tiles *)")]
-          .map((dot) => [dot.dataset.node, Number(dot.getAttribute("cy"))]));
-        const leaders = Object.fromEntries([...node.querySelectorAll(".gt-column-leader[data-node]:not(.gt-tiles *)")]
-          .map((path) => [path.dataset.node, Number(path.getAttribute("d").split(/[ MH]/).filter(Boolean)[1])]));
-        const cards = [...node.querySelectorAll(".gt-labels :is(.gt-dated-card, .gt-group-stack)")].map((card) => {
-          const box = card.getBoundingClientRect();
-          return { left: Math.round(box.left), mode: getComputedStyle(card).writingMode };
-        });
-        return { starts, leaders, cards };
-      });
-      const day = (date) => Date.parse(date) / 86_400_000;
-      const { starts, leaders, cards } = geometry;
-      const scale = (starts.gdr - starts.nazi) / (day("1949-10-07") - day("1933-01-30"));
-      assert.ok(scale > 0);
-      assert.ok(Math.abs(starts.frg - starts.nazi - scale * (day("1949-05-23") - day("1933-01-30"))) < .5);
-      for (const id of ["nazi", "frg", "gdr"]) assert.ok(Math.abs(leaders[id] - starts[id]) < .5, id);
-      assert.equal(new Set(cards.map(({ left }) => left)).size, 1);
-      assert.ok(cards.every(({ mode }) => mode === "horizontal-tb"));
     }
-    if (expected === "overview" && mock !== "m6") {
-      const era = root.locator('.gt-overview-label.gt-group-label').filter({ hasText: "Allied occupation of Germany" });
-      assert.match(await era.innerText(), /6 entries.*1945.*1949/s);
-      assert.equal(await root.locator(".gt-overview-tick").count(),
-        statesPresentation.curatedGroups.reduce((sum, group) => sum + group.members.length, 0));
-      const arrows = root.locator(".gt-overview-arrow");
-      assert.equal(await arrows.count(), 3);
-      const stubs = root.locator(".gt-overview-event").filter({ hasText: "Munich Agreement" });
-      assert.match(await stubs.innerText(), /1938.*Nazi Germany/);
-      assert.deepEqual(JSON.parse(await stubs.getAttribute("data-gt-action")), ["edge", "cs-first>nazi"]);
-      assert.match(await stubs.getAttribute("aria-label"), /1938-10-01/);
-      assert.deepEqual((await labelOverlaps(root)).overlaps, []);
-      assert.ok(await root.locator(".gt-overview-secondary").count());
+    await assertCalendarCards(root, domain, await root.locator(".gt-viewport").getAttribute("data-orientation"), mock);
+    if (mock === "m2" || mock === "m3") {
+      assert.ok(await root.locator(".gt-hollow-duration").count());
+      assert.ok(await key.locator(".gt-key-parallel").count());
     }
-    if (mock === "m6") await assertPhoneOverview(page, root, domain, day);
-    if (mock === "m2" || mock === "m3") await assertCalendarCards(page, root, key, domain, mock);
+    if (expected === "overview") {
+      const cluster = root.locator('.gt-group-label[data-gt-action*="zone-us"]');
+      await cluster.focus();
+      const members = JSON.parse(await cluster.getAttribute("data-gt-action"))[1];
+      assert.equal(await root.locator(".gt-preview li").count(), members.length);
+      await page.keyboard.press("Escape");
+    }
     const screenshots = process.env.GRAPHITI_TIMELINE_SCREENSHOTS;
     if (screenshots) await page.screenshot({ path: join(screenshots, `framework-${mock}.png`),
       fullPage: mock === "m2" || mock === "m3" || mock === "m4" || mock === "m6" });

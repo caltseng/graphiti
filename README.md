@@ -192,7 +192,7 @@ See the [focused globe browser check](#globe-browser-check).
 For the focused Chromium suite, install the browser with `npm exec -- playwright install chromium`
 and run `npm run test:browser` for timeline (2D and 3D) or `npm run test:browser:pie` for pie.
 The [hosted timeline pan continuity gate](docs/validation.md#timeline-pan-continuity)
-also checks that in-view pinned cards stay drawn across the overscan hand-off.
+also checks every card’s true start, rigid motion and continuity at settle.
 On Linux, install the browser's system dependencies
 as documented by Playwright, or use `npm exec -- playwright install --with-deps chromium`.
 Run `npm run test:browser:network` for 2D/3D network and static report coverage.
@@ -213,8 +213,7 @@ the production timeline workload with fictional data. Choose 1,000 or 10,000
 records in the gallery to try denser timelines. After building and installing
 Chromium, run `node --test test/browser/timeline-production.mjs` for the production
 gates and `npm run benchmark:timeline` for the [full scale matrix](docs/validation.md#timeline-scale-benchmark).
-The [free-space checks](docs/validation.md#free-space-for-data) cover cluster expansion
-when a vertical pan makes room at the same zoom.
+Name collision clusters with exact `presentationData.curatedGroups` or [lane eras](docs/architecture/timeline-levels.md) in `presentationData.eras`. A cluster outside any single era uses `groupTitle(members)` or member names. Zoom separates cards only when they fit at their true dates; panning never changes membership.
 The [compact vertical phone comparison](docs/validation.md#compact-vertical-phone-layout)
 reports matched mount and button-zoom geometry costs.
 After a build and Chromium installation, use `npm run benchmark` to reproduce

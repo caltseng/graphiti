@@ -4,7 +4,7 @@ import type { GraphEdge, GraphNode } from "./index.js";
 import type { Timeline, TimelineEntry, TimelineMark, TimelineRoute, TimelineView, LabelSize, layoutTimeline } from "./timeline.js";
 import { timeScale } from "./timeline-viewport.js";
 import { describePlacement } from "./timeline-annotations.js";
-import { groupContext } from "./timeline-groups.js";
+import { groupRange } from "./timeline-groups.js";
 import type { TimelinePresentationData } from "./timeline-presentation.js";
 import type { PlotMarks, PlotLabel, PlotAction } from "./timeline-plot-contract.js";
 
@@ -99,7 +99,7 @@ export function layoutOverview<N extends GraphNode, E extends GraphEdge>(
         width: clip(end) - clip(start), height: lower ? 6 : 32 };
       const id = e.kind === "group" ? e.id : e.node.record.id;
       const title = e.kind === "group" ? e.title : short(e.node.record);
-      const dates = e.kind === "group" ? groupContext(e.members.length, e.bounds) :
+      const dates = e.kind === "group" ? groupRange(e.bounds) :
         p?.kind === "interval" ? `${p.start.original.value.slice(0,4)}\u2013${p.end.kind === "known"
           ? p.end.date.original.value.slice(0,4) : ongoing ? "ongoing" : "unknown"}${role ? ` \u00b7 ${role}` : ""}` : "";
       const name = e.kind === "group" ? `Group: ${title}. ${dates}` :

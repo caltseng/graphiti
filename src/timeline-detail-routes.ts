@@ -1,7 +1,7 @@
 import { button as createButton } from "./dom.js";
 import type { GraphEdge, GraphNode } from "./index.js";
 import { memberActionKey } from "./timeline-action.js";
-import { describePlacement } from "./timeline-annotations.js";
+import { describePlacement, spokenPlacement } from "./timeline-annotations.js";
 import type { PlotAction, PlotLabel, PlotMarks } from "./timeline-plot-contract.js";
 import { cubicCurve, placeRouteLabel, routeLabelOverlaps, type PathGeometry } from "./timeline-route-plot.js";
 import { columnCurve } from "./timeline-vertical.js";
@@ -12,12 +12,14 @@ import type { NormalizedPlacement } from "./temporal.js";
 type Rect = Point & LabelSize;
 export interface DetailRelationships<N extends GraphNode, E extends GraphEdge> {
   timeline: Timeline<N, E>;
+  headlines?: ReadonlyMap<string, string>;
   phrase: (edge: E) => string;
   title: (edge: E) => string;
   type: (edge: E) => string;
   label: (id: string) => string;
   viewportCross: number;
   decades: boolean;
+  overview: boolean;
   displayDate?: (placement: NormalizedPlacement) => string;
   anchoredCards: boolean;
   summary?: (edges: readonly E[]) => string | undefined;
@@ -94,12 +96,11 @@ export function planDetailRelationships<N extends GraphNode, E extends GraphEdge
     const s = marks.get(record.source), t = marks.get(record.target);
     if ((!s && !t && (placement.kind !== "point" || !starts.has(record.source) && !starts.has(record.target))) ||
         !lanes.has(record.source) || !lanes.has(record.target) ||
-        (s && s === t && s.entry.kind === "group")) continue;
-    if (placement.kind === "point" && (placement.date.afterLastDay <= view.domain.start ||
-        placement.date.firstDay >= view.domain.end)) continue;
+        (s && s === t && s.entry.kind === "group" && detail.story?.([record.id]) !== "member")) continue;
     const phrase = detail.phrase(record);
-    const key = phrase && placement.kind === "point" ? JSON.stringify([record.source, record.kind, detail.type(record), edge.structural,
-      phrase, describePlacement(placement), lanes.get(record.target), detail.story?.([record.id])]) : JSON.stringify([record.id]);
+    const key = !detail.headlines && (phrase || detail.overview) && placement.kind === "point" ? JSON.stringify([record.source, record.kind, detail.type(record), edge.structural,
+      phrase, placement.date.original.value, !!placement.date.original.approximate,
+      lanes.get(record.target), detail.story?.([record.id])]) : JSON.stringify([record.id]);
     const bundle = bundles.get(key);
     if (bundle) bundle.push(edge); else bundles.set(key, [edge]);
   }
@@ -117,12 +118,16 @@ export function planDetailRelationships<N extends GraphNode, E extends GraphEdge
       const sentence = (edges.length > 1 && detail.summary?.(edges.map((e) => e.record))?.trim()) ||
         `${detail.label(record.source)} ${relation} ${targets}${qualifier}`;
       const title = `${sentence} \u00b7 ${date}`;
-      const caption = `${sentence} \u00b7 ${detail.displayDate?.(placement) ?? date}`;
+      const caption = `${detail.headlines?.get(record.id) ?? sentence} \u00b7 ${detail.displayDate?.(placement) ?? date}`;
+      const destination = marks.get(record.target)?.entry;
+      const spoken = detail.overview && edges.length > 1 && destination?.kind === "group" &&
+        edges.every(e => marks.get(e.record.target)?.entry === destination)
+        ? `${edges.length} ${type} relationships: ${detail.label(record.source)} \u2192 ${destination.title}` : sentence;
       const ids = edges.map((e) => e.record.id);
       const emphasis = detail.story?.(ids);
       const putInOverflow = emphasis === "quiet" ||
         detail.decades && edges.length === 1 && record.kind === "succession" && phrase === "became";
-      return { edges, title, caption, ids, emphasis, putInOverflow };
+      return { edges, title, caption, spoken, ids, emphasis, putInOverflow };
     });
   return { marks, lanes, bands, starts, scale, branches };
 }
@@ -148,14 +153,17 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
   frame: PlotMarks, view: TimelineView, size: LabelSize, layout: ReturnType<typeof layoutTimeline<N, E>>,
   wires: SVGGElement, labels: HTMLElement, occupied: Rect[], action: PlotAction, fit: PlotLabel, measure: (text: string) => LabelSize,
   detail: DetailRelationships<N, E>, axisCross: number,
+  memberOrigins: ReadonlyMap<string, Point>,
   measureBatch?: <T>(reads: readonly (() => T)[]) => T[],
   plan = planDetailRelationships(view, frame.length, layout, detail),
 ) {
-  const { element, vertical, point, length, within } = frame;
+  const { element, vertical, point, within } = frame;
   const along = vertical ? "y" : "x", cross = vertical ? "x" : "y";
   const { marks, lanes, bands, starts, scale, branches } = plan;
-  const bounds = vertical ? { x: axisCross, y: 0, width: layout.crossExtent - axisCross, height: length } :
-    { x: 0, y: axisCross, width: length, height: layout.crossExtent - axisCross };
+  const start = scale.project(detail.timeline.extent?.start ?? view.domain.start) - 300;
+  const end = scale.project(detail.timeline.extent?.end ?? view.domain.end) + 300;
+  const bounds = vertical ? { x: axisCross, y: start, width: layout.crossExtent - axisCross, height: end - start } :
+    { x: start, y: axisCross, width: end - start, height: layout.crossExtent - axisCross };
   const overflow: HTMLButtonElement[] = [];
   const terminals = element("g", { class: "gt-detail-terminals" }, frame.group);
   const coords = (p: Point) => `${p.x} ${p.y}`;
@@ -164,7 +172,8 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
   const put = (button: HTMLButtonElement, text: string, p: Point, parent: SVGGElement,
     curve?: { path: PathGeometry; length: number }) => {
     const box = measure(text);
-    const onPath = curve && placeRouteLabel(curve.path, box, bounds, onPathBlocked, size, curve.length);
+    const onPath = curve && placeRouteLabel(curve.path, box, bounds, onPathBlocked,
+      { width: bounds.x + bounds.width, height: bounds.y + bounds.height }, curve.length);
     let rect = onPath;
     // A leader can move the sentence, never the date. Try nearest clear space first.
     const candidate = { ...box, x: 0, y: 0 };
@@ -200,11 +209,12 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
   const captions: (() => void)[] = [];
   const permanentTips: (() => void)[] = [];
   const labelTexts = new Set<string>();
-  for (const { edges, title, caption, ids, emphasis, putInOverflow } of branches) {
+  for (const { edges, title, caption, spoken, ids, emphasis, putInOverflow } of branches) {
     const first = edges[0]!, { record, placement } = first;
     const key = JSON.stringify(ids);
     detail.register(key, edges, title);
-    const badge = action(ids.length > 1 ? "route" : "edge", ids.length > 1 ? key : record.id, title, caption);
+    const badge = action(ids.length > 1 ? "route" : "edge", ids.length > 1 ? key : record.id,
+      `${spoken} \u00b7 ${spokenPlacement(placement)}`, caption);
     badge.title = `${detail.type(record)}: ${title}`;
     const wire = element("g", { class: "gt-calendar-route" }, wires);
     const ends = element("g", { class: "gt-calendar-route" }, terminals);
@@ -221,7 +231,7 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
       return element("path", { d, class: `gt-route ${first.structural ? "gt-structural" : "gt-reference"}` }, parent);
     };
     const stub = (at: Point, other: string, prefix: string, direction: number, edgeId: string, permanent = true) => {
-      const tip = point(within(at[along] + (at[along] < length / 2 ? 18 : -18)), at[cross] + direction * 10);
+      const tip = point(within(at[along] + direction * 18), at[cross] + direction * 10);
       const segment = element("g", {}, wire);
       const name = detail.label(other);
       const text = `${prefix} ${name}`;
@@ -269,12 +279,9 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
     let labelAt: Point | undefined, labelCurve: { path: PathGeometry; length: number } | undefined;
     for (const edge of edges) {
       const { source, target } = edge.record;
-      const s = marks.get(source), t = marks.get(target);
-      const endpoint = (m: typeof s) => m && (m.entry.kind === "node" || detail.columns) ? m : undefined;
-      const sm = endpoint(s), tm = endpoint(t);
-      const span = (m: NonNullable<typeof s>) => m.entry.kind === "node" ? m.entry.node.bounds : m.entry.bounds;
-      const a = sm ? sm.origin : starts.get(source);
-      const b = tm ? tm.origin : starts.get(target);
+      const sm = marks.get(source), tm = marks.get(target);
+      const a = memberOrigins.get(source) ?? starts.get(source);
+      const b = memberOrigins.get(target) ?? starts.get(target);
       const fromLane = lanes.get(source)!, toLane = lanes.get(target)!;
       const start = placement.kind === "point" ? placement.date :
         placement.kind === "interval" ? placement.start : placement.kind === "uncertain" ? placement.earliest : undefined;
@@ -283,20 +290,18 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
       if (a && start && (start.anchorDay === null || placement.kind === "uncertain")) {
         const end = placement.kind === "uncertain" ? placement.window.afterLastDay : start.afterLastDay;
         const early = scale.project(start.firstDay), late = scale.project(end);
-        if (early < length && late >= 0) frame.line(point(within(early), a[cross]), point(within(late), a[cross]),
+        frame.line(point(within(early), a[cross]), point(within(late), a[cross]),
           "gt-route gt-reference", wire);
       }
       const card = tm?.label;
-      const targetOnPlot = b && frame.visible(b[along]) && card;
+      const targetOnPlot = b && frame.visible(b[along]) && card && tm.entry.kind === "node";
       const port = targetOnPlot && detail.columns && sa ? columnCurve(sa, card) : undefined;
       const tb = b && (port ? port.target : targetOnPlot ? point(Math.max(card[along], Math.min(b[along], card[along] +
         (vertical ? card.height : card.width))), card[cross] + (vertical ? card.width : card.height)) :
-        point(within(b[along]), b[cross]));
+        b);
       const remote = (emphasis !== "member" &&
         Math.abs(detail.timeline.lanes.indexOf(fromLane) - detail.timeline.lanes.indexOf(toLane)) > 1) ||
         !sm || !tm ||
-        span(sm).start >= view.domain.end || (span(sm).end <= view.domain.start &&
-          !(detail.anchoredCards && sm.glyph.ending === "ongoing")) ||
         !a || !b || !frame.visible(b[along]) || !frame.visible(datesAt ?? a[along]) ||
         Math.abs(a[cross] - b[cross]) >= detail.viewportCross - axisCross;
       if (remote) {

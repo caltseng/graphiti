@@ -2,15 +2,51 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { geometry, nextFrame, pageFor } from "./timeline-helpers.mjs";
 
+test("P0-04: a partial set of occupation zones keeps its lane era across zoom levels", async t => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  await page.evaluate(async () => {
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const { createTimeline } = await import("/dist/timeline.js");
+    const { states, statesOptions, statesPresentation } = await import("/demo/ww2-fixtures.mjs");
+    const nodes = states.nodes.filter(n => ["zone-us", "zone-uk", "de-empire", "fr-fifth"].includes(n.id));
+    const model = createTimeline({ nodes: nodes.map(n => {
+      if (n.id === "zone-us") return { ...n, at: { ...n.at, start: { value: "1945" } } };
+      if (n.id === "de-empire") return { ...n, at: { ...n.at, end: { kind: "known", date: { value: "1950" } } } };
+      return n;
+    }), edges: [] }, statesOptions);
+    if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+    const host = document.createElement("main");
+    host.id = "scale-probe";
+    document.body.replaceChildren(host);
+    window.production = mountTimeline(host, model.value, { nodeLabel: n => n.label,
+      groupTitle: () => "Germany · 2 bodies", presentationData: statesPresentation });
+  });
+  for (const [years, level] of [[90, "overview"], [38, "decades"], [12, "years"]]) {
+    await setSpan(page, years, 1945);
+    await nextFrame(page);
+    assert.equal(await page.evaluate(() => window.production.getLevel()), level);
+    const group = page.locator(".gt-group-label[data-gt-action*='zone-us']");
+    assert.equal(await group.evaluate(node => node.firstChild.textContent), "Allied occupation of Germany");
+    assert.match(await group.getAttribute("aria-label"), /Allied occupation of Germany.*1945 to 1949/);
+    const track = page.locator('.gt-duration[data-member="zone-us"]');
+    const offsets = await page.locator('.gt-duration:is([data-member="zone-us"], [data-member="zone-uk"], [data-member="de-empire"])')
+      .evaluateAll(lines => lines.map(line => line.getAttribute("y1")));
+    assert.equal(new Set(offsets).size, 3, "nested intervals have separate tracks across card boundaries");
+    assert.ok(await track.evaluate(line => line.getAttribute("x1") === line.parentNode.querySelector(".gt-window").getAttribute("x2")),
+      "the definite lifespan begins after the dashed year window");
+  }
+});
+
 // Scenario N, content continuity while panning: every card and group the layout at rest would place in the view is
 // drawn in each frame of a drag and of the glide after it, the range label follows the moving view, and the settled
 // layout replaces the moving one within 100 ms without moving what is already in place.
 
 const mount = (page, orientation) => page.evaluate(async (orientation) => {
-  const { mountProductionTimeline } = await import("/demo/production-timeline.mjs");
+  const { mountProductionTimeline, productionTimeline } = await import("/demo/production-timeline.mjs");
   const host = document.createElement("main");
   host.id = "scale-probe";
   document.body.replaceChildren(host);
+  window.starts = new Map(productionTimeline().nodes.map(n => [n.record.id, n.bounds.start]));
   window.production = mountProductionTimeline(host, orientation);
 }, orientation);
 const settledMotion = (page) => page.waitForFunction(() =>
@@ -76,11 +112,52 @@ function installReader() {
       }
       return marks;
     },
+    inspect() {
+      const plot = document.querySelector("#scale-probe .gt-viewport");
+      const surface = plot.querySelector(".gt-surface");
+      const axis = vertical() ? "top" : "left";
+      const range = document.querySelector("#scale-probe .gt-range").dataset;
+      const start = Number(range.gtStart), end = Number(range.gtEnd);
+      const pixels = ((vertical() ? plot.clientHeight : plot.clientWidth) - 32) / (end - start);
+      const origin = surface.getBoundingClientRect()[axis] + 16;
+      const cards = [];
+      const errors = [];
+      for (const node of surface.querySelectorAll(".gt-label:not(.gt-hit)")) {
+        const [kind, value] = JSON.parse(node.dataset.gtAction);
+        const ids = kind === "group" ? value : [value];
+        const first = Math.min(...ids.map(id => window.starts.get(id)));
+        const rect = node.getBoundingClientRect();
+        if (!surface.matches(".is-panning, .is-gliding")) {
+          const box = plot.getBoundingClientRect();
+          const offscreen = vertical() ? rect.bottom <= box.top || rect.top >= box.bottom
+            : rect.right <= box.left || rect.left >= box.right;
+          if (offscreen && node.tabIndex >= 0) errors.push(`offscreen tab stop: ${node.textContent}`);
+        }
+        if (!(Math.abs(rect[axis] - origin - (first - start) * pixels) <= 2)) errors.push(`date: ${node.textContent}`);
+        if (cards.some(b => b.left < rect.right && rect.left < b.right && b.top < rect.bottom && rect.top < b.bottom))
+          errors.push(`overlap: ${node.textContent}`);
+        cards.push(rect);
+        if (kind === "group") {
+          const name = node.firstChild.textContent.trim();
+          const lane = node.closest(".gt-lane").querySelector(".gt-lane-title").textContent;
+          if (!name || name === lane || /^\d+\b/.test(name) || /^\W*\d+\b/.test(name.replace(lane, "")))
+            errors.push(`meaningless group: ${name}`);
+        }
+        if (/\d{4}-\d\d-\d\d|to ongoing|to an unknown end/.test(node.textContent)) errors.push(node.textContent);
+      }
+      const positions = [...surface.querySelectorAll(
+        ".gt-label, .gt-edge-label, .gt-wire-stub, .gt-period-label, .gt-event-label, .gt-anchor, .gt-duration, .gt-route, .gt-route-source, .gt-event-point"
+      )].filter(node => node.getClientRects().length).map(node => {
+        const rect = node.getBoundingClientRect();
+        return [rect.x, rect.y];
+      });
+      return { errors, positions, start, pixels, count: cards.length };
+    },
     frame() {
       const range = document.querySelector("#scale-probe .gt-range");
       const surface = document.querySelector("#scale-probe .gt-surface");
       return {
-        time: performance.now(),
+        inspection: this.inspect(), time: performance.now(),
         moving: surface.matches(".is-panning, .is-gliding"),
         range: range.textContent,
         start: Number(range.dataset.gtStart),
@@ -135,6 +212,9 @@ for (const orientation of ["horizontal", "vertical"]) {
         const origin = { x: box.x + box.width / 2, y: box.y + Math.min(box.height / 2, 300) };
         await page.mouse.move(origin.x, origin.y);
         let glideEnded;
+        const initial = await page.evaluate(() => window.panReader.inspect());
+        assert.ok(initial.count > 0);
+        assert.deepEqual(initial.errors, []);
         await page.mouse.down();
         await page.evaluate(() => {
           window.panFrames = [];
@@ -169,6 +249,19 @@ for (const orientation of ["horizontal", "vertical"]) {
         if (glideEnded === undefined) failures.push(`${label}: the drawing never stopped moving`);
         const moving = frames.filter((frame) => frame.moving);
         assert.ok(moving.length >= steps / 2, `${label}: sampled ${moving.length} moving frames`);
+        for (const { inspection } of frames) {
+          if (inspection.start <= bounds.start || inspection.start + years * 365.2425 >= bounds.end) continue;
+          const delta = (initial.start - inspection.start) * initial.pixels;
+          const changed = inspection.positions.findIndex(([x, y], i) => {
+            const prior = initial.positions[i];
+            return !prior || Math.hypot(x - prior[0] - (along === "x" ? delta : 0),
+              y - prior[1] - (along === "y" ? delta : 0)) > 2;
+          });
+          if (inspection.errors.length || changed !== -1 || inspection.positions.length !== initial.positions.length) {
+            failures.push(`${label}: ${inspection.errors[0] ?? `moving element ${changed} drifted or changed visibility`}`);
+            break;
+          }
+        }
         // Every sampled frame has a live range; references are laid out for a spread of them, including the last.
         const sampled = moving.filter((_, i) => i % Math.max(1, Math.floor(moving.length / 10)) === 0);
         if (sampled.at(-1) !== moving.at(-1)) sampled.push(moving.at(-1));
@@ -203,6 +296,8 @@ for (const orientation of ["horizontal", "vertical"]) {
             .map((task) => task.duration)), [released, settled.time]);
           if (task > 50) failures.push(`${label}: ${Math.round(task)}ms task between release and settle`);
           const before = new Map(last.marks.filter(({ onScreen }) => onScreen).map((mark) => [mark.key, mark]));
+          const after = settled.marks.filter(m => m.onScreen);
+          if (before.size !== after.length || after.some(m => !before.has(m.key))) failures.push(`${label}: cards changed at settle`);
           for (const mark of settled.marks) {
             const previous = before.get(mark.key);
             if (!previous || !mark.onScreen) continue;
@@ -218,124 +313,3 @@ for (const orientation of ["horizontal", "vertical"]) {
     assert.deepEqual(failures, []);
   });
 }
-
-for (const orientation of ["horizontal", "vertical"]) {
-  test(`N / P0-06: later-date pans keep trail-pinned cards drawn (${orientation})`, async (t) => {
-    const page = await pageFor(t, { viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" });
-    await mount(page, orientation);
-    await page.evaluate(installReader);
-    const plot = page.locator("#scale-probe .gt-viewport");
-    const vertical = orientation === "vertical";
-    const failures = [];
-    const cases = [["overview", 90], ["decades", 38], ["years", 12],
-      vertical ? ["overview", 90, true] : ["decades", 38, true]];
-    if (!vertical) cases.push(["decades", 38, true, true]);
-    for (const [level, years, narrow, axisOcclusion] of cases) {
-      if (narrow) await page.setViewportSize({ width: 1000, height: 720 });
-      if (axisOcclusion) await page.emulateMedia({ forcedColors: "active" });
-      // Leave room to get past the hand-over even at the widest span.
-      await setSpan(page, years, level === "overview" ? 1920 : 1970);
-      await nextFrame(page);
-      await settledMotion(page);
-      assert.equal(await page.locator("#scale-probe .graphiti-timeline").getAttribute("data-level"), level);
-      if (axisOcclusion) {
-        await plot.evaluate((node) => { node.scrollTop = 616; });
-        await nextFrame(page);
-      }
-      const box = await geometry(plot);
-      const origin = { x: box.x + box.width * (vertical ? 0.5 : 0.88), y: box.y + box.height * (vertical ? 0.88 : 0.5) };
-      await page.mouse.move(origin.x, origin.y);
-      await page.mouse.down();
-      await page.evaluate((vertical) => {
-        const viewport = document.querySelector("#scale-probe .gt-viewport");
-        const visibleAtRest = new Set(window.panReader.drawn(1, true).filter(({ onScreen }) => onScreen).map(({ key }) => key));
-        const cards = [...viewport.querySelectorAll(".gt-labels .gt-view-pin.gt-trail-pin[data-gt-action]")]
-          .filter((card) => visibleAtRest.has(card.dataset.gtAction));
-        window.pinCoverage = { observed: 0, missing: new Set() };
-        const channel = new MessageChannel();
-        channel.port1.onmessage = () => {
-          if (!viewport.querySelector(".is-panning, .is-gliding")) return;
-          const { box } = window.panReader.view(true);
-          const drawn = new Set(window.panReader.drawn(1, true).filter(({ onScreen }) => onScreen).flatMap(({ ids }) => ids));
-          for (const card of cards) {
-            const rect = card.getBoundingClientRect();
-            const overlap = vertical ? Math.min(rect.bottom, box.bottom) - Math.max(rect.top, box.top) :
-              Math.min(rect.right, box.right) - Math.max(rect.left, box.left);
-            const cross = vertical ? Math.min(rect.right, box.right) - Math.max(rect.left, box.left) :
-              Math.min(rect.bottom, box.bottom) - Math.max(rect.top, box.top);
-            if (overlap < 1 || cross <= 0) continue;
-            if (viewport.closest(".gt-frame").dataset.gtPanSide === "1") window.pinCoverage.observed++;
-            const [kind, payload] = JSON.parse(card.dataset.gtAction);
-            for (const id of kind === "group" ? payload : [payload]) {
-              if (!drawn.has(id)) window.pinCoverage.missing.add(
-                `${id} (straddle ${card.dataset.gtStraddle ?? "-"}, beyond ${card.dataset.gtBeyond ?? "-"})`);
-            }
-          }
-        };
-        const sample = () => {
-          channel.port2.postMessage(0);
-          window.pinSampler = requestAnimationFrame(sample);
-        };
-        window.pinSampler = requestAnimationFrame(sample);
-      }, vertical);
-      const distance = (vertical ? box.height : box.width) * 0.73;
-      const steps = Math.ceil(distance / 20);
-      for (let i = 1; i <= steps; i++) {
-        const offset = distance * i / steps;
-        await page.mouse.move(origin.x - (vertical ? 0 : offset), origin.y - (vertical ? offset : 0));
-        await page.evaluate(() => new Promise(requestAnimationFrame));
-      }
-      await page.mouse.up();
-      await page.waitForFunction(() => !document.querySelector("#scale-probe .is-panning, #scale-probe .is-gliding"),
-        null, { timeout: 5000 });
-      const { observed, missing } = await page.evaluate(() => {
-        cancelAnimationFrame(window.pinSampler);
-        return { observed: window.pinCoverage.observed, missing: [...window.pinCoverage.missing] };
-      });
-      const label = axisOcclusion ? `${level} (scrolled beneath the pinned axis)` : narrow ? `${level} (narrow viewport)` : level;
-      if (!observed) failures.push(`${label}: did not exercise the later tile hand-over with in-view pinned cards`);
-      if (missing.length) failures.push(`${label}: pinned cards disappeared while still inside the view: ${missing.join(", ")}`);
-    }
-    assert.deepEqual(failures, []);
-  });
-}
-
-test("N / P0-06: a record moved inside the view drops its overscan hand-over on reused marks", async (t) => {
-  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
-  const report = await page.evaluate(async () => {
-    const { mountProductionTimeline, productionTimeline, observatoryDomain } = await import("/demo/production-timeline.mjs");
-    const { createTimeline } = await import("/dist/timeline.js");
-    const host = document.createElement("main");
-    document.body.replaceChildren(host);
-    const chart = mountProductionTimeline(host, "vertical", { motion: { level: "off" } });
-    const paint = async () => {
-      for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
-    };
-    chart.setView({ ...chart.getView(), domain: observatoryDomain(12) });
-    await paint();
-    // A record that starts in view and runs past its later edge keeps its in-view track across the update.
-    const handedOver = "svg line[data-gt-straddle='1'][data-gt-mark^='[\"node\",']:not(.gt-overscan *)";
-    const marked = host.querySelector(`.gt-surface ${handedOver}`);
-    if (!marked) return { marked: false };
-    const id = JSON.parse(marked.dataset.gtMark)[1];
-    const fixture = productionTimeline(109);
-    const result = createTimeline({ nodes: fixture.graph.nodes.map((record) => record.id === id
-      ? { ...record, placement: { ...record.placement, start: { value: "1966-01-01" }, end: { kind: "known", date: { value: "1968-01-01" } } } } : record),
-    edges: fixture.graph.edges }, {
-      placementOf: (record) => record.placement,
-      edgePlacementOf: (record) => record.placement,
-      isStructural: (record) => record.phrase === "established",
-      lanes: { order: fixture.lanes, of: (record) => record.lane },
-    });
-    if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
-    chart.update(result.value);
-    await paint();
-    const key = JSON.stringify(["node", id]);
-    const shapes = [...host.querySelectorAll(".gt-surface svg [data-gt-mark]")].filter((shape) => shape.dataset.gtMark === key);
-    return { marked: true, reused: shapes.includes(marked),
-      stale: shapes.filter((shape) => shape.matches("[data-gt-straddle], [data-gt-beyond]")).length };
-  });
-  assert.ok(report.marked, "a record runs past the painted span");
-  assert.ok(report.reused, "the update reuses the record's track");
-  assert.equal(report.stale, 0, JSON.stringify(report));
-});

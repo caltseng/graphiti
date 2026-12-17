@@ -101,11 +101,9 @@ for (const orientation of ["horizontal", "vertical"]) {
         window.selectionBudgetChart?.destroy();
         const chart = window.selectionBudgetChart = mountProductionTimeline(document.querySelector("main"), orientation, {
           motion: { level: "full", transitions: false, trace: false },
-          // The unchanged Decades fixture has no co-dated card groups. Probe the
-          // group control separately via the existing editorial presentation option.
-          ...(groups ? { curatedGroups: [{ title: "District 5 stations", members: ["district-4-4", "district-4-5"] }] } : {}),
         });
-        chart.setView({ ...chart.getView(), domain: observatoryDomain(38) });
+        // Titles no longer force grouping. Exercise a real collision at overview.
+        if (!groups) chart.setView({ ...chart.getView(), domain: observatoryDomain(38) });
       };
       window.mountSelectionBudget(false);
       return productionScale;
@@ -113,7 +111,8 @@ for (const orientation of ["horizontal", "vertical"]) {
     assert.equal(fixture.records, 109);
     const sampleSelection = (actions) => page.evaluate(async (actions) => {
       const chart = window.selectionBudgetChart;
-      if (chart.getLevel() !== "decades") throw new Error("Expected the Decades window");
+      const expected = actions[0][0] === "group" ? "overview" : "decades";
+      if (chart.getLevel() !== expected) throw new Error(`Expected the ${expected} window`);
       const windows = [], tasks = [];
       const observer = new PerformanceObserver((list) => tasks.push(...list.getEntries()));
       observer.observe({ type: "longtask" });

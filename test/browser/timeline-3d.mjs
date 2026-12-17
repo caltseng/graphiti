@@ -55,8 +55,8 @@ test("3D-T/01/03/06: gallery 2D to 3D and back keeps selection and domain; canva
   await frames(page);
   const shoal = await canvasOnly(page, async () => {
     for (const [id, name, dates] of [
-      ["buoy", "Overnight buoy calibration", "1958-08-10 to 1958-08-11"],
-      ["shoal", "Shoal Observatory", "1870-04-02 to 1969-06-20"],
+      ["buoy", "Overnight buoy calibration", "10 Aug 1958–11 Aug 1958"],
+      ["shoal", "Shoal Observatory", "2 Apr 1870–20 Jun 1969"],
     ]) {
       const at = await markAt(page, view, canvas, { kind: "node", id });
       assert.ok(at, `${id} is in view`);
@@ -86,18 +86,26 @@ test("3D-T/01/03/06: gallery 2D to 3D and back keeps selection and domain; canva
     "3D camera moves never rewrite the carried 2D domain");
 
   await region.locator(".gt-catalogue summary").click();
+  for (const [name, spoken, compact] of [
+    ["Atlas Field Program", "1952 to present", "1952–now"],
+    ["Foghorn Annex", "1977 to unknown", "1977–?"],
+    ["Shoal Observatory", "1870 to 1969", "1870–1969"],
+    ["Overnight buoy calibration", "1958", "1958"],
+  ]) {
+    const row = region.locator(".gt-catalogue").getByRole("button", { name: `${name}. ${spoken}`, exact: true });
+    assert.equal(await row.textContent(), `${name}. ${compact}`);
+  }
   await region.locator(".gt-catalogue").getByRole("button", { name: /^Overnight buoy calibration\. / }).click();
   await modes.getByRole("button", { name: "2D" }).click();
   assert.equal(await page.locator("#station-log-3d").isHidden(), true);
   assert.deepEqual(await page.evaluate(() => window.graphitiTimelines[0].flat.getView().selection), { kind: "node", id: "buoy" });
   await page.locator("#station-log .gt-inspector h3", { hasText: "Overnight buoy calibration" }).waitFor();
 
-  const labels = page.locator("#station-log .gt-labels .gt-node-label:visible");
-  for (let i = 0; i < 2; i++) {
-    const before = await page.evaluate(() => window.graphitiTimelines[0].flat.getView().selection?.id);
-    await labels.nth(i).click();
-    await page.waitForFunction((before) => window.graphitiTimelines[0].flat.getView().selection?.id !== before, before);
-  }
+  await page.locator("#station-log .gt-labels .gt-node-label").first().click();
+  await page.waitForFunction(() => window.graphitiTimelines[0].flat.getView().selection?.id === "shoal");
+  await page.locator('#station-log .gt-group-label[data-gt-action*="east"]').focus();
+  await page.locator("#station-log .gt-preview").getByRole("button", { name: /^Show: East Beacon Lab/ }).click();
+  await page.waitForFunction(() => window.graphitiTimelines[0].flat.getView().selection?.id === "east");
   const flatTitle = await page.locator("#station-log .gt-inspector h3").textContent();
   await page.locator("#theme").click();
   await modes.getByRole("button", { name: "3D" }).click();
@@ -134,6 +142,7 @@ test("3D-T/02/04/05: density collapse and expansion, keyboard, isolated lifecycl
     window.fallbacks = [];
     const labels = {
       nodeLabel: (record) => record.label, edgeLabel: () => "Field citation", edgeTypeLabel: () => "Citation",
+      presentationData: { eras: [{ lane: "x", title: "Field surveys", start: { value: "2000" }, end: { value: "2000" } }] },
       edgeCitations: (record) => record.citations,
     };
     const flat = document.createElement("div");
@@ -163,18 +172,18 @@ test("3D-T/02/04/05: density collapse and expansion, keyboard, isolated lifecycl
   await probe.scrollIntoViewIfNeeded();
   await page.waitForFunction(() => document.querySelectorAll("#probe-0 .gt3d-overlay button:not([hidden])").length > 0);
   const chip = probe.locator(".gt-group-label:visible");
-  for (let i = 0; i < 16 && (await chip.count() !== 1 || await chip.textContent() !== "3 entries"); i++) {
+  for (let i = 0; i < 16 && (await chip.count() !== 1 || !/Gamma survey/.test(await chip.getAttribute("aria-label"))); i++) {
     await probe.getByRole("button", { name: "Zoom out" }).click();
     await frames(page);
   }
-  assert.equal(await chip.textContent(), "3 entries", "zooming out collapses overlapping same-date labels into one group");
+  assert.equal(await chip.textContent(), "Field surveys", "the overlapping members use the host era");
   await chip.click();
   const details = probe.locator(".gt-inspector");
-  await details.getByRole("heading", { name: "3 overlapping entries" }).waitFor();
+  await details.getByRole("heading", { name: "Field surveys" }).waitFor();
   for (const name of ["Alpha survey", "Beta survey", "Gamma survey"]) {
-    await details.getByRole("button", { name: `${name}. 2000-01-01`, exact: true }).waitFor();
+    await details.getByRole("button", { name: `${name}. 2000`, exact: true }).waitFor();
   }
-  const edgeName = "Alpha survey \u2192 Beta survey (Citation: Field citation) \u00b7 2000-01-02";
+  const edgeName = "Alpha survey \u2192 Beta survey (Citation: Field citation) \u00b7 2000";
   await details.getByRole("button", { name: edgeName, exact: true }).waitFor();
   await page.evaluate(() => window.probes[0].reveal({ kind: "node", id: "a" }));
   await page.waitForFunction(() => !document.querySelector("#probe-0 .gt-group-label:not([hidden])"));
@@ -217,7 +226,7 @@ test("3D-T/02/04/05: density collapse and expansion, keyboard, isolated lifecycl
   await probe.getByRole("status").getByText(/3D view unavailable: WebGL2 context lost/).waitFor();
   assert.equal(await page.evaluate(() => window.probes[0].available), false);
   assert.equal(await stage.isHidden(), true);
-  assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "Far marker. 2100-01-01",
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "Far marker. 2100",
     "focus moves to the selected entry in the list");
   assert.deepEqual(await page.evaluate(() => window.fallbacks),
     [["probe-0", "WebGL2 context lost; use the list until retry is available"]]);
@@ -243,7 +252,7 @@ test("3D-T/02/04/05: density collapse and expansion, keyboard, isolated lifecycl
   await plain.getByRole("status").getByText("3D view unavailable: WebGL2 is unavailable.").waitFor();
   await plain.locator(".gt-catalogue").getByRole("button", { name: "Undated note. Date not supplied", exact: true }).click();
   await plain.locator(".gt-inspector").getByText("Not plotted: no date supplied.", { exact: true }).waitFor();
-  await plain.locator(".gt-catalogue").getByRole("button", { name: "Alpha survey. 2000-01-01", exact: true }).click();
+  await plain.locator(".gt-catalogue").getByRole("button", { name: "Alpha survey. 2000", exact: true }).click();
   assert.equal(await plain.getByRole("button", { name: "Reveal in 3D" }).isDisabled(), true);
   const flat = page.locator("#probe-flat");
   // The 2D mount lists relationships in Key and lists; the 3D fallback keeps its catalogue.

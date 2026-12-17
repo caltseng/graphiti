@@ -103,24 +103,18 @@ for (const mode of ["story", "trace"]) {
       const source = [...viewport.querySelectorAll(".gt-duration:not(.gt-overscan *)")]
         .find((line) => line.closest("[data-gt-mark]")?.dataset.gtMark === key);
       if (!source) return null;
-      const copy = [...viewport.querySelectorAll(".gt-overscan .gt-duration")]
-        .find((line) => line.getAttribute("y1") === source.getAttribute("y1") &&
-          line.getAttribute("x2") === source.getAttribute("x1"));
-      if (!copy) return null;
-      const bounds = viewport.getBoundingClientRect(), rect = copy.getBoundingClientRect();
+      const bounds = viewport.getBoundingClientRect(), rect = source.getBoundingClientRect();
       return {
-        revealed: viewport.querySelector(".is-panning") !== null && getComputedStyle(copy).visibility === "visible" &&
+        revealed: viewport.querySelector(".is-panning") !== null && getComputedStyle(source).visibility === "visible" &&
           rect.right > bounds.left && rect.left < bounds.right && rect.top >= bounds.top && rect.top < bounds.bottom,
         sourceOpacity: Number(getComputedStyle(source).strokeOpacity),
-        copyOpacity: Number(getComputedStyle(copy).strokeOpacity),
-        copyKey: copy.closest("[data-gt-mark]")?.dataset.gtMark,
+        copies: viewport.querySelectorAll(".gt-duration[data-member='East']").length,
       };
     });
     await page.mouse.up();
     assert.ok(strokes?.revealed, "the off-view lifespan is revealed during the drag");
     assert.equal(strokes.sourceOpacity, .35, "the visible lifespan is dimmed");
-    assert.equal(strokes.copyOpacity, strokes.sourceOpacity, "the revealed lifespan is equally dimmed");
-    assert.equal(strokes.copyKey, '["node","East"]');
+    assert.equal(strokes.copies, 1, "a single continuous stroke spans the edge");
   });
 }
 

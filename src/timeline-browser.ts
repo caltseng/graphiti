@@ -16,9 +16,10 @@ import { bindTimelineMotion, type MotionFrame, type ZoomInput } from "./timeline
 import { bindTimelinePlayback, type TimelinePlaybackHandle } from "./timeline-playback.js";
 import { bindListsPanel } from "./timeline-lists.js";
 import {
-  addQualifier, axisInset, describePlacement, placementQualifier, renderTimelinePlot,
+  addQualifier, axisInset, describePlacement, renderTimelinePlot,
 } from "./timeline-plot.js";
-import { addGroupContext, curatedGroupTitle, decorateDetailGroup, detailMembership, groupCaption, groupContext, groupRange } from "./timeline-groups.js";
+import { groupRange } from "./timeline-groups.js";
+import { clusterNamer } from "./timeline-names.js";
 import { renderTimelineKey } from "./timeline-key.js";
 import type { TimelineKeyEntry } from "./timeline-key.js";
 import { timelineLevel } from "./timeline-level.js";
@@ -32,27 +33,23 @@ import { snapCalendarDay } from "./timeline-calendar.js";
 import { bindStillGoing } from "./timeline-still-going.js";
 import { bindDataFlip } from "./data-motion.js";
 import { bindStory, type StoryHandle, type StoryStep } from "./story.js";
-import { decorateDatedCard, decorateDetailCard, detailCardContent, detailCardLabel, usesDetailCards } from "./timeline-detail-cards.js";
-import { decorateEventLabel, layoutTimeAnnotations, timeAnnotations, timelineAxis, trimAxisEnd } from "./timeline-months.js";
+import { detailCardLabel } from "./timeline-detail-cards.js";
+import { annotationBounds, decorateEventLabel, layoutTimeAnnotations, timeAnnotations, timelineAxis } from "./timeline-months.js";
 import type { TimeAnnotations } from "./timeline-months.js";
 import { detailCaptionTexts, planDetailRelationships, type DetailRelationships } from "./timeline-detail-routes.js";
-import { layoutOverview, overviewLabel, overviewRouteOverflow } from "./timeline-overview.js";
-import { allowsCalendarPageFlow, isPhoneOverview, renderPhoneOverview } from "./timeline-phone-overview.js";
-import {
-  columnLaneMinimum, layoutVerticalColumns, narrowDetailOrientation, narrowPlotWidth,
-  usesVerticalColumns,
-} from "./timeline-vertical.js";
+import { anchoredLayout, clusterSpan, dressCard } from "./timeline-anchored.js";
+import { columnLaneMinimum, narrowDetailOrientation } from "./timeline-vertical.js";
 import { selectedStory, storyEmphasis, storySentences } from "./timeline-story.js";
 import type { TimelineStory } from "./timeline-story.js";
 import { bindTimelineSelection, kindLabel, sameSelection, timelineButton } from "./timeline-selection.js";
 import type { TimelineSelectionOptions } from "./timeline-selection.js";
-import { describeDateRange, describeMonthDate, startDay } from "./timeline-annotations.js";
+import { spokenPlacement, describeDateRange, describeExactDate, describeMonthDate, startDay } from "./timeline-annotations.js";
 import type { NormalizedPlacement } from "./temporal.js";
 
 export type { TimelineLevel, TimelineLevelChange, TimelineTheme } from "./timeline-level.js";
 export type { TimelinePlaybackHandle } from "./timeline-playback.js";
 export type {
-  TimelineContextPeriod, TimelineCuratedGroup, TimelineEvent, TimelineHeadlineRelationship, TimelinePresentationData,
+  TimelineContextPeriod, TimelineCuratedGroup, TimelineEra, TimelineEvent, TimelineHeadlineRelationship, TimelinePresentationData,
 } from "./timeline-presentation.js";
 
 type Selection = NonNullable<TimelineView["selection"]>;
@@ -65,7 +62,6 @@ type Layout<N extends GraphNode, E extends GraphEdge> = ReturnType<typeof layout
 
 /** Height of the overlaid horizontal time axis, in CSS pixels. */
 const axisBand = 20;
-const meaninglessGroupTitle = /^\d+(?:\s+(?:entries|members|items|nodes|records))?$/i;
 const measureStyle = { position: "static", display: "inline-block" };
 
 function styleMeasurement(node: HTMLElement, maxInline: number, maxContent = false) {
@@ -163,8 +159,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const { focusedLane: _ignored, ...rest } = next;
     return rest;
   };
-  let view = options.initialView
-    ? normalizeLaneFocus(updateTimelineView(parseTimelineView(options.initialView), timeline).view)
+  const initial = options.initialView && parseTimelineView(options.initialView);
+  let restoreDomain = initial?.domain;
+  let view = initial
+    ? normalizeLaneFocus(updateTimelineView(initial, timeline).view)
     : resetTimelineView(timeline, emptyDomain);
   let level = timelineLevel(view.domain);
   // A host or reader orientation choice; otherwise narrow detail levels read top to bottom.
@@ -208,6 +206,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   if (options.maxPlotHeight !== undefined && (!Number.isFinite(options.maxPlotHeight) || options.maxPlotHeight < 64)) {
     throw new RangeError("maxPlotHeight must be at least 64 CSS pixels.");
   }
+  const nameCluster = clusterNamer<N>(options.presentationData, options.groupTitle);
   const laneTitle = (lane: string) => {
     const title = options.laneTitle?.(lane);
     return typeof title === "string" && title.trim() ? title : undefined;
@@ -250,29 +249,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   svg.setAttribute("aria-hidden", "true");
   const labels = el(doc, "div", "gt-labels");
   surface.append(svg, labels);
-  // Overscan tiles: inert drawings of the spans beside the view, shown only while a drag or glide moves the drawing.
-  const tileLayer = el(doc, "div", "gt-tiles");
-  tileLayer.setAttribute("aria-hidden", "true");
-  tileLayer.inert = true;
-  const tileTrack = el(doc, "div", "gt-tile-track");
-  tileLayer.append(tileTrack);
-  viewport.append(surface, tileLayer);
-  const motion = bindTimelineMotion(surface, win, motionSettings, () => resumeTiles());
-  // While a settled pan is captured, the overscan tiles' cards are where the moving drawing showed them.
-  let flipTiles = false;
-  // A straddling record's hidden copy (see the overscan tiles) is not where the reader sees it.
-  const shownCopy = (mark: HTMLElement) => !mark.matches("[data-gt-straddle], [data-gt-straddle-tile], [data-gt-beyond]")
-    || mark.ownerDocument.defaultView?.getComputedStyle(mark).visibility !== "hidden";
+  viewport.append(surface);
+  const motion = bindTimelineMotion(surface, win, motionSettings);
   const flipMarks = function* () {
     for (const mark of surface.querySelectorAll<HTMLElement>(
       ".gt-label[data-gt-action]:not(.gt-hit), .gt-phone-row[data-gt-action], [data-gt-motion-lane]",
     )) {
-      if (shownCopy(mark)) yield [mark.dataset.gtAction ?? `lane:${mark.dataset.gtMotionLane}`, mark] as const;
-    }
-    if (flipTiles) {
-      for (const mark of tileTrack.querySelectorAll<HTMLElement>(".gt-label[data-gt-tile-action]")) {
-        if (shownCopy(mark)) yield [mark.dataset.gtTileAction!, mark] as const;
-      }
+      yield [mark.dataset.gtAction ?? `lane:${mark.dataset.gtMotionLane}`, mark] as const;
     }
   };
   const changes = bindDataFlip(motionSettings, flipMarks, viewport, undefined, { deferStart: true });
@@ -293,8 +276,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let levelChanged = false;
   let selectionChanged = false;
   let changeStart: ReturnType<typeof changes.capture>;
-  // Positions of the moving drawing's cards when a pan settles, so the settled layout eases in from them.
-  let settleStart: ReturnType<typeof changes.capture>;
   // Sample the old marks before the change mutates the DOM, while layout is still clean.
   const markDataChange = () => {
     if (!dataChanged && presentation === "calendar") changeStart = changes.capture();
@@ -517,8 +498,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const node = selection?.kind === "node" ? nodeById(selection.id) : undefined;
     const edge = selection?.kind === "edge" ? timeline.edges.find(({ record }) => record.id === selection.id) : undefined;
     announceSelection(selection ? actionKey(selection.kind, selection.id) : null,
-      node ? `${labelOf(node.record.id)}. ${describePlacement(node.placement)}` :
-      edge ? `${edgeName(edge.record)}. ${describePlacement(edge.placement)}` : "");
+      node ? `${labelOf(node.record.id)}. ${spokenPlacement(node.placement)}` :
+      edge ? `${edgeName(edge.record)}. ${spokenPlacement(edge.placement)}` : "");
   }
   function clearAggregate() {
     if (!aggregateKey) return;
@@ -546,7 +527,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let paintedViewport: LabelSize | undefined;
   const viewportSize = () => ({ width: viewport.clientWidth, height: viewport.clientHeight });
   let crossScroll = 0;
-  let paintedAxisCross = 0;
   let zoomInput: ZoomInput = "step";
   let zoomAnchor: { domain: TimeDomain; vertical: boolean; pixel: number; date: number;
     length: number; origin: number; input: ZoomInput } | undefined;
@@ -609,11 +589,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let prepared: BegunPaint | undefined;
   const early = new win.MessageChannel();
   early.port1.onmessage = () => prepareEarly();
-  // A glide settle's render runs in a task after its layout, before the frame that shows it.
-  const settleRender = new win.MessageChannel();
-  settleRender.port1.onmessage = () => flushSettle();
-  // So does a selection repaint's, so the frame task only styles, lays out and paints the new plot (P0-11).
-  // A frame that arrives before that render waits for the next one rather than rendering the plot itself.
+  // Prepare selection repaints before the frame that shows them.
   const selectionRender = new win.MessageChannel();
   selectionRender.port1.onmessage = () => renderAhead();
   let renderPending = false;
@@ -660,7 +636,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     restoreLaneScroll = next.focusedLane === undefined;
   };
-  const apply = (next: TimelineView, restoreFocus = false, input: ZoomInput = "step") => {
+  const apply = (next: TimelineView, restoreFocus = false, input: ZoomInput = "step",
+    intent?: TimeDomain | { selection: Selection; focus: boolean }) => {
+    restoreDomain = intent && "start" in intent ? intent : undefined;
+    pendingReveal = intent && "selection" in intent ? intent : undefined;
+    if (intent) queue();
     // A new range replaces a coasting pan instead of fighting it; a selection or orientation
     // change keeps the range the glide has reached.
     if (next.domain.start === view.domain.start && next.domain.end === view.domain.end && haltGlide()) {
@@ -742,7 +722,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     };
     const edge = route.edges[0]!;
     if (route.edges.length === 1) return `Relationship: ${edgeName(edge.record)}${
-      edge.placement.kind === "unplaced" ? "" : `. ${describePlacement(edge.placement)}`}`;
+      edge.placement.kind === "unplaced" ? "" : `. ${spokenPlacement(edge.placement)}`}`;
     return `${route.edges.length} ${routeType(route)} relationships: ${endpoint(route.from)} \u2192 ${endpoint(route.to)}`;
   };
   const edgeBounds = (edge: E) => {
@@ -759,7 +739,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     return date && { start: date.firstDay, end: date.afterLastDay };
   };
   const memberButton = ({ record, placement }: TimelineNode<N>) =>
-    action("node", record.id, `${options.nodeLabel(record)}. ${describePlacement(placement)}`);
+    action("node", record.id, `${options.nodeLabel(record)}. ${spokenPlacement(placement)}`,
+      `${options.nodeLabel(record)}. ${describePlacement(placement)}`);
   const isPhoneRow = (trigger: HTMLButtonElement) => trigger.classList.contains("gt-phone-row");
   const previewController = bindTimelinePreview(root, [surface], signal, motionSettings, {
     active, memberButton, edgeButton, nodeLabel: labelOf,
@@ -829,11 +810,14 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     label: labelOf, element: (tag, className, text) => el(doc, tag, className, text),
     edgeCitations: options.edgeCitations,
     edgeControl: ({ record, placement }, text) =>
-      action("edge", record.id, `${edgeName(record)} \u00b7 ${describePlacement(placement)}`, text),
+      action("edge", record.id, `${edgeName(record)} \u00b7 ${spokenPlacement(placement)}`, text),
   }) : [];
-  const fit = () => apply({ ...view, domain: resetTimelineView(timeline, emptyDomain, view.orientation).domain });
+  const fit = () => {
+    cancelCameraInput();
+    apply({ ...view, domain: resetTimelineView(timeline, emptyDomain, view.orientation).domain });
+  };
   const reveal = (selection: Selection, focus = false, preferDate = false) => {
-    haltGlide();
+    cancelCameraInput();
     let next: TimelineView;
     let revealed: boolean;
     if (selection.kind === "edge") {
@@ -847,17 +831,17 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     } else {
       const result = revealTimelineSelection(timeline, view, selection);
       ({ view: next, revealed } = result);
+      if (revealed && presentation === "calendar" && paintedLayout && paintedFrame) {
+        const domain = cardDomain(paintedLayout, selection.id, paintedFrame.length, view.orientation === "vertical");
+        if (domain) next = { ...next, domain };
+      }
     }
     const nodeId = selection.kind === "node" ? selection.id : timeline.graph.edge(selection.id)?.source;
     if (next.focusedLane !== undefined && nodeId !== undefined && nodeById(nodeId)?.lane !== next.focusedLane) {
       const { focusedLane: _hidden, ...rest } = next;
       next = rest;
     }
-    if (revealed && (presentation === "calendar" || focus)) {
-      pendingReveal = { selection, focus };
-      queue();
-    }
-    apply(next);
+    apply(next, false, "step", revealed && (presentation === "calendar" || focus) ? { selection, focus } : undefined);
     return revealed;
   };
   // Relative steps start from where a running glide is now, not from where it began.
@@ -867,7 +851,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   };
   const pan = (fraction: number) => {
     haltGlide();
-    apply({ ...view, domain: panDomain(view.domain, span() * fraction, extent()).domain });
+    apply({ ...view, domain: panDomain(view.domain, span() * fraction, panExtent()).domain });
   };
   function refreshCatalogue() {
     if (switchable) {
@@ -1130,6 +1114,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         for (const endpointId of endpointIds) {
           const label = `Show ${labelOf(endpointId)} on chart`;
           const endpoint = timelineButton(doc, label);
+          const direction = endpointId === record?.source ? "From" : "To";
+          endpoint.title = `${direction} ${labelOf(endpointId)}`;
+          const prefix = el(doc, "span", "", `${direction}: `);
+          prefix.setAttribute("aria-hidden", "true");
+          endpoint.prepend(prefix);
+          endpoint.setAttribute("aria-description", endpoint.title);
           endpoint.className = "gt-show-endpoint";
           endpoint.hidden = true;
           endpoint.dataset.gtListKey = JSON.stringify([id, endpointId]);
@@ -1230,7 +1220,15 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (!endpointActions.length) return;
       const visible = new Set<string>();
       for (const [id, card] of cards) {
-        if (visibleTriggerBounds(card)) visible.add(id);
+        const shown = visibleTriggerBounds(card);
+        if (!shown) continue;
+        if (!card.classList.contains("gt-phone-row")) {
+          const start = nodeById(id)?.bounds?.start;
+          const leading = view.orientation === "vertical" ? "top" : "left";
+          if (start === undefined || start < view.domain.start || start >= view.domain.end ||
+            shown[leading] > card.getBoundingClientRect()[leading] + .5) continue;
+        }
+        visible.add(id);
       }
       const focused = activeIn(stubs);
       for (const { id, control } of endpointActions) {
@@ -1324,7 +1322,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const orientationLabel = vertical ? "Horizontal" : "Vertical";
     if (orientationButton && orientationButton.textContent !== orientationLabel) orientationButton.textContent = orientationLabel;
     root.toggleAttribute("data-flow", flowing);
-    const columns = usesVerticalColumns(level, vertical, flowing, Boolean(options.rotateLabels));
+    const columns = vertical;
     showingColumns = columns;
     root.toggleAttribute("data-columns", columns);
     root.toggleAttribute("data-story", Boolean(storyPlot));
@@ -1334,13 +1332,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (storyPlot) control.dataset.story = storyEmphasis(storyPlot, kind, id);
       return control;
     };
-    const anchoredDetail = usesDetailCards(shownLevel, flowing && !vertical);
+    const anchoredDetail = !vertical;
     const visibleContext = (placement: NormalizedPlacement) =>
       shownLevel === "months" ? describePlacement(placement, describeMonthDate) : describePlacement(placement);
-    const showDetailRoutes = timeline.edges.length > 0 && (view.focusedLane !== undefined ||
-      !options.rotateLabels && shownLevel !== "overview");
+    const headlines = shownLevel === "overview" && view.focusedLane === undefined && options.presentationData?.headlineRelationships
+      ? new Map(options.presentationData.headlineRelationships.map(h => [h.edgeId, h.name])) : undefined;
+    const showDetailRoutes = timeline.edges.length > 0 && (!headlines || headlines.size > 0);
     const limit = plotLimit();
-    // Keep the last rendered height until layout confirms an eligible phone overview.
     if (vertical && flowing) viewport.style.height = `${Math.min(limit, Math.max(160, win.innerHeight - 130))}px`;
     else if (!flowing) viewport.style.removeProperty("height");
     const width = viewport.clientWidth;
@@ -1365,7 +1363,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (!sized) return;
     size = nextSize;
     return { win, flowing, shownLevel, storyPlot, vertical, columns, plotAction, anchoredDetail, visibleContext,
-      showDetailRoutes, limit, width, height, axisLength, ticks, focusedAction, priorGroup,
+      showDetailRoutes, headlines, limit, width, height, axisLength, ticks, focusedAction, priorGroup,
       carry: { previewState, key, remembered, rebaseGesture, source } };
   }
   type PaintFrame = NonNullable<ReturnType<typeof preparePaint>>;
@@ -1373,29 +1371,21 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   function measurePaint({ flowing, vertical, width, columns, ticks, axisLength }: PaintFrame, coarse: boolean) {
     const maxWidth = flowing ? Math.min(size.width - 2, 326) :
       Math.min(size.width, 240, vertical ? Math.max(coarse ? 44 : 24, Math.floor(width * 0.52)) : size.width);
-    let column = 120;
-    let wordLimit = 0;
     // Vertical compact titles run along the time axis; a long title only pushes early marks to one more narrow track,
     // so titles may use the whole axis (up to 240px) rather than truncating on short plots.
-    const titleMax = density === "compact" && vertical ? Math.min(240, size.height) :
+    const titleMax = vertical ? 120 :
       headingInset > axisInset ? headingInset - 8 : maxWidth;
     let batch: Map<string, HTMLElement> | undefined;
     const readSize = (node: HTMLElement): LabelSize => {
       const box = node.getBoundingClientRect();
       return { width: Math.ceil(box.width), height: Math.ceil(box.height) };
     };
-    const measureNode = (key: string, create: () => HTMLElement, titleMinimum = 0): LabelSize => {
-      const cacheKey = `${vertical}:${columns}:${flowing}:${coarse}:${level}:${maxWidth}:${titleMax}:${column}:${titleMinimum}:${key}`;
+    const measureNode = (key: string, create: () => HTMLElement): LabelSize => {
+      const cacheKey = `${vertical}:${columns}:${flowing}:${coarse}:${level}:${maxWidth}:${titleMax}:${key}`;
       const cached = measured.get(cacheKey);
       if (cached) return cached;
       if (batch?.has(cacheKey)) return { width: 0, height: 0 };
       const node = create();
-      if (!columns && density === "compact" && vertical && node.matches(".gt-label, .gt-lane-title") &&
-          node.style.inlineSize !== "min-content" &&
-          !options.rotateLabels) {
-        // Hosts can keep vertical calendars upright; bound these labels by lane width, not time-axis height.
-        node.style.maxInlineSize = `${Math.max(column, titleMinimum)}px`;
-      }
       if (batch) {
         batch.set(cacheKey, node);
         return { width: 0, height: 0 };
@@ -1422,42 +1412,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       measure.replaceChildren();
       return reads.map((read) => read());
     };
-    const measureTitleMinimum = (text: string, limit: number, style: string,
-      create: (text: string) => HTMLElement, wholeOnly = false): number => {
-      const measure = (value: string) => measureNode(JSON.stringify(["title-minimum", style, value]), () => {
-        const node = create(value);
-        node.style.inlineSize = "min-content";
-        return node;
-      }).width;
-      const minimum = measure(text);
-      if (wholeOnly || minimum <= limit) return minimum;
-      let widest = 0;
-      for (const word of text.match(/\S+/g) ?? []) {
-        const width = measure(word);
-        if (width <= limit) widest = Math.max(widest, width);
-      }
-      return widest;
-    };
-    const labelProbe = (text: string, group: boolean, qualifier: string) => {
-      const node = timelineButton(doc, text);
-      if (group) {
-        node.className = "gt-label gt-group-label";
-        addGroupContext(node, qualifier);
-      } else decorateDetailCard(node, qualifier);
-      return node;
-    };
-    const labelMinimum = (text: string, group: boolean, wholeOnly = false) => wordLimit > column
-      ? measureTitleMinimum(text, wordLimit, group ? "group" : "node", (value) => labelProbe(value, group, ""), wholeOnly)
-      : 0;
-    const measureLabel = (text: string, group: boolean, qualifier: string): LabelSize => {
-      const minimum = labelMinimum(text, group);
-      return measureNode(JSON.stringify([text, group, qualifier]), () => {
-        const node = labelProbe(text, group, qualifier);
-        const inline = group && !vertical && density === "compact" ? Math.min(size.width, 326) : maxWidth;
-        node.style.maxInlineSize = `${inline}px`;
-        return node;
-      }, minimum);
-    };
     const measureTitleText = (title: string) =>
       measureNode(JSON.stringify(["lane", title]), () => {
         const node = el(doc, "h3", "gt-lane-title", title);
@@ -1468,27 +1422,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const title = laneTitle(lane);
       return title === undefined ? undefined : measureTitleText(title);
     };
-    const measureLabels = (labels: readonly { text: string; qualifier: string }[], titles: readonly string[]) => {
-      if (wordLimit > column) {
-        // The whole title determines whether word probes are needed, and those widths
-        // determine the inline limit of the final label. Keep these reads in separate batches.
-        measureBatch(labels.map(({ text }) => () => labelMinimum(text, false, true)));
-        measureBatch(labels.map(({ text }) => () => labelMinimum(text, false)));
-      }
-      return measureBatch([
-        ...labels.map(({ text, qualifier }) => () => measureLabel(text, false, qualifier)),
-        ...titles.map((title) => () => measureTitleText(title)),
-      ]);
-    };
-    const tickReads = (ticks?.ticks ?? []).map(({ label }) => () =>
-      measureNode(JSON.stringify(["tick", label]), () => {
-        const node = el(doc, "span", "gt-date", label);
-        node.dataset.measure = "";
-        return node;
-      }).width);
     // Vertical ticks overlay the start of the cross axis, so the first lane begins after the widest label.
     const axisCross = vertical
-      ? Math.max(0, ...measureBatch(tickReads)) + 10
+      ? (ticks?.unit === "day" ? 106 : ticks?.unit === "month" ? 86 : 62)
       : axisBand;
     // V columns keep one event label column beside at least one two-track lane column.
     const eventInline = Math.max(40, Math.min(200, width - axisCross - columnLaneMinimum - 20));
@@ -1520,20 +1456,16 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const arrangeAnnotations = () => measureBatch([() =>
       layoutTimeAnnotations(scopedAnnotations(), view.domain, axisLength, axisCross, level, vertical,
         measureAnnotation, headingInset > axisInset, columns, axisInset)])[0]!;
-    return { axisCross, maxWidth, measureNode, measureBatch, measureLabel, measureLabels, measureTitle, measureTitleMinimum, arrangeAnnotations,
-      setColumn(width: number, titleLimit = 0) { column = width; wordLimit = titleLimit; } };
+    return { axisCross, measureNode, measureBatch, measureTitle, arrangeAnnotations };
   }
 
-  let fittedPool: { key: string; pool: number } | undefined;
-  function layoutPaint(frame: PaintFrame, tile?: { fittedRowPool: number | undefined; clipWidth: number },
-    prepareLevel = false) {
-    const { win, flowing, shownLevel, storyPlot, vertical, columns, anchoredDetail, visibleContext,
-      showDetailRoutes, limit, width, height } = frame;
+  function layoutPaint(frame: PaintFrame, prepareLevel = false) {
+    const { shownLevel, vertical, columns, visibleContext, width, height } = frame;
     const coarse = coarsePointer.matches;
-    const { axisCross, maxWidth, measureNode, measureBatch, measureLabel, measureLabels, measureTitle, measureTitleMinimum, arrangeAnnotations, setColumn } =
+    const { axisCross, measureNode, measureBatch, measureTitle, arrangeAnnotations } =
       measurePaint(frame, coarse);
     const annotationLayout = arrangeAnnotations();
-    if (!tile) {
+    {
       const { clientTop, clientLeft } = viewport;
       axis.style.top = `${clientTop}px`;
       axis.style.left = `${clientLeft}px`;
@@ -1544,270 +1476,82 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     const focusedLane = view.focusedLane;
     const scoped = focusedLane === undefined ? timeline : { ...timeline, lanes: [focusedLane] };
-    const visible = focusedLane === undefined ? undefined : (node: TimelineNode<N>) => node.lane === focusedLane;
-    const count = Math.max(1, scoped.lanes.length);
-    if (vertical && flowing && !columns) setColumn(100, Math.min(maxWidth, width - annotationLayout.crossStart - 24));
-    const fitHeight = Math.min(limit, win.innerHeight - 100);
-    const rows = vertical ? 1 : Math.max(1, Math.floor((fitHeight - axisCross) / count / (coarse ? 54 : 38)));
-    const zoomed = span() < (extent().end - extent().start) * .75;
-    const pageFlow = allowsCalendarPageFlow(vertical, zoomed, width);
-    const rowBudget = pageFlow ? Math.max(rows, Math.floor(limit / count / (coarse ? 54 : 40))) : rows;
-    // Rows (tracks across a vertical plot) that fit the free cross-axis space; lanes share them by content.
-    const rowPool = vertical
-      ? Math.floor((width - annotationLayout.crossStart - 8 - count * 6) / 112)
-      : Math.floor(((pageFlow ? limit : fitHeight) - axisCross -
-        count * (6 + (showDetailRoutes ? 64 : 0))) / (coarse ? 54 : pageFlow ? 40 : 38));
-    const detailGroups = flowing && !vertical && !storyPlot && shownLevel !== "overview" ? {
-      membership: detailMembership(timeline.nodes, options.presentationData?.curatedGroups, rows), open: shownLevel !== "decades",
-      ...(wireEndpoint === undefined ? {} : { revealMember: wireEndpoint }),
-    } : undefined;
-    const groupedDetail = Boolean(detailGroups?.membership.size);
-    const anchorCards = anchoredDetail || groupedDetail;
-    const previousGroups = layout?.groups.flatMap(({ mark }) =>
-      mark.entry.kind === "group" ? [mark.entry.members.map(({ record }) => record.id)] : []) ?? [];
-    const phoneCandidate = !vertical && isPhoneOverview(shownLevel, viewport.offsetWidth - 2 * viewport.clientLeft);
-    const overview = shownLevel === "overview" && !vertical && (phoneCandidate || !coarse)
-      ? layoutOverview(scoped, view, size.width, annotationLayout.crossStart, options.presentationData, options.nodeLabel, cardLabel,
-        (title, dates, inline) => measureNode(JSON.stringify(["overview", title, dates, inline]), () => {
-          const control = timelineButton(doc, "");
-          overviewLabel(control, title, dates, inline);
-          control.style.maxWidth = `${size.width}px`;
-          return control;
-        }), measureTitle) : undefined;
-    const phone = phoneCandidate && overview;
-    const nodeQualifier = (placement: NormalizedPlacement) =>
-      flowing ? visibleContext(placement) : placementQualifier(placement);
-    const batchedNodes = new Map<string, LabelSize>();
-    const batchedTitles = new Map<string, LabelSize>();
-    if (vertical && uprightCompact && !columns) {
-      const nodes = timeline.nodes.filter((node) => node.bounds !== null && (!visible || visible(node)));
-      const titles = scoped.lanes.flatMap((lane) => {
-        const title = laneTitle(lane);
-        return title === undefined ? [] : [{ lane, title }];
-      });
-      const sizes = measureLabels(nodes.map(({ record, placement }) => ({
-        text: cardLabel(record), qualifier: nodeQualifier(placement),
-      })), titles.map(({ title }) => title));
-      nodes.forEach(({ record }, i) => batchedNodes.set(record.id, sizes[i]!));
-      titles.forEach(({ lane }, i) => batchedTitles.set(lane, sizes[nodes.length + i]!));
-    }
-    if (anchoredDetail) {
-      const nodes = timeline.nodes.filter((node) => node.bounds !== null && (!visible || visible(node)));
-      const sizes = measureBatch(nodes.map(({ record, placement }) => () => {
-        const text = cardLabel(record);
-        const content = detailCardContent(placement, view.domain, options.presentationData?.role?.(record), shownLevel);
-        if (storyPlot && !storyPlot.members.has(record.id)) {
-          // Outside the story only the lifespan line remains; its card collapses to a minimal row.
-          return measureNode(JSON.stringify(["story-quiet"]), () => {
-            const node = timelineButton(doc, "");
-            node.className = "gt-label gt-node-label gt-dated-card";
-            node.dataset.story = "quiet";
-            return node;
-          });
-        }
-        return measureNode(JSON.stringify(["detail-card", text, content]), () => {
-          const node = timelineButton(doc, text);
-          decorateDatedCard(node, content);
-          node.style.maxInlineSize = `${maxWidth}px`;
-          return node;
-        });
-      }));
-      nodes.forEach(({ record }, i) => batchedNodes.set(record.id, sizes[i]!));
-    }
-    const fitVertical = vertical && flowing && !columns;
-    // Measure the occupied cross extent before padding the rendered drawing to the viewport.
-    const layoutSize = flowing && !vertical ? { width: size.width, height: 1 } :
-      fitVertical ? { width: 1, height: size.height } : size;
-    const build = (pool = rowPool) => overview ?? layoutTimeline(scoped, view, {
-      ...(visible ? { visible } : {}),
-      size: layoutSize,
-      measureNode: ({ record, placement }) =>
-        batchedNodes.get(record.id) ?? measureLabel(cardLabel(record), false, nodeQualifier(placement)),
-      measureGroup: (title, members, bounds) => {
-        if (!groupedDetail) return measureLabel(title, true, groupRange(bounds));
-        const stacked = shownLevel === "decades";
-        const caption = groupCaption(members, bounds, cardLabel, stacked, view.domain);
-        return measureNode(JSON.stringify(["detail-group", stacked, title, caption]), () => {
-          const node = stacked ? timelineButton(doc, title) : el(doc, "h4", "", title);
-          decorateDetailGroup(node, caption, stacked);
-          node.style.maxInlineSize = `${maxWidth}px`;
-          return node;
-        });
-      },
-      groupTitle: (members) => {
-        const curatedTitle = curatedGroupTitle(options.presentationData?.curatedGroups, members.map(({ record }) => record.id));
-        if (curatedTitle && !meaninglessGroupTitle.test(curatedTitle)) return curatedTitle;
-        const hostTitle = options.groupTitle?.(members)?.trim();
-        if (hostTitle && !meaninglessGroupTitle.test(hostTitle)) return hostTitle;
-        const names = members.map(({ record }) => options.nodeLabel(record));
-        if (groupedDetail) return `${names[0]} + ${names.length - 1} more`;
-        const all = names.join(" · ");
-        return flowing && measureLabel(all, true, "").height <= (vertical ? 110 : 36)
-          ? all : `${names[0]} + ${names.length - 1} more`;
-      },
-      measureLaneTitle: vertical && uprightCompact && !columns ? (lane) => batchedTitles.get(lane) : measureTitle,
-      density,
-      ...(showDetailRoutes && (flowing || focusedLane !== undefined) && !vertical ? { relationshipGutter: 64 } : {}),
-      ...(wireEndpoint !== undefined ? { partition: (node: TimelineNode<N>) => node.record.id === wireEndpoint ? "endpoint" : "" } : {}),
-      anchorCards,
-      expandGroups: anchorCards,
-      ...(detailGroups ? { detailGroups } : {}),
-      ...(flowing ? { compactRows: rowBudget, compactRowPool: Math.max(0, pool) } : {}),
-      ...(density === "compact" && coarse ? { minTarget: 44 } : {}),
-      crossStart: annotationLayout.crossStart,
-      previousGroups,
-    });
-    let plotLayout: Layout<N, E>;
-    let fittedRowPool: number | undefined;
     if (columns) {
       const selected = view.selection?.kind === "node" ? view.selection.id :
         view.selection ? timeline.graph.edge(view.selection.id)?.source : undefined;
       const selectedLane = selected === undefined ? undefined : nodeById(selected)?.lane;
       const selectionKey = view.selection ? actionKey(view.selection.kind, view.selection.id) : undefined;
       const current = chosenLanes.length ? timeline.lanes.filter((lane) => chosenLanes.includes(lane)) : timeline.lanes;
-      if (!tile && focusedLane === undefined && selectedLane !== undefined && !current.includes(selectedLane) &&
+      if (focusedLane === undefined && selectedLane !== undefined && !current.includes(selectedLane) &&
           (selectionKey !== laneRevealKey || (pendingReveal && sameSelection(view.selection, pendingReveal.selection)))) {
         // Bring back the target lane for a new selection or an explicit reveal, not for an ordinary repaint.
         chosenLanes = [...current, selectedLane];
       }
-      if (!tile) laneRevealKey = selectionKey;
-      const membership = level === "decades"
-        ? detailMembership(timeline.nodes, options.presentationData?.curatedGroups, Number.MAX_SAFE_INTEGER) : undefined;
-      const narrow = width < narrowPlotWidth;
-      const columnGroupTitle = (members: readonly TimelineNode<N>[]) => {
-        const ids = members.map(({ record }) => record.id);
-        const curated = curatedGroupTitle(options.presentationData?.curatedGroups, ids)?.trim();
-        if (curated) return curated;
-        const host = options.groupTitle?.(members)?.trim();
-        if (host && !meaninglessGroupTitle.test(host)) return host;
-        return `${options.nodeLabel(members[0]!.record)} + ${members.length - 1} more`;
-      };
-      const fixed = (node: HTMLElement, inline: number) => {
-        node.style.inlineSize = `${inline}px`;
-        node.style.maxInlineSize = `${inline}px`;
-        return node;
-      };
-      shownLanes = focusedLane !== undefined ? scoped.lanes :
-        chosenLanes.length ? timeline.lanes.filter((lane) => chosenLanes.includes(lane)) : timeline.lanes;
-      const crossStart = annotationLayout.crossStart;
-      const plotWidth = Math.max(width, crossStart + 4 + shownLanes.length * columnLaneMinimum);
-      plotLayout = layoutVerticalColumns(timeline, view, {
-        lanes: shownLanes, length: size.height, inset: axisInset, crossStart, width: plotWidth, header: 0, narrow,
-        measureBatch,
-        ...(membership ? { membership } : {}),
-        groupTitle: columnGroupTitle,
-        measureTitleMinimum: (entry, available) => {
-          const text = entry.kind === "group" ? entry.title : cardLabel(entry.node.record);
-          const context = entry.kind === "node" && detailCardContent(entry.node.placement, view.domain).context;
-          return measureTitleMinimum(text, available, `${entry.kind}:${context}`, (value) => {
-            const node = timelineButton(doc, value);
-            if (entry.kind === "group") decorateDetailGroup(node, "", true);
-            else decorateDatedCard(node, { context, dates: "", role: undefined });
-            return node;
-          });
-        },
-        measureCard: ({ record, placement }, inline) => {
-          const text = cardLabel(record);
-          const content = detailCardContent(placement, view.domain, options.presentationData?.role?.(record), shownLevel);
-          return measureNode(JSON.stringify(["column-card", text, content, inline]), () => {
-            const node = timelineButton(doc, text);
-            decorateDatedCard(node, content);
-            return fixed(node, inline);
-          });
-        },
-        measureGroup: (title, members, bounds, inline) => {
-          const caption = groupCaption(members, bounds, cardLabel, true, view.domain);
-          return measureNode(JSON.stringify(["column-group", title, caption, inline]), () => {
-            const node = timelineButton(doc, title);
-            decorateDetailGroup(node, caption, true);
-            return fixed(node, inline);
-          });
-        },
-        measureLaneTitle: (lane, inline) => {
-          const title = laneTitle(lane);
-          return title === undefined ? undefined : measureNode(JSON.stringify(["column-lane", title, inline]), () =>
-            fixed(el(doc, "h3", "gt-lane-title", title), inline));
-        },
-      });
-    } else {
-      // Vertical tracks vary in width with their rails. The last fit is a starting point, not a ceiling.
-      const poolKey = `${width}|${count}|${shownLevel}`;
-      let pool = tile ? tile.fittedRowPool ?? rowPool :
-        fitVertical && fittedPool?.key === poolKey ? Math.min(rowPool, fittedPool.pool) : rowPool;
-      plotLayout = build(pool);
-      const trackPitch = 104;
-      if (fitVertical && tile && plotLayout.crossExtent > tile.clipWidth && pool > count) {
-        const estimated = pool - Math.ceil((plotLayout.crossExtent - tile.clipWidth) / trackPitch);
-        // The minimum can make groups wider. Sample the neighboring pool before falling back to it.
-        const smaller = new Set([Math.min(pool - 1, Math.max(count + 1, estimated)), count + 1, count]);
-        for (const next of smaller) {
-          if (next >= pool) continue;
-          const reduced = build(next);
-          if (reduced.crossExtent < plotLayout.crossExtent) plotLayout = reduced;
-          if (reduced.crossExtent <= tile.clipWidth) break;
-        }
-      } else if (fitVertical && !tile) {
-        let ceiling = rowPool;
-        for (let tries = 0; tries < 3; tries++) {
-          const spare = width - plotLayout.crossExtent;
-          if (spare < 0 && pool > count) {
-            ceiling = pool - 1;
-            pool = Math.max(count, pool - Math.ceil(-spare / trackPitch));
-            plotLayout = build(pool);
-          } else {
-            if (pool >= ceiling) break;
-            // Ungrouping can narrow even an overflowing minimum. The last probe always tries just one track.
-            const next = tries === 2 ? pool + 1 : Math.min(ceiling, pool + Math.max(1, Math.floor(spare / trackPitch)));
-            const grown = build(next);
-            if (grown.crossExtent > width) {
-              ceiling = next - 1;
-            } else {
-              pool = next;
-              plotLayout = grown;
-            }
-          }
-        }
-        fittedPool = { key: poolKey, pool };
-        fittedRowPool = pool;
-      }
-      if (fitVertical && plotLayout.crossExtent < width) plotLayout = { ...plotLayout, crossExtent: width };
+      laneRevealKey = selectionKey;
     }
+    shownLanes = columns && focusedLane === undefined && chosenLanes.length
+      ? timeline.lanes.filter(lane => chosenLanes.includes(lane)) : scoped.lanes;
+    const titles = measureBatch(shownLanes.map(lane => () => measureTitle(lane)));
+    const laneWidth = Math.floor((width - annotationLayout.crossStart) / Math.max(1, shownLanes.length));
+    const headingWidth = Math.max(0, ...titles.map(title => title?.width ?? 0));
+    const inline = vertical ? Math.max(132, Math.min(230, laneWidth - headingWidth - 42))
+      : Math.min(size.width, shownLevel === "overview" ? 158 : 184);
+    const plotLayout = anchoredLayout({ ...scoped, lanes: shownLanes }, view, frame.axisLength,
+      annotationLayout.crossStart, inline, members =>
+        nameCluster(members, cardLabel, inline, laneTitle(members[0]!.lane)),
+      entries => measureBatch(entries.map(entry => () => {
+        const text = entry.kind === "node" ? cardLabel(entry.node.record) : entry.title;
+        const role = entry.kind === "node" ? options.presentationData?.role?.(entry.node.record) : undefined;
+        const dates = entry.kind === "node" ? visibleContext(entry.node.placement) :
+          `${entry.members.length}:${clusterSpan(entry.members, shownLevel)}`;
+        return measureNode(JSON.stringify([entry.kind, inline, text, dates, role]), () => {
+          const probe = timelineButton(doc, text);
+          dressCard(probe, entry, shownLevel, role);
+          probe.style.inlineSize = probe.style.maxInlineSize = `${inline}px`;
+          return probe;
+        });
+      })), lane => titles[shownLanes.indexOf(lane)]);
+    const plan = { plotLayout, scoped, axisCross, annotationLayout, inline, groupedDetail: true, measureNode, measureBatch };
     let relationshipPlan: ReturnType<typeof planDetailRelationships<N, E>> | undefined;
-    if (prepareLevel && !tile && columns && showDetailRoutes) {
-      // Columns are vertical, so the content height is the frame height. Plan the relationship bundles and
-      // measure their captions against the new level's styles here, without mounting its plot.
-      const { relationships, measureRoute } = detailCaptioning(frame, scoped, axisCross, anchorCards, measureNode, height, false);
+    if (prepareLevel && columns && frame.showDetailRoutes) {
+      const { relationships, measureRoute } = detailCaptioning(frame, plan, height);
       relationshipPlan = planDetailRelationships(view, size.height, plotLayout, relationships);
-      measureBatch(Array.from(detailCaptionTexts(relationshipPlan, relationships), (text) => () => measureRoute(text)));
+      measureBatch(Array.from(detailCaptionTexts(relationshipPlan, relationships), text => () => measureRoute(text)));
     }
-    return { plotLayout, phone, scoped, axisCross, annotationLayout, anchorCards, groupedDetail, measureNode, measureBatch,
-      fittedRowPool, relationshipPlan };
+    const room = trailingRoom(plotLayout, annotationLayout, frame.axisLength, vertical);
+    return { ...plan, relationshipPlan, room };
   }
 
-  function detailCaptioning(frame: PaintFrame, scoped: typeof timeline, axisCross: number, anchorCards: boolean,
-    measureNode: ReturnType<typeof measurePaint>["measureNode"], contentHeight: number, tile: boolean) {
+  function detailCaptioning(frame: PaintFrame, plan: {
+    scoped: typeof timeline; inline: number; measureNode: ReturnType<typeof measurePaint>["measureNode"];
+  }, contentHeight: number) {
     const { flowing, shownLevel, storyPlot, vertical, columns, limit, width, height } = frame;
+    const { scoped, measureNode } = plan;
+    const source = columns ? { ...timeline, lanes: shownLanes } : scoped;
+    const { headlines } = frame;
     const relationships: DetailRelationships<N, E> = {
-      timeline: columns ? { ...timeline, lanes: shownLanes } : scoped, phrase, title: edgeTitle, type: edgeType, label: labelOf,
+      timeline: headlines ? { ...source, edges: source.edges.filter(e => headlines.has(e.record.id)) } : source,
+      phrase, title: edgeTitle, type: edgeType, label: labelOf,
+      ...(headlines ? { headlines } : {}),
       viewportCross: vertical ? width : flowing ? Math.min(limit, contentHeight) : height,
       decades: shownLevel === "decades",
+      overview: shownLevel === "overview",
       ...(shownLevel === "months" ? { displayDate: (placement) => describePlacement(placement, describeMonthDate) } : {}),
-      anchoredCards: anchorCards || columns,
+      anchoredCards: true,
       ...(columns ? { columns } : {}),
       ...(options.edgeGroupTitle ? { summary: options.edgeGroupTitle } : {}),
-      // Overscan tiles are inert: their bundles and reveals never reach the selection state.
-      register: tile ? () => {} : (id, edges, title) => detailBundles.set(id, { edges, title, type: edgeType(edges[0]!.record) }),
+      register: (id, edges, title) => detailBundles.set(id, { edges, title, type: edgeType(edges[0]!.record) }),
       ...(storyPlot ? { story: (ids: readonly string[]) => ids.every((id) => storyPlot.edges.has(id)) ? "member" as const : "quiet" as const } : {}),
       reveal: (id) => {
-        if (tile) return;
         wireEndpoint = id;
         reveal({ kind: "node", id }, true);
       },
     };
     const measureRoute = (text: string) => {
-      const inline = Math.max(1, Math.min(240, vertical ? width - axisCross : size.width));
+      const inline = Math.max(1, Math.min(240, vertical ? plan.inline : size.width));
       return measureNode(JSON.stringify(["route", text, inline]), () => {
         const node = timelineButton(doc, text);
+        node.setAttribute("aria-label", text);
         node.className = "gt-edge-label gt-edge-label-text";
         node.style.maxInlineSize = `${inline}px`;
         return node;
@@ -1816,22 +1560,14 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     return { relationships, measureRoute };
   }
 
-  let paintedColumns = false;
-  let paintedGraphics: { level: TimelineLevel; vertical: boolean } | undefined;
-  function plotCaptions(frame: PaintFrame, plan: ReturnType<typeof layoutPaint>, contentHeight: number, tile = false,
-    data = false, deferRoutes = false) {
+  function plotCaptions(frame: PaintFrame, plan: ReturnType<typeof layoutPaint>, contentHeight: number, deferRoutes: boolean) {
     const { flowing, shownLevel, storyPlot, vertical, columns, anchoredDetail, visibleContext, showDetailRoutes } = frame;
-    const { phone, scoped, axisCross, annotationLayout, anchorCards, groupedDetail, measureNode, measureBatch,
-      relationshipPlan } = plan;
-    const { relationships, measureRoute } =
-      detailCaptioning(frame, scoped, axisCross, anchorCards, measureNode, contentHeight, tile);
+    const { axisCross, annotationLayout, groupedDetail, measureBatch, relationshipPlan } = plan;
+    const { relationships, measureRoute } = detailCaptioning(frame, plan, contentHeight);
     const playbackEnabled = motionSettings.enabled("playback");
-    const plainPlot = !phone && !storyPlot && !playbackEnabled && shownLevel !== "overview";
-    // Tiles draw into their own layers, so they never reuse the painted view's marks.
-    const reuseMarkGraphics = !tile && data && plainPlot && paintedGraphics?.level === shownLevel &&
-      paintedGraphics.vertical === vertical;
     return {
       axisCross,
+      extentEnd: extent().end,
       annotations: annotationLayout,
       headingInset,
       level: shownLevel,
@@ -1841,12 +1577,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       } } : {}),
       anchoredDetail,
       ...(showDetailRoutes ? { relationships } : {}),
-      ...(showDetailRoutes && !tile && relationshipPlan ? { relationshipPlan } : {}),
-      ...(showDetailRoutes && !tile && deferRoutes ? { deferRelationships: true } : {}),
+      ...(showDetailRoutes && relationshipPlan ? { relationshipPlan } : {}),
+      ...(showDetailRoutes && deferRoutes ? { deferRelationships: true } : {}),
       groupedDetail,
       playback: playbackEnabled,
-      ...(columns ? { columns, reuseColumnControls: !tile && data && paintedColumns && !playbackEnabled } : {}),
-      reuseMarkGraphics,
+      columns,
       cardLabel,
       ...(options.presentationData?.role ? { role: options.presentationData.role } : {}),
       showGroupContext: true,
@@ -1864,36 +1599,18 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
 
   function renderPaint(frame: PaintFrame, plan: ReturnType<typeof layoutPaint>, data: boolean, deferRoutes = false) {
     feedback.clear();
-    const { win, flowing, shownLevel, storyPlot, vertical, columns, plotAction, anchoredDetail, visibleContext,
-      showDetailRoutes, limit, width, height, ticks } = frame;
-    const { plotLayout, phone, scoped, axisCross, annotationLayout, anchorCards, groupedDetail, measureNode, measureBatch } = plan;
+    const { win, flowing, shownLevel, vertical, plotAction, showDetailRoutes, limit, height, ticks } = frame;
+    const { plotLayout, axisCross } = plan;
     layout = paintedLayout = plotLayout;
     // Painted route controls resolve their previews here until this render replaces them, even after an early layout.
     detailBundles.clear();
     const contentHeight = vertical ? height : Math.max(64, layout.crossExtent);
     const plotHeight = Math.min(limit, contentHeight, Math.max(160, win.innerHeight - 130));
-    if (phone) viewport.style.removeProperty("height");
-    else if (flowing && !vertical) viewport.style.height = `${plotHeight + 2 * viewport.clientTop}px`;
-    root.toggleAttribute("data-phone-overview", Boolean(phone));
-    surface.toggleAttribute("data-phone-overview", Boolean(phone));
-    surface.toggleAttribute("data-page-scroll", Boolean(phone));
-    const captions = plotCaptions(frame, plan, contentHeight, false, data, deferRoutes);
-    const playbackEnabled = captions.playback;
-    const plainPlot = !phone && !storyPlot && !playbackEnabled && shownLevel !== "overview";
+    if (flowing && !vertical) viewport.style.height = `${plotHeight + 2 * viewport.clientTop}px`;
+    const captions = plotCaptions(frame, plan, contentHeight, deferRoutes);
     previewController.beginPaint();
-    const plot = (() => {
-      if (phone) {
-        svg.replaceChildren();
-        const { key, drawn } = renderPhoneOverview(labels, axis, axisInset, size.width, scoped, view,
-          phone, options.presentationData, action, options.nodeLabel, laneTitle, laneHeading, edgeName, annotationLayout);
-        return { key, marks: undefined, overflow: overviewRouteOverflow(phone.routes, drawn, action, routeName, routeCaption),
-          paintLaneContinuations() {} };
-      }
-      return renderTimelinePlot(svg, labels, axis, size, view, plotLayout, options.nodeLabel,
-        plotAction, ticks, laneTitle, laneHeading, captions);
-    })();
-    paintedColumns = columns && !playbackEnabled;
-    paintedGraphics = plainPlot ? { level: shownLevel, vertical } : undefined;
+    const plot = renderTimelinePlot(svg, labels, axis, size, view, plotLayout, options.nodeLabel,
+      plotAction, ticks, laneTitle, laneHeading, { ...captions, reuseMarks: data });
     const drawn = new Set<TimelineKeyEntry>();
     const noteDrawn = () => {
       for (const [entry, selector] of [
@@ -1929,8 +1646,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         far = Math.min(far, edge + (vertical ? clip.clientWidth : clip.clientHeight));
       }
       plot.paintLaneContinuations(scroll, near, far);
-      if (fromScroll) playback.refreshTargets();
-      if (focus instanceof HTMLButtonElement && focus.isConnected && active() !== focus && surface.contains(focus)) {
+      if (fromScroll) {
+        syncCalendarTabStops();
+        playback.refreshTargets();
+      }
+      if (focus instanceof HTMLButtonElement && focus.tabIndex >= 0 && focus.isConnected && active() !== focus && surface.contains(focus)) {
         focus.focus({ preventScroll: true });
       }
       endpoints(restoringListKey);
@@ -1945,11 +1665,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (continued) drawn.add("continued");
       else drawn.delete("continued");
       renderTimelineKey(calendarHelp, shownLevel, drawn, contributions);
-      if (phone && phone.groups.length) calendarHelp.append(el(doc, "small", "",
-        "Tab follows the list. Down Arrow enters a preview; Escape returns."));
     };
     paintLaneContinuations(viewport[scrollAxis()]);
-    if (!phone) trimAxisEnd(axis);
     if (listKey) (listControl(listKey) ?? lists.panel.querySelector<HTMLElement>(".gt-lists-title") ?? viewport)
       .focus({ preventScroll: true });
     const continuations = paintLaneContinuations;
@@ -1957,6 +1674,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     // A deferred relationship layer joins the key, endpoints, trace and continuations once it is drawn.
     const drawRoutes = relationships && (() => {
       relationships();
+      syncCalendarTabStops();
+      if (storyHighlights) paintStoryHighlights();
       noteDrawn();
       endpoints = updateEndpointVisibility = paintEndpoints();
       trace.paint(true);
@@ -1966,8 +1685,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     return { plotLayout, marks: plot.marks, drawRoutes };
   }
 
-  function restorePaintFocus(frame: PaintFrame, { phone }: ReturnType<typeof layoutPaint>, plotLayout: Layout<N, E>) {
-    const { columns, vertical, showDetailRoutes, focusedAction, priorGroup,
+  function restorePaintFocus(frame: PaintFrame, plotLayout: Layout<N, E>) {
+    const { vertical, showDetailRoutes, focusedAction, priorGroup,
       carry: { previewState, key, remembered } } = frame;
     const groupForNode = (id: string) => plotLayout.groups.find(({ mark }) => mark.entry.kind === "group" &&
       mark.entry.members.some(({ record }) => record.id === id))?.mark.entry;
@@ -2004,9 +1723,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const listEdge = view.selection?.kind === "edge" && revealedEdgeDate === view.selection.id
       ? view.selection.id : undefined;
     const date = listEdge && edgeDateBounds(listEdge);
-    const along = date ? (Math.max(date.start, view.domain.start) - view.domain.start) / span() : -1;
-    const hasPlottedControl = listEdge && findButton(surface, actionKey("edge", listEdge));
-    relationshipMarker.hidden = !date || date.end <= view.domain.start || along >= 1 || !!hasPlottedControl;
+    const along = date ? (date.start - view.domain.start) / span() : -1;
+    // A route badge may be near either endpoint, not at the revealed relationship date.
+    relationshipMarker.hidden = !date;
+    markerDay = date ? date.start : undefined;
+    syncMarker(view.domain);
     if (!relationshipMarker.hidden && listEdge) {
       const edge = timeline.graph.edge(listEdge);
       if (edge) relationshipMarker.textContent = `Selected relationship: ${edgeName(edge)}`;
@@ -2027,7 +1748,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const key = group?.kind === "group" ? actionKey("group", group.id) : bundle ? actionKey("route", bundle[0]) :
         aggregate && !showDetailRoutes ? memberActionKey("route", aggregate.edges.map(({ record }) => record.id)) :
         actionKey(kind, id);
-      const target = (phone ? findButton(surface, actionKey(kind, id)) : undefined) ??
+      const target = findButton(surface, actionKey(kind, id)) ??
         (focus ? findPlotControl(key) : findButton(surface, key));
       if (focus) {
         if (target && !inspector.hidden) previewController.suppress(target);
@@ -2036,7 +1757,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           ? detailOrigin : undefined;
         focusControl(target ?? origin ?? viewport);
       }
-      if (target) revealInViewport(target);
+      if (target) {
+        const member = kind === "node" && group ? surface.querySelector<SVGGElement>(
+          `[data-gt-mark="${CSS.escape(actionKey("node", id))}"]`) : null;
+        revealInViewport(target, member);
+      }
       if (target && detailOrigin?.dataset.gtListKey) revealedOrigin = target;
     }
     if (key && !revealFocused) {
@@ -2058,9 +1783,15 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         restoreMember = Boolean(replacement);
       }
       if (!replacement && priorGroup && priorGroup.mark.entry.kind === "group") {
+        const selected = view.selection;
+        if (selected?.kind === "node" && priorGroup.mark.entry.members.some(m => m.record.id === selected.id)) {
+          replacement = findButton(surface, actionKey("node", selected.id)) ??
+            groupControlForNode(selected.id, findPlotControl);
+        }
         for (const { record } of priorGroup.mark.entry.members) {
-          replacement = findButton(surface, actionKey("node", record.id));
           if (replacement) break;
+          replacement = findButton(surface, actionKey("node", record.id));
+          replacement ??= groupControlForNode(record.id, findPlotControl);
         }
       }
       if (!replacement && focusedAction?.kind === "node") {
@@ -2073,7 +1804,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           replacement = findPlotControl(actionKey("edge", edge));
           if (replacement) break;
         }
-        replacement ??= routeControlFor(ids);
+        // A split has no unambiguous successor for a focused preview action such as Copy.
+        if (!previewState.focused) replacement ??= routeControlFor(ids);
       }
       if (previewState.focused && replacement && restoreMember &&
           (!previewState.selected || replacement.dataset.gtAction === previewState.key)) {
@@ -2128,11 +1860,15 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     };
   }
 
-  function revealInViewport(target: HTMLElement) {
+  function revealInViewport(target: HTMLElement, member?: SVGGElement | null) {
     const box = visualClientBox(viewport);
     const plot = visiblePlotBounds(box);
     const boundary = clippedBounds(viewport, plot) ?? plot;
-    const rect = target.getBoundingClientRect();
+    const card = target.getBoundingClientRect();
+    const glyph = member?.getBoundingClientRect();
+    const rect = glyph && (view.orientation === "vertical" ? card.right - glyph.left <= boundary.right - boundary.left
+      : card.bottom - glyph.top <= boundary.bottom - boundary.top)
+      ? { left: glyph.left, top: glyph.top, right: card.right, bottom: card.bottom } : glyph ?? card;
     if (view.orientation === "vertical" && box.scaleX > 0) {
       const delta = rect.left < boundary.left ? rect.left - boundary.left : Math.max(0, rect.right - boundary.right);
       viewport.scrollLeft += delta / box.scaleX;
@@ -2148,28 +1884,44 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const data = dataChanged || Boolean(carry?.data), levelMoved = levelChanged || Boolean(carry?.level);
     const storyMove = carry?.story ?? (presentation === "calendar" ? storyStart : undefined);
     storyStart = undefined;
-    const settled = settleStart;
-    settleStart = undefined;
     const animateChange = !storyMove && presentation === "calendar" &&
-      (data || levelMoved && !motionSettings.enabled("transitions") || settled !== undefined);
-    const previous = carry?.previous ?? (!animateChange ? undefined : dataChanged ? changeStart : settled ?? changes.capture());
+      (data || levelMoved && !motionSettings.enabled("transitions"));
+    const previous = carry?.previous ?? (!animateChange ? undefined : dataChanged ? changeStart : changes.capture());
     changeStart = undefined;
     if (animateChange || storyMove) {
       changes.stop();
       motion.stop();
     }
     dataChanged = levelChanged = false;
-    const frame = preparePaint(data || Boolean(storyMove));
+    let frame = preparePaint(data || Boolean(storyMove));
+    let plan = frame && layoutPaint(frame, early && levelMoved);
+    const target = pendingReveal?.selection;
+    // Initial cameras and restored lanes have no usable previous measurements.
+    if (frame && plan) {
+      const domain = target?.kind === "node" && sameSelection(view.selection, target)
+        ? cardDomain(plan.plotLayout, target.id, frame.axisLength, frame.vertical, plan.room)
+        : restoreDomain && restoredCamera(restoreDomain, plan.room);
+      restoreDomain = undefined;
+      if (domain && Math.abs(domain.start - view.domain.start) * frame.axisLength / span() > 0.01) {
+        view = { ...view, domain };
+        // Remeasure the destination without losing the pre-zoom animation snapshot.
+        const { source } = frame.carry;
+        frame = preparePaint(true);
+        if (frame) frame.carry.source = source;
+        plan = frame && layoutPaint(frame);
+        notify();
+      }
+    }
     return { data, level: levelMoved, previous, story: storyMove, version: paintVersion,
-      ...(frame && { frame, plan: layoutPaint(frame, undefined, early && levelMoved) }) };
+      ...(frame && plan && { frame, plan }) };
   }
   // A level or data change's paint can exceed a frame. Its preparation and measurement (which only read layout
   // and write state for this paint) run in a task of their own after the request, and the frame renders.
   function prepareEarly() {
-    const selectionOnly = selectionChanged && !levelChanged && !dataChanged && !settling && paintedFrame !== undefined &&
+    const selectionOnly = selectionChanged && !levelChanged && !dataChanged && paintedFrame !== undefined &&
       paintedFrame.orientation === view.orientation &&
       paintedFrame.domain.start === view.domain.start && paintedFrame.domain.end === view.domain.end;
-    if (destroyed || frame === null || painting || prepared || !levelChanged && !dataChanged && !settling && !selectionOnly) return;
+    if (destroyed || frame === null || painting || prepared || !levelChanged && !dataChanged && !selectionOnly && !storyStart) return;
     painting = true;
     try {
       prepared = beginPaint(undefined, true);
@@ -2179,8 +1931,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     } finally {
       painting = false;
     }
-    if (settling) settleRender.port2.postMessage(null);
-    else if (selectionOnly) {
+    if (selectionOnly) {
       renderPending = true;
       selectionRender.port2.postMessage(null);
     }
@@ -2204,10 +1955,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     prepared = undefined;
     const fresh = early?.version === paintVersion;
     if (fresh) pendingCapture = undefined;
-    const paintStart = win!.performance.now();
-    if (settling) finishSettle();
     routeStart = undefined;
-    clearTiles();
+    committedOffset = 0;
+    clearPan();
     const { data, previous, story: storyMove, frame, plan } = fresh ? early : beginPaint(early);
     if (!frame || !plan) return;
     if (fresh) Object.assign(frame, (({ previewState, remembered, key, ...rest }) =>
@@ -2215,11 +1965,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const focused = active();
     const titleFocus = returnLaneFocus ?? (focused instanceof HTMLElement ? focused.dataset.gtLaneFocus : undefined);
     returnLaneFocus = undefined;
-    // Only an animated level change with nothing selected, focused or previewed in the plot defers its relationships;
+    // Animated level and story camera changes can defer their relationships;
     // a selection, focus or preview restores or decorates a relationship control during this paint.
     const { carry } = frame;
-    const routesLater = fresh && Boolean(early?.level) && mounted && motionSettings.enabled("transitions") &&
-      !plan.phone && !storyMove && !frame.storyPlot &&
+    const routesLater = !!paintedFrame && (Boolean(storyMove) ||
+      fresh && Boolean(early?.level) && motionSettings.enabled("transitions")) && !frame.storyPlot &&
       !motionSettings.enabled("playback") && !view.selection && !carry.key && !carry.previewState.key &&
       !carry.previewState.focused;
     const { plotLayout, marks, drawRoutes } = renderPaint(frame, plan, data, routesLater);
@@ -2232,7 +1982,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       laneScroll = undefined;
       restoreLaneScroll = false;
     }
-    restorePaintFocus(frame, plan, plotLayout);
+    restorePaintFocus(frame, plotLayout);
     if (titleFocus !== undefined) {
       const title = [...labels.querySelectorAll<HTMLButtonElement>("[data-gt-lane-focus]")]
         .find((button) => button.dataset.gtLaneFocus === titleFocus);
@@ -2241,13 +1991,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     alignStoryFocus();
     paintedViewport = viewportSize();
     crossScroll = viewport[scrollAxis()];
-    paintedAxisCross = plan.axisCross;
-    finishPaint(frame, Boolean(plan.phone));
-    if (!plan.phone && presentation === "calendar" && win!.performance.now() - paintStart < tilePaintLimit) {
-      const contentHeight = frame.vertical ? frame.height : Math.max(64, plotLayout.crossExtent);
-      if (mounted) deferTiles(frame, contentHeight, plotLayout, plan.fittedRowPool);
-      else startTiles(frame, contentHeight, plotLayout, plan.fittedRowPool, view.domain, length());
-    }
+    trailingDays = plan.room;
+    finishPaint(frame, false);
     if (storyMove) storyFlip.play(storyMove);
     else if (previous && changes.play(previous)) {
       const wires = surface.querySelector(".gt-calendar-wires");
@@ -2300,93 +2045,25 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     panned = false;
   }
 
-  // Overscan tiles. A drag or glide translates the painted drawing and only relays out when it settles, so the spans
-  // beside the view are laid out and drawn ahead of time, in frame-sized steps: tile k holds the layout of the span k
-  // view lengths along from the painted one, without the records the painted drawing or a nearer tile already shows.
-  type TileState = { domain: TimeDomain; frame: PaintFrame; plan: ReturnType<typeof layoutPaint>;
-    model: Timeline<N, E>; view: TimelineView };
-  type TileBase = { frame: PaintFrame; domain: TimeDomain; length: number; contentHeight: number;
-    fittedRowPool: number | undefined; clipWidth: number;
-    claimed: Set<string>; straddle: Map<number, Set<string>>; states: Map<number, TileState | "drawn"> };
-  let tileBase: TileBase | undefined;
-  let tileTask: { urgent: boolean; cancel: () => void } | undefined;
-  let tileAxes: HTMLElement[] = [];
   let paintedUnit: CalendarTicks["unit"] | undefined;
-  // A paint slower than this (the 1k and 10k tiers) skips tiles: their steps would exceed the pan's task budget.
-  const tilePaintLimit = 150;
-  const keyIds = (value: string | null) => {
-    const key = parseActionKey(value ?? undefined);
-    return key?.kind === "node" ? [key.id] : key?.kind === "group" ? [...key.members] : [];
-  };
-  const claimTiles = (scope: ParentNode, attribute: string, into: Set<string>) => {
-    for (const node of scope.querySelectorAll(`[${attribute}]`)) for (const id of keyIds(node.getAttribute(attribute))) into.add(id);
-  };
-  /** Marks each drawn copy of a straddling record with the side (1 later, -1 earlier) whose tile also draws it. */
-  const markStraddlers = (scope: ParentNode, attributes: readonly string[], straddle: Map<number, Set<string>>, name: string) => {
-    for (const attribute of attributes) {
-      for (const node of scope.querySelectorAll(`[${attribute}]`)) {
-        const ids = keyIds(node.getAttribute(attribute));
-        const sides = [...straddle.keys()].filter((side) => ids.some((id) => straddle.get(side)!.has(id)));
-        if (sides.length) {
-          // Chromium adds a CSSOM-written style attribute to the markup lazily, on first read. Read it first, so the
-          // serialized attribute order doesn't depend on whether something read the attributes before this task.
-          node.getAttribute("style");
-          node.setAttribute(name, sides.join(" "));
-        }
-      }
+  let trailingDays = 0;
+  const panExtent = (extra = trailingDays) => ({ start: extent().start, end: extent().end + extra });
+  // The retained world extends beyond the time viewport. Use the measured boxes
+  // rather than forcing layout or changing tab order on every animation frame.
+  function syncCalendarTabStops() {
+    if (!paintedFrame || presentation !== "calendar") return;
+    const vertical = paintedFrame.orientation === "vertical";
+    const limit = paintedFrame.inset + paintedFrame.length + axisInset;
+    const focused = active();
+    for (const button of surface.querySelectorAll<HTMLButtonElement>("button[data-gt-action]:not(.gt-hit)")) {
+      const start = parseFloat(vertical ? button.style.top : button.style.left) + committedOffset;
+      const extent = parseFloat(vertical ? button.style.height : button.style.width);
+      const clipped = start >= limit || start + extent <= 0;
+      const tabIndex = clipped ? -1 : 0;
+      if (button.tabIndex !== tabIndex) button.tabIndex = tabIndex;
+      if (clipped && button === focused) viewport.focus({ preventScroll: true });
     }
-  };
-  // Tile set-up marks every painted card and mark. After the mount paint, which completes its markup before
-  // returning, it runs in its own task rather than the paint's: in a level change, glide commit, story step or
-  // selection repaint it pushed the paint task past the 50 ms budget on slower runners. A pan that begins first
-  // sets the tiles up before its first frame. A message, unlike a timer, adds no timer resource.
-  // Neither set-up nor idle tile steps run during a zoom transition or before a queued paint, which clears them: each
-  // step is a whole tile layout or render, so on slower runners one landing between transition frames delayed the
-  // next frame. They resume after the frame that paints the settled transition.
-  let mounted = false;
-  let tileStart: (() => void) | undefined;
-  let tileChannel: MessageChannel | undefined;
-  let tileResume: number | null = null;
-  const tilesWait = () => frame !== null || motion.active();
-  function deferTiles(frame: PaintFrame, contentHeight: number, plotLayout: Layout<N, E>,
-    fittedRowPool: number | undefined) {
-    // The tiles continue the painted span, even if the view changes before they are set up.
-    const domain = view.domain, along = length();
-    tileStart = () => {
-      tileStart = undefined;
-      startTiles(frame, contentHeight, plotLayout, fittedRowPool, domain, along);
-    };
-    postTileStart();
   }
-  function postTileStart() {
-    if (!tileChannel) {
-      tileChannel = new win!.MessageChannel();
-      tileChannel.port1.onmessage = () => {
-        if (!tilesWait()) tileStart?.();
-      };
-    }
-    tileChannel.port2.postMessage(undefined);
-  }
-  function resumeTiles() {
-    if (destroyed || tileResume !== null) return;
-    tileResume = win!.requestAnimationFrame(() => {
-      tileResume = null;
-      if (tileStart) postTileStart();
-      else scheduleTiles();
-    });
-  }
-  // A press may start a pan: tiles not yet drawn get their own urgent tasks before its first frame, which would
-  // otherwise draw the tile it shows in the frame's task.
-  let tileRush = false;
-  function rushTiles() {
-    if (destroyed) return;
-    tileRush = true;
-    if (tileStart) postTileStart();
-    else scheduleTiles(true);
-  }
-  // A level change prepared early draws its relationship wires and captions in a task after its first frame, so the
-  // paint task renders, lays out and animates only the cards. Tile set-up or a pan draws them first; a newer paint,
-  // which redraws the plot, drops them.
   let routeStart: (() => void) | undefined;
   let routeChannel: MessageChannel | undefined;
   function deferRoutes(draw: () => void) {
@@ -2400,307 +2077,55 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     routeChannel.port2.postMessage(undefined);
   }
-  function clearTiles() {
-    tileStart = undefined;
-    tileRush = false;
-    if (tileResume !== null) win!.cancelAnimationFrame(tileResume);
-    tileResume = null;
-    releasePins();
-    tileTask?.cancel();
-    tileTask = undefined;
-    tileBase = undefined;
-    tileTrack.replaceChildren();
-    // A paint without tiles (phone rows, or a slow paint) must not keep an earlier, larger layer's scroll overflow.
-    tileLayer.style.removeProperty("width");
-    tileLayer.style.removeProperty("height");
-    for (const tileAxis of tileAxes) tileAxis.remove();
-    tileAxes = [];
-    // Paints reuse marks and cards, so hand-over markings from an earlier paint must not outlive its tiles.
-    for (const node of surface.querySelectorAll("[data-gt-straddle], [data-gt-beyond]")) {
-      node.removeAttribute("data-gt-straddle");
-      node.removeAttribute("data-gt-beyond");
-    }
+  function restoredCamera(requested: TimeDomain, room: number) {
+    const days = requested.end - requested.start;
+    if (requested.end <= extent().end || requested.start >= extent().end || days > extent().end - extent().start) return;
+    return clampDomain(requested, panExtent(room)).domain;
   }
-  function startTiles(frame: PaintFrame, contentHeight: number, plotLayout: Layout<N, E>, fittedRowPool: number | undefined,
-    domain: TimeDomain, along: number) {
-    routeStart?.();
-    // A press that came before set-up keeps its tile steps urgent.
-    const rush = tileRush;
-    clearTiles();
-    tileRush = rush;
-    const claimed = new Set<string>();
-    claimTiles(labels, "data-gt-action", claimed);
-    // Near its edges the painted layout places and groups records for its own span. A record whose time runs past
-    // an edge may sit elsewhere, or in another group, in the layout beside it, so that tile draws it too, and a pan
-    // shows one copy: the painted one until the view has moved half a length toward the tile, then the tile's.
-    const straddle = new Map<number, Set<string>>([[-1, new Set()], [1, new Set()]]);
-    const beyond = new Set<string>();
-    for (const { entry, glyph } of plotLayout.marks) {
-      const ids = entry.kind === "node" ? [entry.node.record.id] : entry.kind === "group" ? entry.members.map(({ record }) => record.id) : [];
-      const low = Math.min(glyph.start, glyph.startPrecision?.[0] ?? glyph.start);
-      const high = glyph.endPrecision?.[1] ?? glyph.end ?? (glyph.kind === "point" ? glyph.start : Infinity);
-      for (const id of ids) {
-        // A record wholly outside the painted span is only overscan here: the tile beside it draws it instead.
-        if (high <= 0 || low >= along) beyond.add(id);
-        else {
-          if (low < 0) straddle.get(-1)!.add(id);
-          if (high > along) straddle.get(1)!.add(id);
-        }
+  function cardDomain(layout: Layout<N, E>, id: string, axisLength: number, vertical: boolean, room = trailingDays) {
+    const card = layout.marks.find(({ entry }) => entry.kind === "group"
+      ? entry.members.some(m => m.record.id === id) : entry.node.record.id === id);
+    if (!card) return;
+    const { entry, label } = card;
+    const start = entry.kind === "group" ? entry.bounds.start : entry.node.bounds.start;
+    const daysPerPixel = span() / axisLength;
+    const end = start + (vertical ? label.height : label.width) * daysPerPixel;
+    if (entry.kind === "group") {
+      const anchor = entry.members.find(m => m.record.id === id)!.bounds.start;
+      const right = Math.min(anchor + 4 * daysPerPixel, panExtent(room).end);
+      // A transitive collision chain can span multiple screens. Prefer the member
+      // over its summary when showing both would require a change of scale.
+      if (right - start > span()) {
+        return revealDomain(view.domain, { start: anchor, end: right }, panExtent(room)).domain;
       }
+      return revealDomain(view.domain, { start, end: Math.max(end, right) }, panExtent(room)).domain;
     }
-    for (const id of beyond) claimed.delete(id);
-    markStraddlers(labels, ["data-gt-action"], straddle, "data-gt-straddle");
-    markStraddlers(svg, ["data-gt-mark"], straddle, "data-gt-straddle");
-    const away = new Map([[0, beyond]]);
-    markStraddlers(labels, ["data-gt-action"], away, "data-gt-beyond");
-    markStraddlers(svg, ["data-gt-mark"], away, "data-gt-beyond");
-    tileLayer.style.width = `${svg.getAttribute("width") ?? 0}px`;
-    tileLayer.style.height = `${svg.getAttribute("height") ?? 0}px`;
-    tileBase = { frame, domain, length: along, contentHeight, fittedRowPool, clipWidth: plotLayout.crossExtent,
-      claimed, straddle, states: new Map() };
-    scheduleTiles();
+    return revealDomain(view.domain, { start, end }, panExtent(room)).domain;
   }
-  /** Tiles a drag at this offset needs: the view and at least one view length beyond each edge. */
-  const tilesFor = (offset: number) => {
-    const along = tileBase?.length ?? 1;
-    const first = Math.floor((-offset - along) / along);
-    const last = Math.ceil((-offset + 2 * along) / along) - 1;
-    const needed: number[] = [];
-    for (let k = first; k <= last; k++) if (k) needed.push(k);
-    return needed.sort((a, b) => Math.abs(a) - Math.abs(b));
-  };
-  let tileOffset = 0;
-  /**
-   * Only tiles between the painted span and the moving view are painted; the others keep their layout without drawing.
-   * A tile the view has passed still draws the long records it claims, pinned at the view's leading edge. The tiles
-   * beside the view stay rendered (though invisible) at rest, so a pan's first frame does not lay them out.
-   */
-  function showTiles() {
-    const along = tileBase?.length;
-    if (!along) return;
-    const low = Math.min(0, -tileOffset), high = Math.max(along, along - tileOffset);
-    for (const tile of tileTrack.children as HTMLCollectionOf<HTMLElement>) {
-      const k = Number(tile.dataset.gtTile);
-      const meets = Math.abs(k) === 1 || tileOffset !== 0 && k * along < high && (k + 1) * along > low;
-      if (meets !== tile.hasAttribute("data-gt-shown")) tile.toggleAttribute("data-gt-shown", meets);
+  function trailingRoom(layout: Layout<N, E>, annotations: ReturnType<typeof layoutTimeAnnotations>,
+    axisLength: number, vertical: boolean) {
+    // Allow the last card to scroll fully into view without changing fit, the data
+    // extent or the scale used to determine collisions.
+    let room = 0;
+    const lastDay = extent().end;
+    const days = span();
+    for (const { event, size } of annotations.events) {
+      const start = annotationBounds(event.placement)?.[0];
+      if (start !== undefined && start <= lastDay) {
+        room = Math.max(room, start - lastDay + (vertical ? size.height : size.width) * days / axisLength);
+      }
     }
+    for (const { entry, label } of layout.marks) {
+      const start = entry.kind === "group" ? entry.bounds.start : entry.node.bounds.start;
+      const footprint = vertical ? label.height : label.width;
+      room = Math.max(room, start - lastDay + footprint * days / axisLength);
+    }
+    return room;
   }
-  /**
-   * Pinned marks move in script while the drawing pans: a style rule per mark would restyle every card each frame.
-   * A view pin (a record running past the leading edge) holds at the edge until its own dates arrive or end; a
-   * trail pin (a card placed inside the trailing edge) stays inside it until its start slides out.
-   */
-  type Pin = { node: HTMLElement | SVGElement; off: number; lead?: [number, number, number];
-    trail?: [number, number, number, number]; shown: number;
-    card?: { ids: string[]; at: number; size: number; cross: number; crossSize: number;
-      tile: HTMLElement | undefined; handover: boolean }; kept?: boolean };
-  let pins: Pin[] | undefined;
-  const mainCardPins: Pin[] = [];
-  function collectPins(root: Element, off: number, into: Pin[], tile?: HTMLElement) {
-    const num = (node: HTMLElement | SVGElement, name: string, fallback = 0) => {
-      const value = parseFloat(node.style.getPropertyValue(name));
-      return Number.isFinite(value) ? value : fallback;
-    };
-    for (const node of root.querySelectorAll<HTMLElement | SVGElement>(".gt-view-pin, .gt-trail-pin")) {
-      const pin: Pin = { node, off, shown: 0 };
-      if (node.classList.contains("gt-view-pin")) pin.lead = [num(node, "--gt-pin-from"), num(node, "--gt-pin-until"), num(node, "--gt-pin-at")];
-      if (node.classList.contains("gt-trail-pin")) {
-        const host = node.closest<HTMLElement>(".gt-labels, .gt-tile-labels");
-        const along = host ? parseFloat(host.style.getPropertyValue("--gt-view-length")) : NaN;
-        pin.trail = [num(node, "--gt-trail-at"), num(node, "--gt-trail-size"), num(node, "--gt-trail-start"),
-          Number.isFinite(along) ? along : 1e6];
-        const later = node.matches('[data-gt-straddle~="1"]');
-        const beyond = node.hasAttribute("data-gt-beyond");
-        if (tile ? off > 0 && !node.closest(".gt-overscan") : later || beyond) {
-          const ids = keyIds(node.getAttribute(tile ? "data-gt-tile-action" : "data-gt-action"));
-          if (ids.length) {
-            const vertical = view.orientation === "vertical";
-            pin.card = { ids, at: num(node, vertical ? "top" : "left"), size: num(node, vertical ? "height" : "width"),
-              cross: num(node, vertical ? "left" : "top"), crossSize: num(node, vertical ? "width" : "height"),
-              tile, handover: tile ? node.hasAttribute("data-gt-straddle-tile") : later && !beyond };
-            if (!tile) mainCardPins.push(pin);
-          }
-        }
-      }
-      into.push(pin);
-    }
-  }
-  function placePins(offset: number) {
-    if (!pins) {
-      pins = [];
-      collectPins(surface, 0, pins);
-      for (const tile of tileTrack.children as HTMLCollectionOf<HTMLElement>) {
-        collectPins(tile, Number(tile.dataset.gtTile) * (tileBase?.length ?? 0), pins, tile);
-      }
-    }
-    const vertical = view.orientation === "vertical";
-    const handover = plotFrame.dataset.gtPanSide === "1";
-    const limit = (vertical ? paintedViewport?.height : paintedViewport?.width) ?? 0;
-    const crossStart = crossScroll + paintedAxisCross;
-    const crossEnd = crossScroll + ((vertical ? paintedViewport?.width : paintedViewport?.height) ?? 0);
-    let visibleTileIds: Set<string> | undefined;
-    for (const pin of pins) {
-      const moved = offset + pin.off;
-      const lead = pin.lead ? Math.max(pin.lead[0], Math.min(-moved - pin.lead[2], pin.lead[1])) : 0;
-      let shift = lead;
-      if (pin.trail) {
-        const [at, size, start, along] = pin.trail;
-        shift -= Math.max(0, at + size - Math.max(along, start + moved) + moved + lead);
-      }
-      const card = pin.card;
-      if (card && offset < 0 && (!card.handover || handover)) {
-        const start = card.at + moved + shift;
-        const overlap = Math.min(start + card.size, limit) - Math.max(start, 0);
-        if (!card.tile && overlap > 0) {
-          // Main pins are visited before tile pins, so frames without a candidate skip tile coverage.
-          visibleTileIds ??= new Set();
-        } else if (visibleTileIds && overlap >= 1 && card.tile?.hasAttribute("data-gt-shown") &&
-            card.cross < crossEnd && card.cross + card.crossSize > crossStart) {
-          for (const id of card.ids) visibleTileIds.add(id);
-        }
-      }
-      if (Math.abs(shift - pin.shown) < 0.01) continue;
-      pin.shown = shift;
-      // An eased translate would make a pinned card trail the pan.
-      pin.node.style.transition = "none";
-      pin.node.style.translate = vertical ? `0 ${shift}px` : `${shift}px 0`;
-    }
-    // A tile can omit a card, regroup it, or put it outside the moving view. Use the same
-    // projected positions as pinning rather than reading layout after the transform writes.
-    for (const pin of mainCardPins) {
-      const card = pin.card!;
-      const start = card.at + offset + pin.shown;
-      const keep = Boolean(visibleTileIds && (!card.handover || handover) &&
-        start < limit && start + card.size > 0 &&
-        !card.ids.every((id) => visibleTileIds.has(id)));
-      if (keep === Boolean(pin.kept)) continue;
-      pin.kept = keep;
-      pin.node.toggleAttribute("data-gt-pin-keep", keep);
-    }
-  }
-  function releasePins() {
-    for (const pin of pins ?? []) {
-      if (pin.kept) pin.node.removeAttribute("data-gt-pin-keep");
-      if (!pin.node.style.translate) continue;
-      pin.node.style.removeProperty("translate");
-      pin.node.style.removeProperty("transition");
-    }
-    pins = undefined;
-    mainCardPins.length = 0;
-  }
-  function nextTile(): number | undefined {
-    const base = tileBase;
-    if (!base) return undefined;
-    // At rest, prepare the spans one and two view lengths away; while moving, those around the moving view first.
-    const wanted = dragDomain ? [...tilesFor(tileOffset), ...tilesFor(0)] : [1, -1, 2, -2];
-    return wanted.find((k) => base.states.get(k) !== "drawn");
-  }
-  function scheduleTiles(urgent = false) {
-    urgent ||= tileRush;
-    if (!tileBase || destroyed || tileTask && (tileTask.urgent || !urgent)) return;
-    tileTask?.cancel();
-    const run = () => {
-      tileTask = undefined;
-      // Outside a drag, tile steps wait for a zoom transition or queued paint (see resumeTiles).
-      if (!dragDomain && tilesWait()) return;
-      if (tileStep()) scheduleTiles(Boolean(dragDomain));
-    };
-    if (urgent || !("requestIdleCallback" in win!)) {
-      const timer = win!.setTimeout(run, urgent ? 0 : 16);
-      tileTask = { urgent, cancel: () => win!.clearTimeout(timer) };
-    } else {
-      const idle = win.requestIdleCallback(run);
-      tileTask = { urgent, cancel: () => win.cancelIdleCallback(idle) };
-    }
-  }
-  /** Runs one layout or render step of the next tile; returns whether more remain. */
-  function tileStep(): boolean {
-    const base = tileBase;
-    const k = nextTile();
-    if (!base || k === undefined) return false;
-    const state = base.states.get(k);
-    const saved = { model: timeline, shown: view };
-    try {
-      if (state === undefined) {
-        const span = base.domain.end - base.domain.start;
-        const domain = { start: base.domain.start + k * span, end: base.domain.start + (k + 1) * span };
-        const bounds = extent();
-        if (domain.end <= bounds.start || domain.start >= bounds.end) {
-          base.states.set(k, "drawn");
-          return nextTile() !== undefined;
-        }
-        // Records the painted drawing or a nearer tile shows are not drawn again further out, except those whose time
-        // runs past the painted span toward this tile.
-        const claimed = new Set([...base.claimed].filter((id) => !base.straddle.get(Math.sign(k))!.has(id)));
-        for (const [other, drawn] of base.states) {
-          if (drawn === "drawn" && Math.abs(other) < Math.abs(k)) {
-            claimTiles(tileTrack.querySelector(`[data-gt-tile="${other}"]`) ?? tileTrack, "data-gt-tile-action", claimed);
-          }
-        }
-        const model: Timeline<N, E> = { ...timeline,
-          nodes: timeline.nodes.filter(({ record }) => !claimed.has(record.id)),
-          edges: timeline.edges.filter(({ record }) => !claimed.has(record.source) && !claimed.has(record.target)) };
-        const ticks = timeline.extent
-          ? timelineAxis(domain, base.frame.axisLength, base.frame.shownLevel, options.presentationData?.contextPeriods) : null;
-        const frame = { ...base.frame, ticks };
-        const shown = { ...view, domain };
-        timeline = model;
-        view = shown;
-        base.states.set(k, { domain, frame, plan: layoutPaint(frame, base), model, view: shown });
-        return true;
-      }
-      if (state === "drawn") return nextTile() !== undefined;
-      const tile = el(doc, "div", "gt-tile");
-      tile.dataset.gtTile = String(k);
-      tile.style.setProperty("--gt-tile-offset", `${k * base.length}px`);
-      const tileSvg = svgEl(doc, "svg");
-      const tileLabels = el(doc, "div", "gt-tile-labels");
-      const tileAxis = el(doc, "div", "gt-tile-axis");
-      tile.append(tileSvg, tileLabels);
-      tileTrack.append(tile);
-      showTiles();
-      timeline = state.model;
-      view = state.view;
-      renderTimelinePlot(tileSvg, tileLabels, tileAxis, size, state.view, state.plan.plotLayout, options.nodeLabel,
-        base.frame.plotAction, state.frame.ticks, laneTitle, laneHeading, plotCaptions(state.frame, state.plan, base.contentHeight, true));
-      for (const [from, to] of [["data-gt-action", "data-gt-tile-action"], ["data-gt-mark", "data-gt-tile-mark"],
-        ["data-route-ids", "data-gt-tile-route-ids"]] as const) {
-        for (const node of tile.querySelectorAll(`[${from}]`)) {
-          node.setAttribute(to, node.getAttribute(from)!);
-          node.removeAttribute(from);
-        }
-      }
-      // Lane titles stay pinned beside the drawing; the tile's own copies would only duplicate them.
-      for (const node of tile.querySelectorAll(".gt-hit, .gt-lane-title, .gt-event-heading, [id]")) {
-        if (node.matches(".gt-hit, .gt-lane-title, .gt-event-heading")) node.remove();
-        else node.removeAttribute("id");
-      }
-      if (Math.abs(k) === 1) {
-        const own = new Map([[Math.sign(k), base.straddle.get(Math.sign(k))!]]);
-        markStraddlers(tile, ["data-gt-tile-action", "data-gt-tile-mark"], own, "data-gt-straddle-tile");
-      }
-      // The painted axis already draws one view length of dates beyond each edge.
-      if (Math.abs(k) > 1) {
-        tileAxis.style.setProperty("--gt-tile-offset", `${k * base.length}px`);
-        axis.append(tileAxis);
-        tileAxes.push(tileAxis);
-      }
-      // A tile drawn mid-pan takes the moving view's pins at once.
-      if (pins) {
-        collectPins(tile, k * base.length, pins, tile);
-        placePins(tileOffset);
-      }
-      base.states.set(k, "drawn");
-      return nextTile() !== undefined;
-    } finally {
-      timeline = saved.model;
-      view = saved.shown;
-    }
-  }
-
   function finishPaint({ shownLevel, axisLength, vertical, carry: { source, rebaseGesture } }: PaintFrame, phone: boolean) {
     paintedFrame = { level: shownLevel, domain: view.domain, orientation: view.orientation, length: axisLength,
       inset: vertical ? axisInset : headingInset, phone };
+    syncCalendarTabStops();
     if (presentation === "calendar" && !panned && !playback.active()) motion.paint(source, paintedFrame, zoomInput);
     else motion.stop();
     if (!pinching && zoomInput === "pinch") motion.finish();
@@ -2730,36 +2155,24 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let panOffset = 0;
   // A press during a glide holds the painted offset, even past the extent, until it drags or lifts.
   let caught = false;
-  // A glide that came to rest has committed its range; its moving drawing shows until the settled paint replaces it.
-  let settling = false;
+  // Keep the same world under the camera at release. A later full paint rebases its origin.
+  let committedOffset = 0;
+  let markerDay: number | undefined;
+  function syncMarker(domain: TimeDomain) {
+    if (markerDay === undefined) return;
+    // Keep the guide in world coordinates even when its fixed caption is out of range.
+    relationshipMarker.style.visibility = markerDay < domain.start || markerDay >= domain.end ? "hidden" : "";
+  }
   const setPan = (offset: number) => {
     routeStart?.();
-    tileStart?.();
-    plotFrame.style.setProperty("--gt-pan", `${offset}px`);
+    playback.translateCursor(offset);
+    plotFrame.style.setProperty("--gt-pan", `${committedOffset + offset}px`);
     if (!plotFrame.hasAttribute("data-gt-overscan")) plotFrame.setAttribute("data-gt-overscan", "");
-    tileOffset = offset;
-    showTiles();
-    const half = (tileBase?.length ?? Infinity) / 2;
-    const shown = plotFrame.dataset.gtPanSide ?? "";
-    // Straddling records hand over to the nearer tile's copy past half a view; a copy keeps showing until the
-    // drawing moves well back, so a glide that settles near the midpoint never swaps copies in its last frame.
-    const keep = shown === "1" ? offset < -half * 0.75 : shown === "-1" ? offset > half * 0.75 : false;
-    const side = keep ? shown : offset < -half ? "1" : offset > half ? "-1" : "";
-    if (shown !== side) {
-      if (side) plotFrame.dataset.gtPanSide = side;
-      else delete plotFrame.dataset.gtPanSide;
-    }
-    // A tile the moving view already shows is drawn before this frame: tiles wait out zoom transitions, so a pan
-    // that starts just after one can reach a span no tile has drawn yet.
-    const along = tileBase?.length ?? 1;
-    const shows = (k: number) => k * along < along - offset && (k + 1) * along > -offset;
-    while (tileBase && tilesFor(offset).some((k) => shows(k) && tileBase!.states.get(k) !== "drawn") && tileStep());
-    placePins(offset);
-    if (tileBase && tilesFor(offset).some((k) => tileBase!.states.get(k) !== "drawn")) scheduleTiles(true);
     // The range and paused playback date follow the moving view; ticks move with the drawing.
     if (dragDomain) showRange(dragDomain);
   };
   const showRange = (domain: TimeDomain) => {
+    syncMarker(domain);
     const text = paintedUnit === undefined ? range.textContent : formatCalendarRange(domain, paintedUnit);
     if (range.textContent !== text) {
       range.textContent = text;
@@ -2770,37 +2183,43 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     playback.previewStart(domain.start);
   };
   const clearPan = () => {
-    plotFrame.style.removeProperty("--gt-pan");
-    plotFrame.removeAttribute("data-gt-overscan");
-    delete plotFrame.dataset.gtPanSide;
-    tileOffset = 0;
-    showTiles();
-    releasePins();
+    playback.translateCursor(0);
+    if (committedOffset) plotFrame.style.setProperty("--gt-pan", `${committedOffset}px`);
+    else plotFrame.style.removeProperty("--gt-pan");
+    plotFrame.toggleAttribute("data-gt-overscan", committedOffset !== 0);
   };
   const settleDrag = (commit: boolean) => {
     glide.stop();
     caught = false;
     const domain = dragDomain;
     const moved = commit && domain && domain.start !== view.domain.start;
-    if (moved && presentation === "calendar") {
-      flipTiles = true;
-      try {
-        settleStart = changes.capture();
-      } finally {
-        flipTiles = false;
-      }
-    }
     surface.classList.remove("is-gliding");
     dragDomain = undefined;
     panOffset = 0;
-    clearPan();
     if (moved) {
-      panned = true;
-      apply({ ...view, domain });
+      restoreDomain = undefined;
+      pendingReveal = undefined;
+      committedOffset += (view.domain.start - domain.start) * length() / span();
+      view = { ...view, domain };
+      if (paintedFrame) paintedFrame = { ...paintedFrame, domain };
+      if (!storyApplying) stopStory();
+      playback.handle.pause();
+      playback.commitPan(domain, committedOffset);
+      trace.stop();
+      showRange(domain);
+      notify();
     } else showRange(view.domain);
+    clearPan();
+    syncCalendarTabStops();
+    if (lists.isOpen()) updateEndpointVisibility?.();
+    markOnScreen();
+    if (Math.abs(committedOffset) > 3 * length()) {
+      panned = true;
+      queue();
+    }
   };
   const panLimits = () => {
-    const bounds = extent();
+    const bounds = panExtent();
     const pixels = length() / span();
     return { min: (view.domain.start - (bounds.end - span())) * pixels, max: (view.domain.start - bounds.start) * pixels };
   };
@@ -2809,7 +2228,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const { min, max } = panLimits();
     const start = startAt(Math.min(max, Math.max(min, offset)));
     panOffset = offset;
-    dragDomain = clampDomain({ start, end: start + span() }, extent()).domain;
+    dragDomain = clampDomain({ start, end: start + span() }, panExtent()).domain;
     setPan(offset);
   };
   const snapStart = (start: number) => {
@@ -2828,14 +2247,25 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         const snapped = snapStart(start);
         // Rest exactly on the round unit rather than on its pixel approximation.
         if (Math.abs(snapped - start) * length() / span() < 0.5) {
-          dragDomain = clampDomain({ start: snapped, end: snapped + span() }, extent()).domain;
+          dragDomain = clampDomain({ start: snapped, end: snapped + span() }, panExtent()).domain;
         }
-        settleGlide();
+        commitGlide();
       },
     });
     if (started) surface.classList.add("is-gliding");
     return started;
   };
+  function cancelCameraInput() {
+    caught = false;
+    gestures.clear();
+    clearSnap();
+    if (dragDomain || glide.active) {
+      previewController.setPanning(false);
+      settleDrag(false);
+    }
+    syncMarker(view.domain);
+    zoomAnchor = undefined;
+  }
   /** Discard a running glide or pending snap when another source replaces the view. */
   function dropGlide() {
     clearSnap();
@@ -2862,7 +2292,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   /** Commit a running glide where it is now, so the next input starts from the shown value. */
   function haltGlide() {
     clearSnap();
-    flushSettle();
     if (!glide.active && !caught) return false;
     commitGlide();
     return true;
@@ -2870,7 +2299,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   /** Stop a glide at its painted offset so a new drag continues from it, past the extent if need be. */
   const catchGlide = () => {
     clearSnap();
-    flushSettle();
     if (!glide.active) return false;
     glide.stop();
     glide.reset();
@@ -2887,53 +2315,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       paint();
     }
   };
-  /**
-   * A glide that comes to rest commits its range now but keeps the moving drawing in place until the settled one
-   * replaces it: the settled layout and then its render run in tasks of their own before the next frame, so no single
-   * task snapshots, lays out and renders the whole plot (P0-11). Input in between paints the committed view at once.
-   */
-  const settleGlide = () => {
-    const domain = dragDomain;
-    if (presentation !== "calendar" || !domain || domain.start === view.domain.start || destroyed) {
-      commitGlide();
-      return;
-    }
-    glide.stop();
-    caught = false;
-    flipTiles = true;
-    try {
-      settleStart = changes.capture();
-    } finally {
-      flipTiles = false;
-    }
-    // Tiles of the outgoing drawing are discarded when the committed view paints.
-    tileTask?.cancel();
-    tileTask = undefined;
-    dragDomain = undefined;
-    panOffset = 0;
-    panned = true;
-    apply({ ...view, domain });
-    settling = frame !== null;
-    if (!settling) finishSettle();
-  };
-  /** Ends the moving drawing a deferred glide commit kept on screen; the committed paint follows in this task. */
-  function finishSettle() {
-    settling = false;
-    surface.classList.remove("is-gliding");
-    clearPan();
-    previewController.setPanning(false);
-  }
-  function flushSettle() {
-    if (destroyed || !settling || frame === null) return;
-    win!.cancelAnimationFrame(frame);
-    frame = null;
-    painting = true;
-    try {
-      paint();
-    } finally {
-      painting = false;
-    }
-  }
   viewport.addEventListener("scroll", () => {
     // Time moves by panning, never by scrolling: a programmatic scroll such as focus could otherwise
     // leave the plot's leading edge clipped behind a hidden overflow with no way to scroll it back.
@@ -2942,7 +2323,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const cross = viewport[scrollAxis()];
     if (cross !== crossScroll) {
       crossScroll = cross;
-      if (pins && tileOffset < 0) placePins(tileOffset);
     }
     if (!surface.classList.contains("is-panning")) paintLaneContinuations?.(cross, true);
   }, { signal });
@@ -2967,7 +2347,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   if (listTree instanceof ShadowRoot && listTree !== tree) {
     listTree.addEventListener("scroll", outerScroll, { signal, passive: true, capture: true });
   }
-  surface.addEventListener("pointerdown", rushTiles, { capture: true, passive: true, signal });
   const gestures = bindTimelineGestures(surface, {
     position(event) {
       const bounds = viewport.getBoundingClientRect();
@@ -2994,7 +2373,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         return;
       }
       const start = (dragDomain ?? view.domain).start - delta * span() / length();
-      dragDomain = clampDomain({ start, end: start + span() }, extent()).domain;
+      dragDomain = clampDomain({ start, end: start + span() }, panExtent()).domain;
       setPan((view.domain.start - dragDomain.start) / span() * length());
     },
     endDrag(commit) {
@@ -3113,7 +2492,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       target.setAttribute("aria-keyshortcuts", "F2");
       setOrigin(target);
       const { source } = event.record;
-      const line = el(doc, "p", "", describePlacement(event.placement));
+      const line = el(doc, "p", "", describePlacement(event.placement, describeExactDate));
       if (source) line.append(` \u2014 ${source}`);
       appendCitations(line, allAnnotations.eventCitations.get(id));
       if (!detailsEnabled && !inspector.isConnected) {
@@ -3195,9 +2574,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         return;
       }
       if (group?.mark.entry.kind === "group") {
-        const { members, bounds } = group.mark.entry;
+        const { members } = group.mark.entry;
         openDetails(title, [
-          el(doc, "p", "", groupContext(members.length, bounds)),
+          el(doc, "p", "", `${members.length} members · ${clusterSpan(members, level)}`),
           el(doc, "p", "", "Members keep their own dates and relationships."),
           list(members.map(memberButton)),
           ...(group.internalEdges.length ? [el(doc, "h4", "", "Within this group"),
@@ -3434,7 +2813,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (playback.sync(enabled) && enabled && paintedFrame) queue();
   });
   paint();
-  mounted = true;
   return {
     presentation: () => presentation,
     setMotion: motionSettings.setMotion,
@@ -3443,10 +2821,18 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     getView: clone,
     getLevel: () => level,
     setView: (next) => {
-      const parsed = normalizeLaneFocus(updateTimelineView(parseTimelineView(next), timeline).view);
+      const requested = parseTimelineView(next);
+      cancelCameraInput();
+      let parsed = normalizeLaneFocus(updateTimelineView(requested, timeline).view);
+      // A camera saved after panning to the final label must round-trip.
+      const sameScale = paintedFrame && requested.orientation === paintedFrame.orientation &&
+        requested.domain.end - requested.domain.start === span() && requested.focusedLane === view.focusedLane;
+      const restore = requested.domain.end > extent().end ? requested.domain : undefined;
+      const domain = sameScale && restoredCamera(requested.domain, trailingDays);
+      if (domain) parsed = { ...parsed, domain };
       if (parsed.orientation !== view.orientation) explicitOrientation = true;
       if (!sameSelection(parsed.selection, view.selection)) setOrigin(undefined);
-      apply(parsed);
+      apply(parsed, false, "step", restore);
     },
     setOrientation: (orientation) => {
       explicitOrientation = true;
@@ -3463,6 +2849,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     reveal,
     fit,
     reset: () => {
+      cancelCameraInput();
       const resumeFocus = inspector.contains(active());
       pendingReveal = undefined;
       explicitOrientation = false;
@@ -3472,6 +2859,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     },
     resize,
     update(replacement) {
+      cancelCameraInput();
+      restoreDomain = undefined;
       playback.handle.stop();
       const result = updateTimelineView(view, replacement);
       const focused = active();
@@ -3511,7 +2900,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     destroy() {
       if (destroyed) return;
       destroyed = true;
-      clearTiles();
       if (root.contains(active()) || listRoot?.contains(active())) {
         const temporaryTabStop = !host.hasAttribute("tabindex") && host.tabIndex < 0;
         if (temporaryTabStop) host.tabIndex = -1;
@@ -3536,9 +2924,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       resizeObserver.disconnect();
       if (frame !== null) win.cancelAnimationFrame(frame);
       early.port1.close();
-      settleRender.port1.close();
     selectionRender.port1.close();
-      tileChannel?.port1.close();
       routeChannel?.port1.close();
       root.remove();
       listRoot?.remove();

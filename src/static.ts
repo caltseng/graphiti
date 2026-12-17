@@ -4,7 +4,7 @@ import type { NetworkEdge, NetworkLayout, NetworkNode, NetworkObservation } from
 import { networkEdgeGeometry } from "./network-geometry.js";
 import type { PiePanel, PieRecord } from "./pie.js";
 import type { TimelineView, layoutTimeline } from "./timeline.js";
-import { describePlacement, formatDay, timelineTicks } from "./timeline-annotations.js";
+import { describeExactDate, describePlacement, formatDay, timelineTicks } from "./timeline-annotations.js";
 import { isNavigationHref } from "./validation.js";
 
 type MarkKind = "node" | "edge" | "group" | "slice";
@@ -232,7 +232,8 @@ export function renderTimelineSvg<N extends GraphNode, E extends GraphEdge>(
   const nodes = layout.marks.map(({ entry, glyph, origin, label }) => {
     const group = entry.kind === "group";
     const text = group ? entry.title : nodeLabel(entry.node.record);
-    const name = group ? `${text} (${entry.members.length} records)` : `${text}. ${describePlacement(entry.node.placement)}`;
+    const name = group ? `${text} (${entry.members.length} records)` : `${text}. ${describePlacement(entry.node.placement,
+      describeExactDate, true)}`;
     const cross = vertical ? origin.x : origin.y;
     const ranges = [glyph.startPrecision, glyph.endPrecision].flatMap((range) => range ? band(...range, cross, true) : []);
     const duration = glyph.end === null ? "" : band(glyph.start, glyph.end, cross, glyph.kind !== "interval");

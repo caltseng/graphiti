@@ -2,7 +2,9 @@ import { el } from "./dom.js";
 import type { GraphEdge, GraphNode } from "./index.js";
 import { parseActionKey } from "./timeline-action.js";
 import { parseTimelineView, resetTimelineView, updateTimelineView } from "./timeline.js";
-import type { TimeDomain, Timeline, TimelineView } from "./timeline.js";
+import type { TimeDomain, Timeline, TimelineNode, TimelineView } from "./timeline.js";
+import { clusterNamer } from "./timeline-names.js";
+import type { TimelinePresentationData } from "./timeline-presentation.js";
 import { addQualifier, placementQualifier } from "./timeline-plot.js";
 import {
   buildTimelineScene, defaultTimelinePalette, fitTimelineFocus, parseTimelineMarkId, timelineSceneDepth,
@@ -28,6 +30,8 @@ export interface Timeline3DOptions<N, E extends GraphEdge = GraphEdge> extends T
   readonly name?: string;
   /** Optional visible lane names; lanes are unlabeled when omitted. */
   readonly laneLabel?: (lane: string) => string;
+  readonly presentationData?: Pick<TimelinePresentationData<N, E>, "eras" | "curatedGroups" | "relationshipPhrase">;
+  readonly groupTitle?: (members: readonly TimelineNode<N>[]) => string | undefined;
   /** Carries selection, orientation and the 2D time domain; the domain is framed, never rewritten. */
   readonly initialView?: TimelineView;
   readonly emptyDomain?: TimeDomain;
@@ -261,12 +265,15 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
     if (size.width && size.height) measured.set(key, size);
     return size;
   };
+  const nameCluster = clusterNamer<N>(options.presentationData, options.groupTitle);
   const chipFor = (members: readonly string[]) => {
     const key = JSON.stringify(members);
     let chip = chips.get(key);
     if (!chip) {
-      chip = action("group", key, `Group of ${members.length} overlapping entries: ${members.map(labelOf).join(", ")}`,
-        `${members.length} entries`);
+      const nodes = members.map(id => nodeById(id)!).sort((a, b) => a.bounds!.start - b.bounds!.start);
+      const title = nameCluster(nodes, options.nodeLabel, labelWidth, options.laneLabel?.(nodes[0]!.lane));
+      chip = action("group", key, `Group: ${title}. ${members.map(labelOf).join(", ")}`, title);
+      chip.style.maxWidth = `${labelWidth}px`;
       chip.classList.add("gt-label", "gt-group-label");
       chips.set(key, chip);
       overlay.append(chip);
@@ -446,9 +453,9 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
       const internal = timeline.graph.edges.filter(({ source, target: to }) => inside.has(source) && inside.has(to));
       if (view.selection) applySelection(null);
       setOrigin(target);
-      openDetails(`${members.length} overlapping entries`, [
+      openDetails(chipFor(members).textContent!, [
         el(doc, "p", "", "Labels overlap at this viewpoint. Zoom in or orbit to separate them; every entry stays available here."),
-        list(members.map((member) => action("node", member, nodeName(member)))),
+        list(members.map((member) => action("node", member, nodeName(member), nodeName(member, false)))),
         ...(internal.length ? [el(doc, "h4", "", "Within this group"), list(internal.map(edgeButton))] : []),
       ], true);
       return;

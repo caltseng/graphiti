@@ -2,16 +2,17 @@ import { button, el } from "./dom.js";
 import { appendCitations, matchingCitation } from "./chart-citations.js";
 import { motionEasing, motionTiming, type MotionController } from "./motion.js";
 import type { GraphEdge, GraphNode } from "./index.js";
-import { describePlacement } from "./timeline-annotations.js";
-import { groupContext, groupRange } from "./timeline-groups.js";
-import type { TimeDomain, TimelineEdge, TimelineNode } from "./timeline.js";
+import { describeExactDate, spokenPlacement, describePlacement } from "./timeline-annotations.js";
+import { groupRange } from "./timeline-groups.js";
+import { clusterSpan } from "./timeline-anchored.js";
+import type { TimeDomain, TimelineEdge, TimelineNode, TimelineEntry } from "./timeline.js";
 import type { TimelineSelectionOptions } from "./timeline-selection.js";
 
 export interface PreviewGroup<N> {
   readonly id: string;
   readonly title: string;
   readonly bounds: TimeDomain;
-  readonly members: readonly TimelineNode<N>[];
+  readonly members: Extract<TimelineEntry<N>, { kind: "group" }>["members"];
 }
 
 export type TimelinePreview<N, E> =
@@ -145,7 +146,7 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
     const title = data.kind === "group" ? data.group.title : data.title;
     element.setAttribute("aria-label", `Timeline preview: ${title}`);
     const header = doc.createElement("header");
-    const summary = group ? groupContext(rows.length, group.bounds) :
+    const summary = group ? `${rows.length} members · ${clusterSpan(group.members, "years")}` :
       `${rows.length} ${rows.length === 1 ? "relationship" : "relationships"} \u00b7 ${dates.length === 1 ? dates[0] : "Multiple dates"}${
         data.kind !== "group" && data.type ? ` \u00b7 ${data.type}` : ""}`;
     const close = previewButton("Close", "close", () => dismiss(true));
@@ -153,20 +154,24 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
     header.append(el(doc, "strong", "", title), el(doc, "small", "", summary));
     const list = doc.createElement("ul");
     const copiedRows: string[] = [];
-    for (const { control, name, detail, label, citations } of rows) {
+    for (const [index, { control, name, detail, label, citations }] of rows.entries()) {
       const item = doc.createElement("li");
       const description = doc.createElement("span");
       const line = el(doc, "small", "", detail);
       appendCitations(line, citations);
-      if (!group) {
+      const edge = edges[index];
+      if (edge) {
         const links = Array.from(line.querySelectorAll("a"));
         const markers = links.map((link) => link.textContent).join("");
         const references = links.map((link) => `${link.textContent} ${link.title} (${link.href})`).join("; ");
-        copiedRows.push(`${name} \u00b7 ${detail}${links.length ? ` ${markers} \u2014 ${references}` : ""}`);
+        const exact = `${options.edgePhrase(edge.record)} \u00b7 ${describePlacement(edge.placement, describeExactDate)}`;
+        copiedRows.push(`${name} \u00b7 ${exact}${links.length ? ` ${markers} \u2014 ${references}` : ""}`);
       }
       description.append(el(doc, "b", "", name), line);
       control.textContent = label;
-      control.setAttribute("aria-label", `${label}: ${group ? `${name}. ${detail}` : `${name}, ${detail}`}`);
+      const spoken = edge ? `${name}, ${options.edgePhrase(edge.record)} · ${spokenPlacement(edge.placement)}`
+        : `${name}. ${spokenPlacement(group!.members[index]!.placement)}`;
+      control.setAttribute("aria-label", `${label}: ${spoken}`);
       item.append(description, control);
       list.append(item);
     }

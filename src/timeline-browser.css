@@ -203,22 +203,22 @@
 /* The grabbing cursor is inherited by every mark, so it follows a frame after the drag begins (is-grabbing). */
 .graphiti-timeline .gt-surface.is-grabbing,
 .graphiti-timeline .gt-surface.is-grabbing button { cursor: grabbing; }
-.graphiti-timeline .gt-viewport[data-orientation="horizontal"] :is(.is-panning, .is-gliding) > :is(svg, .gt-labels) {
+.graphiti-timeline .gt-viewport[data-orientation="horizontal"] .gt-surface > :is(svg, .gt-labels) {
   translate: var(--gt-pan, 0px) 0;
 }
-.graphiti-timeline .gt-viewport[data-orientation="vertical"] :is(.is-panning, .is-gliding) > :is(svg, .gt-labels) {
+.graphiti-timeline .gt-viewport[data-orientation="vertical"] .gt-surface > :is(svg, .gt-labels) {
   translate: 0 var(--gt-pan, 0px);
 }
-/* --gt-pan is only set on the frame during a drag or glide; plain descendant rules avoid :has() subtree scans.
+/* --gt-pan includes both settled and live offsets; plain descendant rules avoid :has() subtree scans.
    It is registered as non-inherited and passed down only to the elements that move with it, so a pan frame restyles
    those elements and not every route, tick and card text inside them. */
 @property --gt-pan { syntax: "<length>"; inherits: false; initial-value: 0px; }
 .graphiti-timeline .gt-frame :is(.gt-viewport, .gt-surface, .gt-surface > svg, .gt-labels, .gt-lane,
-  .gt-lane-title, .gt-tiles, .gt-tile-track, .gt-axis, .gt-relationship-guide),
+  .gt-lane-title, .gt-axis, .gt-relationship-guide),
 .graphiti-timeline .gt-frame .gt-relationship-guide::after { --gt-pan: inherit; }
 .graphiti-timeline .gt-frame .gt-axis { --gt-axis-pan: var(--gt-pan, 0px); }
 .graphiti-timeline .gt-viewport .gt-lane-title { --gt-title-pan: var(--gt-pan, 0px); }
-.graphiti-timeline .gt-viewport[data-orientation="horizontal"] :is(.is-panning, .is-gliding) .gt-lane-title {
+.graphiti-timeline .gt-viewport[data-orientation="horizontal"] .gt-surface .gt-lane-title {
   translate: calc(-1 * var(--gt-title-pan, 0px)) 0;
   z-index: 3;
 }
@@ -230,40 +230,7 @@
 .graphiti-timeline :is(.gt-overscan, .gt-overscan-date) { visibility: hidden; }
 .graphiti-timeline .gt-frame[data-gt-overscan] :is(.gt-overscan, .gt-overscan-date) { visibility: visible; }
 .graphiti-timeline :is(.is-panning, .is-gliding) > svg { overflow: visible; }
-/* Pinned marks (cards whose interval runs past the leading edge, or placed inside the trailing edge) are moved in script
-   while panning, so a pan frame restyles only the marks that move. */
-/* Overscan tiles: the layouts of the spans beside the view, drawn only while a drag or glide moves the drawing. */
 .graphiti-timeline .gt-viewport { position: relative; }
-.graphiti-timeline .gt-tiles {
-  position: absolute;
-  top: 0;
-  left: 0;
-  overflow: clip;
-  pointer-events: none;
-  /* Opacity, unlike visibility, is not inherited: showing the tiles does not restyle every mark inside them. The layer is inert and
-     hidden from assistive technology. */
-  opacity: 0;
-}
-.graphiti-timeline .gt-frame[data-gt-overscan] .gt-tiles { opacity: 1; }
-.graphiti-timeline .gt-tile { position: absolute; top: 0; left: 0; }
-.graphiti-timeline .gt-tile:not([data-gt-shown]) { content-visibility: hidden; }
-.graphiti-timeline .gt-viewport[data-orientation="horizontal"] .gt-tile-track { translate: var(--gt-pan, 0px) 0; }
-.graphiti-timeline .gt-viewport[data-orientation="vertical"] .gt-tile-track { translate: 0 var(--gt-pan, 0px); }
-.graphiti-timeline .gt-viewport[data-orientation="horizontal"] .gt-tile { translate: var(--gt-tile-offset, 0px) 0; }
-.graphiti-timeline .gt-viewport[data-orientation="vertical"] .gt-tile { translate: 0 var(--gt-tile-offset, 0px); }
-.graphiti-timeline .gt-tile svg { display: block; }
-.graphiti-timeline .gt-tile .gt-overscan { display: none; }
-.graphiti-timeline .gt-axis[data-orientation="horizontal"] .gt-tile-axis { position: absolute; inset: 0; translate: var(--gt-tile-offset, 0px) 0; }
-.graphiti-timeline .gt-axis[data-orientation="vertical"] .gt-tile-axis { position: absolute; inset: 0; translate: 0 var(--gt-tile-offset, 0px); }
-.graphiti-timeline .gt-tile-axis { visibility: hidden; }
-.graphiti-timeline .gt-frame[data-gt-overscan] .gt-tile-axis { visibility: visible; }
-.graphiti-timeline .gt-tile-axis .gt-overscan-date { display: none; }
-/* A record whose time runs past the painted span is drawn by the tile beside it too; one copy shows at a time. */
-.graphiti-timeline .gt-frame[data-gt-pan-side="1"] .gt-viewport [data-gt-straddle~="1"]:not([data-gt-pin-keep]),
-.graphiti-timeline .gt-frame[data-gt-pan-side="-1"] .gt-viewport [data-gt-straddle~="-1"],
-.graphiti-timeline .gt-frame:not([data-gt-pan-side="1"]) .gt-tile [data-gt-straddle-tile="1"],
-.graphiti-timeline .gt-frame:not([data-gt-pan-side="-1"]) .gt-tile [data-gt-straddle-tile="-1"],
-.graphiti-timeline :is(.is-panning, .is-gliding) [data-gt-beyond]:not([data-gt-pin-keep]) { visibility: hidden; }
 .graphiti-timeline .gt-surface[data-page-scroll] { touch-action: pan-y; }
 /* Playback: a header toggle plus a slim strip that overlays the bottom edge of the frame (never moving layout). */
 .graphiti-timeline .gt-playback-toggle,
@@ -457,7 +424,17 @@
 .graphiti-timeline[data-orientation="vertical"] .gt-playback-cursor { inset: 0 0 auto; width: auto; height: 2px; }
 .graphiti-timeline[data-orientation="vertical"] .gt-playback-cursor span { top: 3px; left: 1.6rem; }
 .graphiti-timeline [data-gt-playback-future]:not(:focus-within) { visibility: hidden; }
-.graphiti-timeline .gt-surface svg { display: block; pointer-events: none; }
+.graphiti-timeline .gt-surface svg { display: block; pointer-events: none; overflow: visible; }
+.graphiti-timeline .gt-surface .gt-label .gt-qualifier { display: block; }
+.graphiti-timeline .gt-surface .gt-label,
+.graphiti-timeline .gt-measure .gt-label { white-space: normal; overflow-wrap: anywhere; }
+.graphiti-timeline .gt-viewport[data-orientation="vertical"] .gt-event-heading {
+  translate: 0 calc(-1 * var(--gt-pan, 0px));
+}
+.graphiti-timeline .gt-viewport[data-orientation="horizontal"] .gt-event-heading {
+  translate: calc(-1 * var(--gt-pan, 0px)) 0;
+}
+.graphiti-timeline .gt-frame .gt-event-heading { --gt-pan: inherit; }
 .graphiti-timeline :is(.gt-labels, .gt-tile-labels) { position: absolute; inset: 0; pointer-events: none; }
 .graphiti-timeline :is(.gt-labels, .gt-tile-labels) button { position: absolute; pointer-events: auto; }
 .graphiti-timeline .gt-motion {
@@ -740,8 +717,7 @@
   font-size: .7rem;
   line-height: 1.2;
 }
-/* Compact labels keep precision in their accessible names and glyphs, not visible qualifier lines. */
-.graphiti-timeline[data-density="compact"] .gt-label .gt-qualifier { display: none; }
+.graphiti-timeline[data-density="compact"] .gt-label .gt-qualifier { display: block; }
 .graphiti-timeline[data-density="compact"] .gt-duration { stroke-width: 3; }
 .graphiti-timeline[data-density] .gt-calendar .gt-duration { stroke-width: 6; }
 .graphiti-timeline[data-density="compact"] .gt-lane-title { padding-block: .1em; line-height: 1.35; }
@@ -1030,6 +1006,7 @@
   width: auto;
 }
 .graphiti-timeline .gt-ongoing-tip { fill: none; stroke: var(--gt-body-outline); stroke-width: 1.5; }
+.graphiti-timeline .gt-calendar .gt-track-inset { stroke: var(--gt-paper); stroke-width: 2; }
 .graphiti-timeline .gt-still-going stop { stop-color: var(--gt-glint, #fff); }
 .graphiti-timeline[data-theme] .gt-calendar-help .gt-key-parallel::before {
   height: 3px;

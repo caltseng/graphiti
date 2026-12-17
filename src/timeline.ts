@@ -3,6 +3,7 @@ import type { GraphData, GraphDiagnostic, GraphEdge, GraphNode, GraphSnapshot, R
 import { normalizeTemporal } from "./temporal.js";
 import type { NormalizedPlacement, TemporalDiagnostic, TemporalPlacement, TemporalRecord } from "./temporal.js";
 import { glyphFor } from "./timeline-glyph.js";
+import { clusterNamer } from "./timeline-names.js";
 import { clampDomain, fitDomain, revealDomain, timeScale } from "./timeline-viewport.js";
 import type { TimeDomain, TimelineOrientation, TimelineView } from "./timeline-viewport.js";
 
@@ -362,6 +363,7 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
 ) {
   const vertical = view.orientation === "vertical";
   const { along: length, cross: crossSize } = labelAxes(options.size, vertical, "viewport");
+  const nameCluster = clusterNamer<N>(undefined, options.groupTitle);
   if (crossSize <= 0) throw new RangeError("Viewport cross-axis size must be positive.");
   const scale = timeScale(view.domain, layoutCoordinate(length));
   layoutCoordinate(crossSize);
@@ -531,8 +533,7 @@ export function layoutTimeline<N extends GraphNode, E extends GraphEdge>(
       const nodes = members.map(({ node }) => node)
         .sort((a, b) => a.bounds.start - b.bounds.start || compare(a.record.id, b.record.id));
       const id = JSON.stringify(nodes.map(({ record }) => record.id).sort(compare));
-      const title = options.groupTitle?.(nodes)?.trim() ||
-        (options.detailGroups ? nodes.map(({record}) => record.id).join(", ") : `${nodes.length} entries`);
+      const title = nameCluster(nodes, record => record.id, options.size.width);
       const bounds = { start: first.node.bounds.start, end: first.node.bounds.end };
       for (const node of nodes) {
         bounds.start = Math.min(bounds.start, node.bounds.start);

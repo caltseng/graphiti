@@ -160,7 +160,7 @@ try {
         if (name === "ww2-dark-preview-route") {
           await page.locator("#states .graphiti-timeline").evaluate((root) => root.dataset.theme = "dark");
         }
-        const kind = mobile ? "node" : name.endsWith("-group") ? "group" : "route";
+        const kind = mobile || name.endsWith("-group") ? "group" : "route";
         await page.locator("#states").evaluate((root, { kind, mobile }) => {
           const controls = [...root.querySelectorAll(kind === "route" ? ".gt-edge-label" : ".gt-label, .gt-edge-label")];
           const control = controls.find((button) => button.dataset.gtAction.includes("zone-us") &&
