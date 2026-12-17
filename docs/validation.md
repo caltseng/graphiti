@@ -1752,6 +1752,24 @@ task (first vertical Decades maxFrame 33.4 ms), and P0-11 reported no
 selection task. The from-rest probes are unchanged from `54b5af2`, where they
 also passed on EPYC 7763 twice and on EPYC 9V45 and Xeon 6975P.
 
+#### First vertical Decades after the prepare-task split
+
+The [PR #108 batch](https://github.com/caltseng/graphiti/pull/108#issuecomment-7792507570)
+measured 52 and 53 ms on EPYC 7763. Those runs were not on `main`.
+The follow-up uses the unchanged vertical M0 sampler and assertions from
+`5a6494b`; under #112, the hosted workflow runs them in the non-blocking
+quarantine report. Compare the subtest measurements, not the job conclusion.
+
+A local Chromium trace on Windows (Ryzen 9 5900HS, Chromium 145.0.7632.6)
+placed the longest first-Decades task in the render frame, not the early
+prepare task. The first forced layout in that frame came from measuring
+route captions, after changing the dimensions of the still-mounted SVG.
+Committing the dimensions with the new plot (now on `main` from #115) keeps
+caption measurement from also laying out the resized old plot. In a traced sample per build,
+the caption style/layout flush went from 7.4 to 5.3 ms and the first task
+from 110 to 107 ms. Both instrumented samples missed the budget; they show
+where the work occurs, not whether the uninstrumented hosted gate passes.
+
 #### Filtering during a timeline level change
 
 The follow-up restores the two `timeline ... interrupted` cases from `54b5af2`
