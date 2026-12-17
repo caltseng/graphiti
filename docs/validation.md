@@ -395,6 +395,52 @@ runs do not count toward the reviewed fix's streak.
 | 05:37:55 | [49985218289](https://github.com/caltseng/graphiti/actions/runs/49985218289) | Intel Xeon 6975P-C |
 | 05:37:56 | [49985221713](https://github.com/caltseng/graphiti/actions/runs/49985221713) | Intel Xeon Platinum 8573C |
 
+### First-repaint P0-11 selection miss and scale drag miss
+
+After #130, the P0-11 selection budget still failed intermittently (51–61 ms)
+on the first selection that repaints the plot. Edges and horizontal nodes
+repaint; settled vertical nodes update in place. Later repaints of the same
+kind reported no long task. Separately, the scale benchmark's 109-record
+vertical Decades drag missed `plotted data move before drag release` once in
+48 runs ([50032035858](https://github.com/caltseng/graphiti/actions/runs/50032035858)).
+
+**P0-11 root cause.** A selection repaint ran layout preparation, plot render
+and the browser's style, layout and paint work in one animation-frame task. On
+slower runners that left almost no headroom, so the first repaint after mount
+crossed 50 ms. That repaint pays extra one-off native style and compilation
+cost. Local traces put about 43 ms of script and 20 ms of style recalculation
+in that single task. The fix gives selection-only repaints the same split as
+glide settles: layout is prepared in the existing early message task, and the
+plot renders in its own message task before the frame. A frame that arrives
+first waits one frame for that render. Budgets are unchanged.
+
+**Drag root cause (test race).** A failure-only pointer trace caught the miss
+on the candidate in [50054725708](https://github.com/caltseng/graphiti/actions/runs/50054725708)
+(AMD EPYC 7763). The press landed on `div.gt-preview`. The test had picked a
+plot-background point while the zoom motion was still moving cards, and
+resting the pointer there hovered a card whose preview then covered the point.
+The press never reached the plot surface, so no drag started. Pressing an open
+preview should not pan, so the product behaved correctly. The test now
+confirms the point is still plot background after the pointer rests on it and
+picks again otherwise. The `moved > 1` assertion is unchanged, and the trace
+remains for any future miss.
+
+Predeclared matched cohort: 16 `workflow_dispatch` first attempts each, all
+dispatched interleaved at 12:37–12:39 UTC on 2026-12-17, on main `d92115a`
+and the candidate `20008d6` (runs 50054615978–50054783375), with 12
+node/edge selection samples per orientation per run:
+
+| Head | Runners | P0-11 selection misses | Reported selection long tasks | Other failures |
+| --- | --- | ---: | --- | --- |
+| main `d92115a` | 7763 ×4, 9V74 ×5, 9V45 ×2, Xeon 6975P ×5 | 3/16 | 51 ms (9V74, first horizontal node), 51 ms (7763, first horizontal node), 54 ms (9V45, first vertical edge) | none |
+| candidate `20008d6` | 7763 ×2, 9V74 ×3, 9V45 ×4, Xeon 6975P ×5, Platinum ×2 | 0/16 | none in 384 samples | 1 scale drag race (above) |
+
+[50054633134]: https://github.com/caltseng/graphiti/actions/runs/50054633134
+[50054666226]: https://github.com/caltseng/graphiti/actions/runs/50054666226
+[50054759999]: https://github.com/caltseng/graphiti/actions/runs/50054759999
+
+The main misses are runs [50054759999], [50054666226] and [50054633134].
+
 ## M6 globe journey motion
 
 The required [Graphiti globe Chromium workflow](../.github/workflows/globe-browser.yml)

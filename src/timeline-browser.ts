@@ -291,6 +291,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   };
   let dataChanged = false;
   let levelChanged = false;
+  let selectionChanged = false;
   let changeStart: ReturnType<typeof changes.capture>;
   // Positions of the moving drawing's cards when a pan settles, so the settled layout eases in from them.
   let settleStart: ReturnType<typeof changes.capture>;
@@ -611,18 +612,28 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   // A glide settle's render runs in a task after its layout, before the frame that shows it.
   const settleRender = new win.MessageChannel();
   settleRender.port1.onmessage = () => flushSettle();
+  // So does a selection repaint's, so the frame task only styles, lays out and paints the new plot (P0-11).
+  // A frame that arrives before that render waits for the next one rather than rendering the plot itself.
+  const selectionRender = new win.MessageChannel();
+  selectionRender.port1.onmessage = () => renderAhead();
+  let renderPending = false;
+  const paintFrame = () => {
+    if (renderPending) {
+      frame = win.requestAnimationFrame(paintFrame);
+      return;
+    }
+    frame = null;
+    painting = true;
+    try {
+      paint();
+    } finally {
+      painting = false;
+    }
+  };
   const queue = () => {
     paintVersion++;
     if (destroyed || frame !== null) return;
-    frame = win.requestAnimationFrame(() => {
-      frame = null;
-      painting = true;
-      try {
-        paint();
-      } finally {
-        painting = false;
-      }
-    });
+    frame = win.requestAnimationFrame(paintFrame);
     early.port2.postMessage(null);
   };
   const capturable = () => !panned && !playback.active() && presentation === "calendar" && paintedFrame !== undefined &&
@@ -679,7 +690,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       viewport.scrollTo(0, 0);
       measured.clear();
     }
-    if (changedSelection) showSelection(restoreFocus || inspector.contains(active()));
+    if (changedSelection) {
+      selectionChanged = true;
+      showSelection(restoreFocus || inspector.contains(active()));
+    }
     queue();
     notify();
     if (!storyStart && !pendingCapture && !painting && capturable()) {
@@ -2119,7 +2133,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   // A level or data change's paint can exceed a frame. Its preparation and measurement (which only read layout
   // and write state for this paint) run in a task of their own after the request, and the frame renders.
   function prepareEarly() {
-    if (destroyed || frame === null || painting || prepared || !levelChanged && !dataChanged && !settling) return;
+    const selectionOnly = selectionChanged && !levelChanged && !dataChanged && !settling && paintedFrame !== undefined &&
+      paintedFrame.orientation === view.orientation &&
+      paintedFrame.domain.start === view.domain.start && paintedFrame.domain.end === view.domain.end;
+    if (destroyed || frame === null || painting || prepared || !levelChanged && !dataChanged && !settling && !selectionOnly) return;
     painting = true;
     try {
       prepared = beginPaint();
@@ -2130,8 +2147,26 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       painting = false;
     }
     if (settling) settleRender.port2.postMessage(null);
+    else if (selectionOnly) {
+      renderPending = true;
+      selectionRender.port2.postMessage(null);
+    }
+  }
+  /** Renders a prepared selection repaint in its own task; the frame that follows only shows it. */
+  function renderAhead() {
+    renderPending = false;
+    if (destroyed || frame === null || painting || !prepared) return;
+    win!.cancelAnimationFrame(frame);
+    frame = null;
+    painting = true;
+    try {
+      paint();
+    } finally {
+      painting = false;
+    }
   }
   function paint() {
+    selectionChanged = renderPending = false;
     const early = prepared;
     prepared = undefined;
     const fresh = early?.version === paintVersion;
@@ -3013,7 +3048,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           laneRevealKey = key;
           foldedFocus = undefined;
           setPressed(surface);
-        } else queue();
+        } else {
+          selectionChanged = true;
+          queue();
+        }
       }
       const inRelationshipPanel = presentation === "relationships" && context.contains(target);
       const navigate = kind === "node" && inRelationshipPanel;
@@ -3392,6 +3430,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (frame !== null) win.cancelAnimationFrame(frame);
       early.port1.close();
       settleRender.port1.close();
+    selectionRender.port1.close();
       tileChannel?.port1.close();
       root.remove();
       listRoot?.remove();
