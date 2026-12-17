@@ -66,6 +66,8 @@ The plain M4 vertical filter entry does not match the interrupted-FLIP probes
 in [#108](https://github.com/caltseng/graphiti/pull/108).
 Horizontal M0 was fixed by round 1 of #102 and is blocking again (see
 [Horizontal M0 after round 1](#horizontal-m0-after-round-1-re-enabled)).
+The horizontal M5 entrance budget is blocking again; see
+[M5 entrance commit stall](#m5-entrance-commit-stall).
 
 ### B/C/F/G keyboard details and focus return
 
@@ -1389,6 +1391,41 @@ under budget across machines. The synchronous timeline mount still exceeded
 on the untouched `65d1a6f` base (horizontal 49.9 ms / 108 ms; vertical
 66.7 ms / 137 ms) and on the earlier M5/M7 candidate (49.9 ms / 105 ms
 and 50.1 ms / 142 ms, respectively).
+
+### M5 entrance commit stall
+
+The horizontal timeline entrance budget was quarantined after a 51 ms task on
+AMD EPYC 7763 ([failed](https://github.com/caltseng/graphiti/actions/runs/49946549843),
+[passed](https://github.com/caltseng/graphiti/actions/runs/49946553301) on the
+same head). Hosted traces on EPYC 7763 (2026-12-17 06:19–06:21Z) showed the
+long task 34–42 ms after the deferred entrance `start()` call, not in it: a
+`ProxyMain::BeginMainFrame` spent 56–71 ms in
+`LayerTreeHost::WaitForCommitCompletion` with almost no main-thread work. The
+entrance faded each of the 144 relationship route groups (72 wires and 72
+terminals) separately, and each opacity animation promoted its group to its
+own compositor layer: 327 layers at peak versus 205 after the fix. Committing
+and activating those extra layers was slow enough on that runner to exceed
+50 ms in all 16 traced baseline runs of that capture.
+
+The entrance now fades the wire and terminal layers once each, still after the
+lifespans and with the same 430 ms delay and 200 ms duration. The removed
+stagger was about 1 ms per route, so the routes still appear together; the
+route fade now ends 80 ms earlier. Budgets, sampler and assertions are
+unchanged. Matched A/B runs on the same hosted runner, with baseline and fix
+alternating ([run 1](https://github.com/caltseng/graphiti/actions/runs/49987271187),
+[run 2](https://github.com/caltseng/graphiti/actions/runs/49990759639)):
+
+| Runner | Baseline entrance-start task (median ms) | Fix (median ms) | Baseline runs over 50 ms | Fix runs over 50 ms |
+| --- | ---: | ---: | ---: | ---: |
+| AMD EPYC 7763 (4 runners) | 20.1–27.1 | 14.4–18.9 | 27 / 46 | 0 / 46 |
+| Other hosted classes (8 runners) | 12.6–21.1 | 9.2–16.7 | 1 / 92 | 0 / 92 |
+
+The fixed probe then passed 48 consecutive fresh hosted jobs in the blocking
+gate, each on its own runner ([batch 1](https://github.com/caltseng/graphiti/actions/runs/49987181272),
+[batch 2](https://github.com/caltseng/graphiti/actions/runs/49990841565)) with
+no reported long task: Xeon 6975P-C 19, EPYC 9V74 9, Xeon Platinum 8573C 7,
+EPYC 7763 6, EPYC 9V45 4, Xeon 6973P-C 2 and Xeon Platinum 8370C 1. The PR
+lists every attempt with its CPU.
 
 ### Production timeline playback budget (M1)
 
