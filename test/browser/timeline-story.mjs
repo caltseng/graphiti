@@ -61,6 +61,8 @@ async function setup(page, motion, { sections = false } = {}) {
 async function reach(page, step) {
   try {
     await page.waitForFunction((step) => window.probe.story.current() === step, step, { timeout: 5000 });
+    // The active index changes before the timeline repaints the step's marks.
+    await nextFrame(page);
   } catch (error) {
     throw new Error(JSON.stringify(await page.evaluate(() => ({ current: window.probe.story.current(), scroll: window.scrollY,
       height: window.innerHeight, sections: [...document.querySelectorAll("#story-sections section")].map((node) => {
