@@ -39,6 +39,7 @@ export function bindPanZoomGestures<Sample extends object>(
   let press: Sample | undefined;
   let input = "";
   let dragging = false;
+  let commitDrag = false;
   let suppressClick = false;
   let pinch: { distance: number; move: (to: Point, factor: number) => void } | undefined;
 
@@ -144,12 +145,16 @@ export function bindPanZoomGestures<Sample extends object>(
     const tracked = pointers.delete(event.pointerId);
     if (!tracked && !extraTouches.delete(event.pointerId)) return;
     if (event.type !== "pointerup" && options.suppressOnCancel) suppressClick = true;
-    if (tracked) endPinch();
+    if (tracked) {
+      endPinch();
+      // Surplus touches can delay release but don't decide whether the drag commits.
+      if (!pointers.size) commitDrag = event.type === "pointerup";
+    }
     if (!active()) {
       press = undefined;
       const wasDragging = dragging;
       stopDrag();
-      if (wasDragging) options.endDrag?.(event.type === "pointerup");
+      if (wasDragging) options.endDrag?.(commitDrag);
     }
   }
   for (const type of ["pointerup", "pointercancel", "lostpointercapture"] as const) {

@@ -157,7 +157,11 @@ test("M8: the idle pinch settle waits for the last touch contact under CPU throt
   const touch = (type, ...touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
   const first = point(1, -35), second = point(2, 35), third = point(3, 0);
   const initial = await page.evaluate(() => window.probe.getView());
-  for (const extra of [false, true]) {
+  for (const mode of ["pair", "surplus", "canceled"]) {
+    const extra = mode !== "pair";
+    await surfaceOf(page).evaluate(node => {
+      node.addEventListener("pointerdown", event => { window.firstTouch = event.pointerId; }, { once: true });
+    });
     await page.evaluate(view => window.probe.setView(view), initial);
     await page.clock.runFor(80);
     const held = await startOf(page);
@@ -166,12 +170,17 @@ test("M8: the idle pinch settle waits for the last touch contact under CPU throt
     await touch("touchStart", first, second);
     if (extra) await touch("touchStart", first, second, third);
     await touch("touchEnd", second);
+    if (mode === "canceled") await surfaceOf(page).evaluate(node => {
+      node.dispatchEvent(new PointerEvent("pointercancel", { pointerId: window.firstTouch, pointerType: "touch" }));
+    });
     if (extra) await touch("touchEnd", first);
     await page.clock.runFor(600);
     assert.equal(await startOf(page), held, `a partial lift must not move the camera under ${extra ? "a third" : "the remaining"} contact`);
     await touch("touchEnd");
     await page.clock.runFor(600);
-    assert.notEqual(await startOf(page), held, "the round-unit settle still runs after the final lift");
+    const released = await startOf(page);
+    if (mode === "canceled") assert.equal(released, held, "a surplus lift must not commit a canceled gesture");
+    else assert.notEqual(released, held, "the round-unit settle still runs after the final lift");
   }
 });
 
