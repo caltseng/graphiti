@@ -842,7 +842,14 @@ test("list activation settles the range before hosted details open and keeps it 
           domain: { start: day(1450), end: day(1690) } },
         onViewChange: ({ selection, domain }) => {
           if (!selection) return;
-          window.activationProbe.reveals.push({ domain, painted: range() });
+          const viewport = host.querySelector(".gt-viewport").getBoundingClientRect();
+          const key = CSS.escape(JSON.stringify([selection.kind, selection.id]));
+          const visible = [...host.querySelectorAll(`.gt-labels [data-gt-action="${key}"]`)].some((mark) => {
+            const box = mark.getBoundingClientRect();
+            return box.width > 0 && box.height > 0 && box.right > viewport.left && box.left < viewport.right &&
+              box.bottom > viewport.top && box.top < viewport.bottom;
+          });
+          window.activationProbe.reveals.push({ domain, painted: range(), visible });
           if (details.hidden) {
             trigger = document.activeElement;
             details.hidden = false;
@@ -870,13 +877,58 @@ test("list activation settles the range before hosted details open and keeps it 
     await nextFrame(page);
     const settled = await range();
     assert.notDeepEqual(settled, initial, `${width}px: activation reveals the offscreen record`);
-    assert.deepEqual(await page.evaluate(() => window.activationProbe.reveals), [{ domain: settled, painted: settled }],
+    assert.deepEqual(await page.evaluate(() => window.activationProbe.reveals),
+      [{ domain: settled, painted: settled, visible: true }],
       `${width}px: the host receives only the painted, settled reveal range`);
     await details.getByRole("button").click();
     await details.waitFor({ state: "hidden" });
     await nextFrame(page);
     assert.deepEqual(await range(), settled, `${width}px: closing details keeps the settled range`);
+    assert.ok(await page.evaluate(() => document.querySelector("main").contains(document.activeElement)),
+      `${width}px: closing details returns focus to the chart`);
   }
+});
+
+test("a newer plot activation wins over a queued calendar list reveal", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1280, height: 844 }, reducedMotion: "reduce" });
+  await page.evaluate(async () => {
+    const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const nodes = [["early", "1499-01-01"], ["visible", "1500-01-05"], ["offscreen", "1500-02-01"]]
+      .map(([id, value]) => ({ id, kind: "node", at: { kind: "point", date: { value } } }));
+    const result = createTimeline({ nodes, edges: [] }, { placementOf: (n) => n.at, isStructural: () => false });
+    if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+    const host = document.createElement("main");
+    document.body.replaceChildren(host);
+    const day = (date) => Date.parse(date) / 86400000;
+    const initialView = { ...resetTimelineView(result.value), orientation: "horizontal",
+      domain: { start: day("1500-01-01"), end: day("1500-01-20") } };
+    const notified = [];
+    const chart = mountTimeline(host, result.value, { initialView, nodeLabel: (n) => n.id,
+      presentationData: { events: [{ id: "annotation", label: "Annotation",
+        placement: { kind: "point", date: { value: "1500-01-10" } } }] },
+      onViewChange: ({ selection, domain }) => { if (selection) notified.push({ id: selection.id, domain }); },
+    });
+    window.supersessionProbe = { notified, initialDomain: initialView.domain, reset: () => chart.setView(initialView) };
+  });
+  await nextFrame(page);
+  const activateBoth = (kind, id) => page.evaluate(([kind, id]) => {
+    const plot = document.querySelector(`.gt-viewport button[data-gt-action="${CSS.escape(JSON.stringify([kind, id]))}"]`);
+    const entry = [...document.querySelectorAll(".gt-entry button")].find((button) => button.textContent.includes("offscreen"));
+    // Both activations must arrive before the first reveal can paint.
+    entry.click();
+    plot.click();
+  }, [kind, id]);
+  await openLists(page);
+  await activateBoth("node", "visible");
+  await nextFrame(page);
+  const { notified, initialDomain } = await page.evaluate(() => window.supersessionProbe);
+  await page.evaluate(() => window.supersessionProbe.reset());
+  await nextFrame(page);
+  await activateBoth("event", "annotation");
+  await nextFrame(page);
+  assert.deepEqual({ notified, details: await page.locator(".gt-selection-card h3").textContent() },
+    { notified: [{ id: "visible", domain: initialDomain }], details: "Annotation" });
 });
 
 // Anonymized from a downstream history host: after a search reveals an entry, a short lane set leaves

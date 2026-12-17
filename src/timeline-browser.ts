@@ -546,7 +546,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let paintedLayout: Layout<N, E> | undefined;
   const detailBundles = new Map<string, { edges: Timeline<N, E>["edges"]; type: string; title: string }>();
   type RevealIntent = { selection: Selection; focus: boolean; activation?: {
-    focusDetails: boolean; previousLevel: TimelineLevel | undefined;
+    focusDetails: boolean; previousLevel: TimelineLevel | undefined; suppressDetails?: boolean;
   } };
   let pendingReveal: RevealIntent | undefined;
   let wireEndpoint: string | undefined;
@@ -2280,7 +2280,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     panned = false;
     if (!resized && reveal?.activation && sameSelection(view.selection, reveal.selection)) {
       // The DOM range and measured card are now committed; a host may open a modal synchronously.
-      showSelection(reveal.activation.focusDetails);
+      if (!reveal.activation.suppressDetails) showSelection(reveal.activation.focusDetails);
       if (reveal.activation.previousLevel !== undefined) notify(reveal.activation.previousLevel);
     }
   }
@@ -2731,6 +2731,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (kind === "event") {
       const event = allAnnotations.events.find(({ record }) => record.id === id);
       if (!event) return;
+      if (pendingReveal?.activation) pendingReveal.activation.suppressDetails = true;
       dismiss();
       clearAggregate();
       target.focus({ preventScroll: true });
@@ -2766,6 +2767,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         reveal(selection, false, true, true);
         return;
       }
+      const activation = pendingReveal?.activation;
+      if (activation && !changed) {
+        delete activation.suppressDetails;
+        return;
+      }
+      if (changed) pendingReveal = undefined;
       // A plotted node in a settled vertical column doesn't change layout. Edge selection
       // can reprioritize routes, and lineage tracing needs a paint to materialize hidden strokes.
       const updateInPlace = changed && kind === "node" && view.selection?.kind !== "edge" && origin?.dataset.gtAction === key &&
@@ -2773,7 +2780,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         presentation === "calendar" && showingColumns && paintedFrame && frame === null && !painting &&
         wireEndpoint === undefined && !motionSettings.enabled("trace");
       if (changed) {
-        view = { ...view, selection };
+        // A plot click selects in the camera the reader actually clicked, not an unpainted reveal.
+        const domain = activation && paintedFrame ? paintedFrame.domain : view.domain;
+        view = { ...view, selection, domain };
+        if (activation) showRange(domain);
         if (updateInPlace) {
           laneRevealKey = key;
           foldedFocus = undefined;
@@ -2796,7 +2806,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       } else if (inRelationshipPanel && !target.isConnected) {
         focusControl(relationshipControl(key, target) ?? picker);
       }
-      if (changed) notify();
+      if (changed) notify(activation?.previousLevel);
     } else {
       const group = kind === "group" ? layout?.groups.find(({ mark }) =>
         mark.entry.kind === "group" && mark.entry.id === id) : undefined;
@@ -2804,6 +2814,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         JSON.stringify(edges.map(({ record }) => record.id)) === id) : undefined;
       const detail = kind === "route" ? detailBundles.get(id) : undefined;
       if (group?.mark.entry.kind !== "group" && !route && !detail) return;
+      if (pendingReveal?.activation) pendingReveal.activation.suppressDetails = true;
       setOrigin(origin);
       if (aggregateKey !== key) clearAggregate();
       aggregateKey = key;
