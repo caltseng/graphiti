@@ -466,6 +466,24 @@ test("L: calendar names groups, fits route badges and preserves exact relationsh
     const transfer = preview.getByRole("button", { name: /Select: Original Maritime.*Heath Watch.*Transfer of the Heath service/ });
     assert.ok(await transfer.evaluate((button) => button === document.activeElement));
     await page.keyboard.press("Escape");
+    await plot.focus();
+    // A data update lays out in an early task and renders on the next frame; focus between them still previews.
+    assert.equal(await root.evaluate((element, label) => new Promise((resolve) => requestAnimationFrame(() => {
+      const preview = element.querySelector(".gt-preview");
+      const badgeFor = () => [...element.querySelectorAll(".gt-labels button")]
+        .find((button) => button.getAttribute("aria-label") === label);
+      const painted = badgeFor();
+      window.refreshNamedHistory();
+      const early = new MessageChannel();
+      early.port1.onmessage = () => {
+        // The painted badge, unless this frame already rendered its replacement.
+        (painted.isConnected ? painted : badgeFor()).focus();
+        resolve(preview.querySelectorAll("li").length);
+      };
+      early.port2.postMessage(null);
+    })), await badge.getAttribute("aria-label")), 2);
+    await nextFrame(page);
+    await page.keyboard.press("Escape");
     await page.evaluate(() => window.refreshNamedHistory());
     await plot.focus();
     await badge.focus();

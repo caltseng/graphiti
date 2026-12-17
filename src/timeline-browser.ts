@@ -517,6 +517,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   }
 
   let layout: Layout<N, E> | undefined;
+  // The layout of the drawn controls; a data update clears `layout` for regrouping, but these stay until replaced.
+  let paintedLayout: Layout<N, E> | undefined;
   const detailBundles = new Map<string, { edges: Timeline<N, E>["edges"]; type: string; title: string }>();
   let pendingReveal: { selection: Selection; focus: boolean } | undefined;
   let wireEndpoint: string | undefined;
@@ -746,12 +748,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (!action) return undefined;
       const { kind, id } = action;
       if (kind === "group") {
-        const group = layout?.groups.find(({ mark }) => mark.entry.kind === "group" && mark.entry.id === id)?.mark.entry;
+        const group = paintedLayout?.groups.find(({ mark }) => mark.entry.kind === "group" && mark.entry.id === id)?.mark.entry;
         if (group?.kind === "group") return { kind, group };
       } else if (kind === "route") {
         const detail = detailBundles.get(id);
         if (detail) return { kind, ...detail };
-        const route = layout?.routes.find(({ edges }) => JSON.stringify(edges.map(({ record }) => record.id)) === id);
+        const route = paintedLayout?.routes.find(({ edges }) => JSON.stringify(edges.map(({ record }) => record.id)) === id);
         if (route) {
           const first = route.edges[0]!.record;
           const relation = phrase(first);
@@ -772,7 +774,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   (key) => {
     const action = parseActionKey(key);
     if (!action || action.kind === "event") return [];
-    const group = action.kind === "group" ? layout?.groups.find(({ mark }) =>
+    const group = action.kind === "group" ? paintedLayout?.groups.find(({ mark }) =>
       mark.entry.kind === "group" && mark.entry.id === action.id)?.mark.entry : undefined;
     const members = action.kind === "group"
       ? action.members ?? (group?.kind === "group" ? group.members.map(({ record }) => record.id) : []) : [];
@@ -1297,7 +1299,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       shownLevel === "months" ? describePlacement(placement, describeMonthDate) : describePlacement(placement);
     const showDetailRoutes = timeline.edges.length > 0 && (view.focusedLane !== undefined ||
       !options.rotateLabels && shownLevel !== "overview");
-    detailBundles.clear();
     const limit = plotLimit();
     // Keep the last rendered height until layout confirms an eligible phone overview.
     if (vertical && flowing) viewport.style.height = `${Math.min(limit, Math.max(160, win.innerHeight - 130))}px`;
@@ -1771,7 +1772,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const { win, flowing, shownLevel, storyPlot, vertical, columns, plotAction, anchoredDetail, visibleContext,
       showDetailRoutes, limit, width, height, ticks } = frame;
     const { plotLayout, phone, scoped, axisCross, annotationLayout, anchorCards, groupedDetail, measureNode, measureBatch } = plan;
-    layout = plotLayout;
+    layout = paintedLayout = plotLayout;
+    // Painted route controls resolve their previews here until this render replaces them, even after an early layout.
+    detailBundles.clear();
     const contentHeight = vertical ? height : Math.max(64, layout.crossExtent);
     const plotHeight = Math.min(limit, contentHeight, Math.max(160, win.innerHeight - 130));
     if (phone) viewport.style.removeProperty("height");
