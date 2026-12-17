@@ -292,8 +292,16 @@ test("M3: input cancels a running step move; a new step retargets from the curre
   const moving = await page.evaluate(() => {
     window.probe.story.set(window.storySteps);
     window.probe.story.go(1);
-    return new Promise((resolve) => requestAnimationFrame(() => resolve(
-      document.querySelector("#story-test .graphiti-timeline").getAnimations({ subtree: true }).length)));
+    // Deferred starts begin within a few frames of the step paint.
+    return new Promise((resolve) => {
+      let frames = 0;
+      const check = () => {
+        const count = document.querySelector("#story-test .graphiti-timeline").getAnimations({ subtree: true }).length;
+        if (count || ++frames >= 10) resolve(count);
+        else requestAnimationFrame(check);
+      };
+      requestAnimationFrame(check);
+    });
   });
   assert.ok(moving > 0);
   await page.evaluate(() => document.querySelector("#story-test .gt-viewport")

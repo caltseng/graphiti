@@ -104,7 +104,7 @@ test("M4: disabled updates allocate no motion resources and reduced updates snap
   });
 });
 
-test("M4: timeline holds start values for one frame, retargets mid-hold and restores them when disabled", async (t) => {
+test("M4: timeline holds start values for two frames, retargets mid-hold and restores them when disabled", async (t) => {
   const page = await pageFor(t, { viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" });
   const report = await page.evaluate(async () => {
     const { mountProductionTimeline, productionTimeline, observatoryDomain } = await import("/demo/production-timeline.mjs");
@@ -132,15 +132,18 @@ test("M4: timeline holds start values for one frame, retargets mid-hold and rest
     chart.update(filtered);
     await frame();
     await frame();
+    const stillHeld = state();
+    await frame();
     const started = state();
     await new Promise((resolve) => setTimeout(resolve, 600));
-    return { initial, holding, retargeted, disabled, started, settled: state() };
+    return { initial, holding, retargeted, disabled, stillHeld, started, settled: state() };
   });
   const none = { held: 0, animating: 0 };
   assert.deepEqual(report.initial, none);
   assert.ok(report.holding.held > 0 && report.holding.animating === 0, JSON.stringify(report));
   assert.ok(report.retargeted.held > 0 && report.retargeted.animating === 0, JSON.stringify(report));
   assert.deepEqual(report.disabled, none);
+  assert.ok(report.stillHeld.held > 0 && report.stillHeld.animating === 0, JSON.stringify(report));
   assert.ok(report.started.held === 0 && report.started.animating > 0, JSON.stringify(report));
   assert.deepEqual(report.settled, none);
 });
@@ -168,10 +171,14 @@ for (const name of ["timeline horizontal", "timeline vertical", "pie", "bars", "
         const { mountProductionTimeline, productionTimeline, observatoryDomain } = await import("/demo/production-timeline.mjs");
         const host = document.createElement("main");
         document.body.replaceChildren(host);
-        const chart = mountProductionTimeline(host, name.split(" ")[1], { motion: { transitions: false } });
+        // With transitions off, the level change to Years runs the same data-change FLIP. Reach Years without it
+        // and turn it on before the first step, so the probe measures a filter from rest.
+        const motion = { transitions: false };
+        const chart = mountProductionTimeline(host, name.split(" ")[1], { motion: { ...motion, dataChanges: false } });
         chart.setView({ ...chart.getView(), domain: observatoryDomain(12) });
         const fixtures = [productionTimeline(109, true), productionTimeline()];
-        window.m4 = { host, steps: fixtures.map((fixture) => () => chart.update(fixture)) };
+        window.m4 = { host, ready: () => chart.setMotion(motion),
+          steps: fixtures.map((fixture) => () => chart.update(fixture)) };
       } else if (name === "network") {
         const { frequency, recency } = await import("/demo/network-fixtures.mjs");
         const chart = window.graphitiNetworks[0].view;
@@ -202,6 +209,7 @@ for (const name of ["timeline horizontal", "timeline vertical", "pie", "bars", "
       window.m4.host.scrollIntoView();
       await document.fonts.ready;
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      window.m4.ready?.();
     }, name);
     const samples = await page.evaluate(async () => {
       const { host, steps } = window.m4;

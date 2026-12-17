@@ -676,6 +676,12 @@ Chromium 145.0.7632.6 is the reference environment:
 | Trace-dimming fix (`01612b1`), attempt 2 | Hosted Linux | 16.8 ms / none | 33.3 ms / none (failed) |
 | Round 4, merged with main's entrance and feedback (`b3a7f38`) | EPYC 9V74 | 16.8 ms / none | 16.7 ms / none |
 | Merged with main's restored limits (`400f959`) | EPYC 7763 | 16.8 ms / none | 33.3 ms / none (failed) |
+| Merged M4 head (`b05ed29`, [run 49910936543](https://github.com/caltseng/graphiti/actions/runs/49910936543)) | Xeon 6975P | 16.8 ms / none | 16.7 ms / none |
+| Fix head (`adedca7`, [run 49941970206](https://github.com/caltseng/graphiti/actions/runs/49941970206)) | Xeon 6975P | 16.8 ms / none | 16.7 ms / none |
+
+The `adedca7` row measures filters from rest; see
+[The interrupted probes move to a follow-up](#the-interrupted-probes-move-to-a-follow-up).
+Its per-class predecessors are under Round 2.
 
 | Gallery probe | Local frame p95 | Hosted CI at `3e02452` | Long task observed |
 |---|---:|---:|---|
@@ -707,6 +713,101 @@ production vertical filter, 1440 × 900:
 
 The host was 41–75 % loaded by other runs, so these are relative numbers only.
 Hosted CI is the reference.
+
+“None” means the Long Tasks observer reported no entry. Experimental 3D
+renderer updates remain instant and are not covered by this M4 budget.
+
+#### Round 6: let a late render frame recover
+
+The hosted vertical misses follow the runner class, not chance. These are the
+timestamped gate diagnostics from every hosted Timeline browser run whose log
+still holds them:
+
+| Head | Run, M4 vertical timestamp (UTC, 16 December) | Runner CPU | Horizontal p95 (slow filter frames) | Vertical p95 (slow filter frames) |
+|---|---|---|---:|---:|
+| `dfdca41` | 49874417618, 18:43:56 | EPYC 7763 | 16.7 ms (0) | 33.3 ms (2, failed) |
+| `00c5e13` | 49874696854, 18:43:52 | Xeon 6973P | 16.8 ms (0) | 16.8 ms (0) |
+| `3e02452` | 49885997282, 19:39:07 | Xeon Platinum 8573C | 16.7 ms (0) | 16.7 ms (1) |
+| `bbf8228` | 49887244611, 19:45:11 | Xeon 6975P | 16.8 ms (0) | 16.7 ms (0) |
+| `e33587a` | 49889243861, 19:54:10 | Xeon 6973P | 16.7 ms (0) | 16.7 ms (0) |
+| `df91648` | 49890950828, 20:02:49 | Xeon 6975P | 16.7 ms (0) | 16.8 ms (0) |
+| `01612b1` | 49893093015, 20:20:24 | EPYC 7763 | 16.8 ms (1) | 33.3 ms (2, failed) |
+| `b3a7f38` | 49901882618, 20:56:27 | EPYC 9V74 | 16.8 ms (1) | 16.7 ms (0) |
+| `400f959` | 49904842104, 21:11:59 | EPYC 7763 | 16.8 ms (1) | 33.3 ms (2, failed) |
+| `b05ed29` | 49910936543, 21:42:34 | Xeon 6975P | 16.8 ms (0) | 16.7 ms (0) |
+
+Every EPYC 7763 run failed vertically and no other runner did. The restore
+window never had a slow frame on any runner. In each failure the filter window
+had two vsync misses of about 33 ms each and no long task, so this was neither
+a stall nor one noisy frame. The p95 of about 36 frames tolerates one miss.
+
+Locally, a 2× CPU throttle reproduced the miss in every run. The frame that
+renders the change (index 1) and the frame after it (index 2) both missed.
+Median main-thread `BeginMainFrame` time over seven unthrottled runs, vertical,
+1440 × 900:
+
+| Frame | Filter, motion on / off | Restore, motion on / off |
+|---|---:|---:|
+| 1, renders the change | 17.4 / 17.7 ms | 21.4 / 21.7 ms |
+| 2, round 4 animation start | 5.0 / 1.1 ms | 4.3 / 1.2 ms |
+
+“Off” disables `dataChanges` and the entrance. Rendering the production
+timeline already fills the frame budget with motion off, so on a slower CPU
+frame 1 overruns and frame 2 starts late. Round 4 put about 4 ms of animation
+setup into frame 2: style recalculation (about 1.8 ms), `animate()` calls
+(0.9 ms), layerization (1 ms) and paint (0.8 ms). It no longer fit, so the
+late frame turned into a second miss. Only the filter step has exits, and its
+exit ghosts and SVG exit copies also started their fades, and so created
+their composited layers, in frame 1. Starting the mount entrance was ruled
+out. It is still pending when the probe starts, and the update cancels it.
+
+Round 6 starts the held animations two frames after the update. Frame 2 does
+none of this work and can absorb an overrun. Exit copies now appear at full
+opacity in the update frame, and their fades start with the held marks. Marks
+hold their first keyframe for one extra frame (about 17 ms), before the
+220 ms change animation. With a 2× local throttle, the frame-2 misses
+disappeared. The frame-1 miss that motion-off rendering also shows remained.
+
+The hosted run for the Round 6 head `d0c0209`
+([run 49920844819](https://github.com/caltseng/graphiti/actions/runs/49920844819/job/153858758870),
+EPYC 7763) still failed: vertical 33.3 ms, horizontal 16.8 ms. Its slow filter
+frames were index 0 and 1, not 2, so the throttled local run had not
+reproduced the hosted cause.
+
+#### Round 7: the probe's setup motion, measured on its own
+
+Hosted index 0 is the frame that runs `update()`. The probe reached Years with
+`setView`. With `transitions` off, that level change runs the same data-change
+FLIP, and the filter step began while it was still running. The filter then
+sampled moving marks through the interrupted path, which reads computed style
+for every mark. Median of five interleaved, unthrottled local runs, vertical,
+in ms:
+
+| Filter frame | Setup FLIP still running | Setup settled |
+|---|---:|---:|
+| 0, runs `update()` | 8.0 / 8.3 | 3.8 / 3.6 |
+| 1, renders the change | 14.6 / 14.4 | 11.9 / 12.3 |
+
+Both are real user paths. This PR measured both with the unchanged sampler
+and limits:
+
+- `timeline horizontal` and `timeline vertical` reach Years with
+  `dataChanges` off and turn it on before the first step. They measure a
+  filter from rest, as the probe intended.
+- `timeline horizontal interrupted` and `timeline vertical interrupted` kept
+  the old setup. The filter started in the first frame of the level-change
+  FLIP and asserted that the FLIP was running (`inFlight`). They are no longer
+  in this PR; see [The interrupted probes move to a follow-up](#the-interrupted-probes-move-to-a-follow-up).
+
+With a 1.3× local throttle, interleaved, the vertical gate failed 4 of 10 runs
+with the interrupted setup and 1 of 10 from rest. Horizontal failed none.
+
+The interrupted capture now reads computed style only for the marks this FLIP
+is holding or animating (20 of the about 500 plotted elements vertically, 14
+horizontally). Other marks are at rest and are sampled as they are when
+settled. This removes per-mark style reads from the update frame; the local
+host was too loaded to resolve the saving (about 1 ms or less) in frame
+timings.
 
 “None” means the Long Tasks observer reported no entry. Experimental 3D
 renderer updates remain instant and are not covered by this M4 budget.
@@ -762,6 +863,150 @@ on Xeon 6975P-C, with the restored limits, measured **16.8 ms p95 with no long
 task** horizontally and **16.7 ms p95 with no long task** vertically, across
 all six transitions. On the same CPU model, the integrated baseline above had
 measured 33.2 / 62 ms vertically. Both orientations met the original limits.
+
+#### First vertical Decades on other runners (open)
+
+This M0 long task reproduces on `main` and does not come from M4 data-change
+motion, which does no work on level changes while `transitions` is on. The
+first vertical move from Overview to Decades exceeded 50 ms on most hosted
+runner classes after `8d5061a`. Across about 40 hosted Timeline browser runs:
+EPYC 7763 57–75 ms, including 59 ms on `main` at `400f959` and 57 ms on
+`d0c0209`; EPYC 9V74 50–61 ms; EPYC 9V45 53 ms; Xeon Platinum 52–78 ms;
+Xeon 6975P 51–53 ms or no long task. Later transitions stay near 0, with an
+occasional 52 ms. The `8d5061a` pass was on the fastest class.
+
+Locally, on a quiet host, the task is 64–76 ms. A trace splits it into
+about 20 ms of style recalculation and 14 ms of layout (forced reads in
+`preparePaint`, label measurement and `paintLaneContinuations`, plus the
+closing frame), about 7 ms of paint, prepaint and layerization, and about
+35 ms of script. Much of the script is first-run cost. The overview never runs
+the route and column code, so on the first Decades paint V8 runs it cold.
+Before the measured step, a Years and Overview round trip brings the task to
+46–49 ms; an earlier Decades visit, which also fills the label measurement
+cache, brings it to 40–48 ms. Marking every bundle for eager compilation
+(`//# allFunctionsCalledOnLoad`) saved only about 4 ms in interleaved runs.
+None of these warm-ups is a product fix. The limit is unchanged.
+
+#### M0 round 1: prepare a level change in its own task
+
+A level change used to prepare, lay out and render in one animation frame
+callback. Now `queue()` also posts a `MessageChannel` task whenever it requests
+a new frame; the task returns at once unless the paint is a level change
+(Round 2 adds data changes). It runs `preparePaint` and `layoutPaint`
+(axis and column state, lane picker, label measurement, layout) before the
+next frame. The frame then renders the prepared layout. The browser runs the
+posted task after the frame that requested it has rendered, so no
+half-prepared DOM is ever painted. If another `queue()` call lands between the
+two, the version check discards the prepared layout. The frame then prepares
+again from the same request-time motion capture. Pans and glides never take
+this path. Focus and preview state are read again at render.
+
+On the same local host, with matched quiet runs, the cold first vertical
+Decades task drops from 64–76 ms to 52–58 ms in traces. The prepare task
+takes about 14.5 ms. At 15% host load, the full M0 gate passed, with no long
+task on any transition and a first Decades maxFrame of 33 ms, as did M4,
+M5/M7 and M8.
+
+Hosted Timeline browser results for `0e1d6af` (round 1), one row per run.
+Run 49930869210 is the pull request run and its rerun. The four 4993288x
+runs are `workflow_dispatch` samples started together on the same head to reach
+more runner classes. None was retried to pass.
+
+| Run | Runner | M0 longest task (both orientations) | M0 first vertical Decades maxFrame | M4 timeline probes |
+|---|---|---|---|---|
+| 49930869210 attempt 1 | EPYC 9V45 | 0 ms | 17 ms | pass, no slow frames |
+| 49930869210 attempt 2 | EPYC 9V45 | 0 ms | 33 ms | pass, no slow frames |
+| 49932884013 | EPYC 7763 | 0 ms | 33 ms | **vertical interrupted fails: p95 33.3 ms** (frames 0 and 1 at 33 ms); other probes pass |
+| 49932888235 | EPYC 9V45 | 0 ms | 33 ms | pass; vertical interrupted frame 0 at 33 ms |
+| 49932892420 | Xeon 6975P | 0 ms | 33 ms | pass, no slow frames |
+| 49932896759 | EPYC 9V74 | 0 ms | 33 ms | pass; vertical interrupted frame 1 at 33 ms |
+
+Round 1 clears M0 on every class sampled, including EPYC 7763 (57 ms on
+`d0c0209`) and 9V74 (50–61 ms before). M4's interrupted vertical filter still
+misses on EPYC 7763. For comparison, without counting them as reruns of this
+PR: `main` at `ad3c920` (run 49926076218), #104 at `d594a3c`
+(49929168712) and #103 at `d0042a2` (49931725214) passed M0 on their
+first runs: the first two on EPYC 9V45 and #103 on Xeon 6975P, each with a
+first vertical Decades maxFrame of 33 ms and no long task. The earlier `c2b50b2` runs (49926644350,
+both attempts) were on Xeon 6975P and passed both gates.
+
+#### Round 2: prepare data changes in the same task
+
+Locally, the render frame after the probe's filter took 17–18 ms in traces,
+with or without the interrupt, so a slower runner overruns into a second frame.
+Round 2 uses the same early task for data changes. The request-time FLIP
+snapshot (`changeStart`) and any pending story move carry over to a re-run if
+new input lands before the frame. In matched local traces, 3–5 ms of filter
+script and about 2.5 ms of restore script now run before the render frame, so
+the render frame's script time drops.
+
+Round 6's later start also applies to story moves, which share the deferred
+data flip, so the M3 retarget test now waits up to 10 frames for the step
+move's animations to start instead of reading them after exactly one.
+
+Hosted Timeline browser results for `54b5af2` (round 2 merged with `main`),
+one run each, none retried. Run 49938310790 is the pull request run; the other
+three are `workflow_dispatch` samples started together. M4 cells are frame
+p95, with the index and duration of each slow filter frame. No M4 window had
+a long task.
+
+| Run | Runner | M0 | M4 `timeline horizontal` | M4 `timeline vertical` | M4 `timeline vertical interrupted` | Other failures |
+|---|---|---|---:|---:|---:|---|
+| 49938310790 | EPYC 7763 | pass | 16.8 ms | 16.7 ms (1: 33.3) | **33.3 ms** (0 and 1) | none |
+| 49938384233 | EPYC 9V45 | pass | 16.7 ms | 16.8 ms | 16.8 ms | none |
+| 49938388272 | EPYC 7763 | pass | 16.8 ms | 16.8 ms (1: 33.3) | **33.3 ms** (0 and 1) | P0-11 vertical, 51 ms |
+| 49938392252 | Xeon 6975P | pass | 16.7 ms | 16.8 ms | 16.8 ms (1: 33.3) | none |
+
+`timeline horizontal interrupted` passed in all four (16.7–16.8 ms).
+
+Round 2 did not clear the interrupted vertical filter on EPYC 7763. Its
+filter window still has two misses of about 33 ms, at the frame that runs
+`update()` and the frame that renders it, and no long task. The from-rest
+vertical probe passes on 7763, but with one 33 ms miss in about 37 frames,
+which is the most the p95 tolerates. Every filter rebuilds about 500 plot
+marks. Locally that costs about 11 ms of script plus about 8 ms of garbage
+collection, which is the work 7763 can't fit in two frames.
+
+P0-11 is the unchanged selection gate from `main`. In run 49938388272, the
+first vertical node selection after mount had a 51 ms task; the limit is
+50 ms. The Long Tasks API reports only tasks over 50 ms. This branch
+reported none in that gate on its other seven Timeline browser runs, three of
+them on EPYC 7763, and nor did about 24 Timeline browser runs of other
+branches and `main` from the same day, five of them on 7763. This branch does
+not change the selection path. A selection is neither a level nor a data
+change, so the early preparation task returns without doing work. The single
+51 ms task is therefore recorded as a threshold crossing on the slowest class,
+not attributed. The gate is unchanged.
+
+#### The interrupted probes move to a follow-up
+
+The interrupted probes were added in this PR during Round 7 at the Captain's
+request; they are not on `main`. After two matched hosted rounds left
+`timeline vertical interrupted` failing on EPYC 7763 (p95 33.3 ms in runs
+49932884013, 49938310790 and 49938388272, no long task), the Captain decided
+on 17 December to remove both interrupted probes from this PR without
+changing any limit. Follow-up Phalanx item `28682224e7bc456b9d80fb987cf7b073`
+re-adds them under the same 20 ms p95 and 50 ms task limits. Its lever is
+updating plot marks in place instead of rebuilding them.
+
+This PR keeps the M0 preparation task, both data-change rounds, the
+from-rest `timeline horizontal` and `timeline vertical` probes, the M3
+retarget wait and every sampler, limit and threshold unchanged.
+
+The interrupted setup is the setup `main`'s two timeline probes used.
+`main` reached Years with `dataChanges` on, so its filter started during the
+level-change FLIP. The from-rest probes therefore measure a different start
+state from `main`'s probes, not the same one under looser limits. A filter
+that interrupts a running level-change FLIP is not covered on EPYC 7763
+until the follow-up lands.
+
+The [pull request run for `adedca7`](https://github.com/caltseng/graphiti/actions/runs/49941970206),
+after the split, ran once on Xeon 6975P and was not retried. Every Timeline
+browser test passed. M4 timeline was 16.8 ms horizontally and 16.7 ms
+vertically, with no slow filter frame and no long task. M0 reported no long
+task (first vertical Decades maxFrame 33.4 ms), and P0-11 reported no
+selection task. The from-rest probes are unchanged from `54b5af2`, where they
+also passed on EPYC 7763 twice and on EPYC 9V45 and Xeon 6975P.
 
 ### Chart entrance and feedback (M5/M7)
 
