@@ -1147,3 +1147,70 @@ test("UG-6: production lanes expand clusters when filtering frees space and summ
   assert.ok(filtered.groups < full.groups / 2, `filtered groups ${filtered.groups} vs ${full.groups}`);
   assert.deepEqual(full.ranges.length, 1);
 });
+
+for (const orientation of ["horizontal", "vertical"]) {
+  test(`UG-8: the sparse long-span ${orientation} history keeps the pan and zoom budgets`, async (t) => {
+    const page = await pageFor(t, { viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" });
+    await page.evaluate(async (orientation) => {
+      const { mountSparseHistory } = await import("/demo/sparse-history.mjs");
+      const host = document.createElement("main");
+      host.id = "sparse-probe";
+      document.body.replaceChildren(host);
+      window.longTasks = [];
+      new PerformanceObserver((list) => window.longTasks.push(...list.getEntries().map(({ startTime, duration }) =>
+        ({ startTime, duration })))).observe({ type: "longtask" });
+      window.sparse = mountSparseHistory(host, { orientation });
+    }, orientation);
+    await page.waitForFunction(() =>
+      !document.querySelector("#sparse-probe [data-graphiti-entrance-pending]") &&
+      !document.querySelector("#sparse-probe").getAnimations({ subtree: true }).length);
+    const maxTask = (start, end) => page.evaluate(([start, end]) => Math.max(0, ...window.longTasks
+      .filter((task) => task.startTime < end && task.startTime + task.duration > start).map(({ duration }) => duration)),
+    [start, end]);
+    const box = await geometry(page.locator("#sparse-probe .gt-viewport"));
+    const along = orientation === "vertical" ? "y" : "x";
+    const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const fitted = await page.evaluate(() => window.sparse.getView().domain);
+    // The fitted overview cannot pan past the extent, so zoom in first (measured), then pan.
+    const zoomStart = await page.evaluate(() => performance.now());
+    await page.mouse.move(center.x, center.y);
+    await page.mouse.wheel(0, -240);
+    await page.waitForFunction((span) => window.sparse.getView().domain.end - window.sparse.getView().domain.start < span,
+      fitted.end - fitted.start);
+    await nextFrame(page);
+    const zoomEnd = await page.evaluate(() => performance.now());
+    const zoomTask = await maxTask(zoomStart, zoomEnd);
+    await page.waitForFunction(() => !document.querySelector("#sparse-probe").getAnimations({ subtree: true }).length);
+    const before = await page.evaluate(() => window.sparse.getView().domain);
+    await page.mouse.down();
+    const panStart = await page.evaluate(() => {
+      let last = performance.now();
+      window.panFrames = [];
+      const sample = (now) => { window.panFrames.push(now - last); last = now; window.panFrame = requestAnimationFrame(sample); };
+      window.panFrame = requestAnimationFrame(sample);
+      return last;
+    });
+    for (let i = 1; i <= 18; i++) {
+      const offset = 160 * i / 18;
+      await page.mouse.move(center.x + (along === "x" ? offset : 0), center.y + (along === "y" ? offset : 0));
+      await page.evaluate(() => new Promise(requestAnimationFrame));
+    }
+    const pan = await page.evaluate(() => {
+      cancelAnimationFrame(window.panFrame);
+      return { end: performance.now(), frames: window.panFrames.slice(1) };
+    });
+    await page.mouse.up();
+    await page.waitForFunction(() => !document.querySelector("#sparse-probe .is-gliding"));
+    await nextFrame(page);
+    const settled = await page.evaluate(() => performance.now());
+    assert.notDeepEqual(await page.evaluate(() => window.sparse.getView().domain), before, "dragging pans time");
+    assert.ok(pan.frames.length >= 5);
+    const panP95 = p95(pan.frames);
+    const panTask = await maxTask(panStart, pan.end);
+    const settleTask = await maxTask(pan.end, settled);
+    t.diagnostic(JSON.stringify({ orientation, panP95, panTask, settleTask, zoomTask }));
+    assert.ok(panP95 < 20 && panTask <= 50, `pan: ${panP95}ms p95, ${panTask}ms task`);
+    assert.ok(settleTask <= 150, `pan settle: ${settleTask}ms task`);
+    assert.ok(zoomTask <= 150, `wheel zoom: ${zoomTask}ms task`);
+  });
+}

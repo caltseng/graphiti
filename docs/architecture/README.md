@@ -383,7 +383,8 @@ and then to lanes whose cards would otherwise leave their dates. Sparse lanes
 take one row and dense lanes wrap, and groups form only when the pool runs out.
 The mount derives the pool from the free plot height (horizontal) or width
 (vertical), and relayouts a vertical plot with fewer rows if its measured
-tracks would overflow the width.
+tracks would overflow the width. It reuses that fitted pool for the same width
+and level, so pans and overscan tiles lay out once with stable lane widths.
 Off-domain ports stay available to routes. Leaders connect displaced labels
 to unchanged time coordinates; overlapping durations use separate rails.
 

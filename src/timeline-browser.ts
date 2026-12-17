@@ -1483,6 +1483,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       setColumn(width: number, titleLimit = 0) { column = width; wordLimit = titleLimit; } };
   }
 
+  let fittedPool: { key: string; pool: number } | undefined;
   function layoutPaint(frame: PaintFrame, tile = false) {
     const { win, flowing, shownLevel, storyPlot, vertical, columns, anchoredDetail, visibleContext,
       showDetailRoutes, limit, width, height } = frame;
@@ -1682,13 +1683,17 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         },
       });
     } else {
-      plotLayout = build();
-      // Vertical tracks vary in width with their rails; drop whole tracks until the lanes fit the plot width.
-      for (let pool = rowPool, tries = 0; vertical && flowing && !overview && tries < 3 &&
-        plotLayout.crossExtent > width && pool > count; tries++) {
+      // Vertical tracks vary in width with their rails: drop whole tracks until the lanes fit the plot width, then reuse
+      // that pool for this width and level so pans and overscan tiles lay out once with stable lane widths.
+      const poolKey = `${width}|${count}|${shownLevel}`;
+      const fits = vertical && flowing && !overview;
+      let pool = fits && fittedPool?.key === poolKey ? Math.min(rowPool, fittedPool.pool) : rowPool;
+      plotLayout = build(pool);
+      for (let tries = 0; fits && !tile && tries < 3 && plotLayout.crossExtent > width && pool > count; tries++) {
         pool -= Math.max(1, Math.ceil((plotLayout.crossExtent - width) / 104));
         plotLayout = build(pool);
       }
+      if (fits && !tile) fittedPool = { key: poolKey, pool };
     }
     return { plotLayout, phone, scoped, axisCross, annotationLayout, anchorCards, groupedDetail, measureNode, measureBatch };
   }

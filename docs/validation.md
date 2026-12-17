@@ -305,6 +305,9 @@ fit the plot width. Every record was drawn or counted exactly once, the mount
 held one `635 – 2024` range label and no instructional sentences, and header
 buttons were 32px in one row. Production still summarizes its eighteen lanes in
 the 620px plot (18 groups), and filtering to nine lanes cuts that to 4 groups.
+On the sparse fixture in both orientations at 1440x900, the UG-8 budget check
+measured a 16.8ms pan p95 with no long tasks during wheel zoom, pan or settle,
+within the 20ms p95, 50ms pan-task and 150ms settle and zoom-task budgets.
 
 ### No footer below the frame
 
