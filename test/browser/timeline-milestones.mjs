@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { test } from "node:test";
 import { labelOverlaps, nextFrame, pageFor } from "./timeline-helpers.mjs";
 
@@ -14,12 +15,15 @@ const lanes = [
 ];
 const baptist = lanes[0][1].map(([id]) => id);
 
-const mountLanes = (page, { orientation, presentationData, edges = [] }) => page.evaluate(async ({ lanes, orientation, presentationData, edges }) => {
+const mountLanes = (page, { orientation, presentationData, edges = [], data = lanes, domain, fullHeight = false,
+  milestoneTitle, fixedPlot }) =>
+  page.evaluate(async ({ lanes, orientation, presentationData, edges, domain, fullHeight, milestoneTitle, fixedPlot }) => {
   const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
   const { mountTimeline } = await import("/dist/timeline-browser.js");
   const date = (year) => ({ value: String(year) });
   const nodes = lanes.flatMap(([lane, items]) => items.map(([id, label, start, end]) => ({ id, lane, kind: "body", label,
-    placement: { kind: "interval", start: date(start), end: end ? { kind: "known", date: date(end) } : { kind: "ongoing" } } })));
+    placement: fixedPlot ? { kind: "point", date: date(start) } :
+      { kind: "interval", start: date(start), end: end ? { kind: "known", date: date(end) } : { kind: "ongoing" } } })));
   const model = createTimeline({ nodes, edges: edges.map(([id, source, target, year]) => ({ id, source, target, kind: "split",
     placement: { kind: "point", date: date(year) } })) }, {
     placementOf: (record) => record.placement, edgePlacementOf: (record) => record.placement, isStructural: () => false,
@@ -28,17 +32,35 @@ const mountLanes = (page, { orientation, presentationData, edges = [] }) => page
   if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
   const host = document.createElement("main");
   host.id = "milestone-probe";
+  if (fullHeight) {
+    // The production-shaped desktop embed shares width with a reader sidebar.
+    host.style.cssText = `width:${innerWidth >= 1000 ? "69%" : "100%"};height:100vh;max-width:none;margin:0;padding:0`;
+    document.body.style.margin = "0";
+  } else if (fixedPlot) {
+    host.style.cssText = `width:${fixedPlot.width};--gt-height:480px;max-width:none;margin:0;padding:0`;
+    document.body.style.margin = "0";
+  }
+  window.probe?.destroy();
   document.body.replaceChildren(host);
-  window.probe = mountTimeline(host, model.value, { nodeLabel: (record) => record.label, laneTitle: (lane) => lane,
+  window.probe = mountTimeline(host, model.value, { nodeLabel: (record) => record.label,
+    ...(!fixedPlot && { laneTitle: (lane) => lane }),
+    ...(fullHeight || fixedPlot ? { motion: { entrance: false } } : {}),
+    ...(fullHeight ? { density: "compact" } : {}),
+    ...(milestoneTitle && { groupTitle: (members) => members[0].record.id === "milestone" ? milestoneTitle : undefined }),
     ...(presentationData ? { presentationData: { ...presentationData, ...(presentationData.eras ? { eras:
       presentationData.eras.map((era) => ({ ...era, start: date(era.start), end: date(era.end) })) } : {}) } } : {}),
-    initialView: { ...resetTimelineView(model.value), orientation } });
-}, { lanes, orientation, presentationData, edges });
+    initialView: { ...resetTimelineView(model.value), orientation, ...(domain && { domain }) } });
+}, { lanes: data, orientation, presentationData, edges, domain, fullHeight, milestoneTitle, fixedPlot });
 
 /** Card geometry along time beside the anchor geometry of the dated members, independent of printed dates. */
 const cards = (page) => page.evaluate(() => {
   const vertical = window.probe.getView().orientation === "vertical";
   const along = (rect) => vertical ? rect.top : rect.left;
+  const viewport = document.querySelector("#milestone-probe .gt-viewport");
+  const box = viewport.getBoundingClientRect();
+  const axis = viewport.parentElement.querySelector(".gt-axis").getBoundingClientRect();
+  const right = box.left + viewport.clientLeft + viewport.clientWidth;
+  const bottom = box.top + viewport.clientTop + viewport.clientHeight;
   const anchors = {};
   for (const mark of document.querySelectorAll("#milestone-probe g[data-gt-mark]")) {
     const id = JSON.parse(mark.dataset.gtMark)[1];
@@ -53,12 +75,250 @@ const cards = (page) => page.evaluate(() => {
       const [kind, payload] = JSON.parse(card.dataset.gtAction);
       const rect = card.getBoundingClientRect();
       return { kind, ids: kind === "group" ? payload : [payload], start: along(rect), visible: card.checkVisibility() && rect.width > 0,
+        left: rect.left, right: rect.right, width: rect.width, fullyInPlot: rect.left >= axis.right - 1 &&
+          rect.right <= right + 1 && rect.top >= box.top && rect.bottom <= bottom + 1,
         text: card.firstChild.textContent };
     });
-  return { anchors, cards: list };
+  return { anchors, cards: list, scroll: viewport.scrollLeft, right, overflow: viewport.scrollWidth - viewport.clientWidth };
 });
 
 const memberCard = ({ cards }, id) => cards.find((card) => card.ids.includes(id));
+
+const days = (year) => Date.UTC(year, 0, 1) / 86_400_000;
+const crowded = [
+  [1054, 1410, 1560, 1790, 1825, 1880], [1721, 1802, 1829, 1853, 1864], [1510, 1690, 1775, 1850, 1886, 1898],
+  [1603, 1608, 1608, 1814, 1844, 1896, 1907, 1916, 1925, 1936, 1948, 1962, 1989, 1995],
+  [1675, 1820, 1856, 1882, 1944], [1775, 1845, 1870, 1901, 1918, 1960],
+  [1522, 1720, 1815, 1879, 1922, 1932, 1954, 1973, 1991],
+  [1680, 1780, 1820, 1839, 1938, 1966, 2002],
+  [1470, 1620, 1779, 1862, 1928, 1963], [1530, 1812, 1859, 1930, 1974],
+  [1801, 1890, 1912, 1920, 1927, 1944, 1957, 1982, 1998], [1640, 1815, 1881, 1911, 1937, 1954, 1987],
+  [1570, 1806, 1971], [1774, 1841, 1969], [1776, 1810, 1880], [1702, 1875, 2016],
+].map((years, i) => [`${["Northern", "Southern", "Western", "Central"][i % 4]} District ${i + 1}`, years.map((year, j) =>
+  [i === 3 && year === 1907 ? "milestone" : `${i}-${j}`, `Regional Assembly ${i + 1} Record ${j + 1}`, year])]);
+
+for (const [width, height, dpr] of [[1440, 900, 1], [1227, 870, 1.5], [390, 844, 1]]) {
+  test(`P0-04 / P0-12: the crowded default fit shows the 1907 milestone at ${width}px`, async (t) => {
+    const phone = width === 390;
+    const page = await pageFor(t, { viewport: { width, height }, deviceScaleFactor: dpr, isMobile: phone, hasTouch: phone },
+      { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+    const milestoneTitle = width === 1227 ? "Regional councils and new fellowships" : undefined;
+    await mountLanes(page, { orientation: "vertical", data: crowded, fullHeight: true,
+      presentationData: { milestones: ["milestone"] }, milestoneTitle });
+    await nextFrame(page);
+    const drawn = await cards(page);
+    const milestone = memberCard(drawn, "milestone");
+    const screenshots = process.env.GRAPHITI_TIMELINE_POOL_SCREENSHOTS;
+    if (screenshots) await page.screenshot({ path: join(screenshots, `crowded-milestone-${width}.png`) });
+    t.diagnostic(`milestone x=${milestone.left.toFixed(1)}–${milestone.right.toFixed(1)}, plot right=${drawn.right}, scroll=${drawn.scroll}, overflow=${drawn.overflow}`);
+    assert.ok(Math.abs(milestone.start - drawn.anchors.milestone) <= 2, "the card is anchored to its own date");
+    const expected = drawn.anchors["0-0"] + (drawn.anchors["15-2"] - drawn.anchors["0-0"]) *
+      (days(1907) - days(1054)) / (days(2016) - days(1054));
+    assert.ok(Math.abs(milestone.start - expected) <= 2, "the date is proportional to the full extent");
+    assert.ok(milestone.fullyInPlot, "the entire 1907 card fits inside the plot, clear of the pinned axis");
+    const control = page.locator("#milestone-probe .gt-group-label").filter({ hasText: /\b1907–now\b/ });
+    assert.equal(await control.count(), 1);
+    assert.ok(await control.evaluate((card) => {
+      const context = card.querySelector(".gt-group-context").getBoundingClientRect();
+      const box = card.getBoundingClientRect();
+      return context.bottom <= box.bottom && context.right <= box.right;
+    }), "the date is not clipped within the card");
+    if (milestoneTitle) {
+      assert.equal(milestone.text, milestoneTitle);
+      assert.match(await control.getAttribute("aria-label"), /Regional councils and new fellowships/);
+    }
+    const previous = memberCard(drawn, "3-5");
+    assert.ok(previous.width < 132 && milestone.width < 132, "both tracks narrow instead of growing the lane at preferred widths");
+    assert.ok(previous.right < milestone.left, "the milestone uses a separate cross-axis track");
+    assert.deepEqual((await labelOverlaps(page.locator("#milestone-probe"))).overlaps, []);
+  });
+
+  test(`N / P0-11: a crowded overview draws cards through the 600px pan at ${width}px`, async (t) => {
+    const phone = width === 390;
+    const page = await pageFor(t, { viewport: { width, height }, deviceScaleFactor: dpr, isMobile: phone, hasTouch: phone,
+      reducedMotion: "no-preference" }, { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+    await mountLanes(page, { orientation: "vertical", data: crowded, fullHeight: true,
+      domain: { start: days(1925), end: days(2015) }, presentationData: { milestones: ["milestone"] } });
+    await nextFrame(page);
+    assert.equal(await page.evaluate(() => window.probe.getLevel()), "overview");
+    const plot = page.locator("#milestone-probe .gt-viewport");
+    const origin = await plot.evaluate((node) => {
+      const rect = node.getBoundingClientRect();
+      return { x: rect.left + node.clientLeft + node.clientWidth / 2, y: rect.top + node.clientTop + 60 };
+    });
+    const positions = () => plot.locator(".gt-lane .gt-label").evaluateAll((nodes) =>
+      nodes.map(({ dataset, style }) => [dataset.gtAction, style.left, style.top, style.width]));
+    const before = await positions();
+    await plot.evaluate((node) => {
+      const channel = new MessageChannel();
+      const frames = [];
+      let sampler;
+      channel.port1.onmessage = () => {
+        const view = window.probe.getView();
+        const rect = node.getBoundingClientRect();
+        const axis = node.parentElement.querySelector(".gt-axis").getBoundingClientRect();
+        const right = rect.left + node.clientLeft + node.clientWidth;
+        const bottom = rect.top + node.clientTop + node.clientHeight;
+        const count = [...node.querySelectorAll(".gt-lane .gt-label")].filter((label) => {
+          const box = label.getBoundingClientRect();
+          return label.checkVisibility() && box.width > 0 && box.height > 0 &&
+            box.right > axis.right && box.left < right && box.bottom > rect.top && box.top < bottom;
+        }).length;
+        frames.push({ start: view.domain.start, count, scroll: node.scrollLeft });
+      };
+      const sample = () => {
+        channel.port2.postMessage(null);
+        sampler = requestAnimationFrame(sample);
+      };
+      sampler = requestAnimationFrame(sample);
+      window.finishSampling = () => {
+        cancelAnimationFrame(sampler);
+        channel.port1.close();
+        channel.port2.close();
+        return frames;
+      };
+    });
+    await nextFrame(page);
+    const cdp = phone ? await page.context().newCDPSession(page) : null;
+    const touch = (type, y) => cdp.send("Input.dispatchTouchEvent", {
+      type, touchPoints: y === undefined ? [] : [{ ...origin, y }],
+    });
+    if (cdp) await touch("touchStart", origin.y);
+    else {
+      await page.mouse.move(origin.x, origin.y);
+      await page.mouse.down();
+    }
+    for (let step = 1; step <= 30; step++) {
+      const y = origin.y + step * 20;
+      if (cdp) await touch("touchMove", y);
+      else await page.mouse.move(origin.x, y);
+      await page.evaluate(() => new Promise(requestAnimationFrame));
+    }
+    if (cdp) await touch("touchEnd");
+    else await page.mouse.up();
+    await page.waitForFunction(() => !document.querySelector("#milestone-probe :is(.is-panning, .is-gliding)"));
+    await nextFrame(page);
+    const frames = await page.evaluate(() => window.finishSampling());
+    const settled = await page.evaluate(() => window.probe.getView().domain.start);
+    const blank = frames.filter(({ count }) => count === 0);
+    t.diagnostic(`${blank.length}/${frames.length} blank frames; minimum drawn=${Math.min(...frames.map(({ count }) => count))}; ` +
+      `first blank year=${blank.length ? new Date(blank[0].start * 86_400_000).getUTCFullYear() : "none"}; ` +
+      `settled year=${new Date(settled * 86_400_000).getUTCFullYear()}; scroll=${frames[0]?.scroll}`);
+    assert.ok(frames.length >= 30 && settled < days(1909), "the samples include the reported window and the entire gesture");
+    assert.ok(frames.every(({ scroll }) => scroll === frames[0].scroll), "pan and settle do not cross-scroll");
+    assert.deepEqual(await positions(), before, "settling reuses card identities, positions and widths");
+    assert.equal(blank.length, 0, "every sampled frame has a drawn card");
+  });
+}
+
+for (const [orientation, annotation] of [
+  ["vertical", { events: [{ id: "opening", label: "Regional council opens", placement: { kind: "point", date: { value: "1517-04" } } }] }],
+  ["horizontal", { contextPeriods: [{ label: "Regional council", start: { value: "1517-01" }, end: { value: "1517-09" } }] }],
+]) {
+  test(`P0-05: explicit ${orientation} mount keeps the in-window annotation at scroll origin`, async (t) => {
+    const page = await pageFor(t, { viewport: { width: 320, height: 640 } },
+      { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+    const data = crowded.map(([lane], i) => [lane, [[`entry-${i}`, `Station ${i + 1}`, i === 12 ? 1517 : i === 15 ? 1600 : 1400]]]);
+    await mountLanes(page, { orientation, data, domain: { start: days(1516), end: days(1519) },
+      presentationData: annotation });
+    await nextFrame(page);
+    const { scroll, visible, overflow } = await page.locator("#milestone-probe .gt-viewport").evaluate((plot, orientation) => {
+      const vertical = orientation === "vertical";
+      const rect = plot.getBoundingClientRect();
+      const axis = plot.parentElement.querySelector(".gt-axis").getBoundingClientRect();
+      const label = plot.querySelector(vertical ? ".gt-event-label" : ".gt-period-label");
+      const box = label.getBoundingClientRect();
+      return { scroll: vertical ? plot.scrollLeft : plot.scrollTop,
+        overflow: vertical ? plot.scrollWidth - plot.clientWidth : plot.scrollHeight - plot.clientHeight,
+        visible: label.checkVisibility() && box.right > (vertical ? axis.right : rect.left) &&
+          box.left < rect.left + plot.clientLeft + plot.clientWidth && box.bottom > (vertical ? rect.top : axis.bottom) &&
+          box.top < rect.top + plot.clientTop + plot.clientHeight };
+    }, orientation);
+    const screenshots = process.env.GRAPHITI_TIMELINE_POOL_SCREENSHOTS;
+    if (screenshots) await page.screenshot({ path: join(screenshots, `explicit-annotation-${orientation}.png`) });
+    t.diagnostic(`annotation visible=${visible}, cross scroll=${scroll}/${overflow}`);
+    assert.ok(overflow > 0, "the distant card would otherwise cause a cross-axis scroll");
+    assert.equal(scroll, 0);
+    assert.ok(visible);
+  });
+}
+
+test("P0-04 / P0-12: initial reveal uses the milestone track after classic scrollbar layout settles", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" },
+    { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+  const data = Array.from({ length: 10 }, (_, i) => [`Lane ${i}`, []]);
+  data[0][1].push(["early", "Station", 1054]);
+  data[6][1].push(["prior", "Assembly and Association", 1747], ["milestone", "Assembly and Association", 1907]);
+  data[9][1].push(["late", "Station", 2100]);
+  await mountLanes(page, { orientation: "vertical", data, fixedPlot: { width: "auto" },
+    presentationData: { milestones: ["milestone"] } });
+  await nextFrame(page);
+  const drawn = await cards(page);
+  const milestone = memberCard(drawn, "milestone");
+  t.diagnostic(`milestone x=${milestone.left.toFixed(1)}–${milestone.right.toFixed(1)}, plot right=${drawn.right}, scroll=${drawn.scroll}`);
+  assert.ok(milestone.fullyInPlot, "the later layout must not move the milestone offscreen");
+});
+
+test("P0-12: classic scrollbars and milestone tracks reach a stable layout at rest", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" },
+    { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+  const data = [
+    ["A", [["early", "Station", 1054], ["near", "Station", 1165], ["first", "Station", 1267]]],
+    ["B", [["before", "Station", 1800], ["second", "Station", 1801], ["extent", "Station", 2016]]],
+  ];
+  await mountLanes(page, { orientation: "vertical", data, fixedPlot: { width: "auto" },
+    presentationData: { milestones: ["first", "second"] } });
+  const sample = () => page.locator("#milestone-probe .gt-viewport").evaluate(async (plot) => {
+    const frames = [];
+    for (let i = 0; i < 16; i++) {
+      await new Promise(requestAnimationFrame);
+      frames.push({ height: plot.clientHeight, overflow: plot.scrollWidth - plot.clientWidth,
+        cards: [...plot.querySelectorAll(".gt-lane [data-gt-action].gt-label")].map((card) =>
+          [card.dataset.gtAction, card.style.left, card.style.top]) });
+    }
+    return frames;
+  });
+  const idle = (await sample()).slice(4);
+  t.diagnostic(`idle plot height/overflow: ${[...new Set(idle.map(({ height, overflow }) => `${height}/${overflow}`))].join(", ")}`);
+  assert.ok(idle[0].cards.length > 0);
+  assert.ok(idle.every((frame) => JSON.stringify(frame) === JSON.stringify(idle[0])), "idle cards keep membership and position");
+  assert.ok(memberCard(await cards(page), "first").fullyInPlot);
+  const group = page.locator('#milestone-probe .gt-group-label[data-gt-action*="early"][data-gt-action*="near"]');
+  const details = page.locator("#milestone-probe .gt-inspector");
+  await group.press("Enter");
+  await details.waitFor({ state: "visible" });
+  const groupId = await group.getAttribute("data-gt-action");
+  await page.evaluate(() => window.probe.resize());
+  await sample();
+  assert.ok(await details.isVisible(), "remeasuring a surviving group preserves its details");
+  await page.setViewportSize({ width: 391, height: 844 });
+  const nearby = (await sample()).at(-1);
+  assert.equal(nearby.height, idle[0].height);
+  assert.equal(await group.getAttribute("data-gt-action"), groupId);
+  assert.ok(await details.isVisible(), "resizing without changing the group preserves its details");
+  await page.setViewportSize({ width: 900, height: 844 });
+  const wider = (await sample()).at(-1);
+  assert.ok(wider.height > idle[0].height, "a wider plot releases the classic scrollbar gutter");
+  assert.equal(wider.overflow, 0);
+});
+
+test("P0-12: the extra milestone track shares available width before horizontal overflow", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" },
+    { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+  const data = [
+    ["A", [["early", "Station", 1054]]],
+    ["B", [["middle", "Station", 1700]]],
+    ["C", [["before", "Station", 1900], ["milestone", "Station", 1907], ["extent", "Station", 2016]]],
+  ];
+  await mountLanes(page, { orientation: "vertical", data, fixedPlot: { width: "490px" },
+    presentationData: { milestones: ["milestone"] } });
+  await nextFrame(page);
+  const drawn = await cards(page);
+  t.diagnostic(`cross-axis overflow=${drawn.overflow}, card widths=${drawn.cards.map(card => card.width).join(", ")}`);
+  assert.equal(drawn.overflow, 0, "narrowing single-track lanes can accommodate the second track");
+  assert.ok(memberCard(drawn, "milestone").right <= drawn.right, "the second track fits across the plot");
+  assert.deepEqual((await labelOverlaps(page.locator("#milestone-probe"))).overlaps, []);
+});
 
 for (const [name, viewport, extra] of [
   ["desktop 1440x900", { width: 1440, height: 900 }, {}],

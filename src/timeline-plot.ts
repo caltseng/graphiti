@@ -4,7 +4,7 @@ import { actionKey } from "./timeline-action.js";
 import type { NormalizedPlacement } from "./temporal.js";
 import type { CalendarTicks, LabelSize, Point, TimelineView, layoutTimeline } from "./timeline.js";
 import { spokenPlacement } from "./timeline-annotations.js";
-import { clusterSpan, dressCard } from "./timeline-anchored.js";
+import { clusterSpan, dressCard, preferredVerticalCard } from "./timeline-anchored.js";
 import { glyphFor } from "./timeline-glyph.js";
 import { timeScale } from "./timeline-viewport.js";
 import { renderTimelineRoutes } from "./timeline-route-plot.js";
@@ -171,7 +171,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
       delete button.dataset.story;
     }
     button.title = name;
-    dressCard(button, entry, level, role);
+    dressCard(button, entry, level, role, vertical && label.width < preferredVerticalCard);
     fitLabel(button, label.x, label.y, label, parent);
     occupied.push(label);
     const members = isGroup ? entry.members : [entry.node];

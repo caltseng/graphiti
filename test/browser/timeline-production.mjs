@@ -424,7 +424,9 @@ test("J / P0-08: lane titles focus one lane and restore the camera and lane scro
       await nextFrame(page);
       await plot.evaluate(node => { node.scrollLeft = node.scrollWidth; });
       await page.evaluate(view => window.production.setView(view), { ...allLanes, focusedLane });
-      const stub = plot.getByRole("button", { name: /^Reveal Observatory district 5 Archive\./ });
+      const stub = plot.getByRole("button", {
+        name: /^Reveal Observatory district 5 Archive\..*Observatory district 6 Navigation School/,
+      });
       await stub.press("Enter");
       await nextFrame(page);
       assert.equal((await state(page)).focusedLane, undefined);

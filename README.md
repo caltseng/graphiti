@@ -214,6 +214,8 @@ records in the gallery to try denser timelines. After building and installing
 Chromium, run `node --test test/browser/timeline-production.mjs` for the production
 gates and `npm run benchmark:timeline` for the [full scale matrix](docs/validation.md#timeline-scale-benchmark).
 Name collision clusters with exact `presentationData.curatedGroups` or [lane eras](docs/architecture/timeline-levels.md) in `presentationData.eras`. A cluster outside any single era uses `groupTitle(members)` or member names. Zoom separates cards only when they fit at their true dates; panning never changes membership. To keep chosen records at their true dates where they would otherwise join an earlier card, list them in `presentationData.milestones` or mark an era `milestone: true` (see [milestones](docs/architecture/timeline-levels.md)).
+
+Vertical layouts compact overflowing lanes before scrolling. The initial fit can reveal a designated milestone without moving its date. An explicit time window keeps visible card and annotation labels at the scroll origin; see [initial viewport behavior](docs/architecture/timeline-levels.md#initial-viewport).
 The [compact vertical phone comparison](docs/validation.md#compact-vertical-phone-layout)
 reports matched mount and button-zoom geometry costs.
 After a build and Chromium installation, use `npm run benchmark` to reproduce

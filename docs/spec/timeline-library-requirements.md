@@ -163,7 +163,9 @@ and original IDs. A host-designated milestone record, or the earliest record of 
 milestone era, keeps its own card (or a cluster it starts) at its true date on
 another card track of its lane instead of joining an earlier card; earlier
 members keep their own start and name, and hosts that designate nothing keep one
-card track per lane. Internal edges remain accessible through details even when not
+card track per lane. On the initial vertical fit, expose an in-window designated
+milestone using cross-axis scrolling when wrapping and narrowing cannot bring it
+fully into view. Internal edges remain accessible through details even when not
 drawn. Expansion preserves dates and membership; repeated small threshold
 crossings do not cause distracting flicker. Geometry, hysteresis and the exact
 deterministic algorithm remain implementation decisions.
@@ -180,6 +182,9 @@ reset and reveal-by-ID; reject invalid ranges explicitly.
 report the actual resulting domain. State serialization has a documented stable
 schema for host history/deep links. Dataset updates follow documented clamp/reset
 rules and report selection invalidation instead of inheriting stale globals.
+An explicit time-window mount keeps its cross-scroll origin if an in-window card,
+event label or context label is already visible. Otherwise it may reveal a lane
+with a true start in the window, without hiding visible annotations.
 The host, not the library, owns routing.
 Evidence: explorer `changeOrientation`, renderer controls and horizontal state.
 
@@ -392,6 +397,8 @@ Settling never reallocates rows, adds or drops marks or moves them more than 2 p
 3. **No avoidable truncation.** Wrap names to a second line before shortening. Never truncate dates. Show `1814–1846`,
    `1935–now`, `1517–?` or `1054`; at months use at most abbreviated month and year.
    Speak ranges and endings in accessible names, e.g. “1935 to present”.
+   Wrap vertical lane headings between words and narrow cards on all tracks, down to
+   the 72 px floor, before relying on cross-axis overflow.
 4. **Entries read as name plus dates.** Distinguish uncertainty in text, not color alone.
 5. **Relationship meaning is visible, including for combined routes.**
    - In an upright detail calendar a marker names the source, relationship, target and recorded

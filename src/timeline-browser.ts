@@ -9,7 +9,7 @@ import {
   revealDomain, revealTimelineSelection, updateTimelineView, zoomDomain,
 } from "./timeline.js";
 import type {
-  CalendarTicks, LabelSize, TimeDomain, Timeline, TimelineDensity, TimelineNode, TimelineOrientation, TimelineRoute, TimelineView,
+  CalendarTicks, LabelSize, TimeDomain, Timeline, TimelineDensity, TimelineMark, TimelineNode, TimelineOrientation, TimelineRoute, TimelineView,
 } from "./timeline.js";
 import { bindTimelineGestures } from "./timeline-gestures.js";
 import { bindTimelineMotion, type MotionFrame, type ZoomInput } from "./timeline-motion.js";
@@ -37,7 +37,9 @@ import { detailCardLabel } from "./timeline-detail-cards.js";
 import { annotationBounds, decorateEventLabel, layoutTimeAnnotations, timeAnnotations, timelineAxis } from "./timeline-months.js";
 import type { TimeAnnotations } from "./timeline-months.js";
 import { detailCaptionTexts, planDetailRelationships, type DetailRelationships } from "./timeline-detail-routes.js";
-import { anchoredLayout, clusterSpan, dressCard } from "./timeline-anchored.js";
+import {
+  anchoredLaneChrome, anchoredLayout, anchoredTrackGap, clusterSpan, dressCard, preferredVerticalCard,
+} from "./timeline-anchored.js";
 import { columnLaneMinimum, narrowDetailOrientation } from "./timeline-vertical.js";
 import { selectedStory, storyEmphasis, storySentences } from "./timeline-story.js";
 import type { TimelineStory } from "./timeline-story.js";
@@ -533,6 +535,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let paintedFrame: MotionFrame | undefined;
   let paintedViewport: LabelSize | undefined;
   const viewportSize = () => ({ width: viewport.clientWidth, height: viewport.clientHeight });
+  let crossGutter: {
+    outer: LabelSize; view: TimelineView; timeline: Timeline<N, E>; lanes: string[];
+    short: number; full: number; pinned: boolean;
+  } | undefined;
+  let recheckCrossGutter = false;
   let crossScroll = 0;
   let zoomInput: ZoomInput = "step";
   let zoomAnchor: { domain: TimeDomain; vertical: boolean; pixel: number; date: number;
@@ -626,8 +633,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let painting = false;
   let laneScroll: { left: number; top: number } | undefined;
   let restoreLaneScroll = false;
-  // An explicit initial domain opens on the first lanes with a card starting in it (see revealLanesWithStarts).
-  let revealStartLanes = Boolean(options.initialView?.domain) && !view.selection && view.focusedLane === undefined;
+  const fitAtMount = view.domain.start === (timeline.extent ?? emptyDomain).start &&
+    view.domain.end === (timeline.extent ?? emptyDomain).end;
+  let revealStartLanes = !view.selection && view.focusedLane === undefined &&
+    (Boolean(options.initialView?.domain) || milestones().size > 0);
   let returnLaneFocus: string | undefined;
   const syncLaneChip = () => {
     const lane = view.focusedLane;
@@ -649,6 +658,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     intent?: TimeDomain | { selection: Selection; focus: boolean }) => {
     restoreDomain = intent && "start" in intent ? intent : undefined;
     pendingReveal = intent && "selection" in intent ? intent : undefined;
+    revealStartLanes = false;
     if (intent) queue();
     // A new range replaces a coasting pan instead of fighting it; a selection or orientation
     // change keeps the range the glide has reached.
@@ -1350,8 +1360,18 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const limit = plotLimit();
     if (vertical && flowing) viewport.style.height = `${Math.min(limit, Math.max(160, win.innerHeight - 130))}px`;
     else if (!flowing) viewport.style.removeProperty("height");
-    const width = viewport.clientWidth;
-    const height = viewport.clientHeight;
+    const outer = vertical ? { width: viewport.offsetWidth, height: viewport.offsetHeight } : undefined;
+    const changedGutter = crossGutter && (recheckCrossGutter ||
+        outer?.width !== crossGutter.outer.width || outer?.height !== crossGutter.outer.height ||
+        view !== crossGutter.view || timeline !== crossGutter.timeline || chosenLanes !== crossGutter.lanes);
+    const trialGutter = Boolean(outer && changedGutter && crossGutter?.pinned);
+    recheckCrossGutter = false;
+    if (changedGutter) {
+      if (trialGutter) viewport.setAttribute("data-gt-cross-gutter", "measure");
+      else if (crossGutter?.pinned) viewport.removeAttribute("data-gt-cross-gutter");
+      crossGutter = undefined;
+    }
+    const { width, height } = viewportSize();
     headingInset = headingInsetFor(level, width, flowing, vertical);
     const sized = width > headingInset + axisInset && (!vertical || height > axisInset * 2);
     const nextSize = vertical
@@ -1369,10 +1389,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     range.dataset.gtStart = String(view.domain.start);
     range.dataset.gtEnd = String(view.domain.end);
-    if (!sized) return;
+    if (!sized) {
+      if (trialGutter) viewport.removeAttribute("data-gt-cross-gutter");
+      return;
+    }
     size = nextSize;
     return { win, flowing, shownLevel, storyPlot, vertical, columns, plotAction, anchoredDetail, visibleContext,
-      showDetailRoutes, headlines, limit, width, height, axisLength, ticks, focusedAction, priorGroup,
+      showDetailRoutes, headlines, limit, width, height, outer, trialGutter, axisLength, ticks, focusedAction, priorGroup,
       carry: { previewState, key, remembered, rebaseGesture, source } };
   }
   type PaintFrame = NonNullable<ReturnType<typeof preparePaint>>;
@@ -1505,33 +1528,33 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     shownLanes = columns && focusedLane === undefined && chosenLanes.length
       ? timeline.lanes.filter(lane => chosenLanes.includes(lane)) : scoped.lanes;
-    const original = measureBatch(shownLanes.map(lane => () => measureTitle(lane)));
-    let titles = original;
-    const laneWidth = Math.floor((width - annotationLayout.crossStart) / Math.max(1, shownLanes.length));
-    const headingWidth = Math.max(0, ...titles.map(title => title?.width ?? 0));
-    let inline = vertical ? Math.max(132, Math.min(230, laneWidth - headingWidth - 42))
-      : Math.min(size.width, shownLevel === "overview" ? 158 : 184);
+    let titles = measureBatch(shownLanes.map(lane => () => measureTitle(lane)));
+    const laneBudget = width - annotationLayout.crossStart - 6;
     const lanesShown = Math.max(1, shownLanes.length);
-    // Narrowest card width that wrapping titles may reach; below it lanes keep preferred sizes and scroll.
+    const laneWidth = Math.floor(laneBudget / lanesShown);
+    const headingWidth = Math.max(0, ...titles.map(title => title?.width ?? 0));
+    let inline = vertical ? Math.max(preferredVerticalCard, Math.min(230, laneWidth - headingWidth - 42))
+      : Math.min(size.width, shownLevel === "overview" ? 158 : 184);
     const minCard = 72;
-    if (vertical && laneWidth - headingWidth - 42 < 132 &&
-      (width - annotationLayout.crossStart - 6) / lanesShown - 36 >= minCard) {
-      // Each lane spans its pinned title beside the rail (+4), the rail and gaps (32) and the card. When the preferred
-      // card does not fit every lane in the plot, wrap titles between words and narrow cards before overflowing.
-      const lanes = lanesShown;
-      const room = (sized: typeof titles) => Math.floor((width - annotationLayout.crossStart - 6 - 32 * lanes -
-        sized.reduce((sum, title) => sum + (title ? title.width + 4 : 0), 0)) / lanes);
-      let fit = room(titles);
+    const roomForTracks = (sized: typeof titles, extra = 0) => Math.floor(
+      (laneBudget - anchoredLaneChrome * lanesShown - anchoredTrackGap * extra -
+        sized.reduce((sum, title) => sum + (title ? title.width + 4 : 0), 0)) / (lanesShown + extra));
+    const fitTitles = (extra = 0) => {
+      let fit = roomForTracks(titles, extra);
       for (const max of [96, 72, 48]) {
         if (fit >= 120) break;
         const narrower = measureBatch(shownLanes.map(lane => () => measureTitle(lane, max)));
-        const next = room(narrower);
+        const next = roomForTracks(narrower, extra);
         if (next > fit) [titles, fit] = [narrower, next];
       }
-      if (fit >= minCard) inline = Math.min(132, fit);
-      else titles = original;
+      return Math.max(minCard, Math.min(preferredVerticalCard, fit));
+    };
+    if (vertical && laneWidth - headingWidth - 42 < preferredVerticalCard) {
+      inline = fitTitles();
     }
-    const plotLayout = anchoredLayout({ ...scoped, lanes: shownLanes }, view, frame.axisLength,
+    const laneIndices = new Map(shownLanes.map((lane, i) => [lane, i] as const));
+    const milestoneIds = milestones();
+    const layoutCards = () => anchoredLayout({ ...scoped, lanes: shownLanes }, view, frame.axisLength,
       annotationLayout.crossStart, inline, members =>
         nameCluster(members, cardLabel, inline, laneTitle(members[0]!.lane)),
       entries => measureBatch(entries.map(entry => () => {
@@ -1539,13 +1562,23 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         const role = entry.kind === "node" ? options.presentationData?.role?.(entry.node.record) : undefined;
         const dates = entry.kind === "node" ? visibleContext(entry.node.placement) :
           `${entry.members.length}:${clusterSpan(entry.members, shownLevel)}`;
+        const compact = vertical && inline < preferredVerticalCard;
         return measureNode(JSON.stringify([entry.kind, inline, text, dates, role]), () => {
           const probe = timelineButton(doc, text);
-          dressCard(probe, entry, shownLevel, role);
+          dressCard(probe, entry, shownLevel, role, compact);
           probe.style.inlineSize = probe.style.maxInlineSize = `${inline}px`;
           return probe;
         });
-      })), lane => titles[shownLanes.indexOf(lane)], milestones());
+      })), lane => titles[laneIndices.get(lane)!], milestoneIds);
+    let plotLayout = layoutCards();
+    while (vertical && plotLayout.crossExtent > width && plotLayout.extraTracks > 0) {
+      // Share the remaining width across all tracks, including those in single-track lanes.
+      const before = titles;
+      const fit = fitTitles(plotLayout.extraTracks);
+      if (fit >= inline && titles === before) break;
+      inline = Math.min(fit, inline);
+      plotLayout = layoutCards();
+    }
     const plan = { plotLayout, scoped, axisCross, annotationLayout, inline, groupedDetail: true, measureNode, measureBatch };
     let relationshipPlan: ReturnType<typeof planDetailRelationships<N, E>> | undefined;
     if (prepareLevel && columns && frame.showDetailRoutes) {
@@ -1915,6 +1948,27 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
 
   type BegunPaint = { data: boolean; level: boolean; previous: ReturnType<typeof changes.capture>;
     story: typeof storyStart; frame?: PaintFrame; plan?: ReturnType<typeof layoutPaint>; version: number };
+  function prepareLayout(suppressTransition: boolean, early = false) {
+    let frame = preparePaint(suppressTransition);
+    let plan = frame && layoutPaint(frame, early);
+    if (frame?.trialGutter && plan) {
+      const { outer, width, height: full, carry: { source } } = frame;
+      if (outer && plan.plotLayout.crossExtent > width) {
+        // Choose the scrollbar size before rendering, so a temporary split cannot close a surviving group.
+        viewport.setAttribute("data-gt-cross-gutter", "");
+        const short = viewport.clientHeight;
+        if (short < full) {
+          crossGutter = { outer, view, timeline, lanes: chosenLanes, short, full, pinned: true };
+          frame = preparePaint(true);
+          if (frame) frame.carry.source = source;
+          plan = frame && layoutPaint(frame, early);
+          return { frame, plan };
+        }
+      }
+      viewport.removeAttribute("data-gt-cross-gutter");
+    }
+    return { frame, plan };
+  }
   function beginPaint(carry?: BegunPaint, early = false): BegunPaint {
     const data = dataChanged || Boolean(carry?.data), levelMoved = levelChanged || Boolean(carry?.level);
     const storyMove = carry?.story ?? (presentation === "calendar" ? storyStart : undefined);
@@ -1928,8 +1982,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       motion.stop();
     }
     dataChanged = levelChanged = false;
-    let frame = preparePaint(data || Boolean(storyMove));
-    let plan = frame && layoutPaint(frame, early && levelMoved);
+    let { frame, plan } = prepareLayout(data || Boolean(storyMove), early && levelMoved);
     const target = pendingReveal?.selection;
     // Initial cameras and restored lanes have no usable previous measurements.
     if (frame && plan) {
@@ -1941,9 +1994,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         view = { ...view, domain };
         // Remeasure the destination without losing the pre-zoom animation snapshot.
         const { source } = frame.carry;
-        frame = preparePaint(true);
+        ({ frame, plan } = prepareLayout(true));
         if (frame) frame.carry.source = source;
-        plan = frame && layoutPaint(frame);
         notify();
       }
     }
@@ -1984,25 +2036,35 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       painting = false;
     }
   }
-  /**
-   * When none of the lanes initially scrolled into view has a card starting in the window, scroll the cross axis to
-   * the first lane in stored order that has one. Lane order, positions and dates are unchanged; nothing docks.
-   */
-  function revealLanesWithStarts(layout: ReturnType<typeof layoutPaint>["plotLayout"], crossStart: number,
+  function revealLanesWithStarts(layout: ReturnType<typeof layoutPaint>["plotLayout"], axisCross: number,
     { vertical, axisLength }: PaintFrame) {
     const axis = scrollAxis();
     if (viewport[axis]) return;
     const visible = vertical ? viewport.clientWidth : viewport.clientHeight;
+    const scrollExtent = vertical ? viewport.scrollWidth : viewport.scrollHeight;
+    if (scrollExtent <= visible || visible <= axisCross) return;
+    const plot = visiblePlotBounds();
+    for (const annotation of labels.querySelectorAll(".gt-event-label, .gt-period-label")) {
+      const rect = annotation.getBoundingClientRect();
+      if (rect.left < plot.right && rect.right > plot.left && rect.top < plot.bottom && rect.bottom > plot.top) return;
+    }
     const inWindow = layout.marks.filter(({ label }) => {
       const along = vertical ? label.y : label.x;
       return along >= 0 && along < axisLength;
     });
-    const near = (start: number, size: number) => start < visible && start + size > crossStart;
-    if (inWindow.some(({ label }) => vertical ? near(label.x, label.width) : near(label.y, label.height))) return;
-    const entry = inWindow[0]?.entry;
-    const lane = entry && (entry.kind === "group" ? entry.lane : entry.node.lane);
+    const cross = (label: TimelineMark<N>["label"]) => vertical ? label.x : label.y;
+    const far = (label: TimelineMark<N>["label"]) => cross(label) + (vertical ? label.width : label.height);
+    const fittedMilestones = fitAtMount && vertical ? inWindow.filter(({ entry }) =>
+      milestones().has(entry.kind === "group" ? entry.members[0]!.record.id : entry.node.record.id)) : [];
+    if (fittedMilestones.length
+      ? fittedMilestones.some(({ label }) => cross(label) >= axisCross && far(label) <= visible)
+      : inWindow.some(({ label }) => cross(label) < visible && far(label) > axisCross)) return;
+    const target = fittedMilestones[0] ?? (options.initialView?.domain ? inWindow[0] : undefined);
+    if (!target) return;
+    const lane = target.entry.kind === "group" ? target.entry.lane : target.entry.node.lane;
     const band = layout.laneBands.find(band => band.id === lane);
-    if (band) viewport[axis] = Math.max(0, band.cross[0] - crossStart);
+    const align = !fittedMilestones.length && band ? band.cross[0] - axisCross : 0;
+    viewport[axis] = Math.max(0, Math.min(cross(target.label) - axisCross, Math.max(align, far(target.label) - visible)));
   }
   function paint() {
     selectionChanged = renderPending = false;
@@ -2037,9 +2099,23 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       laneScroll = undefined;
       restoreLaneScroll = false;
     }
-    if (revealStartLanes) {
+    const { outer } = frame;
+    if (outer && outer.width === viewport.offsetWidth && outer.height === viewport.offsetHeight) {
+      const { width, height } = viewportSize();
+      if (width === frame.width && height < frame.height && viewport.scrollWidth > width) {
+        crossGutter = { outer, view, timeline, lanes: chosenLanes, short: height, full: frame.height, pinned: false };
+      } else if (crossGutter && !crossGutter.pinned && frame.height === crossGutter.short && height === crossGutter.full) {
+        // Removing the scrollbar restores the scale that required it. Keep its gutter for this layout.
+        viewport.setAttribute("data-gt-cross-gutter", "");
+        crossGutter.pinned = true;
+      }
+    }
+    // A classic scrollbar can change the time-axis length and the milestone's track after the first paint.
+    const mountSize = revealStartLanes ? viewportSize() : undefined;
+    const mountResized = mountSize && (frame.width !== mountSize.width || frame.height !== mountSize.height);
+    if (mountSize && !mountResized) {
       revealStartLanes = false;
-      revealLanesWithStarts(plotLayout, plan.annotationLayout.crossStart, frame);
+      revealLanesWithStarts(plotLayout, plan.axisCross, frame);
     }
     restorePaintFocus(frame, plotLayout);
     if (titleFocus !== undefined) {
@@ -2073,7 +2149,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }
     }
     // Legend wrapping and a newly needed lane scrollbar can change the available time span.
-    if (frame.vertical ? frame.height !== paintedViewport.height : frame.width !== paintedViewport.width) queue();
+    if (mountResized || (frame.vertical ? frame.height !== paintedViewport.height : frame.width !== paintedViewport.width)) queue();
     else if (pendingEntrance && presentation === "calendar") {
       pendingEntrance = false;
       entrance.play(() => {
@@ -2415,6 +2491,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         : { along: event.clientX - bounds.left - viewport.clientLeft - headingInset, cross: event.clientY - bounds.top };
     },
     move(from, to, cross) {
+      revealStartLanes = false;
       previewController.setPanning(true);
       // Reading the scroll offset would force a restyle of the whole plot just after the drag class changes it.
       if (cross) viewport[scrollAxis()] -= cross;
@@ -2715,6 +2792,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     event.preventDefault();
   }, { signal });
   const resize = () => {
+    recheckCrossGutter = true;
     measured.clear();
     queue();
   };
@@ -2940,6 +3018,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       dropGlide();
       trace.stop();
       pendingReveal = undefined;
+      revealStartLanes = false;
       if (measured.size > 4096) measured.clear();
       const previous = view;
       if (previous.focusedLane !== result.view.focusedLane) changeLaneFocus(result.view);
