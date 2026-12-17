@@ -3,6 +3,8 @@ name: Timeline browser
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: [main]
   # Full-length 3D benchmark numbers; pull requests run the quick effect checks.
   workflow_dispatch:
   schedule:
@@ -14,6 +16,7 @@ permissions:
 jobs:
   browser:
     name: Graphiti timeline Chromium
+    if: github.event_name != 'push'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -25,7 +28,6 @@ jobs:
       - run: npm install --ignore-scripts --no-package-lock
       - run: npm exec -- playwright install --with-deps chromium
       - run: npm run build
-        id: build
       - run: node scripts/timeline-browser-quarantine.mjs gate test/browser/timeline.mjs test/browser/timeline-3d.mjs
         env:
           GRAPHITI_TIMELINE_SCREENSHOTS: ${{ runner.temp }}/relationship-timeline
@@ -80,7 +82,19 @@ jobs:
       - name: Gate timeline and lineage trace motion
         if: ${{ !cancelled() }}
         run: node --test test/browser/lineage-trace.mjs
-      - name: Report quarantined Timeline browser tests
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        continue-on-error: true
-        run: node scripts/timeline-browser-quarantine.mjs report
+
+  quarantine:
+    name: Graphiti timeline Chromium quarantine (non-blocking)
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm install --ignore-scripts --no-package-lock
+      - run: npm exec -- playwright install --with-deps chromium
+      - run: npm run build
+      - run: node scripts/timeline-browser-quarantine.mjs report

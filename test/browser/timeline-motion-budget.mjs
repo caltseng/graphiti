@@ -452,6 +452,7 @@ for (const orientation of ["horizontal", "vertical"]) {
   });
 }
 
+// Quarantined in required CI: Phalanx item 36f31832c2e0473598e175c311ce9cbb.
 test("M8: largest network demo glide budget", async (t) => {
   const page = await pageFor(t, { viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" });
   const map = page.locator("#recency-map .gn-map");

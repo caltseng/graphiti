@@ -6,7 +6,7 @@ import { finished } from "node:stream/promises";
 import { run } from "node:test";
 import { spec } from "node:test/reporters";
 
-const registry = JSON.parse(readFileSync(new URL("../test/browser/quarantine.json", import.meta.url), "utf8"));
+const registry = JSON.parse(readFileSync(new URL("../.github/quarantine.json", import.meta.url), "utf8"));
 const [mode, ...files] = process.argv.slice(2);
 const report = mode === "report";
 if (report ? files.length : mode !== "gate" || !files.length) {
@@ -14,11 +14,16 @@ if (report ? files.length : mode !== "gate" || !files.length) {
 }
 
 const paths = new Set(files.map((file) => resolve(file)));
-const entries = report ? registry.tests : registry.tests.filter(({ entrypoint }) => paths.has(resolve(entrypoint)));
+const registered = registry.quarantined.map(({ test: id, item }) => {
+  const [entrypoint, test, ...rest] = id.split("::");
+  if (!entrypoint || !test || rest.length) throw new Error(`Invalid quarantine test ID: ${id}`);
+  return { entrypoint, test, item };
+});
+const entries = report ? registered : registered.filter(({ entrypoint }) => paths.has(resolve(entrypoint)));
 const patterns = entries.map(({ test }) => `^${test.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
 
 if (!report) {
-  for (const { test, investigation } of entries) console.log(`Skipping: ${test} (investigation: ${investigation})`);
+  for (const { test, item } of entries) console.log(`Skipping: ${test} (quarantined: phalanx item ${item})`);
   const result = spawnSync(process.execPath, [
     "--test",
     ...(patterns.length ? [`--test-skip-pattern=${patterns.join("|")}`] : []),
@@ -50,7 +55,7 @@ if (!report) {
   const summary = [
     "### Timeline browser quarantine (non-blocking)", "",
     `Runner: ${cpus()[0]?.model.trim() ?? "unknown"}.`, "",
-    ...entries.map(({ test, investigation }) => `- **${outcomes.get(test)}:** ${test} (${investigation})`), "",
+    ...entries.map(({ test, item }) => `- **${outcomes.get(test)}:** ${test} (${item})`), "",
   ].join("\n");
   if ([...outcomes.values()].includes("Not run")) {
     console.error("At least one quarantine entry did not run; check the registry titles and entry points.");
