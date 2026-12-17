@@ -805,6 +805,80 @@ test("selection card opened from Key and lists never covers the panel's controls
   }
 });
 
+test("list activation settles the range before hosted details open and keeps it on close", async (t) => {
+  for (const width of [390, 1280]) {
+    const page = await pageFor(t, { viewport: { width, height: 844 }, reducedMotion: "reduce" });
+    await page.evaluate(async () => {
+      const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
+      const { mountTimeline } = await import("/dist/timeline-browser.js");
+      const nodes = [{ id: "Archive closes", year: "1900" }, { id: "Archive opens", year: "1400" }]
+        .map((node) => ({ ...node, kind: "event" }));
+      const result = createTimeline({ nodes, edges: [] }, {
+        placementOf: (n) => ({ kind: "point", date: { value: n.year } }),
+        isStructural: () => false,
+      });
+      if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+      const host = document.createElement("main");
+      host.style.height = "85dvh";
+      const narrow = matchMedia("(width < 1100px)").matches;
+      const details = document.createElement(narrow ? "dialog" : "aside");
+      details.id = narrow ? "record-dialog" : "selection";
+      details.hidden = true;
+      const close = document.createElement("button");
+      close.textContent = narrow ? "Back to timeline" : "Close details";
+      details.append(close);
+      document.body.replaceChildren(host, details);
+      const day = (year) => Date.UTC(year, 0, 1) / 86400000;
+      const range = () => {
+        const { gtStart, gtEnd } = host.querySelector("[data-gt-start][data-gt-end]").dataset;
+        return { start: Number(gtStart), end: Number(gtEnd) };
+      };
+      window.activationProbe = { range, reveals: [] };
+      let trigger;
+      mountTimeline(host, result.value, {
+        inspector: false,
+        nodeLabel: (n) => n.id,
+        initialView: { ...resetTimelineView(result.value), orientation: "horizontal",
+          domain: { start: day(1450), end: day(1690) } },
+        onViewChange: ({ selection, domain }) => {
+          if (!selection) return;
+          window.activationProbe.reveals.push({ domain, painted: range() });
+          if (details.hidden) {
+            trigger = document.activeElement;
+            details.hidden = false;
+            if (narrow) {
+              details.showModal();
+              close.focus();
+            }
+          }
+        },
+      });
+      close.addEventListener("click", () => {
+        if (narrow) details.close();
+        details.hidden = true;
+        const target = trigger?.isConnected ? trigger : host.querySelector(".gt-viewport");
+        target.focus({ preventScroll: true });
+      });
+    });
+    await nextFrame(page);
+    const range = () => page.evaluate(() => window.activationProbe.range());
+    const initial = await range();
+    await openLists(page);
+    await page.locator(".gt-entry button").filter({ hasText: "Archive closes" }).press("Enter");
+    const details = page.locator(width < 1100 ? "#record-dialog" : "#selection");
+    await details.waitFor();
+    await nextFrame(page);
+    const settled = await range();
+    assert.notDeepEqual(settled, initial, `${width}px: activation reveals the offscreen record`);
+    assert.deepEqual(await page.evaluate(() => window.activationProbe.reveals), [{ domain: settled, painted: settled }],
+      `${width}px: the host receives only the painted, settled reveal range`);
+    await details.getByRole("button").click();
+    await details.waitFor({ state: "hidden" });
+    await nextFrame(page);
+    assert.deepEqual(await range(), settled, `${width}px: closing details keeps the settled range`);
+  }
+});
+
 // Anonymized from a downstream history host: after a search reveals an entry, a short lane set leaves
 // the drawing narrower than the plot, and Ctrl+wheel over the bare part of the plot must still zoom.
 test("Ctrl+wheel zooms anywhere over the plot after a revealed selection", async (t) => {

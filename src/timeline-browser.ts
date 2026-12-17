@@ -545,7 +545,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   // The layout of the drawn controls; a data update clears `layout` for regrouping, but these stay until replaced.
   let paintedLayout: Layout<N, E> | undefined;
   const detailBundles = new Map<string, { edges: Timeline<N, E>["edges"]; type: string; title: string }>();
-  let pendingReveal: { selection: Selection; focus: boolean } | undefined;
+  type RevealIntent = { selection: Selection; focus: boolean; activation?: {
+    focusDetails: boolean; previousLevel: TimelineLevel | undefined;
+  } };
+  let pendingReveal: RevealIntent | undefined;
   let wireEndpoint: string | undefined;
   // Derived from the selection: a selected node anchors its story; a selected story edge keeps it.
   let story: TimelineStory<E> | undefined;
@@ -608,15 +611,20 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const span = () => view.domain.end - view.domain.start;
   const length = () => view.orientation === "vertical" ? size.height : size.width;
   let notificationRevision = 0;
-  const notify = () => {
+  const notify = (settledFrom?: TimelineLevel) => {
     const revision = ++notificationRevision;
     const previousLevel = level;
     const snapshot = clone();
     level = timelineLevel(snapshot.domain, previousLevel);
     root.dataset.level = level;
-    if (level !== previousLevel) {
-      levelChanged = true;
-      options.onLevelChange?.({ previousLevel, level, domain: { ...snapshot.domain } });
+    if (level !== previousLevel) levelChanged = true;
+    const activation = pendingReveal?.activation;
+    if (activation) {
+      activation.previousLevel ??= previousLevel;
+      return;
+    }
+    if (level !== (settledFrom ?? previousLevel)) {
+      options.onLevelChange?.({ previousLevel: settledFrom ?? previousLevel, level, domain: { ...snapshot.domain } });
     }
     if (revision === notificationRevision) options.onViewChange?.(snapshot);
   };
@@ -647,7 +655,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     frame = win.requestAnimationFrame(paintFrame);
     early.port2.postMessage(null);
   };
-  const capturable = () => !panned && !playback.active() && presentation === "calendar" && paintedFrame !== undefined &&
+  const capturable = () => !panned && !pendingReveal?.activation && !playback.active() &&
+    presentation === "calendar" && paintedFrame !== undefined &&
     (paintedFrame.domain.start !== view.domain.start || paintedFrame.domain.end !== view.domain.end);
   // Snapshot the painted frame when the change is requested, so the next paint task only writes.
   let pendingCapture: { frame: MotionFrame; to: TimelineLevel; source: ReturnType<typeof motion.capture> } | undefined;
@@ -676,7 +685,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     restoreLaneScroll = next.focusedLane === undefined;
   };
   const apply = (next: TimelineView, restoreFocus = false, input: ZoomInput = "step",
-    intent?: TimeDomain | { selection: Selection; focus: boolean }) => {
+    intent?: TimeDomain | RevealIntent) => {
     restoreDomain = intent && "start" in intent ? intent : undefined;
     pendingReveal = intent && "selection" in intent ? intent : undefined;
     revealStartLanes = false;
@@ -712,7 +721,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     if (changedSelection) {
       selectionChanged = true;
-      showSelection(restoreFocus || inspector.contains(active()));
+      const focus = restoreFocus || inspector.contains(active());
+      if (pendingReveal?.activation) {
+        pendingReveal.activation.focusDetails = focus;
+        refreshStory();
+      } else showSelection(focus);
     }
     queue();
     notify();
@@ -856,7 +869,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     cancelCameraInput();
     apply({ ...view, domain: resetTimelineView(timeline, emptyDomain, view.orientation).domain });
   };
-  const reveal = (selection: Selection, focus = false, preferDate = false) => {
+  const reveal = (selection: Selection, focus = false, preferDate = false, activateFromList = false) => {
     cancelCameraInput();
     let next: TimelineView;
     let revealed: boolean;
@@ -881,7 +894,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const { focusedLane: _hidden, ...rest } = next;
       next = rest;
     }
-    apply(next, false, "step", revealed && (presentation === "calendar" || focus) ? { selection, focus } : undefined);
+    const intent: RevealIntent | undefined = revealed && (presentation === "calendar" || focus) ? { selection, focus } : undefined;
+    if (activateFromList && intent && presentation === "calendar") {
+      intent.activation = { focusDetails: false, previousLevel: pendingReveal?.activation?.previousLevel };
+      motion.stop();
+    } else if (activateFromList && sameSelection(view.selection, selection)) showSelection(false);
+    apply(next, false, "step", intent);
     return revealed;
   };
   // Relative steps start from where a running glide is now, not from where it began.
@@ -1168,8 +1186,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
             endpoint.focus({ preventScroll: true });
             const selection = { kind: "node" as const, id: endpointId };
             setOrigin(endpoint, actionKey(selection.kind, endpointId));
-            if (sameSelection(view.selection, selection)) showSelection(false);
-            reveal(selection);
+            reveal(selection, false, false, true);
           });
           endpointActions.push({ id: endpointId, control: endpoint });
           row.append(" ", endpoint);
@@ -2196,6 +2213,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       revealStartLanes = false;
       revealLanesWithStarts(plotLayout, plan.axisCross, frame);
     }
+    const reveal = pendingReveal;
     restorePaintFocus(frame, plotLayout);
     if (titleFocus !== undefined) {
       const title = [...labels.querySelectorAll<HTMLButtonElement>("[data-gt-lane-focus]")]
@@ -2228,8 +2246,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }
     }
     // Legend wrapping and a newly needed lane scrollbar can change the available time span.
-    if (mountResized || (frame.vertical ? frame.height !== paintedViewport.height : frame.width !== paintedViewport.width)) queue();
-    else if (pendingEntrance && presentation === "calendar") {
+    const resized = mountResized || (frame.vertical ? frame.height !== paintedViewport.height : frame.width !== paintedViewport.width);
+    if (resized) {
+      if (reveal?.activation && sameSelection(view.selection, reveal.selection)) pendingReveal = reveal;
+      queue();
+    } else if (pendingEntrance && presentation === "calendar") {
       pendingEntrance = false;
       entrance.play(() => {
         const dates = new Map(timeline.nodes.map(({ record, bounds }) => [record.id, bounds?.start ?? Infinity]));
@@ -2257,6 +2278,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }, true);
     }
     panned = false;
+    if (!resized && reveal?.activation && sameSelection(view.selection, reveal.selection)) {
+      // The DOM range and measured card are now committed; a host may open a modal synchronously.
+      showSelection(reveal.activation.focusDetails);
+      if (reveal.activation.previousLevel !== undefined) notify(reveal.activation.previousLevel);
+    }
   }
 
   let paintedUnit: CalendarTicks["unit"] | undefined;
@@ -2737,8 +2763,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const changed = !sameSelection(selection, view.selection);
       if (!inspector.contains(target)) setOrigin(origin, key);
       if (target.dataset.gtListKey) {
-        if (!changed) showSelection(false);
-        reveal(selection, false, true);
+        reveal(selection, false, true, true);
         return;
       }
       // A plotted node in a settled vertical column doesn't change layout. Edge selection
