@@ -234,6 +234,14 @@
    while panning, so a pan frame restyles only the marks that move. */
 /* Overscan tiles: the layouts of the spans beside the view, drawn only while a drag or glide moves the drawing. */
 .graphiti-timeline .gt-viewport { position: relative; }
+.graphiti-timeline .gt-pan-plot { position: absolute; inset: 0 auto auto 0; overflow: clip; pointer-events: none; }
+.graphiti-timeline .gt-pan-content { position: relative; }
+.graphiti-timeline .gt-pan-content > svg { display: block; }
+.graphiti-timeline .gt-frame[data-gt-pan-layout] :is(.gt-surface > svg, .gt-surface > .gt-labels, .gt-tiles,
+    .gt-axis > :not(.gt-pan-axis)) { opacity: 0; }
+.graphiti-timeline .gt-pan-axis { position: absolute; inset: 0; }
+.graphiti-timeline .gt-frame:not([data-gt-pan-layout]) :is(.gt-pan-plot, .gt-pan-axis) { opacity: 0; }
+.graphiti-timeline .gt-tile-labels > .gt-pan-kept { position: absolute; inset: 0; }
 .graphiti-timeline .gt-tiles {
   position: absolute;
   top: 0;

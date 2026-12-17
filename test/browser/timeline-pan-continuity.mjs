@@ -59,6 +59,7 @@ function installReader() {
         "#scale-probe :is(.gt-labels, .gt-tile-labels) :is(.gt-node-label, .gt-group-label):not(.gt-hit)")) {
         const key = node.dataset.gtAction ?? node.dataset.gtTileAction;
         if (!key) continue;
+        if (!node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
         const style = getComputedStyle(node);
         if (style.visibility !== "visible" || style.display === "none" || Number(style.opacity) === 0) continue;
         // An overscan tile away from the view skips drawing its contents.
@@ -71,8 +72,12 @@ function installReader() {
         if (Math.min(b, end) - Math.max(a, start) < minimum) continue;
         const [kind, payload] = JSON.parse(key);
         // Whether the reader can see it: inside the plot across lanes too.
-        const onScreen = rect.bottom > box.top && rect.top < box.bottom && rect.right > box.left && rect.left < box.right;
-        marks.push({ key, ids: kind === "group" ? payload : [payload], kind, x: rect.x, y: rect.y, onScreen });
+        const clip = [Math.max(rect.left, box.left), Math.max(rect.top, box.top),
+          Math.min(rect.right, box.right), Math.min(rect.bottom, box.bottom)];
+        const onScreen = clip[2] > clip[0] && clip[3] > clip[1];
+        const atEdge = Math.min(rect.left - box.left, rect.top - box.top,
+          box.right - rect.right, box.bottom - rect.bottom) <= 2;
+        marks.push({ key, ids: kind === "group" ? payload : [payload], x: rect.x, y: rect.y, clip, onScreen, atEdge });
       }
       return marks;
     },
@@ -169,6 +174,18 @@ for (const orientation of ["horizontal", "vertical"]) {
         if (glideEnded === undefined) failures.push(`${label}: the drawing never stopped moving`);
         const moving = frames.filter((frame) => frame.moving);
         assert.ok(moving.length >= steps / 2, `${label}: sampled ${moving.length} moving frames`);
+        let overlap;
+        for (const { marks } of moving) {
+          const visible = marks.filter(({ onScreen }) => onScreen);
+          for (const [i, a] of visible.entries()) for (let j = i + 1; j < visible.length; j++) {
+            const b = visible[j];
+            if (Math.min(a.clip[2], b.clip[2]) - Math.max(a.clip[0], b.clip[0]) > 0.1 &&
+                Math.min(a.clip[3], b.clip[3]) - Math.max(a.clip[1], b.clip[1]) > 0.1) {
+              overlap ??= `${label}: ${a.key} overlaps ${b.key} while moving`;
+            }
+          }
+        }
+        if (overlap) failures.push(overlap);
         // Every sampled frame has a live range; references are laid out for a spread of them, including the last.
         const sampled = moving.filter((_, i) => i % Math.max(1, Math.floor(moving.length / 10)) === 0);
         if (sampled.at(-1) !== moving.at(-1)) sampled.push(moving.at(-1));
@@ -203,14 +220,20 @@ for (const orientation of ["horizontal", "vertical"]) {
             .map((task) => task.duration)), [released, settled.time]);
           if (task > 50) failures.push(`${label}: ${Math.round(task)}ms task between release and settle`);
           const before = new Map(last.marks.filter(({ onScreen }) => onScreen).map((mark) => [mark.key, mark]));
-          for (const mark of settled.marks) {
-            const previous = before.get(mark.key);
-            if (!previous || !mark.onScreen) continue;
+          const after = new Map(settled.marks.filter(({ onScreen }) => onScreen).map((mark) => [mark.key, mark]));
+          for (const [key, previous] of before) {
+            const mark = after.get(key);
+            if (!mark) {
+              if (!previous.atEdge) failures.push(`${label}: ${key} disappeared away from an edge on settle`);
+              continue;
+            }
             const jump = Math.hypot(mark.x - previous.x, mark.y - previous.y);
             if (jump > 2) {
               failures.push(`${label}: ${mark.key} jumped ${jump.toFixed(1)}px when the layout settled`);
-              break;
             }
+          }
+          for (const [key, mark] of after) {
+            if (!mark.atEdge && !before.has(key)) failures.push(`${label}: ${key} appeared away from an edge on settle`);
           }
         }
       }

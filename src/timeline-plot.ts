@@ -23,6 +23,30 @@ export { addQualifier, placementQualifier } from "./timeline-detail-cards.js";
 
 export const axisInset = 16;
 
+type Rect = Point & LabelSize;
+interface MovingMark {
+  readonly signature: string;
+  readonly shift: number;
+  /** The mark's card stays at the leading edge of the view. */
+  readonly held: boolean;
+  readonly svg: readonly SVGElement[];
+  readonly html: readonly HTMLElement[];
+  readonly occupied: readonly Rect[];
+  readonly hits: readonly Rect[];
+  readonly key: readonly TimelineKeyContribution[];
+}
+/**
+ * Marks of a moving drawing, kept between its frames. A frame whose layout only carries a mark along with the pan
+ * leaves the mark's nodes where they are, in layers that move with the content, instead of drawing it again, so a
+ * frame mounts and restyles only the marks that change.
+ */
+export interface MovingMarks {
+  /** Pixels along time from the frame's view to the reference content: content = view + shift. */
+  shift: number;
+  marks: Map<string, MovingMark>;
+  layers?: { readonly svg: SVGGElement; readonly html: HTMLElement };
+}
+
 export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   svg: SVGSVGElement, labels: HTMLElement, axis: HTMLElement, size: LabelSize, view: TimelineView,
   layout: ReturnType<typeof layoutTimeline<N, E>> & { readonly overviewBands?: OverviewBands },
@@ -45,6 +69,10 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     columns?: boolean;
     reuseColumnControls?: boolean;
     reuseMarkGraphics?: boolean;
+    /** Inert moving view: hit geometry still reserves space, but there are no hit targets or tile pins. */
+    moving?: boolean;
+    /** With `moving`, the marks of the previous frame that this frame may reuse. */
+    movingMarks?: MovingMarks;
     nodeContext?: (placement: NormalizedPlacement) => string;
     annotations: AnnotationLayout;
     headingInset?: number;
@@ -105,10 +133,13 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   const group = element("g", { transform: translate });
   const overscan = element("g", { class: "gt-overscan", "aria-hidden": "true" }, group);
   const visible = (value: number) => value >= 0 && value <= length;
-  const within = (value: number) => Math.max(0, Math.min(length, value));
+  // A moving drawing's marks reach one view length past each edge, so a later frame can carry them along.
+  let reach = 0;
+  const within = (value: number) => Math.max(-reach, Math.min(length + reach, value));
   const outside = (start: number, end: number) => {
     const low = Math.min(start, end), high = Math.max(start, end);
     const parts: (readonly [number, number])[] = [];
+    if (captions.moving) return parts;
     if (low < 0 && high > -length) parts.push([Math.max(low, -length), Math.min(high, 0)]);
     if (high > length && low < 2 * length) parts.push([Math.max(low, length), Math.min(high, 2 * length)]);
     return parts;
@@ -188,11 +219,12 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     frame.noteEncoding({ id: "container", label: "Tinted region: group members" });
   }
   const placeHit = (target: HTMLButtonElement, hit: Point & LabelSize, parent: Node) => {
+    hits.push(hit);
+    if (captions.moving) return;
     target.classList.add("gt-hit");
     target.tabIndex = -1;
     target.setAttribute("aria-hidden", "true");
     fitLabel(target, hit.x, hit.y, hit, parent);
-    hits.push(hit);
   };
   const renderFoundation = ({ entry, glyph, origin, label, hit }: TimelineMark<N>,
     { group: target, band, element, line }: PlotMarks) => {
@@ -254,6 +286,50 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
       else pair.card = control;
     }
   }
+  const keyEntries = key;
+  const reuse = captions.moving && !captions.columns ? captions.movingMarks : undefined;
+  const nextMarks = new Map<string, MovingMark>();
+  const along = vertical ? "y" : "x";
+  const shiftBy = (pixels: number) => vertical ? `0 ${pixels}px` : `${pixels}px 0`;
+  // A kept mark's nodes are translated by the shift it was drawn at, inside layers translated by -shift. These nodes
+  // undo the layer's move instead: an ongoing tip keeps to the trailing edge, a held card to the leading edge.
+  const holdInView = (mark: MovingMark, shift: number) => {
+    for (const node of mark.svg) {
+      if (node.classList.contains("gt-ongoing-tip")) node.style.translate = shiftBy(shift);
+      else for (const tip of node.querySelectorAll<SVGElement>(".gt-ongoing-tip")) tip.style.translate = shiftBy(shift - mark.shift);
+    }
+    if (mark.held) for (const node of mark.html) node.style.translate = shiftBy(shift);
+  };
+  const layers = reuse ? reuse.layers ??= {
+    svg: svgEl(doc, "g", { class: "gt-pan-kept" }),
+    html: Object.assign(doc.createElement("div"), { className: "gt-pan-kept" }),
+  } : undefined;
+  /**
+   * A mark's layout as a later frame of the same pan would key it: dates inside the view in reference content
+   * coordinates, and past an edge only the side. A card whose record began before the view is held by the
+   * layout at the leading edge, so it keys by its position in the view.
+   */
+  const movingSignature = (mark: TimelineMark<N>, band: unknown, caption: string | undefined, emphasis: string | undefined) => {
+    if (!reuse) return undefined;
+    const { entry, glyph, label, hit, origin } = mark;
+    const held = !band && glyph.start < 0;
+    // A context leader runs from the clamped start to the card.
+    if (held && captions.nodeContext) return undefined;
+    const round = (value: number) => Math.round(value * 100) / 100;
+    const exact = (value: number) => round(value + reuse.shift);
+    // Detail cards read a record that began over half a view before it as context.
+    const date = (value: number) => value < -length / 2 ? "far" : value < 0 ? "before" : value > length ? "after" : exact(value);
+    const at = (rect: Rect, inView = false) => ({ ...rect, [along]: inView ? round(rect[along]) : exact(rect[along]) });
+    const bar = band as { bar: Rect; label: Rect; ticks: readonly number[] } | undefined;
+    return { held, signature: JSON.stringify([
+      entry.kind === "group" ? [entry.title, entry.members.map(({ record }) => record.id)] : null,
+      { ...glyph, start: date(glyph.start), end: glyph.end === null ? null : date(glyph.end),
+        startPrecision: glyph.startPrecision?.map(date) ?? null, endPrecision: glyph.endPrecision?.map(date) ?? null },
+      at(label, held), at(hit), { ...origin, [along]: date(origin[along]) },
+      bar ? { ...bar, bar: at(bar.bar), label: at(bar.label), ticks: bar.ticks.map(exact) } : null,
+      caption ?? null, emphasis ?? null,
+    ]) };
+  };
   for (const [index, mark] of layout.marks.entries()) {
     const { entry } = mark;
     const parent = (entry.kind === "node" ? containerOf.get(entry.node.record.id) : undefined) ??
@@ -263,6 +339,24 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     const id = entry.kind === "node" ? entry.node.record.id : entry.id;
     const key = actionKey(entry.kind, id);
     const emphasis = captions.story?.emphasis(entry.kind, id);
+    const caption = entry.kind === "group" && (captions.columns || captions.groupedDetail)
+      ? groupCaption(entry.members, entry.bounds, captions.cardLabel ?? nodeLabel, true, view.domain) : undefined;
+    const moving = movingSignature(mark, layout.overviewBands?.bands[index], caption, emphasis);
+    const cached = moving && reuse!.marks.get(key);
+    // Geometry drawn up to one view length past an edge still reaches it after moving at most that far.
+    if (cached && cached.signature === moving.signature && Math.abs(cached.shift - reuse!.shift) <= length) {
+      const delta = cached.shift - reuse!.shift;
+      holdInView(cached, reuse!.shift);
+      const moved = (by: number) => (rect: Rect) => ({ ...rect, [along]: rect[along] + by });
+      occupied.push(...cached.occupied.map(moved(moving.held ? 0 : delta)));
+      hits.push(...cached.hits.map(moved(delta)));
+      keyEntries.push(...cached.key);
+      nextMarks.set(key, cached);
+      continue;
+    }
+    reach = moving ? length : 0;
+    const before = { occupied: occupied.length, hits: hits.length, key: keyEntries.length,
+      graphics: graphics.childNodes.length, overscan: overscan.childNodes.length };
     const previousMark = markGroup.lastElementChild;
     const target = emphasis ? element("g", { "data-story": emphasis }, markGroup) : markGroup;
     const draw = priorGraphics && entry.kind === "node" ? <K extends keyof SVGElementTagNameMap>(
@@ -308,16 +402,14 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
       renderFoundation: () => renderFoundation(mark, markFrame) } as const;
     if (captions.columns) {
       const prior = columnControls?.get(key);
-      renderVerticalMark(renderer, entry.kind === "group"
-        ? groupCaption(entry.members, entry.bounds, captions.cardLabel ?? nodeLabel, true, view.domain) : undefined,
+      renderVerticalMark(renderer, caption,
       prior && { ...prior, pressed: view.selection?.kind === "node" && view.selection.id === id });
     } else if (layout.overviewBands) renderOverviewMark(renderer, layout.overviewBands.bands[index]);
-    else if (entry.kind === "group") renderGroupMark(renderer, captions.groupedDetail
-      ? groupCaption(entry.members, entry.bounds, captions.cardLabel ?? nodeLabel, true, view.domain) : undefined);
+    else if (entry.kind === "group") renderGroupMark(renderer, caption);
     else renderDetailMark(renderer);
     // Every card whose interval runs past the leading edge keeps to it while a pan moves the drawing, and every card
     // whose start is in view keeps inside the trailing edge.
-    for (const control of created) {
+    for (const control of captions.moving ? [] : created) {
       if (control.classList.contains("gt-hit")) continue;
       // Where the card was placed, which for overview bands is not the mark's own label box.
       const placed = control.style.left ? { ...mark.label, x: parseFloat(control.style.left) - (vertical ? 0 : inset),
@@ -335,6 +427,39 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
         if (!priorGraphics || mark.getAttribute("data-gt-mark") !== key) mark.setAttribute("data-gt-mark", key);
       }
     }
+    // A mark drawn only into its own group and lane can be carried by a later frame.
+    if (moving && graphics.childNodes.length === before.graphics && overscan.childNodes.length === before.overscan &&
+        created.every((control) => !control.parentNode || control.parentNode === parent)) {
+      const svgNodes: SVGElement[] = [];
+      if (emphasis) svgNodes.push(target);
+      else {
+        for (let node = previousMark ? previousMark.nextElementSibling : markGroup.firstElementChild; node;
+          node = node.nextElementSibling) svgNodes.push(node as SVGElement);
+      }
+      const kept: MovingMark = { signature: moving.signature, shift: reuse!.shift, held: moving.held, svg: svgNodes,
+        html: created.filter((control) => control.parentNode === parent),
+        occupied: occupied.slice(before.occupied), hits: hits.slice(before.hits), key: keyEntries.slice(before.key) };
+      for (const node of kept.svg) {
+        node.style.translate = shiftBy(kept.shift);
+        layers!.svg.appendChild(node);
+      }
+      for (const node of kept.html) {
+        node.style.translate = shiftBy(kept.shift);
+        layers!.html.appendChild(node);
+      }
+      holdInView(kept, kept.shift);
+      nextMarks.set(key, kept);
+    }
+  }
+  reach = 0;
+  if (reuse) {
+    for (const [key, mark] of reuse.marks) {
+      if (nextMarks.get(key) === mark) continue;
+      for (const node of [...mark.svg, ...mark.html]) node.remove();
+    }
+    reuse.marks = nextMarks;
+    layers!.svg.setAttribute("transform", translate);
+    layers!.svg.style.translate = layers!.html.style.translate = shiftBy(-reuse.shift);
   }
   if (layout.overviewBands) drawOverviewLandmarks(frame, layout.overviewBands, action, fitLabel);
   if (captions.story && group.querySelector('[data-story="quiet"]')) {
@@ -357,10 +482,17 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   for (const lane of lanes.values()) if (lane.hasChildNodes()) buttons.appendChild(lane);
   // Removing the focused old label can flush layout. Do it before mounting
   // new graphics, and keep SVG size writes out of the route measurement pass.
-  labels.replaceChildren(buttons);
+  // Kept layers stay mounted, so their marks are not restyled or laid out again.
+  const mount = (parent: Element, content: DocumentFragment, layer: Element | undefined) => {
+    if (!layer) return parent.replaceChildren(content);
+    for (const child of [...parent.childNodes]) if (child !== layer) child.remove();
+    if (layer.parentNode !== parent) parent.append(layer);
+    parent.insertBefore(content, layer);
+  };
+  mount(labels, buttons, layers?.html);
   if (svg.getAttribute("width") !== String(width)) svg.setAttribute("width", String(width));
   if (svg.getAttribute("height") !== String(height)) svg.setAttribute("height", String(height));
-  svg.replaceChildren(graphics);
+  mount(svg, graphics, layers?.svg);
   labels.style.setProperty("--gt-view-length", `${length}px`);
   // The caller trims the end tick with its other layout reads.
   mountAxisLabels(axis, axisLabels, false);

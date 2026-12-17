@@ -16,7 +16,7 @@ import { bindTimelineMotion, type MotionFrame, type ZoomInput } from "./timeline
 import { bindTimelinePlayback, type TimelinePlaybackHandle } from "./timeline-playback.js";
 import { bindListsPanel } from "./timeline-lists.js";
 import {
-  addQualifier, axisInset, describePlacement, placementQualifier, renderTimelinePlot,
+  addQualifier, axisInset, describePlacement, placementQualifier, renderTimelinePlot, type MovingMarks,
 } from "./timeline-plot.js";
 import { addGroupContext, curatedGroupTitle, decorateDetailGroup, detailMembership, groupCaption, groupContext, groupRange } from "./timeline-groups.js";
 import { renderTimelineKey } from "./timeline-key.js";
@@ -243,6 +243,15 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   tileLayer.inert = true;
   const tileTrack = el(doc, "div", "gt-tile-track");
   tileLayer.append(tileTrack);
+  const panPlot = el(doc, "div", "gt-pan-plot");
+  panPlot.inert = true;
+  panPlot.setAttribute("aria-hidden", "true");
+  const panContent = el(doc, "div", "gt-pan-content");
+  const panSvg = svgEl(doc, "svg");
+  const panLabels = el(doc, "div", "gt-tile-labels");
+  const panAxis = el(doc, "div", "gt-pan-axis");
+  panContent.append(panSvg, panLabels);
+  panPlot.append(panContent);
   viewport.append(surface, tileLayer);
   const motion = bindTimelineMotion(surface, win, motionSettings);
   // While a settled pan is captured, the overscan tiles' cards are where the moving drawing showed them.
@@ -1490,7 +1499,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   }
 
   let fittedPool: { key: string; pool: number } | undefined;
-  function layoutPaint(frame: PaintFrame, tile?: { fittedRowPool: number | undefined; clipWidth: number }) {
+  /** With `tile`, a layout drawn beside or during a pan; `refit` fits vertical lanes as the settled view would. */
+  function layoutPaint(frame: PaintFrame, tile?: { fittedRowPool: number | undefined; clipWidth: number; refit?: boolean }) {
     const { win, flowing, shownLevel, storyPlot, vertical, columns, anchoredDetail, visibleContext,
       showDetailRoutes, limit, width, height } = frame;
     const coarse = coarsePointer.matches;
@@ -1529,7 +1539,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const anchorCards = anchoredDetail || groupedDetail;
     const previousGroups = layout?.groups.flatMap(({ mark }) =>
       mark.entry.kind === "group" ? [mark.entry.members.map(({ record }) => record.id)] : []) ?? [];
-    const phoneCandidate = !vertical && isPhoneOverview(shownLevel, viewport.offsetWidth - 2 * viewport.clientLeft);
+    const phoneCandidate = !tile && !vertical && isPhoneOverview(shownLevel, viewport.offsetWidth - 2 * viewport.clientLeft);
     const overview = shownLevel === "overview" && !vertical && (phoneCandidate || !coarse)
       ? layoutOverview(scoped, view, size.width, annotationLayout.crossStart, options.presentationData, options.nodeLabel, cardLabel,
         (title, dates, inline) => measureNode(JSON.stringify(["overview", title, dates, inline]), () => {
@@ -1696,11 +1706,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     } else {
       // Vertical tracks vary in width with their rails. The last fit is a starting point, not a ceiling.
       const poolKey = `${width}|${count}|${shownLevel}`;
-      let pool = tile ? tile.fittedRowPool ?? rowPool :
+      const refit = !tile || tile.refit;
+      let pool = !refit ? tile.fittedRowPool ?? rowPool :
         fitVertical && fittedPool?.key === poolKey ? Math.min(rowPool, fittedPool.pool) : rowPool;
       plotLayout = build(pool);
       const trackPitch = 104;
-      if (fitVertical && tile && plotLayout.crossExtent > tile.clipWidth && pool > count) {
+      if (fitVertical && !refit && plotLayout.crossExtent > tile.clipWidth && pool > count) {
         const estimated = pool - Math.ceil((plotLayout.crossExtent - tile.clipWidth) / trackPitch);
         // The minimum can make groups wider. Sample the neighboring pool before falling back to it.
         const smaller = new Set([Math.min(pool - 1, Math.max(count + 1, estimated)), count + 1, count]);
@@ -1710,7 +1721,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           if (reduced.crossExtent < plotLayout.crossExtent) plotLayout = reduced;
           if (reduced.crossExtent <= tile.clipWidth) break;
         }
-      } else if (fitVertical && !tile) {
+      } else if (fitVertical) {
         let ceiling = rowPool;
         for (let tries = 0; tries < 3; tries++) {
           const spare = width - plotLayout.crossExtent;
@@ -2082,6 +2093,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     storyStart = undefined;
     const settled = settleStart;
     settleStart = undefined;
+    const moving = settledPan;
+    settledPan = undefined;
     const animateChange = !storyMove && presentation === "calendar" &&
       (data || levelMoved && !motionSettings.enabled("transitions") || settled !== undefined);
     const previous = carry?.previous ?? (!animateChange ? undefined : dataChanged ? changeStart : settled ?? changes.capture());
@@ -2092,8 +2105,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     dataChanged = levelChanged = false;
     const frame = preparePaint(data || Boolean(storyMove));
+    const reuse = frame && moving && !data && !levelMoved && !storyMove &&
+      moving.domain.start === view.domain.start && moving.domain.end === view.domain.end &&
+      moving.frame.width === frame.width && moving.frame.height === frame.height &&
+      moving.frame.vertical === frame.vertical;
     return { data, level: levelMoved, previous, story: storyMove, version: paintVersion,
-      ...(frame && { frame, plan: layoutPaint(frame) }) };
+      ...(frame && { frame, plan: reuse ? moving.plan : layoutPaint(frame) }) };
   }
   // A level or data change's paint can exceed a frame. Its preparation and measurement (which only read layout
   // and write state for this paint) run in a task of their own after the request, and the frame renders.
@@ -2208,9 +2225,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   type TileState = { domain: TimeDomain; frame: PaintFrame; plan: ReturnType<typeof layoutPaint>;
     model: Timeline<N, E>; view: TimelineView };
   type TileBase = { frame: PaintFrame; domain: TimeDomain; length: number; contentHeight: number;
-    fittedRowPool: number | undefined; clipWidth: number;
+    fittedRowPool: number | undefined; clipWidth: number; width: string; height: string;
     claimed: Set<string>; straddle: Map<number, Set<string>>; states: Map<number, TileState | "drawn"> };
   let tileBase: TileBase | undefined;
+  let panPainted: PanPaint | undefined;
+  let settledPan: PanPaint | undefined;
+  let panMarks: MovingMarks = { shift: 0, marks: new Map() };
+  let panWarm: { cancel: () => void } | undefined;
   let tileTask: { urgent: boolean; cancel: () => void } | undefined;
   let tileAxes: HTMLElement[] = [];
   let paintedUnit: CalendarTicks["unit"] | undefined;
@@ -2260,6 +2281,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     tileTask?.cancel();
     tileTask = undefined;
     tileBase = undefined;
+    panWarm?.cancel();
+    panWarm = undefined;
+    panPainted = undefined;
+    panMarks = { shift: 0, marks: new Map() };
+    panPlot.remove();
+    panAxis.remove();
     tileTrack.replaceChildren();
     // A paint without tiles (phone rows, or a slow paint) must not keep an earlier, larger layer's scroll overflow.
     tileLayer.style.removeProperty("width");
@@ -2301,11 +2328,14 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const away = new Map([[0, beyond]]);
     markStraddlers(labels, ["data-gt-action"], away, "data-gt-beyond");
     markStraddlers(svg, ["data-gt-mark"], away, "data-gt-beyond");
-    tileLayer.style.width = `${svg.getAttribute("width") ?? 0}px`;
-    tileLayer.style.height = `${svg.getAttribute("height") ?? 0}px`;
+    const width = `${svg.getAttribute("width") ?? 0}px`;
+    const height = `${svg.getAttribute("height") ?? 0}px`;
+    tileLayer.style.width = width;
+    tileLayer.style.height = height;
     tileBase = { frame, domain, length: along, contentHeight, fittedRowPool, clipWidth: plotLayout.crossExtent,
-      claimed, straddle, states: new Map() };
+      width, height, claimed, straddle, states: new Map() };
     scheduleTiles();
+    warmPanPlot();
   }
   /** Tiles a drag at this offset needs: the view and at least one view length beyond each edge. */
   const tilesFor = (offset: number) => {
@@ -2317,6 +2347,89 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     return needed.sort((a, b) => Math.abs(a) - Math.abs(b));
   };
   let tileOffset = 0;
+  type PanPaint = { domain: TimeDomain; frame: PaintFrame; plan: ReturnType<typeof layoutPaint> };
+  /** Lays out and draws the moving view for this domain, reusing the marks the previous frame carries along. */
+  function renderPanPlot(domain: TimeDomain, base: TileBase) {
+    const saved = view;
+    try {
+      view = { ...view, domain };
+      const { axisLength, shownLevel } = base.frame;
+      const ticks = timeline.extent
+        ? timelineAxis(domain, axisLength, shownLevel, options.presentationData?.contextPeriods) : null;
+      const frame = { ...base.frame, ticks };
+      // The moving view is the layout the view would settle to here, so a release moves nothing.
+      const plan = layoutPaint(frame, { ...base, refit: true });
+      panMarks.shift = (domain.start - base.domain.start) * base.length / (base.domain.end - base.domain.start);
+      renderTimelinePlot(panSvg, panLabels, panAxis, size, view, plan.plotLayout, options.nodeLabel,
+        frame.plotAction, ticks, laneTitle, laneHeading,
+        { ...plotCaptions(frame, plan, base.contentHeight, true), moving: true, movingMarks: panMarks });
+      panPainted = { domain, frame, plan };
+    } finally {
+      view = saved;
+    }
+  }
+  // At rest the moving view of the painted span is drawn ahead, so a pan's first frame only redraws what moves.
+  function warmPanPlot() {
+    panWarm?.cancel();
+    const run = () => {
+      panWarm = undefined;
+      if (!tileBase || dragDomain || destroyed || panPainted) return;
+      renderPanPlot(tileBase.domain, tileBase);
+    };
+    if ("requestIdleCallback" in win!) {
+      const idle = win.requestIdleCallback(run);
+      panWarm = { cancel: () => win.cancelIdleCallback(idle) };
+    } else {
+      const timer = win!.setTimeout(run, 16);
+      panWarm = { cancel: () => win!.clearTimeout(timer) };
+    }
+  }
+  function drawPanPlot(domain: TimeDomain, offset: number, base: TileBase) {
+    if (panPainted?.domain.start !== domain.start || panPainted.domain.end !== domain.end) {
+      panWarm?.cancel();
+      panWarm = undefined;
+      tileTask?.cancel();
+      tileTask = undefined;
+      renderPanPlot(domain, base);
+    }
+    const residual = offset - (base.domain.start - domain.start) * base.length / (base.domain.end - base.domain.start);
+    panContent.style.translate = base.frame.vertical ? `0 ${residual}px` : `${residual}px 0`;
+    panAxis.style.setProperty("--gt-axis-pan", `${residual}px`);
+    attachPanPlot(base);
+    plotFrame.setAttribute("data-gt-pan-layout", "");
+  }
+  function attachPanPlot(base: TileBase) {
+    if (panAxis.parentNode !== axis) axis.append(panAxis);
+    if (panPlot.parentNode !== viewport) {
+      panPlot.style.width = base.width;
+      panPlot.style.height = base.height;
+      viewport.append(panPlot);
+    }
+  }
+  // A press that may become a drag mounts the moving view, hidden, so the browser lays it out before the drag's first
+  // frame shows it. Only the press holds it: it is not mounted while the view rests.
+  surface.addEventListener("pointerdown", (event) => {
+    if (!event.isPrimary || event.button !== 0 || dragDomain || presentation !== "calendar") return;
+    // Tiles set up after a paint in a task of their own; a press before that task sets them up now.
+    tileStart?.();
+    if (!tileBase) return;
+    if (!panPainted) {
+      panWarm?.cancel();
+      panWarm = undefined;
+      renderPanPlot(tileBase.domain, tileBase);
+    }
+    panContent.style.translate = "";
+    panAxis.style.removeProperty("--gt-axis-pan");
+    attachPanPlot(tileBase);
+  }, { signal, passive: true });
+  const releasePress = () => {
+    if (!dragDomain && !plotFrame.hasAttribute("data-gt-pan-layout")) {
+      panPlot.remove();
+      panAxis.remove();
+    }
+  };
+  win.addEventListener("pointerup", releasePress, { signal, passive: true });
+  win.addEventListener("pointercancel", releasePress, { signal, passive: true });
   /**
    * Only tiles between the painted span and the moving view are painted; the others keep their layout without drawing.
    * A tile the view has passed still draws the long records it claims, pinned at the view's leading edge. The tiles
@@ -2576,11 +2689,24 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let caught = false;
   // A glide that came to rest has committed its range; its moving drawing shows until the settled paint replaces it.
   let settling = false;
-  const setPan = (offset: number) => {
+  let panFrame: number | undefined;
+  const setPan = (offset: number, defer = false) => {
     tileStart?.();
+    tileOffset = offset;
+    if (defer && tileBase && dragDomain) {
+      panFrame ??= win.requestAnimationFrame(() => {
+        panFrame = undefined;
+        if (dragDomain) setPan(tileOffset);
+      });
+      return;
+    }
+    if (tileBase && dragDomain) {
+      drawPanPlot(dragDomain, offset, tileBase);
+      showRange(dragDomain);
+      return;
+    }
     plotFrame.style.setProperty("--gt-pan", `${offset}px`);
     if (!plotFrame.hasAttribute("data-gt-overscan")) plotFrame.setAttribute("data-gt-overscan", "");
-    tileOffset = offset;
     showTiles();
     const half = (tileBase?.length ?? Infinity) / 2;
     const shown = plotFrame.dataset.gtPanSide ?? "";
@@ -2608,6 +2734,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     playback.previewStart(domain.start);
   };
   const clearPan = () => {
+    if (panFrame !== undefined) win.cancelAnimationFrame(panFrame);
+    panFrame = undefined;
+    if (panPainted) warmPanPlot();
+    panPainted = undefined;
+    panPlot.remove();
+    panAxis.remove();
+    plotFrame.removeAttribute("data-gt-pan-layout");
     plotFrame.style.removeProperty("--gt-pan");
     plotFrame.removeAttribute("data-gt-overscan");
     delete plotFrame.dataset.gtPanSide;
@@ -2621,11 +2754,15 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const domain = dragDomain;
     const moved = commit && domain && domain.start !== view.domain.start;
     if (moved && presentation === "calendar") {
-      flipTiles = true;
-      try {
-        settleStart = changes.capture();
-      } finally {
-        flipTiles = false;
+      if (panPainted) {
+        settledPan = panPainted;
+      } else {
+        flipTiles = true;
+        try {
+          settleStart = changes.capture();
+        } finally {
+          flipTiles = false;
+        }
       }
     }
     surface.classList.remove("is-gliding");
@@ -2643,12 +2780,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     return { min: (view.domain.start - (bounds.end - span())) * pixels, max: (view.domain.start - bounds.start) * pixels };
   };
   const startAt = (offset: number) => view.domain.start - offset * span() / length();
-  const panTo = (offset: number) => {
+  const panTo = (offset: number, defer = false) => {
     const { min, max } = panLimits();
     const start = startAt(Math.min(max, Math.max(min, offset)));
     panOffset = offset;
     dragDomain = clampDomain({ start, end: start + span() }, extent()).domain;
-    setPan(offset);
+    setPan(offset, defer);
   };
   const snapStart = (start: number) => {
     const snapped = snapCalendarDay(start, { start, end: start + span() }, length());
@@ -2826,19 +2963,20 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         }
         const { min, max } = panLimits();
         const next = panOffset + delta;
-        panTo(next > max || next < min ? panOffset + delta * glideTiming.resistance : next);
+        panTo(next > max || next < min ? panOffset + delta * glideTiming.resistance : next, true);
         glide.track({ x: panOffset, y: 0 });
         return;
       }
       const start = (dragDomain ?? view.domain).start - delta * span() / length();
       dragDomain = clampDomain({ start, end: start + span() }, extent()).domain;
-      setPan((view.domain.start - dragDomain.start) / span() * length());
+      setPan((view.domain.start - dragDomain.start) / span() * length(), true);
     },
     endDrag(commit) {
       // A cancelled drag that began by catching a glide still springs back inside the extent.
       if ((commit || caught) && dragDomain && gliding() && startGlide()) return;
+      if (commit && dragDomain) return commitGlide();
       previewController.setPanning(false);
-      settleDrag(commit);
+      settleDrag(false);
       if (!panned) win.requestAnimationFrame(() => {
         if (!destroyed && !surface.classList.contains("is-panning")) paintLaneContinuations?.(viewport[scrollAxis()], true);
       });

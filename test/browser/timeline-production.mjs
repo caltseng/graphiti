@@ -1389,3 +1389,51 @@ for (const orientation of ["horizontal", "vertical"]) {
     assert.ok(zoomTask <= 150, `wheel zoom: ${zoomTask}ms task`);
   });
 }
+
+for (const orientation of ["horizontal", "vertical"]) {
+  // The live check that found a 55 ms task: zoomed in twice (1412-1651) and held through a 600 px drag.
+  test(`N: a zoomed-in ${orientation} production pan lays out what it reveals within the frame budget`, async (t) => {
+    const page = await pageFor(t, { viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" });
+    await page.evaluate(async (orientation) => {
+      const { mountProductionTimeline } = await import("/demo/production-timeline.mjs");
+      const host = document.createElement("main");
+      host.id = "scale-probe";
+      document.body.replaceChildren(host);
+      window.longTasks = [];
+      new PerformanceObserver((list) => window.longTasks.push(...list.getEntries().map(({ startTime, duration }) =>
+        ({ startTime, duration })))).observe({ type: "longtask" });
+      window.production = mountProductionTimeline(host, orientation);
+      const day = (year) => Date.UTC(year, 0, 1) / 86_400_000;
+      window.production.setView({ ...window.production.getView(), domain: { start: day(1412), end: day(1651) } });
+    }, orientation);
+    await page.waitForFunction(() => !document.querySelector("#scale-probe").getAnimations({ subtree: true }).length);
+    await page.waitForTimeout(500);
+    const box = await geometry(page.locator("#scale-probe .gt-viewport"));
+    const along = orientation === "vertical" ? "y" : "x";
+    const origin = { x: box.x + box.width / 2, y: box.y + Math.min(200, box.height / 2) };
+    await page.mouse.move(origin.x, origin.y);
+    await page.mouse.down();
+    const start = await page.evaluate(() => {
+      let last = performance.now();
+      window.panFrames = [];
+      const sample = (now) => { window.panFrames.push(now - last); last = now; window.panFrame = requestAnimationFrame(sample); };
+      window.panFrame = requestAnimationFrame(sample);
+      return last;
+    });
+    for (let i = 1; i <= 30; i++) {
+      await page.mouse.move(origin.x - (along === "x" ? 20 * i : 0), origin.y - (along === "y" ? 20 * i : 0));
+      await page.evaluate(() => new Promise(requestAnimationFrame));
+    }
+    const pan = await page.evaluate(() => {
+      cancelAnimationFrame(window.panFrame);
+      return { end: performance.now(), frames: window.panFrames.slice(1) };
+    });
+    await page.mouse.up();
+    const maxTask = await page.evaluate(([start, end]) => Math.max(0, ...window.longTasks
+      .filter((task) => task.startTime < end && task.startTime + task.duration > start).map(({ duration }) => duration)),
+    [start, pan.end]);
+    const panP95 = p95(pan.frames);
+    t.diagnostic(JSON.stringify({ orientation, panP95, maxTask }));
+    assert.ok(panP95 < 20 && maxTask <= 50, `pan: ${panP95}ms p95, ${maxTask}ms task`);
+  });
+}
