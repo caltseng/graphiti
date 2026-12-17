@@ -36,8 +36,12 @@ export function bindPanZoomGestures<Sample extends object>(
   surface: HTMLElement, signal: AbortSignal, options: GestureOptions<Sample>,
 ) {
   const pointers = new Map<number, Sample>();
+  const extraTouches = new Set<number>();
+  const active = () => pointers.size > 0 || extraTouches.size > 0;
+  let press: Sample | undefined;
   let input = "";
   let dragging = false;
+  let commitDrag = false;
   let suppressClick = false;
   let pinch: { distance: number; move: (to: Point, factor: number) => void } | undefined;
 
@@ -75,9 +79,11 @@ export function bindPanZoomGestures<Sample extends object>(
     });
   }
   function clear() {
-    const ids = [...pointers.keys()];
+    const ids = [...pointers.keys(), ...extraTouches];
     if (ids.length && options.suppressOnCancel) suppressClick = true;
     pointers.clear();
+    extraTouches.clear();
+    press = undefined;
     endPinch();
     const wasDragging = dragging;
     stopDrag();
@@ -87,14 +93,22 @@ export function bindPanZoomGestures<Sample extends object>(
     }
   }
   surface.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0 || pointers.size >= 2 ||
-        (pointers.size > 0 && (input !== "touch" || event.pointerType !== "touch"))) return;
+    if (event.button !== 0 || (active() && (input !== "touch" || event.pointerType !== "touch"))) return;
+    if (pointers.size >= 2 || (!pointers.size && extraTouches.size)) {
+      // Extra contacts don't drive the camera, but they still delay release.
+      extraTouches.add(event.pointerId);
+      capture(event.pointerId);
+      return;
+    }
+    const sample = options.sample(event);
     if (!pointers.size) {
       suppressClick = false;
       input = event.pointerType;
+      press = sample;
     }
-    pointers.set(event.pointerId, options.sample(event));
+    pointers.set(event.pointerId, sample);
     if (pointers.size === 2) {
+      press = undefined;
       dragging = suppressClick = true;
       for (const id of pointers.keys()) capture(id);
       rebase();
@@ -104,12 +118,15 @@ export function bindPanZoomGestures<Sample extends object>(
   }, { signal });
   surface.addEventListener("pointermove", (event) => {
     const last = pointers.get(event.pointerId);
-    if (!last || (input === "touch" && !dragging && pointers.size === 1 && options.nativeTouchScroll?.())) return;
+    if (!last) return;
     const sample = options.sample(event);
-    const before = options.project(last);
+    // Keep the latest contact for a pinch even while measuring drag slop from the press.
+    pointers.set(event.pointerId, sample);
+    if (input === "touch" && !dragging && pointers.size === 1 && options.nativeTouchScroll?.()) return;
+    const before = options.project(press ?? last);
     const after = options.project(sample);
     if (!dragging && Math.hypot(after.x - before.x, after.y - before.y) < 5) return;
-    pointers.set(event.pointerId, sample);
+    press = undefined;
     dragging = suppressClick = true;
     capture(event.pointerId);
     surface.classList.add(options.draggingClass);
@@ -127,13 +144,19 @@ export function bindPanZoomGestures<Sample extends object>(
   function end(event: PointerEvent) {
     // Implicit touch capture can transfer from a child to the surface.
     if (event.type === "lostpointercapture" && event.target !== surface) return;
-    if (!pointers.delete(event.pointerId)) return;
+    const tracked = pointers.delete(event.pointerId);
+    if (!tracked && !extraTouches.delete(event.pointerId)) return;
     if (event.type !== "pointerup" && options.suppressOnCancel) suppressClick = true;
-    endPinch();
-    if (!pointers.size) {
+    if (tracked) {
+      endPinch();
+      // Surplus touches can delay release but don't decide whether the drag commits.
+      if (!pointers.size) commitDrag = event.type === "pointerup";
+    }
+    if (!active()) {
+      press = undefined;
       const wasDragging = dragging;
       stopDrag();
-      if (wasDragging) options.endDrag?.(event.type === "pointerup");
+      if (wasDragging) options.endDrag?.(commitDrag);
     }
   }
   for (const type of ["pointerup", "pointercancel", "lostpointercapture"] as const) {
@@ -153,5 +176,5 @@ export function bindPanZoomGestures<Sample extends object>(
     const delta = wheelDeltaPixels(event, 240);
     options.zoom(event, Math.exp(-Math.max(-240, Math.min(240, delta)) / 240));
   }, { passive: false, signal });
-  return { clear, rebase };
+  return { clear, rebase, active };
 }

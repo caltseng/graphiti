@@ -194,6 +194,9 @@ Evidence: explorer `changeOrientation`, renderer controls and horizontal state.
 
 Support mouse/trackpad, relevant native scrolling, primary-button click-and-drag
 pan, one-finger pan, two-finger pinch and finger-transition/cancellation rebasing.
+Adding or lifting a contact must preserve scale until the pinch separation changes,
+including when touch samples arrive before the next paint.
+The idle round-unit settle must not move the camera while a contact remains down.
 Expose keyboard and button-operable earlier/later, zoom and fit actions.
 Distinguish activation from gestures.
 

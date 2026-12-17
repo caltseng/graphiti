@@ -735,9 +735,12 @@ separates release activation from a pan. The camera dismisses hover previews
 at that threshold rather than relying on pointer exit during capture. Hover
 resumes on fresh pointer movement, not capture release or focus restoration.
 Moving from a trigger into its preview has a 160 ms grace period.
-The drawing translates before the
-layout catches up at settle. One finger pans; a second finger pinches and leaving one down
-continues panning from its last position. Drag across the plot to scroll tracks.
+The drawing translates before the layout catches up at settle. One finger pans;
+adding a second finger starts the pinch from both latest contact positions, even
+before the first finger crosses the drag threshold. Lifting one finger preserves
+the current scale and continues panning from the remaining contact; the idle
+round-unit settle waits until the final contact lifts, including extra touches
+that did not steer the pinch. Drag across the plot to scroll tracks.
 Outside the plot the page keeps native gestures; Shift+wheel is not intercepted.
 Use the toolbar or focus the plot and press its time-axis arrows, `+`/`-`, or
 Home. The date range reports inclusive dates touched by the visible domain;
