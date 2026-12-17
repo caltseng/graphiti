@@ -1114,6 +1114,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         for (const endpointId of endpointIds) {
           const label = `Show ${labelOf(endpointId)} on chart`;
           const endpoint = timelineButton(doc, label);
+          const direction = endpointId === record?.source ? "From" : "To";
+          endpoint.title = `${direction} ${labelOf(endpointId)}`;
+          const prefix = el(doc, "span", "", `${direction}: `);
+          prefix.setAttribute("aria-hidden", "true");
+          endpoint.prepend(prefix);
+          endpoint.setAttribute("aria-description", endpoint.title);
           endpoint.className = "gt-show-endpoint";
           endpoint.hidden = true;
           endpoint.dataset.gtListKey = JSON.stringify([id, endpointId]);
@@ -1882,7 +1888,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       restoreDomain = undefined;
       if (domain && Math.abs(domain.start - view.domain.start) * frame.axisLength / span() > 0.01) {
         view = { ...view, domain };
+        // Remeasure the destination without losing the pre-zoom animation snapshot.
+        const { source } = frame.carry;
         frame = preparePaint(true);
+        if (frame) frame.carry.source = source;
         plan = frame && layoutPaint(frame);
         notify();
       }
@@ -2175,6 +2184,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     } else showRange(view.domain);
     clearPan();
     syncCalendarTabStops();
+    if (lists.isOpen()) updateEndpointVisibility?.();
     markOnScreen();
     if (Math.abs(committedOffset) > 3 * length()) {
       panned = true;

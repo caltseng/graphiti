@@ -79,7 +79,10 @@ async function mountHiddenWireProbe(compact = false) {
   const host = document.createElement("div");
   document.body.prepend(host);
   host.id = "hidden-wire-probe";
+  const index = document.createElement("aside");
+  host.after(index);
   window.probe = mountTimeline(host, model.value, { name: "Hidden wire probe", nodeLabel: n => n.id,
+    relationshipListHost: index, motion: { glide: false },
     ...(compact ? { density: "compact", maxPlotHeight: 1800 } : {}),
     initialView: { ...resetTimelineView(model.value), domain: {
       start: Date.parse("2000-01-01") / 86400000, end: Date.parse(compact ? "2010-01-01" : "2001-01-01") / 86400000,
@@ -106,9 +109,27 @@ test("L: world routes retain grouped targets and offscreen sources at their real
   await page.keyboard.press("Escape");
   await page.evaluate((view) => window.probe.setView(view), initial);
   await nextFrame(page);
-  await page.evaluate(() => window.probe.reveal({ kind: "node", id: "earlier" }));
+  await root.locator(".gt-lists-toggle").click();
+  const viewport = root.locator(".gt-viewport");
+  await viewport.scrollIntoViewIfNeeded();
+  await nextFrame(page);
+  const to = page.locator('.gt-external-list .gt-show-endpoint[title="To solo"]');
+  assert.equal(await to.count(), 1);
+  assert.equal(await to.isVisible(), false);
+  const { x, y, width } = await geometry(viewport);
+  await page.mouse.move(x + width * .2, y + 8);
+  await page.mouse.down();
+  await page.mouse.move(x + width * .7, y + 8, { steps: 5 });
+  await page.mouse.up();
   await nextFrame(page);
   assert.ok((await viewOf(page)).domain.start < initial.domain.start);
+  assert.ok(await to.isVisible(), "the retained pan exposes the newly offscreen target action");
+  const from = page.locator('.gt-external-list .gt-show-endpoint[title="From earlier"]');
+  assert.ok(await from.isVisible());
+  await from.focus();
+  await page.keyboard.press("Enter");
+  await nextFrame(page);
+  assert.ok((await viewOf(page)).domain.start <= Date.parse("1998-06-01") / 86400000);
   assert.deepEqual((await viewOf(page)).selection, { kind: "node", id: "earlier" });
 });
 

@@ -409,9 +409,10 @@ Settling never reallocates rows, adds or drops marks or moves them more than 2 p
      phones, support keyboard row navigation, and return focus to the trigger on Escape.
    - Selecting or focusing an entry shows each incident relationship with both endpoint names,
      the phrase and the date.
-6. **Endpoints stay identifiable.** When an endpoint is outside the visible domain, in another
-   scrolled lane, or inside a group, the route ends in a labeled stub naming it
-   (`from French Third Republic`) and activating the stub reveals it. Crossings and true
+6. **Endpoints stay identifiable.** When an endpoint is outside the visible domain or inside
+   a group, keep the full route in world space and expose its named From/To reveal action
+   in the fixed relationship list. For another scrolled lane use a labeled continuation stub
+   (`from French Third Republic`). Keyboard activation reveals the endpoint. Crossings and true
    junctions are visually distinct.
 7. **A visible key.** Every encoding in use (line styles, bar styles/colors, arrowheads,
    group styling, uncertainty bands) appears in a compact key attached to the plot.
