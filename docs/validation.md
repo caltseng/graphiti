@@ -1301,9 +1301,12 @@ The inline-citation update's first local quick run on the same reported setup
 met the timing targets: 97.6 ms worst cold switch, 16.8 ms worst orbit p95,
 and 38.3 ms worst selection p95. After review fixes, one run met the timing
 targets but fell below the draw-count check on three workloads despite
-visible orbit movement. An isolated repeat passed, as did the final run
+visible orbit movement. An isolated repeat passed, as did the run
 after the alignment and focus fixes: 155.9 ms worst cold switch, 16.8 ms
 worst orbit p95, and 61.8 ms worst selection p95 across six workloads.
+After preserving focus across default marker renumbering, all six workloads
+passed: 160.6 ms worst cold switch, 16.8 ms worst orbit p95, and 46 ms worst
+selection p95.
 These short samples do not establish a performance improvement.
 
 The [hosted SwiftShader run for shared camera controls](https://github.com/caltseng/graphiti/actions/runs/49696695814)

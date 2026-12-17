@@ -332,9 +332,10 @@ async function mountNamedHistory(t) {
       ] : undefined,
       edgeCitations: ({ id }) => id === "heath-split" ? transferCitations : undefined,
     });
-    window.refreshNamedHistory = (sources) => {
-      transferCitations = sources === "both" ? [register, audit] :
+    window.refreshNamedHistory = (sources, useDefaultMarkers = false) => {
+      const entries = sources === "both" ? [register, audit] :
         sources === "reordered" ? [audit, register] : sources === "audit" ? [audit] : [register];
+      transferCitations = useDefaultMarkers ? entries.map(({ name, href }) => ({ name, href })) : entries;
       window.probe.update(model.value);
     };
   });
@@ -460,8 +461,14 @@ test("L: calendar names groups, fits route badges and preserves exact relationsh
     await nextFrame(page);
     assert.deepEqual(await preview.getByRole("link").allTextContents(), ["[3]", "[8]"]);
     assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Source 8: Heath transfer register");
+    await page.evaluate(() => window.refreshNamedHistory("both", true));
+    await preview.getByRole("link", { name: "Source 1: Heath transfer register" }).focus();
+    await page.evaluate(() => window.refreshNamedHistory("reordered", true));
+    const renumberedRegister = preview.getByRole("link", { name: "Source 2: Heath transfer register" });
+    assert.ok(await renumberedRegister.evaluate((link) => link === document.activeElement),
+      "the same source retains focus when its default marker changes");
     await page.evaluate(() => window.refreshNamedHistory("audit"));
-    await register.waitFor({ state: "detached" });
+    await renumberedRegister.waitFor({ state: "detached" });
     const transfer = preview.getByRole("button", { name: /Select: Original Maritime.*Heath Watch.*Transfer of the Heath service/ });
     assert.ok(await transfer.evaluate((button) => button === document.activeElement));
     await page.keyboard.press("Escape");

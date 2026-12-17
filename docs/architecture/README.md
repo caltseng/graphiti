@@ -57,7 +57,9 @@ and link tooltip. A destination is required; use a relative or HTTP(S) URL.
 Graphiti leaves source documents and source-list destinations to the host.
 At narrow widths long sequences may wrap between complete markers. Timeline's
 relationship preview includes the same markers, credits and destinations when
-copied as text. If you serve chart CSS directly instead of bundling it, keep
+copied as text. On refresh the preview keeps keyboard focus on the same source
+in its row, even if a default marker changes, when its name and destination
+uniquely identify it. If you serve chart CSS directly instead of bundling it, keep
 `citations-browser.css` alongside the chart stylesheets so their imports load.
 
 | Browser mount | Where to supply citations | Cited content |

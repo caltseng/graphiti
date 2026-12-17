@@ -39,8 +39,10 @@ export function appendCitations(line: HTMLElement, citations: readonly ChartCita
 }
 
 export function matchingCitation(scope: Element | null | undefined, previous: HTMLAnchorElement) {
-  return scope && Array.from(scope.querySelectorAll<HTMLAnchorElement>(".graphiti-citations a")).find((link) =>
-    link.href === previous.href && link.title === previous.title && link.textContent === previous.textContent);
+  const sameSource = Array.from(scope?.querySelectorAll<HTMLAnchorElement>(".graphiti-citations a") ?? [])
+    .filter((link) => link.href === previous.href && link.title === previous.title);
+  return sameSource.find((link) => link.textContent === previous.textContent) ??
+    (sameSource.length === 1 ? sameSource[0] : undefined);
 }
 
 export function citedControl(control: HTMLButtonElement, citations: readonly ChartCitation[] | undefined): HTMLElement {
