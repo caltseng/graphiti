@@ -3409,6 +3409,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (frame !== null) win.cancelAnimationFrame(frame);
       early.port1.close();
       settleRender.port1.close();
+    selectionRender.port1.close();
       tileChannel?.port1.close();
       root.remove();
       listRoot?.remove();
