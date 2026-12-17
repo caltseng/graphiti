@@ -263,7 +263,8 @@ activated chart control and announce the selection politely. Show built-in
 details beside the mark or in a phone bottom sheet, without moving either
 scroll position. While the floating Key and lists panel is open, details never
 cover its controls: on desktop they sit beside the panel, and on phones the
-lists sheet shortens so the details sheet stacks above it. Document an explicit key to enter details and return focus to
+lists sheet shortens so the details sheet stacks above it. Document an explicit
+key to enter details and return focus to
 the selected control on close. Let hosts opt out of the inspector without
 opting out of selection, highlighting, announcements or callbacks.
 A host filter may narrow the visible lane set. Wrap/truncate labels
