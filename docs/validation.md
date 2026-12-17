@@ -1798,10 +1798,13 @@ attributed 11% of the first-Decades render task to drawing relationship
 wires and captions, and most of the rest to the forced layout of the motion
 FLIP and the frame-end style, layout and paint of the moved cards. The third
 change draws the relationship layer in a message task after that frame when
-an early-prepared level change has nothing selected, focused or previewed in
+an early-prepared, animated level change has nothing selected, focused or previewed in
 the plot. Story, playback and phone paints still draw it in the
 paint. The new wires appear one task later and skip the paint's fade. A pan
-or tile set-up draws them first, and a newer paint drops them. In the same
+or tile set-up draws them first, and a newer paint drops them.
+Because that task can now run after the next paint, tile set-up reads a
+card's inline style before it marks the card as straddling a tile edge, so
+Chromium's lazily added style attribute keeps one place in the markup. In the same
 profiled local test, the render task went from 119.7 to 55.7 ms; the
 relationships took a separate 22.2 ms task. Host load differed between the
 traces, so only the hosted cohort decides the gate.

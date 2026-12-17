@@ -2215,10 +2215,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const focused = active();
     const titleFocus = returnLaneFocus ?? (focused instanceof HTMLElement ? focused.dataset.gtLaneFocus : undefined);
     returnLaneFocus = undefined;
-    // Only a level change with nothing selected, focused or previewed in the plot defers its relationships; any of
-    // those restores or decorates a relationship control during this paint.
+    // Only an animated level change with nothing selected, focused or previewed in the plot defers its relationships;
+    // a selection, focus or preview restores or decorates a relationship control during this paint.
     const { carry } = frame;
-    const routesLater = fresh && Boolean(early?.level) && mounted && !plan.phone && !storyMove && !frame.storyPlot &&
+    const routesLater = fresh && Boolean(early?.level) && mounted && motionSettings.enabled("transitions") &&
+      !plan.phone && !storyMove && !frame.storyPlot &&
       !motionSettings.enabled("playback") && !view.selection && !carry.key && !carry.previewState.key &&
       !carry.previewState.focused;
     const { plotLayout, marks, drawRoutes } = renderPaint(frame, plan, data, routesLater);
@@ -2326,7 +2327,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       for (const node of scope.querySelectorAll(`[${attribute}]`)) {
         const ids = keyIds(node.getAttribute(attribute));
         const sides = [...straddle.keys()].filter((side) => ids.some((id) => straddle.get(side)!.has(id)));
-        if (sides.length) node.setAttribute(name, sides.join(" "));
+        if (sides.length) {
+          // Chromium adds a CSSOM-written style attribute to the markup lazily, on first read. Read it first, so the
+          // serialized attribute order doesn't depend on whether something read the attributes before this task.
+          node.getAttribute("style");
+          node.setAttribute(name, sides.join(" "));
+        }
       }
     }
   };
@@ -2352,7 +2358,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     tileChannel.port2.postMessage(undefined);
   }
   // A level change prepared early draws its relationship wires and captions in a task after its first frame, so the
-  // paint task renders, lays out and animates only the cards. Tile set-up, a pan or the next paint comes after them.
+  // paint task renders, lays out and animates only the cards. Tile set-up or a pan draws them first; a newer paint,
+  // which redraws the plot, drops them.
   let routeStart: (() => void) | undefined;
   let routeChannel: MessageChannel | undefined;
   function deferRoutes(draw: () => void) {

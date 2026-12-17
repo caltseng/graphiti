@@ -236,7 +236,7 @@ one scrollable chart frame with a single date axis. Three seams are shared acros
   it also plans relationship bundles and measures route captions in the
   measurement container; `renderPaint` still places and mounts all marks,
   using the same measurement fallback if preparation was invalidated. When
-  such a level change has no plot selection, focus or preview, and
+  such an animated level change has no plot selection, focus or preview, and
   is neither a story nor playback paint, its relationship wires and captions
   are drawn in a message task after the paint; a pan or tile set-up draws
   them first and a newer paint drops them.
