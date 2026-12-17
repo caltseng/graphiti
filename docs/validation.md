@@ -1780,6 +1780,17 @@ first transition still took 113 ms locally, versus 107 ms before the
 change. This confirms the work moved, not that the whole transition got
 faster. Only the fixed hosted cohort can establish the hosted budget result.
 
+Overscan tiles (#124) brought the miss back on `main`: `2759ee6` recorded
+52 ms on both sampled EPYC 7763 runs, against 5/5 passes on `03578eb`.
+The ported planning change alone passed 3 of 5 (51 and 57 ms misses). Each
+paint ran `startTiles` in the render task, so marking straddling records
+across every painted card and mark, and the style work it invalidates,
+landed in the first-Decades frame. The CPU profile put about 2 ms of script
+in `startTiles` alone. #130 now runs tile set-up in its own message task
+after every paint but the mount paint, which covers this first Decades
+paint. With deferral limited to early-prepared paints, in six interleaved
+local runs each of the unchanged vertical M0 test, first Decades went from
+63, 53, 0, 52, 55 and 0 ms on `2759ee6` to 0, 0, 0, 0, 0 and 54 ms.
 #### Filtering during a timeline level change
 
 The follow-up restores the two `timeline ... interrupted` cases from `54b5af2`
