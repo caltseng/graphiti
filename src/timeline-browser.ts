@@ -244,7 +244,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const tileTrack = el(doc, "div", "gt-tile-track");
   tileLayer.append(tileTrack);
   viewport.append(surface, tileLayer);
-  const motion = bindTimelineMotion(surface, win, motionSettings);
+  const motion = bindTimelineMotion(surface, win, motionSettings, () => resumeTiles());
   // While a settled pan is captured, the overscan tiles' cards are where the moving drawing showed them.
   let flipTiles = false;
   // A straddling record's hidden copy (see the overscan tiles) is not where the reader sees it.
@@ -2237,9 +2237,14 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   // returning, it runs in its own task rather than the paint's: in a level change, glide commit, story step or
   // selection repaint it pushed the paint task past the 50 ms budget on slower runners. A pan that begins first
   // sets the tiles up before its first frame. A message, unlike a timer, adds no timer resource.
+  // Neither set-up nor idle tile steps run during a zoom transition or before a queued paint, which clears them: each
+  // step is a whole tile layout or render, so on slower runners one landing between transition frames delayed the
+  // next frame. They resume after the frame that paints the settled transition.
   let mounted = false;
   let tileStart: (() => void) | undefined;
   let tileChannel: MessageChannel | undefined;
+  let tileResume: number | null = null;
+  const tilesWait = () => frame !== null || motion.active();
   function deferTiles(frame: PaintFrame, contentHeight: number, plotLayout: Layout<N, E>,
     fittedRowPool: number | undefined) {
     // The tiles continue the painted span, even if the view changes before they are set up.
@@ -2248,14 +2253,29 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       tileStart = undefined;
       startTiles(frame, contentHeight, plotLayout, fittedRowPool, domain, along);
     };
+    postTileStart();
+  }
+  function postTileStart() {
     if (!tileChannel) {
       tileChannel = new win!.MessageChannel();
-      tileChannel.port1.onmessage = () => tileStart?.();
+      tileChannel.port1.onmessage = () => {
+        if (!tilesWait()) tileStart?.();
+      };
     }
     tileChannel.port2.postMessage(undefined);
   }
+  function resumeTiles() {
+    if (destroyed || tileResume !== null) return;
+    tileResume = win!.requestAnimationFrame(() => {
+      tileResume = null;
+      if (tileStart) postTileStart();
+      else scheduleTiles();
+    });
+  }
   function clearTiles() {
     tileStart = undefined;
+    if (tileResume !== null) win!.cancelAnimationFrame(tileResume);
+    tileResume = null;
     releasePins();
     tileTask?.cancel();
     tileTask = undefined;
@@ -2447,6 +2467,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     tileTask?.cancel();
     const run = () => {
       tileTask = undefined;
+      // Outside a drag, tile steps wait for a zoom transition or queued paint (see resumeTiles).
+      if (!dragDomain && tilesWait()) return;
       if (tileStep()) scheduleTiles(Boolean(dragDomain));
     };
     if (urgent || !("requestIdleCallback" in win!)) {
@@ -2592,6 +2614,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (side) plotFrame.dataset.gtPanSide = side;
       else delete plotFrame.dataset.gtPanSide;
     }
+    // A tile the moving view already shows is drawn before this frame: tiles wait out zoom transitions, so a pan
+    // that starts just after one can reach a span no tile has drawn yet.
+    const along = tileBase?.length ?? 1;
+    const shows = (k: number) => k * along < along - offset && (k + 1) * along > -offset;
+    while (tileBase && tilesFor(offset).some((k) => shows(k) && tileBase!.states.get(k) !== "drawn") && tileStep());
     placePins(offset);
     if (tileBase && tilesFor(offset).some((k) => tileBase!.states.get(k) !== "drawn")) scheduleTiles(true);
     // The range and paused playback date follow the moving view; ticks move with the drawing.
