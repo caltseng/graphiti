@@ -976,7 +976,8 @@ long task. They include attempt 2 of run 49922924807 and the pre-merge runs of
 
 Round 1 moves preparation and measurement into the posted task before the
 render frame. Every hosted Timeline browser run whose head contains `51889b1`
-was a first attempt. Between 2026-12-17 00:59 and 05:06 UTC, 116 such runs
+was a first attempt. Logs were collected at 05:15 UTC. The 116 such runs that
+had completed by then started between 2026-12-17 00:59 and 05:06 UTC. They
 reported **no long task on any of the six horizontal transitions**. All passed
 the unchanged gate. By runner class: EPYC 7763 26, EPYC 9V74 30, Xeon 6975P-C
 30, Xeon Platinum 8573C 14, EPYC 9V45 10, and Xeon 6973P-C 6. The EPYC 7763
@@ -993,6 +994,41 @@ after round 1, because its level change costs more. It stays quarantined
 under its own item. The horizontal probe leaves the quarantine registry and
 returns to the required **Gate production-scale timeline motion** step, with
 its sampler, assertions and limits unchanged.
+
+Fresh Timeline browser runs on the re-enabling head `df89b2e` ran horizontal M0
+in the blocking gate step. Every run listed is a first attempt and passed;
+none was rerun. Across the six transitions, M0 reported no long task.
+The 26 consecutive runs cover EPYC 7763 (5), EPYC 9V74 (6), Xeon 6975P-C (8),
+Xeon Platinum 8573C (3), EPYC 9V45 (3) and Xeon 6973P-C (1).
+
+| Run | Event | Attempt | Runner | Frame p95 | Longest task |
+|---|---|---|---|---|---|
+| [49982890316](https://github.com/caltseng/graphiti/actions/runs/49982890316) | pull_request | 1 | Xeon 6975P-C | 16.8 ms | 0 ms |
+| [49982917471](https://github.com/caltseng/graphiti/actions/runs/49982917471) | workflow_dispatch | 1 | EPYC 9V45 | 16.8 ms | 0 ms |
+| [49982926439](https://github.com/caltseng/graphiti/actions/runs/49982926439) | workflow_dispatch | 1 | EPYC 7763 | 16.7 ms | 0 ms |
+| [49982934745](https://github.com/caltseng/graphiti/actions/runs/49982934745) | workflow_dispatch | 1 | Xeon Platinum 8573C | 16.7 ms | 0 ms |
+| [49982942775](https://github.com/caltseng/graphiti/actions/runs/49982942775) | workflow_dispatch | 1 | EPYC 9V74 | 16.7 ms | 0 ms |
+| [49982951238](https://github.com/caltseng/graphiti/actions/runs/49982951238) | workflow_dispatch | 1 | Xeon Platinum 8573C | 16.7 ms | 0 ms |
+| [49982959109](https://github.com/caltseng/graphiti/actions/runs/49982959109) | workflow_dispatch | 1 | EPYC 7763 | 16.8 ms | 0 ms |
+| [49982966199](https://github.com/caltseng/graphiti/actions/runs/49982966199) | workflow_dispatch | 1 | EPYC 9V45 | 16.8 ms | 0 ms |
+| [49982973972](https://github.com/caltseng/graphiti/actions/runs/49982973972) | workflow_dispatch | 1 | EPYC 7763 | 16.8 ms | 0 ms |
+| [49982982221](https://github.com/caltseng/graphiti/actions/runs/49982982221) | workflow_dispatch | 1 | Xeon 6975P-C | 16.8 ms | 0 ms |
+| [49982993594](https://github.com/caltseng/graphiti/actions/runs/49982993594) | workflow_dispatch | 1 | Xeon 6975P-C | 16.7 ms | 0 ms |
+| [49983002741](https://github.com/caltseng/graphiti/actions/runs/49983002741) | workflow_dispatch | 1 | EPYC 9V45 | 16.7 ms | 0 ms |
+| [49983010340](https://github.com/caltseng/graphiti/actions/runs/49983010340) | workflow_dispatch | 1 | Xeon 6975P-C | 16.7 ms | 0 ms |
+| [49983019337](https://github.com/caltseng/graphiti/actions/runs/49983019337) | workflow_dispatch | 1 | EPYC 9V74 | 16.8 ms | 0 ms |
+| [49983027383](https://github.com/caltseng/graphiti/actions/runs/49983027383) | workflow_dispatch | 1 | Xeon Platinum 8573C | 16.7 ms | 0 ms |
+| [49983035868](https://github.com/caltseng/graphiti/actions/runs/49983035868) | workflow_dispatch | 1 | EPYC 7763 | 16.8 ms | 0 ms |
+| [49983044227](https://github.com/caltseng/graphiti/actions/runs/49983044227) | workflow_dispatch | 1 | Xeon 6975P-C | 16.7 ms | 0 ms |
+| [49983053283](https://github.com/caltseng/graphiti/actions/runs/49983053283) | workflow_dispatch | 1 | EPYC 7763 | 16.8 ms | 0 ms |
+| [49983061536](https://github.com/caltseng/graphiti/actions/runs/49983061536) | workflow_dispatch | 1 | Xeon 6975P-C | 16.7 ms | 0 ms |
+| [49983069580](https://github.com/caltseng/graphiti/actions/runs/49983069580) | workflow_dispatch | 1 | Xeon 6973P-C | 16.8 ms | 0 ms |
+| [49983079263](https://github.com/caltseng/graphiti/actions/runs/49983079263) | workflow_dispatch | 1 | EPYC 9V74 | 16.7 ms | 0 ms |
+| [49983087994](https://github.com/caltseng/graphiti/actions/runs/49983087994) | workflow_dispatch | 1 | Xeon 6975P-C | 16.7 ms | 0 ms |
+| [49983097005](https://github.com/caltseng/graphiti/actions/runs/49983097005) | workflow_dispatch | 1 | Xeon 6975P-C | 16.7 ms | 0 ms |
+| [49983106121](https://github.com/caltseng/graphiti/actions/runs/49983106121) | workflow_dispatch | 1 | EPYC 9V74 | 16.8 ms | 0 ms |
+| [49983114662](https://github.com/caltseng/graphiti/actions/runs/49983114662) | workflow_dispatch | 1 | EPYC 9V74 | 16.8 ms | 0 ms |
+| [49983186784](https://github.com/caltseng/graphiti/actions/runs/49983186784) | workflow_dispatch | 1 | EPYC 9V74 | 16.8 ms | 0 ms |
 
 #### Round 2: prepare data changes in the same task
 
