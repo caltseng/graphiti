@@ -562,6 +562,12 @@ initial card and stays fixed along with card identities, positions and widths
 through drag and settle. This fixture is independent of ChurchTree's data and
 host gesture timing.
 
+A second synthetic phone fixture exposes a gap if the search considers only
+full-fit boundaries: 22/69 blank frames at offset 734. Including partial
+visibility boundaries selected offset 617 and showed a drawn card in all 72
+sampled frames while fully fitting the initial card and preserving the same
+settled date, layout and cross-scroll.
+
 [Focused Chromium checks](../test/browser/timeline-milestones.mjs) use a synthetic
 two-lane denominational fixture (1814, 1845, 1880, 1895, 1897, 1907 and 1988 starts)
 at 1440x900, 1227x870 at 1.5x and 390x844 at 3x in both orientations. With the

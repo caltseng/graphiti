@@ -2046,6 +2046,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const offsets = new Set<number>([Math.round(fallback)]);
     const inWindow: { min: number; max: number }[] = [];
     for (const { x, right, y } of nearby) {
+      // Partial visibility changes at different offsets than a full fit.
+      offsets.add(Math.max(0, Math.floor(x - visible) + 1));
+      offsets.add(Math.min(maxScroll, Math.ceil(right - axisCross) - 1));
       const min = Math.max(0, Math.ceil(right - visible));
       const max = Math.min(maxScroll, Math.floor(x - axisCross));
       if (min <= max) {

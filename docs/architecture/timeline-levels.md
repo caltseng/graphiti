@@ -199,6 +199,7 @@ vertical years views, compare offsets that fully fit an in-window card and prefe
 that puts the nearest gap in visible starts farthest from the initial window. The search
 looks up to two window lengths in either direction and breaks ties by uninterrupted
 coverage, then by coverage from fully visible cards.
+Partly visible neighbors count toward coverage, but at least one initial card must fit fully.
 Never scroll a visible annotation out of view or override an initial selection or lane focus. This does not
 reorder lanes, move cards along time, or scroll across lanes while panning or settling.
 

@@ -16,8 +16,8 @@ const lanes = [
 const baptist = lanes[0][1].map(([id]) => id);
 
 const mountLanes = (page, { orientation, presentationData, edges = [], data = lanes, domain, fullHeight = false,
-  milestoneTitle, fixedPlot }) =>
-  page.evaluate(async ({ lanes, orientation, presentationData, edges, domain, fullHeight, milestoneTitle, fixedPlot }) => {
+  milestoneTitle, fixedPlot, hideLaneTitles }) =>
+  page.evaluate(async ({ lanes, orientation, presentationData, edges, domain, fullHeight, milestoneTitle, fixedPlot, hideLaneTitles }) => {
   const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
   const { mountTimeline } = await import("/dist/timeline-browser.js");
   const date = (year) => ({ value: String(year) });
@@ -43,14 +43,14 @@ const mountLanes = (page, { orientation, presentationData, edges = [], data = la
   window.probe?.destroy();
   document.body.replaceChildren(host);
   window.probe = mountTimeline(host, model.value, { nodeLabel: (record) => record.label,
-    ...(!fixedPlot && { laneTitle: (lane) => lane }),
+    ...(!fixedPlot && !hideLaneTitles && { laneTitle: (lane) => lane }),
     ...(fullHeight || fixedPlot ? { motion: { entrance: false } } : {}),
     ...(fullHeight ? { density: "compact" } : {}),
     ...(milestoneTitle && { groupTitle: (members) => members[0].record.id === "milestone" ? milestoneTitle : undefined }),
     ...(presentationData ? { presentationData: { ...presentationData, ...(presentationData.eras ? { eras:
       presentationData.eras.map((era) => ({ ...era, start: date(era.start), end: date(era.end) })) } : {}) } } : {}),
     initialView: { ...resetTimelineView(model.value), orientation, ...(domain && { domain }) } });
-}, { lanes: data, orientation, presentationData, edges, domain, fullHeight, milestoneTitle, fixedPlot });
+}, { lanes: data, orientation, presentationData, edges, domain, fullHeight, milestoneTitle, fixedPlot, hideLaneTitles });
 
 /** Card geometry along time beside the anchor geometry of the dated members, independent of printed dates. */
 const cards = (page) => page.evaluate(() => {
@@ -243,16 +243,20 @@ for (const [orientation, annotation] of [
   });
 }
 
-test("P0-05 / N: a narrow explicit years window draws cards through a 600px earlier pan", async (t) => {
-  const page = await pageFor(t, { viewport: { width: 390, height: 844 }, hasTouch: true },
+const nearbyYears = { 5: 1959, 7: 1969, 8: 1981, 11: 2016 };
+const assertNarrowYearsPan = async (t, hideLaneTitles) => {
+  const page = await pageFor(t, { viewport: { width: 390, height: 844 }, hasTouch: true,
+    ...(hideLaneTitles && { reducedMotion: "reduce" }) },
     { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
-  const data = crowded.map(([lane, entries], i) => [lane, [
+  const data = hideLaneTitles ? Array.from({ length: 12 }, (_, i) => [`Lane ${i}`,
+    [1800, ...(i in nearbyYears ? [nearbyYears[i]] : [])].map((year) => [`${i}:${year}`, `Record ${i} ${year}`, year])])
+    : crowded.map(([lane, entries], i) => [lane, [
     ...entries.filter(([, , year]) => year < 1940 || year > 1977),
     ...([[], [], [], [1947, 1961], [1950], [1968, 1974], [1960, 1962], [1946, 1968],
       [1959, 1968], [1970], [1974], [1958, 1973], [1957]][i] ?? [])
       .map((year) => [`district-${i}-${year}`, `Regional Assembly ${i + 1}`, year]),
   ]]);
-  await mountLanes(page, { orientation: "vertical", data, fullHeight: true,
+  await mountLanes(page, { orientation: "vertical", data, fullHeight: true, hideLaneTitles,
     domain: { start: days(1964), end: days(1976) } });
   await nextFrame(page);
   assert.equal(await page.evaluate(() => window.probe.getLevel()), "years");
@@ -266,7 +270,7 @@ test("P0-05 / N: a narrow explicit years window draws cards through a 600px earl
     nodes.map(({ dataset, style }) => [dataset.gtAction, style.left, style.top, style.width]));
   const before = await positions();
   const screenshots = process.env.GRAPHITI_TIMELINE_POOL_SCREENSHOTS;
-  if (screenshots) await page.screenshot({ path: join(screenshots, "explicit-years-phone.png") });
+  if (screenshots && !hideLaneTitles) await page.screenshot({ path: join(screenshots, "explicit-years-phone.png") });
   await plot.evaluate((node) => {
     const frames = [];
     const sample = () => {
@@ -314,7 +318,11 @@ test("P0-05 / N: a narrow explicit years window draws cards through a 600px earl
   assert.equal(blank.length, 0, "every sampled frame has a drawn card inside the plot");
   assert.ok(initial.cards.some(({ fullyInPlot, visible }) => fullyInPlot && visible),
     "the initial reveal fully fits a drawn card");
-});
+};
+test("P0-05 / N: a narrow explicit years window draws cards through a 600px pan with titled lanes",
+  (t) => assertNarrowYearsPan(t, false));
+test("P0-05 / N: a narrow explicit years window keeps partially visible neighbors during a 600px pan",
+  (t) => assertNarrowYearsPan(t, true));
 
 test("P0-04 / P0-12: initial reveal uses the milestone track after classic scrollbar layout settles", async (t) => {
   const page = await pageFor(t, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" },
