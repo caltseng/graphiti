@@ -467,14 +467,16 @@ test("PIE-G/H: leaf stays selected on the same pie until dismissed", async (t) =
   assert.equal(await title(gallery), "Shallow shelf");
 });
 
-test("PIE-G: repeat keyboard activation preserves detail and does not notify the host again", async (t) => {
+test("PIE-G/M3: keyboard opens a story-selected leaf and repeat activation preserves detail", async (t) => {
   const page = await pageFor(t);
   await setupProbes(page);
   await page.evaluate(() => {
-    const { mount, model } = window.pie;
+    const { mount, model, unwrap } = window.pie;
+    const deep = { ...model.initialState, path: ["root", "shallows", "shore"] };
     window.leafEvents = [];
-    mount("leaf-probe", model, {
-      initialState: { ...model.initialState, path: ["root", "shallows", "shore"] },
+    const chart = mount("leaf-probe", model, {
+      initialState: deep,
+      motion: { stories: true },
       renderDetail: (record) => {
         const detail = document.createElement("p");
         detail.textContent = record.id;
@@ -483,11 +485,16 @@ test("PIE-G: repeat keyboard activation preserves detail and does not notify the
       onDetail: (record) => window.leafEvents.push(record.id),
       onDetailClear: () => window.leafEvents.push("clear"),
     });
+    unwrap(chart.story.set([{ caption: "Tide pool ridge", view: deep, selection: "ridge" }]));
+    chart.story.go(0);
   });
   const probe = page.locator("#leaf-probe");
   const ridge = row(probe, "ridge");
   const detail = probe.locator(".gp-detail p");
+  assert.equal(await ridge.getAttribute("aria-pressed"), "true");
+  assert.equal(await detail.count(), 0);
   await ridge.press("Enter");
+  assert.equal(await detail.textContent({ timeout: 1000 }), "ridge");
   const original = await detail.elementHandle();
   for (const key of ["Enter", "Space"]) {
     await ridge.press(key);

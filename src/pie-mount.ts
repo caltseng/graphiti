@@ -512,7 +512,7 @@ export function mountPieWithPresentation<R extends PieRecord>(
       const next = apply(result.value.state, model, radii, "drill", undefined, true);
       if (!next.ok) throw new Error(JSON.stringify(next.diagnostics));
     } else {
-      if (selected === id) return;
+      if (selected === id && detailOpen) return;
       changes.stop();
       selected = id;
       syncSelection();
