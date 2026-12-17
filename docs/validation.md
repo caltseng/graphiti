@@ -965,10 +965,14 @@ Overview to Decades transition, with 0 ms on the other five. Attempt 2 had no
 long task. `d56843d` doesn't contain round 1 (`51889b1`, merged
 2026-12-17 00:47 UTC). In that run, the first Decades level change still
 prepared, measured and rendered the cold route and column code in one frame
-task, as traced above. The only other horizontal long task in the downloaded
-hosted logs was also before round 1. It was 51 ms on first Decades on EPYC
-7763 (run 49891817982, `446b709`) under the looser limit then in force.
-Fourteen other EPYC 7763 runs before round 1 had no horizontal long task.
+task, as traced above. The only other horizontal long tasks in the downloaded
+hosted logs from 2026-12-16 20:00 UTC on also came before round 1. Both were on
+first Decades: 51 ms on EPYC 7763 (run 49891817982, `446b709`) and 50 ms on
+Xeon Platinum 8573C (run 49894953056, `0aff3c0`). Both runs used the looser
+75 ms limit then in force.
+The other 13 EPYC 7763 attempts on heads without `51889b1` had no horizontal
+long task. They include attempt 2 of run 49922924807 and the pre-merge runs of
+#102 itself.
 
 Round 1 moves preparation and measurement into the posted task before the
 render frame. Every hosted Timeline browser run whose head contains `51889b1`
