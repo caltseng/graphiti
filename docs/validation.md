@@ -58,6 +58,8 @@ does not qualify for quarantine. The M3 story-scroll race was fixed in
 [#107](https://github.com/caltseng/graphiti/pull/107), so it stays blocking.
 The plain M4 vertical filter entry does not match the interrupted-FLIP probes
 in [#108](https://github.com/caltseng/graphiti/pull/108).
+Horizontal M0 was fixed by round 1 of #102 and is blocking again (see
+[Horizontal M0 after round 1](#horizontal-m0-after-round-1-re-enabled)).
 
 ## M6 globe journey motion
 
@@ -953,6 +955,40 @@ PR: `main` at `ad3c920` (run 49926076218), #104 at `d594a3c`
 first runs: the first two on EPYC 9V45 and #103 on Xeon 6975P, each with a
 first vertical Decades maxFrame of 33 ms and no long task. The earlier `c2b50b2` runs (49926644350,
 both attempts) were on Xeon 6975P and passed both gates.
+
+#### Horizontal M0 after round 1 (re-enabled)
+
+The horizontal M0 probe was quarantined for
+[run 49922924807](https://github.com/caltseng/graphiti/actions/runs/49922924807/attempts/1)
+(2026-12-16 22:44:52 UTC, `d56843d`, EPYC 7763): a 54 ms task on the first
+Overview to Decades transition, with 0 ms on the other five. Attempt 2 had no
+long task. `d56843d` doesn't contain round 1 (`51889b1`, merged
+2026-12-17 00:47 UTC). In that run, the first Decades level change still
+prepared, measured and rendered the cold route and column code in one frame
+task, as traced above. The only other horizontal long task in the downloaded
+hosted logs was also before round 1. It was 51 ms on first Decades on EPYC
+7763 (run 49891817982, `446b709`) under the looser limit then in force.
+Fourteen other EPYC 7763 runs before round 1 had no horizontal long task.
+
+Round 1 moves preparation and measurement into the posted task before the
+render frame. Every hosted Timeline browser run whose head contains `51889b1`
+was a first attempt. Between 2026-12-17 00:59 and 05:06 UTC, 116 such runs
+reported **no long task on any of the six horizontal transitions**. All passed
+the unchanged gate. By runner class: EPYC 7763 26, EPYC 9V74 30, Xeon 6975P-C
+30, Xeon Platinum 8573C 14, EPYC 9V45 10, and Xeon 6973P-C 6. The EPYC 7763
+runs were 49946549843, 49946553301, 49948086278, 49948099722, 49949458365,
+49949465741, 49953599693, 49953615742, 49953635157, 49953643427, 49953650498,
+49954798497, 49954805762, 49954820137, 49954823428, 49973584644, 49974307089,
+49977556106, 49979397050, 49979400165, 49979409556, 49979422634, 49979452944,
+49979483791, 49979487848 and 49979495762. The last eight ran on `5a6494b` or
+later, which also includes #108. From #112 onward, the probe ran in the
+non-blocking quarantine report under the same sampler and limit.
+
+The vertical M0 probe still sees 50–54 ms first-Decades tasks on EPYC 7763
+after round 1, because its level change costs more. It stays quarantined
+under its own item. The horizontal probe leaves the quarantine registry and
+returns to the required **Gate production-scale timeline motion** step, with
+its sampler, assertions and limits unchanged.
 
 #### Round 2: prepare data changes in the same task
 
