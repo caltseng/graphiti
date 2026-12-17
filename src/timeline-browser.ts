@@ -3152,7 +3152,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       stopStory();
       dropGlide();
       trace.stop();
-      pendingReveal = undefined;
+      if (!pendingReveal?.activation || !sameSelection(result.view.selection, pendingReveal.selection)) {
+        pendingReveal = undefined;
+      }
       revealStartLanes = false;
       if (measured.size > 4096) measured.clear();
       const previous = view;
@@ -3160,7 +3162,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       view = result.view;
       syncLaneChip();
       refreshCatalogue();
-      showSelection(hadDetailFocus);
+      if (!pendingReveal?.activation) showSelection(hadDetailFocus);
       if (relationshipOrigin) {
         focusControl((relationshipKey && relationshipControl(relationshipKey, relationshipOrigin)) || picker);
       } else if (hadDetailFocus && inspector.hidden) {

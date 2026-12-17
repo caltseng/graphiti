@@ -813,11 +813,15 @@ test("list activation settles the range before hosted details open and keeps it 
       const { mountTimeline } = await import("/dist/timeline-browser.js");
       const nodes = [{ id: "Archive closes", year: "1900" }, { id: "Archive opens", year: "1400" }]
         .map((node) => ({ ...node, kind: "event" }));
-      const result = createTimeline({ nodes, edges: [] }, {
+      const options = {
         placementOf: (n) => ({ kind: "point", date: { value: n.year } }),
         isStructural: () => false,
-      });
+      };
+      const result = createTimeline({ nodes, edges: [] }, options);
       if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+      const replacement = createTimeline({ nodes: nodes.map((node) => ({ ...node, label: `${node.id} (updated)` })),
+        edges: [] }, options);
+      if (!replacement.ok) throw new Error(JSON.stringify(replacement.diagnostics));
       const host = document.createElement("main");
       host.style.height = "85dvh";
       const narrow = matchMedia("(width < 1100px)").matches;
@@ -837,19 +841,20 @@ test("list activation settles the range before hosted details open and keeps it 
       let trigger;
       const chart = mountTimeline(host, result.value, {
         inspector: false,
-        nodeLabel: (n) => n.id,
+        nodeLabel: (n) => n.label ?? n.id,
         initialView: { ...resetTimelineView(result.value), orientation: narrow ? "horizontal" : "vertical",
           domain: { start: day(1450), end: day(1690) } },
         onViewChange: ({ selection, domain }) => {
           if (!selection) return;
           const viewport = host.querySelector(".gt-viewport").getBoundingClientRect();
           const key = CSS.escape(JSON.stringify([selection.kind, selection.id]));
-          const visible = [...host.querySelectorAll(`.gt-labels [data-gt-action="${key}"]`)].some((mark) => {
+          const visible = [...host.querySelectorAll(`.gt-labels [data-gt-action="${key}"]`)].filter((mark) => {
             const box = mark.getBoundingClientRect();
             return box.width > 0 && box.height > 0 && box.right > viewport.left && box.left < viewport.right &&
               box.bottom > viewport.top && box.top < viewport.bottom;
           });
-          window.activationProbe.reveals.push({ domain, painted: range(), visible });
+          window.activationProbe.reveals.push({ domain, painted: range(),
+            visible: visible.some((mark) => mark.textContent.includes(narrow ? selection.id : `${selection.id} (updated)`)) });
           if (details.hidden) {
             trigger = document.activeElement;
             details.hidden = false;
@@ -861,7 +866,9 @@ test("list activation settles the range before hosted details open and keeps it 
         },
       });
       host.addEventListener("click", (event) => {
-        if (event.target.closest(".gt-entry button")) chart.setOrientation(chart.getView().orientation);
+        if (!event.target.closest(".gt-entry button")) return;
+        if (narrow) chart.setOrientation(chart.getView().orientation);
+        else chart.update(replacement.value);
       });
       close.addEventListener("click", () => {
         if (narrow) details.close();
