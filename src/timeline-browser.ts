@@ -2737,7 +2737,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     previewController.setPanning(false);
   }
   function flushSettle() {
-    if (!settling || frame === null) return;
+    if (destroyed || !settling || frame === null) return;
     win!.cancelAnimationFrame(frame);
     frame = null;
     painting = true;
@@ -3344,6 +3344,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       resizeObserver.disconnect();
       if (frame !== null) win.cancelAnimationFrame(frame);
       early.port1.close();
+      settleRender.port1.close();
       root.remove();
       listRoot?.remove();
     },
