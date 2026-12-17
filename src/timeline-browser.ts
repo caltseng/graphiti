@@ -2272,8 +2272,18 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       else scheduleTiles();
     });
   }
+  // A press may start a pan: tiles not yet drawn get their own urgent tasks before its first frame, which would
+  // otherwise draw the tile it shows in the frame's task.
+  let tileRush = false;
+  function rushTiles() {
+    if (destroyed) return;
+    tileRush = true;
+    if (tileStart) postTileStart();
+    else scheduleTiles(true);
+  }
   function clearTiles() {
     tileStart = undefined;
+    tileRush = false;
     if (tileResume !== null) win!.cancelAnimationFrame(tileResume);
     tileResume = null;
     releasePins();
@@ -2463,6 +2473,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     return wanted.find((k) => base.states.get(k) !== "drawn");
   }
   function scheduleTiles(urgent = false) {
+    urgent ||= tileRush;
     if (!tileBase || destroyed || tileTask && (tileTask.urgent || !urgent)) return;
     tileTask?.cancel();
     const run = () => {
@@ -2832,6 +2843,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   if (listTree instanceof ShadowRoot && listTree !== tree) {
     listTree.addEventListener("scroll", outerScroll, { signal, passive: true, capture: true });
   }
+  surface.addEventListener("pointerdown", rushTiles, { capture: true, passive: true, signal });
   const gestures = bindTimelineGestures(surface, {
     position(event) {
       const bounds = viewport.getBoundingClientRect();

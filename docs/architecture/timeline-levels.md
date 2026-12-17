@@ -232,8 +232,9 @@ one scrollable chart frame with a single date axis. Three seams are shared acros
   spans (`.gt-tiles`) one layout or drawing per idle task; a drag needing an
   unprepared tile schedules it on a timer. Neither set-up nor idle steps run
   during a zoom transition or before a queued paint; they resume a frame after
-  the transition settles. A pan frame that already shows an undrawn tile draws
-  it synchronously first. Tiles beside the view stay rendered
+  the transition settles. A press starts any undrawn tiles in urgent tasks of
+  their own, and a pan frame that already shows an undrawn tile draws it
+  synchronously first. Tiles beside the view stay rendered
   but transparent at rest, farther ones use `content-visibility: hidden`, and
   the layer becomes opaque during a pan, so starting a pan restyles no tile
   marks. Pinned cards move by script-set `translate` per pan frame (not a

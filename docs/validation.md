@@ -1657,8 +1657,12 @@ Mean frames were 84.5 on `main`, 95.8 before #124 and 96.4 with the fix.
 
 Fix: tile set-up and idle steps now wait while a zoom transition runs or a
 paint is queued, and resume one frame after the transition settles, outside
-the frame M0 counts last. A pan that starts before tiles are ready draws any
-tile its first frame shows synchronously, so P0-06 still draws every mark.
+the frame M0 counts last. A pan that starts before tiles are ready draws any tile its first frame shows
+synchronously, so P0-06 still draws every mark. A press first starts undrawn
+tiles in urgent tasks of their own, so that synchronous draw is rarely needed.
+In the first matched cohort, one candidate run had a 51 ms task in the vertical
+glide budget (M8) on EPYC 7763. The test flicks 300 ms after a 220 ms level
+transition, so the idle steps had likely not drawn the tile the flick showed.
 Thresholds are unchanged. The hosted cohorts for the fix are recorded in its
 pull request.
 
