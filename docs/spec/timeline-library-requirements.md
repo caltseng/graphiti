@@ -218,7 +218,10 @@ cards. A definite-height host must fit the header row and frame at rest even wit
 `overflow: auto`, and the frame takes the remaining height. Render nothing below
 the frame other than the lane scrollbar: no footer. The header row holds the
 range and zoom controls plus a compact **Play** button (when playback is
-enabled) and one **Key and lists** button. Key and lists opens one panel (a
+enabled) and one **Key and lists** button. On desktop its buttons are about 32 px
+tall in one row; coarse pointers keep 44 px hit areas through an invisible target
+extension rather than larger buttons. The mount shows one range label and no
+instructional sentences; usage help lives in the Key and lists panel. Key and lists opens one panel (a
 popover anchored to the button on desktop, a bottom sheet on phones, or the
 `relationshipListHost` element) containing the timeline key, the playback steps
 when playback is enabled, and one merged list of entries and relationships. The
@@ -369,6 +372,11 @@ and when zoomed in, in both orientations. This adds obligations; it does not rel
    - Where there is room, show member names directly inside or beside the group, for example
      as a stacked list or chips. A `+ N more` summary is only for when members do not fit
      ([UI guidance](../design/ui-guidance.md) rule 8).
+   - Compact overviews size lanes to their content: lanes share the plot's free rows (height
+     in horizontal plots, width in vertical plots), so a sparse lane takes one row while a
+     dense lane wraps onto the rows it needs. Clusters are drawn as members whenever the
+     shared rows hold them and summarized only when the rows run out, without changing
+     membership, proportional dates or pan and zoom budgets.
    - Every group provides an in-place preview of member names and dates on hover, keyboard
      focus and tap, without navigating away or changing the view. Activating a member in the
      preview selects or reveals it. Offer separate actions to open the group in place or zoom
@@ -461,7 +469,7 @@ Run graph scenarios in both orientations unless inherently nonvisual.
 | --- | --- | --- |
 | A: Split and merge | Parent splits into two and continues; multi-predecessor merger loses no parent or invents an ending. | P0-01, 03 |
 | B: Thirty same-date entries | All remain inspectable; no fabricated offsets to temporal anchors. | P0-02, 04, 07 |
-| C: Sparse centuries, dense recent period | Zoom in expands and zoom out collapses semantic groups without changing dates or membership. | P0-02, 04, 11 |
+| C: Sparse centuries, dense recent period | Zoom in expands and zoom out collapses semantic groups without changing dates or membership. A sparse 635–2024 history with clusters of 3–17 members draws its clusters as members wherever the shared lane rows hold them, at the initial overview. | P0-02, 04, 11 |
 | D: Zoom, rotate, resize, toggle details | Actual visible domain and selection persist within documented limits; pointer zoom retains its anchor. | P0-05, 08 |
 | E: Reverse/cancel pinch, change fingers; mouse drag | No jump/accidental selection; outside browser zoom remains available. Primary-button drag from the plot or its controls pans both orientations without release activation; cancellation ends cleanly. | P0-06 |
 | F: Lifespan, uncertainty, unknown dates | Distinct meanings/announcements; undated items stay listed. Long and short actual durations retain proportional lengths; short items stay accessible without duration inflation. Ongoing and unknown endings remain distinct. | P0-01, 02, 07, 10 |

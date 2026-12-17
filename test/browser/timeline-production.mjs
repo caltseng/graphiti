@@ -1070,3 +1070,147 @@ test("P0-08: switching to relationships closes the floating Key and lists panel 
   assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Show calendar timeline",
     "focus moves to the visible switch, not the hidden toggle");
 });
+// Members a chart shows: drawn cards plus the members named or counted by each group card.
+const chartMetrics = (root) => {
+  const groups = [...root.querySelectorAll(".gt-surface .gt-labels .gt-group-label")].map((group) => {
+    const title = group.querySelector(".gt-label-title")?.textContent ?? group.textContent;
+    const more = /\+ (\d+) more/.exec(title);
+    return more ? Number(more[1]) + 1 : title.split(" · ").length;
+  });
+  const cards = root.querySelectorAll(".gt-surface .gt-labels :is(.gt-node-label, .gt-dated-card)").length;
+  const surface = root.querySelector(".gt-surface").getBoundingClientRect();
+  const viewport = root.querySelector(".gt-viewport");
+  const controls = [...root.querySelectorAll(".gt-header button")].filter((button) => button.getClientRects().length)
+    .map((button) => { const box = button.getBoundingClientRect(); return { height: box.height, top: box.top }; });
+  const sentences = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let text; (text = walker.nextNode());) {
+    if (text.parentElement.closest("[hidden], .gt-measure, [popover], .gt-key, .gt-lists-panel")) continue;
+    const words = text.textContent.trim();
+    if (/[.!?]$/.test(words) && words.split(/\s+/).length > 3) sentences.push(words);
+  }
+  return {
+    groups: groups.length, members: cards + groups.reduce((sum, count) => sum + count, 0),
+    overflowX: surface.width - viewport.clientWidth, controls, sentences,
+    ranges: [...root.querySelectorAll(".gt-range")].map((range) => range.textContent),
+  };
+};
+
+for (const { name, viewport, deviceScaleFactor = 1, orientation } of [
+  { name: "desktop", viewport: { width: 1440, height: 900 }, orientation: "horizontal" },
+  { name: "scaled laptop", viewport: { width: 1227, height: 870 }, deviceScaleFactor: 1.5, orientation: "horizontal" },
+  { name: "desktop", viewport: { width: 1440, height: 900 }, orientation: "vertical" },
+]) {
+  test(`UG-6/7/8: a sparse long-span ${orientation} history on a ${name} draws clusters in free space with minimal chrome`, async (t) => {
+    const page = await pageFor(t, { viewport, deviceScaleFactor });
+    const metrics = await page.evaluate(async ([orientation, chartMetrics]) => {
+      const { mountSparseHistory } = await import("/demo/sparse-history.mjs");
+      const host = document.createElement("main");
+      document.body.replaceChildren(host);
+      mountSparseHistory(host, { orientation, motion: { level: "off" } });
+      for (let frame = 0; frame < 4; frame++) await new Promise(requestAnimationFrame);
+      return new Function(`return (${chartMetrics})`)()(host);
+    }, [orientation, chartMetrics.toString()]);
+    assert.equal(metrics.members, 76, "every record is drawn or counted exactly once");
+    // Horizontal lanes have the room for every cluster; vertical lanes share the width and may keep a few summaries.
+    if (orientation === "horizontal") assert.equal(metrics.groups, 0);
+    else assert.ok(metrics.groups <= 4, `vertical summaries: ${metrics.groups}`);
+    assert.ok(metrics.overflowX <= 1, `lanes overflow the width by ${metrics.overflowX}px`);
+    assert.deepEqual(metrics.sentences, []);
+    assert.deepEqual(metrics.ranges, ["635 – 2024"]);
+    assert.ok(metrics.controls.length >= 5);
+    for (const { height, top } of metrics.controls) {
+      assert.ok(height >= 30 && height <= 34, `header control height ${height}`);
+      assert.ok(Math.abs(top - metrics.controls[0].top) < 1, "header controls share one row");
+    }
+  });
+}
+
+test("UG-6: production lanes expand clusters when filtering frees space and summarize when it runs out", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  const [full, filtered] = await page.evaluate(async (chartMetrics) => {
+    const { mountProductionTimeline, productionTimeline } = await import("/demo/production-timeline.mjs");
+    const host = document.createElement("main");
+    document.body.replaceChildren(host);
+    const chart = mountProductionTimeline(host, "horizontal", { motion: { level: "off" } });
+    const read = new Function(`return (${chartMetrics})`)();
+    const settle = async () => { for (let frame = 0; frame < 4; frame++) await new Promise(requestAnimationFrame); };
+    await settle();
+    const full = read(host);
+    chart.update(productionTimeline(109, true));
+    await settle();
+    return [full, read(host)];
+  }, chartMetrics.toString());
+  assert.equal(full.members, 109);
+  assert.equal(filtered.members, 55);
+  assert.ok(full.groups > 0, "eighteen lanes in a 620px plot still summarize");
+  assert.ok(filtered.groups < full.groups / 2, `filtered groups ${filtered.groups} vs ${full.groups}`);
+  assert.deepEqual(full.ranges.length, 1);
+});
+
+for (const orientation of ["horizontal", "vertical"]) {
+  test(`UG-8: the sparse long-span ${orientation} history keeps the pan and zoom budgets`, async (t) => {
+    const page = await pageFor(t, { viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" });
+    await page.evaluate(async (orientation) => {
+      const { mountSparseHistory } = await import("/demo/sparse-history.mjs");
+      const host = document.createElement("main");
+      host.id = "sparse-probe";
+      document.body.replaceChildren(host);
+      window.longTasks = [];
+      new PerformanceObserver((list) => window.longTasks.push(...list.getEntries().map(({ startTime, duration }) =>
+        ({ startTime, duration })))).observe({ type: "longtask" });
+      window.sparse = mountSparseHistory(host, { orientation });
+    }, orientation);
+    await page.waitForFunction(() =>
+      !document.querySelector("#sparse-probe [data-graphiti-entrance-pending]") &&
+      !document.querySelector("#sparse-probe").getAnimations({ subtree: true }).length);
+    const maxTask = (start, end) => page.evaluate(([start, end]) => Math.max(0, ...window.longTasks
+      .filter((task) => task.startTime < end && task.startTime + task.duration > start).map(({ duration }) => duration)),
+    [start, end]);
+    const box = await geometry(page.locator("#sparse-probe .gt-viewport"));
+    const along = orientation === "vertical" ? "y" : "x";
+    const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const fitted = await page.evaluate(() => window.sparse.getView().domain);
+    // The fitted overview cannot pan past the extent, so zoom in first (measured), then pan.
+    const zoomStart = await page.evaluate(() => performance.now());
+    await page.mouse.move(center.x, center.y);
+    await page.mouse.wheel(0, -240);
+    await page.waitForFunction((span) => window.sparse.getView().domain.end - window.sparse.getView().domain.start < span,
+      fitted.end - fitted.start);
+    await nextFrame(page);
+    const zoomEnd = await page.evaluate(() => performance.now());
+    const zoomTask = await maxTask(zoomStart, zoomEnd);
+    await page.waitForFunction(() => !document.querySelector("#sparse-probe").getAnimations({ subtree: true }).length);
+    const before = await page.evaluate(() => window.sparse.getView().domain);
+    await page.mouse.down();
+    const panStart = await page.evaluate(() => {
+      let last = performance.now();
+      window.panFrames = [];
+      const sample = (now) => { window.panFrames.push(now - last); last = now; window.panFrame = requestAnimationFrame(sample); };
+      window.panFrame = requestAnimationFrame(sample);
+      return last;
+    });
+    for (let i = 1; i <= 18; i++) {
+      const offset = 160 * i / 18;
+      await page.mouse.move(center.x + (along === "x" ? offset : 0), center.y + (along === "y" ? offset : 0));
+      await page.evaluate(() => new Promise(requestAnimationFrame));
+    }
+    const pan = await page.evaluate(() => {
+      cancelAnimationFrame(window.panFrame);
+      return { end: performance.now(), frames: window.panFrames.slice(1) };
+    });
+    await page.mouse.up();
+    await page.waitForFunction(() => !document.querySelector("#sparse-probe .is-gliding"));
+    await nextFrame(page);
+    const settled = await page.evaluate(() => performance.now());
+    assert.notDeepEqual(await page.evaluate(() => window.sparse.getView().domain), before, "dragging pans time");
+    assert.ok(pan.frames.length >= 5);
+    const panP95 = p95(pan.frames);
+    const panTask = await maxTask(panStart, pan.end);
+    const settleTask = await maxTask(pan.end, settled);
+    t.diagnostic(JSON.stringify({ orientation, panP95, panTask, settleTask, zoomTask }));
+    assert.ok(panP95 < 20 && panTask <= 50, `pan: ${panP95}ms p95, ${panTask}ms task`);
+    assert.ok(settleTask <= 150, `pan settle: ${settleTask}ms task`);
+    assert.ok(zoomTask <= 150, `wheel zoom: ${zoomTask}ms task`);
+  });
+}

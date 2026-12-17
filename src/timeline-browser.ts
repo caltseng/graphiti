@@ -1483,6 +1483,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       setColumn(width: number, titleLimit = 0) { column = width; wordLimit = titleLimit; } };
   }
 
+  let fittedPool: { key: string; pool: number } | undefined;
   function layoutPaint(frame: PaintFrame, tile = false) {
     const { win, flowing, shownLevel, storyPlot, vertical, columns, anchoredDetail, visibleContext,
       showDetailRoutes, limit, width, height } = frame;
@@ -1507,8 +1508,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const fitHeight = Math.min(limit, win.innerHeight - 100);
     const rows = vertical ? 1 : Math.max(1, Math.floor((fitHeight - axisCross) / count / (coarse ? 54 : 38)));
     const zoomed = span() < (extent().end - extent().start) * .75;
-    const rowBudget = allowsCalendarPageFlow(vertical, zoomed, width)
-      ? Math.max(rows, Math.floor(limit / count / (coarse ? 54 : 40))) : rows;
+    const pageFlow = allowsCalendarPageFlow(vertical, zoomed, width);
+    const rowBudget = pageFlow ? Math.max(rows, Math.floor(limit / count / (coarse ? 54 : 40))) : rows;
+    // Rows (tracks across a vertical plot) that fit the free cross-axis space; lanes share them by content.
+    const rowPool = vertical
+      ? Math.floor((width - annotationLayout.crossStart - 8 - count * 6) / 112)
+      : Math.floor(((pageFlow ? limit : fitHeight) - axisCross -
+        count * (6 + (showDetailRoutes ? 64 : 0))) / (coarse ? 54 : pageFlow ? 40 : 38));
     const detailGroups = flowing && !vertical && !storyPlot && shownLevel !== "overview" ? {
       membership: detailMembership(timeline.nodes, options.presentationData?.curatedGroups, rows), open: shownLevel !== "decades",
       ...(wireEndpoint === undefined ? {} : { revealMember: wireEndpoint }),
@@ -1566,7 +1572,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }));
       nodes.forEach(({ record }, i) => batchedNodes.set(record.id, sizes[i]!));
     }
-    const build = () => overview ?? layoutTimeline(scoped, view, {
+    const build = (pool = rowPool) => overview ?? layoutTimeline(scoped, view, {
       ...(visible ? { visible } : {}),
       size: flowing && !vertical ? { width: size.width, height: 1 } : size,
       measureNode: ({ record, placement }) =>
@@ -1600,7 +1606,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       anchorCards,
       expandGroups: anchorCards,
       ...(detailGroups ? { detailGroups } : {}),
-      ...(flowing ? { compactRows: rowBudget } : {}),
+      ...(flowing ? { compactRows: rowBudget, compactRowPool: Math.max(0, pool) } : {}),
       ...(density === "compact" && coarse ? { minTarget: 44 } : {}),
       crossStart: annotationLayout.crossStart,
       previousGroups,
@@ -1676,7 +1682,19 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
             fixed(el(doc, "h3", "gt-lane-title", title), inline));
         },
       });
-    } else plotLayout = build();
+    } else {
+      // Vertical tracks vary in width with their rails: drop whole tracks until the lanes fit the plot width, then reuse
+      // that pool for this width and level so pans and overscan tiles lay out once with stable lane widths.
+      const poolKey = `${width}|${count}|${shownLevel}`;
+      const fits = vertical && flowing && !overview;
+      let pool = fits && fittedPool?.key === poolKey ? Math.min(rowPool, fittedPool.pool) : rowPool;
+      plotLayout = build(pool);
+      for (let tries = 0; fits && !tile && tries < 3 && plotLayout.crossExtent > width && pool > count; tries++) {
+        pool -= Math.max(1, Math.ceil((plotLayout.crossExtent - width) / 104));
+        plotLayout = build(pool);
+      }
+      if (fits && !tile) fittedPool = { key: poolKey, pool };
+    }
     return { plotLayout, phone, scoped, axisCross, annotationLayout, anchorCards, groupedDetail, measureNode, measureBatch };
   }
 

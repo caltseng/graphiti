@@ -292,6 +292,26 @@ visible and focused without changing page or host scroll offsets. The fixture
 checks the polite status, keyboard entry and focus return, inspector opt-out,
 chronological groups in both list placements, and chart-only reveal.
 
+### Free space for data
+
+The [UG-6/7/8 free-space checks](../test/browser/timeline-production.mjs) mount
+the [sparse long-span fixture](../demo/sparse-history.mjs) (76 year-precision
+records in four lanes, 635–2024, eleven clusters of 3–17 members separated by
+centuries of empty time) and the 109-record production fixture. Local Chromium
+at the initial overview drew every sparse cluster as members horizontally at
+1440x900 and at 1227x870 at 1.5 scale, and vertically at 1440x900 and 1227x870
+(previously 15 and 16 `+ N more` cards from one narrow track per lane), with
+the lanes fitting the plot width. With a wider fallback font (Verdana, close to
+the hosted Linux metrics) the shared pool still drew every horizontal cluster
+(previously 2 summaries at 1227x870) and kept 3 vertical summaries at 1440x900
+instead of 16. Every record was drawn or counted exactly once, the mount
+held one `635 – 2024` range label and no instructional sentences, and header
+buttons were 32px in one row. Production still summarizes its eighteen lanes in
+the 620px plot (18 groups), and filtering to nine lanes cuts that to 4 groups.
+On the sparse fixture in both orientations at 1440x900, the UG-8 budget check
+measured a 16.8ms pan p95 with no long tasks during wheel zoom, pan or settle,
+within the 20ms p95, 50ms pan-task and 150ms settle and zoom-task budgets.
+
 ### No footer below the frame
 
 The [P0-08 footer checks](../test/browser/timeline-production.mjs) mount the

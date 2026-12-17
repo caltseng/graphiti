@@ -2,12 +2,15 @@ import type { NormalizedDate, NormalizedPlacement } from "./temporal.js";
 import { calendarTicks, formatCalendarDay } from "./timeline-calendar.js";
 import { timeScale, type TimeDomain } from "./timeline-viewport.js";
 
+// Years before 1000 read as the axis and range show them (781, not 0781).
+const unpadded = (value: string) => value.replace(/^0+(?=\d)/, "");
+
 export const describeDate = ({ original }: NormalizedDate): string =>
-  `${original.approximate ? "About " : ""}${original.value}`;
+  `${original.approximate ? "About " : ""}${unpadded(original.value)}`;
 
 export const describeMonthDate = (date: NormalizedDate): string =>
   `${date.original.approximate ? "About " : ""}${date.precision === "year"
-    ? date.original.value : formatCalendarDay(date.firstDay, "month")}`;
+    ? unpadded(date.original.value) : formatCalendarDay(date.firstDay, "month")}`;
 
 export function describePlacement(
   placement: NormalizedPlacement, date: (value: NormalizedDate) => string = describeDate,
