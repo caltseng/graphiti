@@ -2101,7 +2101,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     paintedViewport = viewportSize();
     finishPaint(frame, Boolean(plan.phone));
     if (!plan.phone && presentation === "calendar" && win!.performance.now() - paintStart < tilePaintLimit) {
-      startTiles(frame, frame.vertical ? frame.height : Math.max(64, plotLayout.crossExtent), plotLayout);
+      const contentHeight = frame.vertical ? frame.height : Math.max(64, plotLayout.crossExtent);
+      if (mounted) deferTiles(frame, contentHeight, plotLayout);
+      else startTiles(frame, contentHeight, plotLayout, view.domain, length());
     }
     if (storyMove) storyFlip.play(storyMove);
     else if (previous && changes.play(previous)) {
@@ -2185,7 +2187,28 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }
     }
   };
+  // Tile set-up marks every painted card and mark. After the mount paint, which completes its markup before
+  // returning, it runs in its own task rather than the paint's: in a level change, glide commit, story step or
+  // selection repaint it pushed the paint task past the 50 ms budget on slower runners. A pan that begins first
+  // sets the tiles up before its first frame. A message, unlike a timer, adds no timer resource.
+  let mounted = false;
+  let tileStart: (() => void) | undefined;
+  let tileChannel: MessageChannel | undefined;
+  function deferTiles(frame: PaintFrame, contentHeight: number, plotLayout: Layout<N, E>) {
+    // The tiles continue the painted span, even if the view changes before they are set up.
+    const domain = view.domain, along = length();
+    tileStart = () => {
+      tileStart = undefined;
+      startTiles(frame, contentHeight, plotLayout, domain, along);
+    };
+    if (!tileChannel) {
+      tileChannel = new win!.MessageChannel();
+      tileChannel.port1.onmessage = () => tileStart?.();
+    }
+    tileChannel.port2.postMessage(undefined);
+  }
   function clearTiles() {
+    tileStart = undefined;
     releasePins();
     tileTask?.cancel();
     tileTask = undefined;
@@ -2202,14 +2225,14 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       node.removeAttribute("data-gt-beyond");
     }
   }
-  function startTiles(frame: PaintFrame, contentHeight: number, plotLayout: Layout<N, E>) {
+  function startTiles(frame: PaintFrame, contentHeight: number, plotLayout: Layout<N, E>, domain: TimeDomain,
+    along: number) {
     clearTiles();
     const claimed = new Set<string>();
     claimTiles(labels, "data-gt-action", claimed);
     // Near its edges the painted layout places and groups records for its own span. A record whose time runs past
     // an edge may sit elsewhere, or in another group, in the layout beside it, so that tile draws it too, and a pan
     // shows one copy: the painted one until the view has moved half a length toward the tile, then the tile's.
-    const along = length();
     const straddle = new Map<number, Set<string>>([[-1, new Set()], [1, new Set()]]);
     const beyond = new Set<string>();
     for (const { entry, glyph } of plotLayout.marks) {
@@ -2233,7 +2256,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     markStraddlers(svg, ["data-gt-mark"], away, "data-gt-beyond");
     tileLayer.style.width = `${svg.getAttribute("width") ?? 0}px`;
     tileLayer.style.height = `${svg.getAttribute("height") ?? 0}px`;
-    tileBase = { frame, domain: view.domain, length: along, contentHeight, claimed, straddle, states: new Map() };
+    tileBase = { frame, domain, length: along, contentHeight, claimed, straddle, states: new Map() };
     scheduleTiles();
   }
   /** Tiles a drag at this offset needs: the view and at least one view length beyond each edge. */
@@ -2458,6 +2481,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   // A press during a glide holds the painted offset, even past the extent, until it drags or lifts.
   let caught = false;
   const setPan = (offset: number) => {
+    tileStart?.();
     plotFrame.style.setProperty("--gt-pan", `${offset}px`);
     if (!plotFrame.hasAttribute("data-gt-overscan")) plotFrame.setAttribute("data-gt-overscan", "");
     tileOffset = offset;
@@ -3094,6 +3118,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (playback.sync(enabled) && enabled && paintedFrame) queue();
   });
   paint();
+  mounted = true;
   return {
     presentation: () => presentation,
     setMotion: motionSettings.setMotion,
@@ -3195,6 +3220,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       resizeObserver.disconnect();
       if (frame !== null) win.cancelAnimationFrame(frame);
       early.port1.close();
+      tileChannel?.port1.close();
       root.remove();
       listRoot?.remove();
     },

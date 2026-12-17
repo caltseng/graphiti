@@ -149,6 +149,52 @@ gate in dispatch runs 50008637245 (M8 glide, M3 story) and 50008645082
 [50013338457]: https://github.com/caltseng/graphiti/actions/runs/50013338457/attempts/1
 [50013343588]: https://github.com/caltseng/graphiti/actions/runs/50013343588/attempts/1
 
+### M8, M3 and P0-11 misses after overscan tiles (#124)
+
+Fresh first attempts (workflow dispatch, no reruns) of the required motion gate
+on identical revisions show a step change at
+[#124](https://github.com/caltseng/graphiti/pull/124), not intermittent test
+behavior. Every miss is one long task of 51–61 ms against the 50 ms limit,
+on AMD EPYC 7763, EPYC 9V74, Intel Xeon Platinum 8370C or 8573C; frame p95
+budgets were met.
+
+| Revisions | First attempts | Runs missing M8 timeline commit | M3 story | P0-11 selection |
+|---|---:|---:|---:|---:|
+| Before #124: `ec41eaa`, `2efdf97`, `f3324be`, `03578eb` | 83 | 1 | 0 | 1 (vertical, then quarantined) |
+| After #124: `2759ee6`, `01371e1`, `c068383` | 56 | 5 | 4 | 4 |
+
+On EPYC 7763 alone, 4 of 15 pre-#124 runs and 12 of 14 post-#124 runs missed
+one of these probes or the quarantined vertical M0. A real regression does not qualify for
+quarantine, so none of these probes was added to the registry.
+
+#124 ran `startTiles` at the end of every paint task. It marks straddling
+records across every painted card and mark and invalidates their style, so
+that work landed in the glide commit, each story step and each selection
+repaint. [#113](https://github.com/caltseng/graphiti/pull/113) traced the
+same call in vertical M0. Its two hosted cohorts isolate the trigger:
+
+| #113 head | Tile set-up | First attempts | M8/M3/P0-11 timeline misses |
+|---|---|---:|---|
+| `04e9520` | Own task after every paint | 32 | None |
+| `376ad51` | Own task only after early-prepared (level-change) paints | 32 | M8 commit in 4 runs: [50018341160], [50018323888], [50018312537] (EPYC 7763), [50018330777] (EPYC 9V74) |
+
+`04e9520` also deferred the mount paint with a timer, which broke the
+no-resource mount tests. The fix posts tile set-up as a message after every
+paint except the mount paint, which still sets tiles up at once. A pan that
+starts first runs the set-up before its first frame. Thresholds, workloads,
+assertions and samplers are unchanged.
+
+Local interleaved runs (Windows / Ryzen 9 5900HS, Chromium 145.0.7632.6,
+1440 × 900, three rounds each, 2026-12-17 09:50–09:55 UTC) missed the budgets
+on both baseline and candidate: this loaded host is not qualification
+evidence. The pan continuity, glide, playback, story, main, production,
+levels, framework and touch suites pass with the change.
+
+[50018341160]: https://github.com/caltseng/graphiti/actions/runs/50018341160/attempts/1
+[50018323888]: https://github.com/caltseng/graphiti/actions/runs/50018323888/attempts/1
+[50018312537]: https://github.com/caltseng/graphiti/actions/runs/50018312537/attempts/1
+[50018330777]: https://github.com/caltseng/graphiti/actions/runs/50018330777/attempts/1
+
 ### B/C/F/G keyboard details and focus return
 
 Both original failures were at `test/browser/timeline.mjs:154`, immediately
