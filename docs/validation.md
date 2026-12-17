@@ -1066,7 +1066,13 @@ API reported no task. This run sampled 550 horizontal and 546 vertical frames.
 
 The [playback behavior tests](../test/browser/timeline-playback.mjs) cover disabled
 mount resources, in-place teardown, date scrubbing, structural routes, input
-interruption, keyboard controls, and both sources of reduced motion.
+interruption, keyboard controls, and both sources of reduced motion. They also
+check year, month, day and mixed-precision position labels, the `aria-pressed`
+and `data-gt-state` toggle in default and compact modes, and, in emulated
+Chromium at 390 x 844 and 1024 x 480, that every compact control is at least
+44 x 44 px on one row, the panel is at most 100 px tall without horizontal
+overflow, and its accessibility snapshot matches the default controls. This is
+emulation, not a measurement on touch hardware or with assistive technology.
 
 ### Scroll story budget (M3)
 

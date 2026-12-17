@@ -38,7 +38,7 @@ test("M0: the gallery motion panel switches pie drill motion without replacing t
   const page = await pageFor(t, { reducedMotion: "no-preference" });
   const panel = page.locator("#motion-panel");
   await panel.getByText("Chart motion settings").click();
-  assert.equal(await panel.getByRole("checkbox").count(), 12);
+  assert.equal(await panel.getByRole("checkbox").count(), 13);
   const root = page.locator("#sample-inventory");
   const instance = await root.locator(".graphiti-pie").elementHandle();
   assert.equal(await page.evaluate(() => window.graphitiPie.getMode()), "2d");

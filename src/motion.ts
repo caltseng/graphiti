@@ -5,7 +5,7 @@ export type MotionLevel = "full" | "reduced" | "off";
 export const motionDefaults = Object.freeze({
   entrance: true, feedback: true, dataChanges: true, trace: true, glide: true,
   stillGoing: false, playback: false, journeys: false, networkTime: false, stories: false,
-  transitions: true, autoRotate: true,
+  transitions: true, autoRotate: true, compactPlayback: false,
 });
 export type MotionCapability = keyof typeof motionDefaults;
 export type MotionOptions = { readonly level?: MotionLevel } & {

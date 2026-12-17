@@ -92,7 +92,9 @@ the same M2 trace and M3 story-step emphasis as their in-view segments.
 
 M1 ships in the 2D calendar, not the relationship presentation or 3D mount.
 The [playback contract](../architecture/README.md#timeline-playback) defines
-the host methods and compact phone list behavior. The calendar reuses its
+the host methods and compact phone list behavior, precision-aware position
+labels, the `aria-pressed` play/pause toggle and the opt-in `compactPlayback`
+icon controls for narrow or short layouts. The calendar reuses its
 actual structural routes and precision encodings rather than adding sample-only
 shapes. The M1 playback-specific gate enforces the same 50 ms task and
 sub-20 ms p95 frame budgets as the M0 zoom check.
