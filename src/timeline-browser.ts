@@ -36,7 +36,7 @@ import { bindStory, type StoryHandle, type StoryStep } from "./story.js";
 import { detailCardLabel } from "./timeline-detail-cards.js";
 import { decorateEventLabel, layoutTimeAnnotations, timeAnnotations, timelineAxis } from "./timeline-months.js";
 import type { TimeAnnotations } from "./timeline-months.js";
-import type { DetailRelationships } from "./timeline-detail-routes.js";
+import { detailCaptionTexts, planDetailRelationships, type DetailRelationships } from "./timeline-detail-routes.js";
 import { anchoredLayout, clusterSpan, dressCard } from "./timeline-anchored.js";
 import { columnLaneMinimum, narrowDetailOrientation } from "./timeline-vertical.js";
 import { selectedStory, storyEmphasis, storySentences } from "./timeline-story.js";
@@ -1436,7 +1436,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     return { axisCross, measureNode, measureBatch, measureTitle, arrangeAnnotations };
   }
 
-  function layoutPaint(frame: PaintFrame) {
+  function layoutPaint(frame: PaintFrame, prepareLevel = false) {
     const { shownLevel, vertical, columns, visibleContext, width, height } = frame;
     const coarse = coarsePointer.matches;
     const { axisCross, measureNode, measureBatch, measureTitle, arrangeAnnotations } =
@@ -1488,13 +1488,21 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           return probe;
         });
       })), lane => titles[shownLanes.indexOf(lane)]);
-    return { plotLayout, scoped, axisCross, annotationLayout, inline, anchorCards: true, groupedDetail: true, measureNode, measureBatch };
+    const plan = { plotLayout, scoped, axisCross, annotationLayout, inline, groupedDetail: true, measureNode, measureBatch };
+    let relationshipPlan: ReturnType<typeof planDetailRelationships<N, E>> | undefined;
+    if (prepareLevel && columns && frame.showDetailRoutes) {
+      const { relationships, measureRoute } = detailCaptioning(frame, plan, height);
+      relationshipPlan = planDetailRelationships(view, size.height, plotLayout, relationships);
+      measureBatch(Array.from(detailCaptionTexts(relationshipPlan, relationships), text => () => measureRoute(text)));
+    }
+    return { ...plan, relationshipPlan };
   }
 
-  function plotCaptions(frame: PaintFrame, plan: ReturnType<typeof layoutPaint>, contentHeight: number) {
-    const { flowing, shownLevel, storyPlot, vertical, columns, anchoredDetail, visibleContext,
-      showDetailRoutes, limit, width, height } = frame;
-    const { scoped, axisCross, annotationLayout, anchorCards, groupedDetail, measureNode, measureBatch } = plan;
+  function detailCaptioning(frame: PaintFrame, plan: {
+    scoped: typeof timeline; inline: number; measureNode: ReturnType<typeof measurePaint>["measureNode"];
+  }, contentHeight: number) {
+    const { flowing, shownLevel, storyPlot, vertical, columns, limit, width, height } = frame;
+    const { scoped, measureNode } = plan;
     const source = columns ? { ...timeline, lanes: shownLanes } : scoped;
     const { headlines } = frame;
     const relationships: DetailRelationships<N, E> = {
@@ -1505,7 +1513,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       decades: shownLevel === "decades",
       overview: shownLevel === "overview",
       ...(shownLevel === "months" ? { displayDate: (placement) => describePlacement(placement, describeMonthDate) } : {}),
-      anchoredCards: anchorCards || columns,
+      anchoredCards: true,
       ...(columns ? { columns } : {}),
       ...(options.edgeGroupTitle ? { summary: options.edgeGroupTitle } : {}),
       register: (id, edges, title) => detailBundles.set(id, { edges, title, type: edgeType(edges[0]!.record) }),
@@ -1525,6 +1533,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         return node;
       });
     };
+    return { relationships, measureRoute };
+  }
+
+  function plotCaptions(frame: PaintFrame, plan: ReturnType<typeof layoutPaint>, contentHeight: number, deferRoutes: boolean) {
+    const { flowing, shownLevel, storyPlot, vertical, columns, anchoredDetail, visibleContext, showDetailRoutes } = frame;
+    const { axisCross, annotationLayout, groupedDetail, measureBatch, relationshipPlan } = plan;
+    const { relationships, measureRoute } = detailCaptioning(frame, plan, contentHeight);
     const playbackEnabled = motionSettings.enabled("playback");
     return {
       axisCross,
@@ -1538,6 +1553,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       } } : {}),
       anchoredDetail,
       ...(showDetailRoutes ? { relationships } : {}),
+      ...(showDetailRoutes && relationshipPlan ? { relationshipPlan } : {}),
+      ...(showDetailRoutes && deferRoutes ? { deferRelationships: true } : {}),
       groupedDetail,
       playback: playbackEnabled,
       columns,
@@ -1556,7 +1573,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     };
   }
 
-  function renderPaint(frame: PaintFrame, plan: ReturnType<typeof layoutPaint>, data: boolean) {
+  function renderPaint(frame: PaintFrame, plan: ReturnType<typeof layoutPaint>, data: boolean, deferRoutes = false) {
     feedback.clear();
     const { win, flowing, shownLevel, vertical, plotAction, showDetailRoutes, limit, height, ticks } = frame;
     const { plotLayout, axisCross } = plan;
@@ -1566,24 +1583,27 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const contentHeight = vertical ? height : Math.max(64, layout.crossExtent);
     const plotHeight = Math.min(limit, contentHeight, Math.max(160, win.innerHeight - 130));
     if (flowing && !vertical) viewport.style.height = `${plotHeight + 2 * viewport.clientTop}px`;
-    const captions = plotCaptions(frame, plan, contentHeight);
+    const captions = plotCaptions(frame, plan, contentHeight, deferRoutes);
     previewController.beginPaint();
     const plot = renderTimelinePlot(svg, labels, axis, size, view, plotLayout, options.nodeLabel,
       plotAction, ticks, laneTitle, laneHeading, { ...captions, reuseMarks: data });
     const drawn = new Set<TimelineKeyEntry>();
-    for (const [entry, selector] of [
-      ["duration", ".gt-duration, .gt-anchor, .gt-hollow-duration"], ["group", ".gt-group-label:not(.gt-overview-label)"],
-      ["uncertain", ".gt-window.gt-dashed"], ["leader", ".gt-leader"],
-      ["structural", ".gt-route.gt-structural"], ["reference", ".gt-route.gt-reference"],
-      ["crossings", ".gt-calendar-route"],
-    ] as const) {
-      if (surface.querySelector(`:is(${selector}):not(.gt-overscan *)`)) drawn.add(entry);
-    }
+    const noteDrawn = () => {
+      for (const [entry, selector] of [
+        ["duration", ".gt-duration, .gt-anchor, .gt-hollow-duration"], ["group", ".gt-group-label:not(.gt-overview-label)"],
+        ["uncertain", ".gt-window.gt-dashed"], ["leader", ".gt-leader"],
+        ["structural", ".gt-route.gt-structural"], ["reference", ".gt-route.gt-reference"],
+        ["crossings", ".gt-calendar-route"],
+      ] as const) {
+        if (surface.querySelector(`:is(${selector}):not(.gt-overscan *)`)) drawn.add(entry);
+      }
+    };
+    noteDrawn();
     const contributions = plot.key;
     const focused = activeIn(stubs);
     const listKey = focused instanceof HTMLElement && stubs.contains(focused) ? focused.dataset.gtListKey : undefined;
     let restoringListKey = listKey;
-    const endpoints = updateEndpointVisibility = paintEndpoints();
+    let endpoints = updateEndpointVisibility = paintEndpoints();
     // Trace decoration invalidates styles across the new plot. Apply it before the
     // continuation pass reads viewport geometry. Traceable continuation strokes already exist.
     trace.paint(true);
@@ -1622,7 +1642,19 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     paintLaneContinuations(viewport[scrollAxis()]);
     if (listKey) (listControl(listKey) ?? lists.panel.querySelector<HTMLElement>(".gt-lists-title") ?? viewport)
       .focus({ preventScroll: true });
-    return { plotLayout, marks: plot.marks };
+    const continuations = paintLaneContinuations;
+    const relationships = "renderRelationships" in plot ? plot.renderRelationships : undefined;
+    // A deferred relationship layer joins the key, endpoints, trace and continuations once it is drawn.
+    const drawRoutes = relationships && (() => {
+      relationships();
+      syncCalendarTabStops();
+      noteDrawn();
+      endpoints = updateEndpointVisibility = paintEndpoints();
+      trace.paint(true);
+      keyFlags = undefined;
+      continuations(viewport[scrollAxis()]);
+    });
+    return { plotLayout, marks: plot.marks, drawRoutes };
   }
 
   function restorePaintFocus(frame: PaintFrame, plotLayout: Layout<N, E>) {
@@ -1810,7 +1842,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
 
   type BegunPaint = { data: boolean; level: boolean; previous: ReturnType<typeof changes.capture>;
     story: typeof storyStart; frame?: PaintFrame; plan?: ReturnType<typeof layoutPaint>; version: number };
-  function beginPaint(carry?: BegunPaint): BegunPaint {
+  function beginPaint(carry?: BegunPaint, early = false): BegunPaint {
     const data = dataChanged || Boolean(carry?.data), levelMoved = levelChanged || Boolean(carry?.level);
     const storyMove = carry?.story ?? (presentation === "calendar" ? storyStart : undefined);
     storyStart = undefined;
@@ -1825,7 +1857,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     dataChanged = levelChanged = false;
     const frame = preparePaint(data || Boolean(storyMove));
     return { data, level: levelMoved, previous, story: storyMove, version: paintVersion,
-      ...(frame && { frame, plan: layoutPaint(frame) }) };
+      ...(frame && { frame, plan: layoutPaint(frame, early && levelMoved) }) };
   }
   // A level or data change's paint can exceed a frame. Its preparation and measurement (which only read layout
   // and write state for this paint) run in a task of their own after the request, and the frame renders.
@@ -1836,7 +1868,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (destroyed || frame === null || painting || prepared || !levelChanged && !dataChanged && !selectionOnly) return;
     painting = true;
     try {
-      prepared = beginPaint();
+      prepared = beginPaint(undefined, true);
       const source = prepared.frame?.carry.source;
       // A repaint before the frame (new input) reuses the snapshot of the still-painted frame.
       if (source && paintedFrame) pendingCapture = { frame: paintedFrame, to: prepared.frame!.shownLevel, source };
@@ -1867,6 +1899,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     prepared = undefined;
     const fresh = early?.version === paintVersion;
     if (fresh) pendingCapture = undefined;
+    routeStart = undefined;
     committedOffset = 0;
     clearPan();
     const { data, previous, story: storyMove, frame, plan } = fresh ? early : beginPaint(early);
@@ -1876,7 +1909,15 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const focused = active();
     const titleFocus = returnLaneFocus ?? (focused instanceof HTMLElement ? focused.dataset.gtLaneFocus : undefined);
     returnLaneFocus = undefined;
-    const { plotLayout, marks } = renderPaint(frame, plan, data);
+    // Only an animated level change with nothing selected, focused or previewed in the plot defers its relationships;
+    // a selection, focus or preview restores or decorates a relationship control during this paint.
+    const { carry } = frame;
+    const routesLater = fresh && Boolean(early?.level) && !!paintedFrame && motionSettings.enabled("transitions") &&
+      !storyMove && !frame.storyPlot &&
+      !motionSettings.enabled("playback") && !view.selection && !carry.key && !carry.previewState.key &&
+      !carry.previewState.focused;
+    const { plotLayout, marks, drawRoutes } = renderPaint(frame, plan, data, routesLater);
+    if (drawRoutes) deferRoutes(drawRoutes);
     paintedUnit = frame.ticks?.unit;
     stillGoing.painted();
     paintStoryHighlights();
@@ -1964,6 +2005,19 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (clipped && button === focused) viewport.focus({ preventScroll: true });
     }
   }
+  let routeStart: (() => void) | undefined;
+  let routeChannel: MessageChannel | undefined;
+  function deferRoutes(draw: () => void) {
+    routeStart = () => {
+      routeStart = undefined;
+      draw();
+    };
+    if (!routeChannel) {
+      routeChannel = new win!.MessageChannel();
+      routeChannel.port1.onmessage = () => routeStart?.();
+    }
+    routeChannel.port2.postMessage(undefined);
+  }
   function finishPaint({ shownLevel, axisLength, vertical, carry: { source, rebaseGesture } }: PaintFrame, phone: boolean) {
     paintedFrame = { level: shownLevel, domain: view.domain, orientation: view.orientation, length: axisLength,
       inset: vertical ? axisInset : headingInset, phone };
@@ -2000,6 +2054,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   // Keep the same world under the camera at release. A later full paint rebases its origin.
   let committedOffset = 0;
   const setPan = (offset: number) => {
+    routeStart?.();
     plotFrame.style.setProperty("--gt-pan", `${committedOffset + offset}px`);
     if (!plotFrame.hasAttribute("data-gt-overscan")) plotFrame.setAttribute("data-gt-overscan", "");
     // The range and paused playback date follow the moving view; ticks move with the drawing.
@@ -2731,6 +2786,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (frame !== null) win.cancelAnimationFrame(frame);
       early.port1.close();
     selectionRender.port1.close();
+      routeChannel?.port1.close();
       root.remove();
       listRoot?.remove();
     },

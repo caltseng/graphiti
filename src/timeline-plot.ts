@@ -8,7 +8,7 @@ import { clusterSpan, dressCard } from "./timeline-anchored.js";
 import { glyphFor } from "./timeline-glyph.js";
 import { timeScale } from "./timeline-viewport.js";
 import { renderTimelineRoutes } from "./timeline-route-plot.js";
-import { renderDetailRelationships, type DetailRelationships } from "./timeline-detail-routes.js";
+import { renderDetailRelationships, type DetailRelationships, type planDetailRelationships } from "./timeline-detail-routes.js";
 import type { RouteCaptions } from "./timeline-route-plot.js";
 import type { PlotAction, PlotMarks } from "./timeline-plot-contract.js";
 import { noteDetailCardDates } from "./timeline-detail-cards.js";
@@ -37,6 +37,9 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     cardLabel?: (node: N) => string;
     anchoredDetail?: boolean;
     relationships?: DetailRelationships<N, E>;
+    relationshipPlan?: ReturnType<typeof planDetailRelationships<N, E>>;
+    /** Mount the relationship layer empty; the returned `renderRelationships` draws it later. */
+    deferRelationships?: boolean;
     groupedDetail?: boolean;
     playback?: boolean;
     role?: (node: N) => string | undefined;
@@ -211,9 +214,16 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     buttons.append(routeLabels);
     group.append(wires);
   }
-  const routes = captions.relationships
-    ? renderDetailRelationships(frame, view, size, layout, wires, routeLabels, [...occupied, ...hits],
-      action, fitLabel, captions.measureRoute, captions.relationships, captions.axisCross, captions.measureBatch)
+  const relationships = captions.relationships;
+  const blocked = [...occupied, ...hits];
+  const drawRelationships = relationships && (() => renderDetailRelationships(frame, view, size, layout, wires,
+    routeLabels, blocked, action, fitLabel, captions.measureRoute, relationships, captions.axisCross,
+    captions.measureBatch, captions.relationshipPlan));
+  let drawn: ReturnType<typeof renderDetailRelationships> | undefined;
+  const deferred = drawRelationships && captions.deferRelationships;
+  const routes = drawRelationships
+    ? deferred ? { overflow: [] as HTMLButtonElement[], paintLaneContinuations: (scroll: number, near?: number,
+      far?: number) => drawn?.paintLaneContinuations(scroll, near, far) } : drawRelationships()
     : renderTimelineRoutes(frame, view, size, layout.crossExtent, layout.overviewBands ? [] : layout.routes,
       wires, occupied, hits, action, fitLabel, captions);
   for (const lane of lanes.values()) if (lane.hasChildNodes()) buttons.appendChild(lane);
@@ -226,5 +236,6 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   labels.style.setProperty("--gt-view-length", `${length}px`);
   // The caller trims the end tick with its other layout reads.
   mountAxisLabels(axis, axisLabels, false);
-  return { ...routes, key, marks };
+  return { ...routes, key, marks,
+    ...(deferred ? { renderRelationships: () => { drawn ??= drawRelationships(); } } : {}) };
 }

@@ -6,8 +6,8 @@ const transitionGroup = JSON.stringify(["group", ["first", "second"]]);
 const transitionMember = JSON.stringify(["node", "first"]);
 const transitionSelection = { kind: "edge", id: "league>un" };
 
-async function mountMotionProbe(page, years) {
-  await page.evaluate(async ({ years, selection }) => {
+async function mountMotionProbe(page, years, centered = false) {
+  await page.evaluate(async ({ years, selection, centered }) => {
     const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
     const { mountTimeline } = await import("/dist/timeline-browser.js");
     const { states, statesOptions, statesPresentation } = await import("/demo/ww2-fixtures.mjs");
@@ -18,6 +18,8 @@ async function mountMotionProbe(page, years) {
       at: { kind: "point", date: { value } } });
     const result = createTimeline({
       nodes: [...states.nodes.filter(({ id }) => ids.has(id)),
+        // Keep the focused pair in view even at the widest wheel step.
+        ...(centered ? [sample("later", "pair", "2000-01-01")] : []),
         sample("first", "pair", "1945-06-05"), sample("second", "pair", "1948-08-01"),
         sample("spring", "season", "1945-10-01"), sample("autumn", "season", "1946-04-28"),
         sample("east", "district", "1942-01-01"), sample("west", "district", "1950-01-01")],
@@ -43,7 +45,7 @@ async function mountMotionProbe(page, years) {
       initialView: { ...resetTimelineView(result.value), domain: window.zoomWindow(years), selection },
       onLevelChange: ({ level }) => window.zoomChanges.push(level),
     });
-  }, { years, selection: transitionSelection });
+  }, { years, selection: transitionSelection, centered });
   return page.locator("#motion-probe .gt-surface");
 }
 
@@ -51,7 +53,7 @@ test("T: wheel scrubs each level both ways without flicker and returns focus to 
   const page = await pageFor(t, { viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" },
     { beforeNavigate: (page) => page.clock.install({ time: new Date(0) }) });
   await page.clock.pauseAt(new Date(3_600_000));
-  const plot = await mountMotionProbe(page, 18);
+  const plot = await mountMotionProbe(page, 18, true);
   await page.clock.runFor(32);
   await plot.locator(`button.gt-dated-card[data-gt-action='${transitionMember}']`).focus();
   const dispatchWheel = (years) => plot.evaluate((surface, spanYears) => {
