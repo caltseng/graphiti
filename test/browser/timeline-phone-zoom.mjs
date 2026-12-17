@@ -139,6 +139,50 @@ for (const [name, device] of [["390x844 phone", phone], ["1280x720 at 1.5x", des
   });
 }
 
+test("a zoom click after a queued same-span pan still repaints in bounded tasks", async (t) => {
+  let exercised = 0;
+  for (let run = 1; run <= 5; run++) {
+    const { page, zoom, view } = await fittedCalendar(t);
+    // Zoom in first so the overview no longer clamps the pan.
+    await zoom.click();
+    await page.locator(".gt-surface:not([data-motion])").waitFor();
+    await page.waitForTimeout(600);
+    const before = span(await view());
+    let result;
+    let panned;
+    try {
+      await armSample(zoom);
+      // The pan queues a frame and a preparation message; the click lands after that message, before the frame.
+      panned = await zoom.evaluate((button) => new Promise((resolve) => requestAnimationFrame(() => {
+        // Starting in a frame callback leaves a whole frame for the preparation message and the click.
+        const view = window.chart.getView();
+        const shift = (view.domain.end - view.domain.start) / 20;
+        window.chart.setView({ ...view, domain: { start: view.domain.start - shift, end: view.domain.end - shift } });
+        const domain = window.chart.getView().domain;
+        let frameBetween = false;
+        requestAnimationFrame(() => { frameBetween = true; });
+        const hop = new MessageChannel();
+        hop.port1.onmessage = () => {
+          hop.port1.close();
+          const exercised = !frameBetween;
+          button.click();
+          resolve({ exercised, changed: domain.start !== view.domain.start });
+        };
+        hop.port2.postMessage(null);
+      })));
+      assert.ok(panned.changed, "the pan changed the view before the click");
+      result = await page.evaluate(() => window.zoomSample);
+      assert.ok(span(await view()) < before, "the zoom applied after the pan");
+    } finally {
+      await page.context().close();
+    }
+    exercised += panned.exercised;
+    t.diagnostic(JSON.stringify({ run, exercised: panned.exercised, ...result }));
+    assert.deepEqual(result.longTasks, [], `run ${run} reported a 50 ms long task`);
+  }
+  assert.ok(exercised, "at least one click landed between the pan's preparation message and its frame");
+});
+
 test("a second phone zoom click before render keeps tasks under 50 ms", async (t) => {
   const runs = 5;
   const measurements = [];

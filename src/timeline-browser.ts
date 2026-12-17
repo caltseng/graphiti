@@ -634,7 +634,15 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let paintVersion = 0;
   let prepared: BegunPaint | undefined;
   const early = new win.MessageChannel();
-  early.port1.onmessage = () => prepareEarly();
+  let earlyPending = false;
+  const postEarly = () => {
+    earlyPending = true;
+    early.port2.postMessage(null);
+  };
+  early.port1.onmessage = () => {
+    earlyPending = false;
+    prepareEarly();
+  };
   const earlyRender = new win.MessageChannel();
   earlyRender.port1.onmessage = () => renderAhead();
   let renderPending = false;
@@ -645,7 +653,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     paintedFrame.orientation === view.orientation && view.focusedLane === paintedLaneFocus &&
     Math.abs(span() - (paintedFrame.domain.end - paintedFrame.domain.start)) > 0.01;
   const paintFrame = () => {
-    if (renderPending || prepared?.version !== paintVersion && verticalStepZoom()) {
+    // Wait only for work already posted; a step zoom with no queued preparation paints in this frame.
+    if (renderPending || earlyPending && prepared?.version !== paintVersion && verticalStepZoom()) {
       frame = win.requestAnimationFrame(paintFrame);
       return;
     }
@@ -661,12 +670,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     paintVersion++;
     if (destroyed) return;
     if (frame !== null) {
-      // Another step zoom before the frame prepares the latest view in its own task again.
-      if (prepared && verticalStepZoom()) early.port2.postMessage(null);
+      // A step zoom before the frame (after any earlier request) prepares the latest view in its own task.
+      if (!earlyPending && verticalStepZoom()) postEarly();
       return;
     }
     frame = win.requestAnimationFrame(paintFrame);
-    early.port2.postMessage(null);
+    postEarly();
   };
   const settleListActivation = () => {
     // Let newer input in the same dispatch win, without making hosts wait for an animation frame.
