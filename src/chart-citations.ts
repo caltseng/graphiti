@@ -46,7 +46,9 @@ export function matchingCitation(scope: Element | null | undefined, previous: HT
 export function citedControl(control: HTMLButtonElement, citations: readonly ChartCitation[] | undefined): HTMLElement {
   if (!citations?.length) return control;
   const line = el(control.ownerDocument, "span", "graphiti-cited-control");
-  line.append(control);
+  const action = el(control.ownerDocument, "span", "graphiti-cited-action");
+  action.append(control);
+  line.append(action);
   appendCitations(line, citations);
   return line;
 }

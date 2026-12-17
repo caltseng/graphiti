@@ -202,7 +202,8 @@ test("PIE-H: many intact citation markers wrap without horizontal overflow", asy
   await setupProbes(page);
   await page.evaluate(() => {
     const { makeModel, mount, numeric, root, record } = window.pie;
-    const model = makeModel([root("Sample count", 5), record("only", "root", "Only value", numeric(5))]);
+    const model = makeModel([root("Sample count", 5),
+      record("only", "root", "Only value from the shallow shelf survey with its exact published total", numeric(5))]);
     mount("long-citations", model, { citations: () =>
       Array.from({ length: 12 }, (_, i) => ({ marker: 100 + i, name: "Register", href: `#entry-${i}` })) });
   });
@@ -216,6 +217,15 @@ test("PIE-H: many intact citation markers wrap without horizontal overflow", asy
       return text.getClientRects().length === 1;
     })));
   }
+  const row = page.locator("#long-citations .graphiti-cited-control");
+  await assertCitations(row, Array.from({ length: 12 }, (_, i) => [100 + i, "Register", `#entry-${i}`]));
+  assert.ok(await row.evaluate((line) => {
+    const links = line.querySelectorAll("a");
+    const range = document.createRange();
+    range.selectNodeContents(line.querySelector("button"));
+    return range.getClientRects().length > 1 &&
+      links[0].getBoundingClientRect().top < links[links.length - 1].getBoundingClientRect().top;
+  }), "the cited value wraps and later markers continue below its last line");
 });
 
 test("PIE-G/H: slice and label drill, center/back/reset, leaf detail and restored host state", async (t) => {

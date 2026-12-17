@@ -365,10 +365,12 @@ list rows in both modes, both Bars tables, and Network in both modes. They
 check adjacent marker text and destinations, source names, and placement on
 the same line; the calendar also checks visible keyboard focus and
 navigation. The Pie gallery fixture follows a linked marker to its synthetic
-register. Narrow Pie rows keep the first citation with the cited value for
-the single-marker drill entry and wrap 12 markers without clipping. Pie and
-Timeline catalogues keep focus on a retained citation when rebuilt, and
-Timeline's relationship preview copies citation names and destinations.
+register. Narrow Pie rows keep the first citation with the end of the
+cited value, even when the value wraps and later markers continue below.
+Pie and Timeline catalogues keep focus on a retained citation when rebuilt.
+Timeline's relationship preview keeps the focused source when markers are
+reordered, returns focus to the row action when that source is removed, and
+copies citation names and destinations.
 This is Chromium evidence, not physical-device or screen-reader certification.
 
 ## Fixed bars evidence
@@ -1299,9 +1301,9 @@ The inline-citation update's first local quick run on the same reported setup
 met the timing targets: 97.6 ms worst cold switch, 16.8 ms worst orbit p95,
 and 38.3 ms worst selection p95. After review fixes, one run met the timing
 targets but fell below the draw-count check on three workloads despite
-visible orbit movement. An isolated repeat passed, and the final run after
-integrating the keyed Timeline catalogue passed all six workloads: 185.5 ms
-worst cold switch, 16.8 ms worst orbit p95, and 64.3 ms worst selection p95.
+visible orbit movement. An isolated repeat passed, as did the final run
+after the alignment and focus fixes: 155.9 ms worst cold switch, 16.8 ms
+worst orbit p95, and 61.8 ms worst selection p95 across six workloads.
 These short samples do not establish a performance improvement.
 
 The [hosted SwiftShader run for shared camera controls](https://github.com/caltseng/graphiti/actions/runs/49696695814)

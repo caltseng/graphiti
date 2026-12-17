@@ -1,5 +1,5 @@
 import { button, el } from "./dom.js";
-import { appendCitations } from "./chart-citations.js";
+import { appendCitations, matchingCitation } from "./chart-citations.js";
 import { motionEasing, motionTiming, type MotionController } from "./motion.js";
 import type { GraphEdge, GraphNode } from "./index.js";
 import { describePlacement } from "./timeline-annotations.js";
@@ -158,11 +158,8 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
       const description = doc.createElement("span");
       const line = el(doc, "small", "", detail);
       appendCitations(line, citations);
-      const links = Array.from(line.querySelectorAll("a"));
-      links.forEach((link, index) => {
-        link.dataset.gtPreviewKey = `${control.dataset.gtAction}:${index}`;
-      });
       if (!group) {
+        const links = Array.from(line.querySelectorAll("a"));
         const markers = links.map((link) => link.textContent).join("");
         const references = links.map((link) => `${link.textContent} ${link.title} (${link.href})`).join("; ");
         copiedRows.push(`${name} \u00b7 ${detail}${links.length ? ` ${markers} \u2014 ${references}` : ""}`);
@@ -254,8 +251,11 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
   const snapshot = () => {
     const current = options.active();
     const focused = current instanceof HTMLElement && element.contains(current);
+    const citation = focused && current instanceof win.HTMLAnchorElement ? current : undefined;
+    const action = citation?.closest("li")?.querySelector<HTMLButtonElement>("button")?.dataset.gtAction ??
+      (focused ? current.dataset.gtAction : undefined);
     return { key: hovering && leaveTimer !== undefined ? undefined : trigger?.dataset.gtAction,
-      focused, hovering, selected, action: focused ? current.dataset.gtAction : undefined,
+      focused, hovering, selected, action, citation,
       control: focused ? current.dataset.gtPreviewKey : undefined, endpointsOpen,
       dismissedKey: suppressed?.dataset.gtAction };
   };
@@ -267,9 +267,11 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
     if (state.hovering && panState !== "idle") return;
     show(target, state.endpointsOpen, state.hovering, state.selected);
     if (state.focused) {
-      const replacement = Array.from(element.querySelectorAll<HTMLElement>("button, a[href]")).find((control) =>
-        state.action ? control.dataset.gtAction === state.action : control.dataset.gtPreviewKey === state.control);
-      (replacement ?? target).focus({ preventScroll: true });
+      const replacement = Array.from(element.querySelectorAll<HTMLButtonElement>("button")).find((control) =>
+        state.action ? control.dataset.gtAction === state.action :
+          state.control !== undefined && control.dataset.gtPreviewKey === state.control);
+      const citation = state.citation && matchingCitation(replacement?.closest("li"), state.citation);
+      (citation || replacement || target).focus({ preventScroll: true });
     }
   };
   for (const scope of scopes) {

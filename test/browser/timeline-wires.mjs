@@ -317,6 +317,9 @@ async function mountNamedHistory(t) {
     const host = document.createElement("div");
     host.style.setProperty("--gt-height", "360px");
     document.querySelector("main").prepend(host);
+    const register = { marker: 8, name: "Heath transfer register", href: "/#transfer" };
+    const audit = { marker: 3, name: "Heath transfer audit", href: "/#transfer-audit" };
+    let transferCitations = [register];
     window.probe = mountTimeline(host, model.value, {
       name: "Named history", density: "compact",
       nodeLabel: ({ label }) => label,
@@ -327,11 +330,13 @@ async function mountNamedHistory(t) {
       nodeCitations: ({ id }) => id === "heath" ? [
         { marker: "A", name: "Heath station register", href: "/#register" },
       ] : undefined,
-      edgeCitations: ({ id }) => id === "heath-split" ? [
-        { marker: 8, name: "Heath transfer register", href: "/#transfer" },
-      ] : undefined,
+      edgeCitations: ({ id }) => id === "heath-split" ? transferCitations : undefined,
     });
-    window.refreshNamedHistory = () => window.probe.update(model.value);
+    window.refreshNamedHistory = (sources) => {
+      transferCitations = sources === "both" ? [register, audit] :
+        sources === "reordered" ? [audit, register] : sources === "audit" ? [audit] : [register];
+      window.probe.update(model.value);
+    };
   });
   return page;
 }
@@ -447,7 +452,20 @@ test("L: calendar names groups, fits route badges and preserves exact relationsh
     assert.match(copied, /Original Maritime.*Fern Watch.*Reorganization.*1952$/m);
     assert.match(copied, /Original Maritime.*Heath Watch.*Transfer.*1952 \[8\].*\[8\] Heath transfer register \(https?:\/\/[^)]+\/#transfer\)/);
     assert.deepEqual((await viewOf(page)).selection, unchanged.selection);
+    await page.evaluate(() => window.refreshNamedHistory("both"));
+    await preview.getByRole("link", { name: "Source 3: Heath transfer audit" }).waitFor();
+    const register = preview.getByRole("link", { name: "Source 8: Heath transfer register" });
+    await register.focus();
+    await page.evaluate(() => window.refreshNamedHistory("reordered"));
+    await nextFrame(page);
+    assert.deepEqual(await preview.getByRole("link").allTextContents(), ["[3]", "[8]"]);
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Source 8: Heath transfer register");
+    await page.evaluate(() => window.refreshNamedHistory("audit"));
+    await register.waitFor({ state: "detached" });
+    const transfer = preview.getByRole("button", { name: /Select: Original Maritime.*Heath Watch.*Transfer of the Heath service/ });
+    assert.ok(await transfer.evaluate((button) => button === document.activeElement));
     await page.keyboard.press("Escape");
+    await page.evaluate(() => window.refreshNamedHistory());
     await plot.focus();
     await badge.focus();
     assert.equal(await preview.locator("li").count(), 2);
