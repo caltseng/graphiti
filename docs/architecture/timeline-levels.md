@@ -120,7 +120,9 @@ roles, named periods and source evidence; omit metadata rather than
 inventing dates, relationships or names.
 
 `contextPeriods` takes named, bounded `start`/`end` dates and an optional
-plain-text `source`, included in period titles, accessible names and the vertical key; periods have no link field. Periods shade the plot behind its marks; labels are backed by paper
+plain-text `source`, included in period titles, accessible names and the vertical key; periods have no link field.
+Periods and events also take an optional nonblank `lane` ID that scopes them
+under [lane focus](#lane-focus). Periods shade the plot behind its marks; labels are backed by paper
 for contrast even when bands overlap. Horizontal labels sit at the band;
 vertical views name the periods and their original dates in the key, avoiding
 an extra wide column that would crowd lanes. `events` takes unique nonempty
@@ -201,6 +203,17 @@ restores the prior lane scroll; the painted title regains keyboard focus when
 exiting via the chip, Escape or the title. This uses the M4 data-change path,
 not the zoom transition. The `focusedLane` field stores the lane ID, not the
 local scroll position.
+
+Focus also scopes annotations and the index. A context period or event with an
+optional `lane` (a lane ID) belongs to that lane: while another lane is focused
+it is neither laid out, shaded, labelled nor named in the vertical key, in
+either orientation. Periods and events without `lane` are shared context and
+stay visible. A `lane` that matches no lane in the timeline hides under every
+focus. Hosts that derive a period from a record should pass that
+record's lane. Key and lists *Entries and relationships* shows only the
+focused lane's entries plus relationships with an endpoint in it; the other
+endpoint keeps its name, like the plot's stub chips, and the summary counts
+the scoped rows. Clearing focus restores every period, event and row.
 
 ## Rendering ownership
 
