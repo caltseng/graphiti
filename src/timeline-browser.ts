@@ -595,6 +595,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let prepared: BegunPaint | undefined;
   const early = new win.MessageChannel();
   early.port1.onmessage = () => prepareEarly();
+  // A glide settle's render runs in a task after its layout, before the frame that shows it.
+  const settleRender = new win.MessageChannel();
+  settleRender.port1.onmessage = () => flushSettle();
   const queue = () => {
     paintVersion++;
     if (destroyed || frame !== null) return;
@@ -2095,7 +2098,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   // A level or data change's paint can exceed a frame. Its preparation and measurement (which only read layout
   // and write state for this paint) run in a task of their own after the request, and the frame renders.
   function prepareEarly() {
-    if (destroyed || frame === null || painting || prepared || !levelChanged && !dataChanged) return;
+    if (destroyed || frame === null || painting || prepared || !levelChanged && !dataChanged && !settling) return;
     painting = true;
     try {
       prepared = beginPaint();
@@ -2105,6 +2108,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     } finally {
       painting = false;
     }
+    if (settling) settleRender.port2.postMessage(null);
   }
   function paint() {
     const early = prepared;
@@ -2112,6 +2116,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const fresh = early?.version === paintVersion;
     if (fresh) pendingCapture = undefined;
     const paintStart = win!.performance.now();
+    if (settling) finishSettle();
     clearTiles();
     const { data, previous, story: storyMove, frame, plan } = fresh ? early : beginPaint(early);
     if (!frame || !plan) return;
@@ -2545,6 +2550,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let panOffset = 0;
   // A press during a glide holds the painted offset, even past the extent, until it drags or lifts.
   let caught = false;
+  // A glide that came to rest has committed its range; its moving drawing shows until the settled paint replaces it.
+  let settling = false;
   const setPan = (offset: number) => {
     plotFrame.style.setProperty("--gt-pan", `${offset}px`);
     if (!plotFrame.hasAttribute("data-gt-overscan")) plotFrame.setAttribute("data-gt-overscan", "");
@@ -2636,7 +2643,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         if (Math.abs(snapped - start) * length() / span() < 0.5) {
           dragDomain = clampDomain({ start: snapped, end: snapped + span() }, extent()).domain;
         }
-        commitGlide();
+        settleGlide();
       },
     });
     if (started) surface.classList.add("is-gliding");
@@ -2668,6 +2675,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   /** Commit a running glide where it is now, so the next input starts from the shown value. */
   function haltGlide() {
     clearSnap();
+    flushSettle();
     if (!glide.active && !caught) return false;
     commitGlide();
     return true;
@@ -2675,6 +2683,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   /** Stop a glide at its painted offset so a new drag continues from it, past the extent if need be. */
   const catchGlide = () => {
     clearSnap();
+    flushSettle();
     if (!glide.active) return false;
     glide.stop();
     glide.reset();
@@ -2691,6 +2700,53 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       paint();
     }
   };
+  /**
+   * A glide that comes to rest commits its range now but keeps the moving drawing in place until the settled one
+   * replaces it: the settled layout and then its render run in tasks of their own before the next frame, so no single
+   * task snapshots, lays out and renders the whole plot (P0-11). Input in between paints the committed view at once.
+   */
+  const settleGlide = () => {
+    const domain = dragDomain;
+    if (presentation !== "calendar" || !domain || domain.start === view.domain.start || destroyed) {
+      commitGlide();
+      return;
+    }
+    glide.stop();
+    caught = false;
+    flipTiles = true;
+    try {
+      settleStart = changes.capture();
+    } finally {
+      flipTiles = false;
+    }
+    // Tiles of the outgoing drawing are discarded when the committed view paints.
+    tileTask?.cancel();
+    tileTask = undefined;
+    dragDomain = undefined;
+    panOffset = 0;
+    panned = true;
+    apply({ ...view, domain });
+    settling = frame !== null;
+    if (!settling) finishSettle();
+  };
+  /** Ends the moving drawing a deferred glide commit kept on screen; the committed paint follows in this task. */
+  function finishSettle() {
+    settling = false;
+    surface.classList.remove("is-gliding");
+    clearPan();
+    previewController.setPanning(false);
+  }
+  function flushSettle() {
+    if (destroyed || !settling || frame === null) return;
+    win!.cancelAnimationFrame(frame);
+    frame = null;
+    painting = true;
+    try {
+      paint();
+    } finally {
+      painting = false;
+    }
+  }
   viewport.addEventListener("scroll", () => {
     // Time moves by panning, never by scrolling: a programmatic scroll such as focus could otherwise
     // leave the plot's leading edge clipped behind a hidden overflow with no way to scroll it back.
@@ -3288,6 +3344,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       resizeObserver.disconnect();
       if (frame !== null) win.cancelAnimationFrame(frame);
       early.port1.close();
+      settleRender.port1.close();
       root.remove();
       listRoot?.remove();
     },

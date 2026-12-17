@@ -28,6 +28,9 @@ const setSpan = (page, years, center = 1970) => page.evaluate(({ years, center }
 function installReader() {
   const vertical = () => document.querySelector("#scale-probe .gt-viewport").dataset.orientation === "vertical";
   const span = (rect) => vertical() ? [rect.top, rect.bottom] : [rect.left, rect.right];
+  window.longTasks = [];
+  new PerformanceObserver((list) => window.longTasks.push(...list.getEntries()
+    .map(({ startTime, duration }) => ({ startTime, duration })))).observe({ type: "longtask" });
   // Notes when the glide ends: the moment the drawing stops moving.
   new MutationObserver(() => {
     const surface = document.querySelector("#scale-probe .gt-surface");
@@ -153,6 +156,7 @@ for (const orientation of ["horizontal", "vertical"]) {
         }
         // Hold still, then release into the glide.
         await nextFrame(page);
+        const released = await page.evaluate(() => performance.now());
         await page.mouse.up();
         await page.waitForFunction(() => !document.querySelector("#scale-probe .is-gliding"), null, { timeout: 5000 });
         await nextFrame(page);
@@ -193,6 +197,11 @@ for (const orientation of ["horizontal", "vertical"]) {
         if (!settled) failures.push(`${label}: no settled frame after the glide`);
         else {
           if (settled.time - glideEnded > 100) failures.push(`${label}: settled ${Math.round(settled.time - glideEnded)}ms after the glide`);
+          // P0-11: the glide and the settled layout replacing it each stay within the 50 ms task budget.
+          const task = await page.evaluate(([start, end]) => Math.max(0, ...window.longTasks
+            .filter((task) => task.startTime < end && task.startTime + task.duration > start)
+            .map((task) => task.duration)), [released, settled.time]);
+          if (task > 50) failures.push(`${label}: ${Math.round(task)}ms task between release and settle`);
           const before = new Map(last.marks.filter(({ onScreen }) => onScreen).map((mark) => [mark.key, mark]));
           for (const mark of settled.marks) {
             const previous = before.get(mark.key);

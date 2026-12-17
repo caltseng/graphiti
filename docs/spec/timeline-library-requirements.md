@@ -307,7 +307,7 @@ Scenario N at 1440x900 on the hosted Chromium runner in both orientations.
 | --- | --- |
 | Initial render | No main-thread task over 300 ms |
 | Pan gesture | No main-thread task over 50 ms; p95 frame interval under 20 ms |
-| Pan release (settle layout) | No main-thread task over 150 ms, as for a zoom step |
+| Pan release (settle layout) | No main-thread task over 150 ms, as for a zoom step; with glide (M8), no task over 50 ms from release to the settled layout |
 | Button, wheel and pinch zoom steps | First updated paint within 100 ms; no main-thread task over 150 ms |
 | Calendar level change | First updated level paint within 250 ms |
 
