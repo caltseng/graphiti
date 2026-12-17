@@ -38,17 +38,6 @@
       "investigation": "0e8ff811"
     },
     {
-      "test": "M8: production timeline glide budget (vertical)",
-      "entrypoint": "test/browser/timeline-motion-budget.mjs",
-      "symptom": "The glide commit task took 52 ms; this test passed on rerun even though the job remained red.",
-      "failingRunners": ["AMD EPYC 7763"],
-      "evidence": [
-        "https://github.com/caltseng/graphiti/actions/runs/49922924807/attempts/1",
-        "https://github.com/caltseng/graphiti/actions/runs/49922924807/attempts/2"
-      ],
-      "investigation": "6c6c986f27c24c4da050fdeef1b9e033"
-    },
-    {
       "test": "P0-11: production timeline selection budget (vertical)",
       "entrypoint": "test/browser/timeline-motion-budget.mjs",
       "symptom": "Selection produced a 51 ms task against the 50 ms limit; passed on a fresh run of the same head.",

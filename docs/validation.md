@@ -1350,6 +1350,90 @@ long task.
 Local M0 zoom-transition runs on this shared machine are noisy; the hosted
 run is authoritative.
 
+#### Vertical glide commit quarantine
+
+The original [failure](https://github.com/caltseng/graphiti/actions/runs/49922924807/attempts/1)
+at 22:45:23 UTC on 16 Dec 2026 measured 16.8 ms p95, no long task during
+glide, and a 52 ms commit on AMD EPYC 7763. The [rerun](https://github.com/caltseng/graphiti/actions/runs/49922924807/attempts/2)
+at 22:53:54 UTC on the same CPU model measured 16.7 ms p95 and no long
+task at commit. A missing Long Tasks entry does not mean the commit cost 0 ms:
+it means no task reached the reporting floor. The rerun does not count
+toward re-enabling the gate.
+
+Chromium traces of the same vertical production flick on Windows / AMD
+Ryzen 9 5900HS, 1440 × 900, show forced style and layout in the synchronous
+resting repaint. The old focused label is removed after new SVG graphics
+have been inserted, so its focus teardown flushes layout before all plot
+writes are finished. The first continuation geometry read triggers another
+flush. Tick measurement and focus restoration also run in the same commit.
+The historical hosted run did not capture a trace, so the exact breakdown
+of its 52 ms task is unknown.
+
+| Trace (17 Dec 2026 UTC) | Render change | Style/layout at label replacement | Whole commit task |
+| --- | --- | ---: | ---: |
+| 05:30:16 | Baseline | 6.5 ms | 117.8 ms |
+| 05:31:31 | Replace labels before mounting SVG; skip unchanged SVG dimensions | 0.6 ms | 121.8 ms |
+| 05:32:46 | Also exclude hidden overscan from layout | 0.8 ms | 117.1 ms |
+
+Keep the write-order fix: the trace shows less style/layout work at label
+replacement, although the loaded local host did not show a total task
+improvement. The level-write guard runs at mount, not in the resting
+repaint, and does not explain the reduction. Do not retain the overscan
+experiment: it did not clear the commit budget and its sample also missed
+the in-motion task budget.
+Without tracing, the retained patch measured 33.4 ms p95 on both
+orientations locally, with 86 ms horizontal and 102 ms vertical commit
+tasks. Those are misses, not hosted qualification evidence.
+The unchanged probe passed 20 consecutive fresh hosted dispatches of
+`e0a6bbf90207f996d41fd198af97447aeaec221f` on 17 Dec 2026, including four on
+AMD EPYC 7763. Every result below is attempt 1, with no reruns and no
+reported long tasks during glide or commit. The individual probe and the
+overall workflow both passed on every run. The probe is blocking again.
+
+| First attempt | Probe sample (UTC) | CPU | Frame p95 (ms) |
+| --- | --- | --- | ---: |
+| [49985104520][glide-01] | 05:49:37 | AMD EPYC 9V74 | 16.7 |
+| [49985107793][glide-02] | 05:48:28 | AMD EPYC 9V45 | 16.7 |
+| [49985111156][glide-03] | 05:50:04 | AMD EPYC 9V74 | 16.8 |
+| [49985114332][glide-04] | 05:49:30 | AMD EPYC 9V74 | 16.8 |
+| [49985117990][glide-05] | 05:49:16 | Intel Xeon 6975P-C | 16.8 |
+| [49985121199][glide-06] | 05:49:17 | AMD EPYC 9V74 | 16.8 |
+| [49985124213][glide-07] | 05:49:02 | Intel Xeon 6975P-C | 16.7 |
+| [49985127349][glide-08] | 05:48:50 | AMD EPYC 9V45 | 16.7 |
+| [49985130561][glide-09] | 05:50:56 | AMD EPYC 7763 | 16.7 |
+| [49985133549][glide-10] | 05:49:40 | AMD EPYC 9V74 | 16.8 |
+| [49985136442][glide-11] | 05:48:44 | AMD EPYC 9V45 | 16.7 |
+| [49985139780][glide-12] | 05:50:38 | AMD EPYC 7763 | 16.8 |
+| [49985142632][glide-13] | 05:49:22 | Intel Xeon 6975P-C | 16.7 |
+| [49985145837][glide-14] | 05:50:38 | AMD EPYC 7763 | 16.7 |
+| [49985149161][glide-15] | 05:49:32 | Intel Xeon 6975P-C | 16.7 |
+| [49985152326][glide-16] | 05:49:27 | Intel Xeon 6975P-C | 16.7 |
+| [49985155571][glide-17] | 05:49:26 | AMD EPYC 9V74 | 16.8 |
+| [49985158465][glide-18] | 05:50:13 | Intel Xeon Platinum 8573C | 16.7 |
+| [49985161343][glide-19] | 05:50:50 | AMD EPYC 7763 | 16.8 |
+| [49985164725][glide-20] | 05:49:24 | Intel Xeon 6975P-C | 16.8 |
+
+[glide-01]: https://github.com/caltseng/graphiti/actions/runs/49985104520/attempts/1
+[glide-02]: https://github.com/caltseng/graphiti/actions/runs/49985107793/attempts/1
+[glide-03]: https://github.com/caltseng/graphiti/actions/runs/49985111156/attempts/1
+[glide-04]: https://github.com/caltseng/graphiti/actions/runs/49985114332/attempts/1
+[glide-05]: https://github.com/caltseng/graphiti/actions/runs/49985117990/attempts/1
+[glide-06]: https://github.com/caltseng/graphiti/actions/runs/49985121199/attempts/1
+[glide-07]: https://github.com/caltseng/graphiti/actions/runs/49985124213/attempts/1
+[glide-08]: https://github.com/caltseng/graphiti/actions/runs/49985127349/attempts/1
+[glide-09]: https://github.com/caltseng/graphiti/actions/runs/49985130561/attempts/1
+[glide-10]: https://github.com/caltseng/graphiti/actions/runs/49985133549/attempts/1
+[glide-11]: https://github.com/caltseng/graphiti/actions/runs/49985136442/attempts/1
+[glide-12]: https://github.com/caltseng/graphiti/actions/runs/49985139780/attempts/1
+[glide-13]: https://github.com/caltseng/graphiti/actions/runs/49985142632/attempts/1
+[glide-14]: https://github.com/caltseng/graphiti/actions/runs/49985145837/attempts/1
+[glide-15]: https://github.com/caltseng/graphiti/actions/runs/49985149161/attempts/1
+[glide-16]: https://github.com/caltseng/graphiti/actions/runs/49985152326/attempts/1
+[glide-17]: https://github.com/caltseng/graphiti/actions/runs/49985155571/attempts/1
+[glide-18]: https://github.com/caltseng/graphiti/actions/runs/49985158465/attempts/1
+[glide-19]: https://github.com/caltseng/graphiti/actions/runs/49985161343/attempts/1
+[glide-20]: https://github.com/caltseng/graphiti/actions/runs/49985164725/attempts/1
+
 #### Pulled back to the extent (owner report)
 
 The owner reported that, zoomed in on the live church-history timeline,

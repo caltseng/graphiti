@@ -167,7 +167,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const theme = options.theme ?? "light";
   if (theme !== "light" && theme !== "dark") throw new TypeError(`Unknown timeline theme ${JSON.stringify(theme)}.`);
   root.dataset.theme = theme;
-  root.dataset.level = level;
+  if (root.dataset.level !== level) root.dataset.level = level;
   const density = options.density ?? "comfortable";
   const uprightCompact = density === "compact" && !options.rotateLabels;
   const annotations = timeAnnotations(options.presentationData?.contextPeriods, options.presentationData?.events,
