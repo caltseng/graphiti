@@ -62,6 +62,29 @@ that coverage; 32 runs is not a general requirement. Report misses and missing
 samples rather than retrying until green. Keep the existing samplers and
 thresholds.
 
+## Phone calendar click zoom
+
+The Observatory calendar regression clicks Zoom in once from the fitted
+vertical overview at 390x844 with touch emulation and full transition motion.
+Each of the 10 trials uses a fresh page. The Long Tasks API must report no
+task of at least 50 ms from input through the first 500 ms, covering the axis
+repaint and deferred relationship drawing. Each trial also verifies that the
+button changes the visible span and relationships finish drawing.
+
+On Windows (AMD Ryzen 9 5900HS, Playwright 1.58.2 Chromium), base `97c26e9`
+failed 10/10 trials before the first axis paint alone (80-186 ms long tasks).
+The candidate failed 0/10 over the full 500 ms window; first axis paint took
+37.9-64.5 ms. These are emulation results for the 109-record Observatory
+fixture, not physical-device timings or ChurchTree's unchanged host check.
+
+Separate Chromium traces attributed the baseline's 190.3 ms renderer task
+to layout preparation, relationship plotting, and style/layout and paint in
+one animation frame. A first split left an 89.6 ms deferred relationship task.
+Batching detached relationship work as well as splitting preparation and plot
+paint brought the longest renderer task in the candidate trace to 26.3 ms.
+Use `GRAPHITI_PHONE_ZOOM_TRACE` with a writable JSON path to collect one
+diagnostic trace instead of the untraced cohort.
+
 ## Pie drill motion
 
 Headless Chromium 145.0.7632.6 on Windows (AMD Ryzen 9 5900HS) ran three

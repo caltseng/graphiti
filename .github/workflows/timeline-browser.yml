@@ -71,6 +71,9 @@ jobs:
         run: |
           node scripts/timeline-browser-quarantine.mjs gate test/browser/timeline-motion-budget.mjs
           node scripts/timeline-browser-quarantine.mjs gate test/browser/chart-appearance.mjs
+      - name: Gate phone calendar click zoom
+        if: ${{ !cancelled() }}
+        run: node --test test/browser/timeline-phone-zoom.mjs
       - name: Gate chart data-change motion
         if: ${{ !cancelled() }}
         run: node scripts/timeline-browser-quarantine.mjs gate test/browser/data-motion.mjs

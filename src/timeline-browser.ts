@@ -635,12 +635,15 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let prepared: BegunPaint | undefined;
   const early = new win.MessageChannel();
   early.port1.onmessage = () => prepareEarly();
-  // Prepare selection repaints before the frame that shows them.
-  const selectionRender = new win.MessageChannel();
-  selectionRender.port1.onmessage = () => renderAhead();
+  const earlyRender = new win.MessageChannel();
+  earlyRender.port1.onmessage = () => renderAhead();
   let renderPending = false;
+  const narrowStepZoom = () => presentation === "calendar" && view.orientation === "vertical" &&
+    win.innerWidth < 600 && zoomInput === "step" && paintedFrame !== undefined &&
+    paintedFrame.orientation === view.orientation &&
+    Math.abs(span() - (paintedFrame.domain.end - paintedFrame.domain.start)) > 0.01;
   const paintFrame = () => {
-    if (renderPending) {
+    if (renderPending || !prepared && narrowStepZoom()) {
       frame = win.requestAnimationFrame(paintFrame);
       return;
     }
@@ -1718,7 +1721,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     };
   }
 
-  function renderPaint(frame: PaintFrame, plan: ReturnType<typeof layoutPaint>, data: boolean, deferRoutes = false) {
+  function renderPaint(frame: PaintFrame, plan: ReturnType<typeof layoutPaint>, data: boolean,
+    deferRoutes = false, chunkRoutes = false) {
     feedback.clear();
     const { win, flowing, shownLevel, vertical, plotAction, showDetailRoutes, limit, height, ticks } = frame;
     const { plotLayout, axisCross } = plan;
@@ -1731,7 +1735,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const captions = plotCaptions(frame, plan, contentHeight, deferRoutes);
     previewController.beginPaint();
     const plot = renderTimelinePlot(svg, labels, axis, size, view, plotLayout, options.nodeLabel,
-      plotAction, ticks, laneTitle, laneHeading, { ...captions, reuseMarks: data });
+      plotAction, ticks, laneTitle, laneHeading, { ...captions, reuseMarks: data, chunkRelationships: chunkRoutes });
     const drawn = new Set<TimelineKeyEntry>();
     const noteDrawn = () => {
       for (const [entry, selector] of [
@@ -1793,16 +1797,17 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const continuations = paintLaneContinuations;
     const relationships = "renderRelationships" in plot ? plot.renderRelationships : undefined;
     // A deferred relationship layer joins the key, endpoints, trace and continuations once it is drawn.
-    const drawRoutes = relationships && (() => {
-      relationships();
+    const drawRoutes = relationships && function* () {
+      yield* relationships();
       syncCalendarTabStops();
+      playback.refreshTargets();
       if (storyHighlights) paintStoryHighlights();
       noteDrawn();
       endpoints = updateEndpointVisibility = paintEndpoints();
       trace.paint(true);
       keyFlags = undefined;
       continuations(viewport[scrollAxis()]);
-    });
+    };
     return { plotLayout, marks: plot.marks, drawRoutes };
   }
 
@@ -2061,7 +2066,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const selectionOnly = selectionChanged && !levelChanged && !dataChanged && paintedFrame !== undefined &&
       paintedFrame.orientation === view.orientation &&
       paintedFrame.domain.start === view.domain.start && paintedFrame.domain.end === view.domain.end;
-    if (destroyed || frame === null || painting || prepared || !levelChanged && !dataChanged && !selectionOnly && !storyStart) return;
+    const stepZoom = narrowStepZoom();
+    if (destroyed || frame === null || painting || prepared ||
+        !levelChanged && !dataChanged && !selectionOnly && !storyStart && !stepZoom) return;
     painting = true;
     try {
       prepared = beginPaint(undefined, true);
@@ -2071,12 +2078,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     } finally {
       painting = false;
     }
-    if (selectionOnly) {
+    if (selectionOnly || stepZoom) {
       renderPending = true;
-      selectionRender.port2.postMessage(null);
+      earlyRender.port2.postMessage(null);
     }
   }
-  /** Renders a prepared selection repaint in its own task; the frame that follows only shows it. */
+  /** Renders prepared selection and narrow step zoom repaints before the frame that shows them. */
   function renderAhead() {
     renderPending = false;
     if (destroyed || frame === null || painting || !prepared) return;
@@ -2196,11 +2203,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     // Animated level and story camera changes can defer their relationships;
     // a selection, focus or preview restores or decorates a relationship control during this paint.
     const { carry } = frame;
-    const routesLater = !!paintedFrame && (Boolean(storyMove) ||
+    const stepZoom = fresh && narrowStepZoom();
+    const routesLater = !!paintedFrame && (stepZoom || Boolean(storyMove) ||
       fresh && Boolean(early?.level) && motionSettings.enabled("transitions")) && !frame.storyPlot &&
-      !motionSettings.enabled("playback") && !view.selection && !carry.key && !carry.previewState.key &&
+      (!motionSettings.enabled("playback") || stepZoom && !playback.active()) &&
+      !view.selection && !carry.key && !carry.previewState.key &&
       !carry.previewState.focused;
-    const { plotLayout, marks, drawRoutes } = renderPaint(frame, plan, data, routesLater);
+    const { plotLayout, marks, drawRoutes } = renderPaint(frame, plan, data, routesLater, stepZoom);
     if (drawRoutes) deferRoutes(drawRoutes);
     paintedUnit = frame.ticks?.unit;
     stillGoing.painted();
@@ -2320,18 +2329,25 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (clipped && button === focused) viewport.focus({ preventScroll: true });
     }
   }
-  let routeStart: (() => void) | undefined;
+  let routeStart: ((finish?: boolean) => void) | undefined;
   let routeChannel: MessageChannel | undefined;
-  function deferRoutes(draw: () => void) {
-    routeStart = () => {
-      routeStart = undefined;
-      draw();
-    };
+  let routeRevision = 0;
+  function deferRoutes(draw: () => Generator<void, void>) {
     if (!routeChannel) {
       routeChannel = new win!.MessageChannel();
-      routeChannel.port1.onmessage = () => routeStart?.();
+      routeChannel.port1.onmessage = ({ data }) => {
+        if (data === routeRevision) routeStart?.();
+      };
     }
-    routeChannel.port2.postMessage(undefined);
+    const revision = ++routeRevision;
+    const work = draw();
+    routeStart = (finish = false) => {
+      let next = work.next();
+      while (finish && !next.done) next = work.next();
+      if (next.done) routeStart = undefined;
+      else routeChannel!.port2.postMessage(revision);
+    };
+    routeChannel.port2.postMessage(revision);
   }
   function restoredCamera(requested: TimeDomain, room: number) {
     const days = requested.end - requested.start;
@@ -2420,7 +2436,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     relationshipMarker.style.visibility = markerDay < domain.start || markerDay >= domain.end ? "hidden" : "";
   }
   const setPan = (offset: number) => {
-    routeStart?.();
+    routeStart?.(true);
     playback.translateCursor(offset);
     plotFrame.style.setProperty("--gt-pan", `${committedOffset + offset}px`);
     if (!plotFrame.hasAttribute("data-gt-overscan")) plotFrame.setAttribute("data-gt-overscan", "");
@@ -3200,7 +3216,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       resizeObserver.disconnect();
       if (frame !== null) win.cancelAnimationFrame(frame);
       early.port1.close();
-    selectionRender.port1.close();
+    earlyRender.port1.close();
       routeChannel?.port1.close();
       root.remove();
       listRoot?.remove();

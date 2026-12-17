@@ -348,6 +348,10 @@ Scenario N at 1440x900 on the hosted Chromium runner in both orientations.
 | Button, wheel and pinch zoom steps | First updated paint within 100 ms; no main-thread task over 150 ms |
 | Calendar level change | First updated level paint within 250 ms |
 
+The [390x844 phone click-zoom regression](../validation.md#phone-calendar-click-zoom)
+also requires no main-thread task of 50 ms or more during the first click zoom
+from the fitted vertical calendar, including deferred relationship drawing.
+
 **Content continuity while panning (Scenario N).** At every zoom in both orientations, each card starts within 2 px of its date;
 clusters start at the earliest member. Measure wrapped cards across the complete lane.
 Only collisions at the current scale and lane width create clusters; only split when

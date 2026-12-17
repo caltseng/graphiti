@@ -40,6 +40,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     relationshipPlan?: ReturnType<typeof planDetailRelationships<N, E>>;
     /** Mount the relationship layer empty; the returned `renderRelationships` draws it later. */
     deferRelationships?: boolean;
+    chunkRelationships?: boolean;
     groupedDetail?: boolean;
     playback?: boolean;
     role?: (node: N) => string | undefined;
@@ -236,14 +237,36 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   }
   const relationships = captions.relationships;
   const blocked = [...occupied, ...hits];
-  const drawRelationships = relationships && (() => renderDetailRelationships(frame, view, size, layout, wires,
-    routeLabels, blocked, action, fitLabel, captions.measureRoute, relationships, captions.axisCross,
-    memberOrigins, captions.measureBatch, captions.relationshipPlan));
-  let drawn: ReturnType<typeof renderDetailRelationships> | undefined;
+  const drawRelationships = relationships && function* (chunked: boolean) {
+    // Keep an incomplete route layer offscreen and out of keyboard navigation.
+    const stagedWires = chunked ? element("g", { class: "gt-calendar-wires" }, doc.createDocumentFragment()) : wires;
+    const stagedLabels = chunked ? doc.createElement("div") : routeLabels;
+    const stagedGroup = chunked ? svgEl(doc, "g") : group;
+    const registrations: Parameters<typeof relationships.register>[] = [];
+    const detail = chunked ? { ...relationships, register: (...args: Parameters<typeof relationships.register>) => {
+      registrations.push(args);
+    } } : relationships;
+    const result = yield* renderDetailRelationships({ ...frame, group: stagedGroup }, view, size, layout, stagedWires,
+      stagedLabels, blocked, action, fitLabel, captions.measureRoute, detail, captions.axisCross,
+      memberOrigins, captions.measureBatch, captions.relationshipPlan, chunked);
+    if (chunked) {
+      wires.replaceWith(stagedWires);
+      routeLabels.replaceWith(stagedLabels);
+      group.append(...stagedGroup.childNodes);
+      for (const args of registrations) relationships.register(...args);
+    }
+    return result;
+  };
+  let drawn: { paintLaneContinuations(scroll: number, near?: number, far?: number): void } | undefined;
   const deferred = drawRelationships && captions.deferRelationships;
+  const drawImmediately = () => {
+    const result = drawRelationships!(false).next();
+    if (!result.done) throw new Error("Immediate timeline relationship paint yielded");
+    return result.value;
+  };
   const routes = drawRelationships
     ? deferred ? { overflow: [] as HTMLButtonElement[], paintLaneContinuations: (scroll: number, near?: number,
-      far?: number) => drawn?.paintLaneContinuations(scroll, near, far) } : drawRelationships()
+      far?: number) => drawn?.paintLaneContinuations(scroll, near, far) } : drawImmediately()
     : renderTimelineRoutes(frame, view, size, layout.crossExtent, layout.overviewBands ? [] : layout.routes,
       wires, occupied, hits, action, fitLabel, captions);
   for (const lane of lanes.values()) if (lane.hasChildNodes()) buttons.appendChild(lane);
@@ -257,5 +280,5 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   // The caller trims the end tick with its other layout reads.
   mountAxisLabels(axis, axisLabels, false);
   return { ...routes, key, marks,
-    ...(deferred ? { renderRelationships: () => { drawn ??= drawRelationships(); } } : {}) };
+    ...(deferred ? { *renderRelationships() { drawn ??= yield* drawRelationships(Boolean(captions.chunkRelationships)); } } : {}) };
 }
