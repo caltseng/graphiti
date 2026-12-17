@@ -23,6 +23,12 @@ export interface PlotMarks {
   readonly visible: (along: number) => boolean;
   readonly within: (along: number) => number;
   readonly band: (start: number, end: number, cross: number, type: string) => SVGLineElement | undefined;
+  /**
+   * Off-view parts of a time range, up to one view length beyond each edge. They are drawn in the
+   * `.gt-overscan` layer, which is shown only while a drag or glide translates the drawing.
+   */
+  readonly outside: (start: number, end: number) => readonly (readonly [number, number])[];
+  readonly overscan: SVGGElement;
   readonly noteEncoding: (entry: TimelineKeyContribution) => void;
 }
 

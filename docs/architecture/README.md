@@ -456,6 +456,47 @@ Stop, model replacement, and turning playback off restore the ordinary chart.
 `setMotion({ playback: false })` or motion level `off` removes playback controls,
 listeners and scheduled work without remounting.
 
+### Scroll stories
+
+Set `motion: { stories: true }` and call `browser.story.set(steps, options)` on
+a timeline, pie or globe handle; `StoryStep`, `StoryOptions`, `StoryHandle` and
+`StoryDiagnostic` are exported from `graphiti`, and `TimelineStoryStep`,
+`PieStoryStep` and `GlobeStoryStep` from each browser entry. A step has a
+`caption` (plain text), an optional `title`, and optional `view`, `selection`
+(`null` clears it) and `highlights`; an omitted field keeps the chart's current
+value. `set` validates every step against the current chart and returns
+`invalid-story` diagnostics without changing anything; it is accepted while
+stories are off, and nothing mounts until the key is on.
+
+`options.triggers` gives one host element per step, in order, observed inside
+`options.scrollRoot` (the document by default). A step starts when its element
+crosses the middle tenth of the scroll root; of the elements crossing together
+the last in order wins, so scrolling back re-enters earlier steps. Without
+triggers, call `go(index)`, `next()` or `previous()`. The chart adds a
+navigation landmark (named by `options.label`, default `Story`) with Previous
+step and Next step buttons, a polite caption, and a "Story steps" list whose
+current entry has `aria-current="step"`. The story never moves focus.
+
+Timeline views are `{ domain }` or `{ focus: ids }`. Focus frames the records'
+calendar bounds (with padding, clamped to the data) and scrolls the plot so their
+cards are in view, using layout offsets rather than transformed boxes.
+Highlights dim every other plotted mark to the trace's .35 opacity; an edge
+whose endpoints are both highlighted stays prominent. Selection is a timeline
+selection. At motion level full a step moves cards and lanes with the M4 keyed
+FLIP for 650 ms and fades HTML card and label emphasis through `opacity` for
+220 ms. SVG marks dim through paint opacity, which is never animated, so they
+change instantly. Reduced motion jumps. Pointer,
+wheel or key input on the chart stops a running move where it is, and a new
+step retargets from the current position. Pie views are pie states and
+selection is a leaf record shown at that level (a selection-only step uses the
+nearest earlier step's level; the drill transition animates the level change); globe views are camera views and selection is a feature ID
+(the camera flies for 650 ms). Pie and globe reject `highlights`. Lineage,
+network and bars have no host-settable view and ignore the key.
+
+`clear()` removes the story and keeps the reached view. Turning `stories` off
+or motion level `off` removes the story controls, observer, listeners and
+emphasis without remounting; the chart keeps the view it reached.
+
 ### Calendar rendering and integration
 
 The component measures the same wrapped buttons used for labels, using the DOM

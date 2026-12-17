@@ -47,6 +47,9 @@ and try **Chart motion settings** in the gallery.
 Enable **playback** there, then choose **Play history** on a 2D timeline.
 See the [timeline playback contract](docs/architecture/README.md#timeline-playback)
 for host-driven play, pause, and seek.
+Hosts can also tell a [scroll story](docs/architecture/README.md#scroll-stories)
+with `motion: { stories: true }`; see the gallery's
+[Germany, 1918–1949 story](demo/story.html) (`npm run demo`, then `/demo/story.html`).
 
 Graphiti implements its own models, layouts and browser rendering with native
 browser APIs, not a graph or timeline library. See the [contributor guide](AGENTS.md)

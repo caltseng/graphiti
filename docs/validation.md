@@ -102,6 +102,26 @@ passed after the fix, including a stationary second press and repeated drag
 (16.7 ms pan p95). Vertical wheel paint exceeded the 100 ms budget on intermediate
 builds (110.5 and 107.9 ms) and measured 91.1 ms on the final run.
 
+Mouse drag-panning at Years and Months appeared broken on main-branch.com Church
+History (Graphiti `fe85bc70`) and on the production fixture. Pointer capture, the
+5 px threshold and the domain update all worked, and the domain moved 1:1 with the
+drag in Chromium, Edge and Firefox. The visible failure was in the transform-only
+drag. Deep zoom pins most cards at the leading edge because their entries began
+before the view (30 of 30 visible cards at Months on the live site). Those cards
+slid with the pointer and snapped back to the edge on release, and the revealed
+strip had no ticks, gridlines, shading or lifespans, so the chart appeared to
+spring back. Edge cards and ongoing arrows now counter-translate during a drag or
+glide, clamped to their own dates. The plot also draws one view length of hidden
+off-view axis and drawing that shows only while translated. Scenario N's
+deep-zoom drag test drives a real mouse drag from a context card at Years and
+Months in both orientations, with reduced and full motion (full motion covers
+the glide). It asserts that the card stays at the edge during
+and after the drag, that the revealed strip is drawn and that the domain moved.
+It failed in both orientations before the fix. Independent review found that the
+cards' full-motion `translate` feedback transition made them trail the pan and
+ease back, so pinned cards drop that transition. The production budgets passed
+locally after it: pan p95 16.8 ms in both orientations, with no long pan task.
+
 The hosted WWII calendar check at 1440x900 intermittently lost the focused
 American occupation zone card's preview. The test's earlier clicks left the
 cursor resting over the plot. When a repaint or the focus scroll moved another
@@ -878,7 +898,45 @@ On the same local host, with matched quiet runs, the cold first vertical
 Decades task drops from 64–76 ms to 52–58 ms in traces. The prepare task
 takes about 14.5 ms. At 15% host load, the full M0 gate passed, with no long
 task on any transition and a first Decades maxFrame of 33 ms, as did M4,
-M5/M7 and M8. Hosted per-class results for this head follow below.
+M5/M7 and M8.
+
+Hosted Timeline browser results for `0e1d6af` (round 1), one row per run.
+Run 49930869210 is the pull request run and its rerun. The four 4993288x
+runs are `workflow_dispatch` samples started together on the same head to reach
+more runner classes. None was retried to pass.
+
+| Run | Runner | M0 longest task (both orientations) | M0 first vertical Decades maxFrame | M4 timeline probes |
+|---|---|---|---|---|
+| 49930869210 attempt 1 | EPYC 9V45 | 0 ms | 17 ms | pass, no slow frames |
+| 49930869210 attempt 2 | EPYC 9V45 | 0 ms | 33 ms | pass, no slow frames |
+| 49932884013 | EPYC 7763 | 0 ms | 33 ms | **vertical interrupted fails: p95 33.3 ms** (frames 0 and 1 at 33 ms); other probes pass |
+| 49932888235 | EPYC 9V45 | 0 ms | 33 ms | pass; vertical interrupted frame 0 at 33 ms |
+| 49932892420 | Xeon 6975P | 0 ms | 33 ms | pass, no slow frames |
+| 49932896759 | EPYC 9V74 | 0 ms | 33 ms | pass; vertical interrupted frame 1 at 33 ms |
+
+Round 1 clears M0 on every class sampled, including EPYC 7763 (57 ms on
+`d0c0209`) and 9V74 (50–61 ms before). M4's interrupted vertical filter still
+misses on EPYC 7763. For comparison, without counting them as reruns of this
+PR: `main` at `ad3c920` (run 49926076218), #104 at `d594a3c`
+(49929168712) and #103 at `d0042a2` (49931725214) passed M0 on their
+first runs: the first two on EPYC 9V45 and #103 on Xeon 6975P, each with a
+first vertical Decades maxFrame of 33 ms and no long task. The earlier `c2b50b2` runs (49926644350,
+both attempts) were on Xeon 6975P and passed both gates.
+
+#### Round 2: prepare data changes in the same task
+
+Locally, the render frame after the probe's filter took 17–18 ms in traces,
+with or without the interrupt, so a slower runner overruns into a second frame.
+Round 2 uses the same early task for data changes. The request-time FLIP
+snapshot (`changeStart`) and any pending story move carry over to a re-run if
+new input lands before the frame. In matched local traces, 3–5 ms of filter
+script and about 2.5 ms of restore script now run before the render frame, so
+the render frame's script time drops. The hosted results for the merged head
+follow.
+
+Round 6's later start also applies to story moves, which share the deferred
+data flip, so the M3 retarget test now waits up to 10 frames for the step
+move's animations to start instead of reading them after exactly one.
 
 ### Chart entrance and feedback (M5/M7)
 
@@ -939,6 +997,56 @@ API reported no task. This run sampled 550 horizontal and 546 vertical frames.
 The [playback behavior tests](../test/browser/timeline-playback.mjs) cover disabled
 mount resources, in-place teardown, date scrubbing, structural routes, input
 interruption, keyboard controls, and both sources of reduced motion.
+
+### Scroll story budget (M3)
+
+The [budget suite](../test/browser/timeline-motion-budget.mjs) also measures
+opt-in scroll stories. On the production Observatory fixture it mounts a
+six-step story: a decades domain, a two-district focus with highlights, a
+years domain, a second focus with highlights, the overview and a final
+decades step with one highlight. It enters every step in
+order and then back again through the story handle's `go()` (the same path
+a scroll trigger takes once the IntersectionObserver fires), and samples each
+story flight from step entry through settle. Real scrolling through trigger
+sections is covered by the behavior tests below. Pie and globe stories
+run on the largest demo fixture for each chart: the sample-inventory pie
+drills and selects leaves, and the gallery globe flies to and selects features.
+Every workload must stay under 20 ms frame p95 with no main-thread task over
+50 ms.
+
+Local Chromium 145.0.7632.6, Windows / Ryzen 9 5900HS, 1440 x 900, run
+serially (`--test-concurrency=1`). Frame p95 / longest task in ms; `none`
+means the Long Tasks API reported no task.
+
+| Workload | Frames | Local | Frames | Hosted CI |
+| --- | ---: | ---: | ---: | ---: |
+| Production timeline, horizontal, 11 step flights | 442 | 16.8 / none | 445 | 16.8 / none |
+| Production timeline, vertical, 11 step flights | 443 | 16.8 / none | 445 | 16.7 / none |
+| Sample-inventory pie story | 71 | 16.8 / none | 71 | 16.8 / none |
+| Gallery globe story | 294 | 16.8 / none | 294 | 16.8 / none |
+
+Hosted CI ran Chromium 145.0.7632.6 on Linux / AMD EPYC 7763 at 1440 x 900.
+
+The slowest single frame in any timeline flight was 33.4 ms, which is one
+dropped vsync. On this shared machine, earlier runs alongside other browser
+suites recorded isolated tasks of up to 81 ms, and the unchanged M0 zoom test
+failed in those same runs. The serial run above is the recorded result, and
+hosted CI re-checks the budget on every push.
+
+The [story behavior tests](../test/browser/timeline-story.mjs) cover several
+cases:
+
+- Off by default: no listeners, observers, timers or nodes, and the same end
+  state as when stories are off.
+- `setMotion` toggles stories without remounting.
+- Reduced motion, from both sources, jumps between steps.
+- Scrolling back reverses the story.
+- Keyboard and list navigation.
+- Polite caption announcements.
+- Focus is never moved.
+- Input interrupts a running story.
+
+The pie and globe suites cover their own adapters.
 
 ### Glide and still-going budget (M8, M9)
 

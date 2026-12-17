@@ -10,6 +10,7 @@ import { wheelDeltaPixels } from "./wheel.js";
 import { globeJourney, type GlobeJourneyStop } from "./globe-journey.js";
 import { checkedMotion, createGlide, createMotion, glideTiming, interruptibleAnimation, motionEffect, motionTiming,
   roundScale, type MotionHandle, type MotionOption } from "./motion.js";
+import { bindStory, type StoryHandle, type StoryStep } from "./story.js";
 
 export type GlobeAreaFill = "base" | "highlighted" | "covered" | "selected";
 export interface GlobeAreaFeature {
@@ -38,7 +39,12 @@ export interface GlobeOptions extends MotionOption {
   readonly journey?: readonly string[];
 }
 
+/** One scroll story step: a camera view and a feature ID to select. */
+export type GlobeStoryStep = StoryStep<GlobeView, string>;
+
 export interface GlobeHandle extends MotionHandle {
+  /** Scroll story steps (motion key `stories`); inert while that key is off. */
+  readonly story: StoryHandle<GlobeStoryStep>;
   getView(): GlobeView;
   setView(view: GlobeView): void;
   flyTo(view: GlobeView, durationMs?: number): void;
@@ -784,6 +790,41 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
 
   update(options.features, options.selection ?? null);
   if (itinerary) journey.replace(itinerary);
+  let storyFlight: typeof flight;
+  const story = bindStory<GlobeStoryStep>(root, motion, {
+    check(step, field, reject) {
+      const target: unknown = step.view;
+      if (target !== undefined) {
+        const { longitude, latitude, zoom } = (target ?? {}) as Partial<GlobeView>;
+        if (!(typeof target === "object" && target !== null && [longitude, latitude, zoom].every(Number.isFinite) && zoom! > 0)) {
+          reject(`${field}.view`, "Expected a finite { longitude, latitude, zoom } view.");
+        }
+      }
+      const selected: unknown = step.selection;
+      if (selected !== undefined && selected !== null && !features.some(({ id }) => id === selected)) {
+        reject(`${field}.selection`, "Expected a globe feature ID or null.");
+      }
+      if (step.highlights !== undefined) reject(`${field}.highlights`, "Globe stories emphasize a feature through selection.");
+    },
+    show(step, animate) {
+      if (step.selection !== undefined && step.selection !== selection &&
+          (step.selection === null || features.some(({ id }) => id === step.selection))) {
+        update(featureInput ?? features, step.selection);
+      }
+      if (step.view) {
+        // Reduced motion and level off jump; at full the camera flies and input stops it where it is.
+        flyTo(step.view, animate ? motionTiming.story : 0);
+        storyFlight = flight;
+      }
+    },
+    interrupt() {
+      if (storyFlight && flight === storyFlight) cancelMotion();
+      storyFlight = undefined;
+    },
+    release() {
+      storyFlight = undefined;
+    },
+  }, (panel) => controls.after(panel), "graphiti-globe");
   motion.observe("journeys", journey.sync);
   const observer = new ResizeObserver(() => {
     const { box } = viewport();
@@ -799,6 +840,7 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
   return {
     getView: () => ({ ...view }),
     setMotion: motion.setMotion,
+    story: story.handle,
     setView: (next) => {
       if (destroyed) return;
       const normalized = adjustGlobeView(next, 0, 0);
@@ -817,6 +859,7 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     update: (next, selected) => { if (!destroyed) update(next, selected); },
     destroy: () => {
       if (destroyed) return;
+      story.destroy();
       destroyed = true;
       entrance.cancel();
       bindFeedback(false);

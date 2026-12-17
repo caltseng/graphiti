@@ -3,7 +3,7 @@ import type { NormalizedDate, NormalizedPlacement } from "./temporal.js";
 import { describeDate, describeMonthDate, describePlacement } from "./timeline-annotations.js";
 import type { TimelineLevel } from "./timeline-level.js";
 import type { MarkRenderer, PlotMarks } from "./timeline-plot-contract.js";
-import type { TimeDomain } from "./timeline.js";
+import type { LabelSize, Point, TimeDomain, TimelineGlyph } from "./timeline.js";
 
 export function placementQualifier(placement: NormalizedPlacement): string {
   const precision = (date: NormalizedDate) => [
@@ -91,6 +91,28 @@ export function decorateDatedCard(button: HTMLButtonElement, content: ReturnType
   button.classList.toggle("gt-parallel-card", content.role !== undefined);
 }
 
+/**
+ * Keeps an edge-pinned mark at the view edge while a drag or glide translates the drawing. The mark
+ * counter-translates by the pan, clamped to `[from, until]` (pixels along time from its laid-out
+ * position) so it rejoins the drawing where its true start or end enters the view.
+ */
+export function pinToView(mark: HTMLElement | SVGElement, from: number, until = Infinity): void {
+  const px = (value: number) => `${Math.max(-1e6, Math.min(1e6, value))}px`;
+  mark.classList.add("gt-view-pin");
+  mark.style.setProperty("--gt-pin-from", px(Math.min(0, from)));
+  mark.style.setProperty("--gt-pin-until", px(Math.max(0, until)));
+}
+
+/** Pins a card that sits at the leading edge because its interval began before the view. */
+export function pinEdgeCard(card: HTMLElement, glyph: TimelineGlyph, label: Point & LabelSize,
+  vertical: boolean, leader?: SVGElement): void {
+  if (glyph.start >= 0) return;
+  const along = vertical ? label.y : label.x;
+  const extent = vertical ? label.height : label.width;
+  const end = glyph.end ?? glyph.endPrecision?.[1] ?? Infinity;
+  for (const mark of leader ? [card, leader] : [card]) pinToView(mark, glyph.start - along, end - along - extent);
+}
+
 export function renderDetailMark<N extends GraphNode>(renderer: MarkRenderer<N>): void {
   const { mark, frame, detail, action, placeCard, placeHit } = renderer;
   if (!detail || mark.entry.kind !== "node") {
@@ -106,12 +128,13 @@ export function renderDetailMark<N extends GraphNode>(renderer: MarkRenderer<N>)
   decorateDatedCard(control, content);
   noteDetailCardDates(node.placement, frame.noteEncoding);
   placeCard(control, label);
+  pinEdgeCard(control, glyph, label, frame.vertical);
 
   const { band, visible, point, group, element, within } = frame;
   const y = origin.y;
   if (glyph.kind === "interval") {
     const start = glyph.startPrecision?.[1] ?? glyph.start;
-    const end = glyph.end ?? glyph.endPrecision?.[0] ?? (glyph.ending === "ongoing" ? frame.length : null);
+    const end = glyph.end ?? glyph.endPrecision?.[0] ?? (glyph.ending === "ongoing" ? 2 * frame.length : null);
     if (end !== null && end >= start && end >= 0 && start <= frame.length) {
       const left = within(start), width = within(end) - left;
       if (content.role && width > 0) {
@@ -126,8 +149,8 @@ export function renderDetailMark<N extends GraphNode>(renderer: MarkRenderer<N>)
       }
       if (glyph.ending === "ongoing") {
         const x = frame.length;
-        element("path", { d: `M${x - 5} ${y - 4}L${x} ${y}L${x - 5} ${y + 4}`, class: "gt-ongoing-tip",
-          "data-gt-ongoing": node.record.id }, group);
+        pinToView(element("path", { d: `M${x - 5} ${y - 4}L${x} ${y}L${x - 5} ${y + 4}`, class: "gt-ongoing-tip",
+          "data-gt-ongoing": node.record.id }, group), start - x);
         frame.noteEncoding({ id: "ongoing", label: "Arrow: ongoing lifespan" });
       }
     }
