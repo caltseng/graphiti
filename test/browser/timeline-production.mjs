@@ -875,8 +875,10 @@ for (const orientation of ["horizontal", "vertical"]) {
         return null;
       });
       assert.ok(card, `${level}: a context card is under the pointer`);
-      const position = () => plot.evaluate((node, action) => node.querySelector(
-        `button.gt-node-label:not(.gt-hit)[data-gt-action='${action}']`)?.getBoundingClientRect().toJSON(), card.action);
+      // The copy the reader sees: a pan may draw the moving view over the painted one.
+      const position = () => plot.evaluate((node, action) => [...node.closest(".gt-frame").querySelectorAll(
+        `button.gt-node-label:not(.gt-hit)[data-gt-action='${action}']`)]
+        .find((label) => label.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }))?.getBoundingClientRect().toJSON(), card.action);
       const box = await geometry(plot);
       const before = await state(page);
       const pinned = await position();
@@ -890,6 +892,18 @@ for (const orientation of ["horizontal", "vertical"]) {
       }
       assert.ok(Math.abs((await position())[along] - pinned[along]) < 1, `${level}: the context card stays at the edge mid-drag`);
       const revealed = await plot.evaluate((node, { along, start, distance }) => {
+        const frame = node.closest(".gt-frame");
+        if (frame.hasAttribute("data-gt-pan-layout")) {
+          // The moving view is laid out afresh, so the strip it reveals at the leading edge is drawn in it.
+          const svg = frame.querySelector(".gt-pan-plot svg");
+          const edge = node.getBoundingClientRect()[along] + (along === "x" ? node.clientLeft : node.clientTop);
+          return svg.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) &&
+            [...svg.querySelectorAll("[data-gt-mark]")].some((mark) => {
+              const rect = mark.getBoundingClientRect();
+              const end = rect[along] + (along === "x" ? rect.width : rect.height);
+              return end >= edge && rect[along] <= edge + distance;
+            });
+        }
         const layer = node.querySelector(".gt-surface > svg .gt-overscan");
         return getComputedStyle(layer).visibility === "visible" && [...layer.children].some((mark) => {
           const rect = mark.getBoundingClientRect();

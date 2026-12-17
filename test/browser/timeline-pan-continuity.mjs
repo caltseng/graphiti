@@ -77,7 +77,7 @@ function installReader() {
         const onScreen = clip[2] > clip[0] && clip[3] > clip[1];
         const atEdge = Math.min(rect.left - box.left, rect.top - box.top,
           box.right - rect.right, box.bottom - rect.bottom) <= 2;
-        marks.push({ key, ids: kind === "group" ? payload : [payload], x: rect.x, y: rect.y, clip, onScreen, atEdge });
+        marks.push({ key, ids: kind === "group" ? payload : [payload], x: rect.x, y: rect.y, along: [a, b], clip, onScreen, atEdge });
       }
       return marks;
     },
@@ -271,28 +271,58 @@ for (const orientation of ["horizontal", "vertical"]) {
       await page.mouse.down();
       await page.evaluate((vertical) => {
         const viewport = document.querySelector("#scale-probe .gt-viewport");
-        const visibleAtRest = new Set(window.panReader.drawn(1, true).filter(({ onScreen }) => onScreen).map(({ key }) => key));
+        const range = document.querySelector("#scale-probe .gt-range");
+        const atRest = window.panReader.drawn(1, true).filter(({ onScreen }) => onScreen);
+        const visibleAtRest = new Set(atRest.map(({ key }) => key));
+        const restCross = new Map(atRest.flatMap((mark) => mark.ids.map((id) => [id, vertical ? mark.x : mark.y])));
+        const restStart = Number(range.dataset.gtStart);
+        const viewLength = parseFloat(viewport.querySelector(".gt-labels").style.getPropertyValue("--gt-view-length"));
         const cards = [...viewport.querySelectorAll(".gt-labels .gt-view-pin.gt-trail-pin[data-gt-action]")]
-          .filter((card) => visibleAtRest.has(card.dataset.gtAction));
+          .filter((card) => visibleAtRest.has(card.dataset.gtAction)).map((card) => {
+            const [kind, payload] = JSON.parse(card.dataset.gtAction);
+            const ids = kind === "group" ? payload : [payload];
+            const rect = card.getBoundingClientRect();
+            // The card's own dates: the view keeps a record while its interval reaches past the view's start, an ongoing
+            // one indefinitely and one with an unknown end only while its start is in view.
+            const days = [...card.textContent.matchAll(/(\d{4})-(\d{2})-(\d{2})/g)]
+              .map(([, y, m, d]) => Date.UTC(Number(y), Number(m) - 1, Number(d)) / 86_400_000);
+            const dates = kind === "node" && days.length ?
+              [days[0], card.textContent.includes("\u2192") ? Infinity : (days[1] ?? days[0]) + 1] : undefined;
+            const glyph = vertical ? [rect.top, rect.bottom] : [rect.left, rect.right];
+            return { card, ids, dates, glyph, cross: vertical ? [rect.left, rect.right] : [rect.top, rect.bottom] };
+          });
         window.pinCoverage = { observed: 0, missing: new Set() };
         const channel = new MessageChannel();
         channel.port1.onmessage = () => {
           if (!viewport.querySelector(".is-panning, .is-gliding")) return;
           const { box } = window.panReader.view(true);
-          const drawn = new Set(window.panReader.drawn(1, true).filter(({ onScreen }) => onScreen).flatMap(({ ids }) => ids));
-          for (const card of cards) {
-            const rect = card.getBoundingClientRect();
-            const overlap = vertical ? Math.min(rect.bottom, box.bottom) - Math.max(rect.top, box.top) :
-              Math.min(rect.right, box.right) - Math.max(rect.left, box.left);
-            const cross = vertical ? Math.min(rect.right, box.right) - Math.max(rect.left, box.left) :
-              Math.min(rect.bottom, box.bottom) - Math.max(rect.top, box.top);
-            if (overlap < 1 || cross <= 0) continue;
-            if (viewport.closest(".gt-frame").dataset.gtPanSide === "1") window.pinCoverage.observed++;
-            const [kind, payload] = JSON.parse(card.dataset.gtAction);
-            for (const id of kind === "group" ? payload : [payload]) {
-              if (!drawn.has(id)) window.pinCoverage.missing.add(
-                `${id} (straddle ${card.dataset.gtStraddle ?? "-"}, beyond ${card.dataset.gtBeyond ?? "-"})`);
-            }
+          const start = Number(range.dataset.gtStart), end = Number(range.dataset.gtEnd);
+          const pixels = viewLength / (end - start);
+          // Past the point where a straddling record would hand over to the later overscan drawing.
+          const later = start - restStart > (end - start) / 2;
+          const marks = window.panReader.drawn(1, true);
+          const drawn = new Set(marks.filter(({ onScreen }) => onScreen).flatMap(({ ids }) => ids));
+          const [crossStart, crossEnd] = vertical ? [box.left, box.right] : [box.top, box.bottom];
+          // The plot runs the view's length inside the viewport's inset.
+          const client = vertical ? [box.top, box.bottom] : [box.left, box.right];
+          const inset = (client[1] - client[0] - viewLength) / 2;
+          const along = [client[0] + inset, client[1] - inset];
+          const moved = (restStart - start) * pixels;
+          for (const { card, ids, dates, glyph, cross } of cards) {
+            if (Math.min(cross[1], crossEnd) - Math.max(cross[0], crossStart) <= 0) continue;
+            if (dates ? !(dates[0] < end && dates[1] > start) :
+              Math.min(glyph[1] + moved, along[1]) - Math.max(glyph[0] + moved, along[0]) < 1) continue;
+            const inView = ids;
+            if (later) window.pinCoverage.observed++;
+            // A group stays drawn while any member is; a lone card while its record is in view.
+            if (inView.some((id) => drawn.has(id))) continue;
+            // The collision layout for the moving view may stack it into another row out of sight, as it would at rest;
+            // a card left in its own row must still clear the pinned axis.
+            if (marks.some((mark) => inView.some((id) => mark.ids.includes(id) &&
+                Math.abs((vertical ? mark.x : mark.y) - restCross.get(id)) > 2 && mark.along[0] >= along[0] - 2 &&
+                mark.along[1] <= along[1] + 2))) continue;
+            window.pinCoverage.missing.add(
+              `${ids.join("+")} (straddle ${card.dataset.gtStraddle ?? "-"}, beyond ${card.dataset.gtBeyond ?? "-"})`);
           }
         };
         const sample = () => {
