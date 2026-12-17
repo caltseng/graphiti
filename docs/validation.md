@@ -88,6 +88,24 @@ on the same commit show that the result depended on timing.
 for the citation link to detach, then still requiring focus on the retained row.
 The scenario is in the required gate and has no quarantine entry.
 
+### L clipped-route preview after a data update
+
+The `0 !== 2` at `timeline-wires.mjs:472` counted the preview immediately after
+`refreshNamedHistory()` (a host `update()`) and focusing the split-relationship
+badge. `update()` cleared the plot layout synchronously, and the early layout
+task of the following paint cleared the detail route bundles, but the badges
+stayed on screen until the next animation-frame render. A badge focused in that
+window resolved no relationships, so its preview stayed closed until the render
+refocused the replacement badge. The immediate `count()` read 0 when Chromium
+processed the focus before that frame; it read 2 otherwise
+([failing attempt](https://github.com/caltseng/graphiti/actions/runs/50003380773/attempts/1)).
+
+Previews and hover feedback now resolve painted controls against the layout
+and route bundles that drew them until the render replaces those controls.
+The scenario also focuses the badge between the early layout task and the
+render; that step failed 3 of 3 local runs without the fix. The original
+assertions are unchanged, and the scenario is back in the required gate.
+
 ### B/C/F/G keyboard details and focus return
 
 Both original failures were at `test/browser/timeline.mjs:154`, immediately

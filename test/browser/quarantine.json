@@ -24,18 +24,6 @@
         "https://github.com/caltseng/graphiti/actions/runs/49974307089"
       ],
       "investigation": "3b1683a4"
-    },
-    {
-      "test": "L: calendar names groups, fits route badges and preserves exact relationships across clipped dates",
-      "entrypoint": "test/browser/timeline.mjs",
-      "symptom": "After refreshNamedHistory() and focusing the split-relationship badge, the preview list count was 0 instead of 2 (timeline-wires.mjs:472). The same tests passed on rerun and on other heads.",
-      "failingRunners": ["AMD EPYC 9V45 96-Core Processor", "Intel(R) Xeon(R) 6975P-C", "AMD EPYC 9V74 80-Core Processor"],
-      "evidence": [
-        "https://github.com/caltseng/graphiti/actions/runs/50003380773/attempts/1",
-        "https://github.com/caltseng/graphiti/actions/runs/50004084338/attempts/1",
-        "https://github.com/caltseng/graphiti/actions/runs/50004084338/attempts/2"
-      ],
-      "investigation": "f87f6c75"
     }
   ]
 }
