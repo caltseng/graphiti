@@ -1,12 +1,14 @@
 import { activeIn, button, el } from "./dom.js";
+import { appendCitations, citedControl, matchingCitation, resolveCitations, type ChartCitation } from "./chart-citations.js";
 import type { GraphEdge, GraphNode } from "./index.js";
-import { actionKey } from "./timeline-action.js";
+import { actionKey, parseActionKey } from "./timeline-action.js";
 import { parseTimelineView, type Timeline, type TimelineView } from "./timeline.js";
 import { describePlacement, placementQualifier } from "./timeline-plot.js";
 import { edgeStory, nodeStory } from "./timeline-story.js";
 import type { TimelinePresentationData } from "./timeline-presentation.js";
 
 type Selection = NonNullable<TimelineView["selection"]>;
+type CatalogueRow = { item: HTMLLIElement; control: HTMLButtonElement; citationKey: string | undefined };
 
 export interface TimelineSelectionOptions<N, E extends GraphEdge> {
   readonly nodeLabel: (node: N) => string;
@@ -14,6 +16,8 @@ export interface TimelineSelectionOptions<N, E extends GraphEdge> {
   readonly edgeLabel?: (edge: E) => string;
   /** Short relationship type. Defaults to the edge's kind. */
   readonly edgeTypeLabel?: (edge: E) => string | undefined;
+  readonly nodeCitations?: (node: N) => readonly ChartCitation[] | undefined;
+  readonly edgeCitations?: (edge: E) => readonly ChartCitation[] | undefined;
   readonly presentationData?: Pick<TimelinePresentationData<N, E>, "relationshipPhrase">;
   readonly onViewChange?: (view: TimelineView) => void;
 }
@@ -56,7 +60,7 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
   catalogue.append(summary, catalogueBody);
   const entries = el(doc, "ul"), relationships = el(doc, "ul");
   catalogueBody.append(el(doc, "h3", "", "Entries"), entries, el(doc, "h3", "", "Relationships"), relationships);
-  const entryRows = new Map<string, HTMLLIElement>(), relationshipRows = new Map<string, HTMLLIElement>();
+  const entryRows = new Map<string, CatalogueRow>(), relationshipRows = new Map<string, CatalogueRow>();
   const indexNodes = (timeline: Timeline<N, E>) => new Map(timeline.nodes.map((node) => [node.record.id, node] as const));
   const indexEdges = (timeline: Timeline<N, E>) => new Map(timeline.edges.map((edge) => [edge.record.id, edge] as const));
   let nodes = indexNodes(model), edges = indexEdges(model);
@@ -90,11 +94,16 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
       if (control.getAttribute("aria-pressed") !== pressed) control.setAttribute("aria-pressed", pressed);
     }
   };
-  const list = (controls: readonly HTMLElement[]) => {
+  const list = (controls: readonly HTMLButtonElement[]) => {
     const items = el(doc, "ul");
     for (const control of controls) {
       const item = el(doc, "li");
-      item.append(control);
+      const key = control.dataset.gtAction;
+      const action = key ? parseActionKey(key) : undefined;
+      const node = action?.kind === "node" ? nodes.get(action.id) : undefined;
+      const edge = action?.kind === "edge" ? edges.get(action.id) : undefined;
+      item.append(citedControl(control, node ? options.nodeCitations?.(node.record) :
+        edge ? options.edgeCitations?.(edge.record) : undefined));
       items.append(item);
     }
     return items;
@@ -141,6 +150,8 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
     origin = undefined;
   };
   const openDetails = (title: string, body: Node[], focus: boolean) => {
+    const previous = active();
+    const citation = inspector.contains(previous) ? previous?.closest<HTMLAnchorElement>(".graphiti-citations a") : undefined;
     delete inspector.dataset.eventDetail;
     const heading = el(doc, "h3", "", title);
     heading.tabIndex = -1;
@@ -149,7 +160,7 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
     inspector.replaceChildren(heading, ...(presentation.positionDetails ? [close, ...body] : [...body, close]));
     inspector.hidden = false;
     presentation.positionDetails?.();
-    if (focus) focusControl(heading);
+    if (focus || citation) focusControl((citation && matchingCitation(inspector, citation)) || heading);
   };
   const revealButton = () => {
     const control = timelineButton(doc, presentation.revealLabel);
@@ -175,6 +186,7 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
         .filter((edge) => presentation.related?.(edge) ?? true);
       const body = nodeStory(node, links.length ? list(links.map(edgeButton)) : undefined,
         node.bounds ? revealButton() : undefined, text, story);
+      appendCitations(body[0], options.nodeCitations?.(node.record));
       if (presentation.describeUnplaced) {
         const qualifier = placementQualifier(node.placement);
         if (qualifier) body.splice(1, 0, el(doc, "p", "gt-qualifier", qualifier));
@@ -186,45 +198,55 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
       if (!edge) return;
       const { record } = edge;
       const title = edgeTitle(record), type = edgeType(record);
-      openDetails(`Relationship: ${title}`, edgeStory(edge, labelOf(record.source), labelOf(record.target),
+      const body = edgeStory(edge, labelOf(record.source), labelOf(record.target),
         type === title ? undefined : type, list([record.source, record.target].map((id) => action("node", id, labelOf(id)))),
-        presentation.canRevealEdge(record) ? revealButton() : undefined, text, story), focus);
+        presentation.canRevealEdge(record) ? revealButton() : undefined, text, story);
+      appendCitations(body[0], options.edgeCitations?.(record));
+      openDetails(`Relationship: ${title}`, body, focus);
     }
   };
-  function syncRows<R extends { id: string }>(parent: HTMLUListElement, rows: Map<string, HTMLLIElement>,
-    kind: Selection["kind"], records: readonly R[], hasRecord: (id: string) => boolean, nameOf: (record: R) => string) {
+  function syncRows<R extends { id: string }>(parent: HTMLUListElement, rows: Map<string, CatalogueRow>,
+    kind: Selection["kind"], records: readonly R[], hasRecord: (id: string) => boolean, nameOf: (record: R) => string,
+    citationsOf?: (record: R) => readonly ChartCitation[] | undefined) {
     for (const [id, row] of rows) {
       if (hasRecord(id)) continue;
-      row.remove();
+      row.item.remove();
       rows.delete(id);
     }
     let cursor = parent.firstElementChild;
     for (const record of records) {
       const { id } = record;
       const name = nameOf(record);
-      let row = rows.get(id);
-      if (!row) {
-        row = el(doc, "li");
-        row.append(action(kind, id, name));
-        rows.set(id, row);
-      } else {
-        const control = row.firstElementChild!;
-        if (control.getAttribute("aria-label") !== name) {
-          control.setAttribute("aria-label", name);
-          control.textContent = name;
-        }
+      const citations = citationsOf?.(record);
+      const resolved = citations?.length ? resolveCitations(citations) : undefined;
+      const citationKey = resolved && JSON.stringify(resolved);
+      const existing = rows.get(id);
+      const row = existing ?? { item: el(doc, "li"), control: action(kind, id, name), citationKey };
+      if (row.control.getAttribute("aria-label") !== name) {
+        row.control.setAttribute("aria-label", name);
+        row.control.textContent = name;
       }
-      if (row === cursor) cursor = row.nextElementSibling;
-      else parent.insertBefore(row, cursor);
+      if (!existing || row.citationKey !== citationKey) {
+        row.item.replaceChildren(citedControl(row.control, resolved));
+        row.citationKey = citationKey;
+        rows.set(id, row);
+      }
+      if (row.item === cursor) cursor = row.item.nextElementSibling;
+      else parent.insertBefore(row.item, cursor);
     }
   }
   const refreshCatalogue = () => {
-    const focused = active();
-    const key = focusedKey(catalogueBody);
+    const previous = active();
+    const citation = catalogueBody.contains(previous) ? previous?.closest<HTMLAnchorElement>(".graphiti-citations a") : undefined;
+    const key = citation?.closest("li")?.querySelector<HTMLButtonElement>("button")?.dataset.gtAction ?? focusedKey(catalogueBody);
     syncRows(entries, entryRows, "node", model.nodes.map(({ record }) => record),
-      (id) => nodes.has(id), ({ id }) => nodeName(id));
-    syncRows(relationships, relationshipRows, "edge", model.graph.edges, (id) => edges.has(id), edgeControlName);
-    if (key && active() !== focused) focusControl(findButton(catalogueBody, key) ?? summary);
+      (id) => nodes.has(id), ({ id }) => nodeName(id), options.nodeCitations);
+    syncRows(relationships, relationshipRows, "edge", model.graph.edges, (id) => edges.has(id), edgeControlName,
+      options.edgeCitations);
+    if (key && active() !== previous) {
+      const control = findButton(catalogueBody, key);
+      focusControl((citation && matchingCitation(control?.closest("li"), citation)) || control || summary);
+    }
   };
   const getView = () => parseTimelineView(readView());
   return {

@@ -2,32 +2,6 @@
   "reenable": "Fix the root cause and record 20 consecutive passing fresh runs of the unchanged tests and budgets on the fix, including all failing runner classes listed for the test. Do not count reruns or local runs.",
   "tests": [
     {
-      "test": "B/C/F/G: measured grouping, keyboard details and focus return, internal edge and full unplaced labels",
-      "entrypoint": "test/browser/timeline.mjs",
-      "symptom": "The original group did not regain keyboard focus after Reveal on timeline on unrelated CSP and globe PRs.",
-      "failingRunners": ["Hosted Ubuntu 24.04 Chromium (CPU not logged)"],
-      "evidence": [
-        "https://github.com/caltseng/graphiti/actions/runs/49323921761/attempts/1",
-        "https://github.com/caltseng/graphiti/actions/runs/49323921761/attempts/2",
-        "https://github.com/caltseng/graphiti/actions/runs/49312420197/attempts/1",
-        "https://github.com/caltseng/graphiti/actions/runs/49312420197/attempts/2"
-      ],
-      "investigation": "dd01506360b64e58a8ebd3fb6df3c1af"
-    },
-    {
-      "test": "L/M: WWII calendar names, dates and plotted relationships at 1440x900",
-      "entrypoint": "test/browser/timeline.mjs",
-      "symptom": "Timed out waiting for the American occupation zone preview on unrelated globe CI work; passed on rerun.",
-      "failingRunners": ["Intel Xeon 6975P-C", "Intel Xeon Platinum 8573C"],
-      "evidence": [
-        "https://github.com/caltseng/graphiti/actions/runs/49884562350/attempts/1",
-        "https://github.com/caltseng/graphiti/actions/runs/49884562350/attempts/2",
-        "https://github.com/caltseng/graphiti/actions/runs/49883320142",
-        "https://github.com/caltseng/graphiti/actions/runs/49885022489"
-      ],
-      "investigation": "53787b98626d47a88eab486475e9ef11"
-    },
-    {
       "test": "N: production calendar stays responsive (vertical)",
       "entrypoint": "test/browser/timeline-production.mjs",
       "symptom": "Wheel-to-paint took 104.9 ms with no long task; passed on rerun.",
@@ -37,17 +11,6 @@
         "https://github.com/caltseng/graphiti/actions/runs/49828219747/attempts/2"
       ],
       "investigation": "f5dbafc3f73f4f77b85967824f664009"
-    },
-    {
-      "test": "M0: production timeline motion budget (horizontal)",
-      "entrypoint": "test/browser/timeline-motion-budget.mjs",
-      "symptom": "Recorded a 54 ms task against the 50 ms limit; this test passed on rerun even though the job remained red.",
-      "failingRunners": ["AMD EPYC 7763"],
-      "evidence": [
-        "https://github.com/caltseng/graphiti/actions/runs/49922924807/attempts/1",
-        "https://github.com/caltseng/graphiti/actions/runs/49922924807/attempts/2"
-      ],
-      "investigation": "bec7ab0f057047c0a12b668c8f703e50"
     },
     {
       "test": "M0: production timeline motion budget (vertical)",
@@ -60,17 +23,6 @@
         "https://github.com/caltseng/graphiti/actions/runs/49974307089"
       ],
       "investigation": "0e8ff811"
-    },
-    {
-      "test": "M8: production timeline glide budget (vertical)",
-      "entrypoint": "test/browser/timeline-motion-budget.mjs",
-      "symptom": "The glide commit task took 52 ms; this test passed on rerun even though the job remained red.",
-      "failingRunners": ["AMD EPYC 7763"],
-      "evidence": [
-        "https://github.com/caltseng/graphiti/actions/runs/49922924807/attempts/1",
-        "https://github.com/caltseng/graphiti/actions/runs/49922924807/attempts/2"
-      ],
-      "investigation": "6c6c986f27c24c4da050fdeef1b9e033"
     },
     {
       "test": "M5: timeline-horizontal entrance budget on the gallery fixture",

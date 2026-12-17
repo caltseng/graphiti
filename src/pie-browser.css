@@ -1,3 +1,5 @@
+@import "./citations-browser.css";
+
 .graphiti-pie {
   --gp-ink: #182a32;
   --gp-paper: #fff;

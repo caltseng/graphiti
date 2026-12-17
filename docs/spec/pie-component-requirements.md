@@ -118,6 +118,8 @@ produce the final selected path and geometry without orphaned frames or DOM.
 Use readable collision-aware labels/callouts/connectors recomputed on resize.
 Synchronize hover/focus highlighting between slices, labels and list. Preserve full
 accessible text/values, source metadata, visible focus and non-color equivalents.
+Linked sources end the cited coverage or category line as
+[named inline markers](../architecture/README.md#inline-citations) in both modes.
 Provide roving keyboard focus with arrows/Home/End, Enter/Space activation and
 sensible focus restoration on back; a list is an equivalent way to use the chart.
 

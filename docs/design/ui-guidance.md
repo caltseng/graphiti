@@ -52,6 +52,8 @@ Hosts embedding Graphiti should follow these rules; gallery pages follow them to
      no separate line or block for the marker. The marker's accessible name names the source
      (for example Source 8: Thai Bible Society), and the numbered source list keeps full credit
      and provenance. Applies everywhere: pages, briefings, chart details, previews and lists.
+     Use the [typed host citation options](../architecture/README.md#inline-citations)
+     for Graphiti-rendered citations. Consecutive markers read `[3][8]`.
      "For this, just put [8] at the end of the line. Don't add the word "source" or add an
      unnnecessary newline here. Apply this principal across all areas."
 6. **No duplicates.** One view switcher per surface; never two controls with the same label (for

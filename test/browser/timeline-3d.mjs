@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { assertCitations } from "./citations-helpers.mjs";
 import { useBrowser } from "./harness.mjs";
 
 const pageFor = useBrowser({
@@ -121,7 +122,8 @@ test("3D-T/02/04/05: density collapse and expansion, keyboard, isolated lifecycl
         node("a", "Alpha survey", "2000-01-01"), node("b", "Beta survey", "2000-01-01"),
         node("c", "Gamma survey", "2000-01-01"), node("far", "Far marker", "2100-01-01"), node("lost", "Undated note"),
       ],
-      edges: [{ id: "ab", source: "a", target: "b", kind: "source-citation", at: at("2000-01-02") }],
+      edges: [{ id: "ab", source: "a", target: "b", kind: "source-citation", at: at("2000-01-02"),
+        citations: [{ marker: 3, name: "Field register", href: "/#field-register" }] }],
     }, options);
     if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
     const huge = createTimeline({
@@ -130,11 +132,21 @@ test("3D-T/02/04/05: density collapse and expansion, keyboard, isolated lifecycl
     if (!huge.ok) throw new Error(JSON.stringify(huge.diagnostics));
     window.huge = huge.value;
     window.fallbacks = [];
-    const labels = { nodeLabel: (record) => record.label, edgeLabel: () => "Field citation", edgeTypeLabel: () => "Citation" };
+    const labels = {
+      nodeLabel: (record) => record.label, edgeLabel: () => "Field citation", edgeTypeLabel: () => "Citation",
+      edgeCitations: (record) => record.citations,
+    };
     const flat = document.createElement("div");
     flat.id = "probe-flat";
     document.querySelector("main").prepend(flat);
-    mountTimeline(flat, result.value, labels);
+    window.catalogueProbes = { [flat.id]: mountTimeline(flat, result.value, labels) };
+    window.citationModel = result.value;
+    const uncited = createTimeline({
+      nodes: result.value.graph.nodes,
+      edges: result.value.graph.edges.map(({ citations, ...record }) => record),
+    }, options);
+    if (!uncited.ok) throw new Error(JSON.stringify(uncited.diagnostics));
+    window.uncitedModel = uncited.value;
     window.makeProbe = (id, extra = {}) => {
       const host = document.createElement("div");
       host.id = id;
@@ -220,7 +232,8 @@ test("3D-T/02/04/05: density collapse and expansion, keyboard, isolated lifecycl
       return type === "webgl2" ? null : original.call(this, type, ...rest);
     };
     try {
-      return { available: window.makeProbe("probe-2").available, calls: window.fallbacks.filter(([id]) => id === "probe-2") };
+      window.catalogueProbes["probe-2"] = window.makeProbe("probe-2");
+      return { available: window.catalogueProbes["probe-2"].available, calls: window.fallbacks.filter(([id]) => id === "probe-2") };
     } finally {
       HTMLCanvasElement.prototype.getContext = original;
     }
@@ -236,10 +249,25 @@ test("3D-T/02/04/05: density collapse and expansion, keyboard, isolated lifecycl
   await flat.locator(".gt-catalogue summary").click();
   for (const mount of [flat, plain]) {
     const edge = mount.locator(".gt-catalogue").getByRole("button", { name: edgeName, exact: true });
+    await assertCitations(mount.locator(".gt-catalogue .graphiti-cited-control"),
+      [[3, "Field register", "/#field-register"]]);
+    const link = mount.locator(".gt-catalogue").getByRole("link", { name: "Source 3: Field register" });
+    await link.focus();
+    const originalLink = await link.elementHandle();
+    await mount.evaluate((host) => window.catalogueProbes[host.id].update(window.citationModel));
+    assert.equal(await originalLink.evaluate((node) => node === document.activeElement), true,
+      "an unchanged catalogue citation keeps its anchor and focus");
+    await originalLink.dispose();
     await edge.click();
     await mount.getByRole("heading", { name: "Relationship: Field citation", exact: true }).waitFor();
+    await assertCitations(mount.locator(".gt-inspector > p").first(), [[3, "Field register", "/#field-register"]]);
     assert.equal(await edge.getAttribute("aria-pressed"), "true");
     await mount.getByRole("button", { name: "Close details" }).click();
     assert.equal(await edge.evaluate((node) => node === document.activeElement), true);
+    await link.focus();
+    await mount.evaluate((host) => window.catalogueProbes[host.id].update(window.uncitedModel));
+    assert.equal(await link.count(), 0);
+    assert.equal(await edge.evaluate((node) => node === document.activeElement), true,
+      "focus returns to the retained row when its citation is removed");
   }
 });

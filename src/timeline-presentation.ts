@@ -1,3 +1,4 @@
+import type { ChartCitation } from "./chart-citations.js";
 import type { CalendarDate, TemporalPlacement } from "./temporal.js";
 
 /** Presentation metadata refers to existing record IDs; it does not edit the graph. */
@@ -39,6 +40,8 @@ export interface TimelineEvent {
   readonly placement: Extract<TemporalPlacement, { kind: "point" }> |
     (Extract<TemporalPlacement, { kind: "interval" }> & { readonly end: { readonly kind: "known"; readonly date: CalendarDate } });
   readonly source?: string;
-  /** Primary source link in calendar details, alongside any plain-text source. */
+  /** Ordered citations for the event detail line. */
+  readonly citations?: readonly ChartCitation[];
+  /** Legacy primary citation. Use `citations` to supply multiple markers. */
   readonly sourceLink?: { readonly label: string; readonly href: string };
 }
