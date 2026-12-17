@@ -2175,6 +2175,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     tileLayer.style.removeProperty("height");
     for (const tileAxis of tileAxes) tileAxis.remove();
     tileAxes = [];
+    // Paints reuse marks and cards, so hand-over markings from an earlier paint must not outlive its tiles.
+    for (const node of surface.querySelectorAll("[data-gt-straddle], [data-gt-beyond]")) {
+      node.removeAttribute("data-gt-straddle");
+      node.removeAttribute("data-gt-beyond");
+    }
   }
   function startTiles(frame: PaintFrame, contentHeight: number, plotLayout: Layout<N, E>) {
     clearTiles();
@@ -3144,6 +3149,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      clearTiles();
       if (root.contains(active()) || listRoot?.contains(active())) {
         const temporaryTabStop = !host.hasAttribute("tabindex") && host.tabIndex < 0;
         if (temporaryTabStop) host.tabIndex = -1;

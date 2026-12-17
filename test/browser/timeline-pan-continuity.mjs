@@ -201,3 +201,43 @@ for (const orientation of ["horizontal", "vertical"]) {
     assert.deepEqual(failures, []);
   });
 }
+
+test("N / P0-06: a record moved inside the view drops its overscan hand-over on reused marks", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  const report = await page.evaluate(async () => {
+    const { mountProductionTimeline, productionTimeline, observatoryDomain } = await import("/demo/production-timeline.mjs");
+    const { createTimeline } = await import("/dist/timeline.js");
+    const host = document.createElement("main");
+    document.body.replaceChildren(host);
+    const chart = mountProductionTimeline(host, "vertical", { motion: { level: "off" } });
+    const paint = async () => {
+      for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+    };
+    chart.setView({ ...chart.getView(), domain: observatoryDomain(12) });
+    await paint();
+    // A record that starts in view and runs past its later edge keeps its in-view track across the update.
+    const handedOver = "svg line[data-gt-straddle='1'][data-gt-mark^='[\"node\",']:not(.gt-overscan *)";
+    const marked = host.querySelector(`.gt-surface ${handedOver}`);
+    if (!marked) return { marked: false };
+    const id = JSON.parse(marked.dataset.gtMark)[1];
+    const fixture = productionTimeline(109);
+    const result = createTimeline({ nodes: fixture.graph.nodes.map((record) => record.id === id
+      ? { ...record, placement: { ...record.placement, start: { value: "1966-01-01" }, end: { kind: "known", date: { value: "1968-01-01" } } } } : record),
+    edges: fixture.graph.edges }, {
+      placementOf: (record) => record.placement,
+      edgePlacementOf: (record) => record.placement,
+      isStructural: (record) => record.phrase === "established",
+      lanes: { order: fixture.lanes, of: (record) => record.lane },
+    });
+    if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+    chart.update(result.value);
+    await paint();
+    const key = JSON.stringify(["node", id]);
+    const shapes = [...host.querySelectorAll(".gt-surface svg [data-gt-mark]")].filter((shape) => shape.dataset.gtMark === key);
+    return { marked: true, reused: shapes.includes(marked),
+      stale: shapes.filter((shape) => shape.matches("[data-gt-straddle], [data-gt-beyond]")).length };
+  });
+  assert.ok(report.marked, "a record runs past the painted span");
+  assert.ok(report.reused, "the update reuses the record's track");
+  assert.equal(report.stale, 0, JSON.stringify(report));
+});
