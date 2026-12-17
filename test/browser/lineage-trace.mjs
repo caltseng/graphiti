@@ -207,7 +207,8 @@ test("M2 with M4: data changes keep trace-dimmed records dimmed while they move 
     const leaving = quiet().some((node) => node.dataset.lineageNode === "inland-family");
     chart.update({ ...fixture, nodes: [...fixture.nodes.filter(({ id }) => id !== "inland-family"), ...extra.slice(1)],
       edges: fixture.edges.filter(({ source, target }) => source !== "inland-family" && target !== "inland-family") });
-    await new Promise((done) => requestAnimationFrame(done));
+    // Moves start two frames after the update (deferStart); until then each mark holds its first keyframe.
+    for (let frame = 0; frame < 3; frame++) await new Promise((done) => requestAnimationFrame(done));
     const moving = quiet().filter((node) => node.getAnimations().length);
     const exits = [...root.querySelectorAll('g[aria-hidden="true"][inert] > *')];
     return { rest, leaving, moved: moving.length > 0, exited: exits.length > 0,
