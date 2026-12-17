@@ -11,7 +11,7 @@ import type { layoutOverview, OverviewBands } from "./timeline-overview.js";
 import type { PlotAction, PlotElement } from "./timeline-plot-contract.js";
 import type { TimelinePresentationData } from "./timeline-presentation.js";
 import { timeScale } from "./timeline-viewport.js";
-import type { TimeDomain, Timeline } from "./timeline.js";
+import type { Timeline, TimelineView } from "./timeline.js";
 
 export function isPhoneOverview(level: TimelineLevel, width: number): boolean {
   return level === "overview" && width < 600;
@@ -31,14 +31,16 @@ type Row = {
   exact: string;
   context?: string;
   parallel?: boolean;
+  stub?: boolean;
 };
 
 export function renderPhoneOverview<N extends GraphNode, E extends GraphEdge>(
   labels: HTMLElement, axis: HTMLElement, axisInset: number, width: number,
-  model: Timeline<N, E>, domain: TimeDomain,
+  model: Timeline<N, E>, { domain, focusedLane }: TimelineView,
   layout: NonNullable<ReturnType<typeof layoutOverview<N, E>>>,
   data: TimelinePresentationData<N, E> | undefined,
   action: PlotAction, nodeLabel: (node: N) => string, laneTitle: (lane: string) => string | undefined,
+  laneHeading: (lane: string, title: string, phone: boolean) => HTMLElement,
   edgeName: (edge: E) => string, annotations: AnnotationLayout,
 ) {
   const doc = labels.ownerDocument;
@@ -68,7 +70,8 @@ export function renderPhoneOverview<N extends GraphNode, E extends GraphEdge>(
       dates: span(year(first), year(last)), exact: `${first} to ${last}`, context: `${entry.members.length} members` });
   }
   for (const { record, lane, placement, bounds } of model.nodes) {
-    if (!bounds || placement.kind !== "interval" || bounds.start >= domain.end ||
+    const column = lanes.get(lane);
+    if (!column || !bounds || placement.kind !== "interval" || bounds.start >= domain.end ||
         (bounds.end <= domain.start && placement.end.kind !== "ongoing")) continue;
     const start = year(placement.start.original.value);
     const end = placement.end.kind === "known" ? year(placement.end.date.original.value) :
@@ -76,14 +79,31 @@ export function renderPhoneOverview<N extends GraphNode, E extends GraphEdge>(
     const role = data?.role?.(record)?.trim();
     const parallel = Boolean(role) || lowerBodies.has(record.id);
     const context = role || (parallel ? "Parallel body" : undefined);
-    lanes.get(lane)!.rows.push({ kind: "node", id: record.id, day: bounds.start, title: nodeLabel(record),
+    column.rows.push({ kind: "node", id: record.id, day: bounds.start, title: nodeLabel(record),
       dates: span(start, end), exact: describePlacement(placement), parallel, ...(context ? { context } : {}) });
   }
-  const nodeLanes = new Map(model.nodes.map(({ record, lane }) => [record.id, lane]));
+  const nodes = new Map(model.nodes.map((node) => [node.record.id, node]));
   const headlines = new Map(data?.headlineRelationships?.map(({ edgeId, name }) => [edgeId, name.trim()]));
   for (const { record, placement } of model.edges) {
     const title = headlines.get(record.id);
-    const lane = lanes.get(nodeLanes.get(record.source) ?? "");
+    const source = nodes.get(record.source), target = nodes.get(record.target);
+    if (focusedLane !== undefined && source && target && source.lane !== target.lane) {
+      const outgoing = source.lane === focusedLane;
+      const local = outgoing ? source : target, remote = outgoing ? target : source;
+      const column = lanes.get(local.lane);
+      const bounds = local.bounds;
+      const dated = placement.kind === "point" ? placement.date : undefined;
+      if (column && bounds && bounds.start < domain.end &&
+          (bounds.end > domain.start || (local.placement.kind === "interval" && local.placement.end.kind === "ongoing")) &&
+          (!dated || dated.firstDay < domain.end && dated.afterLastDay > domain.start)) {
+        column.landmarks.push({ kind: "edge", id: record.id, day: dated?.firstDay ?? bounds.start,
+          title: `${outgoing ? "To" : "From"} ${nodeLabel(remote.record)}`, dates: "",
+          exact: edgeName(record), stub: true });
+        drawn.add(record.id);
+      }
+      continue;
+    }
+    const lane = source && lanes.get(source.lane);
     if (!title || !lane || placement.kind !== "point" || placement.date.anchorDay === null ||
         placement.date.original.approximate || placement.date.anchorDay >= domain.end ||
         placement.date.anchorDay < domain.start) continue;
@@ -100,13 +120,10 @@ export function renderPhoneOverview<N extends GraphNode, E extends GraphEdge>(
   };
   const content = doc.createDocumentFragment();
   for (const [id, { bands, rows, landmarks }] of lanes) {
-    if (!rows.length && !landmarks.length) continue;
+    if (!rows.length && !landmarks.length && focusedLane === undefined) continue;
     const section = doc.createElement("section");
     section.className = "gt-phone-lane";
-    const heading = doc.createElement("h3");
-    heading.className = "gt-phone-title";
-    heading.textContent = laneTitle(id) ?? id;
-    section.append(heading);
+    section.append(laneHeading(id, laneTitle(id) ?? id, true));
     if (bands.length) {
       const top = Math.min(...bands.map(({ bar }) => bar.y)) - 1;
       const height = Math.max(...bands.map(({ bar }) => bar.y + bar.height)) - top + 1;
@@ -148,7 +165,7 @@ export function renderPhoneOverview<N extends GraphNode, E extends GraphEdge>(
       const name = [row.kind === "group" ? `Named era: ${row.title}` : row.title, row.exact, row.context]
         .filter(Boolean).join(". ");
       const control = action(row.kind, row.id, name, "");
-      control.className = "gt-phone-row";
+      control.className = row.stub ? "gt-phone-row gt-phone-stub" : "gt-phone-row";
       control.dataset.kind = row.kind;
       if (row.kind === "group") control.setAttribute("aria-keyshortcuts", "ArrowDown");
       control.toggleAttribute("data-parallel", Boolean(row.parallel));

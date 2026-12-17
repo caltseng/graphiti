@@ -328,8 +328,9 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
           const [start, end] = period.split("/");
           const [columns, level] = await root.locator(".graphiti-timeline").evaluate((node) =>
             [node.hasAttribute("data-columns"), node.dataset.level]);
-          const shown = await root.locator(".gt-lane-picker button[aria-pressed=true]")
-            .evaluateAll((buttons) => buttons.map((button) => button.dataset.lane));
+          assert.equal(await root.locator(".gt-lane-picker").count(), 0, label);
+          const shown = await root.locator(".gt-lane[data-lane]")
+            .evaluateAll((lanes) => lanes.map((lane) => lane.dataset.lane));
           assert.equal(columns, orientation === "vertical" && level !== "overview", label);
           const laneOf = (id === "states" ? statesOptions : warOptions).lanes.of;
           const expected = data.nodes.filter((node) => {

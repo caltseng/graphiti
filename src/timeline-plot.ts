@@ -30,6 +30,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   action: PlotAction,
   ticks: CalendarTicks | null,
   laneTitle: (lane: string) => string | undefined,
+  laneHeading: (lane: string, title: string) => HTMLElement,
   captions: RouteCaptions<E> & {
     measureBatch?: <T>(reads: readonly (() => T)[]) => T[];
     level?: TimelineLevel;
@@ -145,12 +146,11 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     }
     const wrapper = doc.createElement("div");
     wrapper.className = "gt-lane";
+    wrapper.dataset.lane = lane.id;
     const title = laneTitle(lane.id);
     if (title && lane.title) {
-      const heading = doc.createElement("h3");
-      heading.className = "gt-lane-title";
+      const heading = laneHeading(lane.id, title);
       heading.dataset.gtMotionLane = lane.id;
-      heading.textContent = title;
       heading.title = title;
       if (captions.story && !captions.story.lane(lane.id)) heading.dataset.story = "quiet";
       fitLabel(heading, lane.title.x, lane.title.y, lane.title, wrapper);

@@ -39,6 +39,7 @@ Hosts embedding Graphiti should follow these rules; gallery pages follow them to
    lane title shows only that lane, with a visible way out. "Remove this picker." / "Make these
    top level labels clickable. When clicked, it shows only that denomination. With an option to
    exit out of that filter."
+   A focused timeline adds one exit chip to its existing header, not a separate filter bar.
 5. **No filler text on the surface.** No instructional sentences, captions that restate
    controls, or methodology notes inline. Put them in a help or info popover or the Key panel.
    Keep a description only if it states facts the view does not show.

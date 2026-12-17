@@ -250,6 +250,13 @@ site header or router. Default text rendering is DOM-safe; custom renderers have
 explicit escaping/trusted-content responsibilities. Evidence: MOBILE-04,
 DESKTOP-01 and renderer label/presentation hooks. Scenario J adds a pinned
 calendar axis, host-supplied accessible lane titles and an opt-in compact density.
+No calendar level or orientation renders a lane picker row. Lane title buttons
+have visible hover and focus states and focus one lane without changing the
+domain, zoom or an in-lane selection. Focused columns use the freed width;
+relationships to hidden lanes keep named endpoint stubs. The header's
+**Showing [lane] only** chip, Escape (after any open details or preview), or
+activating the title again restores all lanes and their previous lane scroll.
+Focus and exit use M4 data-change motion only when enabled and not reduced.
 
 ### P0-09: Integration and lifecycle contract
 
@@ -262,6 +269,9 @@ listeners, observers and owned DOM are cleaned up, IDs do not collide, and no
 shared mutable globals leak state. Hosts own editorial content, search, sourcing
 and routing; metadata survives round-trips and supports accessible evidence/detail
 affordances. Evidence: renderer contracts and their global-state limits.
+The version 1 view optionally serializes `focusedLane` through `initialView`,
+`getView`, `setView` and `onViewChange`; absent or removed lane IDs restore the
+unfocused view. Hosts can opt out with `laneFocus: false`.
 
 ### P0-10: Diagnostics and total states
 
