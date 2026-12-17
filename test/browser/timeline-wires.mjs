@@ -4,7 +4,8 @@ import { assertCitations } from "./citations-helpers.mjs";
 import { dayAt, focusedMark, geometry, labelOverlaps, nextFrame, pageFor, span, viewOf } from "./timeline-helpers.mjs";
 
 test("L: detail wires retain dated fan-outs and name both tips of a distant connection", async (t) => {
-  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 },
+    permissions: ["clipboard-read", "clipboard-write"] });
   const root = page.locator("#states");
   await page.locator("#states-period").selectOption("1936-01-01/1950-01-01");
   await nextFrame(page);
@@ -23,6 +24,10 @@ test("L: detail wires retain dated fan-outs and name both tips of a distant conn
   for (const zone of ["American", "British", "French", "Soviet"]) {
     assert.match(await root.locator(".gt-preview").innerText(), new RegExp(`${zone} occupation zone`));
   }
+  await root.getByRole("button", { name: "Copy as text" }).click();
+  await root.getByText("Relationships copied.").waitFor();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  assert.equal(copied.match(/5 Jun 1945/g)?.length, 4);
   await page.keyboard.press("Escape");
   const tips = root.locator('.gt-labels .gt-wire-stub[data-gt-action*="cs-first>nazi"]');
   assert.deepEqual((await tips.allTextContents()).sort(), ["From First Czechoslovak Republic", "To Nazi Germany"]);

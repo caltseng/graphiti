@@ -2,7 +2,7 @@ import { button, el } from "./dom.js";
 import { appendCitations, matchingCitation } from "./chart-citations.js";
 import { motionEasing, motionTiming, type MotionController } from "./motion.js";
 import type { GraphEdge, GraphNode } from "./index.js";
-import { spokenPlacement, describePlacement } from "./timeline-annotations.js";
+import { describeExactDate, spokenPlacement, describePlacement } from "./timeline-annotations.js";
 import { groupRange } from "./timeline-groups.js";
 import { clusterSpan } from "./timeline-anchored.js";
 import type { TimeDomain, TimelineEdge, TimelineNode, TimelineEntry } from "./timeline.js";
@@ -159,15 +159,16 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
       const description = doc.createElement("span");
       const line = el(doc, "small", "", detail);
       appendCitations(line, citations);
-      if (!group) {
+      const edge = edges[index];
+      if (edge) {
         const links = Array.from(line.querySelectorAll("a"));
         const markers = links.map((link) => link.textContent).join("");
         const references = links.map((link) => `${link.textContent} ${link.title} (${link.href})`).join("; ");
-        copiedRows.push(`${name} \u00b7 ${detail}${links.length ? ` ${markers} \u2014 ${references}` : ""}`);
+        const exact = `${options.edgePhrase(edge.record)} \u00b7 ${describePlacement(edge.placement, describeExactDate)}`;
+        copiedRows.push(`${name} \u00b7 ${exact}${links.length ? ` ${markers} \u2014 ${references}` : ""}`);
       }
       description.append(el(doc, "b", "", name), line);
       control.textContent = label;
-      const edge = edges[index];
       const spoken = edge ? `${name}, ${options.edgePhrase(edge.record)} · ${spokenPlacement(edge.placement)}`
         : `${name}. ${spokenPlacement(group!.members[index]!.placement)}`;
       control.setAttribute("aria-label", `${label}: ${spoken}`);
