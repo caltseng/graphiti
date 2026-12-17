@@ -30,7 +30,7 @@ export function milestoneIds<N extends { readonly id: string }>(data: {
     for (const node of nodes) {
       if (node.lane !== era.lane || !node.bounds || node.bounds.start < era.start || node.bounds.start >= era.end) continue;
       if (!first || node.bounds.start < first.bounds!.start ||
-        (node.bounds.start === first.bounds!.start && node.record.id < first.record.id)) first = node;
+        (node.bounds.start === first.bounds!.start && node.record.id.localeCompare(first.record.id) < 0)) first = node;
     }
     if (first) ids.add(first.record.id);
   }

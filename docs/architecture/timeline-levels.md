@@ -188,7 +188,7 @@ When a host mounts with an explicit `initialView.domain` and neither a selection
 and none of the lanes initially scrolled into view has a card starting in that window, the plot
 scrolls across lanes to the first lane, in stored order, with such a card. Lane order and
 positions are unchanged, later pans never scroll across lanes, and a window without any starts
-stays empty. The phone overview section title
+stays empty.
 
 After selection, F2 enters built-in details. The phone overview section title
 is also a lane focus button; a focused section lists named stubs for
