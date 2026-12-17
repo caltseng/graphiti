@@ -47,6 +47,11 @@ and try **Chart motion settings** in the gallery.
 Enable **playback** there, then choose **Play history** on a 2D timeline.
 See the [timeline playback contract](docs/architecture/README.md#timeline-playback)
 for host-driven play, pause, and seek.
+
+![A date cursor sweeps across the Campaigns and conferences timeline, revealing historical events as their dates arrive.](docs/gallery/motion/timeline-playback.gif)
+
+*Play history at 2× speed through the gallery's timeline of public World War II events.*
+
 Hosts can also tell a [scroll story](docs/architecture/README.md#scroll-stories)
 with `motion: { stories: true }`; see the gallery's
 [Germany, 1918–1949 story](demo/story.html) (`npm run demo`, then `/demo/story.html`).
@@ -88,11 +93,35 @@ possible consumer.
 
 The local **Coastal Signal Atlas** gallery shows the charts in use.
 See the [full gallery tour](docs/README.md#local-gallery) for more screenshots,
-component guides and capture instructions.
+component guides and [GIF recording instructions](docs/README.md#refresh-the-readme-gifs).
+
+### Timeline
+
+![The Station Log zooms from decade to year ticks and reveals more relationship labels, then Fit restores the full view.](docs/gallery/motion/timeline-zoom.gif)
+
+*Zoom into the fictional Station Log, then use Fit to restore the full timeline.*
 
 ![The Station Log plots fictional coastal stations as dated bars linked by branches and merges.](docs/gallery/timeline.png)
 
+### Pie and donut
+
+![The survey donut redraws as Shallow shelf opens, then Rocky shore, before the breadcrumb restores the full survey.](docs/gallery/motion/pie-drill.gif)
+
+*Drill into the fictional sample inventory and return to the survey with its breadcrumb.*
+
 ![The synthetic sample inventory in 3D has a genuinely open donut hole, striped non-category gap, orbit controls and an exact-value category list.](docs/gallery/pie-3d.png)
+
+### Relationship network
+
+![As the observation date slider moves, relay nodes and routes fade in and out on the 2D recency map.](docs/gallery/motion/network-over-time.gif)
+
+*Enable `networkTime` and scrub the fictional relay ledger by observation date.*
+
+### Globe
+
+![The globe flies from Amber Beacon to Meridian Relay and back, lighting each stop on arrival.](docs/gallery/motion/globe-journey.gif)
+
+*Enable `journeys` and choose stops on the fictional Signal routes itinerary.*
 
 ## Local development
 
