@@ -32,6 +32,31 @@ test("L: detail wires retain dated fan-outs and name both tips of a distant conn
   assert.equal(await page.evaluate(() => document.activeElement?.dataset.gtAction), '["node","nazi"]');
 });
 
+test("L: grouped sources connect from their own lifespan tracks in both orientations", async t => {
+  const page = await pageFor(t);
+  await page.evaluate(async () => {
+    const { createTimeline } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const { states, statesOptions } = await import("/demo/ww2-fixtures.mjs");
+    const model = createTimeline(states, statesOptions);
+    if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+    const host = document.createElement("main");
+    document.body.replaceChildren(host);
+    window.probe = mountTimeline(host, model.value, { nodeLabel: n => n.label, motion: { level: "off" } });
+  });
+  for (const orientation of ["horizontal", "vertical"]) {
+    await page.evaluate(orientation => window.probe.setView({ ...window.probe.getView(), orientation,
+      domain: { start: Date.parse("1944-01-01") / 86400000, end: Date.parse("1948-01-01") / 86400000 } }), orientation);
+    await nextFrame(page);
+    const cross = orientation === "vertical" ? "x" : "y";
+    for (const zone of ["zone-uk", "zone-us"]) {
+      const track = await page.locator(`line[data-member="${zone}"]`).getAttribute(`${cross}1`);
+      const dot = page.locator(`.gt-calendar-route[data-route-ids*="${zone}>bizone"] .gt-route-source`);
+      assert.equal(await dot.getAttribute(`c${cross}`), track);
+    }
+  }
+});
+
 async function mountHiddenWireProbe(compact = false) {
   const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
   const { mountTimeline } = await import("/dist/timeline-browser.js");

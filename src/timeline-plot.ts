@@ -138,6 +138,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   // Allocate the rail in date order across card boundaries, independently of clustering.
   const railEnds = new Map<string, number[]>();
   const tracks = new Map<string, number>();
+  const memberOrigins = new Map<string, Point>();
   for (const { entry } of layout.marks) {
     for (const node of entry.kind === "group" ? entry.members : [entry.node]) {
       const ends = railEnds.get(node.lane) ?? [];
@@ -184,6 +185,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
       const glyph = glyphFor({ kind: "node", node }, scale.project);
       const cross = (vertical ? origin.x : origin.y) + tracks.get(node.record.id)! * pitch;
       const at = point(glyph.start, cross);
+      memberOrigins.set(node.record.id, at);
       noteDetailCardDates(node.placement, frame.noteEncoding);
       const end = glyph.ending === "ongoing" ? scale.project(captions.extentEnd) :
         glyph.end ?? glyph.endPrecision?.[0];
@@ -236,7 +238,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   const blocked = [...occupied, ...hits];
   const drawRelationships = relationships && (() => renderDetailRelationships(frame, view, size, layout, wires,
     routeLabels, blocked, action, fitLabel, captions.measureRoute, relationships, captions.axisCross,
-    captions.measureBatch, captions.relationshipPlan));
+    memberOrigins, captions.measureBatch, captions.relationshipPlan));
   let drawn: ReturnType<typeof renderDetailRelationships> | undefined;
   const deferred = drawRelationships && captions.deferRelationships;
   const routes = drawRelationships

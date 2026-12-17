@@ -153,6 +153,7 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
   frame: PlotMarks, view: TimelineView, size: LabelSize, layout: ReturnType<typeof layoutTimeline<N, E>>,
   wires: SVGGElement, labels: HTMLElement, occupied: Rect[], action: PlotAction, fit: PlotLabel, measure: (text: string) => LabelSize,
   detail: DetailRelationships<N, E>, axisCross: number,
+  memberOrigins: ReadonlyMap<string, Point>,
   measureBatch?: <T>(reads: readonly (() => T)[]) => T[],
   plan = planDetailRelationships(view, frame.length, layout, detail),
 ) {
@@ -279,8 +280,8 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
     for (const edge of edges) {
       const { source, target } = edge.record;
       const sm = marks.get(source), tm = marks.get(target);
-      const a = sm ? sm.origin : starts.get(source);
-      const b = tm ? tm.origin : starts.get(target);
+      const a = memberOrigins.get(source) ?? starts.get(source);
+      const b = memberOrigins.get(target) ?? starts.get(target);
       const fromLane = lanes.get(source)!, toLane = lanes.get(target)!;
       const start = placement.kind === "point" ? placement.date :
         placement.kind === "interval" ? placement.start : placement.kind === "uncertain" ? placement.earliest : undefined;
@@ -297,7 +298,7 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
       const port = targetOnPlot && detail.columns && sa ? columnCurve(sa, card) : undefined;
       const tb = b && (port ? port.target : targetOnPlot ? point(Math.max(card[along], Math.min(b[along], card[along] +
         (vertical ? card.height : card.width))), card[cross] + (vertical ? card.width : card.height)) :
-        point(starts.get(target)?.[along] ?? b[along], b[cross]));
+        b);
       const remote = (emphasis !== "member" &&
         Math.abs(detail.timeline.lanes.indexOf(fromLane) - detail.timeline.lanes.indexOf(toLane)) > 1) ||
         !sm || !tm ||
