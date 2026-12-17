@@ -50,6 +50,12 @@ fresh runs on the fix, including every listed failing runner class. A rerun
 can confirm a flake but does not count toward re-enabling it. Remove the
 registry entry to put the test back in the required gate.
 
+The 1440x900 WWII calendar preview check returned to the required gate
+after [32 consecutive fresh passes on six hosted CPU models](timeline-wwii-preview-evidence.md),
+including both models that had failed and AMD EPYC 7763. The product fix
+landed in [#99](https://github.com/caltseng/graphiti/pull/99); the probe and
+its timeout are unchanged.
+
 For CI triage, compare test-level results by exact head and runner class,
 including failed attempts before a green rerun and tests that passed on a
 rerun of a still-red job. Check the PR diff and test/setup logs before
@@ -58,6 +64,82 @@ does not qualify for quarantine. The M3 story-scroll race was fixed in
 [#107](https://github.com/caltseng/graphiti/pull/107), so it stays blocking.
 The plain M4 vertical filter entry does not match the interrupted-FLIP probes
 in [#108](https://github.com/caltseng/graphiti/pull/108).
+Horizontal M0 was fixed by round 1 of #102 and is blocking again (see
+[Horizontal M0 after round 1](#horizontal-m0-after-round-1-re-enabled)).
+
+### B/C/F/G keyboard details and focus return
+
+Both original failures were at `test/browser/timeline.mjs:154`, immediately
+after **Close details**. The assertion immediately after **Reveal on timeline**
+had already passed.
+
+| Historical attempt | Probe result (2026-12-14 UTC) | Hosted Ubuntu 24.04 CPU |
+|---|---|---|
+| [CSP 1](https://github.com/caltseng/graphiti/actions/runs/49323921761/attempts/1) | Fail, 15:37:30.584 | Not logged |
+| [CSP 2](https://github.com/caltseng/graphiti/actions/runs/49323921761/attempts/2) | Pass, 15:40:33.289 | AMD EPYC 7763 |
+| [Globe 1](https://github.com/caltseng/graphiti/actions/runs/49312420197/attempts/1) | Fail, 14:44:09.659 | Not logged |
+| [Globe 2](https://github.com/caltseng/graphiti/actions/runs/49312420197/attempts/2) | Pass, 14:48:15.215 | Intel Xeon 6975P-C |
+
+[The previously merged fix (#26)](https://github.com/caltseng/graphiti/pull/26)
+traced this to the assertion, not a lost keyboard focus: closing details
+restores focus, then a queued paint replaces the label and refocuses its
+replacement. The old locator could resolve before paint and compare a detached
+button after paint. The fix reads the active mark's action key in one browser
+evaluation, compares it to the original group, and checks again after paint.
+The [hosted diagnostic run](https://github.com/caltseng/graphiti/actions/runs/49320237956)
+logged 0/40 focused failures under contention at 15:22:59.631 UTC on
+2026-12-14. Those repetitions and the historical reruns do not count toward
+re-enabling the test.
+
+The fixed probe passed **32 consecutive fresh Timeline browser runs** on
+`5a6494b9db7b2ffae6983a5c1fc591427cf0474b`, before re-enabling the unchanged
+probe. All are first attempts, dispatched on 2026-12-17 04:54:47–04:55:39 UTC.
+The quarantine report was used to read the probe verdict; run 49979487790
+passed this probe but failed the separate vertical M3 budget. The restored
+required gate also passed the probe at 05:51:41.580 UTC on 2026-12-17 after
+integrating the inline citations changes ([run 49986753396](https://github.com/caltseng/graphiti/actions/runs/49986753396/attempts/1)).
+
+| Hosted CPU model | Attempt 1 run IDs (all probe passes) |
+|---|---|
+| AMD EPYC 7763 | [49979397050], [49979400165], [49979409556], [49979422634], [49979452944], [49979483791], [49979495762] |
+| AMD EPYC 9V45 | [49979403286], [49979487790], [49979499651] |
+| AMD EPYC 9V74 | [49979393697], [49979416359], [49979441286], [49979444705], [49979448146], [49979466239], [49979475540], [49979491828] |
+| Intel Xeon 6973P-C | [49979448311] |
+| Intel Xeon 6975P-C | [49979406472], [49979413046], [49979430965], [49979437211], [49979443503], [49979461806], [49979470418], [49979479622] |
+| Intel Xeon Platinum 8573C | [49979419136], [49979427401], [49979457306], [49979503799], [49979507696] |
+
+[49979393697]: https://github.com/caltseng/graphiti/actions/runs/49979393697/attempts/1
+[49979397050]: https://github.com/caltseng/graphiti/actions/runs/49979397050/attempts/1
+[49979400165]: https://github.com/caltseng/graphiti/actions/runs/49979400165/attempts/1
+[49979403286]: https://github.com/caltseng/graphiti/actions/runs/49979403286/attempts/1
+[49979406472]: https://github.com/caltseng/graphiti/actions/runs/49979406472/attempts/1
+[49979409556]: https://github.com/caltseng/graphiti/actions/runs/49979409556/attempts/1
+[49979413046]: https://github.com/caltseng/graphiti/actions/runs/49979413046/attempts/1
+[49979416359]: https://github.com/caltseng/graphiti/actions/runs/49979416359/attempts/1
+[49979419136]: https://github.com/caltseng/graphiti/actions/runs/49979419136/attempts/1
+[49979422634]: https://github.com/caltseng/graphiti/actions/runs/49979422634/attempts/1
+[49979427401]: https://github.com/caltseng/graphiti/actions/runs/49979427401/attempts/1
+[49979430965]: https://github.com/caltseng/graphiti/actions/runs/49979430965/attempts/1
+[49979437211]: https://github.com/caltseng/graphiti/actions/runs/49979437211/attempts/1
+[49979441286]: https://github.com/caltseng/graphiti/actions/runs/49979441286/attempts/1
+[49979443503]: https://github.com/caltseng/graphiti/actions/runs/49979443503/attempts/1
+[49979444705]: https://github.com/caltseng/graphiti/actions/runs/49979444705/attempts/1
+[49979448146]: https://github.com/caltseng/graphiti/actions/runs/49979448146/attempts/1
+[49979448311]: https://github.com/caltseng/graphiti/actions/runs/49979448311/attempts/1
+[49979452944]: https://github.com/caltseng/graphiti/actions/runs/49979452944/attempts/1
+[49979457306]: https://github.com/caltseng/graphiti/actions/runs/49979457306/attempts/1
+[49979461806]: https://github.com/caltseng/graphiti/actions/runs/49979461806/attempts/1
+[49979466239]: https://github.com/caltseng/graphiti/actions/runs/49979466239/attempts/1
+[49979470418]: https://github.com/caltseng/graphiti/actions/runs/49979470418/attempts/1
+[49979475540]: https://github.com/caltseng/graphiti/actions/runs/49979475540/attempts/1
+[49979479622]: https://github.com/caltseng/graphiti/actions/runs/49979479622/attempts/1
+[49979483791]: https://github.com/caltseng/graphiti/actions/runs/49979483791/attempts/1
+[49979487790]: https://github.com/caltseng/graphiti/actions/runs/49979487790/attempts/1
+[49979491828]: https://github.com/caltseng/graphiti/actions/runs/49979491828/attempts/1
+[49979495762]: https://github.com/caltseng/graphiti/actions/runs/49979495762/attempts/1
+[49979499651]: https://github.com/caltseng/graphiti/actions/runs/49979499651/attempts/1
+[49979503799]: https://github.com/caltseng/graphiti/actions/runs/49979503799/attempts/1
+[49979507696]: https://github.com/caltseng/graphiti/actions/runs/49979507696/attempts/1
 
 ## M6 globe journey motion
 
@@ -428,6 +510,30 @@ Choose **Horizontal** in the phone detail view to pan dates and scroll only
 lanes. See the [months](gallery/ww2-phone-horizontal-months.png),
 [years](gallery/ww2-phone-horizontal-years.png) and
 [decades](gallery/ww2-phone-horizontal-decades.png) captures.
+
+## Inline citation evidence
+
+On the 109-record, 90-relationship Observatory fixture with a synthetic
+calendar event, Chromium 145 with visible scrollbars rendered the full
+credit and `[8]` in one paragraph instead of a separate `Source:` paragraph.
+At 1440x900 and 1227x870 (1.5 device scale), the inspector used about 124 CSS
+pixels instead of 132; at 390x844 it used about 112 instead of 119. On the
+phone viewport the credit wrapped, but `[8]` stayed with its last word and
+the page did not overflow horizontally.
+
+Browser scenarios cover the event inspector and its fallback, Timeline
+detail/preview/list rendering and the shared 3D catalogue, Pie coverage and
+list rows in both modes, both Bars tables, and Network in both modes. They
+check adjacent marker text and destinations, source names, and placement on
+the same line; the calendar also checks visible keyboard focus and
+navigation. The Pie gallery fixture follows a linked marker to its synthetic
+register. Narrow Pie rows keep the first citation with the end of the
+cited value, even when the value wraps and later markers continue below.
+Pie and Timeline catalogues keep focus on a retained citation when rebuilt.
+Timeline's relationship preview keeps the focused source when markers are
+reordered, returns focus to the row action when that source is removed, and
+copies citation names and destinations.
+This is Chromium evidence, not physical-device or screen-reader certification.
 
 ## Fixed bars evidence
 
@@ -1010,6 +1116,80 @@ first runs: the first two on EPYC 9V45 and #103 on Xeon 6975P, each with a
 first vertical Decades maxFrame of 33 ms and no long task. The earlier `c2b50b2` runs (49926644350,
 both attempts) were on Xeon 6975P and passed both gates.
 
+#### Horizontal M0 after round 1 (re-enabled)
+
+The horizontal M0 probe was quarantined for
+[run 49922924807](https://github.com/caltseng/graphiti/actions/runs/49922924807/attempts/1)
+(2026-12-16 22:44:52 UTC, `d56843d`, EPYC 7763): a 54 ms task on the first
+Overview to Decades transition, with 0 ms on the other five. Attempt 2 had no
+long task. `d56843d` doesn't contain round 1 (`51889b1`, merged
+2026-12-17 00:47 UTC). In that run, the first Decades level change still
+prepared, measured and rendered the cold route and column code in one frame
+task, as traced above. The only other horizontal long tasks in the downloaded
+hosted logs from 2026-12-16 20:00 UTC on also came before round 1. Both were on
+first Decades: 51 ms on EPYC 7763 (run 49891817982, `446b709`) and 50 ms on
+Xeon Platinum 8573C (run 49894953056, `0aff3c0`). Both runs used the looser
+75 ms limit then in force.
+The other 13 EPYC 7763 attempts on heads without `51889b1` had no horizontal
+long task. They include attempt 2 of run 49922924807 and the pre-merge runs of
+#102 itself.
+
+Round 1 moves preparation and measurement into the posted task before the
+render frame. Every hosted Timeline browser run whose head contains `51889b1`
+was a first attempt. Logs were collected at 05:15 UTC. The 116 such runs that
+had completed by then started between 2026-12-17 00:59 and 05:06 UTC. They
+reported **no long task on any of the six horizontal transitions**. All passed
+the unchanged gate. By runner class: EPYC 7763 26, EPYC 9V74 30, Xeon 6975P-C
+30, Xeon Platinum 8573C 14, EPYC 9V45 10, and Xeon 6973P-C 6. The EPYC 7763
+runs were 49946549843, 49946553301, 49948086278, 49948099722, 49949458365,
+49949465741, 49953599693, 49953615742, 49953635157, 49953643427, 49953650498,
+49954798497, 49954805762, 49954820137, 49954823428, 49973584644, 49974307089,
+49977556106, 49979397050, 49979400165, 49979409556, 49979422634, 49979452944,
+49979483791, 49979487848 and 49979495762. The last eight ran on `5a6494b` or
+later, which also includes #108. From #112 onward, the probe ran in the
+non-blocking quarantine report under the same sampler and limit.
+
+The vertical M0 probe still sees 50–54 ms first-Decades tasks on EPYC 7763
+after round 1, because its level change costs more. It stays quarantined
+under its own item. The horizontal probe leaves the quarantine registry and
+returns to the required **Gate production-scale timeline motion** step, with
+its sampler, assertions and limits unchanged.
+
+Fresh Timeline browser runs on the re-enabling head `df89b2e` ran horizontal M0
+in the blocking gate step. Every run listed is a first attempt and passed;
+none was rerun. Across the six transitions, M0 reported no long task.
+The 26 consecutive runs cover EPYC 7763 (5), EPYC 9V74 (6), Xeon 6975P-C (8),
+Xeon Platinum 8573C (3), EPYC 9V45 (3) and Xeon 6973P-C (1).
+
+| Run | Event | Attempt | Runner | Frame p95 | Longest task |
+|---|---|---|---|---|---|
+| [49982890316](https://github.com/caltseng/graphiti/actions/runs/49982890316) | pull_request | 1 | Xeon 6975P-C | 16.8 ms | 0 ms |
+| [49982917471](https://github.com/caltseng/graphiti/actions/runs/49982917471) | workflow_dispatch | 1 | EPYC 9V45 | 16.8 ms | 0 ms |
+| [49982926439](https://github.com/caltseng/graphiti/actions/runs/49982926439) | workflow_dispatch | 1 | EPYC 7763 | 16.7 ms | 0 ms |
+| [49982934745](https://github.com/caltseng/graphiti/actions/runs/49982934745) | workflow_dispatch | 1 | Xeon Platinum 8573C | 16.7 ms | 0 ms |
+| [49982942775](https://github.com/caltseng/graphiti/actions/runs/49982942775) | workflow_dispatch | 1 | EPYC 9V74 | 16.7 ms | 0 ms |
+| [49982951238](https://github.com/caltseng/graphiti/actions/runs/49982951238) | workflow_dispatch | 1 | Xeon Platinum 8573C | 16.7 ms | 0 ms |
+| [49982959109](https://github.com/caltseng/graphiti/actions/runs/49982959109) | workflow_dispatch | 1 | EPYC 7763 | 16.8 ms | 0 ms |
+| [49982966199](https://github.com/caltseng/graphiti/actions/runs/49982966199) | workflow_dispatch | 1 | EPYC 9V45 | 16.8 ms | 0 ms |
+| [49982973972](https://github.com/caltseng/graphiti/actions/runs/49982973972) | workflow_dispatch | 1 | EPYC 7763 | 16.8 ms | 0 ms |
+| [49982982221](https://github.com/caltseng/graphiti/actions/runs/49982982221) | workflow_dispatch | 1 | Xeon 6975P-C | 16.8 ms | 0 ms |
+| [49982993594](https://github.com/caltseng/graphiti/actions/runs/49982993594) | workflow_dispatch | 1 | Xeon 6975P-C | 16.7 ms | 0 ms |
+| [49983002741](https://github.com/caltseng/graphiti/actions/runs/49983002741) | workflow_dispatch | 1 | EPYC 9V45 | 16.7 ms | 0 ms |
+| [49983010340](https://github.com/caltseng/graphiti/actions/runs/49983010340) | workflow_dispatch | 1 | Xeon 6975P-C | 16.7 ms | 0 ms |
+| [49983019337](https://github.com/caltseng/graphiti/actions/runs/49983019337) | workflow_dispatch | 1 | EPYC 9V74 | 16.8 ms | 0 ms |
+| [49983027383](https://github.com/caltseng/graphiti/actions/runs/49983027383) | workflow_dispatch | 1 | Xeon Platinum 8573C | 16.7 ms | 0 ms |
+| [49983035868](https://github.com/caltseng/graphiti/actions/runs/49983035868) | workflow_dispatch | 1 | EPYC 7763 | 16.8 ms | 0 ms |
+| [49983044227](https://github.com/caltseng/graphiti/actions/runs/49983044227) | workflow_dispatch | 1 | Xeon 6975P-C | 16.7 ms | 0 ms |
+| [49983053283](https://github.com/caltseng/graphiti/actions/runs/49983053283) | workflow_dispatch | 1 | EPYC 7763 | 16.8 ms | 0 ms |
+| [49983061536](https://github.com/caltseng/graphiti/actions/runs/49983061536) | workflow_dispatch | 1 | Xeon 6975P-C | 16.7 ms | 0 ms |
+| [49983069580](https://github.com/caltseng/graphiti/actions/runs/49983069580) | workflow_dispatch | 1 | Xeon 6973P-C | 16.8 ms | 0 ms |
+| [49983079263](https://github.com/caltseng/graphiti/actions/runs/49983079263) | workflow_dispatch | 1 | EPYC 9V74 | 16.7 ms | 0 ms |
+| [49983087994](https://github.com/caltseng/graphiti/actions/runs/49983087994) | workflow_dispatch | 1 | Xeon 6975P-C | 16.7 ms | 0 ms |
+| [49983097005](https://github.com/caltseng/graphiti/actions/runs/49983097005) | workflow_dispatch | 1 | Xeon 6975P-C | 16.7 ms | 0 ms |
+| [49983106121](https://github.com/caltseng/graphiti/actions/runs/49983106121) | workflow_dispatch | 1 | EPYC 9V74 | 16.8 ms | 0 ms |
+| [49983114662](https://github.com/caltseng/graphiti/actions/runs/49983114662) | workflow_dispatch | 1 | EPYC 9V74 | 16.8 ms | 0 ms |
+| [49983186784](https://github.com/caltseng/graphiti/actions/runs/49983186784) | workflow_dispatch | 1 | EPYC 9V74 | 16.8 ms | 0 ms |
+
 #### Round 2: prepare data changes in the same task
 
 Locally, the render frame after the probe's filter took 17–18 ms in traces,
@@ -1300,6 +1480,90 @@ long task.
 Local M0 zoom-transition runs on this shared machine are noisy; the hosted
 run is authoritative.
 
+#### Vertical glide commit quarantine
+
+The original [failure](https://github.com/caltseng/graphiti/actions/runs/49922924807/attempts/1)
+at 22:45:23 UTC on 16 Dec 2026 measured 16.8 ms p95, no long task during
+glide, and a 52 ms commit on AMD EPYC 7763. The [rerun](https://github.com/caltseng/graphiti/actions/runs/49922924807/attempts/2)
+at 22:53:54 UTC on the same CPU model measured 16.7 ms p95 and no long
+task at commit. A missing Long Tasks entry does not mean the commit cost 0 ms:
+it means no task reached the reporting floor. The rerun does not count
+toward re-enabling the gate.
+
+Chromium traces of the same vertical production flick on Windows / AMD
+Ryzen 9 5900HS, 1440 × 900, show forced style and layout in the synchronous
+resting repaint. The old focused label is removed after new SVG graphics
+have been inserted, so its focus teardown flushes layout before all plot
+writes are finished. The first continuation geometry read triggers another
+flush. Tick measurement and focus restoration also run in the same commit.
+The historical hosted run did not capture a trace, so the exact breakdown
+of its 52 ms task is unknown.
+
+| Trace (17 Dec 2026 UTC) | Render change | Style/layout at label replacement | Whole commit task |
+| --- | --- | ---: | ---: |
+| 05:30:16 | Baseline | 6.5 ms | 117.8 ms |
+| 05:31:31 | Replace labels before mounting SVG; skip unchanged SVG dimensions | 0.6 ms | 121.8 ms |
+| 05:32:46 | Also exclude hidden overscan from layout | 0.8 ms | 117.1 ms |
+
+Keep the write-order fix: the trace shows less style/layout work at label
+replacement, although the loaded local host did not show a total task
+improvement. The level-write guard runs at mount, not in the resting
+repaint, and does not explain the reduction. Do not retain the overscan
+experiment: it did not clear the commit budget and its sample also missed
+the in-motion task budget.
+Without tracing, the retained patch measured 33.4 ms p95 on both
+orientations locally, with 86 ms horizontal and 102 ms vertical commit
+tasks. Those are misses, not hosted qualification evidence.
+The unchanged probe passed 20 consecutive fresh hosted dispatches of
+`e0a6bbf90207f996d41fd198af97447aeaec221f` on 17 Dec 2026, including four on
+AMD EPYC 7763. Every result below is attempt 1, with no reruns and no
+reported long tasks during glide or commit. The individual probe and the
+overall workflow both passed on every run. The probe is blocking again.
+
+| First attempt | Probe sample (UTC) | CPU | Frame p95 (ms) |
+| --- | --- | --- | ---: |
+| [49985104520][glide-01] | 05:49:37 | AMD EPYC 9V74 | 16.7 |
+| [49985107793][glide-02] | 05:48:28 | AMD EPYC 9V45 | 16.7 |
+| [49985111156][glide-03] | 05:50:04 | AMD EPYC 9V74 | 16.8 |
+| [49985114332][glide-04] | 05:49:30 | AMD EPYC 9V74 | 16.8 |
+| [49985117990][glide-05] | 05:49:16 | Intel Xeon 6975P-C | 16.8 |
+| [49985121199][glide-06] | 05:49:17 | AMD EPYC 9V74 | 16.8 |
+| [49985124213][glide-07] | 05:49:02 | Intel Xeon 6975P-C | 16.7 |
+| [49985127349][glide-08] | 05:48:50 | AMD EPYC 9V45 | 16.7 |
+| [49985130561][glide-09] | 05:50:56 | AMD EPYC 7763 | 16.7 |
+| [49985133549][glide-10] | 05:49:40 | AMD EPYC 9V74 | 16.8 |
+| [49985136442][glide-11] | 05:48:44 | AMD EPYC 9V45 | 16.7 |
+| [49985139780][glide-12] | 05:50:38 | AMD EPYC 7763 | 16.8 |
+| [49985142632][glide-13] | 05:49:22 | Intel Xeon 6975P-C | 16.7 |
+| [49985145837][glide-14] | 05:50:38 | AMD EPYC 7763 | 16.7 |
+| [49985149161][glide-15] | 05:49:32 | Intel Xeon 6975P-C | 16.7 |
+| [49985152326][glide-16] | 05:49:27 | Intel Xeon 6975P-C | 16.7 |
+| [49985155571][glide-17] | 05:49:26 | AMD EPYC 9V74 | 16.8 |
+| [49985158465][glide-18] | 05:50:13 | Intel Xeon Platinum 8573C | 16.7 |
+| [49985161343][glide-19] | 05:50:50 | AMD EPYC 7763 | 16.8 |
+| [49985164725][glide-20] | 05:49:24 | Intel Xeon 6975P-C | 16.8 |
+
+[glide-01]: https://github.com/caltseng/graphiti/actions/runs/49985104520/attempts/1
+[glide-02]: https://github.com/caltseng/graphiti/actions/runs/49985107793/attempts/1
+[glide-03]: https://github.com/caltseng/graphiti/actions/runs/49985111156/attempts/1
+[glide-04]: https://github.com/caltseng/graphiti/actions/runs/49985114332/attempts/1
+[glide-05]: https://github.com/caltseng/graphiti/actions/runs/49985117990/attempts/1
+[glide-06]: https://github.com/caltseng/graphiti/actions/runs/49985121199/attempts/1
+[glide-07]: https://github.com/caltseng/graphiti/actions/runs/49985124213/attempts/1
+[glide-08]: https://github.com/caltseng/graphiti/actions/runs/49985127349/attempts/1
+[glide-09]: https://github.com/caltseng/graphiti/actions/runs/49985130561/attempts/1
+[glide-10]: https://github.com/caltseng/graphiti/actions/runs/49985133549/attempts/1
+[glide-11]: https://github.com/caltseng/graphiti/actions/runs/49985136442/attempts/1
+[glide-12]: https://github.com/caltseng/graphiti/actions/runs/49985139780/attempts/1
+[glide-13]: https://github.com/caltseng/graphiti/actions/runs/49985142632/attempts/1
+[glide-14]: https://github.com/caltseng/graphiti/actions/runs/49985145837/attempts/1
+[glide-15]: https://github.com/caltseng/graphiti/actions/runs/49985149161/attempts/1
+[glide-16]: https://github.com/caltseng/graphiti/actions/runs/49985152326/attempts/1
+[glide-17]: https://github.com/caltseng/graphiti/actions/runs/49985155571/attempts/1
+[glide-18]: https://github.com/caltseng/graphiti/actions/runs/49985158465/attempts/1
+[glide-19]: https://github.com/caltseng/graphiti/actions/runs/49985161343/attempts/1
+[glide-20]: https://github.com/caltseng/graphiti/actions/runs/49985164725/attempts/1
+
 #### Pulled back to the extent (owner report)
 
 The owner reported that, zoomed in on the live church-history timeline,
@@ -1352,6 +1616,18 @@ The M0 local quick run (Windows / Ryzen 9 5900HS, Chromium 145.0.7632.6,
 SwiftShader, 1280 × 900) met the 3D targets on all six workloads: worst
 cold switch 138 ms, worst orbit p95 16.8 ms, and worst selection p95 50 ms.
 This is separate from the production timeline motion gate above.
+
+The inline-citation update's first local quick run on the same reported setup
+met the timing targets: 97.6 ms worst cold switch, 16.8 ms worst orbit p95,
+and 38.3 ms worst selection p95. After review fixes, one run met the timing
+targets but fell below the draw-count check on three workloads despite
+visible orbit movement. An isolated repeat passed, as did the run
+after the alignment and focus fixes: 155.9 ms worst cold switch, 16.8 ms
+worst orbit p95, and 61.8 ms worst selection p95 across six workloads.
+After preserving focus across default marker renumbering, all six workloads
+passed: 160.6 ms worst cold switch, 16.8 ms worst orbit p95, and 46 ms worst
+selection p95.
+These short samples do not establish a performance improvement.
 
 The [hosted SwiftShader run for shared camera controls](https://github.com/caltseng/graphiti/actions/runs/49696695814)
 met all three targets and retains raw JSON and captures in `gallery-3d-evidence`. Occlusion can hide

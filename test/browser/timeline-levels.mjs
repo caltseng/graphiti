@@ -2,6 +2,12 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 import { focusedMark, nextFrame, pageFor, span, viewOf } from "./timeline-helpers.mjs";
+import { assertCitations } from "./citations-helpers.mjs";
+
+const ddayCitations = [
+  [3, "D-Day archive <catalogue>", "#citation-destination"],
+  [8, "Oral history <transcript>", "#citation-destination"],
+];
 
 test("P0-12 Scenario M: months annotations keep precision, separation and keyboard details", async (t) => {
   const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
@@ -16,7 +22,7 @@ test("P0-12 Scenario M: months annotations keep precision, separation and keyboa
         .map((mark) => [period.textContent, mark.textContent]));
   });
   assert.deepEqual(overviewOverlaps, []);
-  await page.evaluate(async () => {
+  await page.evaluate(async (ddayCitations) => {
     const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
     const { mountTimeline } = await import("/dist/timeline-browser.js");
     const { states, statesOptions, war } = await import("/demo/ww2-fixtures.mjs");
@@ -30,7 +36,7 @@ test("P0-12 Scenario M: months annotations keep precision, separation and keyboa
       id: node.id, label: node.label, placement: node.at,
       ...(node.id === "dday" && {
         source: "D-Day archive, catalogue 7; Oral history <transcript>",
-        sourceLink: { label: "D-Day archive <catalogue>", href: "#citation-destination" },
+        citations: ddayCitations.map(([marker, name, href]) => ({ marker, name, href })),
       }),
       ...(node.id === "paris" && { source: "Paris archive notes" }),
     }));
@@ -59,7 +65,7 @@ test("P0-12 Scenario M: months annotations keep precision, separation and keyboa
         start: day("1944-05-01"), end: day("1946-01-08") } },
       presentationData: { events: events.filter((event) => event.id === "dday"), contextPeriods: [period, period] },
     });
-  });
+  }, ddayCitations);
   await nextFrame(page);
   const root = page.locator("#months-probe");
   assert.equal(await root.locator(".gt-period-label").first().textContent(), "Second World War");
@@ -128,7 +134,7 @@ test("P0-12 Scenario M: months annotations keep precision, separation and keyboa
     const narrowEvent = root.locator('.gt-event-label[data-gt-action*="dday"]');
     await narrowEvent.focus();
     await page.keyboard.press("Enter");
-    assert.match(await root.locator(".gt-inspector").textContent(), /1944-06-06/);
+    await assertCitations(root.locator(".gt-inspector > p"), ddayCitations);
     await page.keyboard.press("Escape");
     assert.equal(await focusedMark(page, "#months-probe"), '["event","dday"]');
     assert.deepEqual((await viewOf(page)).selection, { kind: "node", id: "nazi" });
@@ -142,10 +148,11 @@ test("P0-12 Scenario M: months annotations keep precision, separation and keyboa
   const event = withoutInspector.locator('.gt-event-label[data-gt-action*="dday"]');
   await event.press("Enter");
   assert.equal(await withoutInspector.locator(".gt-inspector").count(), 0);
+  await assertCitations(withoutInspector.locator(".gt-event-details > p"), ddayCitations);
   await page.keyboard.press("F2");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
-  const source = withoutInspector.getByRole("link", { name: "D-Day archive <catalogue>" });
+  const source = withoutInspector.getByRole("link", { name: "Source 3: D-Day archive <catalogue>" });
   assert.ok(await source.evaluate((link) => link === document.activeElement));
   await page.keyboard.press("Escape");
   assert.equal(await source.count(), 0);
@@ -156,27 +163,27 @@ async function assertEventCitations(page, root) {
   const citationDestination = new URL("#citation-destination", page.url()).href;
   const inspector = root.locator(".gt-inspector");
   await root.locator('.gt-event-label[data-gt-action*="paris"]').press("Enter");
-  assert.equal(await inspector.getByText("Source: Paris archive notes", { exact: true }).count(), 1);
+  assert.match(await inspector.locator("p").textContent(), /Paris archive notes$/);
+  assert.doesNotMatch(await inspector.textContent(), /\bSource:/);
   assert.equal(await inspector.getByRole("link").count(), 0);
   await page.keyboard.press("Escape");
   await root.locator('.gt-event-label[data-gt-action*="uncertain"]').press("Enter");
-  assert.ok(await inspector.getByText("Source: Approximate year archive", { exact: true }).isVisible());
-  assert.equal(await inspector.getByRole("link", { name: "Approximate year archive", exact: true }).count(), 1);
+  await assertCitations(inspector.locator("p"), [[1, "Approximate year archive", "#citation-destination"]]);
   await page.keyboard.press("Escape");
   const event = root.locator('.gt-event-label[data-gt-action*="dday"]');
   await event.press("Enter");
   assert.match(await inspector.textContent(), /1944-06-06/);
-  assert.ok(await inspector.getByText(
-    "Source: D-Day archive <catalogue> \u2014 D-Day archive, catalogue 7; Oral history <transcript>",
-    { exact: true }).isVisible());
-  assert.equal(await inspector.getByRole("link").count(), 1);
-  const citation = inspector.getByRole("link", { name: "D-Day archive <catalogue>", exact: true });
+  assert.equal(await inspector.locator("p").count(), 1);
+  assert.match(await inspector.locator("p").textContent(), /D-Day archive, catalogue 7; Oral history <transcript>/);
+  await assertCitations(inspector.locator("p"), ddayCitations);
+  const citation = inspector.getByRole("link", { name: "Source 3: D-Day archive <catalogue>", exact: true });
   assert.equal(await citation.getAttribute("href"), "#citation-destination");
   await page.keyboard.press("F2");
   await page.keyboard.press("Tab");
   assert.ok(await inspector.getByRole("button", { name: "Close details" }).evaluate((button) => button === document.activeElement));
   await page.keyboard.press("Tab");
-  assert.ok(await citation.evaluate((link) => link === document.activeElement && link.matches("a:focus-visible")));
+  assert.ok(await citation.evaluate((link) => link === document.activeElement && link.matches(":focus-visible") &&
+    getComputedStyle(link).outlineStyle === "solid"));
   await page.keyboard.press("Escape");
   assert.deepEqual((await viewOf(page)).selection, { kind: "node", id: "nazi" });
   assert.equal(await focusedMark(page, "#months-probe"), '["event","dday"]');

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { assertCitations } from "./citations-helpers.mjs";
 import { dayAt, focusedMark, geometry, labelOverlaps, nextFrame, pageFor, span, viewOf } from "./timeline-helpers.mjs";
 
 test("L: detail wires retain dated fan-outs and name both tips of a distant connection", async (t) => {
@@ -316,6 +317,9 @@ async function mountNamedHistory(t) {
     const host = document.createElement("div");
     host.style.setProperty("--gt-height", "360px");
     document.querySelector("main").prepend(host);
+    const register = { marker: 8, name: "Heath transfer register", href: "/#transfer" };
+    const audit = { marker: 3, name: "Heath transfer audit", href: "/#transfer-audit" };
+    let transferCitations = [register];
     window.probe = mountTimeline(host, model.value, {
       name: "Named history", density: "compact",
       nodeLabel: ({ label }) => label,
@@ -323,8 +327,17 @@ async function mountNamedHistory(t) {
       groupTitle: () => "Inland signal service and watch station foundations",
       edgeLabel: ({ title }) => title,
       edgeTypeLabel: ({ kind }) => kind === "split" ? "Split" : "Signal relay",
+      nodeCitations: ({ id }) => id === "heath" ? [
+        { marker: "A", name: "Heath station register", href: "/#register" },
+      ] : undefined,
+      edgeCitations: ({ id }) => id === "heath-split" ? transferCitations : undefined,
     });
-    window.refreshNamedHistory = () => window.probe.update(model.value);
+    window.refreshNamedHistory = (sources, useDefaultMarkers = false) => {
+      const entries = sources === "both" ? [register, audit] :
+        sources === "reordered" ? [audit, register] : sources === "audit" ? [audit] : [register];
+      transferCitations = useDefaultMarkers ? entries.map(({ name, href }) => ({ name, href })) : entries;
+      window.probe.update(model.value);
+    };
   });
   return page;
 }
@@ -355,6 +368,8 @@ test("L: calendar names groups, fits route badges and preserves exact relationsh
     await preview.waitFor();
     assert.deepEqual(await viewOf(page), unchanged);
     assert.ok(await preview.getByRole("button", { name: "Show: Heath Watch. 2001-01-02" }).isVisible());
+    await assertCitations(preview.locator("li").filter({ hasText: "Heath Watch" }).locator("small"),
+      [["A", "Heath station register", "/#register"]]);
     if (width < 600) {
       assert.deepEqual(await preview.evaluate((element) => {
         const bounds = element.getBoundingClientRect();
@@ -368,6 +383,13 @@ test("L: calendar names groups, fits route badges and preserves exact relationsh
     await page.keyboard.press("Tab");
     const member = preview.getByRole("button", { name: /Fern Watch/ });
     assert.ok(await member.evaluate((button) => button === document.activeElement));
+    await page.keyboard.press("Tab");
+    const marker = preview.getByRole("link", { name: "Source A: Heath station register" });
+    assert.ok(await marker.evaluate((link) => link === document.activeElement));
+    await page.evaluate(() => window.refreshNamedHistory());
+    await nextFrame(page);
+    assert.ok(await marker.evaluate((link) => link === document.activeElement));
+    await member.focus();
     await page.keyboard.press("ArrowDown");
     assert.ok(await preview.getByRole("button", { name: /Heath Watch/ }).evaluate((button) =>
       button === document.activeElement));
@@ -391,6 +413,8 @@ test("L: calendar names groups, fits route badges and preserves exact relationsh
     await preview.getByRole("button", { name: "Open group in place" }).focus();
     await page.keyboard.press("Enter");
     await detail.getByRole("button", { name: "Fern Watch. 2000-12-31" }).waitFor();
+    await assertCitations(detail.locator("li").filter({ hasText: "Heath Watch." }).locator(".graphiti-cited-control").first(),
+      [["A", "Heath station register", "/#register"]]);
     await page.keyboard.press("Escape");
     await nextFrame(page);
     assert.match(await focusedMark(page, '[aria-label="Named history"]') ?? "", /^\["group",/);
@@ -416,6 +440,8 @@ test("L: calendar names groups, fits route badges and preserves exact relationsh
     await page.keyboard.press("Escape");
     await badge.tap();
     assert.equal(await preview.locator("li").count(), 2);
+    await assertCitations(preview.locator("li").filter({ hasText: "Transfer of the Heath service" }).locator("small"),
+      [[8, "Heath transfer register", "/#transfer"]]);
     assert.match(await preview.innerText(), /Transfer of the Heath service.*1952/);
     assert.deepEqual(await viewOf(page), unchanged);
     await preview.getByRole("button", { name: "Show all endpoints" }).click();
@@ -424,10 +450,29 @@ test("L: calendar names groups, fits route badges and preserves exact relationsh
     await preview.getByRole("button", { name: "Copy as text" }).click();
     await preview.getByRole("status").getByText("Relationships copied.").waitFor();
     const copied = await page.evaluate(() => navigator.clipboard.readText());
-    assert.match(copied, /Original Maritime.*Fern Watch.*Reorganization.*1952/);
-    assert.match(copied, /Original Maritime.*Heath Watch.*Transfer.*1952/);
+    assert.match(copied, /Original Maritime.*Fern Watch.*Reorganization.*1952$/m);
+    assert.match(copied, /Original Maritime.*Heath Watch.*Transfer.*1952 \[8\].*\[8\] Heath transfer register \(https?:\/\/[^)]+\/#transfer\)/);
     assert.deepEqual((await viewOf(page)).selection, unchanged.selection);
+    await page.evaluate(() => window.refreshNamedHistory("both"));
+    await preview.getByRole("link", { name: "Source 3: Heath transfer audit" }).waitFor();
+    const register = preview.getByRole("link", { name: "Source 8: Heath transfer register" });
+    await register.focus();
+    await page.evaluate(() => window.refreshNamedHistory("reordered"));
+    await nextFrame(page);
+    assert.deepEqual(await preview.getByRole("link").allTextContents(), ["[3]", "[8]"]);
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Source 8: Heath transfer register");
+    await page.evaluate(() => window.refreshNamedHistory("both", true));
+    await preview.getByRole("link", { name: "Source 1: Heath transfer register" }).focus();
+    await page.evaluate(() => window.refreshNamedHistory("reordered", true));
+    const renumberedRegister = preview.getByRole("link", { name: "Source 2: Heath transfer register" });
+    assert.ok(await renumberedRegister.evaluate((link) => link === document.activeElement),
+      "the same source retains focus when its default marker changes");
+    await page.evaluate(() => window.refreshNamedHistory("audit"));
+    await renumberedRegister.waitFor({ state: "detached" });
+    const transfer = preview.getByRole("button", { name: /Select: Original Maritime.*Heath Watch.*Transfer of the Heath service/ });
+    assert.ok(await transfer.evaluate((button) => button === document.activeElement));
     await page.keyboard.press("Escape");
+    await page.evaluate(() => window.refreshNamedHistory());
     await plot.focus();
     await badge.focus();
     assert.equal(await preview.locator("li").count(), 2);
@@ -437,6 +482,10 @@ test("L: calendar names groups, fits route badges and preserves exact relationsh
     await detail.getByText("1952", { exact: true }).waitFor();
     await page.keyboard.press("Escape");
   }
+  const list = root.locator(".gt-stubs");
+  await list.locator("xpath=ancestor::details").evaluate((details) => { details.open = true; });
+  await assertCitations(list.locator("li").filter({ hasText: "Heath Watch" }).locator(".graphiti-cited-control"),
+    [[8, "Heath transfer register", "/#transfer"]]);
   await assertClippedRoutes(page, root, plot);
 });
 
