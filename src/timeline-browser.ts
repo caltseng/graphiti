@@ -531,6 +531,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let paintedFrame: MotionFrame | undefined;
   let paintedViewport: LabelSize | undefined;
   const viewportSize = () => ({ width: viewport.clientWidth, height: viewport.clientHeight });
+  let crossScroll = 0;
   let zoomInput: ZoomInput = "step";
   let zoomAnchor: { domain: TimeDomain; vertical: boolean; pixel: number; date: number;
     length: number; origin: number; input: ZoomInput } | undefined;
@@ -2099,6 +2100,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     alignStoryFocus();
     paintedViewport = viewportSize();
+    crossScroll = viewport[scrollAxis()];
     finishPaint(frame, Boolean(plan.phone));
     if (!plan.phone && presentation === "calendar" && win!.performance.now() - paintStart < tilePaintLimit) {
       startTiles(frame, frame.vertical ? frame.height : Math.max(64, plotLayout.crossExtent), plotLayout);
@@ -2268,7 +2270,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
    */
   type Pin = { node: HTMLElement | SVGElement; off: number; lead?: [number, number, number];
     trail?: [number, number, number, number]; shown: number;
-    card?: { ids: string[]; at: number; size: number; tile: HTMLElement | undefined; handover: boolean }; kept?: boolean };
+    card?: { ids: string[]; at: number; size: number; cross: number; crossSize: number;
+      tile: HTMLElement | undefined; handover: boolean }; kept?: boolean };
   let pins: Pin[] | undefined;
   const mainCardPins: Pin[] = [];
   function collectPins(root: Element, off: number, into: Pin[], tile?: HTMLElement) {
@@ -2291,6 +2294,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           if (ids.length) {
             const vertical = view.orientation === "vertical";
             pin.card = { ids, at: num(node, vertical ? "top" : "left"), size: num(node, vertical ? "height" : "width"),
+              cross: num(node, vertical ? "left" : "top"), crossSize: num(node, vertical ? "width" : "height"),
               tile, handover: tile ? node.hasAttribute("data-gt-straddle-tile") : later && !beyond };
             if (!tile) mainCardPins.push(pin);
           }
@@ -2310,6 +2314,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const vertical = view.orientation === "vertical";
     const handover = plotFrame.dataset.gtPanSide === "1";
     const limit = (vertical ? paintedViewport?.height : paintedViewport?.width) ?? 0;
+    const crossEnd = crossScroll + ((vertical ? paintedViewport?.width : paintedViewport?.height) ?? 0);
     let visibleTileIds: Set<string> | undefined;
     for (const pin of pins) {
       const moved = offset + pin.off;
@@ -2326,7 +2331,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         if (!card.tile && overlap > 0) {
           // Main pins are visited before tile pins, so frames without a candidate skip tile coverage.
           visibleTileIds ??= new Set();
-        } else if (visibleTileIds && overlap >= 1 && card.tile?.hasAttribute("data-gt-shown")) {
+        } else if (visibleTileIds && overlap >= 1 && card.tile?.hasAttribute("data-gt-shown") &&
+            card.cross < crossEnd && card.cross + card.crossSize > crossScroll) {
           for (const id of card.ids) visibleTileIds.add(id);
         }
       }
@@ -2649,7 +2655,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     // leave the plot's leading edge clipped behind a hidden overflow with no way to scroll it back.
     const time = view.orientation === "vertical" ? "scrollTop" : "scrollLeft";
     if (viewport[time]) viewport[time] = 0;
-    if (!surface.classList.contains("is-panning")) paintLaneContinuations?.(viewport[scrollAxis()], true);
+    const cross = viewport[scrollAxis()];
+    if (cross !== crossScroll) {
+      crossScroll = cross;
+      if (pins && tileOffset < 0) placePins(tileOffset);
+    }
+    if (!surface.classList.contains("is-panning")) paintLaneContinuations?.(cross, true);
   }, { signal });
   const outerScroll = (event: Event) => {
     const target = event.target;
