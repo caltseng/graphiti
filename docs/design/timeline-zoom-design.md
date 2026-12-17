@@ -133,6 +133,20 @@ Germany                         Date | Germany          |
         To [named endpoint]         | To [named endpoint] |
 ```
 
+**The chart stays drawn while it moves.** A drag or glide along time never shows a
+blank region where records exist. Beside the painted view the renderer keeps inert
+layouts of the neighbouring spans (one view length or more on each side), prepared
+in small steps while the chart is at rest and extended as the moving view nears
+their edge, so content arrives already laid out. Cards whose dates run past the
+leading edge stay pinned there, and cards placed inside the trailing edge stay
+inside it until their start slides out, exactly as the layout at rest would place
+them. A record that runs across a view boundary is drawn once: the painted copy
+until the view has moved half a length toward the neighbour, then the
+neighbour's. The range label, ticks and a paused playback date follow the moving
+view. On release the settled layout takes over in the frame after the glide stops,
+and anything it places differently eases there with the 220 ms keyed move instead
+of jumping.
+
 **Phones use vertical for detail levels.** Horizontal decades, years and months were mocked at
 390 px and rejected: about 11 px per year cannot hold 150 px cards, so cards and sentences
 overlapped. On viewports narrower than about 600 px, the overview keeps its strip-and-list layout

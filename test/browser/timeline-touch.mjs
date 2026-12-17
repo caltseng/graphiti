@@ -168,7 +168,7 @@ test("B/C/F/G: measured grouping, keyboard details and focus return, internal ed
   await plot.getByRole("button", { name: /^Relay commissioned\./ }).waitFor();
   await mapNode.waitFor();
   await plot.getByRole("button", { name: /^Group:/ }).waitFor();
-  const dates = await plot.locator(".gt-duration:not(.gt-overscan *)").evaluateAll((lines) => lines.map((line) =>
+  const dates = await plot.locator(".gt-duration:not(.gt-overscan *, .gt-tiles *)").evaluateAll((lines) => lines.map((line) =>
     Math.abs(Number(line.getAttribute("x2")) - Number(line.getAttribute("x1")))));
   assert.ok(base.start < 10000);
   assert.equal(dates.length, 0, "no known duration extends into the late window");
@@ -329,7 +329,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
           const [columns, level] = await root.locator(".graphiti-timeline").evaluate((node) =>
             [node.hasAttribute("data-columns"), node.dataset.level]);
           assert.equal(await root.locator(".gt-lane-picker").count(), 0, label);
-          const shown = await root.locator(".gt-lane[data-lane]")
+          const shown = await root.locator(".gt-lane[data-lane]:not(.gt-tiles *)")
             .evaluateAll((lanes) => lanes.map((lane) => lane.dataset.lane));
           assert.equal(columns, orientation === "vertical" && level !== "overview", label);
           const laneOf = (id === "states" ? statesOptions : warOptions).lanes.of;
@@ -343,7 +343,8 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
           await plot.evaluate((node) => node.scrollTo(0, 0));
           await nextFrame(page);
           const result = await plot.evaluate((node) => {
-            const all = (selector) => [...node.querySelectorAll(selector)];
+            // Overscan tiles hold inert copies of neighbouring spans; only the painted drawing is read here.
+            const all = (selector) => [...node.querySelectorAll(selector)].filter((e) => !e.closest(".gt-tiles"));
             const phone = node.closest("[data-phone-overview]") !== null;
             const cards = phone ? all(".gt-phone-row") : all(".gt-label, .gt-edge-label, .gt-lane-title");
             const frame = node.getBoundingClientRect();

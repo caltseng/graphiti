@@ -46,5 +46,6 @@ export function bindTimelineGestures(surface: HTMLElement, camera: GestureCamera
         (surface.hasAttribute("data-phone-overview") || !surface.contains(surface.ownerDocument.activeElement)))
     ),
     draggingClass: "is-panning",
+    grabbingClass: "is-grabbing",
   });
 }

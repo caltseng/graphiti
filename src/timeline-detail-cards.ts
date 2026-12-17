@@ -96,21 +96,33 @@ export function decorateDatedCard(button: HTMLButtonElement, content: ReturnType
  * counter-translates by the pan, clamped to `[from, until]` (pixels along time from its laid-out
  * position) so it rejoins the drawing where its true start or end enters the view.
  */
-export function pinToView(mark: HTMLElement | SVGElement, from: number, until = Infinity): void {
+export function pinToView(mark: HTMLElement | SVGElement, from: number, until = Infinity, at = 0): void {
   const px = (value: number) => `${Math.max(-1e6, Math.min(1e6, value))}px`;
   mark.classList.add("gt-view-pin");
   mark.style.setProperty("--gt-pin-from", px(Math.min(0, from)));
   mark.style.setProperty("--gt-pin-until", px(Math.max(0, until)));
+  if (at) mark.style.setProperty("--gt-pin-at", px(at));
+  else mark.style.removeProperty("--gt-pin-at");
 }
 
-/** Pins a card that sits at the leading edge because its interval began before the view. */
+/**
+ * Pins a card whose interval runs on past the leading edge of the view. A card that began before the view sits
+ * at the edge and stays there until its true start enters; a card that begins in view follows the drawing until
+ * its start reaches the leading edge, then stays there until its interval ends, as the layout at rest would place it.
+ */
 export function pinEdgeCard(card: HTMLElement, glyph: TimelineGlyph, label: Point & LabelSize,
   vertical: boolean, leader?: SVGElement): void {
-  if (glyph.start >= 0) return;
   const along = vertical ? label.y : label.x;
-  const extent = vertical ? label.height : label.width;
-  const end = glyph.end ?? glyph.endPrecision?.[1] ?? Infinity;
-  for (const mark of leader ? [card, leader] : [card]) pinToView(mark, glyph.start - along, end - along - extent);
+  const end = glyph.end ?? glyph.endPrecision?.[1] ?? (glyph.kind === "point" ? glyph.start : Infinity);
+  // The layout at rest keeps an edge card while any of its interval remains in view, even if the card overhangs it:
+  // the card leaves the edge when the interval's end does.
+  const at = Math.max(0, glyph.start);
+  const until = end - at;
+  if (glyph.start >= 0 && until <= 0) return;
+  for (const mark of leader ? [card, leader] : [card]) {
+    if (glyph.start < 0) pinToView(mark, glyph.start - along, until);
+    else pinToView(mark, 0, until, at);
+  }
 }
 
 export function renderDetailMark<N extends GraphNode>(renderer: MarkRenderer<N>): void {

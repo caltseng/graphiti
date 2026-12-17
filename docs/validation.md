@@ -536,6 +536,68 @@ with a `:has(> .gt-calendar)` mount selector and 58.1 s with a direct mount
 class. Months zoom paint fell from 67.7 s to 1.6 s. These are single local
 runs, not a comparison against the hosted runner. The click limit is unchanged.
 
+Pan continuity (Scenario N, overscan tiles and pinned cards), same Windows
+machine, run back to back: main `1918291` first at about 53% background CPU
+load, then the change at about 97%. The runs are therefore not matched and
+the change ran under heavier load. Per-level columns show **pan p95 / zoom
+paint**; the third value is release-to-settled-frame time.
+
+| Records | Orientation | Build | First render | Overview | Decades | Years | Months |
+| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | Horizontal | main | 395 | 17 / 104 / 115 | 50 / 325 / 262 | 83 / 346 / 439 | 67 / 344 / 234 |
+| 1,000 | Horizontal | change | 520 | 33 / 121 / 234 | 33 / 410 / 379 | 17 / 413 / 356 | 33 / 350 / 265 |
+| 1,000 | Vertical | main | 898 | 33 / 160 / 187 | 150 / 730 / 636 | 67 / 319 / 286 | 50 / 253 / 227 |
+| 1,000 | Vertical | change | 748 | 17 / 108 / 240 | 83 / 454 / 490 | 33 / 228 / 212 | 50 / 204 / 315 |
+| 10,000 | Horizontal | main | 6,110 | 17 / 656 / 532 | 200 / 2,303 / 2,148 | 1,350 / 6,705 / 3,436 | 667 / 2,221 / 1,707 |
+| 10,000 | Horizontal | change | 4,111 | 17 / 449 / 359 | 67 / 1,632 / 1,798 | 983 / 6,059 / 4,199 | 600 / 2,650 / 2,162 |
+| 10,000 | Vertical | main | 8,597 | 33 / 682 / 439 | 883 / 3,799 / 3,844 | 467 / 1,434 / 1,388 | 450 / 901 / 1,655 |
+| 10,000 | Vertical | change | 10,648 | 33 / 823 / 671 | 500 / 5,915 / 5,475 | 383 / 2,278 / 2,437 | 200 / 1,152 / 1,307 |
+
+All 1,000- and 10,000-record paints take 150 ms or more, so the renderer
+skips overscan tiles for them and they pan as before: the change neither
+helps nor gates these tiers, and differences above are within run-to-run
+and load variation. At 109 records both builds kept every pan p95 at 16.7 to
+16.8 ms except two Years/Months horizontal samples of the change at 33.3 ms
+under the heavier load.
+
+## Timeline pan continuity
+
+On ChurchTree #315 (main-branch.com/church-history, Chromium 1440x900, zoomed
+twice to 1412 to 1651) a held vertical drag of -600 px on Graphiti main
+showed a blank plot while the range label still read 1412 - 1651; the new
+range appeared about 1.6 s after release, once glide ended. Main translated
+only the painted window and laid out on settle.
+
+`test/browser/timeline-pan-continuity.mjs` (CI step *Gate content continuity
+while panning*) mounts the Observatory fixture at 1440x900 in both
+orientations, zooms to Overview, Decades and Years, and drags 600 px back and
+1,200 px forward along time with a held pointer, then releases into glide. Every
+frame it compares the records that a settled layout of the moving range
+places inside the view (an off-screen probe chart) with drawn, visible marks, and checks that
+the range label matches the moving view. After release it requires the
+settled layout within 100 ms of the glide ending and settled marks within
+2 px of the last moving frame. On main `1918291` it fails with stale range
+labels and missing marks from the first drag; with the change it passes.
+
+Budget work on the production fixture (Scenario N, 1440x900, Windows Ryzen 9
+5900HS):
+
+| Round | Change | Pan p95 | Longest pan task |
+|---|---|---:|---:|
+| Baseline | Tiles plus CSS `calc()` pins through an inherited `--gt-pan` | 33 ms | 60 to 90 ms |
+| 1 | Registered `--gt-pan` with `@property`, inheritance trimmed | 16.8 ms | 61 ms (first frame restyle) |
+| 2 | Pins placed by script, tile layer hidden by opacity, no forced scroll read, grabbing cursor a frame later | 16.7 to 16.8 ms | none at or over 50 ms |
+
+Three interleaved rounds against main on the same harness, under 85 to 100%
+background CPU load: the change recorded no pan task of 50 ms or more in
+every round (p95 16.7 to 16.8 ms, one 33.2 ms round), while main recorded a
+76 ms pan task once. Settle longest task was 98 to 123 ms for the change and
+72 to 83 ms for main, within the 150 ms limit; the extra time is the tile
+preparation that the settle FLIP waits behind. Zoom paint budgets failed on
+**both** builds under that load (main vertical button 94 to 152 ms, pinch 190
+to 213 ms), so they were not attributed to the change; the hosted run is the
+authority for those budgets.
+
 ## Compact vertical phone layout
 
 The public [ChurchTree #296](https://github.com/caltseng/churchtree/pull/296)

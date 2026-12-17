@@ -244,7 +244,11 @@ export function createGlide(win: Pick<Window, "requestAnimationFrame" | "cancelA
       };
       const ease = (from: GlidePoint, time: number) => {
         const to = settleTo(from);
-        if (Math.abs(to.x - from.x) < 0.5 && Math.abs(to.y - from.y) < 0.5) return finish(to);
+        // Show the resting point as a moving frame before settling, so what settles is what the reader last saw.
+        if (Math.abs(to.x - from.x) < 0.5 && Math.abs(to.y - from.y) < 0.5) {
+          frame = win.requestAnimationFrame(() => finish(to));
+          return;
+        }
         const tick = (now: number) => {
           const progress = Math.min(1, (now - time) / glideTiming.settle);
           const eased = 1 - (1 - progress) ** 3;

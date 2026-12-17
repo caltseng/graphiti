@@ -343,7 +343,7 @@ for (const [mock, theme, width, height, start, end, orientation, expected] of [
       (label) => Number.parseFloat(getComputedStyle(label).fontSize)));
     assert.ok(fontSizes.length && Math.min(...fontSizes) >= 12, `${mock}: ${Math.min(...fontSizes)}px`);
     if (mock === "m4") {
-      assert.equal(await root.locator(".gt-event-label").count(), 11);
+      assert.equal(await root.locator(".gt-event-label:not(.gt-tiles *)").count(), 11);
       assert.match(await key.locator(".gt-key-period").textContent(), /Shaded period/);
       assert.equal(await root.locator(".gt-event-heading").textContent(), "Events");
       const headings = await root.locator(".gt-viewport").evaluate((plot) => {
@@ -383,9 +383,9 @@ for (const [mock, theme, width, height, start, end, orientation, expected] of [
       assert.equal(await root.getAttribute("data-columns"), "");
       assert.deepEqual((await labelOverlaps(root)).overlaps, []);
       const geometry = await root.evaluate((node) => {
-        const starts = Object.fromEntries([...node.querySelectorAll(".gt-anchor[data-node]")]
+        const starts = Object.fromEntries([...node.querySelectorAll(".gt-anchor[data-node]:not(.gt-tiles *)")]
           .map((dot) => [dot.dataset.node, Number(dot.getAttribute("cy"))]));
-        const leaders = Object.fromEntries([...node.querySelectorAll(".gt-column-leader[data-node]")]
+        const leaders = Object.fromEntries([...node.querySelectorAll(".gt-column-leader[data-node]:not(.gt-tiles *)")]
           .map((path) => [path.dataset.node, Number(path.getAttribute("d").split(/[ MH]/).filter(Boolean)[1])]));
         const cards = [...node.querySelectorAll(".gt-labels :is(.gt-dated-card, .gt-group-stack)")].map((card) => {
           const box = card.getBoundingClientRect();

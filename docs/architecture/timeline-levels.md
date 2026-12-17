@@ -224,7 +224,16 @@ one scrollable chart frame with a single date axis. Three seams are shared acros
   transform the drawing and tick labels, leaving lane headers pinned along time;
   layout runs on settle instead of on each pointer sample. The inert overscan
   layer uses the same mark keys for off-view lifespan segments, so the existing
-  trace and story-step paint passes dim them before they are revealed.
+  trace and story-step paint passes dim them before they are revealed. After a
+  paint, `startTiles` prepares inert, `aria-hidden` layouts of the neighbouring
+  spans (`.gt-tiles`) one layout or drawing per idle task; a drag needing an
+  unprepared tile schedules it on a timer. Tiles beside the view stay rendered
+  but transparent at rest, farther ones use `content-visibility: hidden`, and
+  the layer becomes opaque during a pan, so starting a pan restyles no tile
+  marks. Pinned cards move by script-set `translate` per pan frame (not a
+  cascading custom property), and the grabbing cursor follows a frame after
+  the drag starts. Paints slower than 150 ms skip tiles. Queries for the drawn
+  view should scope to `.gt-surface` or exclude `.gt-tiles`.
 
 The [shared architecture](README.md) places selection identity and focus/list
 equivalents in shared browser primitives. At runtime the following exceptions apply:

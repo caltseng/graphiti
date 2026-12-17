@@ -100,7 +100,9 @@ test("M8: a released flick keeps gliding, then rests with its start on the axis'
   assert.ok(glided > plain * 1.3, `inertia carried the pan beyond the drag: ${glided} vs ${plain} days`);
   const year = yearStart(initial + glided);
   assert.ok(year !== null && year % 5 === 0, `rest start ${new Date((initial + glided) * 86_400_000).toISOString()}`);
-  assert.equal(await surfaceOf(page).evaluate((node) => node.getAnimations({ subtree: true }).length), 0);
+  // The settled layout eases out of the moving one's positions (a short keyed flip), then nothing keeps animating.
+  await page.waitForFunction(() => !document.querySelector("#glide-probe .gt-surface").getAnimations({ subtree: true }).length,
+    null, { timeout: 1000 });
   assert.equal(await page.locator("#glide-probe .gt-frame").evaluate((node) => node.style.getPropertyValue("--gt-pan")), "");
 });
 

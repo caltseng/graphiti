@@ -18,6 +18,8 @@ interface GestureOptions<Sample> {
   nativeTouchScroll?(): boolean;
   suppressOnCancel?: boolean;
   draggingClass: string;
+  /** Added a frame after a drag starts, so a restyle it causes does not land in the drag's first frame. */
+  grabbingClass?: string;
 }
 
 function pair(a: Point, b: Point) {
@@ -53,6 +55,22 @@ export function bindPanZoomGestures<Sample extends object>(
   function stopDrag() {
     dragging = false;
     surface.classList.remove(options.draggingClass);
+    if (grabFrame) surface.ownerDocument.defaultView?.cancelAnimationFrame(grabFrame);
+    grabFrame = 0;
+    if (options.grabbingClass) surface.classList.remove(options.grabbingClass);
+  }
+  let grabFrame = 0;
+  function grab() {
+    const { grabbingClass } = options;
+    const win = surface.ownerDocument.defaultView;
+    if (!grabbingClass || grabFrame || surface.classList.contains(grabbingClass) || !win) return;
+    // A frame requested from an input event runs before that event's own rendering, so wait for the next one.
+    grabFrame = win.requestAnimationFrame(() => {
+      grabFrame = win.requestAnimationFrame(() => {
+        grabFrame = 0;
+        if (dragging) surface.classList.add(grabbingClass);
+      });
+    });
   }
   function clear() {
     const ids = [...pointers.keys()];
@@ -93,6 +111,7 @@ export function bindPanZoomGestures<Sample extends object>(
     dragging = suppressClick = true;
     capture(event.pointerId);
     surface.classList.add(options.draggingClass);
+    grab();
     if (pinch) {
       for (const [id, other] of pointers) {
         if (id === event.pointerId) continue;
