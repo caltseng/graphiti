@@ -2877,11 +2877,15 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     glide.stop();
     caught = false;
-    flipTiles = true;
-    try {
-      settleStart = changes.capture();
-    } finally {
-      flipTiles = false;
+    // The moving view was laid out as the settled one will be; otherwise animate from a snapshot of the drawing.
+    if (panPainted) settledPan = panPainted;
+    else {
+      flipTiles = true;
+      try {
+        settleStart = changes.capture();
+      } finally {
+        flipTiles = false;
+      }
     }
     // Tiles of the outgoing drawing are discarded when the committed view paints.
     tileTask?.cancel();

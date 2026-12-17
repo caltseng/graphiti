@@ -113,10 +113,15 @@ test("M8: a press during a glide stops it where it is and only a later still cli
   await flick(page, plot);
   assert.ok(await glidingNow(page));
   const findCard = () => page.evaluate(() => {
+    const viewport = document.querySelector("#glide-probe .gt-viewport");
+    // A moving view is drawn over the painted one and passes presses through to the plot beneath.
+    const moving = viewport.closest(".gt-frame").hasAttribute("data-gt-pan-layout");
     for (const node of document.querySelectorAll("#glide-probe button.gt-node-label:not(.gt-hit)")) {
+      if (!node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
       const { x, y, width, height } = node.getBoundingClientRect();
       const point = { x: x + width / 2, y: y + height / 2 };
-      if (node.contains(document.elementFromPoint(point.x, point.y))) return point;
+      const hit = document.elementFromPoint(point.x, point.y);
+      if (moving ? viewport.contains(hit) : node.contains(hit)) return point;
     }
     return null;
   });
