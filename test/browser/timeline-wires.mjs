@@ -174,6 +174,39 @@ test("L: page scrolling swaps an adjacent-lane curve for named tips and restores
   assert.equal(await focusedMark(page, "#states"), '["node","nazi"]');
 });
 
+test("L / M2: clipping a traced curve keeps its pulse on the visible continuation", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" });
+  await page.locator("#states-period").selectOption("1936-01-01/1950-01-01");
+  await nextFrame(page);
+  const report = await page.locator("#states").evaluate(async (root) => {
+    const edge = "nazi>at-second";
+    const observe = () => new Promise(requestAnimationFrame);
+    const curve = () => root.querySelector(`.gt-calendar-route[data-route-ids*="${edge}"] path.gt-route[d*=" C "]`);
+    const positions = (path) => {
+      const top = path.ownerSVGElement.getBoundingClientRect().top + scrollY;
+      const source = top + path.getPointAtLength(0).y, target = top + path.getPointAtLength(path.getTotalLength()).y;
+      return { both: (source + target - innerHeight) / 2, onlySource: target - innerHeight - 24 };
+    };
+    const visible = (path) => (path?.getBoundingClientRect().height ?? 0) > 0;
+    window.scrollTo(0, positions(curve()).both);
+    await observe();
+    await observe();
+    const card = root.querySelector(`.gt-label[data-gt-action='["node","at-second"]']:not(.gt-hit)`);
+    card.click();
+    await observe();
+    window.scrollTo(0, positions(curve()).both);
+    const pulses = () => [...root.querySelectorAll(`.graphiti-trace-pulse[data-trace-edge="${edge}"]`)];
+    for (let frame = 0; frame < 12 && !pulses().length; frame++) await observe();
+    const curveBefore = pulses().some((path) => path.getAttribute("d").includes(" C ") && visible(path));
+    window.scrollTo(0, positions(curve()).onlySource);
+    await observe();
+    await observe();
+    const tipAfter = pulses().some((path) => path.getAttribute("d").includes(" L ") && visible(path));
+    return { curveBefore, curveClipped: !visible(curve()), tipAfter };
+  });
+  assert.deepEqual(report, { curveBefore: true, curveClipped: true, tipAfter: true });
+});
+
 test("L: a simple succession preserves its dated action when its decades caption is omitted", async (t) => {
   const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
   const scope = page.locator("#states");

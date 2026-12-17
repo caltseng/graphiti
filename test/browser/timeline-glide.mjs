@@ -254,6 +254,49 @@ test("M9: each ongoing body's end arrow shimmers once for 3 s when it comes into
   await page.evaluate(() => window.probe.destroy());
   assert.equal(await page.locator("#glide-probe .gt-still-going").count(), 0);
 });
+
+test("M9: a retained ongoing arrow ignores pre-paint visibility and still cues on reveal", async (t) => {
+  const page = await pageFor(t, { reducedMotion: "no-preference" });
+  const report = await page.evaluate(async () => {
+    const { bindStillGoing } = await import("/dist/timeline-still-going.js");
+    const { createMotion } = await import("/dist/motion.js");
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    const tip = document.createElementNS(ns, "path");
+    tip.setAttribute("d", "M 10 5 L 20 10 L 10 15");
+    tip.dataset.gtOngoing = "retained";
+    svg.append(tip);
+    document.body.append(svg);
+    let delivery;
+    let observed;
+    const records = [];
+    class QueuedObserver {
+      constructor(callback) { delivery = () => callback(this.takeRecords()); }
+      observe(target) { observed = target; }
+      unobserve() { observed = undefined; }
+      disconnect() { observed = undefined; }
+      takeRecords() { return records.splice(0); }
+    }
+    const motion = createMotion(window, { level: "full", stillGoing: true });
+    const cue = bindStillGoing(svg, { IntersectionObserver: QueuedObserver }, motion);
+    try {
+      records.push({ target: observed, isIntersecting: true });
+      tip.setAttribute("d", "M 10000 5 L 10010 10 L 10000 15");
+      cue.painted();
+      delivery();
+      const hidden = svg.querySelectorAll(".gt-still-going").length;
+      tip.setAttribute("d", "M 10 5 L 20 10 L 10 15");
+      if (observed) records.push({ target: observed, isIntersecting: true });
+      delivery();
+      return { hidden, revealed: svg.querySelectorAll(".gt-still-going").length };
+    } finally {
+      cue.destroy();
+      motion.destroy();
+    }
+  });
+  assert.deepEqual(report, { hidden: 0, revealed: 1 });
+});
+
 // Owner report (2026-12-16): zoomed in, a pan past the top left it cut off. Every release returns to the extent.
 async function mountAtExtent(page, orientation, motion) {
   await page.evaluate(async ({ orientation, motion }) => {

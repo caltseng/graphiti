@@ -191,8 +191,14 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
       const name = detail.label(other);
       const text = `${prefix} ${name}`;
       if (emphasis !== "quiet") labelTexts.add(text);
+      const drawTip = () => stroke(`M ${coords(at)} L ${coords(tip)}`, segment);
+      // A node trace snapshots every stroke, including continuations revealed by later scrolling.
+      const eagerStroke = permanent || view.selection?.kind === "node";
+      if (eagerStroke) {
+        drawTip();
+        if (!permanent) segment.style.display = "none";
+      }
       const createTip = () => {
-        stroke(`M ${coords(at)} L ${coords(tip)}`, segment);
         const button = createButton(wire.ownerDocument, text);
         button.setAttribute("aria-label", `Reveal ${name}. ${title}`);
         button.className = "gt-wire-stub";
@@ -207,9 +213,9 @@ export function renderDetailRelationships<N extends GraphNode, E extends GraphEd
       let neededOverflow = false;
       return (state: ClipState) => {
         const show = state === "one-visible";
-        // Reserve draw order, but don't build hidden strokes and controls for an unclipped curve.
         if (!button) {
           if (!show) return;
+          if (!eagerStroke) drawTip();
           button = createTip();
         }
         segment.style.display = show ? "" : "none";

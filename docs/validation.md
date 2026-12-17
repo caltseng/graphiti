@@ -1053,13 +1053,14 @@ vertical probe missed on one of two EPYC 7763 samples (33.3 ms p95, no
 long task). The first filter had two slow frames, on the update and the
 next frame, matching the stronger-probe control and an
 [earlier timeline run](https://github.com/caltseng/graphiti/actions/runs/49938294719/attempts/1).
-The follow-up route optimization builds conditional tip graphics and
-controls only when clipping hides one endpoint. An unclipped wire keeps
-its curve without allocating hidden alternatives; those alternatives
-still appear when scrolling, including in the relationship overflow.
+The follow-up route optimization builds conditional tip controls only
+when clipping hides one endpoint. Without a selected node, it also
+defers hidden tip strokes. A node trace still snapshots those strokes
+so its pulse stays visible if scrolling clips the curve.
 Vertical data paints also keep matching pinned leaders and ongoing
 arrows, updating their geometry and pin limits. A leader that changes
-from pinned to unpinned gets fresh graphics.
+from pinned to unpinned gets fresh graphics; retained arrows discard
+old intersection records so a stale entry cannot use up their cue.
 
 ### Chart entrance and feedback (M5/M7)
 
