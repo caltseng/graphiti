@@ -182,7 +182,7 @@ continuation names) stays put. Earlier lifespans enter from the edge without doc
 Settling never reallocates rows, adds or drops marks or moves them more than 2 px.
 
 Vertical lanes pin each title beside its rail. When the preferred cards (at least 132 px) would
-overflow the plot, titles wrap between words and cards narrow to no less than 88 px so that every
+overflow the plot, titles wrap between words and cards narrow to no less than 72 px so that every
 lane fits; a plot that cannot fit at that width keeps the preferred sizes and scrolls across lanes.
 When a host mounts with an explicit `initialView.domain` and neither a selection nor a focused lane,
 and none of the lanes initially scrolled into view has a card starting in that window, the plot

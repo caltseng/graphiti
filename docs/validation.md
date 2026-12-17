@@ -577,7 +577,8 @@ In a separate local probe, a pan into an interval with no starts in any lane
 plots with the Cambodia-like and Thailand-like lane titles in a 1394 px host now fit
 without horizontal overflow, with every title unclipped inside the plot and no label
 overlaps. On that development build the cards narrowed to about 92–94 px with titles
-wrapped between words; the matching country calendars had overflowed to 1725 and
+wrapped between words (80–82 px with Verdana substituted, which approximates the
+wider Linux CI fonts; an earlier 88 px floor failed in hosted CI). The matching country calendars had overflowed to 1725 and
 1604 px at the previous release.
 
 Scenario N's [classic scrollbar check](../test/browser/timeline-production.mjs)

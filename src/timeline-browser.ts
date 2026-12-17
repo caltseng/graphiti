@@ -1512,8 +1512,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     let inline = vertical ? Math.max(132, Math.min(230, laneWidth - headingWidth - 42))
       : Math.min(size.width, shownLevel === "overview" ? 158 : 184);
     const lanesShown = Math.max(1, shownLanes.length);
+    // Narrowest card width that wrapping titles may reach; below it lanes keep preferred sizes and scroll.
+    const minCard = 72;
     if (vertical && laneWidth - headingWidth - 42 < 132 &&
-      (width - annotationLayout.crossStart - 6) / lanesShown - 36 >= 88) {
+      (width - annotationLayout.crossStart - 6) / lanesShown - 36 >= minCard) {
       // Each lane spans its pinned title beside the rail (+4), the rail and gaps (32) and the card. When the preferred
       // card does not fit every lane in the plot, wrap titles between words and narrow cards before overflowing.
       const lanes = lanesShown;
@@ -1526,7 +1528,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         const next = room(narrower);
         if (next > fit) [titles, fit] = [narrower, next];
       }
-      if (fit >= 88) inline = Math.min(132, fit);
+      if (fit >= minCard) inline = Math.min(132, fit);
       else titles = original;
     }
     const plotLayout = anchoredLayout({ ...scoped, lanes: shownLanes }, view, frame.axisLength,
