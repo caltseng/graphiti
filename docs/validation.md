@@ -624,6 +624,23 @@ for overview and 4,300 ms for months. These single samples inform
 diagnosis; they do not establish hosted timing or replace the unchanged
 gate.
 
+[Hosted run 50320569569](https://github.com/caltseng/graphiti/actions/runs/50320569569)
+on `244099fe` (Ubuntu 24.04, AMD EPYC 7763) passed the 10,000-record
+Observatory gate (vertical overview 304.3 ms) and the production zoom budgets
+(vertical button / wheel / pinch 70.8 / 85.6 / 81 ms). This runner class
+differs from the earlier Xeon 8573C miss, so it does not establish a matched
+comparison. The three crowded-milestone cases failed again; the new
+diagnostics showed the 1907 card ending 16 and 26 CSS px past the plot at
+1440 and 390 px. Without the former two-line clamp, its generated cluster title
+("first · last" member names) wrapped to six lines in Linux fonts. Forcing
+Verdana in local Chromium reproduced the hosted bounds exactly.
+The narrow selection case also failed: with the rail taking the growth, every
+phone card in the 16-year window became a cluster. Generated titles now fall
+back to the earliest full name when the pair exceeds two lines. Long milestone
+titles widen relative to the lane width, and narrow cards keep their 16 CSS px
+of growth. With those changes, all three cases pass locally under Verdana and
+the default font, and the selection case passes.
+
 ### True-date calendar (local development)
 
 Chromium 145.0.7632.6, Windows 10.0.26300, Ryzen 9 5900HS, 16 logical CPUs,

@@ -108,9 +108,10 @@ async function mountHiddenWireProbe(compact = false) {
 
 test("L: world routes retain grouped targets and offscreen sources at their real dates", async (t) => {
   const page = await pageFor(t);
-  // Keep the target and its neighbor grouped independently of the lane zoom.
+  // Keep the target and its neighbor, and the transitive chain, grouped independently of the lane zoom.
   await page.addStyleTag({ content: `#hidden-wire-probe .gt-dated-card:is([aria-label="member"],
-    [data-gt-action='["node","member"]']) { min-block-size: 100px; }` });
+    [data-gt-action='["node","member"]'], [aria-label^="chain-"], [data-gt-action^='["node","chain-']) {
+    min-block-size: 100px; }` });
   await page.evaluate(mountHiddenWireProbe);
   await nextFrame(page);
   const root = page.locator("#hidden-wire-probe");

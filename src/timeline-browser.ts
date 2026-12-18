@@ -1638,7 +1638,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       (entries, cardWidthFor) => measureBatch(entries.map(entry => () => {
         const text = entry.kind === "node" ? cardLabel(entry.node.record) : entry.title;
         const laneWidth = cardWidthFor(entry.kind === "node" ? entry.node.lane : entry.lane);
-        const cardWidth = vertical && entry.kind === "group" && text.length > 30 &&
+        // A milestone cluster whose title exceeds two lines at the lane width widens instead of growing tall.
+        const cardWidth = vertical && entry.kind === "group" && text.length > Math.floor((laneWidth - 16) / 7) * 2 &&
           milestoneIds.has(entry.members[0]!.record.id)
           ? Math.max(laneWidth, 120) : laneWidth;
         const role = entry.kind === "node" ? options.presentationData?.role?.(entry.node.record) : undefined;

@@ -115,7 +115,7 @@ test("B/C/F/G: measured grouping, keyboard details and focus return, internal ed
   const group = root.locator(".gt-group-label").last();
   const details = root.locator(".gt-inspector");
   const groupName = await group.getAttribute("aria-label");
-  assert.match(groupName, /Group: First undersea survey.*Shared logbook launched.*7 members/);
+  assert.match(groupName, /Group: First undersea survey\. 7 members/);
   const groupMark = await group.getAttribute("data-gt-action");
   await group.focus();
   await page.keyboard.press("Enter");

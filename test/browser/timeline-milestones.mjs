@@ -198,6 +198,31 @@ test("P0-04 / P0-06: cross-axis zoom opens co-dated cards and anchors all zoom i
   assert.ok(english.right <= england.left || england.right <= english.left);
 });
 
+test("P0-04: a taller, later card in the lane does not regroup co-dated cards that fit", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" },
+    { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+  const data = [
+    ["West", [["start", "Roman Catholic Church", 1054, 2016]]],
+    ["English", [["english", "English Reformation", 1534, 1600], ["england", "Church of England", 1534, 2016],
+      ["settlement", "Elizabethan Religious Settlement of the Churches of England, Wales and Ireland", 1560, 1600]]],
+    ...Array.from({ length: 10 }, (_, i) => [`Region ${i}`, [[`r-${i}`, "Regional assembly", 1650 + i, 2016]]]),
+    ["East", [["end", "Eastern churches", 2016, 2017]]],
+  ];
+  await mountLanes(page, { orientation: "horizontal", data, fullHeight: true });
+  await nextFrame(page);
+  for (let step = 0; step < 4; step++) {
+    await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+    await nextFrame(page);
+  }
+  const detail = await cards(page);
+  const english = memberCard(detail, "english"), england = memberCard(detail, "england");
+  assert.deepEqual(english.ids, ["english"]);
+  assert.deepEqual(england.ids, ["england"]);
+  assert.ok(english.bottom <= england.top || england.bottom <= english.top);
+  const settlement = memberCard(detail, "settlement");
+  if (settlement) assert.deepEqual(settlement.ids, ["settlement"]);
+});
+
 const days = (year) => Date.UTC(year, 0, 1) / 86_400_000;
 const crowded = [
   [1054, 1410, 1560, 1790, 1825, 1880], [1721, 1802, 1829, 1853, 1864], [1510, 1690, 1775, 1850, 1886, 1898],

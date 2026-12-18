@@ -1330,6 +1330,9 @@ for (const orientation of ["horizontal", "vertical"]) {
     const zoomEnd = await page.evaluate(() => performance.now());
     const zoomTask = await maxTask(zoomStart, zoomEnd);
     await page.waitForFunction(() => !document.querySelector("#sparse-probe").getAnimations({ subtree: true }).length);
+    // Zoom can sweep a card under the resting cursor; close its hover preview so the drag starts on the plot.
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => !document.querySelector("#sparse-probe .gt-preview:not([hidden])"));
     const before = await page.evaluate(() => window.sparse.getView().domain);
     await page.mouse.down();
     const panStart = await page.evaluate(() => {

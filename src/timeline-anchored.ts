@@ -98,7 +98,8 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
     const pitch = Math.min(zoomedPitch, (fitLifespanRail + growth) / Math.max(1, extra));
     nodes.forEach(({ record }, i) => memberTracks.set(record.id, { track: tracks[i]!, pitch }));
     const rail = Math.max(0, extra * pitch - fitLifespanRail);
-    const cardWidth = vertical && laneLimit === Infinity
+    // Narrow lanes cap rail growth, so their cards keep the shared zoomed width rather than ceding it to the rail.
+    const cardWidth = vertical && laneLimit === Infinity && laneGrowthLimit === Infinity
       ? Math.min(width, fitCardWidth + Math.floor(Math.max(0, growth - rail) + 1e-6)) : width;
     geometry.set(lane, { size: Math.min(laneLimit, fit + growth), rail, cardWidth });
   }
@@ -108,27 +109,21 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
   const members = (e: TimelineEntry<N>) => e.kind === "node" ? [e.node] : e.members;
   const crossSize = (size: LabelSize) => vertical ? size.width : size.height;
   const alongSize = (size: LabelSize) => vertical ? size.height : size.width;
-  const capacities = new Map<string, number>();
-  const laneCapacity = (lane: string) => capacities.get(lane) ?? 1;
-  // A summary can be taller than its first member. Recheck only while a pass reduces the number of cards.
-  for (;;) {
-    const depths = new Map<string, number>();
-    if (laneZoom > 1) {
-      entries.forEach((entry, i) => {
-        const { lane } = members(entry)[0]!;
-        depths.set(lane, Math.max(depths.get(lane) ?? 0, crossSize(sizes[i]!)));
-      });
-    }
-    for (const [lane, depth] of depths) {
+  // Zoomed lanes pack parallel tracks while each track's own deepest card, plus gaps, fits the lane's card room.
+  const rooms = new Map<string, number>();
+  if (laneZoom > 1) {
+    for (const lane of lanes.keys()) {
       const h = heading(lane);
       const chrome = (h ? (vertical ? h.width : h.height) + 4 : 0) + anchoredLaneChrome;
       const { size, rail } = geometry.get(lane)!;
-      const slots = Math.floor((size - chrome - rail + anchoredTrackGap + 1e-6) / (depth + anchoredTrackGap));
-      capacities.set(lane, Math.max(1, slots));
+      rooms.set(lane, size - chrome - rail);
     }
+  }
+  // A summary can be taller than its first member. Recheck only while a pass reduces the number of cards.
+  for (;;) {
     const next: TimelineEntry<N>[] = [];
     let activeLane: string | undefined;
-    const slots: { index: number; end: number }[] = [];
+    const slots: { index: number; end: number; depth: number }[] = [];
     const grouped = new Map<number, Member<N>[]>();
     entries.forEach((entry, i) => {
       const row = members(entry);
@@ -139,12 +134,18 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
       }
       const at = (start.bounds.start - view.domain.start) * pixels;
       const end = at + (measuredPacking ? alongSize(sizes[i]!) : width);
-      const capacity = laneCapacity(start.lane);
+      const room = rooms.get(start.lane);
+      const depth = room === undefined ? 0 : crossSize(sizes[i]!);
+      const total = slots.reduce((sum, slot, k) => sum + slot.depth + (k ? anchoredTrackGap : 0), 0);
+      const fits = (k: number) => room !== undefined && (slots.length === 0 || (slots.length === 1 && k === 0) ||
+        (k < slots.length ? total - slots[k]!.depth + Math.max(slots[k]!.depth, depth)
+          : total + anchoredTrackGap + depth) <= room + 1e-6);
       // An overflow milestone starts the next cluster when this lane cannot otherwise pack parallel cards.
-      const free = slots.findIndex((slot, index) => (capacity > 1 || index === slots.length - 1) &&
+      const free = slots.findIndex((slot, k) => (fits(k) || k === slots.length - 1) &&
         slot.end + anchoredTrackGap - 1e-6 <= at);
-      if (free >= 0 || slots.length < capacity || milestones.has(start.record.id)) {
-        slots[free < 0 ? slots.length : free] = { index: next.length, end };
+      if (free >= 0 || slots.length === 0 || fits(slots.length) || milestones.has(start.record.id)) {
+        const k = free < 0 ? slots.length : free;
+        slots[k] = { index: next.length, end, depth: Math.max(free < 0 ? 0 : slots[k]!.depth, depth) };
         next.push(entry);
         return;
       }
@@ -154,6 +155,7 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
       for (const member of row) target.push(member);
       grouped.set(slot.index, target);
       slot.end = Math.max(slot.end, end);
+      slot.depth = Math.max(slot.depth, depth);
     });
     if (next.length === entries.length) break;
     for (const [index, batch] of grouped) {
