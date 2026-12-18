@@ -257,6 +257,13 @@ runs the same fixture in hosted CI.
 
 ## Private package trial
 
+The **Network browser** workflow uploads `graphiti-npm-pack` for pushes to
+`main`, with 30-day retention. For an older commit, run the workflow from
+`main` with that commit's full SHA. The artifact contains the unmodified tarball
+and `provenance.json`; the manifest records the source commit, run, tool versions,
+size, and SHA-512 (hex and npm integrity format). Verify the downloaded tarball
+against that manifest before installing it. Nothing is published to npm.
+
 After `npm run build`, run `npm pack` and install the resulting
 `graphiti-0.0.0.tgz` in a separate local host with
 `npm install --offline --ignore-scripts <path-to-tarball>`. The tarball contains
