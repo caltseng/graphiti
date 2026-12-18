@@ -74,6 +74,7 @@ type SpatialMount = {
   readonly map: HTMLElement;
   readonly mode: Network3DMode;
   setMode(mode: Network3DMode): boolean;
+  fit(): void;
   show(key: string, label: string, scene?: NetworkScene): void;
   reveal(key: string): boolean;
   locate(key: string): NetworkPoint | undefined;
@@ -825,7 +826,11 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     select: (identity) => select(keyOf(identity)),
     clearSelection: () => clearSelection(false),
     revealSelection: () => revealSelection(false),
-    fit,
+    fit() {
+      if (!active) return;
+      if (spatial?.mode === "3d") spatial.fit();
+      else fit();
+    },
     get mode() { return spatial?.mode ?? "2d"; },
     setMode(mode) {
       if (!active) return false;
@@ -894,7 +899,12 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     },
   };
   initialized = true;
+  try {
+    notifySelection("mount");
+  } catch (error) {
+    browser.destroy();
+    throw error;
+  }
   notifyView();
-  notifySelection("mount");
   return { ok: true, value: browser };
 }

@@ -340,8 +340,13 @@ test("3D-N: camera controls preserve selection; update, context retry and destro
   await stage.press("Shift+ArrowLeft");
   assert.notDeepEqual(await locate(), initial);
   const angled = await locate();
+  await page.evaluate(() => window.networkProbe.view.fit());
+  const fitted = await locate();
+  assert.notDeepEqual(fitted, angled);
+  await stage.press("Shift+ArrowLeft");
+  assert.notDeepEqual(await locate(), fitted);
   await root.getByRole("button", { name: "Fit 3D" }).click();
-  assert.notDeepEqual(await locate(), angled);
+  assert.deepEqual(await locate(), fitted);
   await root.getByRole("button", { name: "Reset 3D" }).click();
   assert.deepEqual(await locate(), initial);
   assert.equal(await picker.inputValue(), key("node", "mira-north"));

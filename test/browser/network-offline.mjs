@@ -29,6 +29,9 @@ function dashboard() {
     observation: { id: "synthetic", revision: 1 }, bands,
     nodes: [center, ...peers, ...threads],     edges: [...direct, ...memberships],
   };
+  if (!GraphitiNetwork.layoutNetwork(snapshot, { nodeRadius: 9, gap: 18 }).ok) {
+    throw new Error("Classic layout rejected the synthetic graph");
+  }
   const events = [], views = [], violations = [];
   document.addEventListener("securitypolicyviolation", ({ blockedURI, effectiveDirective }) =>
     violations.push([effectiveDirective, blockedURI]));
@@ -230,12 +233,25 @@ test("NET-J: installed classic mount runs from file HTML under exact script and 
         handle.destroy();
         handle.destroy();
         restored.destroy();
+        const sentinel = new Error("Intentional mount notification failure");
+        let failedMountViews = 0, mountThrew = false;
+        try {
+          GraphitiNetwork.mountNetwork(document.querySelector("main"),
+            { ...snapshot, nodes: [snapshot.nodes[0]], edges: [] },
+            { name: "Throwing observer", layout: { nodeRadius: 9, gap: 18 },
+              onSelectionChange() { throw sentinel; }, onViewChange() { failedMountViews++; } });
+        } catch (error) {
+          if (error !== sentinel) throw error;
+          mountThrew = true;
+        }
         await new Promise(requestAnimationFrame);
-        return { saved, counts, after: [events.length, views.length], violations,
+        return { saved, counts, after: [events.length, views.length], violations, mountThrew, failedMountViews,
           last: events.slice(-2), remaining: document.querySelector("main").textContent };
       });
       assert.deepEqual(teardown.saved, { kind: "edge", id: "hub" });
       assert.deepEqual(teardown.counts, teardown.after);
+      assert.equal(teardown.mountThrew, true);
+      assert.equal(teardown.failedMountViews, 0);
       assert.deepEqual(teardown.last, [["update", null, null, 1], ["mount", "edge", "hub", 1]]);
       assert.deepEqual(teardown.violations, []);
       assert.equal(teardown.remaining, "Host content");

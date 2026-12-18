@@ -170,6 +170,8 @@ after a changed selection or clear, and after a valid update or change of
 active period (even if the ID is unchanged). An invalid update emits no
 notification. The mount notification runs before `mountNetwork` returns; do
 not depend on the returned handle in that call.
+If the initial notification throws, the mount is torn down and the error
+is rethrown.
 
 Use `select({ kind: "node" | "edge", id })`, `clearSelection()`,
 `revealSelection()` and `fit()` from host controls. `select` returns false for

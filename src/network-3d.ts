@@ -70,8 +70,9 @@ export function mountNetwork3D<N extends NetworkNode, E extends NetworkEdge, O e
       let mode: Network3DMode = "2d";
       let view: ReturnType<typeof mountSpatialView> | undefined;
       let canEnter = true;
+      const fit = () => { view?.frame(scene.bounds, true); };
       bindSpatialControls(() => view, toolbar, stage, signal, {
-        fit: { label: "Fit 3D", run: () => view?.frame(scene.bounds, true) },
+        fit: { label: "Fit 3D", run: fit },
         home: { label: "Reset 3D", run: () => view?.reset() },
       });
 
@@ -137,6 +138,7 @@ export function mountNetwork3D<N extends NetworkNode, E extends NetworkEdge, O e
         map: stage,
         get mode() { return mode; },
         setMode,
+        fit,
         show(key, text, next) {
           label.textContent = text;
           if (!next && key === selected) return;

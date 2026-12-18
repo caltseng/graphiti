@@ -1430,7 +1430,7 @@ scrollbars enabled. The 333-node/480-edge fixture produced no requests beyond
 the document navigation or CSP violations. It covered keyboard and injected
 touch selection, drag suppression, wheel/pinch anchoring, host details,
 decoration, resized and filtered views, and last-good invalid-update behavior.
-Three successive replacements of the full fixture took about 110–125 ms
+Three successive replacements of the full fixture took about 82–107 ms
 total in that run; this is a diagnostic, not a supported-scale or latency
 claim. No physical-device or cross-engine results are implied. Existing
 responsive, interaction, and performance gates were not changed.
