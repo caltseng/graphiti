@@ -23,6 +23,25 @@ export { addQualifier, placementQualifier } from "./timeline-detail-cards.js";
 
 export const axisInset = 16;
 
+type PlotLayout<N extends GraphNode, E extends GraphEdge> =
+  ReturnType<typeof layoutTimeline<N, E>> & { readonly overviewBands?: OverviewBands };
+
+/** A relationship-only repaint of a mounted plot; undefined when the plot is no longer mounted as drawn. */
+export type RelationshipRedraw<N extends GraphNode, E extends GraphEdge> = (next: {
+  view: TimelineView;
+  layout: PlotLayout<N, E>;
+  relationships: DetailRelationships<N, E>;
+  relationshipPlan?: ReturnType<typeof planDetailRelationships<N, E>>;
+  measureRoute: (text: string) => LabelSize;
+  measureBatch?: <T>(reads: readonly (() => T)[]) => T[];
+}) => {
+  overflow: HTMLButtonElement[];
+  paintLaneContinuations(scroll: number, near?: number, far?: number): void;
+  key: TimelineKeyContribution[];
+  marks: SVGGElement | undefined;
+  redrawRelationships: RelationshipRedraw<N, E>;
+} | undefined;
+
 export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   svg: SVGSVGElement, labels: HTMLElement, axis: HTMLElement, size: LabelSize, view: TimelineView,
   layout: ReturnType<typeof layoutTimeline<N, E>> & { readonly overviewBands?: OverviewBands;
@@ -223,6 +242,9 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   }
   const relationships = captions.relationships;
   const blocked = [...occupied, ...hits];
+  // Contributions from the retained marks, axis and annotations; a relationship redraw adds its own.
+  const markKey = [...key];
+  let layer = { wires, labels: routeLabels, complete: false };
   const drawRelationships = relationships && function* (chunked: boolean) {
     // Keep an incomplete route layer offscreen and out of keyboard navigation.
     const stagedWires = chunked ? element("g", { class: "gt-calendar-wires" }, doc.createDocumentFragment()) : wires;
@@ -233,7 +255,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
       registrations.push(args);
     } } : relationships;
     const result = yield* renderDetailRelationships({ ...frame, group: stagedGroup }, view, size, layout, stagedWires,
-      stagedLabels, blocked, action, fitLabel, captions.measureRoute, detail, captions.axisCross,
+      stagedLabels, [...blocked], action, fitLabel, captions.measureRoute, detail, captions.axisCross,
       memberOrigins, captions.measureBatch, captions.relationshipPlan, chunked, chunked && Boolean(captions.relationshipPlan));
     if (chunked) {
       wires.replaceWith(stagedWires);
@@ -241,7 +263,31 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
       group.append(...stagedGroup.childNodes);
       for (const args of registrations) relationships.register(...args);
     }
+    layer = { wires: stagedWires, labels: stagedLabels, complete: true };
     return result;
+  };
+  /**
+   * Redraws only the relationship layer over the mounted marks, for a repaint whose marks, lanes, axis and
+   * annotations are unchanged (a selection). The layer is everything after the wires in the plot group plus
+   * the route label container, as a full paint would draw it.
+   */
+  const redrawRelationships: RelationshipRedraw<N, E> | undefined = relationships && function redraw(next) {
+    if (!layer.complete || group.parentNode !== svg || layer.labels.parentNode !== labels ||
+        layer.wires.parentNode !== group) return undefined;
+    const nextKey = [...markKey];
+    const stagedWires = svgEl(doc, "g", { class: "gt-calendar-wires" });
+    const stagedLabels = doc.createElement("div");
+    const stagedGroup = svgEl(doc, "g");
+    const result = renderDetailRelationships({ ...frame, group: stagedGroup, noteEncoding: (entry) => { nextKey.push(entry); } },
+      next.view, size, next.layout, stagedWires, stagedLabels, [...blocked], action, fitLabel, next.measureRoute,
+      next.relationships, captions.axisCross, memberOrigins, next.measureBatch, next.relationshipPlan).next();
+    if (!result.done) throw new Error("Immediate timeline relationship paint yielded");
+    while (layer.wires.nextSibling) layer.wires.nextSibling.remove();
+    layer.wires.replaceWith(stagedWires);
+    layer.labels.replaceWith(stagedLabels);
+    group.append(...stagedGroup.childNodes);
+    layer = { wires: stagedWires, labels: stagedLabels, complete: true };
+    return { ...result.value, key: nextKey, marks, redrawRelationships: redraw };
   };
   let drawn: { paintLaneContinuations(scroll: number, near?: number, far?: number): void } | undefined;
   const deferred = drawRelationships && captions.deferRelationships;
@@ -265,6 +311,6 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   labels.style.setProperty("--gt-view-length", `${length}px`);
   // The caller trims the end tick with its other layout reads.
   mountAxisLabels(axis, axisLabels, false);
-  return { ...routes, key, marks,
+  return { ...routes, key, marks, redrawRelationships,
     ...(deferred ? { *renderRelationships() { drawn ??= yield* drawRelationships(Boolean(captions.chunkRelationships)); } } : {}) };
 }

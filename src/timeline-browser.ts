@@ -16,7 +16,7 @@ import { bindTimelineMotion, type MotionFrame, type ZoomInput } from "./timeline
 import { bindTimelinePlayback, type TimelinePlaybackHandle } from "./timeline-playback.js";
 import { bindListsPanel } from "./timeline-lists.js";
 import {
-  addQualifier, axisInset, describePlacement, renderTimelinePlot,
+  addQualifier, axisInset, describePlacement, renderTimelinePlot, type RelationshipRedraw,
 } from "./timeline-plot.js";
 import { groupRange } from "./timeline-groups.js";
 import { clusterNamer, milestoneIds } from "./timeline-names.js";
@@ -542,6 +542,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let layout: Layout<N, E> | undefined;
   // The layout of the drawn controls; a data update clears `layout` for regrouping, but these stay until replaced.
   let paintedLayout: Layout<N, E> | undefined;
+  // The mounted plot's mark geometry and its relationship-only repaint, for selections that keep every mark.
+  let paintedPlot: { signature: string; redraw: RelationshipRedraw<N, E> | undefined } | undefined;
   const detailBundles = new Map<string, { edges: Timeline<N, E>["edges"]; type: string; title: string }>();
   type RevealIntent = { selection: Selection; focus: boolean; activation?: {
     focusDetails: boolean; previousLevel: TimelineLevel | undefined; suppressDetails?: boolean;
@@ -1757,7 +1759,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   }
 
   function renderPaint(frame: PaintFrame, plan: ReturnType<typeof layoutPaint>, data: boolean,
-    deferRoutes = false, chunkRoutes = false) {
+    deferRoutes = false, chunkRoutes = false, selectionPaint = false) {
     feedback.clear();
     const { win, flowing, shownLevel, vertical, plotAction, showDetailRoutes, limit, height, ticks } = frame;
     const { plotLayout, axisCross } = plan;
@@ -1769,10 +1771,30 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (flowing && !vertical) viewport.style.height = `${plotHeight + 2 * viewport.clientTop}px`;
     const captions = plotCaptions(frame, plan, contentHeight, deferRoutes);
     previewController.beginPaint();
-    const plot = renderTimelinePlot(svg, labels, axis, size, view, plotLayout, options.nodeLabel,
+    const signature = JSON.stringify([view.orientation, view.domain.start, view.domain.end, view.focusedLane ?? null,
+      shownLevel, frame.width, frame.height, frame.axisLength, axisCross, plotLayout.crossExtent,
+      motionSettings.enabled("playback"), Boolean(frame.storyPlot),
+      plotLayout.marks.map(({ entry, label, origin }) => [entry.kind === "group" ? entry.id : entry.node.record.id,
+        label.x, label.y, label.width, label.height, origin.x, origin.y]),
+      plotLayout.laneBands.map(({ id, cross, title }) => [id, cross, title && [title.x, title.y, title.width, title.height]])]);
+    // A selection changes only aria-pressed on marks; redraw just its relationships when every mark stays put.
+    const redrawn = selectionPaint && !data && !deferRoutes && !chunkRoutes && !frame.storyPlot &&
+      !motionSettings.enabled("trace") && captions.relationships && paintedPlot?.signature === signature
+      ? paintedPlot.redraw?.({ view, layout: plotLayout, relationships: captions.relationships,
+        ...(captions.relationshipPlan ? { relationshipPlan: captions.relationshipPlan } : {}),
+        measureRoute: captions.measureRoute, measureBatch: captions.measureBatch })
+      : undefined;
+    if (redrawn) {
+      // Retained marks drop the state a freshly drawn control would not carry; painting restores the rest.
+      for (const control of labels.querySelectorAll("[aria-expanded]")) control.removeAttribute("aria-expanded");
+      setPressed(labels);
+    }
+    const plot = redrawn ?? renderTimelinePlot(svg, labels, axis, size, view, plotLayout, options.nodeLabel,
       plotAction, ticks, laneTitle, laneHeading, { ...captions, reuseMarks: data, chunkRelationships: chunkRoutes });
     const laneAnchor = laneZoomAnchor;
     if (laneAnchor?.domain === view.domain) placeLaneAnchor(plotLayout, laneAnchor.point, laneAnchor.cross);
+    paintedPlot = { signature, redraw: plot.redrawRelationships };
+    if (redrawn) feedback.refresh();
     const drawn = new Set<TimelineKeyEntry>();
     const noteDrawn = () => {
       for (const [entry, selector] of [
@@ -2234,6 +2256,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       !motionSettings.enabled("playback") && !carry.key && !carry.previewState.key && !carry.previewState.focused;
   }
   function paint() {
+    const selectionPaint = selectionChanged;
     selectionChanged = renderPending = false;
     const early = prepared;
     prepared = undefined;
@@ -2262,7 +2285,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const denseLevelStep = stepZoom && Boolean(early?.level) &&
       (plan.relationshipPlan?.branches.length ?? 0) > denseRouteBranchCount;
     const chunkRoutes = sameLevelStep || denseLevelStep;
-    const { plotLayout, marks, drawRoutes } = renderPaint(frame, plan, data, routesLater, chunkRoutes);
+    const { plotLayout, marks, drawRoutes } = renderPaint(frame, plan, data, routesLater, chunkRoutes,
+      selectionPaint && !storyMove && !early?.level);
     if (drawRoutes) deferRoutes(drawRoutes, chunkRoutes, denseLevelStep);
     paintedUnit = frame.ticks?.unit;
     stillGoing.painted();

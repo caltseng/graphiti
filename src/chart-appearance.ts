@@ -1,3 +1,4 @@
+import { activeIn } from "./dom.js";
 import { motionEasing, motionEffect, motionTiming, type MotionController } from "./motion.js";
 
 type EntranceMark = { node: Element; from: Keyframe; delay: number; duration: number };
@@ -88,6 +89,7 @@ export function edgeFeedback(root: HTMLElement, motion: MotionController,
   classify: (key: string) => Iterable<readonly [Element, boolean]>,
 ) {
   let clear = () => {};
+  let refresh = () => {};
   let hold = (_held: boolean) => {};
   const active = motionEffect(() => {
     let hover: string | undefined, focus: string | undefined, current: string | undefined;
@@ -129,15 +131,21 @@ export function edgeFeedback(root: HTMLElement, motion: MotionController,
     root.addEventListener("focusout", focusOut, options);
     root.addEventListener("change", focusIn, options);
     clear = () => { hover = focus = undefined; reset(); };
+    // Marks were redrawn under a control that kept focus, so no focus event will repaint them.
+    refresh = () => {
+      focus = identify(activeIn(root));
+      current = undefined;
+      paint();
+    };
     hold = (next) => {
       held = next;
       paint();
     };
     focus = identify(root.ownerDocument.activeElement);
     paint();
-    return () => { input.abort(); clear(); clear = () => {}; hold = () => {}; };
+    return () => { input.abort(); clear(); clear = () => {}; refresh = () => {}; hold = () => {}; };
   });
   chartFeedback(root, motion, active);
   /** `hold` keeps feedback steady while a gesture moves marks under the pointer. */
-  return { clear: () => clear(), hold: (held: boolean) => hold(held), destroy: () => active(false) };
+  return { clear: () => clear(), refresh: () => refresh(), hold: (held: boolean) => hold(held), destroy: () => active(false) };
 }
