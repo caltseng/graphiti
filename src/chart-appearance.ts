@@ -1,3 +1,4 @@
+import { activeIn } from "./dom.js";
 import { motionEasing, motionEffect, motionTiming, type MotionController } from "./motion.js";
 
 type EntranceMark = { node: Element; from: Keyframe; delay: number; duration: number };
@@ -132,7 +133,7 @@ export function edgeFeedback(root: HTMLElement, motion: MotionController,
     clear = () => { hover = focus = undefined; reset(); };
     // Marks were redrawn under a control that kept focus, so no focus event will repaint them.
     refresh = () => {
-      focus = identify(root.ownerDocument.activeElement);
+      focus = identify(activeIn(root));
       current = undefined;
       paint();
     };
