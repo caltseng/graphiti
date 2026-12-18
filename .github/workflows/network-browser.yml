@@ -3,6 +3,14 @@ name: Network browser
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full commit SHA on main to pack
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -14,16 +22,78 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && 'refs/heads/main' || github.sha }}
+          fetch-depth: ${{ github.event_name == 'workflow_dispatch' && '0' || '1' }}
           persist-credentials: false
+      - name: Check out requested main commit
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/main || ! "$COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Dispatch this workflow on main with a full lowercase commit SHA"
+            exit 1
+          fi
+          git merge-base --is-ancestor "$COMMIT" HEAD
+          git checkout --detach "$COMMIT"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
       - run: npm install --ignore-scripts --no-package-lock
-      - run: npm exec -- playwright install --with-deps chromium
-      - run: npm run test:browser:network
-      - run: npm run test:browser:lineage
-      - run: node demo/capture-gallery.mjs lineage
+      - name: Pack Graphiti and record provenance
+        run: |
+          test -z "$(git status --porcelain)"
+          npm run build
+          npm pack
+          mkdir "$RUNNER_TEMP/graphiti-package"
+          mv graphiti-0.0.0.tgz "$RUNNER_TEMP/graphiti-package/"
+          PACK_COMMIT="$(git rev-parse HEAD)"
+          PACK_NPM_VERSION="$(npm --version)"
+          export PACK_COMMIT PACK_NPM_VERSION
+          node --input-type=module <<'NODE'
+          import { createHash } from "node:crypto";
+          import { readFileSync, writeFileSync } from "node:fs";
+          import { join } from "node:path";
+
+          const directory = join(process.env.RUNNER_TEMP, "graphiti-package");
+          const filename = "graphiti-0.0.0.tgz";
+          const tarball = readFileSync(join(directory, filename));
+          const digest = createHash("sha512").update(tarball).digest();
+          const provenance = {
+            repository: process.env.GITHUB_REPOSITORY,
+            commit: process.env.PACK_COMMIT,
+            run_id: process.env.GITHUB_RUN_ID,
+            run_attempt: process.env.GITHUB_RUN_ATTEMPT,
+            node_version: process.version,
+            npm_version: process.env.PACK_NPM_VERSION,
+            filename,
+            size_bytes: tarball.length,
+            integrity: `sha512-${digest.toString("base64")}`,
+            sha512: digest.toString("hex"),
+          };
+          const manifest = JSON.stringify(provenance, null, 2) + "\n";
+          writeFileSync(join(directory, "provenance.json"), manifest);
+          process.stdout.write(manifest);
+          NODE
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name != 'pull_request'
+        with:
+          name: graphiti-npm-pack
+          path: ${{ runner.temp }}/graphiti-package/
+          retention-days: 30
+          if-no-files-found: error
+      - run: npm exec -- playwright install --with-deps chromium
+        if: github.event_name != 'workflow_dispatch'
+      - run: npm run test:browser:network
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          GRAPHITI_SMOKE_TARBALL: ${{ runner.temp }}/graphiti-package/graphiti-0.0.0.tgz
+      - run: npm run test:browser:lineage
+        if: github.event_name != 'workflow_dispatch'
+      - run: node demo/capture-gallery.mjs lineage
+        if: github.event_name != 'workflow_dispatch'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name != 'workflow_dispatch'
         with:
           name: lineage-gallery
           path: docs/gallery/lineage.png

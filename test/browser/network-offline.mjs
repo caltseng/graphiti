@@ -64,7 +64,7 @@ function dashboard() {
 }
 
 test("NET-J: installed classic mount runs from file HTML under exact script and style hashes", async (t) => {
-  const { consumer, cleanup } = packedConsumer();
+  const { consumer, cleanup } = packedConsumer(process.env.GRAPHITI_SMOKE_TARBALL);
   t.after(cleanup);
   const file = join(consumer, "dashboard.html");
   node(["-e", `
