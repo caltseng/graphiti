@@ -88,8 +88,12 @@ export function edgeFeedback(root: HTMLElement, motion: MotionController,
   classify: (key: string) => Iterable<readonly [Element, boolean]>,
 ) {
   let clear = () => {};
+  let hold = (_held: boolean) => {};
   const active = motionEffect(() => {
     let hover: string | undefined, focus: string | undefined, current: string | undefined;
+    // While held, input still tracks what is hovered, pressed and focused, but the marks only repaint once
+    // the hold ends.
+    let held = false;
     const marked = new Set<Element>();
     const reset = () => {
       for (const edge of marked) edge.removeAttribute("data-graphiti-edge-feedback");
@@ -97,6 +101,7 @@ export function edgeFeedback(root: HTMLElement, motion: MotionController,
       current = undefined;
     };
     const paint = () => {
+      if (held) return;
       const next = hover ?? focus;
       if (next === current) return;
       reset();
@@ -124,10 +129,15 @@ export function edgeFeedback(root: HTMLElement, motion: MotionController,
     root.addEventListener("focusout", focusOut, options);
     root.addEventListener("change", focusIn, options);
     clear = () => { hover = focus = undefined; reset(); };
+    hold = (next) => {
+      held = next;
+      paint();
+    };
     focus = identify(root.ownerDocument.activeElement);
     paint();
-    return () => { input.abort(); clear(); clear = () => {}; };
+    return () => { input.abort(); clear(); clear = () => {}; hold = () => {}; };
   });
   chartFeedback(root, motion, active);
-  return { clear: () => clear(), destroy: () => active(false) };
+  /** `hold` keeps feedback steady while a gesture moves marks under the pointer. */
+  return { clear: () => clear(), hold: (held: boolean) => hold(held), destroy: () => active(false) };
 }

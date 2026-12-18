@@ -51,7 +51,9 @@
   background: var(--gn-panel); touch-action: none; user-select: none; cursor: grab;
 }
 .gn-map svg { display: block; width: 100%; height: 100%; }
-.gn-map.gn-dragging, .gn-map.gn-dragging * { cursor: grabbing; }
+/* Only marks with their own cursor need overriding; a universal selector restyles every scene element when a
+   drag starts and ends. */
+.gn-map.gn-dragging, .gn-map.gn-dragging :is(.gn-node, .gn-edge-hit) { cursor: grabbing; }
 .gn-empty { position: absolute; inset: .6rem; pointer-events: none; }
 .gn-ring, .gn-edge-line, .gn-edge-hit, .gn-arrow, .gn-node > :not(title) { vector-effect: non-scaling-stroke; }
 .gn-ring { fill: none; stroke: var(--gn-line); pointer-events: none; }
@@ -60,8 +62,10 @@
 .gn-node > :not(title) { fill: var(--gn-paper); stroke: var(--gn-ink); stroke-width: 1.3; }
 .gn-center > :not(title) { fill: var(--gn-ink); }
 .gn-edge-line, .gn-edge-hit, .gn-arrow { fill: none; }
-.gn[data-graphiti-feedback-full] .gn-edge { transition: opacity 120ms ease-in-out; }
-.gn-edge[data-graphiti-edge-feedback="muted"] { opacity: .35; }
+/* Feedback fades strokes rather than each edge group: an opacity transition promotes every flipped edge to its
+   own compositor layer, and with dozens flipping at once the whole viewport redraws for the transition. */
+.gn[data-graphiti-feedback-full] :is(.gn-edge-line, .gn-arrow) { transition: stroke-opacity 120ms ease-in-out; }
+.gn-edge[data-graphiti-edge-feedback="muted"] :is(.gn-edge-line, .gn-arrow) { stroke-opacity: .35; }
 .gn .gn-edge[data-graphiti-edge-feedback="linked"] :is(.gn-edge-line, .gn-arrow) { stroke: var(--gn-accent); }
 .gn-edge-hit { stroke: transparent; stroke-width: 11; pointer-events: stroke; cursor: pointer; }
 .gn [data-network-exiting], .gn [data-network-exiting] * { pointer-events: none; }

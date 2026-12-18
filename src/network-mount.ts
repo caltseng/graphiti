@@ -244,6 +244,8 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   const gliding = () => motion.enabled("glide") && motion.level() === "full";
   let zoomSettle: ReturnType<typeof interruptibleAnimation> | undefined;
   let settleTimer: number | undefined;
+  let dragging = false;
+  let holdFeedback = (_held: boolean) => {};
   /** Stop a coasting pan or settling zoom where it is; the camera is already live. */
   function haltGlide() {
     glide.stop();
@@ -251,6 +253,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     zoomSettle = undefined;
     if (settleTimer !== undefined) win.clearTimeout(settleTimer);
     settleTimer = undefined;
+    if (!dragging) holdFeedback(false);
   }
   // After a wheel or pinch zoom rests, ease the zoom to a round scale about the same point.
   function scheduleZoomSettle(at: NetworkPoint) {
@@ -272,15 +275,19 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   function releaseGlide() {
     const factor = scale();
     const { minX, minY, maxX, maxY } = layout.bounds;
-    if (!Number.isFinite(factor) || factor <= 0) return glide.reset();
-    glide.release(panPoint(factor), {
+    if (!Number.isFinite(factor) || factor <= 0) {
+      holdFeedback(false);
+      return glide.reset();
+    }
+    const moving = glide.release(panPoint(factor), {
       bounds: { minX: -maxX * factor, maxX: -minX * factor, minY: -maxY * factor, maxY: -minY * factor },
       paint: ({ x, y }) => {
         camera = { ...camera, x: -x / factor, y: -y / factor };
         drawCamera();
       },
-      done() {},
+      done: () => holdFeedback(false),
     });
+    if (!moving) holdFeedback(false);
   }
   function zoomAt(from: NetworkPoint, to: NetworkPoint, zoom: number, base = camera) {
     haltGlide();
@@ -573,12 +580,20 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   const cancelGestures = bindNetworkGestures(map, signal, {
     move: (from, to) => {
       draggedSinceDown = true;
+      // Pointer capture, release and marks gliding under a still pointer would flip feedback on every edge
+      // each time; feedback rests until the pan does.
+      dragging = true;
+      holdFeedback(true);
       zoomAt(from, to, camera.zoom);
       if (gliding()) glide.track(panPoint());
     },
     endDrag: (commit) => {
+      dragging = false;
       if (commit && gliding()) releaseGlide();
-      else glide.reset();
+      else {
+        glide.reset();
+        holdFeedback(false);
+      }
     },
     pinch: (at) => {
       haltGlide();
@@ -673,6 +688,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
         : edge.id === entry.record.id] as const] : [];
     });
   });
+  holdFeedback = feedback.hold;
   const appear = () => {
     if (spatial?.mode === "3d") return;
     entrance.play(() => [
