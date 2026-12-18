@@ -147,13 +147,13 @@ evidence in the re-enabling PR.
 | --- | --- | --- |
 | Vertical production motion (M0) | 52-53 ms task against the 50 ms limit; frame p95 met budget | [Failure](https://github.com/caltseng/graphiti/actions/runs/49954820137), [failure](https://github.com/caltseng/graphiti/actions/runs/49954798497), [fresh pass](https://github.com/caltseng/graphiti/actions/runs/49974307089) |
 | Vertical gallery filter (M4) | About 33.3 ms frame p95 against the under-20 ms limit, no long task | [Failure](https://github.com/caltseng/graphiti/actions/runs/49954805762), [failure](https://github.com/caltseng/graphiti/actions/runs/49954813309), [fresh pass](https://github.com/caltseng/graphiti/actions/runs/49974307089) |
-| Largest network demo glide (M8) | About 33.3 ms frame p95 against the under-20 ms limit, no long task; Chromium 145.0.7632.6. Local traces point to edge-feedback redraws; hosted confirmation pending. [Fix and evidence](#network-demo-glide-cadence-m8). | [Main failure on Xeon Platinum 8573C](https://github.com/caltseng/graphiti/actions/runs/50180103902/attempts/1), [#148 failure on EPYC 7763](https://github.com/caltseng/graphiti/actions/runs/50182562000/attempts/1) |
 
 The 1440x900 WWII calendar preview check returned to the required gate
 after [32 consecutive fresh passes on six hosted CPU models](timeline-wwii-preview-evidence.md),
 including both models that had failed and AMD EPYC 7763. The product fix
 landed in [#99](https://github.com/caltseng/graphiti/pull/99); the probe and
-its timeout are unchanged.
+its timeout are unchanged. The [largest network demo glide probe](#network-demo-glide-cadence-m8)
+also returned to the required gate after matched hosted qualification.
 
 For CI triage, compare test-level results by exact head and runner class,
 including failed attempts before a green rerun and tests that passed on a
@@ -1299,7 +1299,7 @@ keyboard focus continuity as periods, data, and 2D/3D modes change.
 
 ## Network demo glide cadence (M8)
 
-The quarantined M8 probe flicks the Recency map on the gallery page and samples
+The M8 probe flicks the Recency map on the gallery page and samples
 frames from the press until the glide has rested. Hosted failures recorded
 about 33.3 ms p95 with no long task: every few frames took two 60 Hz intervals.
 
@@ -1342,16 +1342,42 @@ in 0.3–4.3 ms. The one remaining long interval was the drag's first frame
 40–97% busy, so failure rates came from interleaved trials in one browser.
 In one batch, removing the other gallery sections cut misses from 7 to 0 of
 10. In a later, more loaded batch, that same network-only control still missed
-3–5 of 12–14 trials. The hosted quarantine job on the fix PR is the matched
-comparison:
+3–5 of 12–14 trials.
 
-| | Baseline | Fix |
-| --- | --- | --- |
-| Workload, sampler and limit | Unchanged | Unchanged |
-| Run | `main` [50180103902](https://github.com/caltseng/graphiti/actions/runs/50180103902/attempts/1) and [50182562000](https://github.com/caltseng/graphiti/actions/runs/50182562000/attempts/1) | Quarantine job on [#151](https://github.com/caltseng/graphiti/pull/151) |
+**Hosted qualification.** The blocking probe failed at 33.3 ms frame p95 with
+no long tasks on [Xeon Platinum 8573C](https://github.com/caltseng/graphiti/actions/runs/50180103902/attempts/1)
+and [EPYC 7763](https://github.com/caltseng/graphiti/actions/runs/50182562000/attempts/1).
+After [#151](https://github.com/caltseng/graphiti/pull/151) landed, the unchanged
+probe passed 20 consecutive fresh runs on `077d20a14983ee5f64420659acaf3e28a2366976`:
+the `main` push and 19 fresh dispatches, all attempt 1. Both sets used hosted
+Ubuntu 24.04, headless Chromium 145.0.7632.6, the 110-node Recency map at
+1440 × 900, and the same sampler and limits (frame p95 under 20 ms, longest
+task at most 50 ms). All 20 M8 results reported zero long tasks, including six
+EPYC 7763 and two Xeon Platinum 8573C passes. These are probe verdicts from
+the quarantine report, not workflow or job conclusions. The probe is blocking again.
 
-Its result informs the separate re-enable item. Re-enabling still needs 20
-consecutive fresh hosted passes, so the registry entry stays.
+| First attempt | Probe sample (UTC, Dec 18) | CPU | Frame p95 (ms) |
+| --- | --- | --- | ---: |
+| [50201842511](https://github.com/caltseng/graphiti/actions/runs/50201842511/attempts/1) | 01:32:22 | AMD EPYC 7763 | 16.8 |
+| [50202554290](https://github.com/caltseng/graphiti/actions/runs/50202554290/attempts/1) | 01:37:10 | AMD EPYC 9V74 | 16.8 |
+| [50202561999](https://github.com/caltseng/graphiti/actions/runs/50202561999/attempts/1) | 01:37:15 | Intel Xeon Platinum 8370C | 16.7 |
+| [50202570362](https://github.com/caltseng/graphiti/actions/runs/50202570362/attempts/1) | 01:37:29 | AMD EPYC 9V74 | 16.7 |
+| [50202578597](https://github.com/caltseng/graphiti/actions/runs/50202578597/attempts/1) | 01:37:22 | AMD EPYC 9V74 | 16.8 |
+| [50202586986](https://github.com/caltseng/graphiti/actions/runs/50202586986/attempts/1) | 01:37:22 | AMD EPYC 9V45 | 16.8 |
+| [50202594680](https://github.com/caltseng/graphiti/actions/runs/50202594680/attempts/1) | 01:37:53 | Intel Xeon 6975P-C | 16.7 |
+| [50202602807](https://github.com/caltseng/graphiti/actions/runs/50202602807/attempts/1) | 01:37:29 | Intel Xeon Platinum 8573C | 16.8 |
+| [50202611462](https://github.com/caltseng/graphiti/actions/runs/50202611462/attempts/1) | 01:37:44 | AMD EPYC 7763 | 16.8 |
+| [50202620138](https://github.com/caltseng/graphiti/actions/runs/50202620138/attempts/1) | 01:37:43 | AMD EPYC 7763 | 16.8 |
+| [50202629074](https://github.com/caltseng/graphiti/actions/runs/50202629074/attempts/1) | 01:37:45 | AMD EPYC 9V74 | 16.8 |
+| [50202637674](https://github.com/caltseng/graphiti/actions/runs/50202637674/attempts/1) | 01:37:39 | AMD EPYC 9V45 | 16.8 |
+| [50202646309](https://github.com/caltseng/graphiti/actions/runs/50202646309/attempts/1) | 01:37:43 | AMD EPYC 9V45 | 16.7 |
+| [50202654615](https://github.com/caltseng/graphiti/actions/runs/50202654615/attempts/1) | 01:38:00 | AMD EPYC 7763 | 16.8 |
+| [50202662654](https://github.com/caltseng/graphiti/actions/runs/50202662654/attempts/1) | 01:38:00 | Intel Xeon Platinum 8370C | 16.8 |
+| [50202672213](https://github.com/caltseng/graphiti/actions/runs/50202672213/attempts/1) | 01:38:04 | AMD EPYC 7763 | 16.8 |
+| [50202680425](https://github.com/caltseng/graphiti/actions/runs/50202680425/attempts/1) | 01:38:15 | AMD EPYC 9V74 | 16.8 |
+| [50202688856](https://github.com/caltseng/graphiti/actions/runs/50202688856/attempts/1) | 01:38:17 | AMD EPYC 7763 | 16.7 |
+| [50202697000](https://github.com/caltseng/graphiti/actions/runs/50202697000/attempts/1) | 01:38:06 | AMD EPYC 9V45 | 16.7 |
+| [50202705445](https://github.com/caltseng/graphiti/actions/runs/50202705445/attempts/1) | 01:38:23 | Intel Xeon Platinum 8573C | 16.7 |
 
 ## 3D network evidence
 
