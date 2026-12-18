@@ -93,6 +93,7 @@ export function mountNetwork3D<N extends NetworkNode, E extends NetworkEdge, O e
         mode = "2d";
         warning.show(`3D unavailable: ${error.message.replace(/[.!?]+$/, "")}. Use the 2D map or record picker.`);
         display();
+        if (signal.aborted) return;
         if (moveFocus) events.focusList();
         options.onFallback?.(error);
       }
@@ -105,6 +106,7 @@ export function mountNetwork3D<N extends NetworkNode, E extends NetworkEdge, O e
         events.cancel2D();
         mode = next;
         display();
+        if (signal.aborted || mode !== next) return false;
         if (next === "3d") {
           if (view) view.retry();
           else {
