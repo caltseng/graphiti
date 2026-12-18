@@ -147,7 +147,7 @@ evidence in the re-enabling PR.
 | --- | --- | --- |
 | Vertical production motion (M0) | 52-53 ms task against the 50 ms limit; frame p95 met budget | [Failure](https://github.com/caltseng/graphiti/actions/runs/49954820137), [failure](https://github.com/caltseng/graphiti/actions/runs/49954798497), [fresh pass](https://github.com/caltseng/graphiti/actions/runs/49974307089) |
 | Vertical gallery filter (M4) | About 33.3 ms frame p95 against the under-20 ms limit, no long task | [Failure](https://github.com/caltseng/graphiti/actions/runs/49954805762), [failure](https://github.com/caltseng/graphiti/actions/runs/49954813309), [fresh pass](https://github.com/caltseng/graphiti/actions/runs/49974307089) |
-| Largest network demo glide (M8) | About 33.3 ms frame p95 against the under-20 ms limit, no long task; Chromium 145.0.7632.6. Cause traced to edge-feedback redraws; [fix and evidence](#network-demo-glide-cadence-m8). | [Main failure on Xeon Platinum 8573C](https://github.com/caltseng/graphiti/actions/runs/50180103902/attempts/1), [#148 failure on EPYC 7763](https://github.com/caltseng/graphiti/actions/runs/50182562000/attempts/1) |
+| Largest network demo glide (M8) | About 33.3 ms frame p95 against the under-20 ms limit, no long task; Chromium 145.0.7632.6. Local traces point to edge-feedback redraws; hosted confirmation pending. [Fix and evidence](#network-demo-glide-cadence-m8). | [Main failure on Xeon Platinum 8573C](https://github.com/caltseng/graphiti/actions/runs/50180103902/attempts/1), [#148 failure on EPYC 7763](https://github.com/caltseng/graphiti/actions/runs/50182562000/attempts/1) |
 
 The 1440x900 WWII calendar preview check returned to the required gate
 after [32 consecutive fresh passes on six hosted CPU models](timeline-wwii-preview-evidence.md),
@@ -1303,7 +1303,7 @@ The quarantined M8 probe flicks the Recency map on the gallery page and samples
 frames from the press until the glide has rested. Hosted failures recorded
 about 33.3 ms p95 with no long task: every few frames took two 60 Hz intervals.
 
-**Cause.** Traces were taken locally on Windows, Ryzen 9 5900HS, headless
+**Cause (local traces).** Traces were taken locally on Windows, Ryzen 9 5900HS, headless
 Chromium 145.0.7632.6 at 1440 × 900, on `4fd3f29`. The trace categories were
 `devtools.timeline`, `cc`, `viz`, `input` and invalidation tracking. Times
 below are relative to `pointerdown`.
@@ -1323,7 +1323,6 @@ below are relative to `pointerdown`.
   while the main thread stayed under the long-task threshold. Draw and main
   frame together overran vsync, which produced the two-interval cadence.
 - With feedback suppressed in the same build, no draw exceeded the 24-quad pass.
-  With only the network section on the page, 0 of 10 runs missed.
 - The dragging cursor rule `.gn-map.gn-dragging *` restyled 431 scene elements
   as each drag started and ended.
 
@@ -1332,7 +1331,7 @@ below are relative to `pointerdown`.
 - Feedback fades `stroke-opacity` on edge lines and arrows, which repaints
   only the map.
 - Edge feedback holds still from the first drag move until the pan or glide
-  rests. A mouse resyncs it on the next move; a lifted touch clears it.
+  rests, then repaints once for whatever is hovered, pressed or focused.
 - The dragging cursor covers only marks that set their own cursor.
 
 Traced on the fix, every frame from hover through glide drew the 24-quad pass
@@ -1341,16 +1340,19 @@ in 0.3–4.3 ms. The one remaining long interval was the drag's first frame
 
 **Local runs are not timing evidence.** Other processes kept this host's CPU
 40–97% busy, so failure rates came from interleaved trials in one browser.
-Even a control page with only the network section failed 3–5 of 12–14 trials.
-The hosted quarantine job on the fix PR is the matched comparison:
+In one batch, removing the other gallery sections cut misses from 7 to 0 of
+10. In a later, more loaded batch, that same network-only control still missed
+3–5 of 12–14 trials. The hosted quarantine job on the fix PR is the matched
+comparison:
 
 | | Baseline | Fix |
 | --- | --- | --- |
 | Workload, sampler and limit | Unchanged | Unchanged |
-| Run | `main` [50180103902](https://github.com/caltseng/graphiti/actions/runs/50180103902/attempts/1) and [50182562000](https://github.com/caltseng/graphiti/actions/runs/50182562000/attempts/1) | The fix PR's quarantine job |
+| Run | `main` [50180103902](https://github.com/caltseng/graphiti/actions/runs/50180103902/attempts/1) and [50182562000](https://github.com/caltseng/graphiti/actions/runs/50182562000/attempts/1) | Quarantine job on [#151](https://github.com/caltseng/graphiti/pull/151) |
 
 Its result informs the separate re-enable item. Re-enabling still needs 20
 consecutive fresh hosted passes, so the registry entry stays.
+
 ## 3D network evidence
 
 `npm run test:browser:network` checks depth picking, evidence and selection
