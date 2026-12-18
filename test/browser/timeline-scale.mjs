@@ -250,8 +250,9 @@ for (const records of recordsByTier) {
         await nextFrame(page);
         const before = span((await view(page)).domain);
         const beforeMarks = await markGeometry(drawing);
+        const traceLevels = (process.env.GRAPHITI_SCALE_ZOOM_TRACE_LEVELS ?? "years,months").split(",");
         const trace = records === 10_000 && orientation === "vertical" &&
-          (level === "years" || level === "months") && process.env.GRAPHITI_SCALE_ZOOM_TRACE;
+          traceLevels.includes(level) && process.env.GRAPHITI_SCALE_ZOOM_TRACE;
         const browser = page.context().browser();
         if (trace) await browser.startTracing(page, { path: `${trace}-${level}.json`, categories: [
           "devtools.timeline", "disabled-by-default-devtools.timeline", "blink.user_timing", "v8.execute",

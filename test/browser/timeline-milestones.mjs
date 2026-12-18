@@ -75,11 +75,13 @@ const cards = (page) => page.evaluate(() => {
       const [kind, payload] = JSON.parse(card.dataset.gtAction);
       const rect = card.getBoundingClientRect();
       return { kind, ids: kind === "group" ? payload : [payload], start: along(rect), visible: card.checkVisibility() && rect.width > 0,
-        left: rect.left, right: rect.right, width: rect.width, fullyInPlot: rect.left >= axis.right - 1 &&
+        left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width,
+        fullyInPlot: rect.left >= axis.right - 1 &&
           rect.right <= right + 1 && rect.top >= box.top && rect.bottom <= bottom + 1,
         text: card.firstChild.textContent };
     });
-  return { anchors, cards: list, scroll: viewport.scrollLeft, right, overflow: viewport.scrollWidth - viewport.clientWidth };
+  return { anchors, cards: list, scroll: viewport.scrollLeft, right, bottom, axisRight: axis.right,
+    overflow: viewport.scrollWidth - viewport.clientWidth };
 });
 
 const memberCard = ({ cards }, id) => cards.find((card) => card.ids.includes(id));
@@ -180,6 +182,20 @@ test("P0-04 / P0-06: cross-axis zoom opens co-dated cards and anchors all zoom i
     assert.ok(Math.abs((fitted.titles[1] - fitted.titles[0]) - (fit.titles[1] - fit.titles[0])) <= 1);
     assert.equal(memberCard(await cards(page), "english").ids.length, 2);
   }
+
+  await mountLanes(page, { orientation: "vertical", data, fullHeight: true, hideLaneTitles: true });
+  await nextFrame(page);
+  assert.equal(memberCard(await cards(page), "english").ids.length, 2);
+  for (let step = 0; step < 4; step++) {
+    await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+    await nextFrame(page);
+  }
+  const untitled = await cards(page);
+  const english = memberCard(untitled, "english"), england = memberCard(untitled, "england");
+  assert.equal(english.text, "English Reformation", "untitled vertical lane");
+  assert.equal(england.text, "Church of England", "untitled vertical lane");
+  assert.ok(Math.abs(english.start - england.start) <= 2);
+  assert.ok(english.right <= england.left || england.right <= english.left);
 });
 
 const days = (year) => Date.UTC(year, 0, 1) / 86_400_000;
@@ -208,7 +224,10 @@ for (const [width, height, dpr] of [[1440, 900, 1], [1227, 870, 1.5], [390, 844,
     const milestone = memberCard(drawn, "milestone");
     const screenshots = process.env.GRAPHITI_TIMELINE_POOL_SCREENSHOTS;
     if (screenshots) await page.screenshot({ path: join(screenshots, `crowded-milestone-${width}.png`) });
-    t.diagnostic(`milestone x=${milestone.left.toFixed(1)}–${milestone.right.toFixed(1)}, plot right=${drawn.right}, scroll=${drawn.scroll}, overflow=${drawn.overflow}`);
+    t.diagnostic(`milestone x=${milestone.left.toFixed(1)}..${milestone.right.toFixed(1)}, ` +
+      `y=${milestone.top.toFixed(1)}..${milestone.bottom.toFixed(1)}, ` +
+      `plot right=${drawn.right}, bottom=${drawn.bottom}, axis right=${drawn.axisRight}, ` +
+      `scroll=${drawn.scroll}, overflow=${drawn.overflow}`);
     assert.ok(Math.abs(milestone.start - drawn.anchors.milestone) <= 2, "the card is anchored to its own date");
     const expected = drawn.anchors["0-0"] + (drawn.anchors["15-2"] - drawn.anchors["0-0"]) *
       (days(1907) - days(1054)) / (days(2016) - days(1054));

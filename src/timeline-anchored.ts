@@ -14,6 +14,9 @@ export const anchoredTrackGap = 8;
 export const anchoredLaneGutter = 4;
 export const preferredVerticalCard = 132;
 export const detailLifespanPitch = 22;
+const fitLifespanRail = 11;
+// At double lane width, reserve one split rail and the card gap before widening two cards.
+export const verticalCardGrowth = Math.floor((anchoredLaneChrome - (detailLifespanPitch - fitLifespanRail) - anchoredTrackGap) / 2);
 
 export function laneZoomFactor(fittedSpan: number, visibleSpan: number) {
   return Math.min(2, 1 + Math.max(0, Math.log2(fittedSpan / visibleSpan)) / 4);
@@ -51,7 +54,8 @@ export function dressCard<N>(button: HTMLButtonElement, entry: TimelineEntry<N>,
 export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
   timeline: Timeline<N, E>, view: TimelineView, length: number, crossStart: number, width: number,
   title: (members: Member<N>[]) => string,
-  measure: (entries: TimelineEntry<N>[]) => LabelSize[], heading: (lane: string) => LabelSize | undefined,
+  measure: (entries: TimelineEntry<N>[], cardWidth: (lane: string) => number) => LabelSize[],
+  heading: (lane: string) => LabelSize | undefined,
   milestones: ReadonlySet<string> = new Set(),
   laneZoom = 1, fitCardWidth = width, extentEnd = timeline.extent?.end ?? view.domain.end,
   laneLimit = Infinity, laneGrowthLimit = Infinity,
@@ -72,7 +76,7 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
   let cross = crossStart + 6;
   const entries: TimelineEntry<N>[] = [];
   const memberTracks = new Map<string, { track: number; pitch: number }>();
-  const geometry = new Map<string, { size: number; rail: number }>();
+  const geometry = new Map<string, { size: number; rail: number; cardWidth: number }>();
   const point = (along: number, across: number) => vertical ? { x: across, y: along } : { x: along, y: across };
   for (const [lane, nodes] of lanes) {
     nodes.sort((a, b) => a.bounds.start - b.bounds.start || a.record.id.localeCompare(b.record.id));
@@ -85,19 +89,22 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
       return track;
     });
     const extra = Math.max(0, ends.length - 1);
-    const fitPitch = Math.min(7, 11 / Math.max(1, extra));
-    const zoomedPitch = fitPitch + (detailLifespanPitch - fitPitch) * Math.min(1, (laneZoom - 1) * 2);
-    const pitch = laneGrowthLimit === Infinity ? zoomedPitch :
-      Math.min(zoomedPitch, (11 + (laneZoom - 1) * laneGrowthLimit) / Math.max(1, extra));
-    nodes.forEach(({ record }, i) => memberTracks.set(record.id, { track: tracks[i]!, pitch }));
     const h = heading(lane);
     const chrome = (h ? (vertical ? h.width : h.height) + 4 : 0) + anchoredLaneChrome;
     const fit = chrome + (vertical ? fitCardWidth : 66);
-    geometry.set(lane, { size: Math.min(laneLimit, fit + (laneZoom - 1) * Math.min(fit, laneGrowthLimit)),
-      rail: Math.max(0, extra * pitch - 11) });
+    const growth = (laneZoom - 1) * Math.min(fit, laneGrowthLimit);
+    const fitPitch = Math.min(7, fitLifespanRail / Math.max(1, extra));
+    const zoomedPitch = fitPitch + (detailLifespanPitch - fitPitch) * Math.min(1, (laneZoom - 1) * 2);
+    const pitch = Math.min(zoomedPitch, (fitLifespanRail + growth) / Math.max(1, extra));
+    nodes.forEach(({ record }, i) => memberTracks.set(record.id, { track: tracks[i]!, pitch }));
+    const rail = Math.max(0, extra * pitch - fitLifespanRail);
+    const cardWidth = vertical && laneLimit === Infinity
+      ? Math.min(width, fitCardWidth + Math.floor(Math.max(0, growth - rail) + 1e-6)) : width;
+    geometry.set(lane, { size: Math.min(laneLimit, fit + growth), rail, cardWidth });
   }
+  const measureEntries = () => measure(entries, lane => geometry.get(lane)!.cardWidth);
   const measuredPacking = vertical || laneZoom > 1;
-  let sizes = measuredPacking ? measure(entries) : [];
+  let sizes = measuredPacking ? measureEntries() : [];
   const members = (e: TimelineEntry<N>) => e.kind === "node" ? [e.node] : e.members;
   const crossSize = (size: LabelSize) => vertical ? size.width : size.height;
   const alongSize = (size: LabelSize) => vertical ? size.height : size.width;
@@ -157,9 +164,9 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
         bounds: { start: start.bounds.start, end: batch.reduce((end, node) => Math.max(end, node.bounds.end), start.bounds.end) } };
     }
     entries.splice(0, entries.length, ...next);
-    if (measuredPacking) sizes = measure(entries);
+    if (measuredPacking) sizes = measureEntries();
   }
-  if (!measuredPacking) sizes = measure(entries);
+  if (!measuredPacking) sizes = measureEntries();
   let index = 0;
   let extraTracks = 0;
   for (const lane of lanes.keys()) {

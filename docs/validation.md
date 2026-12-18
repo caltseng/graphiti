@@ -597,6 +597,33 @@ not a measured regression against main. The vertical springback animation
 failed once in the combined suite and passed in a focused run on both the
 candidate and main.
 
+[Hosted run 50315080690](https://github.com/caltseng/graphiti/actions/runs/50315080690)
+passed calendar interaction and pan continuity. The separate 10,000-record
+Observatory gate missed the vertical overview budget (549.1 ms against
+450 ms); its other levels passed. The combined browser gate also failed
+wheel-focus, relationship clipping/trace, and crowded-milestone cases.
+A focused Windows comparison passed all seven on the base, reproduced the
+four motion and relationship failures on the rework, and did not reproduce
+the three hosted milestone failures. The motion and wire tests pass locally
+with fixtures that preserve the conditions they exercise: a group that
+must fold, a trace that can begin from a standalone card, and a tip too
+wide for the entire time domain.
+
+A paired local 10,000-record sample (same Windows host, Chromium, and
+Observatory sampler) recorded overview paints of 904 ms on `dc0a23eb`
+and 1,400 ms on the rework. The months trace showed less time in script
+on the rework but a new 577 ms layerization slice. The existing trace
+defaults to years and months; `GRAPHITI_SCALE_ZOOM_TRACE_LEVELS=overview,months`
+selects the failed overview and the months step. Capping the rail at the
+lane's growth budget reduced the longest months layerization slice to
+6 ms and the months paint from 6,612 to 4,001 ms. Overview still took
+1,322 ms (about 354 ms of style updates and 226 ms of layout on the
+renderer main thread). Giving the rail first claim on growth let the
+densest lanes reuse their card measurements; the next sample took 853 ms
+for overview and 4,300 ms for months. These single samples inform
+diagnosis; they do not establish hosted timing or replace the unchanged
+gate.
+
 ### True-date calendar (local development)
 
 Chromium 145.0.7632.6, Windows 10.0.26300, Ryzen 9 5900HS, 16 logical CPUs,

@@ -39,7 +39,7 @@ import type { TimeAnnotations } from "./timeline-months.js";
 import { detailCaptionTexts, planDetailRelationships, type DetailRelationships } from "./timeline-detail-routes.js";
 import {
   anchoredLaneChrome, anchoredLaneGutter, anchoredLayout, anchoredTrackGap, clusterSpan, dressCard, laneZoomFactor,
-  preferredVerticalCard,
+  preferredVerticalCard, verticalCardGrowth,
 } from "./timeline-anchored.js";
 import { columnLaneMinimum, narrowDetailOrientation } from "./timeline-vertical.js";
 import { selectedStory, storyEmphasis, storySentences } from "./timeline-story.js";
@@ -1629,17 +1629,18 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const bounds = extent();
     const laneZoom = laneZoomFactor(bounds.end - bounds.start, span());
     let fitCardWidth = inline;
-    if (vertical) inline = Math.round(fitCardWidth + 16 * (laneZoom - 1));
+    if (vertical) inline = fitCardWidth + Math.round((width < 600 ? 16 : verticalCardGrowth) * (laneZoom - 1));
     const laneIndices = new Map(shownLanes.map((lane, i) => [lane, i] as const));
     const milestoneIds = milestones();
     const layoutCards = () => anchoredLayout({ ...scoped, lanes: shownLanes }, view, frame.axisLength,
       annotationLayout.crossStart, inline, members =>
         nameCluster(members, cardLabel, inline, laneTitle(members[0]!.lane)),
-      entries => measureBatch(entries.map(entry => () => {
+      (entries, cardWidthFor) => measureBatch(entries.map(entry => () => {
         const text = entry.kind === "node" ? cardLabel(entry.node.record) : entry.title;
+        const laneWidth = cardWidthFor(entry.kind === "node" ? entry.node.lane : entry.lane);
         const cardWidth = vertical && entry.kind === "group" && text.length > 30 &&
           milestoneIds.has(entry.members[0]!.record.id)
-          ? Math.max(inline, 120) : inline;
+          ? Math.max(laneWidth, 120) : laneWidth;
         const role = entry.kind === "node" ? options.presentationData?.role?.(entry.node.record) : undefined;
         const dates = entry.kind === "node" ? visibleContext(entry.node.placement) :
           `${entry.members.length}:${clusterSpan(entry.members, shownLevel)}`;

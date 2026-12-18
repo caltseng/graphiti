@@ -108,9 +108,12 @@ Vertical plots narrower than 600 CSS px cap the lane-width budget and
 lifespan rail growth at 16 CSS px each, trading track clearance for neighboring
 cards in the same view. A lane can still need more space for its wrapped cards.
 Depth goes to wider wrapped cards, more card tracks and room for lifespan
-lines and relationship curves. Outside the narrow vertical layout, by +2
-lifespan tracks are 22 CSS px apart center to center, leaving at least 16 CSS px
-between strokes. At detail zoom,
+lines and relationship curves. The rail shares each lane's growth budget:
+by +2 it targets 22 CSS px center to center (16 CSS px between strokes), and
+packs closer when that pitch would exceed the available growth. A vertical
+lane spends the remaining growth on card width. At the desktop vertical cap,
+card growth leaves room for two cards and a split rail even when lane titles
+are hidden. At detail zoom,
 co-dated members can occupy different tracks at their shared date instead of
 requiring more time-axis separation.
 
