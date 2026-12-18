@@ -596,8 +596,24 @@ test("N: the flowing vertical calendar measures independent probes together", as
       const overview = snapshot();
       batched.clear();
       const view = chart.getView();
+      const oldWires = root.querySelector(".gt-calendar-wires");
       chart.setView({ ...view, domain: { start: view.domain.end - 14 * 365.2425, end: view.domain.end } });
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      await new Promise((resolve, reject) => {
+        const observer = new MutationObserver(check);
+        const timeout = setTimeout(() => {
+          observer.disconnect();
+          reject(new Error("Years relationship routes did not commit"));
+        }, 5000);
+        function check() {
+          const wires = root.querySelector(".gt-calendar-wires");
+          if (root.dataset.level !== "years" || wires === oldWires || !wires?.querySelector("[data-route-ids]")) return;
+          observer.disconnect();
+          clearTimeout(timeout);
+          resolve();
+        }
+        observer.observe(root, { attributes: true, attributeFilter: ["data-level"], childList: true, subtree: true });
+        check();
+      });
       return { overview, detail: snapshot() };
     } finally {
       Element.prototype.getBoundingClientRect = read;

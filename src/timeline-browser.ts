@@ -1569,6 +1569,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     return { axisCross, measureNode, measureBatch, measureTitle, arrangeAnnotations };
   }
 
+  const denseRouteBranchCount = 64;
   function layoutPaint(frame: PaintFrame, prepareLevel = false) {
     const { shownLevel, vertical, columns, visibleContext, width, height } = frame;
     const coarse = coarsePointer.matches;
@@ -1657,7 +1658,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (prepareLevel && columns && frame.showDetailRoutes) {
       const { relationships, measureRoute } = detailCaptioning(frame, plan, height);
       relationshipPlan = planDetailRelationships(view, size.height, plotLayout, relationships);
-      measureBatch(Array.from(detailCaptionTexts(relationshipPlan, relationships), text => () => measureRoute(text)));
+      // Deferred routes measure their own captions; avoid probing every possible caption before a dense zoom can paint.
+      if (relationshipPlan.branches.length <= denseRouteBranchCount || !canDeferStepRoutes(frame)) {
+        measureBatch(Array.from(detailCaptionTexts(relationshipPlan, relationships), text => () => measureRoute(text)));
+      }
     }
     const room = trailingRoom(plotLayout, annotationLayout, frame.axisLength, vertical);
     return { ...plan, relationshipPlan, room };
@@ -1677,6 +1681,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       viewportCross: vertical ? width : flowing ? Math.min(limit, contentHeight) : height,
       decades: shownLevel === "decades",
       overview: shownLevel === "overview",
+      traceContinuations: (!columns || motionSettings.enabled("trace")) && view.selection?.kind === "node",
       ...(shownLevel === "months" ? { displayDate: (placement) => describePlacement(placement, describeMonthDate) } : {}),
       anchoredCards: true,
       ...(columns ? { columns } : {}),
@@ -2205,6 +2210,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       ? yearsRevealOffset(layout.marks, axisLength, axisCross, visible, scrollExtent - visible, offset)
       : offset;
   }
+  function canDeferStepRoutes(frame: PaintFrame) {
+    const { carry } = frame;
+    return verticalStepZoom() && motionSettings.enabled("transitions") && !frame.storyPlot &&
+      !motionSettings.enabled("playback") && !carry.key && !carry.previewState.key && !carry.previewState.focused;
+  }
   function paint() {
     selectionChanged = renderPending = false;
     const early = prepared;
@@ -2224,14 +2234,18 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     // Animated level and story camera changes can defer their relationships;
     // a selection, focus or preview restores or decorates a relationship control during this paint.
     const { carry } = frame;
-    const stepZoom = fresh && !early!.level && verticalStepZoom();
-    const routesLater = !!paintedFrame && (stepZoom || Boolean(storyMove) ||
+    const stepZoom = fresh && verticalStepZoom();
+    const sameLevelStep = stepZoom && !early!.level;
+    const routesLater = !!paintedFrame && (sameLevelStep || Boolean(storyMove) ||
       fresh && Boolean(early?.level) && motionSettings.enabled("transitions")) && !frame.storyPlot &&
-      (!motionSettings.enabled("playback") || stepZoom && !playback.active()) &&
+      (!motionSettings.enabled("playback") || sameLevelStep && !playback.active()) &&
       !view.selection && !carry.key && !carry.previewState.key &&
       !carry.previewState.focused;
-    const { plotLayout, marks, drawRoutes } = renderPaint(frame, plan, data, routesLater, stepZoom);
-    if (drawRoutes) deferRoutes(drawRoutes, stepZoom);
+    const denseLevelStep = stepZoom && Boolean(early?.level) &&
+      (plan.relationshipPlan?.branches.length ?? 0) > denseRouteBranchCount;
+    const chunkRoutes = sameLevelStep || denseLevelStep;
+    const { plotLayout, marks, drawRoutes } = renderPaint(frame, plan, data, routesLater, chunkRoutes);
+    if (drawRoutes) deferRoutes(drawRoutes, chunkRoutes, denseLevelStep);
     paintedUnit = frame.ticks?.unit;
     stillGoing.painted();
     paintStoryHighlights();
@@ -2355,7 +2369,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let routesBatched = false;
   let routeChannel: MessageChannel | undefined;
   let routeRevision = 0;
-  function deferRoutes(draw: () => Generator<void, void>, batched: boolean) {
+  function deferRoutes(draw: () => Generator<void, void>, batched: boolean, afterFrame: boolean) {
     if (!routeChannel) {
       routeChannel = new win!.MessageChannel();
       routeChannel.port1.onmessage = ({ data }) => {
@@ -2373,7 +2387,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (next.done) routeStart = undefined;
       else routeChannel!.port2.postMessage(revision);
     };
-    routeChannel.port2.postMessage(revision);
+    if (afterFrame) {
+      // Start after the browser has had a chance to paint the new marks and axis.
+      win!.requestAnimationFrame(() => {
+        if (routeStart && routeRevision === revision && !destroyed) routeChannel!.port2.postMessage(revision);
+      });
+    } else routeChannel.port2.postMessage(revision);
   }
   function restoredCamera(requested: TimeDomain, room: number) {
     const days = requested.end - requested.start;

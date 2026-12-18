@@ -11,6 +11,7 @@ import type { NormalizedPlacement } from "./temporal.js";
 
 type Rect = Point & LabelSize;
 export interface DetailRelationships<N extends GraphNode, E extends GraphEdge> {
+  traceContinuations: boolean;
   timeline: Timeline<N, E>;
   headlines?: ReadonlyMap<string, string>;
   phrase: (edge: E) => string;
@@ -155,7 +156,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
   detail: DetailRelationships<N, E>, axisCross: number,
   memberOrigins: ReadonlyMap<string, Point>,
   measureBatch?: <T>(reads: readonly (() => T)[]) => T[],
-  plan = planDetailRelationships(view, frame.length, layout, detail), chunked = false,
+  plan = planDetailRelationships(view, frame.length, layout, detail), chunked = false, batchCaptionProbes = false,
 ) {
   const { element, vertical, point, within } = frame;
   const along = vertical ? "y" : "x", cross = vertical ? "x" : "y";
@@ -241,7 +242,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
       if (emphasis !== "quiet") labelTexts.add(text);
       const drawTip = () => stroke(`M ${coords(at)} L ${coords(tip)}`, segment);
       // A node trace snapshots every stroke, including continuations revealed by later scrolling.
-      const eagerStroke = permanent || view.selection?.kind === "node";
+      const eagerStroke = permanent || detail.traceContinuations;
       if (eagerStroke) {
         drawTip();
         if (!permanent) segment.style.display = "none";
@@ -351,7 +352,13 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
     }
   }
   if (chunked) yield;
-  measureBatch?.([...labelTexts].map((text) => () => measure(text)));
+  const reads = [...labelTexts].map((text) => () => measure(text));
+  if (measureBatch && batchCaptionProbes) {
+    for (let i = 0; i < reads.length; i += 64) {
+      if (i) yield;
+      measureBatch(reads.slice(i, i + 64));
+    }
+  } else measureBatch?.(reads);
   // The hidden endpoint is more useful than a second copy of the relationship caption.
   const placeCaptions = function* (items: (() => void)[]) {
     for (const place of items) {

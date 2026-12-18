@@ -248,7 +248,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     } } : relationships;
     const result = yield* renderDetailRelationships({ ...frame, group: stagedGroup }, view, size, layout, stagedWires,
       stagedLabels, blocked, action, fitLabel, captions.measureRoute, detail, captions.axisCross,
-      memberOrigins, captions.measureBatch, captions.relationshipPlan, chunked);
+      memberOrigins, captions.measureBatch, captions.relationshipPlan, chunked, chunked && Boolean(captions.relationshipPlan));
     if (chunked) {
       wires.replaceWith(stagedWires);
       routeLabels.replaceWith(stagedLabels);
