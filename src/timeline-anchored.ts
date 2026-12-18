@@ -119,9 +119,12 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
       rooms.set(lane, size - chrome - rail);
     }
   }
+  // The final pass's track choices are kept so placement honors the per-track depths that made them fit.
+  let assigned: number[] = [];
   // A summary can be taller than its first member. Recheck only while a pass reduces the number of cards.
   for (;;) {
     const next: TimelineEntry<N>[] = [];
+    assigned = [];
     let activeLane: string | undefined;
     const slots: { index: number; end: number; depth: number }[] = [];
     const grouped = new Map<number, Member<N>[]>();
@@ -146,6 +149,7 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
       if (free >= 0 || slots.length === 0 || fits(slots.length) || milestones.has(start.record.id)) {
         const k = free < 0 ? slots.length : free;
         slots[k] = { index: next.length, end, depth: Math.max(free < 0 ? 0 : slots[k]!.depth, depth) };
+        assigned[next.length] = k;
         next.push(entry);
         return;
       }
@@ -184,9 +188,10 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
     while (index < entries.length && members(entries[index]!)[0]!.lane === lane) {
       const entry = entries[index]!;
       const glyph = glyphFor(entry, scale.project);
+      const packed = rooms.has(lane) ? assigned[index] : undefined;
       const size = sizes[index++]!;
       const free = ends.findIndex(end => end + 8 - 1e-6 <= glyph.start);
-      const track = free < 0 ? ends.length : free;
+      const track = packed ?? (free < 0 ? ends.length : free);
       ends[track] = glyph.start + (vertical ? size.height : size.width);
       depths[track] = Math.max(depths[track] ?? 0, vertical ? size.width : size.height);
       placed.push({ entry, glyph, size, track });

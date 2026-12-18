@@ -119,7 +119,9 @@ are hidden. At detail zoom,
 co-dated members can occupy different tracks at their shared date instead of
 requiring more time-axis separation. A new track opens when its own deepest
 card, plus gaps, still fits the lane; a taller card elsewhere in the lane does
-not count against it.
+not count against it. Cards are placed on the tracks packing chose, so a later
+card that fits an existing deep track does not deepen a shallow one and grow
+the lane.
 
 Names wrap rather than truncate. A cluster without a curated, era or host
 title uses its members' names when they fit two lines at the card width, and
