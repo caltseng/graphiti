@@ -13,6 +13,8 @@ export const anchoredLaneChrome = 32;
 export const anchoredTrackGap = 8;
 export const anchoredLaneGutter = 4;
 export const preferredVerticalCard = 132;
+// Narrowest card a crowded narrow lane accepts to show co-dated members side by side.
+const narrowSplitCard = 64;
 export const detailLifespanPitch = 22;
 const fitLifespanRail = 11;
 // At double lane width, reserve one split rail and the card gap before widening two cards.
@@ -58,7 +60,7 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
   heading: (lane: string) => LabelSize | undefined,
   milestones: ReadonlySet<string> = new Set(),
   laneZoom = 1, fitCardWidth = width, extentEnd = timeline.extent?.end ?? view.domain.end,
-  laneLimit = Infinity, laneGrowthLimit = Infinity,
+  laneLimit = Infinity, laneGrowthLimit = Infinity, trackLimit = 0,
 ) {
   const vertical = view.orientation === "vertical";
   const scale = timeScale(view.domain, length);
@@ -76,7 +78,7 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
   let cross = crossStart + 6;
   const entries: TimelineEntry<N>[] = [];
   const memberTracks = new Map<string, { track: number; pitch: number }>();
-  const geometry = new Map<string, { size: number; rail: number; cardWidth: number }>();
+  const geometry = new Map<string, { size: number; rail: number; cardWidth: number; packSize: number }>();
   const point = (along: number, across: number) => vertical ? { x: across, y: along } : { x: along, y: across };
   for (const [lane, nodes] of lanes) {
     nodes.sort((a, b) => a.bounds.start - b.bounds.start || a.record.id.localeCompare(b.record.id));
@@ -101,7 +103,11 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
     // Narrow lanes cap rail growth, so their cards keep the shared zoomed width rather than ceding it to the rail.
     const cardWidth = vertical && laneLimit === Infinity && laneGrowthLimit === Infinity
       ? Math.min(width, fitCardWidth + Math.floor(Math.max(0, growth - rail) + 1e-6)) : width;
-    geometry.set(lane, { size: Math.min(laneLimit, fit + growth), rail, cardWidth });
+    const size = Math.min(laneLimit, fit + growth);
+    // A capped lane keeps its narrow width, but may widen up to the uncapped zoom growth (within trackLimit)
+    // when packing needs another card track, so co-dated cards split instead of clustering.
+    geometry.set(lane, { size, rail, cardWidth,
+      packSize: Math.max(size, Math.min(laneLimit, trackLimit, fit * laneZoom)) });
   }
   const measureEntries = () => measure(entries, lane => geometry.get(lane)!.cardWidth);
   const measuredPacking = vertical || laneZoom > 1;
@@ -115,14 +121,15 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
     for (const lane of lanes.keys()) {
       const h = heading(lane);
       const chrome = (h ? (vertical ? h.width : h.height) + 4 : 0) + anchoredLaneChrome;
-      const { size, rail } = geometry.get(lane)!;
-      rooms.set(lane, size - chrome - rail);
+      const { packSize, rail } = geometry.get(lane)!;
+      rooms.set(lane, packSize - chrome - rail);
     }
   }
   // The final pass's track choices are kept so placement honors the per-track depths that made them fit.
   let assigned: number[] = [];
+  const initial = entries.slice();
   // A summary can be taller than its first member. Recheck only while a pass reduces the number of cards.
-  for (;;) {
+  const pack = () => { for (;;) {
     const next: TimelineEntry<N>[] = [];
     assigned = [];
     let activeLane: string | undefined;
@@ -171,6 +178,50 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
     }
     entries.splice(0, entries.length, ...next);
     if (measuredPacking) sizes = measureEntries();
+  } };
+  pack();
+  // A narrow lane that still clusters can trade card width for a second track within its widest allowed size.
+  if (trackLimit > 0 && laneZoom > 1) {
+    const widths = new Map<string, number>();
+    for (const entry of entries) {
+      if (entry.kind !== "group" || widths.has(entry.lane)) continue;
+      const lane = geometry.get(entry.lane)!;
+      const split = Math.floor((rooms.get(entry.lane)! - anchoredTrackGap) / 2);
+      if (split >= narrowSplitCard && split < lane.cardWidth) {
+        widths.set(entry.lane, lane.cardWidth);
+        lane.cardWidth = split;
+      }
+    }
+    if (widths.size) {
+      const packed = { entries: entries.slice(), sizes, assigned };
+      // Lanes pack independently, so only the narrowed lanes are re-measured and re-packed.
+      entries.splice(0, entries.length, ...initial.filter(e => widths.has(members(e)[0]!.lane)));
+      sizes = measureEntries();
+      pack();
+      // Lanes pack independently, so keep each narrowed lane only where it dissolves a whole cluster;
+      // peeling one member off a larger cluster would misname the rest.
+      const groups = (list: TimelineEntry<N>[], lane: string) =>
+        list.filter(e => e.kind === "group" && e.lane === lane).length;
+      for (const [lane, cardWidth] of widths) {
+        if (groups(entries, lane) < groups(packed.entries, lane)) continue;
+        geometry.get(lane)!.cardWidth = cardWidth;
+        widths.delete(lane);
+      }
+      const fresh = { entries: entries.slice(), sizes, assigned };
+      entries.length = 0;
+      sizes = [];
+      assigned = [];
+      // Both packings keep lane order, so take each lane's contiguous segment from the packing it keeps.
+      for (const lane of lanes.keys()) {
+        const from = widths.has(lane) ? fresh : packed;
+        from.entries.forEach((entry, i) => {
+          if (members(entry)[0]!.lane !== lane) return;
+          assigned[entries.length] = from.assigned[i]!;
+          entries.push(entry);
+          sizes.push(from.sizes[i]!);
+        });
+      }
+    }
   }
   if (!measuredPacking) sizes = measureEntries();
   let index = 0;

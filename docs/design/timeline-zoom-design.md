@@ -112,7 +112,14 @@ lines and relationship curves. The rail shares each lane's growth budget:
 by +2 it targets 22 CSS px center to center (16 CSS px between strokes), and
 packs closer when that pitch would exceed the available growth. A desktop
 vertical lane spends the remaining growth on card width; a narrow one keeps
-the full 16 CSS px of card growth because its rail is already capped. At the
+the full 16 CSS px of card growth because its rail is already capped. When a
+zoomed narrow lane would otherwise cluster cards, it may widen toward the
+uncapped growth, but never beyond the plot's visible lane width, to open
+another track. If two tracks of its zoomed card width still do not fit, that
+lane's cards narrow to as little as 64 CSS px so co-dated members sit side by
+side, as in the phone +4 comparison. The lane keeps the narrower cards only
+when doing so dissolves a whole cluster, so one member is never peeled off a
+larger, titled cluster. At the
 desktop vertical cap,
 card growth leaves room for two cards and a split rail even when lane titles
 are hidden. At detail zoom,
