@@ -198,12 +198,14 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
       entries.splice(0, entries.length, ...initial.filter(e => widths.has(members(e)[0]!.lane)));
       sizes = measureEntries();
       pack();
-      // Keep a narrowed lane only where it dissolves a whole cluster; peeling one member off a larger
-      // cluster would misname the rest.
-      const groups = (list: TimelineEntry<N>[], lane: string) =>
-        list.filter(e => e.kind === "group" && e.lane === lane).length;
+      // Keep a narrowed lane only where it dissolves a whole cluster and leaves every other cluster intact;
+      // peeling one member off a larger cluster would misname the rest.
+      const groups = (list: TimelineEntry<N>[], lane: string) => new Set(list.flatMap(e =>
+        e.kind === "group" && e.lane === lane ? [e.id] : []));
       for (const [lane, cardWidth] of widths) {
-        if (groups(entries, lane) < groups(packed.entries, lane)) continue;
+        const before = groups(packed.entries, lane);
+        const after = groups(entries, lane);
+        if (after.size < before.size && [...after].every(id => before.has(id))) continue;
         geometry.get(lane)!.cardWidth = cardWidth;
         widths.delete(lane);
       }
