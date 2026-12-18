@@ -1,0 +1,65 @@
+# Evidence-only diagnostic for Graphiti #136 (Phalanx item 8f6943e0), authorized for one push to
+# this temporary branch. It is not a release gate and is not part of any required check.
+name: Graphiti 136 hosted trace
+
+on:
+  push:
+    branches: [phalanx/evidence-8f6943e0acd7496cbeb83ab16a3a7d41]
+
+permissions:
+  contents: read
+
+jobs:
+  trace:
+    name: Paired trace (${{ matrix.order }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        order: [baseline-first, candidate-first]
+    env:
+      BASELINE_SHA: 853032a6d4549336f69df73333260e9f89fb2115
+      CANDIDATE_SHA: 572a1200632de509e92834a0522e88046a7b2dae
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: probe
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ env.BASELINE_SHA }}
+          path: refs/baseline
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ env.CANDIDATE_SHA }}
+          path: refs/candidate
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Install and build both refs identically
+        run: |
+          for ref in baseline candidate; do
+            (cd "refs/$ref" && npm install --ignore-scripts --no-package-lock && npm run build)
+          done
+      - name: Install the shared Playwright Chromium
+        working-directory: refs/baseline
+        run: npm exec -- playwright install --with-deps chromium
+      - name: Run paired probes
+        run: |
+          if [ "${{ matrix.order }}" = baseline-first ]; then
+            refs="baseline=refs/baseline=$BASELINE_SHA,candidate=refs/candidate=$CANDIDATE_SHA"
+          else
+            refs="candidate=refs/candidate=$CANDIDATE_SHA,baseline=refs/baseline=$BASELINE_SHA"
+          fi
+          node probe/scripts/graphiti-136-trace.mjs --refs "$refs" --out "$RUNNER_TEMP/graphiti-136-trace"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: graphiti-136-trace-${{ matrix.order }}
+          path: ${{ runner.temp }}/graphiti-136-trace
+          if-no-files-found: warn
+          retention-days: 14
