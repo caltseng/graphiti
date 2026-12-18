@@ -118,6 +118,12 @@ non-overlapping cards at their true dates.
     content. "all of these should be configurable by the integrator / host. so should be able to
     be enable/disabled"
 
+For an embedded 2D network, use one details panel. A host-owned panel can
+replace the default inspector without removing the network's accessible
+full-cohort picker. Use optional mark labels and badges sparingly; keep
+essential information in the accessible record labels or details, and keep
+Graphiti's role shapes and line patterns when customizing colors.
+
 ## Delivery
 
 19. **Verify like a reader.** Check UI changes at production data scale in real browsers with

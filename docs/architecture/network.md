@@ -160,6 +160,80 @@ zoom gestures are left to the page; touch movement over the map controls the map
 Chromium, including injected touch and cancel events. It does not establish
 physical touch, assistive-technology, cross-browser, scale or WCAG claims.
 
+### Host details and presentation
+
+Set `showDetails: false` to replace the built-in inspector with a host-owned
+panel. The picker, mark selection, keyboard map, and live announcements remain
+available. `onSelectionChange` supplies the typed record (or `null`), the
+current observation, and a reason. It runs synchronously once when mounting,
+after a changed selection or clear, and after a valid update or change of
+active period (even if the ID is unchanged). An invalid update emits no
+notification. The mount notification runs before `mountNetwork` returns; do
+not depend on the returned handle in that call.
+If the initial notification throws, the mount is torn down and the error
+is rethrown.
+
+Use `select({ kind: "node" | "edge", id })`, `clearSelection()`,
+`revealSelection()` and `fit()` from host controls. `select` returns false for
+an unavailable typed ID; `revealSelection` returns false without a selection
+to reveal. These methods do not move focus or scroll the host page; the
+built-in controls still manage their own focus. `getState()` reads immediately.
+`onViewChange` delivers the initial and changed `{ state, date }` snapshots,
+at most once per animation frame. An inactive date is `null`. The callback
+reports logical camera or selection changes, not viewport pixel sizes; it
+includes live gesture and motion results and stops at `destroy()`. Store any
+state, evidence, or business actions in the host, not the chart.
+
+`presentNode`, `presentEdge` and `presentRing` are optional synchronous 2D
+decorations. A node can supply a map `label` (replacing its default map
+label), a short text `badge`, and an embedded raster `avatar`; an edge can
+supply a map `label`. Labels and badges are plain text, scale with the map,
+and do not intercept input. The record labels in the picker and inspector
+stay unchanged; put essential information there rather than only on a mark.
+Use mark labels selectively at high density. Node outlines, edges, and band
+or thread rings accept `stroke` (`#rgb` or `#rrggbb`) and `strokeWidth` (0.5–6
+CSS px). Roles retain their visual patterns and interaction highlights take
+precedence. Unsupported strokes, widths and avatars are ignored, not
+interpreted as CSS or URLs. Avatars accept only base64 `data:image/`
+PNG, JPEG, WebP, or GIF sources; remote, file, blob, and SVG references are
+not set on the DOM. Supply compact, locally authorized images. Hooks should
+be deterministic for the record and observation; updates refresh decoration
+and period scrubbing may reuse marks. No host HTML or event handlers are used
+as decoration.
+
+### Offline classic mount
+
+From a CommonJS host on Node 20.11 or later, read the installed tarball's
+`graphiti/network-browser-classic.js` and `graphiti/network-inline.css` as
+text with `require.resolve` and `readFileSync`. Inline the CSS (which includes
+the citation rules) in a `<style>` element and the classic bundle in a
+`<script>` element. The bundle exposes `GraphitiNetwork.mountNetwork` and
+`GraphitiNetwork.layoutNetwork`. Add a separate host script that calls the
+mount after the host element and bundle are present. This is a file-HTML
+workflow: no module imports, CDN, server, runtime code generation, or install
+scripts are needed. For a restrictive CSP, use `default-src 'none'`, hash the
+exact bundle and host script separately in `script-src`, hash the exact style
+text in `style-src`, and add `img-src data:` if using embedded avatars. Do not
+interpolate untrusted data as raw HTML or script. Keep host code and data
+separate from the library bundle.
+
+```js
+const { readFileSync } = require("node:fs");
+const { createHash } = require("node:crypto");
+const asset = (name) => readFileSync(require.resolve(name), "utf8");
+const script = asset("graphiti/network-browser-classic.js");
+const style = asset("graphiti/network-inline.css");
+const hostScript = 'GraphitiNetwork.mountNetwork(document.querySelector("#map"), '
+  + '{ observation: { id: "sample" }, bands: [], nodes: [], edges: [] }, '
+  + '{ name: "Sample map", layout: { nodeRadius: 9, gap: 18 } });';
+const hash = (text) => `'sha256-${createHash("sha256").update(text).digest("base64")}'`;
+const csp = `default-src 'none'; script-src ${hash(script)} ${hash(hostScript)}; style-src ${hash(style)}`;
+const html = `<!doctype html><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="${csp}">
+<title>Sample map</title><style>${style}</style><div id="map"></div>
+<script>${script}</script><script>${hostScript}</script>`;
+```
+
 ### Network over time
 
 Supply `snapshot.periods` (typed as `readonly NetworkPeriod[]`) and opt into

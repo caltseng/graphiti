@@ -1420,6 +1420,21 @@ geometry and values, depth picking, shared drill/focus and fallback to 2D or
 the list. The 4,096-segment limit is a geometry bound, not demonstrated
 capacity. See [the hosted checks in PR #23](https://github.com/caltseng/graphiti/pull/23).
 
+## Offline 2D network host (NET-J)
+
+The [packed file fixture](../test/browser/network-offline.mjs) installs the
+tarball offline with scripts disabled, then uses CommonJS to write the file.
+Chromium 145 on Windows opened it with networking disabled and matched exact
+script and style hashes at 1440x900, 1227x870 at 1.5x, and 320x700, with visible
+scrollbars enabled. The 333-node/480-edge fixture produced no requests beyond
+the document navigation or CSP violations. It covered keyboard and injected
+touch selection, drag suppression, wheel/pinch anchoring, host details,
+decoration, resized and filtered views, and last-good invalid-update behavior.
+Three successive replacements of the full fixture took about 82–107 ms
+total in that run; this is a diagnostic, not a supported-scale or latency
+claim. No physical-device or cross-engine results are implied. Existing
+responsive, interaction, and performance gates were not changed.
+
 ## 2D network date-slider motion (M10)
 
 The largest network gallery fixture, Recency across sixty relays, has 61

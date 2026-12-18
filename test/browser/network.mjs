@@ -340,8 +340,13 @@ test("3D-N: camera controls preserve selection; update, context retry and destro
   await stage.press("Shift+ArrowLeft");
   assert.notDeepEqual(await locate(), initial);
   const angled = await locate();
+  await page.evaluate(() => window.networkProbe.view.fit());
+  const fitted = await locate();
+  assert.notDeepEqual(fitted, angled);
+  await stage.press("Shift+ArrowLeft");
+  assert.notDeepEqual(await locate(), fitted);
   await root.getByRole("button", { name: "Fit 3D" }).click();
-  assert.notDeepEqual(await locate(), angled);
+  assert.deepEqual(await locate(), fitted);
   await root.getByRole("button", { name: "Reset 3D" }).click();
   assert.deepEqual(await locate(), initial);
   assert.equal(await picker.inputValue(), key("node", "mira-north"));
@@ -412,6 +417,42 @@ test("3D-N: first-entry WebGL2 fallback can destroy the network without leaving 
   assert.match(result.failures[0], /WebGL2/);
   assert.equal(result.removed, true);
   assert.equal(result.intercepted, false);
+});
+
+test("3D-N: a period notification can destroy the mount before spatial allocation", async (t) => {
+  const page = await open(t);
+  const result = await page.evaluate(async () => {
+    const { mountNetwork3D } = await import("/dist/network-3d.js");
+    const { frequency, networkOptions } = await import("/demo/network-fixtures.mjs");
+    const host = document.createElement("div");
+    document.body.append(host);
+    const result = mountNetwork3D(host, {
+      ...frequency, periods: [{ date: "2042-06-02", observedEdgeIds: ["north-direct"] }],
+    }, {
+      name: "Disposable period view", layout: networkOptions, initialMode: "2d",
+      motion: { level: "reduced", networkTime: true },
+      onSelectionChange({ reason }) {
+        if (reason === "period") result.value.destroy();
+      },
+    });
+    if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+    const periodVisible = !!host.querySelector(".gn-time");
+    let allocations = 0;
+    const prototype = HTMLCanvasElement.prototype;
+    const original = prototype.getContext;
+    prototype.getContext = function (kind, ...args) {
+      if (kind === "webgl2") allocations++;
+      return original.call(this, kind, ...args);
+    };
+    try {
+      const switched = result.value.setMode("3d");
+      return { periodVisible, switched, allocations, attached: host.childElementCount };
+    } finally {
+      prototype.getContext = original;
+      host.remove();
+    }
+  });
+  assert.deepEqual(result, { periodVisible: true, switched: false, allocations: 0, attached: 0 });
 });
 
 test("NET-F: pointer click, drag, two-axis wheel anchor, and keyboard focus return", async (t) => {
