@@ -223,6 +223,53 @@ test("P0-04: a taller, later card in the lane does not regroup co-dated cards th
   if (settlement) assert.deepEqual(settlement.ids, ["settlement"]);
 });
 
+test("P0-04: phone zoom separates co-dated cards in a crowded narrow vertical plot", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
+    reducedMotion: "reduce" }, { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+  // Sixteen lanes keep each phone lane near its narrow fit; the single-word title cannot wrap narrower.
+  const data = [
+    ["Catholic", [["start", "Roman Catholic Church", 1054, 2016]]],
+    ["Anglican", [["english", "English Reformation", 1534, 1600], ["england", "Church of England", 1534, 2016],
+      ["acna", "Anglican Church in North America", 2009]]],
+    ...Array.from({ length: 13 }, (_, i) => [`Region ${i + 1}`, [[`r-${i}`, "Regional assembly", 1650 + i * 20, 2016]]]),
+    ["East", [["end", "Eastern churches", 2016, 2017]]],
+  ];
+  await mountLanes(page, { orientation: "vertical", data, fullHeight: true });
+  await nextFrame(page);
+  assert.equal(memberCard(await cards(page), "english").ids.length, 2, "co-dated members share a card at fit");
+  for (let step = 0; step < 6; step++) {
+    await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+    await nextFrame(page);
+  }
+  const { start, end } = await page.evaluate(() => window.probe.getView().domain);
+  const at1534 = Date.UTC(1534, 0, 1) / 86_400_000;
+  assert.ok(start < at1534 && at1534 < end, "the zoomed window still contains 1534");
+  const viewport = page.locator("#milestone-probe .gt-viewport");
+  // Bring the lane's cards to the left edge of the visible plot, beside the pinned axis.
+  await viewport.evaluate((plot) => {
+    const card = [...plot.querySelectorAll(".gt-labels :is(.gt-node-label, .gt-group-label)")]
+      .find((label) => /Church of England/.test(label.textContent));
+    const axis = plot.parentElement.querySelector(".gt-axis").getBoundingClientRect();
+    plot.scrollLeft += card.getBoundingClientRect().left - axis.right - 4;
+  });
+  await nextFrame(page);
+  const detail = await cards(page);
+  const english = memberCard(detail, "english"), england = memberCard(detail, "england");
+  assert.deepEqual(english.ids, ["english"]);
+  assert.deepEqual(england.ids, ["england"]);
+  assert.equal(english.text, "English Reformation");
+  assert.equal(england.text, "Church of England");
+  assert.ok(Math.abs(english.start - england.start) <= 2, "both cards start at 1534");
+  assert.ok(english.right <= england.left || england.right <= english.left, "the cards sit on separate tracks");
+  assert.ok(english.fullyInPlot && england.fullyInPlot, "both cards fit the visible phone plot together");
+  const clipped = await page.locator("#milestone-probe .gt-labels .gt-node-label")
+    .filter({ hasText: /English Reformation|Church of England/ })
+    .evaluateAll((labels) => labels.filter((label) => label.scrollWidth > label.clientWidth + 1 ||
+      label.scrollHeight > label.clientHeight + 1).map((label) => label.textContent));
+  assert.deepEqual(clipped, []);
+  assert.deepEqual((await labelOverlaps(page.locator("#milestone-probe"))).overlaps, []);
+});
+
 const days = (year) => Date.UTC(year, 0, 1) / 86_400_000;
 const crowded = [
   [1054, 1410, 1560, 1790, 1825, 1880], [1721, 1802, 1829, 1853, 1864], [1510, 1690, 1775, 1850, 1886, 1898],

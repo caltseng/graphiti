@@ -641,6 +641,29 @@ titles widen relative to the lane width, and narrow cards keep their 16 CSS px
 of growth. With those changes, all three cases pass locally under Verdana and
 the default font, and the selection case passes.
 
+Pan/zoom long tasks and phone co-dated cards (Graphiti `cdcc8e5e` against this
+change, ChurchTree Church History production data with all traditions, local
+Chromium 145.0.7632.6 on the same Windows Ryzen 9 5900HS host). The ChurchTree
+gate's button, Ctrl+wheel, background drag and card drag samples were run as
+interleaved batches with the same build, runner and workload. The base had no
+task over 50 ms in 27 runs at 1440x900 DPR 1, 27 at 1227x870 DPR 1.5 and 12 at
+390x844, so it already met the long-task budget and no pan/zoom code changed.
+In the final interleaved rounds (12 runs per arm at 1440 and 1227, and 18 per arm
+at 390), neither arm had a long task in any interaction except one 61 ms base
+card drag at 390. Median / maximum button paint at 390 was 76 / 156 ms on the
+base and 73 / 99 ms on the candidate. An earlier draft that re-packed every
+lane showed isolated 68 ms (1227 button) and 50 ms (1440 wheel) tasks on the
+unchanged desktop path. At 390 px the
+1534 English Reformation and Church of England cards, previously one era
+cluster, become two 71 px unclipped cards 8 px apart at the same date, with or
+without Anglican focus. Six successive phone zoom clicks add about 15 ms of
+paint to steps two through five, because more separate cards are drawn, with
+no long tasks. The sixth step already had a 69–96 ms task on the base and
+80–111 ms on the candidate; it is outside the ChurchTree gate. `timeline-phone-zoom.mjs` now samples button, wheel and a
+background drag at 1440, 1227 at 1.5x and 390 px against the 50 ms budget, and
+`timeline-milestones.mjs` checks the phone split. These are local samples, not
+hosted results.
+
 ### True-date calendar (local development)
 
 Chromium 145.0.7632.6, Windows 10.0.26300, Ryzen 9 5900HS, 16 logical CPUs,

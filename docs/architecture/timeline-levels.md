@@ -28,7 +28,9 @@ The calendar derives lane zoom from the visible span relative to the data
 extent: every doubling adds 25% of the fit lane dimension, capped at twice
 fit. In vertical plots narrower than 600 CSS px, the lane-width budget and
 the total lifespan rail each grow by at most 16 CSS px to leave neighboring
-lanes in view. The lane axis uses the chart's existing scrollbar; hosts do not
+lanes in view. A zoomed narrow lane that would still cluster may widen, up to
+the uncapped growth and the plot's lane budget, and narrow its cards to no
+less than 64 CSS px to open a second track when that dissolves a whole cluster. The lane axis uses the chart's existing scrollbar; hosts do not
 need a second scroller, a scale setting, or a new serialized field. Wheel and pinch
 keep the date and the fractional position in the lane under the gesture;
 buttons and keys use the plot center. Domain and scroll limits still apply.

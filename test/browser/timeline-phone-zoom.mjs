@@ -217,9 +217,11 @@ const backgroundPoint = (chart) => chart.locator(".gt-viewport").evaluate((plot)
 });
 
 // Each Ctrl+wheel notch on main bc214263 painted the whole calendar in one 70-90 ms task at both sizes.
+// Background drag is sampled like a host's pan gate: from press through the moved frame, before release.
 for (const [name, device] of [["1440x900", { viewport: { width: 1440, height: 900 }, hasTouch: false }],
+  ["1227x870 at 1.5x", { viewport: { width: 1227, height: 870 }, deviceScaleFactor: 1.5, hasTouch: false }],
   ["390x844 phone", phone]]) {
-  test(`${name} click then Ctrl+wheel zoom has no 50 ms long task`, async (t) => {
+  test(`${name} click, Ctrl+wheel zoom and background drag have no 50 ms long task`, async (t) => {
     const runs = 5;
     const failures = [];
     for (let run = 1; run <= runs; run++) {
@@ -242,6 +244,29 @@ for (const [name, device] of [["1440x900", { viewport: { width: 1440, height: 90
           assert.ok(span(await view()) < before, `${type} zoomed in`);
           await chart.locator(".gt-surface:not([data-motion])").waitFor();
         }
+        const point = await backgroundPoint(chart);
+        assert.ok(point, "a plot background point for the drag");
+        const before = await view();
+        const start = await page.evaluate(() => {
+          window.dragTasks = [];
+          window.dragObserver = new PerformanceObserver((list) => window.dragTasks.push(...list.getEntries()));
+          window.dragObserver.observe({ type: "longtask" });
+          return performance.now();
+        });
+        await page.mouse.move(point.x, point.y);
+        await page.mouse.down();
+        for (let step = 1; step <= 12; step++) await page.mouse.move(point.x, point.y + step * 10);
+        await nextFrame(page);
+        results.drag = await page.evaluate((start) => {
+          const end = performance.now();
+          window.dragTasks.push(...window.dragObserver.takeRecords());
+          window.dragObserver.disconnect();
+          return { longTasks: window.dragTasks.filter(({ startTime, duration }) => startTime < end && startTime + duration > start)
+            .map(({ startTime, duration }) => ({ offset: startTime - start, duration })) };
+        }, start);
+        await page.mouse.up();
+        await page.waitForFunction(() => !document.querySelector(".gt-surface.is-panning, .gt-surface.is-gliding"));
+        assert.notEqual((await view()).start, before.start, "the background drag panned time");
       } finally {
         await page.context().close();
       }
@@ -250,6 +275,6 @@ for (const [name, device] of [["1440x900", { viewport: { width: 1440, height: 90
         if (longTasks.length) failures.push(`run ${run} ${type}: ${JSON.stringify(longTasks)}`);
       }
     }
-    assert.deepEqual(failures, [], `${name} zoom steps reported a 50 ms long task`);
+    assert.deepEqual(failures, [], `${name} zoom and drag steps reported a 50 ms long task`);
   });
 }

@@ -1654,7 +1654,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           return probe;
         });
       })), lane => titles[laneIndices.get(lane)!], milestoneIds, laneZoom, fitCardWidth, bounds.end,
-      vertical && focusedLane !== undefined ? laneBudget : Infinity, vertical && width < 600 ? 16 : Infinity);
+      vertical && focusedLane !== undefined ? laneBudget : Infinity, vertical && width < 600 ? 16 : Infinity,
+      vertical && width < 600 ? laneBudget : 0);
     let plotLayout = layoutCards();
     if (vertical && focusedLane !== undefined && plotLayout.crossExtent > width && inline > minCard) {
       inline = Math.max(minCard, inline - Math.ceil(plotLayout.crossExtent - width));

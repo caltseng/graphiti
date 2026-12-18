@@ -329,3 +329,20 @@ test("P0-04: zoomed lanes place cards on the tracks that packing fitted within t
   const across = (id) => all.marks.find(m => m.entry.kind === "node" && m.entry.node.record.id === id).label.y;
   assert.equal(across("settlement"), across("reformation"));
 });
+
+test("P0-04: a narrow zoomed lane splits a co-dated pair without peeling a larger cluster", () => {
+  const point = (id, year) => ({ id, kind: "event", lane: "church", at: { kind: "point", date: { value: year } } });
+  const build = (...nodes) => createTimeline({ nodes, edges: [] }, { placementOf: (n) => n.at, edgePlacementOf: (e) => e.at, isStructural: () => false,
+    lanes: { order: ["church"], of: (n) => n.lane } }).value;
+  const lay = (timeline, trackLimit) => anchoredLayout(timeline, resetTimelineView(timeline, { start: 0, end: 1 }, "vertical"),
+    1000, 0, 116, () => "Cluster",
+    (entries, cardWidth) => entries.map(e => ({ width: cardWidth("church"), height: 40 })),
+    () => undefined, new Set(), 2, 100, undefined, Infinity, 16, trackLimit);
+  const cards = (layout) => layout.marks.map(m => m.entry.kind === "node" ? m.entry.node.record.id
+    : m.entry.members.map(n => n.record.id).sort().join("+")).sort();
+  const pair = [point("a", "1534"), point("b", "1534")];
+  assert.deepEqual(cards(lay(build(...pair), 0)), ["a+b"]);
+  assert.deepEqual(cards(lay(build(...pair), 300)), ["a", "b"]);
+  const crowded = build(...pair, point("c", "1600"), point("d", "1600"), point("e", "1600"));
+  assert.deepEqual(cards(lay(crowded, 300)), ["a+b", "c+d+e"]);
+});
