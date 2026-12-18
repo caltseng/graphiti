@@ -144,7 +144,7 @@ test("M8: a released flick keeps gliding, then rests with its start on the axis'
   assert.equal(await panNow(page), offset);
 });
 
-test("M8: the idle pinch settle waits for the last touch contact under CPU throttle", async (t) => {
+test("M8: idle and released pinch contacts preserve the camera anchor under CPU throttle", async (t) => {
   const page = await pageFor(t, {
     hasTouch: true, isMobile: true, viewport: { width: 390, height: 780 }, reducedMotion: "no-preference",
   });
@@ -178,9 +178,7 @@ test("M8: the idle pinch settle waits for the last touch contact under CPU throt
     assert.equal(await startOf(page), held, `a partial lift must not move the camera under ${extra ? "a third" : "the remaining"} contact`);
     await touch("touchEnd");
     await page.clock.runFor(600);
-    const released = await startOf(page);
-    if (mode === "canceled") assert.equal(released, held, "a surplus lift must not commit a canceled gesture");
-    else assert.notEqual(released, held, "the round-unit settle still runs after the final lift");
+    assert.equal(await startOf(page), held, "ending a pinch must not snap away from its anchor");
   }
 });
 

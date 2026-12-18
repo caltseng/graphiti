@@ -101,6 +101,34 @@ at 1606 rather than occupying that space with displaced cards.
 
 ## The zoom ladder
 
+The approved two-axis design adds 25% of the fit lane dimension per doubling
+of time zoom (fit 1×, +2 1.5×, +4 2×, capped at 2×). The dimension is width
+in vertical calendars and height in horizontal calendars. Text does not scale.
+Vertical plots narrower than 600 CSS px cap the lane-width budget and
+lifespan rail growth at 16 CSS px each, trading track clearance for neighboring
+cards in the same view. A lane can still need more space for its wrapped cards.
+Depth goes to wider wrapped cards, more card tracks and room for lifespan
+lines and relationship curves. Outside the narrow vertical layout, by +2
+lifespan tracks are 22 CSS px apart center to center, leaving at least 16 CSS px
+between strokes. At detail zoom,
+co-dated members can occupy different tracks at their shared date instead of
+requiring more time-axis separation.
+
+Zoom holds the date and proportional position in the lane beneath the
+pointer or pinch midpoint. Buttons and keys use the plot center. Domain and
+lane-scroll limits clamp this behavior at the edges; neither axis snaps on
+zoom settle.
+
+| Approved before/after comparison | Fit | +2 | +4 |
+| --- | --- | --- | --- |
+| Desktop vertical | [Fit](mocks/timeline/lane-zoom-desktop-vertical-fit.png) | [+2](mocks/timeline/lane-zoom-desktop-vertical-plus2.png) | [+4](mocks/timeline/lane-zoom-desktop-vertical-plus4.png) |
+| Desktop horizontal | [Fit](mocks/timeline/lane-zoom-desktop-horizontal-fit.png) | [+2](mocks/timeline/lane-zoom-desktop-horizontal-plus2.png) | [+4](mocks/timeline/lane-zoom-desktop-horizontal-plus4.png) |
+| Phone vertical | [Fit](mocks/timeline/lane-zoom-phone-vertical-fit.png) | [+2](mocks/timeline/lane-zoom-phone-vertical-plus2.png) | [+4](mocks/timeline/lane-zoom-phone-vertical-plus4.png) |
+| Phone horizontal | [Fit](mocks/timeline/lane-zoom-phone-horizontal-fit.png) | [+2](mocks/timeline/lane-zoom-phone-horizontal-plus2.png) | [+4](mocks/timeline/lane-zoom-phone-horizontal-plus4.png) |
+
+These are synthetic design comparisons. Actual split points depend on measured
+card and lane footprints, not on the number of zoom steps.
+
 Levels switch on visible span (thresholds are starting points, to be tuned with hysteresis).
 
 The historical m1–m14 matrix is superseded by the true-date matrix above. At every zoom in both orientations, each card starts within 2 px of its date;

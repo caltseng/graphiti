@@ -11,7 +11,13 @@ type Member<N> = Extract<TimelineEntry<N>, { kind: "node" }>["node"];
 
 export const anchoredLaneChrome = 32;
 export const anchoredTrackGap = 8;
+export const anchoredLaneGutter = 4;
 export const preferredVerticalCard = 132;
+export const detailLifespanPitch = 22;
+
+export function laneZoomFactor(fittedSpan: number, visibleSpan: number) {
+  return Math.min(2, 1 + Math.max(0, Math.log2(fittedSpan / visibleSpan)) / 4);
+}
 
 export function clusterSpan<N>(members: readonly Member<N>[], level: TimelineLevel, spoken = false) {
   const date = level === "months" ? describeMonthDate : describeDate;
@@ -28,13 +34,7 @@ export function clusterSpan<N>(members: readonly Member<N>[], level: TimelineLev
 }
 
 export function dressCard<N>(button: HTMLButtonElement, entry: TimelineEntry<N>, level: TimelineLevel,
-  role?: string, compact = false) {
-  if (compact) {
-    const title = button.ownerDocument.createElement("span");
-    title.className = "gt-fit-card-title";
-    title.append(...button.childNodes);
-    button.append(title);
-  }
+  role?: string) {
   if (entry.kind === "group") {
     decorateDetailGroup(button, `${entry.members.length} members · ${clusterSpan(entry.members, level)}`, true);
   } else {
@@ -53,6 +53,8 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
   title: (members: Member<N>[]) => string,
   measure: (entries: TimelineEntry<N>[]) => LabelSize[], heading: (lane: string) => LabelSize | undefined,
   milestones: ReadonlySet<string> = new Set(),
+  laneZoom = 1, fitCardWidth = width, extentEnd = timeline.extent?.end ?? view.domain.end,
+  laneLimit = Infinity, laneGrowthLimit = Infinity,
 ) {
   const vertical = view.orientation === "vertical";
   const scale = timeScale(view.domain, length);
@@ -69,41 +71,95 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
     omitted: [], unplaced: timeline.nodes.filter(n => !n.bounds), laneBands: [], crossExtent: 0 };
   let cross = crossStart + 6;
   const entries: TimelineEntry<N>[] = [];
+  const memberTracks = new Map<string, { track: number; pitch: number }>();
+  const geometry = new Map<string, { size: number; rail: number }>();
   const point = (along: number, across: number) => vertical ? { x: across, y: along } : { x: along, y: across };
-  for (const nodes of lanes.values()) {
+  for (const [lane, nodes] of lanes) {
     nodes.sort((a, b) => a.bounds.start - b.bounds.start || a.record.id.localeCompare(b.record.id));
-    for (const node of nodes) entries.push({ kind: "node", node });
+    const ends: number[] = [];
+    const tracks = nodes.map(node => {
+      entries.push({ kind: "node", node });
+      const available = ends.findIndex(end => end <= node.bounds.start);
+      const track = available < 0 ? ends.length : available;
+      ends[track] = node.placement.kind === "interval" && node.placement.end.kind === "ongoing" ? extentEnd : node.bounds.end;
+      return track;
+    });
+    const extra = Math.max(0, ends.length - 1);
+    const fitPitch = Math.min(7, 11 / Math.max(1, extra));
+    const zoomedPitch = fitPitch + (detailLifespanPitch - fitPitch) * Math.min(1, (laneZoom - 1) * 2);
+    const pitch = laneGrowthLimit === Infinity ? zoomedPitch :
+      Math.min(zoomedPitch, (11 + (laneZoom - 1) * laneGrowthLimit) / Math.max(1, extra));
+    nodes.forEach(({ record }, i) => memberTracks.set(record.id, { track: tracks[i]!, pitch }));
+    const h = heading(lane);
+    const chrome = (h ? (vertical ? h.width : h.height) + 4 : 0) + anchoredLaneChrome;
+    const fit = chrome + (vertical ? fitCardWidth : 66);
+    geometry.set(lane, { size: Math.min(laneLimit, fit + (laneZoom - 1) * Math.min(fit, laneGrowthLimit)),
+      rail: Math.max(0, extra * pitch - 11) });
   }
-  let sizes = vertical ? measure(entries) : [];
+  const measuredPacking = vertical || laneZoom > 1;
+  let sizes = measuredPacking ? measure(entries) : [];
   const members = (e: TimelineEntry<N>) => e.kind === "node" ? [e.node] : e.members;
+  const crossSize = (size: LabelSize) => vertical ? size.width : size.height;
+  const alongSize = (size: LabelSize) => vertical ? size.height : size.width;
+  const capacities = new Map<string, number>();
+  const laneCapacity = (lane: string) => capacities.get(lane) ?? 1;
   // A summary can be taller than its first member. Recheck only while a pass reduces the number of cards.
   for (;;) {
-    const next: TimelineEntry<N>[] = [];
-    for (let i = 0; i < entries.length;) {
-      const first = entries[i]!;
-      const start = members(first)[0]!;
-      const batch: Member<N>[] = [];
-      let right = 0;
-      do {
-        const row = members(entries[i]!);
-        const offset = (row[0]!.bounds.start - start.bounds.start) * pixels;
-        if (batch.length && (row[0]!.lane !== start.lane || offset >= right + 8 - 1e-6 ||
-          milestones.has(row[0]!.record.id))) break;
-        right = Math.max(right, offset + (vertical ? sizes[i]!.height : width));
-        batch.push(...row);
-        i++;
-      } while (i < entries.length);
-      if (batch.length === members(first).length) next.push(first);
-      else next.push({ kind: "group", members: batch, lane: start.lane,
-        title: title(batch),
-        id: JSON.stringify(batch.map(n => n.record.id).sort()),
-        bounds: { start: start.bounds.start, end: Math.max(...batch.map(n => n.bounds.end)) } });
+    const depths = new Map<string, number>();
+    if (laneZoom > 1) {
+      entries.forEach((entry, i) => {
+        const { lane } = members(entry)[0]!;
+        depths.set(lane, Math.max(depths.get(lane) ?? 0, crossSize(sizes[i]!)));
+      });
     }
+    for (const [lane, depth] of depths) {
+      const h = heading(lane);
+      const chrome = (h ? (vertical ? h.width : h.height) + 4 : 0) + anchoredLaneChrome;
+      const { size, rail } = geometry.get(lane)!;
+      const slots = Math.floor((size - chrome - rail + anchoredTrackGap + 1e-6) / (depth + anchoredTrackGap));
+      capacities.set(lane, Math.max(1, slots));
+    }
+    const next: TimelineEntry<N>[] = [];
+    let activeLane: string | undefined;
+    const slots: { index: number; end: number }[] = [];
+    const grouped = new Map<number, Member<N>[]>();
+    entries.forEach((entry, i) => {
+      const row = members(entry);
+      const start = row[0]!;
+      if (activeLane !== start.lane) {
+        activeLane = start.lane;
+        slots.length = 0;
+      }
+      const at = (start.bounds.start - view.domain.start) * pixels;
+      const end = at + (measuredPacking ? alongSize(sizes[i]!) : width);
+      const capacity = laneCapacity(start.lane);
+      // An overflow milestone starts the next cluster when this lane cannot otherwise pack parallel cards.
+      const free = slots.findIndex((slot, index) => (capacity > 1 || index === slots.length - 1) &&
+        slot.end + anchoredTrackGap - 1e-6 <= at);
+      if (free >= 0 || slots.length < capacity || milestones.has(start.record.id)) {
+        slots[free < 0 ? slots.length : free] = { index: next.length, end };
+        next.push(entry);
+        return;
+      }
+      // Extend the most recent colliding card, keeping its true start and reserving the union footprint.
+      const slot = slots.reduce((latest, candidate) => candidate.index > latest.index ? candidate : latest);
+      const target = grouped.get(slot.index) ?? [...members(next[slot.index]!)];
+      for (const member of row) target.push(member);
+      grouped.set(slot.index, target);
+      slot.end = Math.max(slot.end, end);
+    });
     if (next.length === entries.length) break;
+    for (const [index, batch] of grouped) {
+      batch.sort((a, b) => a.bounds.start - b.bounds.start || a.record.id.localeCompare(b.record.id));
+      const start = batch[0]!;
+      next[index] = { kind: "group", members: batch, lane: start.lane, title: title(batch),
+        id: JSON.stringify(batch.map(n => n.record.id).sort()),
+        bounds: { start: start.bounds.start, end: batch.reduce((end, node) => Math.max(end, node.bounds.end), start.bounds.end) } };
+    }
     entries.splice(0, entries.length, ...next);
-    if (vertical) sizes = measure(entries);
+    if (measuredPacking) sizes = measure(entries);
   }
-  if (!vertical) sizes = measure(entries);
+  if (!measuredPacking) sizes = measure(entries);
   let index = 0;
   let extraTracks = 0;
   for (const lane of lanes.keys()) {
@@ -111,8 +167,8 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
     const h = heading(lane);
     const titleBox = h ? { ...h, ...point(0, top) } : null;
     const rail = top + (h ? (vertical ? h.width : h.height) + 4 : 0);
-    const card = rail + 20;
-    // Cards normally share one track; only a milestone overlapping an earlier card's footprint opens another.
+    const geometryForLane = geometry.get(lane)!;
+    const card = rail + 20 + geometryForLane.rail;
     const placed: { entry: TimelineEntry<N>; glyph: ReturnType<typeof glyphFor>; size: LabelSize; track: number }[] = [];
     const ends: number[] = [];
     const depths: number[] = [];
@@ -145,8 +201,9 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
           edges.get(n.record.id)?.filter(e => ids.has(e.record.target)) ?? []) });
       }
     }
-    cross = rail + (depths.length ? depth : vertical ? width : 0) + anchoredLaneChrome;
-    layout.laneBands.push({ id: lane, cross: [top, cross - 4], title: titleBox });
+    cross = Math.max(top + geometryForLane.size,
+      rail + geometryForLane.rail + (depths.length ? depth : vertical ? width : 0) + anchoredLaneChrome);
+    layout.laneBands.push({ id: lane, cross: [top, cross - anchoredLaneGutter], title: titleBox });
   }
-  return { ...layout, crossExtent: cross, extraTracks };
+  return { ...layout, crossExtent: cross, extraTracks, memberTracks };
 }

@@ -4,7 +4,7 @@ import { actionKey } from "./timeline-action.js";
 import type { NormalizedPlacement } from "./temporal.js";
 import type { CalendarTicks, LabelSize, Point, TimelineView, layoutTimeline } from "./timeline.js";
 import { spokenPlacement } from "./timeline-annotations.js";
-import { clusterSpan, dressCard, preferredVerticalCard } from "./timeline-anchored.js";
+import { clusterSpan, dressCard, type anchoredLayout } from "./timeline-anchored.js";
 import { glyphFor } from "./timeline-glyph.js";
 import { timeScale } from "./timeline-viewport.js";
 import { renderTimelineRoutes } from "./timeline-route-plot.js";
@@ -25,7 +25,8 @@ export const axisInset = 16;
 
 export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   svg: SVGSVGElement, labels: HTMLElement, axis: HTMLElement, size: LabelSize, view: TimelineView,
-  layout: ReturnType<typeof layoutTimeline<N, E>> & { readonly overviewBands?: OverviewBands },
+  layout: ReturnType<typeof layoutTimeline<N, E>> & { readonly overviewBands?: OverviewBands;
+    readonly memberTracks: ReturnType<typeof anchoredLayout<N, E>>["memberTracks"] },
   nodeLabel: (node: N) => string,
   action: PlotAction,
   ticks: CalendarTicks | null,
@@ -136,22 +137,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
       strokes.set(stroke.dataset.member!, stroke);
     }
   }
-  // Allocate the rail in date order across card boundaries, independently of clustering.
-  const railEnds = new Map<string, number[]>();
-  const tracks = new Map<string, number>();
   const memberOrigins = new Map<string, Point>();
-  for (const { entry } of layout.marks) {
-    for (const node of entry.kind === "group" ? entry.members : [entry.node]) {
-      const ends = railEnds.get(node.lane) ?? [];
-      const { start, end } = node.bounds!;
-      const available = ends.findIndex(until => until <= start);
-      const track = available < 0 ? ends.length : available;
-      ends[track] = node.placement.kind === "interval" && node.placement.end.kind === "ongoing"
-        ? captions.extentEnd : end;
-      railEnds.set(node.lane, ends);
-      tracks.set(node.record.id, track);
-    }
-  }
   for (const { entry, label, origin } of layout.marks) {
     const isGroup = entry.kind === "group";
     const id = isGroup ? entry.id : entry.node.record.id;
@@ -172,19 +158,19 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
       delete button.dataset.story;
     }
     button.title = name;
-    dressCard(button, entry, level, role, vertical && label.width < preferredVerticalCard);
+    dressCard(button, entry, level, role);
     fitLabel(button, label.x, label.y, label, parent);
     occupied.push(label);
     const members = isGroup ? entry.members : [entry.node];
     const emphasis = captions.story?.emphasis(entry.kind, id);
     if (emphasis) button.dataset.story = emphasis;
-    const pitch = Math.min(7, 11 / Math.max(1, railEnds.get(lane)!.length - 1));
     for (const node of members) {
+      const { track, pitch } = layout.memberTracks.get(node.record.id)!;
       const target = element("g", { "data-gt-mark": actionKey("node", node.record.id) }, marks ?? group);
       const story = captions.story?.emphasis("node", node.record.id);
       if (story) target.dataset.story = story;
       const glyph = glyphFor({ kind: "node", node }, scale.project);
-      const cross = (vertical ? origin.x : origin.y) + tracks.get(node.record.id)! * pitch;
+      const cross = (vertical ? origin.x : origin.y) + track * pitch;
       const at = point(glyph.start, cross);
       memberOrigins.set(node.record.id, at);
       noteDetailCardDates(node.placement, frame.noteEncoding);

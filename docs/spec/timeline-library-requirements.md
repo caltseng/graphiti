@@ -162,8 +162,10 @@ inspectable even at maximum zoom, and aggregate connections retain types, counts
 and original IDs. A host-designated milestone record, or the earliest record of a
 milestone era, keeps its own card (or a cluster it starts) at its true date on
 another card track of its lane instead of joining an earlier card; earlier
-members keep their own start and name, and hosts that designate nothing keep one
-card track per lane. On the initial vertical fit, expose an in-window designated
+members keep their own start and name. At fit, non-milestone cards share one
+track per lane. Zoom allocates additional tracks when their measured footprints
+fit across the lane, including for co-dated cards. Wrap card names without
+ellipses and keep every date qualifier intact. On the initial vertical fit, expose an in-window designated
 milestone using cross-axis scrolling when wrapping and narrowing cannot bring it
 fully into view. Internal edges remain accessible through details even when not
 drawn. Expansion preserves dates and membership; repeated small threshold
@@ -178,7 +180,8 @@ the visible time domain, not raw zoom factor, across orientation, resize and
 host detail-panel changes, subject to reported limits. Provide pan, zoom, fit,
 reset and reveal-by-ID; reject invalid ranges explicitly.
 
-**Accept when:** pointer/pinch zoom preserves its temporal anchor; callbacks
+**Accept when:** pointer/pinch zoom preserves its temporal and lane anchors
+within 2 CSS px when the domain and scroll bounds permit it; callbacks
 report the actual resulting domain. State serialization has a documented stable
 schema for host history/deep links. Dataset updates follow documented clamp/reset
 rules and report selection invalidation instead of inheriting stale globals.
@@ -196,8 +199,9 @@ Support mouse/trackpad, relevant native scrolling, primary-button click-and-drag
 pan, one-finger pan, two-finger pinch and finger-transition/cancellation rebasing.
 Adding or lifting a contact must preserve scale until the pinch separation changes,
 including when touch samples arrive before the next paint.
-The idle round-unit settle must not move the camera while a contact remains down.
-Expose keyboard and button-operable earlier/later, zoom and fit actions.
+Zoom around the pointer or pinch midpoint on both axes, and around the plot
+center for keyboard and button zoom. Wheel and pinch must not snap away from
+that anchor at idle. Expose keyboard and button-operable earlier/later, zoom and fit actions.
 Distinguish activation from gestures.
 
 **Accept when:** a primary-button drag starting anywhere in the plot, including

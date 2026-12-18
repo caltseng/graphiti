@@ -566,6 +566,37 @@ configuration changes, and the OS preference.
 
 ## Production-scale timeline
 
+### Two-axis zoom
+
+The hosted timeline suite includes a synthetic Church History-shaped case with
+classic scrollbars. It checks both orientations, a 2 CSS px anchor tolerance
+on both axes, return to fit, full card names, and separation of the two 1534
+entries. The detail check requires at least 16 CSS px between lifespan stroke
+edges at desktop widths. In the 390 CSS px explicit-years fixtures, the
+compact rail and border-aware initial reveal kept a dated card in view in
+every sampled frame of the 600 px pan, with or without lane titles. Using
+the full desktop rail pitch on the same phone left the titled plot blank in
+the last part of the pan, even with the border-aware reveal.
+
+Local Chromium 145.0.7632.6 on Windows (Ryzen 9 5900HS, 1440x900) passed the
+Church History-shaped test. On the production fixture, development samples
+recorded 16.7 ms pan p95 and no pan long tasks in either orientation; one
+horizontal wheel paint (107.7 ms) and one vertical button and wheel paint
+(112.3 and 101 ms) missed the unchanged 100 ms budget. The unmodified base
+passed horizontal zoom and also missed the vertical budget (140.7, 140.1,
+and 127 ms for button, wheel, and pinch). The phone endpoint case failed with
+the same missing continuation labels on both revisions. These samples are
+not hosted results.
+
+The final local candidate recorded 16.8 ms pan p95 and no pan long tasks
+in both orientations. Zoom paint (button / wheel / pinch) was 147 / 131 /
+157 ms horizontal and 179 / 152 / 175 ms vertical. Vertical button and pinch
+also exceeded the 150 ms task limit. The earlier baseline was not repeated
+alongside this final run, so these numbers establish local budget misses,
+not a measured regression against main. The vertical springback animation
+failed once in the combined suite and passed in a focused run on both the
+candidate and main.
+
 ### True-date calendar (local development)
 
 Chromium 145.0.7632.6, Windows 10.0.26300, Ryzen 9 5900HS, 16 logical CPUs,
