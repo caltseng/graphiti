@@ -101,6 +101,49 @@ at 1606 rather than occupying that space with displaced cards.
 
 ## The zoom ladder
 
+The approved two-axis design adds 25% of the fit lane dimension per doubling
+of time zoom (fit 1×, +2 1.5×, +4 2×, capped at 2×). The dimension is width
+in vertical calendars and height in horizontal calendars. Text does not scale.
+Vertical plots narrower than 600 CSS px cap the lane-width budget and
+lifespan rail growth at 16 CSS px each, trading track clearance for neighboring
+cards in the same view. A lane can still need more space for its wrapped cards.
+Depth goes to wider wrapped cards, more card tracks and room for lifespan
+lines and relationship curves. The rail shares each lane's growth budget:
+by +2 it targets 22 CSS px center to center (16 CSS px between strokes), and
+packs closer when that pitch would exceed the available growth. A desktop
+vertical lane spends the remaining growth on card width; a narrow one keeps
+the full 16 CSS px of card growth because its rail is already capped. At the
+desktop vertical cap,
+card growth leaves room for two cards and a split rail even when lane titles
+are hidden. At detail zoom,
+co-dated members can occupy different tracks at their shared date instead of
+requiring more time-axis separation. A new track opens when its own deepest
+card, plus gaps, still fits the lane; a taller card elsewhere in the lane does
+not count against it. Cards are placed on the tracks packing chose, so a later
+card that fits an existing deep track does not deepen a shallow one and grow
+the lane.
+
+Names wrap rather than truncate. A cluster without a curated, era or host
+title uses its members' names when they fit two lines at the card width, and
+otherwise the earliest member's full name; the card still shows the member
+count and span. A milestone cluster title longer than two lines at its lane's
+width widens the card instead.
+
+Zoom holds the date and proportional position in the lane beneath the
+pointer or pinch midpoint. Buttons and keys use the plot center. Domain and
+lane-scroll limits clamp this behavior at the edges; neither axis snaps on
+zoom settle.
+
+| Approved before/after comparison | Fit | +2 | +4 |
+| --- | --- | --- | --- |
+| Desktop vertical | [Fit](mocks/timeline/lane-zoom-desktop-vertical-fit.png) | [+2](mocks/timeline/lane-zoom-desktop-vertical-plus2.png) | [+4](mocks/timeline/lane-zoom-desktop-vertical-plus4.png) |
+| Desktop horizontal | [Fit](mocks/timeline/lane-zoom-desktop-horizontal-fit.png) | [+2](mocks/timeline/lane-zoom-desktop-horizontal-plus2.png) | [+4](mocks/timeline/lane-zoom-desktop-horizontal-plus4.png) |
+| Phone vertical | [Fit](mocks/timeline/lane-zoom-phone-vertical-fit.png) | [+2](mocks/timeline/lane-zoom-phone-vertical-plus2.png) | [+4](mocks/timeline/lane-zoom-phone-vertical-plus4.png) |
+| Phone horizontal | [Fit](mocks/timeline/lane-zoom-phone-horizontal-fit.png) | [+2](mocks/timeline/lane-zoom-phone-horizontal-plus2.png) | [+4](mocks/timeline/lane-zoom-phone-horizontal-plus4.png) |
+
+These are synthetic design comparisons. Actual split points depend on measured
+card and lane footprints, not on the number of zoom steps.
+
 Levels switch on visible span (thresholds are starting points, to be tuned with hysteresis).
 
 The historical m1–m14 matrix is superseded by the true-date matrix above. At every zoom in both orientations, each card starts within 2 px of its date;

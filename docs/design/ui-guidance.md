@@ -88,6 +88,9 @@ At narrow widths, wrap lane titles and narrow vertical cards, including mileston
 tracks, before scrolling. Opening a filtered window must not scroll away labels
 the reader can already see. If a narrow years window needs an initial cross-scroll,
 fully fit an in-window card and favor columns that stay useful during nearby time pans.
+Calendar zoom changes both time and lane size without enlarging text. Keep the date
+and lane position under the input anchor, and use the extra lane space for branches and
+non-overlapping cards at their true dates.
 12. **Selection never moves the reader.** No scroll jumps or focus moves away from the chart;
     details appear in the host sidebar or next to the selection, never in a duplicate panel. "I
     clicked into something and this is super hard to understand what is going on here"

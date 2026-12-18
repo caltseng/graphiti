@@ -566,6 +566,81 @@ configuration changes, and the OS preference.
 
 ## Production-scale timeline
 
+### Two-axis zoom
+
+The hosted timeline suite includes a synthetic Church History-shaped case with
+classic scrollbars. It checks both orientations, a 2 CSS px anchor tolerance
+on both axes, return to fit, full card names, and separation of the two 1534
+entries. The detail check requires at least 16 CSS px between lifespan stroke
+edges at desktop widths. In the 390 CSS px explicit-years fixtures, the
+compact rail and border-aware initial reveal kept a dated card in view in
+every sampled frame of the 600 px pan, with or without lane titles. Using
+the full desktop rail pitch on the same phone left the titled plot blank in
+the last part of the pan, even with the border-aware reveal.
+
+Local Chromium 145.0.7632.6 on Windows (Ryzen 9 5900HS, 1440x900) passed the
+Church History-shaped test. On the production fixture, development samples
+recorded 16.7 ms pan p95 and no pan long tasks in either orientation; one
+horizontal wheel paint (107.7 ms) and one vertical button and wheel paint
+(112.3 and 101 ms) missed the unchanged 100 ms budget. The unmodified base
+passed horizontal zoom and also missed the vertical budget (140.7, 140.1,
+and 127 ms for button, wheel, and pinch). The phone endpoint case failed with
+the same missing continuation labels on both revisions. These samples are
+not hosted results.
+
+The final local candidate recorded 16.8 ms pan p95 and no pan long tasks
+in both orientations. Zoom paint (button / wheel / pinch) was 147 / 131 /
+157 ms horizontal and 179 / 152 / 175 ms vertical. Vertical button and pinch
+also exceeded the 150 ms task limit. The earlier baseline was not repeated
+alongside this final run, so these numbers establish local budget misses,
+not a measured regression against main. The vertical springback animation
+failed once in the combined suite and passed in a focused run on both the
+candidate and main.
+
+[Hosted run 50315080690](https://github.com/caltseng/graphiti/actions/runs/50315080690)
+passed calendar interaction and pan continuity. The separate 10,000-record
+Observatory gate missed the vertical overview budget (549.1 ms against
+450 ms); its other levels passed. The combined browser gate also failed
+wheel-focus, relationship clipping/trace, and crowded-milestone cases.
+A focused Windows comparison passed all seven on the base, reproduced the
+four motion and relationship failures on the rework, and did not reproduce
+the three hosted milestone failures. The motion and wire tests pass locally
+with fixtures that preserve the conditions they exercise: a group that
+must fold, a trace that can begin from a standalone card, and a tip too
+wide for the entire time domain.
+
+A paired local 10,000-record sample (same Windows host, Chromium, and
+Observatory sampler) recorded overview paints of 904 ms on `dc0a23eb`
+and 1,400 ms on the rework. The months trace showed less time in script
+on the rework but a new 577 ms layerization slice. The existing trace
+defaults to years and months; `GRAPHITI_SCALE_ZOOM_TRACE_LEVELS=overview,months`
+selects the failed overview and the months step. Capping the rail at the
+lane's growth budget reduced the longest months layerization slice to
+6 ms and the months paint from 6,612 to 4,001 ms. Overview still took
+1,322 ms (about 354 ms of style updates and 226 ms of layout on the
+renderer main thread). Giving the rail first claim on growth let the
+densest lanes reuse their card measurements; the next sample took 853 ms
+for overview and 4,300 ms for months. These single samples inform
+diagnosis; they do not establish hosted timing or replace the unchanged
+gate.
+
+[Hosted run 50320569569](https://github.com/caltseng/graphiti/actions/runs/50320569569)
+on `244099fe` (Ubuntu 24.04, AMD EPYC 7763) passed the 10,000-record
+Observatory gate (vertical overview 304.3 ms) and the production zoom budgets
+(vertical button / wheel / pinch 70.8 / 85.6 / 81 ms). This runner class
+differs from the earlier Xeon 8573C miss, so it does not establish a matched
+comparison. The three crowded-milestone cases failed again; the new
+diagnostics showed the 1907 card ending 16 and 26 CSS px past the plot at
+1440 and 390 px. Without the former two-line clamp, its generated cluster title
+("first · last" member names) wrapped to six lines in Linux fonts. Forcing
+Verdana in local Chromium reproduced the hosted bounds exactly.
+The narrow selection case also failed: with the rail taking the growth, every
+phone card in the 16-year window became a cluster. Generated titles now fall
+back to the earliest full name when the pair exceeds two lines. Long milestone
+titles widen relative to the lane width, and narrow cards keep their 16 CSS px
+of growth. With those changes, all three cases pass locally under Verdana and
+the default font, and the selection case passes.
+
 ### True-date calendar (local development)
 
 Chromium 145.0.7632.6, Windows 10.0.26300, Ryzen 9 5900HS, 16 logical CPUs,

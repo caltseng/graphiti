@@ -75,14 +75,153 @@ const cards = (page) => page.evaluate(() => {
       const [kind, payload] = JSON.parse(card.dataset.gtAction);
       const rect = card.getBoundingClientRect();
       return { kind, ids: kind === "group" ? payload : [payload], start: along(rect), visible: card.checkVisibility() && rect.width > 0,
-        left: rect.left, right: rect.right, width: rect.width, fullyInPlot: rect.left >= axis.right - 1 &&
+        left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width,
+        fullyInPlot: rect.left >= axis.right - 1 &&
           rect.right <= right + 1 && rect.top >= box.top && rect.bottom <= bottom + 1,
         text: card.firstChild.textContent };
     });
-  return { anchors, cards: list, scroll: viewport.scrollLeft, right, overflow: viewport.scrollWidth - viewport.clientWidth };
+  return { anchors, cards: list, scroll: viewport.scrollLeft, right, bottom, axisRight: axis.right,
+    overflow: viewport.scrollWidth - viewport.clientWidth };
 });
 
 const memberCard = ({ cards }, id) => cards.find((card) => card.ids.includes(id));
+
+test("P0-04 / P0-06: cross-axis zoom opens co-dated cards and anchors all zoom inputs", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 }, hasTouch: true, reducedMotion: "reduce" },
+    { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+  const data = [
+    ["West", [["start", "Roman Catholic Church", 1054, 2016]]],
+    ["English", [["english", "English Reformation", 1534, 1600], ["england", "Church of England", 1534, 2016]]],
+    ...Array.from({ length: 10 }, (_, i) => [`Region ${i}`, [[`r-${i}`, "Regional assembly", 1650 + i, 2016]]]),
+    ["East", [["end", "Eastern churches", 2016, 2017]]],
+  ];
+  const viewport = page.locator("#milestone-probe .gt-viewport");
+  const sample = () => viewport.evaluate(plot => {
+    const vertical = window.probe.getView().orientation === "vertical";
+    const cross = (rect) => vertical ? rect.left : rect.top;
+    const along = (rect) => vertical ? rect.top : rect.left;
+    const rect = plot.getBoundingClientRect();
+    const scrollKey = vertical ? "scrollLeft" : "scrollTop";
+    const length = vertical ? plot.clientWidth : plot.clientHeight;
+    const crossCenter = cross(rect) + (vertical ? plot.clientLeft : plot.clientTop) + length / 2;
+    const titles = [...plot.querySelectorAll(".gt-lane-title[data-gt-lane-focus]")].map(node => cross(node.getBoundingClientRect()));
+    const { domain } = window.probe.getView();
+    const world = plot.querySelector(".gt-surface svg");
+    const edge = world.getBoundingClientRect();
+    const inset = Number(world.querySelector("g[transform]").getAttribute("transform").match(/\d+/g)[vertical ? 1 : 0]);
+    const timeLength = (vertical ? edge.height : edge.width) - inset - 16;
+    return { titles, crossCenter, domain, timeLength, leading: along(edge) + inset, scroll: plot[scrollKey] };
+  });
+  const atPixel = (sample, date) => sample.leading + (date - sample.domain.start) * sample.timeLength /
+    (sample.domain.end - sample.domain.start);
+  const dateAt = (sample, pixel) => sample.domain.start + (pixel - sample.leading) *
+    (sample.domain.end - sample.domain.start) / sample.timeLength;
+  for (const orientation of ["vertical", "horizontal"]) {
+    await mountLanes(page, { orientation, data, fullHeight: true });
+    await nextFrame(page);
+    const fit = await sample();
+    assert.equal(memberCard(await cards(page), "english").ids.length, 2);
+    await viewport.evaluate((plot, vertical) => {
+      if (vertical) plot.scrollLeft = 100;
+      else plot.scrollTop = 100;
+    }, orientation === "vertical");
+    for (const input of ["button", "wheel", "pinch", "keyboard"]) {
+      const before = await sample();
+      const { crossCenter } = before;
+      const alongCenter = before.leading + before.timeLength / 2;
+      const lane = before.titles.findIndex((start, i) => start <= crossCenter && crossCenter < before.titles[i + 1]);
+      assert.ok(lane >= 0);
+      const fraction = (crossCenter - before.titles[lane]) / (before.titles[lane + 1] - before.titles[lane]);
+      const date = dateAt(before, alongCenter);
+      const [x, y] = orientation === "vertical" ? [crossCenter, alongCenter] : [alongCenter, crossCenter];
+      if (input === "button") await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+      if (input === "keyboard") await viewport.press("=");
+      if (input === "wheel") {
+        await page.mouse.move(x, y);
+        await page.keyboard.down("Control");
+        await page.mouse.wheel(0, -350);
+        await page.keyboard.up("Control");
+      }
+      if (input === "pinch") {
+        const cdp = await page.context().newCDPSession(page);
+        const touch = (type, radius) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: radius
+          ? [{ id: 1, x: x - radius, y }, { id: 2, x: x + radius, y }] : [] });
+        await touch("touchStart", 40);
+        await touch("touchMove", 80);
+        await touch("touchEnd");
+        await cdp.detach();
+      }
+      await page.waitForFunction(span => {
+        const { start, end } = window.probe.getView().domain;
+        return end - start < span;
+      }, before.domain.end - before.domain.start);
+      await nextFrame(page);
+      const after = await sample();
+      const laneWidth = after.titles[lane + 1] - after.titles[lane];
+      assert.ok(laneWidth > before.titles[lane + 1] - before.titles[lane], `${orientation} ${input}: grows lane`);
+      assert.ok(Math.abs(after.titles[lane] + laneWidth * fraction - crossCenter) <= 2, `${orientation} ${input}: lane anchor`);
+      assert.ok(Math.abs(atPixel(after, date) - alongCenter) <= 2, `${orientation} ${input}: date anchor`);
+    }
+    const detail = await cards(page);
+    const english = memberCard(detail, "english"), england = memberCard(detail, "england");
+    assert.equal(english.text, "English Reformation", orientation);
+    assert.equal(england.text, "Church of England", orientation);
+    assert.ok(Math.abs(english.start - england.start) <= 2);
+    const gap = await viewport.evaluate((plot, vertical) => {
+      const coordinate = vertical ? "x1" : "y1";
+      const tracks = ["english", "england"].map(id => plot.querySelector(`line[data-member="${id}"]`));
+      const distance = Math.abs(Number(tracks[0].getAttribute(coordinate)) -
+        Number(tracks[1].getAttribute(coordinate)));
+      return distance - tracks.reduce((width, track) => width + parseFloat(getComputedStyle(track).strokeWidth) / 2, 0);
+    }, orientation === "vertical");
+    assert.ok(gap >= 16, `${orientation}: ${gap}px clear between tracks`);
+    assert.deepEqual((await labelOverlaps(page.locator("#milestone-probe"))).overlaps, []);
+    await page.getByRole("button", { name: "Fit timeline", exact: true }).click();
+    await nextFrame(page);
+    const fitted = await sample();
+    assert.ok(Math.abs((fitted.titles[1] - fitted.titles[0]) - (fit.titles[1] - fit.titles[0])) <= 1);
+    assert.equal(memberCard(await cards(page), "english").ids.length, 2);
+  }
+
+  await mountLanes(page, { orientation: "vertical", data, fullHeight: true, hideLaneTitles: true });
+  await nextFrame(page);
+  assert.equal(memberCard(await cards(page), "english").ids.length, 2);
+  for (let step = 0; step < 4; step++) {
+    await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+    await nextFrame(page);
+  }
+  const untitled = await cards(page);
+  const english = memberCard(untitled, "english"), england = memberCard(untitled, "england");
+  assert.equal(english.text, "English Reformation", "untitled vertical lane");
+  assert.equal(england.text, "Church of England", "untitled vertical lane");
+  assert.ok(Math.abs(english.start - england.start) <= 2);
+  assert.ok(english.right <= england.left || england.right <= english.left);
+});
+
+test("P0-04: a taller, later card in the lane does not regroup co-dated cards that fit", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" },
+    { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+  const data = [
+    ["West", [["start", "Roman Catholic Church", 1054, 2016]]],
+    ["English", [["english", "English Reformation", 1534, 1600], ["england", "Church of England", 1534, 2016],
+      ["settlement", "Elizabethan Religious Settlement of the Churches of England, Wales and Ireland", 1560, 1600]]],
+    ...Array.from({ length: 10 }, (_, i) => [`Region ${i}`, [[`r-${i}`, "Regional assembly", 1650 + i, 2016]]]),
+    ["East", [["end", "Eastern churches", 2016, 2017]]],
+  ];
+  await mountLanes(page, { orientation: "horizontal", data, fullHeight: true });
+  await nextFrame(page);
+  for (let step = 0; step < 4; step++) {
+    await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+    await nextFrame(page);
+  }
+  const detail = await cards(page);
+  const english = memberCard(detail, "english"), england = memberCard(detail, "england");
+  assert.deepEqual(english.ids, ["english"]);
+  assert.deepEqual(england.ids, ["england"]);
+  assert.ok(english.bottom <= england.top || england.bottom <= english.top);
+  const settlement = memberCard(detail, "settlement");
+  if (settlement) assert.deepEqual(settlement.ids, ["settlement"]);
+});
 
 const days = (year) => Date.UTC(year, 0, 1) / 86_400_000;
 const crowded = [
@@ -110,7 +249,10 @@ for (const [width, height, dpr] of [[1440, 900, 1], [1227, 870, 1.5], [390, 844,
     const milestone = memberCard(drawn, "milestone");
     const screenshots = process.env.GRAPHITI_TIMELINE_POOL_SCREENSHOTS;
     if (screenshots) await page.screenshot({ path: join(screenshots, `crowded-milestone-${width}.png`) });
-    t.diagnostic(`milestone x=${milestone.left.toFixed(1)}–${milestone.right.toFixed(1)}, plot right=${drawn.right}, scroll=${drawn.scroll}, overflow=${drawn.overflow}`);
+    t.diagnostic(`milestone x=${milestone.left.toFixed(1)}..${milestone.right.toFixed(1)}, ` +
+      `y=${milestone.top.toFixed(1)}..${milestone.bottom.toFixed(1)}, ` +
+      `plot right=${drawn.right}, bottom=${drawn.bottom}, axis right=${drawn.axisRight}, ` +
+      `scroll=${drawn.scroll}, overflow=${drawn.overflow}`);
     assert.ok(Math.abs(milestone.start - drawn.anchors.milestone) <= 2, "the card is anchored to its own date");
     const expected = drawn.anchors["0-0"] + (drawn.anchors["15-2"] - drawn.anchors["0-0"]) *
       (days(1907) - days(1054)) / (days(2016) - days(1054));

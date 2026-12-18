@@ -10,9 +10,8 @@ interface GestureCamera {
   /** Drag: translate the domain so the date at from follows the pointer to to. */
   move(from: number, to: number, cross: number): void;
   endDrag(commit: boolean): void;
-  /** Wheel: scale the domain about the date at at. */
-  zoom(at: number, factor: number): void;
-  startPinch(at: number): (to: number, factor: number, cross: number) => void;
+  zoom(at: Position, factor: number): void;
+  startPinch(at: Position): (to: Position, factor: number) => void;
   endPinch(): void;
 }
 
@@ -27,11 +26,11 @@ export function bindTimelineGestures(surface: HTMLElement, camera: GestureCamera
     move: (from, to) => camera.move(from.x, to.x, to.y - from.y),
     endDrag: (commit) => camera.endDrag(commit),
     startPinch(at) {
-      const move = camera.startPinch(at.x);
-      return (to, factor) => move(to.x, factor, to.y - at.y);
+      const move = camera.startPinch({ along: at.x, cross: at.y });
+      return (to, factor) => move({ along: to.x, cross: to.y }, factor);
     },
     endPinch: () => camera.endPinch(),
-    zoom: (event, factor) => camera.zoom(camera.position(event).along, factor),
+    zoom: (event, factor) => camera.zoom(camera.position(event), factor),
     captureOnDown(event) {
       if (event.pointerType === "touch") return false;
       const control = event.target instanceof Element ? event.target.closest("button") : null;

@@ -13,6 +13,7 @@ import { layoutOverview } from "../dist/timeline-overview.js";
 import { chooseColumns, layoutVerticalColumns, narrowDetailOrientation } from "../dist/timeline-vertical.js";
 import { selectedStory, storyEmphasis } from "../dist/timeline-story.js";
 import { createTimeline, resetTimelineView, timeScale } from "../dist/timeline.js";
+import { anchoredLayout } from "../dist/timeline-anchored.js";
 import { states, statesOptions, statesPresentation } from "../demo/ww2-fixtures.mjs";
 
 const domain = (years) => ({ start: 0, end: years * 365.2425 });
@@ -310,4 +311,21 @@ test("V: vertical columns anchor every body at its true start and share one card
     }
   }
   assert.ok(layout.marks.every(({ label }) => label.y + label.height <= length));
+});
+
+test("P0-04: zoomed lanes place cards on the tracks that packing fitted within the lane", () => {
+  const point = (id, year) => ({ id, kind: "event", lane: "church", at: { kind: "point", date: { value: year } } });
+  const depth = { england: 41, reformation: 84, settlement: 84 };
+  const build = (...nodes) => createTimeline({ nodes, edges: [] }, { placementOf: (n) => n.at, edgePlacementOf: (e) => e.at, isStructural: () => false,
+    lanes: { order: ["church"], of: (n) => n.lane } }).value;
+  const lay = (timeline) => anchoredLayout(timeline, resetTimelineView(timeline, { start: 0, end: 1 }, "horizontal"),
+    1000, 0, 100, () => "Cluster",
+    (entries) => entries.map(e => ({ width: 100, height: e.kind === "node" ? depth[e.node.record.id] : 84 })),
+    () => undefined, new Set(), 2);
+  const pair = lay(build(point("reformation", "1534"), point("england", "1534")));
+  const all = lay(build(point("reformation", "1534"), point("england", "1534"), point("settlement", "1560")));
+  assert.equal(all.marks.length, 3, "the co-dated pair stays separate");
+  assert.equal(all.crossExtent, pair.crossExtent, "a later card that fits an existing track does not grow the lane");
+  const across = (id) => all.marks.find(m => m.entry.kind === "node" && m.entry.node.record.id === id).label.y;
+  assert.equal(across("settlement"), across("reformation"));
 });

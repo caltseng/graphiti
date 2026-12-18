@@ -6,7 +6,7 @@ import type { GraphEdge, GraphNode } from "./index.js";
 import { actionKey, memberActionKey, parseActionKey } from "./timeline-action.js";
 import {
   clampDomain, formatCalendarRange, layoutTimeline, panDomain, parseTimelineView, resetTimelineView,
-  revealDomain, revealTimelineSelection, updateTimelineView, zoomDomain,
+  revealDomain, revealTimelineSelection, updateTimelineView,
 } from "./timeline.js";
 import type {
   CalendarTicks, LabelSize, TimeDomain, Timeline, TimelineDensity, TimelineMark, TimelineNode, TimelineOrientation, TimelineRoute, TimelineView,
@@ -38,7 +38,8 @@ import { annotationBounds, decorateEventLabel, layoutTimeAnnotations, timeAnnota
 import type { TimeAnnotations } from "./timeline-months.js";
 import { detailCaptionTexts, planDetailRelationships, type DetailRelationships } from "./timeline-detail-routes.js";
 import {
-  anchoredLaneChrome, anchoredLayout, anchoredTrackGap, clusterSpan, dressCard, preferredVerticalCard,
+  anchoredLaneChrome, anchoredLaneGutter, anchoredLayout, anchoredTrackGap, clusterSpan, dressCard, laneZoomFactor,
+  preferredVerticalCard, verticalCardGrowth,
 } from "./timeline-anchored.js";
 import { columnLaneMinimum, narrowDetailOrientation } from "./timeline-vertical.js";
 import { selectedStory, storyEmphasis, storySentences } from "./timeline-story.js";
@@ -294,12 +295,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const glide = createGlide(win);
   const gliding = () => motionSettings.enabled("glide") && motionSettings.level() === "full";
   let dragDomain: TimeDomain | undefined;
-  let snapTimer: number | undefined;
-  let pinchNeedsSnap = false;
-  const clearSnap = () => {
-    if (snapTimer !== undefined) win.clearTimeout(snapTimer);
-    snapTimer = undefined;
-  };
   // The axis overlays the scrolling plot without scrolling with it, so dates stay visible across lanes.
   const axis = el(doc, "div", "gt-axis");
   axis.setAttribute("aria-hidden", "true");
@@ -569,6 +564,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let recheckCrossGutter = false;
   let crossScroll = 0;
   let zoomInput: ZoomInput = "step";
+  type LaneAnchor = { lane: string; fraction: number };
+  let laneZoomAnchor: { domain: TimeDomain; point: LaneAnchor; cross: number } | undefined;
   let zoomAnchor: { domain: TimeDomain; vertical: boolean; pixel: number; date: number;
     length: number; origin: number; input: ZoomInput } | undefined;
   const clientOrigin = (vertical: boolean) => {
@@ -940,7 +937,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   // Relative steps start from where a running glide is now, not from where it began.
   const zoom = (factor: number) => {
     haltGlide();
-    apply({ ...view, domain: zoomDomain(view.domain, factor, 0.5, extent()).domain });
+    const along = length() / 2;
+    const cross = (view.orientation === "vertical" ? viewport.clientWidth : viewport.clientHeight) / 2;
+    moveDomain(view.domain, along, along, factor, length(), "step", laneAnchorAt(cross), cross);
   };
   const pan = (fraction: number) => {
     haltGlide();
@@ -1626,31 +1625,45 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (vertical && laneWidth - headingWidth - 42 < preferredVerticalCard) {
       inline = fitTitles();
     }
+    if (vertical && focusedLane !== undefined) inline = Math.min(inline, preferredVerticalCard);
+    const bounds = extent();
+    const laneZoom = laneZoomFactor(bounds.end - bounds.start, span());
+    let fitCardWidth = inline;
+    if (vertical) inline = fitCardWidth + Math.round((width < 600 ? 16 : verticalCardGrowth) * (laneZoom - 1));
     const laneIndices = new Map(shownLanes.map((lane, i) => [lane, i] as const));
     const milestoneIds = milestones();
     const layoutCards = () => anchoredLayout({ ...scoped, lanes: shownLanes }, view, frame.axisLength,
       annotationLayout.crossStart, inline, members =>
         nameCluster(members, cardLabel, inline, laneTitle(members[0]!.lane)),
-      entries => measureBatch(entries.map(entry => () => {
+      (entries, cardWidthFor) => measureBatch(entries.map(entry => () => {
         const text = entry.kind === "node" ? cardLabel(entry.node.record) : entry.title;
+        const laneWidth = cardWidthFor(entry.kind === "node" ? entry.node.lane : entry.lane);
+        // A milestone cluster whose title exceeds two lines at the lane width widens instead of growing tall.
+        const cardWidth = vertical && entry.kind === "group" && text.length > Math.floor((laneWidth - 16) / 7) * 2 &&
+          milestoneIds.has(entry.members[0]!.record.id)
+          ? Math.max(laneWidth, 120) : laneWidth;
         const role = entry.kind === "node" ? options.presentationData?.role?.(entry.node.record) : undefined;
         const dates = entry.kind === "node" ? visibleContext(entry.node.placement) :
           `${entry.members.length}:${clusterSpan(entry.members, shownLevel)}`;
-        const compact = vertical && inline < preferredVerticalCard;
-        return measureNode(JSON.stringify([entry.kind, inline, text, dates, role]), () => {
+        return measureNode(JSON.stringify([entry.kind, cardWidth, text, dates, role]), () => {
           const probe = timelineButton(doc, text);
-          dressCard(probe, entry, shownLevel, role, compact);
-          probe.style.inlineSize = probe.style.maxInlineSize = `${inline}px`;
+          dressCard(probe, entry, shownLevel, role);
+          probe.style.inlineSize = probe.style.maxInlineSize = `${cardWidth}px`;
           return probe;
         });
-      })), lane => titles[laneIndices.get(lane)!], milestoneIds);
+      })), lane => titles[laneIndices.get(lane)!], milestoneIds, laneZoom, fitCardWidth, bounds.end,
+      vertical && focusedLane !== undefined ? laneBudget : Infinity, vertical && width < 600 ? 16 : Infinity);
     let plotLayout = layoutCards();
-    while (vertical && plotLayout.crossExtent > width && plotLayout.extraTracks > 0) {
+    if (vertical && focusedLane !== undefined && plotLayout.crossExtent > width && inline > minCard) {
+      inline = Math.max(minCard, inline - Math.ceil(plotLayout.crossExtent - width));
+      plotLayout = layoutCards();
+    }
+    while (laneZoom === 1 && vertical && plotLayout.crossExtent > width && plotLayout.extraTracks > 0) {
       // Share the remaining width across all tracks, including those in single-track lanes.
       const before = titles;
       const fit = fitTitles(plotLayout.extraTracks);
       if (fit >= inline && titles === before) break;
-      inline = Math.min(fit, inline);
+      fitCardWidth = inline = Math.min(fit, inline);
       plotLayout = layoutCards();
     }
     const plan = { plotLayout, scoped, axisCross, annotationLayout, inline, groupedDetail: true, measureNode, measureBatch };
@@ -1758,6 +1771,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     previewController.beginPaint();
     const plot = renderTimelinePlot(svg, labels, axis, size, view, plotLayout, options.nodeLabel,
       plotAction, ticks, laneTitle, laneHeading, { ...captions, reuseMarks: data, chunkRelationships: chunkRoutes });
+    const laneAnchor = laneZoomAnchor;
+    if (laneAnchor?.domain === view.domain) placeLaneAnchor(plotLayout, laneAnchor.point, laneAnchor.cross);
     const drawn = new Set<TimelineKeyEntry>();
     const noteDrawn = () => {
       for (const [entry, selector] of [
@@ -2131,10 +2146,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       .sort((a, b) => a.y - b.y);
     const offsets = new Set<number>([Math.round(fallback)]);
     const inWindow: { min: number; max: number }[] = [];
+    // Leave room for the viewport border and fractional card coordinates at a clipped edge.
+    const edgeInset = 2;
     for (const { x, right, y } of nearby) {
       // Partial visibility changes at different offsets than a full fit.
-      offsets.add(Math.max(0, Math.floor(x - visible) + 1));
-      offsets.add(Math.min(maxScroll, Math.ceil(right - axisCross) - 1));
+      offsets.add(Math.max(0, Math.ceil(x - visible + edgeInset)));
+      offsets.add(Math.min(maxScroll, Math.floor(right - axisCross - edgeInset)));
       const min = Math.max(0, Math.ceil(right - visible));
       const max = Math.min(maxScroll, Math.floor(x - axisCross));
       if (min <= max) {
@@ -2147,7 +2164,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const leftEdge = offset + axisCross, rightEdge = offset + visible;
       let start = 0, end = -Infinity;
       for (const { x, right, y } of nearby) {
-        if (fullyVisible ? x < leftEdge || right > rightEdge : right <= leftEdge || x >= rightEdge) continue;
+        if (fullyVisible ? x < leftEdge || right > rightEdge :
+          right < leftEdge + edgeInset || x > rightEdge - edgeInset) continue;
         // A start at y is in view for camera starts between y - axisLength and y.
         const from = y - axisLength;
         if (from > end) {
@@ -2254,6 +2272,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       laneScroll = undefined;
       restoreLaneScroll = false;
     }
+    const laneAnchor = laneZoomAnchor;
+    laneZoomAnchor = undefined;
     const { outer } = frame;
     if (outer && outer.width === viewport.offsetWidth && outer.height === viewport.offsetHeight) {
       const { width, height } = viewportSize();
@@ -2301,7 +2321,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (along > 0 && (anchor.length !== along || anchor.origin !== origin)) {
         // The lane picker can move the plot and a lane scrollbar can resize it during zoom.
         const start = anchor.date - span() * (anchor.pixel - origin) / along;
-        apply({ ...view, domain: clampDomain({ start, end: start + span() }, extent()).domain }, false, anchor.input);
+        const domain = clampDomain({ start, end: start + span() }, extent()).domain;
+        if (laneAnchor) laneZoomAnchor = { ...laneAnchor, domain };
+        apply({ ...view, domain }, false, anchor.input);
       }
     }
     // Legend wrapping and a newly needed lane scrollbar can change the available time span.
@@ -2450,8 +2472,22 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (rebaseGesture) gestures.rebase();
     zoomInput = "step";
   }
+  const laneAnchorAt = (cross: number): LaneAnchor | undefined => {
+    const world = viewport[scrollAxis()] + cross;
+    const band = paintedLayout?.laneBands.find(({ cross: [start, end] }) =>
+      world >= start && world < end + anchoredLaneGutter);
+    if (!band) return;
+    const [start, end] = band.cross;
+    return { lane: band.id, fraction: (world - start) / (end + anchoredLaneGutter - start) };
+  };
+  const placeLaneAnchor = (layout: Layout<N, E>, point: LaneAnchor, cross: number) => {
+    const band = layout.laneBands.find(({ id }) => id === point.lane);
+    if (!band) return;
+    const [start, end] = band.cross;
+    viewport[scrollAxis()] = start + (end + anchoredLaneGutter - start) * point.fraction - cross;
+  };
   const moveDomain = (initial: TimeDomain, from: number, to: number, factor: number,
-    initialLength: number, input: ZoomInput) => {
+    initialLength: number, input: ZoomInput, lanePoint: LaneAnchor | undefined, cross: number) => {
     const bounds = extent();
     const span = initial.end - initial.start;
     const width = Math.min(bounds.end - bounds.start, Math.max(1, span / factor));
@@ -2461,9 +2497,16 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const nextLength = view.orientation === "vertical" ? length() : viewport.clientWidth - nextInset - axisInset;
     const destination = anchor + (to + headingInset - nextInset) / nextLength - from / initialLength;
     const start = initial.start + span * anchor - width * destination;
-    const domain = clampDomain({ start, end: start + width }, bounds).domain;
+    const candidate = clampDomain({ start, end: start + width }, bounds).domain;
+    const unchanged = candidate.start === view.domain.start && candidate.end === view.domain.end;
+    const domain = unchanged ? view.domain : candidate;
+    if (unchanged && frame === null && lanePoint && paintedLayout) {
+      placeLaneAnchor(paintedLayout, lanePoint, cross);
+      return;
+    }
     const vertical = view.orientation === "vertical";
     const origin = clientOrigin(vertical);
+    laneZoomAnchor = lanePoint && { domain, point: lanePoint, cross };
     zoomAnchor = { domain, vertical, pixel: origin + to + headingInset,
       date: initial.start + span * from / initialLength, length: nextLength, origin: origin + nextInset, input };
     apply({ ...view, domain }, false, input);
@@ -2576,7 +2619,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   function cancelCameraInput() {
     caught = false;
     gestures.clear();
-    clearSnap();
     if (dragDomain || glide.active) {
       previewController.setPanning(false);
       settleDrag(false);
@@ -2584,9 +2626,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     syncMarker(view.domain);
     zoomAnchor = undefined;
   }
-  /** Discard a running glide or pending snap when another source replaces the view. */
+  /** Discard a running glide when another source replaces the view. */
   function dropGlide() {
-    clearSnap();
     if (!glide.active && !caught) return;
     caught = false;
     glide.stop();
@@ -2596,27 +2637,14 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     clearPan();
     previewController.setPanning(false);
   }
-  // After a wheel or pinch zoom comes to rest, settle the leading edge on the axis's round unit.
-  const scheduleSnap = () => {
-    clearSnap();
-    if (!gliding()) return;
-    snapTimer = win.setTimeout(() => {
-      snapTimer = undefined;
-      if (destroyed || dragDomain || gestures.active() || !gliding()) return;
-      motion.finish();
-      startGlide();
-    }, glideTiming.wheelIdle);
-  };
   /** Commit a running glide where it is now, so the next input starts from the shown value. */
   function haltGlide() {
-    clearSnap();
     if (!glide.active && !caught) return false;
     commitGlide();
     return true;
   }
   /** Stop a glide at its painted offset so a new drag continues from it, past the extent if need be. */
   const catchGlide = () => {
-    clearSnap();
     if (!glide.active) return false;
     glide.stop();
     glide.reset();
@@ -2670,8 +2698,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const bounds = viewport.getBoundingClientRect();
       return view.orientation === "vertical"
         ? { along: event.clientY - bounds.top - viewport.clientTop - axisInset,
-          cross: event.clientX - bounds.left }
-        : { along: event.clientX - bounds.left - viewport.clientLeft - headingInset, cross: event.clientY - bounds.top };
+          cross: event.clientX - bounds.left - viewport.clientLeft }
+        : { along: event.clientX - bounds.left - viewport.clientLeft - headingInset,
+          cross: event.clientY - bounds.top - viewport.clientTop };
     },
     move(from, to, cross) {
       revealStartLanes = false;
@@ -2696,13 +2725,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       setPan((view.domain.start - dragDomain.start) / span() * length());
     },
     endDrag(commit) {
-      const snap = commit && pinchNeedsSnap;
-      pinchNeedsSnap = false;
       // A cancelled drag that began by catching a glide still springs back inside the extent.
       if ((commit || caught) && dragDomain && gliding() && startGlide()) return;
       previewController.setPanning(false);
       settleDrag(commit);
-      if (snap) scheduleSnap();
       if (!panned) win.requestAnimationFrame(() => {
         if (!destroyed && !surface.classList.contains("is-panning")) paintLaneContinuations?.(viewport[scrollAxis()], true);
       });
@@ -2710,8 +2736,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     zoom(at, factor) {
       haltGlide();
       settleDrag(true);
-      moveDomain(view.domain, at, at, factor, length(), "wheel");
-      scheduleSnap();
+      moveDomain(view.domain, at.along, at.along, factor, length(), "wheel", laneAnchorAt(at.cross), at.cross);
     },
     startPinch(at) {
       previewController.setPanning(true);
@@ -2721,17 +2746,16 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const domain = view.domain;
       const axis = scrollAxis();
       const crossOrigin = viewport[axis];
+      const lanePoint = laneAnchorAt(at.cross);
       const initialLength = length();
-      return (to, factor, cross) => {
-        viewport[axis] = crossOrigin - cross;
-        moveDomain(domain, at, to, factor, initialLength, "pinch");
+      return (to, factor) => {
+        if (!lanePoint) viewport[axis] = crossOrigin + at.cross - to.cross;
+        moveDomain(domain, at.along, to.along, factor, initialLength, "pinch", lanePoint, to.cross);
       };
     },
     endPinch() {
       pinching = false;
       motion.finish();
-      // The other contact may still be down and continue panning.
-      pinchNeedsSnap = true;
     },
   }, signal);
   const glideInput = motionEffect(() => {

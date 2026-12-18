@@ -78,6 +78,8 @@ export function clusterNamer<N extends { readonly id: string }>(data?: {
       const shared = `${list.format(words.map(w => w.join(" ")))} ${suffix.join(" ")}`;
       if (shared.length <= budget) return shared;
     }
-    return names.length === 1 ? names[0]! : [names[0], names.at(-1)].join(" · ");
+    const pair = [names[0], names.at(-1)].join(" · ");
+    // Titles wrap rather than truncate, so a pair that exceeds the budget keeps only the earliest full name.
+    return names.length === 1 || pair.length > budget ? names[0]! : pair;
   };
 }

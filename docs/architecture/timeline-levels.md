@@ -24,6 +24,17 @@ restart a gesture.
 If `onLevelChange` changes the view synchronously, `onViewChange` reports
 the resulting view rather than the superseded snapshot.
 
+The calendar derives lane zoom from the visible span relative to the data
+extent: every doubling adds 25% of the fit lane dimension, capped at twice
+fit. In vertical plots narrower than 600 CSS px, the lane-width budget and
+the total lifespan rail each grow by at most 16 CSS px to leave neighboring
+lanes in view. The lane axis uses the chart's existing scrollbar; hosts do not
+need a second scroller, a scale setting, or a new serialized field. Wheel and pinch
+keep the date and the fractional position in the lane under the gesture;
+buttons and keys use the plot center. Domain and scroll limits still apply.
+Typography stays fixed, and plotted names (including a host's supplied
+`shortLabel`) wrap rather than being clipped with an ellipsis.
+
 ## Motion and focus
 
 The [motion spec](../design/timeline-zoom-design.md#transitions-between-levels)

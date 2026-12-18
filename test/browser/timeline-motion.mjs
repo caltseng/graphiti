@@ -53,6 +53,9 @@ test("T: wheel scrubs each level both ways without flicker and returns focus to 
   const page = await pageFor(t, { viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" },
     { beforeNavigate: (page) => page.clock.install({ time: new Date(0) }) });
   await page.clock.pauseAt(new Date(3_600_000));
+  // Keep the focus pair on one track so this test exercises folding across time levels.
+  await page.addStyleTag({ content: `#motion-probe .gt-dated-card:is([aria-label="first"],
+    [data-gt-action='["node","first"]']) { min-block-size: 90px; }` });
   const plot = await mountMotionProbe(page, 18, true);
   await page.clock.runFor(32);
   await plot.locator(`button.gt-dated-card[data-gt-action='${transitionMember}']`).focus();

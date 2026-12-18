@@ -108,6 +108,10 @@ async function mountHiddenWireProbe(compact = false) {
 
 test("L: world routes retain grouped targets and offscreen sources at their real dates", async (t) => {
   const page = await pageFor(t);
+  // Keep the target and its neighbor, and the transitive chain, grouped independently of the lane zoom.
+  await page.addStyleTag({ content: `#hidden-wire-probe .gt-dated-card:is([aria-label="member"],
+    [data-gt-action='["node","member"]'], [aria-label^="chain-"], [data-gt-action^='["node","chain-']) {
+    min-block-size: 100px; }` });
   await page.evaluate(mountHiddenWireProbe);
   await nextFrame(page);
   const root = page.locator("#hidden-wire-probe");
@@ -228,7 +232,7 @@ function inspectWirePaint(path) {
 test("L: page scrolling swaps an adjacent-lane curve for named tips and restores it", async (t) => {
   const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
   // Force one conditional tip off the plot regardless of platform font metrics; Key and lists keeps it reachable.
-  await page.addStyleTag({ content: '#states .gt-measure [aria-label="To Second Austrian Republic"] { min-width: 2000px; }' });
+  await page.addStyleTag({ content: '#states .gt-measure [aria-label="To Second Austrian Republic"] { min-width: 100000px; }' });
   await page.locator("#states-period").selectOption("1936-01-01/1950-01-01");
   await nextFrame(page);
   const root = page.locator("#states");
@@ -298,9 +302,12 @@ test("L / M2: clipping a traced curve keeps its pulse on the visible continuatio
     window.scrollTo(0, positions(curve()).both);
     await observe();
     await observe();
-    const card = root.querySelector('.gt-group-label[data-gt-action*="at-second"]');
-    card.focus();
-    root.querySelector('.gt-preview button[aria-label*="Second Austrian Republic"]').click();
+    const node = root.querySelector('.gt-dated-card[data-gt-action=\'["node","at-second"]\']');
+    if (node) node.click();
+    else {
+      root.querySelector('.gt-group-label[data-gt-action*="at-second"]').focus();
+      root.querySelector('.gt-preview button[aria-label*="Second Austrian Republic"]').click();
+    }
     await observe();
     window.scrollTo(0, positions(curve()).both);
     const pulses = () => [...root.querySelectorAll(`.graphiti-trace-pulse[data-trace-edge="${edge}"]`)];

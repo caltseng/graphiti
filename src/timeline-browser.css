@@ -440,12 +440,6 @@
 .graphiti-timeline .gt-surface .gt-label .gt-qualifier { display: block; }
 .graphiti-timeline .gt-surface .gt-label,
 .graphiti-timeline .gt-measure .gt-label { white-space: normal; overflow-wrap: anywhere; }
-.graphiti-timeline .gt-fit-card-title {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-}
 .graphiti-timeline .gt-viewport[data-orientation="vertical"] .gt-event-heading {
   translate: 0 calc(-1 * var(--gt-pan, 0px));
 }
