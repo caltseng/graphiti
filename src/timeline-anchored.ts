@@ -198,8 +198,8 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
       entries.splice(0, entries.length, ...initial.filter(e => widths.has(members(e)[0]!.lane)));
       sizes = measureEntries();
       pack();
-      // Lanes pack independently, so keep each narrowed lane only where it dissolves a whole cluster;
-      // peeling one member off a larger cluster would misname the rest.
+      // Keep a narrowed lane only where it dissolves a whole cluster; peeling one member off a larger
+      // cluster would misname the rest.
       const groups = (list: TimelineEntry<N>[], lane: string) =>
         list.filter(e => e.kind === "group" && e.lane === lane).length;
       for (const [lane, cardWidth] of widths) {
