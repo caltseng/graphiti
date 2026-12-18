@@ -12,6 +12,8 @@ import type {
 } from "./network.js";
 import { bindNetworkGestures } from "./network-gestures.js";
 import { networkEdgeGeometry } from "./network-geometry.js";
+import { applyNetworkStroke, decorateNetworkNode, networkMarkText,
+  type NetworkEdgePresentation, type NetworkNodePresentation, type NetworkRing, type NetworkStroke } from "./network-presentation.js";
 import { networkFades, prepareNetworkTime, type NetworkPeriod } from "./network-time.js";
 import type { Network3D, Network3DMode } from "./network-3d.js";
 import type { NetworkIdentity, NetworkScene } from "./network-scene.js";
@@ -30,6 +32,17 @@ export interface NetworkBrowserState {
   readonly selection: NetworkIdentity | null;
 }
 
+export interface NetworkSelectionChange<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation> {
+  readonly selection: NetworkSelection<N, E> | null;
+  readonly observation: O;
+  readonly reason: "mount" | "select" | "clear" | "update" | "period";
+}
+
+export interface NetworkViewChange {
+  readonly state: NetworkBrowserState;
+  readonly date: string | null;
+}
+
 export interface NetworkBrowserOptions<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation> {
   readonly name: string;
   readonly layout: NetworkOptions;
@@ -37,10 +50,20 @@ export interface NetworkBrowserOptions<N extends NetworkNode, E extends NetworkE
   readonly describeObservation?: (observation: O) => string;
   readonly citations?: (selection: NetworkSelection<N, E>, observation: O) => readonly ChartCitation[] | undefined;
   readonly renderDetails?: (container: HTMLElement, selection: NetworkSelection<N, E>, observation: O) => void;
+  readonly showDetails?: boolean;
+  readonly onSelectionChange?: (change: NetworkSelectionChange<N, E, O>) => void;
+  readonly onViewChange?: (change: NetworkViewChange) => void;
+  readonly presentNode?: (node: N, observation: O) => NetworkNodePresentation | undefined;
+  readonly presentEdge?: (edge: E, observation: O) => NetworkEdgePresentation | undefined;
+  readonly presentRing?: (ring: NetworkRing, observation: O) => NetworkStroke | undefined;
 }
 
 export interface NetworkBrowser<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation> extends MotionHandle {
   getState(): NetworkBrowserState;
+  select(identity: NetworkIdentity): boolean;
+  clearSelection(): void;
+  revealSelection(): boolean;
+  fit(): void;
   /** Select a supplied period's ISO date. Returns false if unavailable in the current view. */
   setDate(date: string): boolean;
   update(data: NetworkSnapshot<N, E, O>): Result<undefined, NetworkDiagnostic | GraphDiagnostic>;
@@ -73,6 +96,10 @@ const minZoom = 0.5;
 const clampZoom = (zoom: number) => Math.min(maxZoom, Math.max(minZoom, zoom));
 const edgeRoles = { direct: "Observed direct", activity: "Observed thread activity", membership: "Thread membership" };
 const nodeRoles = { center: "Center", peer: "Peer", thread: "Thread" };
+const routeMidpoint = ({ source, control, target }: { source: NetworkPoint; control: NetworkPoint; target: NetworkPoint }) => ({
+  x: source.x / 4 + control.x / 2 + target.x / 4,
+  y: source.y / 4 + control.y / 2 + target.y / 4,
+});
 
 export function mountNetwork<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation>(
   host: HTMLElement, data: NetworkSnapshot<N, E, O>,
@@ -88,8 +115,8 @@ export function mountNetwork<N extends NetworkNode, E extends NetworkEdge, O ext
 ): Result<NetworkBrowser<N, E, O>, NetworkDiagnostic | GraphDiagnostic | MotionDiagnostic> {
   const mounted = mountNetworkView(host, data, options);
   if (!mounted.ok) return mounted;
-  const { getState, setDate, setMotion, update, destroy } = mounted.value;
-  return { ok: true, value: { getState, setDate, setMotion, update, destroy } };
+  const { getState, select, clearSelection, revealSelection, fit, setDate, setMotion, update, destroy } = mounted.value;
+  return { ok: true, value: { getState, select, clearSelection, revealSelection, fit, setDate, setMotion, update, destroy } };
 }
 
 export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation>(
@@ -130,6 +157,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   const bandKey = el(doc, "p", "gn-band-key");
   const controls = el(doc, "div", "gn-controls");
   const grid = el(doc, "div", "gn-grid");
+  if (options.showDetails === false) grid.classList.add("gn-external-details");
   const map = el(doc, "div", "gn-map");
   map.tabIndex = 0;
   map.setAttribute("role", "region");
@@ -157,7 +185,8 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   const clear = button(doc, "Clear selection", clearSelection, signal);
   const reveal = button(doc, "Reveal selection", revealSelection, signal);
   inspector.append(clear, reveal, details);
-  info.append(chooser, inspector);
+  info.append(chooser);
+  if (options.showDetails !== false) info.append(inspector);
   grid.append(map, info);
   root.append(observation, legend, bandKey, controls, grid, status);
   for (const [symbol, label] of [
@@ -187,6 +216,9 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   let spatial: SpatialMount | undefined;
   let mode: Network3DMode = "2d";
   let active = true;
+  let initialized = false;
+  let viewFrame: number | undefined;
+  let notifiedView: NetworkViewChange | undefined;
   const midpoint = () => ({
     x: layout.bounds.minX / 2 + layout.bounds.maxX / 2,
     y: layout.bounds.minY / 2 + layout.bounds.maxY / 2,
@@ -196,6 +228,30 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   let width = 1;
   let height = 1;
   let labelWidth = 0;
+  function getState(): NetworkBrowserState {
+    const entry = entries.get(selected);
+    return { version: 1, center: { x: camera.x, y: camera.y }, zoom: camera.zoom,
+      selection: entry ? { kind: entry.kind, id: entry.record.id } : null };
+  }
+  function notifyView() {
+    if (!initialized || !active || !options.onViewChange || viewFrame !== undefined) return;
+    viewFrame = win.requestAnimationFrame(() => {
+      viewFrame = undefined;
+      if (!active) return;
+      const next = { state: getState(), date: temporal ? date ?? null : null };
+      const prior = notifiedView;
+      if (prior && next.date === prior.date && next.state.zoom === prior.state.zoom &&
+          next.state.center.x === prior.state.center.x && next.state.center.y === prior.state.center.y &&
+          next.state.selection?.id === prior.state.selection?.id &&
+          next.state.selection?.kind === prior.state.selection?.kind) return;
+      notifiedView = { state: getState(), date: next.date };
+      options.onViewChange?.(next);
+    });
+  }
+  function notifySelection(reason: NetworkSelectionChange<N, E, O>["reason"]) {
+    if (!initialized || !active) return;
+    options.onSelectionChange?.({ reason, selection: entries.get(selected) ?? null, observation: layout.observation });
+  }
   function scale(zoom = camera.zoom) {
     const { minX, minY, maxX, maxY } = layout.bounds;
     return zoom * Math.min(
@@ -205,13 +261,14 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     );
   }
   function drawCamera() {
+    notifyView();
     const factor = scale();
     scene.setAttribute("transform",
       `translate(${width / 2} ${height / 2}) scale(${factor}) translate(${-camera.x} ${-camera.y})`);
     const entry = entries.get(selected);
     const node = !temporal && entry?.kind === "node" ? entry.record : layout.center?.node;
     const point = node && placements.get(node.id);
-    if (!node || !point) {
+    if (!node || !point || marks.get(keyOf({ kind: "node", id: node.id }))?.hasAttribute("data-network-custom-label")) {
       mapLabel.textContent = "";
       return;
     }
@@ -300,6 +357,8 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     zoomAt(center, center, camera.zoom * factor);
   };
   function fit() {
+    if (!active) return;
+    cancelGestures();
     haltGlide();
     fades.finish();
     camera = midpoint();
@@ -327,6 +386,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     presentSpatial(scene);
     const entry = entries.get(selected);
     picker.value = selected;
+    if (options.showDetails === false) return;
     inspector.hidden = !entry;
     details.replaceChildren();
     if (!entry) return;
@@ -350,7 +410,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
           incident.append(option);
         }
         incident.addEventListener("change", () => {
-          if (incident.value && select(incident.value, origin ?? picker)) reveal.focus({ preventScroll: true });
+          if (incident.value) select(incident.value, origin ?? picker, reveal);
         });
         label.append(incident);
         details.append(label);
@@ -362,10 +422,12 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
       options.renderDetails(custom, entry, layout.observation);
     }
   }
-  function select(key: string, from?: HTMLElement) {
-    changes.stop();
+  function select(key: string, from?: HTMLElement, focus?: HTMLElement) {
+    if (!active) return false;
     const entry = entries.get(key);
     if (!entry) return false;
+    const changed = key !== selected;
+    changes.stop();
     fades.finish();
     marks.get(selected)?.classList.remove("gn-selected");
     origin = from ?? origin;
@@ -374,44 +436,49 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     presentSelection();
     drawCamera();
     status.textContent = `Selected ${selectionText(entry)}.`;
+    focus?.focus({ preventScroll: true });
+    if (changed) notifySelection("select");
     return true;
   }
-  function clearSelection() {
+  function clearSelection(restoreFocus = true) {
+    if (!active || !selected) return;
     fades.finish();
     marks.get(selected)?.classList.remove("gn-selected");
     selected = "";
     presentSelection();
     drawCamera();
     const activeMap = spatial?.mode === "3d" ? spatial.map : map;
-    (origin?.isConnected && (origin === picker || origin === activeMap) ? origin : picker).focus({ preventScroll: true });
+    if (restoreFocus) {
+      (origin?.isConnected && (origin === picker || origin === activeMap) ? origin : picker).focus({ preventScroll: true });
+    }
     origin = undefined;
     status.textContent = "Selection cleared.";
+    notifySelection("clear");
   }
-  function revealSelection() {
+  function revealSelection(moveFocus = true) {
+    if (!active) return false;
     const entry = entries.get(selected);
-    if (!entry) return;
+    if (!entry) return false;
     fades.finish();
     if (spatial?.mode === "3d") {
-      if (spatial.reveal(selected)) {
-        focusMap(spatial.map);
-        status.textContent = `Revealed ${selectionText(entry)}.`;
-      }
-      return;
+      if (!spatial.reveal(selected)) return false;
+      if (moveFocus) focusMap(spatial.map);
+      status.textContent = `Revealed ${selectionText(entry)}.`;
+      return true;
     }
     const route = entry.kind === "edge" ? layout.edges.find(({ edge }) => edge.id === entry.record.id) : undefined;
     const point = entry.kind === "node"
       ? layout.nodes.find(({ node }) => node.id === entry.record.id)
-      : route && {
-        x: route.source.x / 4 + route.control.x / 2 + route.target.x / 4,
-        y: route.source.y / 4 + route.control.y / 2 + route.target.y / 4,
-      };
-    if (!point) return;
+      : route && routeMidpoint(route);
+    if (!point) return false;
+    cancelGestures();
     haltGlide();
     camera = { x: point.x, y: point.y,
       zoom: clampZoom(Math.max(camera.zoom, 9 / (scale(1) * layout.nodeRadius))) };
     drawCamera();
-    focusMap(map);
+    if (moveFocus) focusMap(map);
     status.textContent = `Revealed ${selectionText(entry)}.`;
+    return true;
   }
   function focusMap(surface: HTMLElement) {
     const box = surface.getBoundingClientRect();
@@ -443,8 +510,13 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     picker.replaceChildren(placeholder);
     picker.disabled = !layout.nodes.length;
     if (!layersAttached) {
-      for (const { radius } of layout.bands) scene.append(svgEl(doc, "circle", { r: radius, class: "gn-ring" }));
-      if (layout.threads) scene.append(svgEl(doc, "circle", { r: layout.threads.radius, class: "gn-ring gn-thread-ring" }));
+      const ring = (identity: NetworkRing, radius: number, className: string) => {
+        const mark = svgEl(doc, "circle", { r: radius, class: className });
+        applyNetworkStroke(mark, options.presentRing?.(identity, layout.observation));
+        scene.append(mark);
+      };
+      for (const band of layout.bands) ring({ kind: "band", band }, band.radius, "gn-ring");
+      if (layout.threads) ring({ kind: "threads" }, layout.threads.radius, "gn-ring gn-thread-ring");
       if (temporal) scene.append(temporal.edges, temporal.nodes);
     }
     const group = (name: string) => {
@@ -459,7 +531,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     function register(entry: NetworkSelection<N, E>, group: HTMLOptGroupElement, label: string,
       geometry: string, draw: () => SVGElement) {
       const key = keyOf({ kind: entry.kind, id: entry.record.id });
-        const variant = temporal ? JSON.stringify([key, geometry]) : "";
+      const variant = temporal ? JSON.stringify([key, geometry]) : "";
       let mark = temporal?.cache.get(variant);
       if (!mark) {
         mark = draw();
@@ -484,8 +556,16 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
       const { path, arrow, transform } = networkEdgeGeometry(route, r);
       register({ kind: "edge", record: edge }, edges, edgeLabel(route), path, () => {
         const mark = svgEl(doc, "g", { class: `gn-edge gn-${edge.role}`, "data-network-edge": edge.id });
-        mark.append(svgEl(doc, "path", { d: path, class: "gn-edge-hit" }), svgEl(doc, "path", { d: path, class: "gn-edge-line" }),
-          svgEl(doc, "path", { d: arrow, class: "gn-arrow", transform }));
+        const line = svgEl(doc, "path", { d: path, class: "gn-edge-line" });
+        const arrowMark = svgEl(doc, "path", { d: arrow, class: "gn-arrow", transform });
+        const style = options.presentEdge?.(edge, layout.observation);
+        applyNetworkStroke(line, style);
+        applyNetworkStroke(arrowMark, style);
+        mark.append(svgEl(doc, "path", { d: path, class: "gn-edge-hit" }), line, arrowMark);
+        if (style?.label) {
+          const { x, y } = routeMidpoint(route);
+          mark.append(networkMarkText(doc, style.label, x, y - r / 3, r * 0.8));
+        }
         return mark;
       });
     }
@@ -494,9 +574,17 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
       const transform = `translate(${x} ${y})`;
       register({ kind: "node", record: node }, nodes, nodeLabel(node), transform, () => {
         const mark = svgEl(doc, "g", { class: `gn-node gn-${node.role}`, "data-network-node": node.id, transform });
-        if (node.role === "peer") mark.append(svgEl(doc, "circle", { r }));
-        if (node.role === "center") mark.append(svgEl(doc, "rect", { x: -box, y: -box, width: 2 * box, height: 2 * box }));
-        if (node.role === "thread") mark.append(svgEl(doc, "path", { d: `M 0 ${-r} L ${r} 0 L 0 ${r} L ${-r} 0 Z` }));
+        const style = options.presentNode?.(node, layout.observation);
+        const attrs = { class: "gn-node-shape" };
+        const shape = node.role === "peer" ? svgEl(doc, "circle", { ...attrs, r })
+          : node.role === "center" ? svgEl(doc, "rect", { ...attrs, x: -box, y: -box, width: 2 * box, height: 2 * box })
+          : svgEl(doc, "path", { ...attrs, d: `M 0 ${-r} L ${r} 0 L 0 ${r} L ${-r} 0 Z` });
+        applyNetworkStroke(shape, style);
+        mark.append(shape);
+        if (style) {
+          decorateNetworkNode(mark, style, r);
+          if (style.label) mark.setAttribute("data-network-custom-label", "");
+        }
         return mark;
       });
     }
@@ -516,14 +604,22 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   let pinchAt: NetworkPoint | undefined;
   let draggedSinceDown = false;
   function setDate(next: string) {
-    if (!temporal || !time?.layouts.has(next)) return false;
+    if (!active || !temporal || !time?.layouts.has(next)) return false;
     if (next === date) return true;
     entrance.cancel();
     showPeriod(next, motion.level() === "full");
+    notifySelection("period");
     return true;
+  }
+  function syncTimeAndNotify() {
+    const previous = temporal;
+    syncTime();
+    if (previous !== temporal) notifySelection("period");
   }
   function showPeriod(next: string, animate: boolean, spatialScene?: NetworkScene) {
     if (!temporal || !time) return;
+    cancelGestures();
+    haltGlide();
     date = next;
     const index = time.periods.findIndex((period) => period.date === next);
     const period = time.periods[index]!;
@@ -549,6 +645,10 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     if (mode === "3d" || !motion.enabled("networkTime") || !time?.periods.length) {
       const hadTime = Boolean(temporal);
       const hadSliderFocus = temporal !== undefined && activeIn(root) === temporal.slider;
+      if (hadTime) {
+        cancelGestures();
+        haltGlide();
+      }
       removeTime();
       if (hadTime || refresh) render(spatialScene);
       if (hadTime && !refresh) status.textContent = "";
@@ -643,10 +743,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   map.addEventListener("click", (event) => {
     for (const target of event.composedPath()) {
       const key = hits.get(target);
-      if (key && marks.get(key) === target && select(key, map)) {
-        map.focus({ preventScroll: true });
-        break;
-      }
+      if (key && marks.get(key) === target && select(key, map, map)) break;
     }
   }, { signal });
   picker.addEventListener("change", () => {
@@ -670,8 +767,8 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   const resize = new win.ResizeObserver(([entry]) => {
     if (!entry || !active) return;
     ({ width, height } = entry.contentRect);
-    haltGlide();
     cancelGestures();
+    haltGlide();
     drawCamera();
   });
   const feedback = edgeFeedback(root, motion, (target) => {
@@ -706,25 +803,29 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   if (adapter && initialScene?.ok) {
     spatial = adapter.mount({ map, controls, signal }, initialScene.value, {
       pick: (key, from) => {
-        if (select(key, from)) from.focus({ preventScroll: true });
+        select(key, from, from);
       },
       focusList,
       cancel2D: () => {
-        haltGlide();
         cancelGestures();
+        haltGlide();
       },
       modeChanged(next) {
         mode = next;
-        if (spatial) syncTime();
+        if (spatial) syncTimeAndNotify();
       },
     });
     presentSpatial();
   }
-  motion.observe("networkTime", () => syncTime());
+  motion.observe("networkTime", syncTimeAndNotify);
   appear();
   const browser: Network3D<N, E, O> = {
     setMotion: motion.setMotion,
     setDate,
+    select: (identity) => select(keyOf(identity)),
+    clearSelection: () => clearSelection(false),
+    revealSelection: () => revealSelection(false),
+    fit,
     get mode() { return spatial?.mode ?? "2d"; },
     setMode(mode) {
       if (!active) return false;
@@ -733,11 +834,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     },
     locate(identity) { return spatial?.locate(keyOf(identity)); },
     resize() { spatial?.resize(); },
-    getState() {
-      const entry = entries.get(selected);
-      return { version: 1, center: { x: camera.x, y: camera.y }, zoom: camera.zoom,
-        selection: entry ? { kind: entry.kind, id: entry.record.id } : null };
-    },
+    getState,
     update(next) {
       if (!active) throw new Error("Cannot update a destroyed network.");
       const result = layoutNetwork(next, options.layout);
@@ -754,12 +851,12 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
       const focused = activeIn(root);
       const hadSliderFocus = temporal !== undefined && focused === temporal.slider;
       const hadSelection = Boolean(selected);
+      cancelGestures();
       haltGlide();
       const nextIds = spatial?.mode !== "3d" && changes.enabled() ? new Set(result.value.nodes.map(({ node }) => node.id)) : undefined;
       const previous = nextIds ? changes.capture((id) => !nextIds.has(id)) : undefined;
       entrance.cancel();
       feedback.clear();
-      cancelGestures();
       removeTime();
       baseLayout = layout = result.value;
       time = nextTime?.value;
@@ -774,12 +871,15 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
       if (previous) changes.play(previous);
       else appear();
       status.textContent = hadSelection && !retained ? "Selection cleared: record is not in the new observation." : "Observation updated.";
+      notifySelection("update");
       return { ok: true, value: undefined };
     },
     destroy() {
       if (!active) return;
       active = false;
+      if (viewFrame !== undefined) win.cancelAnimationFrame(viewFrame);
       changes.stop();
+      cancelGestures();
       haltGlide();
       glideInput(false);
       entrance.cancel();
@@ -787,12 +887,14 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
       removeTime();
       motion.destroy();
       listeners.abort();
-      cancelGestures();
       resize.disconnect();
       spatial?.destroy();
       spatial = undefined;
       root.remove();
     },
   };
+  initialized = true;
+  notifyView();
+  notifySelection("mount");
   return { ok: true, value: browser };
 }

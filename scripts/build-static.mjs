@@ -1,16 +1,24 @@
 import { writeFile } from "node:fs/promises";
 import { build } from "esbuild";
 
-await build({
-  entryPoints: ["dist/static-classic.js"],
-  outfile: "dist/static-classic.iife.js",
-  bundle: true,
-  format: "iife",
-  globalName: "GraphitiStatic",
-  target: "es2022",
-  supported: { "inline-script": false },
-  minify: true,
-});
+await Promise.all([
+  ...[["static-classic", "GraphitiStatic"], ["network-browser", "GraphitiNetwork"]].map(([name, globalName]) => build({
+    entryPoints: [`dist/${name}.js`],
+    outfile: `dist/${name}.iife.js`,
+    bundle: true,
+    format: "iife",
+    globalName,
+    target: "es2022",
+    supported: { "inline-script": false },
+    minify: true,
+  })),
+  build({
+    entryPoints: ["src/network-browser.css"],
+    outfile: "dist/network-inline.css",
+    bundle: true,
+    minify: true,
+  }),
+]);
 
 const commonJS = ["network", "static"];
 await build({

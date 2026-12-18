@@ -24,6 +24,8 @@
       "require": { "types": "./dist/network.d.cts", "default": "./dist/network.cjs" }
     },
     "./network-browser": { "types": "./dist/network-browser.d.ts", "import": "./dist/network-browser.js" },
+    "./network-browser-classic.js": "./dist/network-browser.iife.js",
+    "./network-inline.css": "./dist/network-inline.css",
     "./network-3d": { "types": "./dist/network-3d.d.ts", "import": "./dist/network-3d.js" },
     "./network.css": "./src/network-browser.css",
     "./temporal": { "types": "./dist/temporal.d.ts", "import": "./dist/temporal.js" },
@@ -51,7 +53,8 @@
     "test:browser": "npm run build && node --test test/browser/timeline.mjs test/browser/timeline-3d.mjs",
     "test:browser:pie": "npm run build && node --test test/browser/pie.mjs test/browser/pie-3d.mjs",
     "test:browser:bars": "npm run build && node --test test/browser/bars.mjs",
-    "test:browser:network": "npm run build && node --test test/browser/network.mjs test/browser/static-report.mjs",
+    "test:browser:network": "npm run build && node --test test/browser/network.mjs test/browser/static-report.mjs && npm run test:browser:network-offline",
+    "test:browser:network-offline": "node --test test/browser/network-offline.mjs",
     "test:browser:lineage": "npm run build && node --test test/browser/lineage.mjs",
     "test:browser:spatial": "npm run build && node --test test/browser/spatial.mjs",
     "test:browser:gallery-3d": "npm run build && node --test test/browser/gallery-3d.mjs"

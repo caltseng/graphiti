@@ -172,6 +172,11 @@ and `graphiti/temporal` expose the [core contracts](docs/architecture/README.md#
 styled by the same stylesheet.
 `graphiti/network` exposes the pure network model; `graphiti/network-browser`
 and `graphiti/network.css` provide its native browser mount and styles.
+For host-owned details and safe mark decoration, see the
+[network host hooks](docs/architecture/network.md#host-details-and-presentation).
+For an interactive file HTML dashboard, inline `graphiti/network-browser-classic.js`
+and `graphiti/network-inline.css` using the
+[offline mount recipe](docs/architecture/network.md#offline-classic-mount).
 The 2D map supports a host-configured [observation date slider](docs/architecture/network.md#network-over-time).
 `graphiti/network-3d` adds the [optional spatial mount and mode switch](docs/architecture/network.md#3d-browser-component)
 with the same stylesheet, evidence callbacks and full-cohort picker.
@@ -205,7 +210,7 @@ Run `node --test test/browser/timeline-phone-zoom.mjs` after building to exercis
 the [phone and desktop calendar click and Ctrl+wheel zoom long-task gate](docs/validation.md#phone-calendar-click-zoom).
 On Linux, install the browser's system dependencies
 as documented by Playwright, or use `npm exec -- playwright install --with-deps chromium`.
-Run `npm run test:browser:network` for 2D/3D network and static report coverage.
+Run `npm run test:browser:network` for 2D/3D network, installed offline mount, and static report coverage.
 Run `npm run test:browser:lineage` for lineage keyboard, scope, focus and mobile evidence.
 `graphiti/bars`, `graphiti/bars-browser` and `graphiti/bars.css` provide the
 [fixed-domain bar model, mount and styles](docs/architecture/bars.md).

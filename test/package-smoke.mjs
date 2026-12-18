@@ -1,26 +1,17 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { copyFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { node, packedConsumer, root } from "./packed-consumer.mjs";
 
-const root = fileURLToPath(new URL("../", import.meta.url));
-const consumer = mkdtempSync(join(tmpdir(), "graphiti-consumer-"));
-const node = (args, cwd = root) => execFileSync(process.execPath, args, { cwd, encoding: "utf8" });
-const npm = (args, cwd) => node([process.env.npm_execpath, ...args], cwd);
+const { consumer, files, cleanup } = packedConsumer();
 
 try {
-  const [{ filename, files }] = JSON.parse(npm(["pack", "--json", "--pack-destination", consumer]));
   for (const { path } of files) {
-    assert.match(path, /^(dist\/.+\.(?:js|cjs|d\.ts|d\.cts)|src\/(?:timeline|pie|network|bars|lineage|globe|citations)-browser\.css|README\.md|package\.json|LICENSE|THIRD_PARTY_NOTICES\.md)$/);
+    assert.match(path, /^(dist\/(?:.+\.(?:js|cjs|d\.ts|d\.cts)|network-inline\.css)|src\/(?:timeline|pie|network|bars|lineage|globe|citations)-browser\.css|README\.md|package\.json|LICENSE|THIRD_PARTY_NOTICES\.md)$/);
   }
   for (const notice of ["LICENSE", "THIRD_PARTY_NOTICES.md"]) {
     assert.ok(files.some(({ path }) => path === notice), `Missing packed ${notice}`);
   }
-  writeFileSync(join(consumer, "package.json"), JSON.stringify({ name: "graphiti-smoke-consumer", private: true }));
-  npm(["install", "--offline", "--ignore-scripts", "--engine-strict", "--no-audit", "--no-fund", "--no-package-lock",
-    join(consumer, filename)], consumer);
   const imports = `
 import { createGraph } from "graphiti";
 import { normalizeTemporal } from "graphiti/temporal";
@@ -68,6 +59,26 @@ const legacyPie3D: Result<unknown, PieDiagnostic> = mountPie3D(host, pie, depthP
 const legacyLineage: Result<unknown, LineageProblem> = mountLineage(host, lineage, lineageOptions);
 const legacyNetwork: Result<unknown, NetworkDiagnostic | GraphDiagnostic> = mountNetwork(host, snapshot, mountOptions);
 const legacyNetwork3D: Result<unknown, NetworkDiagnostic | GraphDiagnostic> = mountNetwork3D(host, snapshot, depthOptions);
+const hostNetwork = mountNetwork(host, {
+  observation: { id: "sample", revision: 3 }, bands: [], edges: [],
+  nodes: [{ id: "base", kind: "station", role: "center" as const, label: "Base", caption: "Station" }],
+}, {
+  name: "Host", layout: mountOptions.layout, showDetails: false,
+  presentNode(record, observation) { return { label: record.caption + observation.revision }; },
+  onSelectionChange({ selection, observation }) {
+    if (selection?.kind === "node") selection.record.caption.toUpperCase();
+    observation.revision.toFixed();
+  },
+  onViewChange({ state, date }) {
+    state.center.x.toFixed();
+    date?.slice(0, 4);
+  },
+});
+if (hostNetwork.ok) {
+  hostNetwork.value.select({ kind: "node", id: "base" });
+  // @ts-expect-error An untyped ID is not a selection.
+  hostNetwork.value.select("base");
+}
 const citation: ChartCitation = { marker: 8, name: "Sample ledger", href: "#ledger" };
 const optedIn: PieBrowserOptions<PieRecord> & MotionOption = { motion: { level: "off" }, citations: () => [citation] };
 const withMotion = mountPie(host, pie, optedIn);
@@ -221,5 +232,5 @@ for (const api of [commonStatic, context.GraphitiStatic]) {
   node(["smoke.mjs"], consumer);
   console.log("Packed Graphiti installed offline; ESM, CommonJS, CSS, and classic-script exports verified.");
 } finally {
-  rmSync(consumer, { recursive: true });
+  cleanup();
 }
