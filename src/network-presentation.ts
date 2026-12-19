@@ -35,6 +35,8 @@ export interface NetworkNodePresentation extends NetworkStroke {
   readonly label?: string;
   readonly avatar?: string;
   readonly avatarFit?: "inset" | "cover";
+  /** Literal cover-portrait fallback text; defaults to initials from the canonical node label. */
+  readonly initials?: string;
   readonly badge?: string;
   readonly badges?: readonly NetworkIconBadge[];
   readonly group?: NetworkGroupPresentation;
@@ -149,7 +151,7 @@ export function decorateNetworkNode(mark: SVGGElement, style: NetworkNodePresent
   const fallback = cover ? networkMarkText(doc, "", 0, radius * 0.23, radius * 0.68) : undefined;
   if (fallback) {
     fallback.classList.add("gn-portrait-initials");
-    fallback.textContent = networkInitials(canonicalLabel);
+    fallback.textContent = style.initials ?? networkInitials(canonicalLabel);
     mark.append(fallback);
   }
   if (isNetworkAvatar(avatar)) {

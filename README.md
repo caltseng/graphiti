@@ -174,6 +174,7 @@ styled by the same stylesheet.
 and `graphiti/network.css` provide its native browser mount and styles.
 For host-owned details, readable names, cover portraits, and group members, see the
 [network host hooks](docs/architecture/network.md#host-details-and-presentation).
+Hosts can also supply [literal cover-portrait fallback initials](docs/architecture/network.md#readable-names-cover-portraits-and-compound-members).
 For an interactive file HTML dashboard, inline `graphiti/network-browser-classic.js`
 and `graphiti/network-inline.css` using the
 [offline mount recipe](docs/architecture/network.md#offline-classic-mount).
