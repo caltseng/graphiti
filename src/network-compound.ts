@@ -81,7 +81,8 @@ function fanPoints(anchor: NetworkPoint, count: number, width: number, height: n
 }
 
 export function networkCompound<N extends NetworkNode>(surface: HTMLElement, signal: AbortSignal, readableLabels: boolean,
-  commit: (id: string) => void, activate: ((group: N, member: NetworkMemberPresentation) => void) | undefined) {
+  commit: (id: string) => void, activate: ((group: N, member: NetworkMemberPresentation) => void) | undefined,
+  mapLabel: SVGTextElement) {
   const doc = surface.ownerDocument;
   const win = doc.defaultView!;
   const root = el(doc, "div", "gn-overlay");
@@ -214,6 +215,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
         reserveVisible({ left: rect.left - x, right: rect.right - x, top: rect.top - y, bottom: rect.bottom - y });
       };
       if (!preview.hidden) reserveElement(preview);
+      if (mapLabel.textContent) reserveElement(mapLabel);
       for (const text of scalarText) reserveElement(text);
       for (const button of memberButtons) {
         for (const accessory of button.querySelectorAll(":scope > :not(.gn-member-face), .gn-icon-badges > *")) {

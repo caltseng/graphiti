@@ -1,6 +1,6 @@
 // Serialized into the separately hashed host script of the offline fixture.
 export function compoundDashboard({ api = window.compoundAPI, size = 41, motion = "off", legacy = false,
-  circles = false, compoundCaptions = false, readableLabels = !legacy, hostId } = {}) {
+  circles = false, compoundCaptions = false, readableLabels = !legacy, centerCaption = "Observatory", hostId } = {}) {
   const root = hostId ? document.getElementById(hostId) : document.querySelector("main");
   const fullname = "Northern Relay \u2014 \u6771\u4eac <Field Station> & \u00c5ngstr\u00f6m Communications";
   const oversizedName = `${(fullname + " ").repeat(24)}Last words`;
@@ -81,7 +81,8 @@ export function compoundDashboard({ api = window.compoundAPI, size = 41, motion 
           members: [], showCountCaption: true,
           countText: node.id === "relay-c" ? "2 linked / 4 unlinked" : "3 listed",
         } };
-        return node.id === center.id ? { label: "Observatory", ...(circles && { avatarFit: "cover" }) } : undefined;
+        return node.id === center.id ? { ...(centerCaption && { label: centerCaption }),
+          ...(circles && { avatarFit: "cover" }) } : undefined;
       },
       onMemberActivate: ({ group, member, observation }) =>
         activations.push([group.id, member.id, member.label, observation.revision]),
