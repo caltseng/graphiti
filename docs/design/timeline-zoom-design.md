@@ -343,9 +343,9 @@ shipped typed contract and a checked example are in the
 | Context periods `{ label, start, end, source?, lane? }` | Shaded background periods ("Second World War"); `source` is plain text; `lane` hides it while another lane is focused | None |
 | Events `{ id, label, placement, source?, lane?, citations?, sourceLink? }` and `eventHeading` | Independent month-level event lane (points and bounded spans), not graph records; `lane` scopes them like periods; details retain plain `source` credit and end the same line with [linked markers](../architecture/README.md#inline-citations) | No event lane; heading defaults to "Events" |
 
-For ChurchTree this means, for example: everyday short names instead of `MEC`/`MECS`, the existing
-curated cluster names as group titles, sourced relationship names ("Split over slavery") as
-phrases, and a small set of landmark events per tradition for the overview.
+ChurchTree examples: use everyday names instead of `MEC`/`MECS`, curated cluster
+titles, sourced relationship phrases ("Split over slavery"), and a few landmark
+events per tradition in the overview.
 
 ## Acceptance against the mocks
 

@@ -2,7 +2,7 @@
 
 Source: [Graphiti issue 19](https://github.com/caltseng/graphiti/issues/19).
 ChurchTree's independently-denominated attendance and demographic rows motivate
-this contract; neither its implementation nor its data is copied.
+this contract.
 
 | Requirement | Contract | Focused scenarios |
 | --- | --- | --- |
@@ -13,7 +13,7 @@ this contract; neither its implementation nor its data is copied.
 | BAR-05 | Native browser mount with independent update/destroy, DOM-safe host text, forced-colors support and no motion. Text-only mode; hosts own server/no-JS fallback markup. | BAR-G/H: lifecycle, safe text, custom domain, text-only and gallery no-JS fallback. |
 
 These are quantitative bars, not part-whole hierarchies. Group headings do not
-imply totals. No ChurchTree migration, stacking or composition mode is included.
+imply totals. Stacking and composition modes are out of scope.
 See the [integration contract](../architecture/bars.md) and
 [recorded evidence and limitations](../validation.md#fixed-bars-evidence).
 Linked sources follow the published value as [named inline markers](../architecture/README.md#inline-citations)

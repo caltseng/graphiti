@@ -113,12 +113,12 @@ M0 first: this document, the option contract on every chart mount, shared motion
 gallery toggles and budget checks. Then, in parallel: M5 + M7, M4, M2, M1, M8 + M9, M6, M10;
 M3 last (builds on M1 and M4). Each is a focused PR with a recording beside the approved clip, a
 test that its option disables it (no listeners, timers or DOM), reduced-motion coverage and the
-motion budget check on the production-scale fixture. ChurchTree then adopts the merged Graphiti
+motion budget check on the production-scale fixture.
 
-M4 uses keyed, interruptible 220 ms updates for the browser charts. The timeline
-budget covers production filters from rest and during a running level-change
-FLIP in both orientations, with the same p95 and long-task limits. Globe data uses
-a projected-frame crossfade; experimental 3D renderers remain instant. Pie labels
-count only unadorned published integers: formatted strings, annotations, and accessible
-values always show the exact new observation immediately. When `dataChanges` is enabled, a data replacement on a chart that already shows marks animates as M4 and does not replay the M5 entrance (rule 5: no double animation); with `dataChanges` off, the replacement replays the entrance. See the [host motion contract](../architecture/README.md#chart-motion). ChurchTree then adopts the merged Graphiti
-revision in one repin with the production-scale regression check.
+[M4](../architecture/README.md#chart-motion) uses keyed, interruptible 220 ms
+updates. Production timeline filters at rest and during a level-change FLIP in
+either orientation have the same p95 and long-task limits. Globe data uses a
+projected-frame crossfade; experimental 3D stays instant. Pie counts only plain
+published integers; other labels and accessible values update immediately.
+Updates to existing marks use M4 if `dataChanges` is on and replay M5 otherwise.
+Run ChurchTree's production-scale regression check when repinning Graphiti there.

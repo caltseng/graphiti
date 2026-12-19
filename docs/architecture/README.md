@@ -179,9 +179,8 @@ is cued once per mount, so the cue never loops. Only transform and opacity anima
 The glint color follows `--gt-glint`, which defaults to white.
 
 Extract shared primitives from concrete needs, not speculative future graph
-types or a plug-in framework. Implement the core and layouts from scratch. The
-only extraction exception is the provenance-scoped original ChurchTree pie
-code described in the [pie spec](../spec/pie-component-requirements.md).
+types or a plug-in framework. Keep the core and layouts free of graph and
+charting-library dependencies.
 
 ## Pie model
 
@@ -223,8 +222,8 @@ model. Decode external data before using these typed contracts.
   removed branch is reported as invalid, not silently redirected. A host may
   then explicitly reset or choose a valid ancestor.
 
-See [the pie spec](../spec/pie-component-requirements.md) for pinned provenance
-and acceptance evidence. The model does not own labels, focus, animation or DOM.
+See [the pie spec](../spec/pie-component-requirements.md) for requirements and
+acceptance scenarios. The model does not own labels, focus, animation or DOM.
 
 ## Browser pie
 
