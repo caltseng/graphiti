@@ -503,6 +503,91 @@ test("P0-11: dense vertical Decades mounts cards and rails as lanes enter view",
     "the newly selected node keeps its card and rail across a lane scroll");
 });
 
+test("P0-11: dense vertical Decades restores pressed state on cached cards", async (t) => {
+  const page = await pageFor(t, { viewport, reducedMotion: "reduce" });
+  await page.evaluate(async () => {
+    const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const { observatoryDomain, observatorySpans } = await import("/demo/production-timeline.mjs");
+    const point = (id, lane, value) => ({
+      id, lane, label: id, kind: "station", placement: { kind: "point", date: { value } },
+    });
+    const lanes = Array.from({ length: 18 }, (_, i) => `Lane ${i + 1}`);
+    const nodes = [{
+      id: "ongoing", label: "Ongoing research station", lane: "Research", kind: "station",
+      placement: { kind: "interval", start: { value: "1954-01-01" }, end: { kind: "ongoing" } },
+    }, ...lanes.flatMap((lane, index) => Array.from({ length: 65 }, (_, i) =>
+      point(`station-${index}-${i}`, lane, `${1967 + Math.floor(i / 12)}-${String(i % 12 + 1).padStart(2, "0")}-01`))),
+    point("later", "Research", "1984-01-01"), point("oldest", "Extent", "1500-01-01"),
+    point("latest", "Extent", "2025-01-01")];
+    const model = createTimeline({ nodes, edges: [] }, {
+      placementOf: (node) => node.placement, isStructural: () => false,
+      lanes: { order: ["Research", ...lanes, "Extent"], of: (node) => node.lane },
+    });
+    if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+    const host = document.createElement("main");
+    document.body.replaceChildren(host);
+    await document.fonts.ready;
+    const domain = observatoryDomain(observatorySpans.decades);
+    window.scaleProbe = mountTimeline(host, model.value, {
+      nodeLabel: (node) => node.label, density: "compact", maxPlotHeight: 620,
+      initialView: { ...resetTimelineView(model.value, domain, "vertical"), domain },
+      motion: { trace: false, glide: false },
+    });
+  });
+  await nextFrame(page);
+
+  const timeline = page.locator(".graphiti-timeline");
+  assert.equal(await timeline.getAttribute("data-level"), "decades");
+  const plot = timeline.locator(".gt-viewport");
+  const action = (id) => `[data-gt-action='${JSON.stringify(["node", id])}']`;
+  const card = timeline.locator(`.gt-node-label${action("ongoing")}`);
+  const name = timeline.locator(`.gt-lifespan-name:not(.gt-lifespan-hit)${action("ongoing")}`);
+  const cachedCard = await card.elementHandle();
+  const pan = async (delta) => {
+    const start = await plot.evaluate((viewport, delta) => {
+      const surface = viewport.querySelector(".gt-surface");
+      const { left, right, top, bottom } = viewport.getBoundingClientRect();
+      for (let y = top + 20; y < Math.min(bottom, innerHeight) - 20; y += 12) {
+        if (y + delta <= top + 8 || y + delta >= Math.min(bottom, innerHeight) - 8) continue;
+        for (const fraction of [0.5, 0.35, 0.65, 0.2, 0.8]) {
+          const x = left + (right - left) * fraction;
+          const hit = document.elementFromPoint(x, y);
+          if (hit?.closest(".gt-surface") === surface && !hit.closest("button, .gt-preview")) return { x, y };
+        }
+      }
+    }, delta);
+    assert.ok(start, "drag starts on bare plot");
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(start.x, start.y + delta, { steps: 12 });
+    await page.mouse.up();
+    await nextFrame(page);
+  };
+
+  await pan(-440);
+  assert.equal(await cachedCard.evaluate((element) => element.isConnected), false, "panning culls the card");
+  await name.evaluate((element) => element.focus({ preventScroll: true }));
+  await page.keyboard.press("Enter");
+  await nextFrame(page);
+  assert.deepEqual(await page.evaluate(() => window.scaleProbe.getView().selection), { kind: "node", id: "ongoing" });
+  await pan(440);
+  const state = () => cachedCard.evaluate((element) => ({
+    mounted: element.isConnected, tabIndex: element.tabIndex, pressed: element.getAttribute("aria-pressed"),
+  }));
+  assert.deepEqual(await state(), { mounted: true, tabIndex: 0, pressed: "true" });
+
+  await pan(-440);
+  assert.equal((await state()).mounted, true, "the selected card stays mounted");
+  await timeline.locator(`.gt-node-label${action("later")}`).evaluate((element) => element.focus({ preventScroll: true }));
+  await page.keyboard.press("Enter");
+  await nextFrame(page);
+  assert.deepEqual(await page.evaluate(() => window.scaleProbe.getView().selection), { kind: "node", id: "later" });
+  assert.equal((await state()).mounted, false, "changing selection releases the off-screen card");
+  await pan(440);
+  assert.deepEqual(await state(), { mounted: true, tabIndex: 0, pressed: "false" });
+});
+
 after(() => {
   const report = { viewport, density: "compact",
     environment: { platform: platform(), release: release(), cpu: cpus()[0]?.model, logicalCpus: cpus().length },

@@ -12,7 +12,10 @@ function intersects(a: PlotBounds, b: PlotBounds) {
 
 /** Geometry stays in plot coordinates; only the retained DOM follows the camera. */
 export function plotVisibility(initial: PlotBounds) {
-  type Mount = { bounds: PlotBounds; make: () => Element; retain?: (node?: Element) => boolean; node?: Element };
+  type Mount = {
+    bounds: PlotBounds; make: () => Element; retain?: (node?: Element) => boolean;
+    beforeRestore?: (node: Element) => void; node?: Element;
+  };
   const mounts = new Map<Element, Mount[]>();
   type Layer = { bounds: PlotBounds; retain: () => boolean };
   const layers = new Map<HTMLElement | SVGElement, Layer>();
@@ -25,10 +28,11 @@ export function plotVisibility(initial: PlotBounds) {
     if (node.style.display !== display) node.style.display = display;
   };
   return {
-    mount(parent: Element, bounds: PlotBounds, make: () => Element, retain?: (node?: Element) => boolean) {
+    mount(parent: Element, bounds: PlotBounds, make: () => Element, retain?: (node?: Element) => boolean,
+      beforeRestore?: (node: Element) => void) {
       const items = mounts.get(parent) ?? [];
       if (!mounts.has(parent)) mounts.set(parent, items);
-      const item: Mount = { bounds, make, ...(retain ? { retain } : {}) };
+      const item: Mount = { bounds, make, ...(retain ? { retain } : {}), ...(beforeRestore ? { beforeRestore } : {}) };
       items.push(item);
       if (intersects(window, bounds) || retain?.()) parent.append(item.node = make());
     },
@@ -54,8 +58,14 @@ export function plotVisibility(initial: PlotBounds) {
         for (let i = items.length - 1; i >= 0; i--) {
           const item = items[i]!;
           if (intersects(window, item.bounds) || item.retain?.(item.node)) {
-            const node = item.node ??= item.make();
-            if (node.parentNode !== parent) parent.insertBefore(node, before);
+            let node = item.node;
+            if (!node) {
+              node = item.node = item.make();
+              parent.insertBefore(node, before);
+            } else if (node.parentNode !== parent) {
+              item.beforeRestore?.(node);
+              parent.insertBefore(node, before);
+            }
             before = node;
           } else item.node?.remove();
         }

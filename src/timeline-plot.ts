@@ -194,6 +194,11 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     node.toggleAttribute("data-lifespan-active", activeTrack === key);
     node.toggleAttribute("data-lifespan-selected", selectedTrack === key);
   };
+  const restorePressed = (node: Element) => {
+    const key = node.getAttribute("data-gt-action");
+    const pressed = String(key !== null && captions.retainSelectedMark?.(key) === true);
+    if (node.getAttribute("aria-pressed") !== pressed) node.setAttribute("aria-pressed", pressed);
+  };
   for (const { entry, label, origin, glyph } of layout.marks) {
     const isGroup = entry.kind === "group";
     const id = isGroup ? entry.id : entry.node.record.id;
@@ -228,7 +233,8 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
       return card = button;
     };
     if (visibility) visibility.mount(parent, label, makeCard,
-      (node) => Boolean(selectedRail() || captions.retainAction?.(key) || (node && captions.retainControl?.(node))));
+      (node) => Boolean(selectedRail() || captions.retainAction?.(key) || (node && captions.retainControl?.(node))),
+      isGroup ? undefined : restorePressed);
     else makeCard();
     occupied.push(label);
     const laneCards = cardsByLane.get(parent) ?? [];
