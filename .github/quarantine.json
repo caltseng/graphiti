@@ -17,22 +17,6 @@
       "reenable": "Merge the root-cause fix and record at least 20 consecutive fresh hosted passes with unchanged assertions and budgets, including every listed runner class."
     },
     {
-      "test": "test/browser/data-motion.mjs::M4: timeline vertical gallery motion budget",
-      "suite": "timeline",
-      "item": "3b1683a4",
-      "date": "2026-12-16",
-      "runners": ["AMD EPYC 7763", "Intel Xeon Platinum 8573C"],
-      "evidence": [
-        "https://github.com/caltseng/graphiti/actions/runs/49954805762",
-        "https://github.com/caltseng/graphiti/actions/runs/49954813309",
-        "https://github.com/caltseng/graphiti/actions/runs/49974307089"
-      ],
-      "failure": "Frame p95 was about 33.3 ms against the under-20 ms limit, with no long task.",
-      "suspected_cause": "Hosted frame timing during the first plain-vertical filter; sampler timing versus product paint cost is unconfirmed.",
-      "stabilization": "Capture a hosted trace around the first filter on both failing CPU classes; fix the cause without changing assertions or budgets.",
-      "reenable": "Merge the root-cause fix and record at least 20 consecutive fresh hosted passes with unchanged assertions and budgets, including every listed runner class."
-    },
-    {
       "test": "test/browser/network.mjs::NET-L: ESM roster rings fit and expose every member without paging",
       "suite": "network",
       "item": "449c963811784f6db5d731acb5bffec4",

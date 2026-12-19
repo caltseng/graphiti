@@ -147,6 +147,48 @@ test("M4: timeline holds start values for two frames, retargets mid-hold and res
   assert.ok(report.started.held === 0 && report.started.animating > 0, JSON.stringify(report));
   assert.deepEqual(report.settled, none);
 });
+test("M4: timeline data changes draw relationships after the FLIP starts and fade them in", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" });
+  const report = await page.evaluate(async () => {
+    const { mountProductionTimeline, productionTimeline, observatoryDomain } = await import("/demo/production-timeline.mjs");
+    const host = document.createElement("main");
+    document.body.replaceChildren(host);
+    const chart = mountProductionTimeline(host, "vertical", { motion: { transitions: false } });
+    chart.setView({ ...chart.getView(), domain: observatoryDomain(12) });
+    const [filtered, full] = [productionTimeline(109, true), productionTimeline()];
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    const settle = async () => {
+      const until = performance.now() + 3000;
+      do await frame(); while (host.getAnimations({ subtree: true }).length && performance.now() < until);
+    };
+    await settle();
+    const routes = () => host.querySelectorAll("[data-route-ids]").length;
+    const moving = () => host.querySelectorAll(".gt-label[data-gt-action], [data-gt-motion-lane]").values()
+      .some((mark) => mark.getAnimations().length);
+    const fading = () => [...host.querySelectorAll(".gt-calendar-wires, .gt-route-labels")]
+      .some((layer) => layer.getAnimations().some(({ effect }) => effect.getKeyframes()[0]?.opacity === "0"));
+    chart.update(filtered);
+    await frame();
+    const painted = routes();
+    let drawn;
+    for (let index = 0; index < 120 && !drawn; index++) {
+      await frame();
+      if (routes()) drawn = { moving: moving(), fading: fading() };
+    }
+    await settle();
+    const animated = routes();
+    chart.setMotion({ transitions: false, dataChanges: false });
+    chart.update(full);
+    await frame();
+    chart.update(filtered);
+    await frame();
+    await frame();
+    return { painted, drawn, animated, instant: routes() };
+  });
+  assert.equal(report.painted, 0, JSON.stringify(report));
+  assert.deepEqual(report.drawn, { moving: true, fading: true }, JSON.stringify(report));
+  assert.ok(report.animated > 0 && report.animated === report.instant, JSON.stringify(report));
+});
 test("M4: a globe update during the entrance cancels it before crossfading", async (t) => {
   const page = await pageFor(t, { reducedMotion: "no-preference" }, { url: "/globe" });
   const report = await page.evaluate(() => {
