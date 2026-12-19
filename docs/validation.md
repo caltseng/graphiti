@@ -1486,7 +1486,9 @@ DOM presence. At fit, 797x824 at 1.5x (333 records, motion off) and 320x700
 (41 records, reduced motion) both show **four resting count qualifiers** before
 activation, **three member captions** together on the first page and **two**
 on the next. The fixture keeps same-initial members distinct and checks
-unchanged camera state during pointer and keyboard member activation.
+unchanged camera state during pointer and keyboard member activation. A scalar
+mount with `readableLabels: false` verifies that the opt-in counts do not cover
+existing node labels.
 
 ## 2D network date-slider motion (M10)
 

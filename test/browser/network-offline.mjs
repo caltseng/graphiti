@@ -273,6 +273,22 @@ test("NET-J: opt-in member and count captions paint together before activation",
       assert.deepEqual(requests, [url]);
       assert.deepEqual(errors, []);
       assert.deepEqual(await page.evaluate(() => window.violations), []);
+      if (width === 797) {
+        const scalarFile = writeDashboard(consumer, "captions-scalar.html",
+          `(${compoundDashboard})({api:GraphitiNetwork,compoundCaptions:true,readableLabels:false});`);
+        await page.goto(pathToFileURL(scalarFile).href);
+        const counts = map.locator(".gn-caption-count:visible");
+        assert.equal(await counts.count(), 4);
+        assert.equal(await map.locator(".gn-mark-text").getByText("Observatory", { exact: true }).count(), 1);
+        const collisions = await counts.evaluateAll((captions) => {
+          const labels = [...document.querySelectorAll(".gn-mark-text")].map((e) => e.getBoundingClientRect());
+          return captions.filter((e) => {
+            const a = e.getBoundingClientRect();
+            return labels.some((b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top);
+          }).map((e) => e.textContent);
+        });
+        assert.deepEqual(collisions, [], "Opt-in count captions must not cover existing scalar node labels");
+      }
     });
   }
 });

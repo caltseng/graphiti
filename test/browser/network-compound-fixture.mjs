@@ -1,6 +1,6 @@
 // Serialized into the separately hashed host script of the offline fixture.
 export function compoundDashboard({ api = window.compoundAPI, size = 41, motion = "off", legacy = false,
-  circles = false, compoundCaptions = false, hostId } = {}) {
+  circles = false, compoundCaptions = false, readableLabels = !legacy, hostId } = {}) {
   const root = hostId ? document.getElementById(hostId) : document.querySelector("main");
   const fullname = "Northern Relay \u2014 \u6771\u4eac <Field Station> & \u00c5ngstr\u00f6m Communications";
   const oversizedName = `${(fullname + " ").repeat(24)}Last words`;
@@ -55,7 +55,7 @@ export function compoundDashboard({ api = window.compoundAPI, size = 41, motion 
     const result = api.mountNetwork(host, snapshot, {
       name: host === root ? "Compound dashboard" : "Secondary compound dashboard",
       layout: { nodeRadius: 9, gap: 18 }, showDetails: false, motion: { level: motion },
-      readableLabels: !legacy,
+      readableLabels,
       nodeShape: circles ? "circle" : "role",
       presentNode(node, observation) {
         if (legacy) return undefined;

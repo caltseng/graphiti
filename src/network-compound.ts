@@ -8,6 +8,10 @@ type Camera = NetworkPoint & { scale: number; width: number; height: number; rad
 type Box = { left: number; right: number; top: number; bottom: number };
 type Caption = { label: HTMLElement; width: number; height: number; leader: SVGLineElement | undefined };
 const hasCaption = (text: unknown): text is string => typeof text === "string" && Boolean(text.trim());
+function captionWidths(preferredWidth: number, width: number) {
+  const wide = Math.min(preferredWidth, width - 12);
+  return wide > 48 ? [wide, Math.max(48, Math.ceil(wide * 0.65))] : [wide];
+}
 const roles = { center: 0, thread: 1, peer: 2 };
 const pageSize = 3;
 const halfTarget = 22;
@@ -112,6 +116,8 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
   let captions: (Caption & { id: string })[] = [];
   let countCaptions: (Caption & { id: string })[] = [];
   let memberCaptions: (Caption | undefined)[] = [];
+  let scalarText: SVGElement[] = [];
+  const wrappedHeights = new WeakMap<HTMLElement, Map<number, number>>();
   let compoundCaptions = false;
   let groups: string[] = [];
   let projected = new Map<string, NetworkPoint>();
@@ -155,6 +161,24 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     const leader = kind ? svgEl(doc, "line", { visibility: "hidden" }) : undefined;
     return { label, width, height: measured > width ? 30 : 15, leader };
   }
+  function measureWrappedCaptions(width: number, entries: readonly Caption[]) {
+    // Batch writes and reads once per new caption/width, not once per caption per camera step.
+    for (const variant of [0, 1]) {
+      const pending: { label: HTMLElement; width: number; heights: Map<number, number> }[] = [];
+      for (const { label, width: preferredWidth } of entries) {
+        if (width < Math.min(preferredWidth, 48) + 12) continue;
+        const candidate = captionWidths(preferredWidth, width)[variant];
+        if (candidate === undefined) continue;
+        const heights = wrappedHeights.get(label) ?? new Map<number, number>();
+        if (heights.has(candidate)) continue;
+        wrappedHeights.set(label, heights);
+        label.style.width = `${candidate}px`;
+        label.hidden = false;
+        pending.push({ label, width: candidate, heights });
+      }
+      for (const { label, width, heights } of pending) heights.set(width, label.offsetHeight);
+    }
+  }
   function paintCaptions(radius: number, fanPositions: readonly NetworkPoint[] = []) {
     if (!camera || (!captions.length && !compoundCaptions)) return;
     const { width, height } = camera;
@@ -190,11 +214,16 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
         reserveVisible({ left: rect.left - x, right: rect.right - x, top: rect.top - y, bottom: rect.bottom - y });
       };
       if (!preview.hidden) reserveElement(preview);
+      for (const text of scalarText) reserveElement(text);
       for (const button of memberButtons) {
         for (const accessory of button.querySelectorAll(":scope > :not(.gn-member-face), .gn-icon-badges > *")) {
           reserveElement(accessory);
         }
       }
+      measureWrappedCaptions(width, [
+        ...countCaptions.filter(({ id }) => visible.has(id)),
+        ...memberCaptions.filter((caption, i) => caption && fanPositions[i] !== undefined),
+      ].filter((caption) => caption !== undefined));
     }
     function place({ label, width: preferredWidth, height: estimatedHeight, leader }: Caption,
       point: NetworkPoint | undefined, r: number) {
@@ -203,10 +232,9 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
         label.hidden = true;
         return;
       }
-      if (leader) label.hidden = false;
       const fit = (labelWidth: number) => {
-        if (leader) label.style.width = `${labelWidth}px`;
-        const labelHeight = leader ? label.offsetHeight : estimatedHeight;
+        const labelHeight = leader ? wrappedHeights.get(label)?.get(labelWidth) : estimatedHeight;
+        if (labelHeight === undefined) return false;
         for (const { x, y } of captionPositions(point, r, width, height, labelWidth, labelHeight, Boolean(leader))) {
           const box = { left: x - labelWidth / 2 - 3, right: x + labelWidth / 2 + 3,
             top: y - 1, bottom: y + labelHeight + 1 };
@@ -215,6 +243,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
           position(label, { x, y });
           reserve(box);
           if (leader) {
+            label.style.width = `${labelWidth}px`;
             const endX = clamp(point.x, x - labelWidth / 2, x + labelWidth / 2);
             const endY = clamp(point.y, y, y + labelHeight);
             const dx = endX - point.x, dy = endY - point.y;
@@ -229,8 +258,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
         }
         return false;
       };
-      const wide = Math.min(preferredWidth, width - 12);
-      label.hidden = !(fit(wide) || (leader && wide > 48 && fit(Math.max(48, Math.ceil(wide * 0.65)))));
+      label.hidden = !(leader ? captionWidths(preferredWidth, width).some(fit) : fit(preferredWidth));
     }
     memberCaptions.forEach((caption, i) => { if (caption) place(caption, fanPositions[i], halfTarget); });
     for (const caption of countCaptions) place(caption, visible.get(caption.id), radius);
@@ -548,6 +576,8 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
         ? [{ id: node.id, ...makeCaption(style.group.countText, "count") }] : []);
       compoundCaptions = countCaptions.length > 0 ||
         next.some(({ style }) => style?.group?.members.some(({ caption }) => hasCaption(caption)));
+      scalarText = compoundCaptions ? next.flatMap(({ mark, style }) => style
+        ? [...mark.querySelectorAll<SVGElement>(".gn-mark-text:not(.gn-portrait-initials)")] : []) : [];
       captions = readableLabels ? [...next].sort((a, b) => roles[a.node.role] - roles[b.node.role])
         .map(({ node, style }) => ({ id: node.id, ...makeCaption(style?.label || node.label) })) : [];
       labels.replaceChildren(...captions.map(({ label }) => label));
