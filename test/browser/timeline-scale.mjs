@@ -460,15 +460,26 @@ test("P0-11: dense vertical Decades mounts cards and rails as lanes enter view",
   const groupKey = near.cards.find((key) => JSON.parse(key)[0] === "group" && !farRails.has(key));
   assert.ok(groupKey, "one group starts outside the far lane window");
   const group = plot.locator(`.gt-group-label[data-gt-action=${JSON.stringify(groupKey)}]`);
-  await group.press("Enter");
-  await page.keyboard.press("F2");
   const heading = timeline.getByRole("region", { name: "Timeline selection details" }).getByRole("heading").first();
-  assert.ok(await heading.evaluate((element) => element === document.activeElement), "F2 enters the group details");
-  await scrollTo(true);
-  await page.keyboard.press("Escape");
-  assert.equal(await page.evaluate(() => document.activeElement.dataset.gtAction), groupKey,
-    "closing group details restores focus to the off-screen group");
-  assert.equal(await plot.evaluate((viewport) => viewport.scrollLeft), far.scroll, "closing details does not scroll the plot");
+  const checkFocusReturn = async (control, key) => {
+    await control.press("Enter");
+    await page.keyboard.press("F2");
+    assert.ok(await heading.evaluate((element) => element === document.activeElement), "F2 enters the group details");
+    await scrollTo(true);
+    await page.keyboard.press("Escape");
+    assert.equal(await plot.evaluate((viewport) => viewport.ownerDocument.activeElement.dataset.gtAction), key,
+      "closing group details restores focus to the off-screen group");
+    assert.equal(await plot.evaluate((viewport) => viewport.scrollLeft), far.scroll, "closing details does not scroll the plot");
+  };
+  await checkFocusReturn(group, groupKey);
+
+  await scrollTo(false);
+  const names = plot.locator(".gt-lifespan-name:not(.gt-lifespan-hit)");
+  const nameKey = await names.evaluateAll((controls, excluded) => controls.find((control) =>
+    control.tabIndex === 0 && JSON.parse(control.dataset.gtAction)[0] === "group" &&
+    !excluded.includes(control.dataset.gtAction))?.dataset.gtAction, [groupKey, ...farRails]);
+  assert.ok(nameKey, "a named group rail starts outside the far lane window");
+  await checkFocusReturn(names.and(plot.locator(`[data-gt-action=${JSON.stringify(nameKey)}]`)), nameKey);
 });
 
 after(() => {

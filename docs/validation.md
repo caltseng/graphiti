@@ -86,7 +86,8 @@ interval. The fix uses the existing dense Months window for Decades as well:
 it retains full lane and relationship geometry but mounts nearby cards and
 rails and excludes distant route layers from layout. The new browser probe
 checks lane scrolling, named keyboard stops, paint order after returning, and
-focus return from the inspector to its off-screen group without scrolling.
+focus return without scrolling when the inspector opened from a card or a
+lifespan name.
 The traces diagnose work in the frame; uninstrumented runs qualify the
 unchanged 850 ms ceiling and the other zoom budgets. The EPYC diagnostic
 also missed the Overview budget (466.3 ms against 450 ms).
@@ -98,8 +99,18 @@ The first hosted candidate `7d0c43c` used the same sampler and Chromium
 on EPYC 7763: Decades measured 305.0 and 338.3 ms, with 87.3 and 95.3 ms
 in `paintFrame` ([23:08:25 UTC trace](https://github.com/caltseng/graphiti/actions/runs/50551702672/artifacts/17334869928),
 [23:08:36 UTC trace](https://github.com/caltseng/graphiti/actions/runs/50551702672/artifacts/17335372392)).
-That diagnostic cohort did not sample a Xeon 8573C. The final change also
-retains the inspector's origin so its keyboard focus return survives scrolling.
+That diagnostic cohort did not sample a Xeon 8573C. A subsequent diagnostic
+on `253f661` matched the baseline sampler, runner image, kernel, and Chromium
+on both required CPUs:
+
+| Sampler start (UTC, 2026-12-19) | Runner | Decades zoom | `paintFrame` |
+| --- | --- | --- | --- |
+| 23:13:37 | AMD EPYC 7763 ([trace](https://github.com/caltseng/graphiti/actions/runs/50552236537/artifacts/17336030907)) | 360.3 | 91.8 |
+| 23:13:43 | Xeon Platinum 8573C ([trace](https://github.com/caltseng/graphiti/actions/runs/50552236537/artifacts/17335975691)) | 304.9 | 88.1 |
+| 23:14:02 | AMD EPYC 7763 ([trace](https://github.com/caltseng/graphiti/actions/runs/50552236537/artifacts/17335761524)) | 294.6 | 84.4 |
+
+These traces predate the final focus fix, which keeps the matching card
+mounted while its inspector is open, even after the lifespan name scrolls out.
 
 The separate hosted release cohort is 16 fresh, untraced Ubuntu 24.04 jobs
 on the proposed PR head. Every sample must report and pass all four

@@ -1834,10 +1834,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const visibility = plotWindow && plotVisibility(plotWindow);
     const retainedKeys = new Set([frame.carry.key, frame.carry.remembered, frame.carry.previewState.key,
       frame.carry.previewState.action]);
+    // A lifespan name can leave the viewport; keep its matching card as the inspector's focus fallback.
+    const inspectorPlotOrigin = () => !inspector.hidden && !detailOrigin?.dataset.gtListKey
+      ? detailOrigin?.dataset.gtAction : undefined;
+    let visibleOriginKey = visibility ? inspectorPlotOrigin() : undefined;
     if (visibility) {
-      // Closing an inspector returns focus to its trigger, including after a repaint.
-      const originKey = !inspector.hidden && !detailOrigin?.dataset.gtListKey ? detailOrigin?.dataset.gtAction : undefined;
-      if (originKey) retainedKeys.add(originKey);
       if (pendingReveal?.selection.kind === "edge" && sameSelection(view.selection, pendingReveal.selection)) {
         const group = groupForEdge(plotLayout, pendingReveal.selection.id);
         if (group?.kind === "group") retainedKeys.add(actionKey("group", group.id));
@@ -1895,7 +1896,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     const plot = redrawn ?? renderTimelinePlot(svg, labels, axis, size, view, plotLayout, options.nodeLabel,
       plotAction, ticks, laneTitle, laneHeading, { ...captions, reuseMarks: data, chunkRelationships: chunkRoutes,
-        ...(visibility ? { visibility, retainAction: (key: string) => retainedKeys.has(key),
+        ...(visibility ? { visibility, retainAction: (key: string) => key === visibleOriginKey || retainedKeys.has(key),
           retainControl: (node: Element) => node === visibleFocus || node === previewController.trigger ||
             (node === detailOrigin && !inspector.hidden) } : {}) });
     const laneAnchor = laneZoomAnchor;
@@ -1930,6 +1931,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (visibility && readWindow) plotWindow = verticalPlotWindow(axisCross, win.innerHeight);
       if (!visibility || !plotWindow) return;
       visibleFocus = active();
+      visibleOriginKey = inspectorPlotOrigin();
       const changed = visibility.update({ ...plotWindow, y: plotWindow.y - offset }, moving);
       if (changed) {
         stillGoing.painted();

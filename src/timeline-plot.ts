@@ -208,7 +208,6 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     if (emphasis === "quiet") quietStory = true;
     const selectedMember = view.selection?.kind === "node" ? view.selection.id : undefined;
     const selectedRail = selectedMember !== undefined && members.some(({ record }) => record.id === selectedMember);
-    const retained = Boolean(visibility && (captions.retainAction?.(key) || selectedRail));
     let card: HTMLButtonElement | undefined, target: SVGGElement | undefined;
     const makeCard = () => {
       const prior = cards.get(key);
@@ -228,7 +227,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
       return card = button;
     };
     if (visibility) visibility.mount(parent, label, makeCard,
-      (node) => Boolean(retained || (node && captions.retainControl?.(node))));
+      (node) => Boolean(selectedRail || captions.retainAction?.(key) || (node && captions.retainControl?.(node))));
     else makeCard();
     occupied.push(label);
     const laneCards = cardsByLane.get(parent) ?? [];
