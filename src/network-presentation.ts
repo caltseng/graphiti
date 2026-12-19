@@ -92,11 +92,11 @@ export function networkIconBadgeChips(doc: Document, badges: readonly NetworkIco
     const chip = doc.createElement("span");
     chip.className = "gn-icon-badge";
     chip.dataset.networkBadge = String(index);
-    const glyph = typeof badge.text === "string" && badge.text.trim() ? badge.text.trim() : badge.label.trim();
+    const text = typeof badge.text === "string" ? badge.text.trim() : "";
     const fallback = doc.createElement("span");
     fallback.className = "gn-icon-fallback";
-    fallback.textContent = Array.from(glyph).slice(0, typeof badge.text === "string" && badge.text.trim() ? 2 : 1)
-      .join("").toLocaleUpperCase();
+    fallback.textContent = text ? Array.from(text).slice(0, 2).join("")
+      : Array.from(badge.label.trim())[0]!.toLocaleUpperCase();
     chip.append(fallback);
     if (isNetworkAvatar(badge.icon)) {
       const image = doc.createElement("img");

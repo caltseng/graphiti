@@ -281,7 +281,7 @@ node or a group member. Each needs a non-empty `label`, its accessible full
 name; entries without one are dropped. `icon` follows the avatar rule: only a
 base64 `data:` PNG, JPEG, WebP or GIF is loaded, and nothing is inferred
 from the label or record. A missing, rejected or undecodable icon shows
-`text` (up to two characters) or the first letter of `label` instead. Chips
+`text` (its first two characters, as given) or the uppercased first letter of `label` instead. Chips
 are circles placed clockwise from the top-right along the right rim, in the
 given order. They stay 14–20 CSS px on nodes at every zoom and 16 CSS px on
 members. Up to four chips are painted; longer lists paint three and a `+n`

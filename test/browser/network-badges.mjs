@@ -37,7 +37,7 @@ function badgeDashboard({ api = window.badgeAPI, hostId } = {}) {
   const styles = {
     one: { badges: [red] },
     two: { avatar: portrait, avatarFit: "cover", badge: "R", badges: [red, blue] },
-    invalid: { badges: [{ label: "Broken source", text: "x", icon: "https://invalid.example/icon.png" }] },
+    invalid: { badges: [{ label: "Broken source", text: "Xy", icon: "https://invalid.example/icon.png" }] },
     missing: { badges: [{ label: "signal source" }, { label: "" }, null] },
     legacy: { badge: "<S>" },
     relay: { group: { countText: "3 members", members: [
@@ -123,7 +123,7 @@ async function checkBadges(page, map) {
 
   // Missing and invalid icons fall back to visible text glyphs without requesting anything.
   assert.equal(await chips(nodeChips("invalid")).locator("img").count(), 0);
-  assert.equal(await chips(nodeChips("invalid")).textContent(), "X");
+  assert.equal(await chips(nodeChips("invalid")).textContent(), "Xy");
   assert.equal(await chips(nodeChips("missing")).count(), 1);
   assert.equal(await chips(nodeChips("missing")).textContent(), "S");
 
