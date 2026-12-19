@@ -672,9 +672,12 @@ versus 80 in base, so the first style and layout pass covers about 36,500
 layout objects instead of 29,700. Two later passes restyled every new
 control within the measured window:
 
-- Tab stops were synced only after the first style pass, so changing
-  `tabIndex` restyled every off-axis control (about 35–40 ms). They are now
-  set before that pass; the finishing call finds nothing to change.
+- The focus ring matched `[tabindex]`, so syncing tab stops after layout
+  restyled every off-axis control (about 35–40 ms). The rule now names the
+  non-control tab stops (`h3`, `.gt-viewport`, `.gt3d-stage`) instead.
+  Setting tab stops earlier instead was tried in `22b53c7`. It broke
+  selection reveal, which looks for a control whose `tabIndex` is not -1
+  before the paint finishes. That attempt was reverted.
 - Motion marked the whole surface with `data-motion`. Its rule
   `[data-motion] button:focus-visible` then restyled every button (about
   40–55 ms). The keep-focus-opaque rule now uses a `data-gt-motion-part`

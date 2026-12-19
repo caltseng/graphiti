@@ -71,7 +71,9 @@
   color-scheme: dark;
 }
 
-.graphiti-timeline :where(button, summary, select, [tabindex]):focus-visible {
+/* Name the non-control tab stops instead of matching [tabindex]: an attribute selector restyles every
+   calendar control whose tab stop changes after a paint. Headings take focus only through tabIndex. */
+.graphiti-timeline :where(button, summary, select, h3, .gt-viewport, .gt3d-stage):focus-visible {
   outline: 2px solid var(--gt-focus);
   outline-offset: -2px;
 }
