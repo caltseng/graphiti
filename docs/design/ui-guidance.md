@@ -136,7 +136,9 @@ When hosts opt into [whole-roster rings](mocks/network/member-rings.svg),
 hover or focus shows the complete visible roster on one or more rings;
 click or tap pins it. Use a compact portrait and short caption on dense
 rings rather than adding a pager. Paint optional band names beside their
-rings, not on top of records. A [focus view](mocks/network/focus.svg) fades
+rings, not on top of records. If a focus-mode label cannot fit in the gutter,
+wrap it in a ring-numbered key directly below the map, without adding a
+toolbar, overlay, or an empty strip when all labels fit. A [focus view](mocks/network/focus.svg) fades
 the rest of the map, joins each portrait to the group and keeps names on the
 outer side of the ring; closing it restores the map exactly.
 An opt-in resting group count is secondary to its group and keeps its exact
@@ -163,7 +165,8 @@ second details panel or chart toolbar row to host them.
 Answer each for every UI change and note the answers, with screenshots, in the PR.
 
 - [ ] The chart fills the viewport; chrome above it stays within about 15% of desktop height (2).
-- [ ] Nothing sits below the chart: no footer, legend, playback row, list or notes (3, 14).
+- [ ] No footer, secondary legend, playback row, list or notes below the chart (3, 14).
+      The conditional ring-label key belongs to the focus-mode map column.
 - [ ] No picker or chip row; filtering is direct with a visible way out (4).
 - [ ] No instructional, caption or methodology text on the surface; at most one freshness note;
       citations are inline `[n]` markers (5, 5a, 5b).

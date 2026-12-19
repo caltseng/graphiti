@@ -206,7 +206,15 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   inspector.append(clear, reveal, details);
   info.append(chooser);
   if (options.showDetails !== false) info.append(inspector);
-  grid.append(map, info);
+  const bandOverflow = options.memberFan === "focus" && options.presentRing
+    ? el(doc, "ul", "gn-band-overflow") : undefined;
+  if (bandOverflow) {
+    bandOverflow.hidden = true;
+    bandOverflow.setAttribute("aria-label", "Band labels");
+    const mapColumn = el(doc, "div");
+    mapColumn.append(map, bandOverflow);
+    grid.append(mapColumn, info);
+  } else grid.append(map, info);
   root.append(observation, legend, bandKey, controls, grid, status);
   const circles = options.nodeShape === "circle";
   for (const [symbol, label] of [
@@ -229,7 +237,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
       if (options.onMemberActivate) options.onMemberActivate({ group, member, observation: layout.observation });
       else select(keyOf({ kind: "node", id: member.id }), map, map);
     }, mapLabel, rings, offsetLayer, Boolean(options.presentRing), options.memberFan === "focus",
-    () => motion.level() === "full") : undefined;
+    () => motion.level() === "full", bandOverflow) : undefined;
   let entries = new Map<string, NetworkSelection<N, E>>();
   let marks = new Map<string, SVGElement>();
   let placements = new Map<string, NetworkPoint>();
@@ -559,18 +567,18 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     placeholder.value = "";
     picker.replaceChildren(placeholder);
     picker.disabled = !layout.nodes.length;
-    const bandCaptions: { radius: number; label: string }[] = [];
-    const ring = (identity: NetworkRing, radius: number, className: string) => {
+    const bandCaptions: { radius: number; label: string; key: string }[] = [];
+    const ring = (identity: NetworkRing, radius: number, className: string, key: string) => {
       const style = options.presentRing?.(identity, layout.observation);
-      if (style?.label?.trim()) bandCaptions.push({ radius, label: style.label });
+      if (style?.label?.trim()) bandCaptions.push({ radius, label: style.label, key });
       if (!layersAttached) {
         const mark = svgEl(doc, "circle", { r: radius, class: className });
         applyNetworkStroke(mark, style);
         scene.append(mark);
       }
     };
-    for (const band of layout.bands) ring({ kind: "band", band }, band.radius, "gn-ring");
-    if (layout.threads) ring({ kind: "threads" }, layout.threads.radius, "gn-ring gn-thread-ring");
+    layout.bands.forEach((band, i) => ring({ kind: "band", band }, band.radius, "gn-ring", `Ring ${i + 1}`));
+    if (layout.threads) ring({ kind: "threads" }, layout.threads.radius, "gn-ring gn-thread-ring", "Threads ring");
     if (!layersAttached && temporal) scene.append(temporal.edges, temporal.nodes);
     const group = (name: string) => {
       const result = el(doc, "optgroup");
