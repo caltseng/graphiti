@@ -91,7 +91,19 @@ async function checkMonthsWindow(page, plot) {
       const hit = document.elementFromPoint(x, y);
       return surface.contains(hit) && !hit.closest("button");
     });
-    return { rails, nodes: surface.querySelectorAll("*").length, cards: cards.length,
+    const railIndex = new Map(rails.map((key, index) => [key, index]));
+    const lanes = new Map();
+    for (const button of cards) {
+      const index = railIndex.get(button.dataset.gtAction);
+      if (index === undefined) continue;
+      const lane = lanes.get(button.parentElement) ?? [];
+      lanes.set(button.parentElement, lane);
+      lane.push({ key: button.dataset.gtAction, index });
+    }
+    const outOfOrder = [...lanes.values()].flatMap((lane) =>
+      lane.slice(1).filter((card, at) => card.index < lane[at].index).map(({ key }) => key));
+    return { rails, nodes: surface.querySelectorAll("*").length, cards: cards.length, outOfOrder,
+      orderedCards: [...lanes.values()].flatMap((lane) => lane.length > 1 ? lane.map(({ key }) => key) : []),
       cardKeys: cards.map((button) => button.dataset.gtAction), point, dragging: surface.classList.contains("is-panning"),
       groups: cards.filter((button) => {
         if (!button.classList.contains("gt-group-label")) return false;
@@ -129,6 +141,9 @@ async function checkMonthsWindow(page, plot) {
   const initialRails = new Set(start.rails);
   assert.ok(scrolled.rails.some((key) => !initialRails.has(key)), "lane drag reveals previously unmounted rails before release");
   assert.ok(scrolled.card?.[1] && scrolled.card[2] === 0, "newly visible cards keep names and keyboard access");
+  const initialCards = new Set(start.cardKeys);
+  assert.ok(scrolled.orderedCards.some((key) => !initialCards.has(key)), "the drag reveals cards that share a lane");
+  assert.deepEqual(scrolled.outOfOrder, [], "newly mounted cards keep lane paint and keyboard order");
   await scrollTo(start.x);
   const returned = await snapshot();
   assert.deepEqual(returned.rails, start.rails, "scrolling back restores rail order");

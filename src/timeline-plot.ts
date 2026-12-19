@@ -221,7 +221,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
       }
       button.title = name;
       dressCard(button, entry, level, role);
-      fitLabel(button, label.x, label.y, label, parent);
+      fitLabel(button, label.x, label.y, label, visibility ? buttons : parent);
       if (emphasis) button.dataset.story = emphasis;
       markLifespan(key, button);
       return card = button;
