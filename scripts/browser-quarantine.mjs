@@ -7,19 +7,24 @@ import { run } from "node:test";
 import { spec } from "node:test/reporters";
 
 const registry = JSON.parse(readFileSync(new URL("../.github/quarantine.json", import.meta.url), "utf8"));
-const [mode, ...files] = process.argv.slice(2);
+const [mode, ...args] = process.argv.slice(2);
+const suites = new Map([["timeline", "Timeline"], ["network", "Network"]]);
 const report = mode === "report";
-if (report ? files.length : mode !== "gate" || !files.length) {
-  throw new Error("Usage: timeline-browser-quarantine.mjs gate <test files...> | report");
+const suite = report ? suites.get(args[0]) : undefined;
+if (report ? args.length !== 1 || !suite : mode !== "gate" || !args.length) {
+  throw new Error("Usage: browser-quarantine.mjs gate <test files...> | report <timeline|network>");
 }
 
+const files = report ? [] : args;
 const paths = new Set(files.map((file) => resolve(file)));
-const registered = registry.quarantined.map(({ test: id, item }) => {
+const registered = registry.quarantined.map(({ test: id, item, suite }) => {
   const [entrypoint, test, ...rest] = id.split("::");
   if (!entrypoint || !test || rest.length) throw new Error(`Invalid quarantine test ID: ${id}`);
-  return { entrypoint, test, item };
+  if (!suites.has(suite)) throw new Error(`Invalid quarantine suite for ${id}: ${suite}`);
+  return { entrypoint, test, item, suite };
 });
-const entries = report ? registered : registered.filter(({ entrypoint }) => paths.has(resolve(entrypoint)));
+const entries = registered.filter(({ entrypoint, suite }) =>
+  report ? suite === args[0] : paths.has(resolve(entrypoint)));
 const patterns = entries.map(({ test }) => `^${test.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
 
 if (!report) {
@@ -33,7 +38,7 @@ if (!report) {
   if (result.status === null) throw new Error(`Chromium test runner terminated by ${result.signal}`);
   process.exitCode = result.status;
 } else if (!entries.length) {
-  console.log("No Timeline browser tests are quarantined.");
+  console.log(`No ${suite} browser tests are quarantined.`);
 } else {
   const outcomes = new Map(entries.map(({ test }) => [test, "Not run"]));
   const tests = run({
@@ -53,7 +58,7 @@ if (!report) {
   await finished(output);
 
   const summary = [
-    "### Timeline browser quarantine (non-blocking)", "",
+    `### ${suite} browser quarantine (non-blocking)`, "",
     `Runner: ${cpus()[0]?.model.trim() ?? "unknown"}.`, "",
     ...entries.map(({ test, item }) => `- **${outcomes.get(test)}:** ${test} (${item})`), "",
   ].join("\n");
