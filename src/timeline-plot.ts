@@ -261,7 +261,12 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   if (captions.story && group.querySelector('[data-story="quiet"]')) {
     frame.noteEncoding({ id: "story-quiet", label: "Grey line: outside the selected story" });
   }
-  const routeLabels = doc.createElement("div");
+  const routeLabelLayer = () => {
+    const layer = doc.createElement("div");
+    layer.className = "gt-route-labels";
+    return layer;
+  };
+  const routeLabels = routeLabelLayer();
   if (captions.relationships) {
     buttons.append(routeLabels);
     group.append(wires);
@@ -274,7 +279,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   const drawRelationships = relationships && function* (chunked: boolean) {
     // Keep an incomplete route layer offscreen and out of keyboard navigation.
     const stagedWires = chunked ? element("g", { class: "gt-calendar-wires" }, doc.createDocumentFragment()) : wires;
-    const stagedLabels = chunked ? doc.createElement("div") : routeLabels;
+    const stagedLabels = chunked ? routeLabelLayer() : routeLabels;
     const stagedGroup = chunked ? svgEl(doc, "g") : group;
     const registrations: Parameters<typeof relationships.register>[] = [];
     const detail = chunked ? { ...relationships, register: (...args: Parameters<typeof relationships.register>) => {
@@ -303,7 +308,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
         layer.wires.parentNode !== group) return undefined;
     const nextKey = [...markKey];
     const stagedWires = svgEl(doc, "g", { class: "gt-calendar-wires" });
-    const stagedLabels = doc.createElement("div");
+    const stagedLabels = routeLabelLayer();
     const stagedGroup = svgEl(doc, "g");
     const result = renderDetailRelationships({ ...frame, group: stagedGroup, noteEncoding: (entry) => { nextKey.push(entry); } },
       next.view, size, next.layout, stagedWires, stagedLabels, [...blocked], action, fitLabel, next.measureRoute,
