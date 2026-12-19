@@ -1332,7 +1332,22 @@ for (const orientation of ["horizontal", "vertical"]) {
         }
         return null;
       });
-      assert.ok(card, `${level}: a dated card is under the pointer`);
+      if (!card) {
+        const blocked = await plot.evaluate((node) => {
+          const bounds = node.getBoundingClientRect();
+          const candidates = [...node.querySelectorAll("button.gt-label:not(.gt-hit)")];
+          const inPlot = candidates.flatMap((candidate) => {
+            const { x, y, width, height } = candidate.getBoundingClientRect();
+            const left = x + Math.min(20, width / 2), top = y + height / 2;
+            if (left < bounds.left || left >= bounds.right || top < bounds.top || top >= bounds.bottom) return [];
+            const hit = document.elementFromPoint(left, top)?.closest("[data-gt-action], .gt-axis, .gt-viewport");
+            return [{ action: candidate.dataset.gtAction, hit: hit?.getAttribute("data-gt-action") ?? hit?.className,
+              rail: hit?.classList.contains("gt-lifespan-name") }];
+          });
+          return { count: candidates.length, scrollLeft: node.scrollLeft, inPlot: inPlot.slice(0, 12) };
+        });
+        assert.fail(`${level}: no dated card under the pointer; ${JSON.stringify(blocked)}`);
+      }
       const position = () => plot.evaluate((node, action) => node.querySelector(
         `button.gt-label:not(.gt-hit)[data-gt-action='${action}']`)?.getBoundingClientRect().toJSON(), card.action);
       const box = await geometry(plot);

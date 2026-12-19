@@ -29,6 +29,7 @@ type PlotLayout<N extends GraphNode, E extends GraphEdge> =
 
 interface LifespanLayer {
   paintLifespans(near: number, far: number, crossNear: number, crossFar: number): void;
+  setLifespanCutoff(cutoff?: number): void;
   highlightLifespan(preview?: string, selected?: string): void;
 }
 
@@ -285,6 +286,30 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     if (button.classList.contains("gt-edge-label-text")) boxes.set(button, { x, y, ...size });
     fitLabel(button, x, y, size, parent);
   };
+  let lifespanCutoff: number | undefined;
+  type RevealedControl = { start: number; nameEnd: number | undefined };
+  const playbackControls = captions.playback ? new Map<HTMLButtonElement, RevealedControl>() : undefined;
+  const syncRailReveal = (name: HTMLButtonElement, { start, nameEnd }: RevealedControl) => {
+    const cutoff = lifespanCutoff ?? Infinity;
+    const future = start >= cutoff;
+    name.toggleAttribute("data-gt-playback-future", future);
+    name.toggleAttribute("data-gt-unrevealed-name", future || nameEnd !== undefined && nameEnd > cutoff);
+  };
+  const setLifespanCutoff: LifespanLayer["setLifespanCutoff"] = (cutoff) => {
+    if (!playbackControls || cutoff === lifespanCutoff) return;
+    const changedMask = (cutoff === undefined) !== (lifespanCutoff === undefined);
+    lifespanCutoff = cutoff;
+    if (cutoff === undefined) labels.style.removeProperty("--gt-lifespan-cutoff");
+    else labels.style.setProperty("--gt-lifespan-cutoff", `${cutoff}px`);
+    // Names keep their world position; reveal whole names without running placement on playback frames.
+    for (const [name, bounds] of playbackControls) {
+      if (changedMask) {
+        if (cutoff === undefined) name.style.removeProperty("--gt-track-position");
+        else name.style.setProperty("--gt-track-position", `${bounds.start}px`);
+      }
+      syncRailReveal(name, bounds);
+    }
+  };
   const paintLifespans: LifespanLayer["paintLifespans"] = (near, far, crossNear, crossFar) => {
     const focus = activeIn(labels);
     let restoreFocus = false, focusCard: HTMLButtonElement | undefined;
@@ -316,7 +341,11 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
             restoreFocus = true;
             if (cardFits) focusCard = track.card;
           }
-          track.name?.remove();
+          if (track.name) {
+            playbackControls?.delete(track.name);
+            if (lifespanCutoff !== undefined) track.name.style.removeProperty("--gt-track-position");
+            track.name.remove();
+          }
           track.mode = "hidden";
         }
         continue;
@@ -430,6 +459,14 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
       }
       const tabIndex = cardFits && !name.matches(":focus") ? -1 : 0;
       if (name.tabIndex !== tabIndex) name.tabIndex = tabIndex;
+      if (playbackControls) {
+        if (lifespanCutoff !== undefined && !playbackControls.has(name)) {
+          name.style.setProperty("--gt-track-position", `${start}px`);
+        }
+        const reveal = { start, nameEnd: slot ? at + room : undefined };
+        playbackControls.set(name, reveal);
+        syncRailReveal(name, reveal);
+      }
       if (at !== track.anchor || nameCross !== track.cross || name.parentNode !== parent ||
           size.width !== track.nameSize?.width || size.height !== track.nameSize.height) {
         if (track.hitWidth === undefined) {
@@ -541,7 +578,8 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     routeTerminals = result.value.terminals;
     captionBoxes = boxes;
     layer = { wires: stagedWires, labels: stagedLabels, complete: true };
-    return { ...result.value, key: nextKey, marks, redrawRelationships: redraw, paintLifespans, highlightLifespan };
+    return { ...result.value, key: nextKey, marks, redrawRelationships: redraw,
+      paintLifespans, highlightLifespan, setLifespanCutoff };
   };
   let drawn: { paintLaneContinuations(scroll: number, near?: number, far?: number): void } | undefined;
   const deferred = drawRelationships && captions.deferRelationships;
@@ -563,8 +601,9 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   if (svg.getAttribute("height") !== String(height)) svg.setAttribute("height", String(height));
   svg.replaceChildren(graphics);
   labels.style.setProperty("--gt-view-length", `${length}px`);
+  labels.style.removeProperty("--gt-lifespan-cutoff");
   // The caller trims the end tick with its other layout reads.
   mountAxisLabels(axis, axisLabels, false);
-  return { ...routes, key, marks, redrawRelationships, paintLifespans, highlightLifespan,
+  return { ...routes, key, marks, redrawRelationships, paintLifespans, highlightLifespan, setLifespanCutoff,
     ...(deferred ? { *renderRelationships() { drawn ??= yield* drawRelationships(Boolean(captions.chunkRelationships)); } } : {}) };
 }

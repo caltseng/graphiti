@@ -24,6 +24,7 @@ interface PlaybackPlot {
   readonly length: number;
   readonly inset: number;
   readonly marks: SVGGElement | undefined;
+  readonly setLifespanCutoff: (cutoff?: number) => void;
 }
 
 const duration = 9000;
@@ -278,6 +279,7 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
       const axis = vertical ? "Y" : "X";
       controls.rect.style.transform = `translate${axis}(${origin}px) scale${axis}(${past + amount})`;
       controls.cursor.style.transform = `${vertical ? "translateY" : "translateX"}(${inset + amount * length}px)`;
+      plot.setLifespanCutoff(amount * length - cameraOffset);
     }
     const next = after(entries, day);
     while (visible < next) markFuture(entries[visible++]!, false);
@@ -307,6 +309,7 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
     for (let i = visible; i < entries.length; i++) markFuture(entries[i]!, false);
     visible = entries.length;
     plot?.marks?.removeAttribute("clip-path");
+    plot?.setLifespanCutoff();
     if (controls) controls.cursor.hidden = true;
   }
 
@@ -439,6 +442,7 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
     for (let i = visible; i < entries.length; i++) markFuture(entries[i]!, false);
     entries = [];
     for (const target of surface.querySelectorAll<HTMLElement | SVGElement>("[data-gt-action], [data-route-ids]")) {
+      if (target.classList.contains("gt-lifespan-name")) continue;
       const key = target.getAttribute("data-gt-action");
       const action = parseActionKey(key ?? (target.dataset.routeIds ? `["route",${target.dataset.routeIds}]` : undefined));
       if (!action) continue;

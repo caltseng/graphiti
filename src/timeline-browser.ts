@@ -1928,7 +1928,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       keyFlags = undefined;
       continuations(viewport[scrollAxis()]);
     };
-    return { plotLayout, marks: plot.marks, drawRoutes };
+    return { plotLayout, marks: plot.marks, drawRoutes, setLifespanCutoff: plot.setLifespanCutoff };
   }
 
   function restorePaintFocus(frame: PaintFrame, plotLayout: Layout<N, E>) {
@@ -2351,7 +2351,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const denseLevelStep = stepZoom && Boolean(early?.level) &&
       (plan.relationshipPlan?.branches.length ?? 0) > denseRouteBranchCount;
     const chunkRoutes = sameLevelStep || denseLevelStep;
-    const { plotLayout, marks, drawRoutes } = renderPaint(frame, plan, data, routesLater, chunkRoutes,
+    const { plotLayout, marks, drawRoutes, setLifespanCutoff } = renderPaint(frame, plan, data, routesLater, chunkRoutes,
       selectionPaint && !storyMove && !early?.level);
     if (drawRoutes) deferRoutes(drawRoutes, chunkRoutes, denseLevelStep);
     paintedUnit = frame.ticks?.unit;
@@ -2400,7 +2400,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (wires?.childElementCount) changes.animate(wires, [{ opacity: 0 }, { opacity: 0, offset: 0.6 }, { opacity: 1 }]);
     }
     if (motionSettings.enabled("playback")) playback.refresh(timeline, view.domain, {
-      vertical: frame.vertical, length: frame.axisLength, inset: frame.vertical ? axisInset : headingInset, marks,
+      vertical: frame.vertical, length: frame.axisLength, inset: frame.vertical ? axisInset : headingInset,
+      marks, setLifespanCutoff,
     }, presentation === "calendar");
     const anchor = zoomAnchor;
     zoomAnchor = undefined;

@@ -585,6 +585,11 @@ fixtures distinguish a closed cohort with a known
 start day from one whose earliest start is known only to the year. A horizontal
 Fit packing case keeps two cards at their true dates without overlap when
 the first card's measured width exceeds the nominal spacing.
+In both orientations, paused playback accepts pointer hits only on the
+revealed part of a rail. A continuation name appears whole when the cursor
+passes it, and Stop restores the full hit region. The Windows production
+playback sampler measured 16.7–16.8 ms frame p95 and no long tasks across
+the four zoom levels in either orientation.
 
 The 10,000-record vertical Observatory sampler measured axis-and-plot paint
 in local Chromium 145.0.7632.6 at 1440x900 on Windows, using the existing
@@ -622,6 +627,13 @@ the 850 ms ceiling. Its browser, production calendar and pan continuity
 gates also failed. The [next hosted run for `8070efb`](https://github.com/caltseng/graphiti/actions/runs/50507465974)
 measured 1146.2 ms at that same level and failed the same gates. The Windows
 geometry checks do not replace those gates.
+
+The [hosted `d7cd464` run](https://github.com/caltseng/graphiti/actions/runs/50508141249)
+measured 990.2 ms at vertical decades. The
+[hosted `0a7e515` run](https://github.com/caltseng/graphiti/actions/runs/50508798751)
+passed the scale gate: 257.6 / 816.7 / 1064.9 / 1518.9 ms at vertical
+overview / decades / years / months. Its browser, production calendar and
+pan continuity gates still failed.
 
 ### Two-axis zoom
 

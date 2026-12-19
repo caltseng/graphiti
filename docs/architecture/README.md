@@ -533,7 +533,9 @@ names, keyboard order and screen-reader output are unchanged. `compactPlayback`
 is off by default, has no effect unless `playback` is on, and can be switched
 at runtime with `setMotion`.
 
-The sweep keeps the existing axis, layout, and selection. Dated bodies and
+The sweep keeps the existing axis, layout, and selection. The SVG rail and
+its pointer target share the same date cutoff; a continuation name appears
+only after the cursor passes its full label. Dated bodies and
 routes are revealed using their plotted calendar dates; relationship sentences
 are announced and appear in the ordered Playback steps list. Unknown dates do
 not invent steps. On the compact phone list, the scrubber indicates time while
