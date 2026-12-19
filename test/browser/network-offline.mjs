@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { chromium } from "playwright";
 import { node, packedConsumer } from "../packed-consumer.mjs";
-import { compoundDashboard } from "./network-compound-fixture.mjs";
+import { compoundDashboard, ringDashboard } from "./network-compound-fixture.mjs";
 
 function dashboard() {
   const root = document.querySelector("main");
@@ -85,6 +85,28 @@ function writeDashboard(consumer, name, script) {
   `, file], consumer);
   return file;
 }
+
+test("NET-L: rosters and labels run in the packed classic mount under hash CSP", async (t) => {
+  const { consumer, cleanup } = packedConsumer(process.env.GRAPHITI_SMOKE_TARBALL);
+  t.after(cleanup);
+  const file = writeDashboard(consumer, "rings.html", `(${ringDashboard.toString()})({size: 40});`);
+  const browser = await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 320, height: 824 }, offline: true });
+  const requests = [];
+  await page.addInitScript(() => {
+    window.violations = [];
+    document.addEventListener("securitypolicyviolation", ({ effectiveDirective }) => window.violations.push(effectiveDirective));
+  });
+  page.on("request", (request) => requests.push(request.url()));
+  await page.goto(pathToFileURL(file).href);
+  const map = page.locator(".gn-map");
+  await map.getByRole("button", { name: /^Preview group: Field team\./ }).focus();
+  assert.equal(await map.getByRole("group", { name: "Members of Field team" }).getByRole("button").count(), 40);
+  assert.equal(await map.locator(".gn-member-page").count(), 0);
+  assert.deepEqual(requests, [pathToFileURL(file).href]);
+  assert.deepEqual(await page.evaluate(() => window.violations), []);
+});
 
 test("NET-J: installed classic mount runs from file HTML under exact script and style hashes", async (t) => {
   const { consumer, cleanup } = packedConsumer(process.env.GRAPHITI_SMOKE_TARBALL);

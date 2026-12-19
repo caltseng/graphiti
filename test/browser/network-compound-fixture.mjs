@@ -1,4 +1,54 @@
 // Serialized into the separately hashed host script of the offline fixture.
+export function ringDashboard({ api = window.GraphitiNetwork, size = 12, hostId, legacy = false } = {}) {
+  const root = hostId ? document.getElementById(hostId) : document.querySelector("main");
+  const names = ["Ada Reed", "Bea Mercer", "Ciro", "Dee", "Emi", "Finn", "Gia", "Han", "Ida", "Jo",
+    "Kai", "Luz", "Mo", "Nia", "Oli", "Paz", "Quin", "Rae", "Sol", "Tao",
+    "Uma", "Vik", "Wen", "Xue", "Yara", "Zed", "Ali", "Bo", "Cy", "Dax",
+    "Eve", "Fay", "Gus", "Hal", "Ivo", "Jin", "Kit", "Lev", "Mae", "Noa"];
+  const members = Array.from({ length: size }, (_, i) => ({
+    id: `secret-${i}`, label: names[i] ?? `Scout ${i + 1}`, accessibleLabel: names[i] ?? `Scout ${i + 1}`,
+    ...(legacy && { caption: names[i] }),
+  }));
+  const bands = [{ id: "now", label: "Recent" }, { id: "then", label: "Earlier" }];
+  const nodes = [
+    { id: "hub", role: "center", label: "Home", kind: "station" },
+    { id: "relay", role: "thread", bandId: "now", label: "Field team", kind: "team" },
+    { id: "broken", role: "thread", bandId: "then", label: "Backup team", kind: "team" },
+    { id: "absent", role: "thread", bandId: "then", label: "Reserve team", kind: "team" },
+  ];
+  const edges = [{ id: "private-link", role: "activity", source: "hub", target: "relay", label: "Signal", kind: "link" }];
+  const canvas = document.createElement("canvas");
+  canvas.width = 64;
+  canvas.height = 40;
+  const paint = canvas.getContext("2d");
+  paint.fillStyle = "#85c3da";
+  paint.fillRect(0, 0, 64, 40);
+  paint.fillStyle = "#235c76";
+  for (const x of [20, 32, 44]) {
+    paint.beginPath();
+    paint.arc(x, 16, 4, 0, Math.PI * 2);
+    paint.fill();
+    paint.fillRect(x - 5, 23, 10, 10);
+  }
+  const avatar = canvas.toDataURL();
+  const activated = [];
+  const result = api.mountNetwork(root, { nodes, edges, bands, observation: { id: "fixture" } }, {
+    name: "Teams", showDetails: false, layout: { nodeRadius: 9, gap: 18 }, motion: { level: "off" },
+    ...(!legacy && {
+      memberFan: "rings", selectionLabel: ({ record }) => record.id === "private-link" ? "Field team signal" : record.label,
+      presentRing: (ring) => ring.kind === "band" ? { label: ring.band.label } : undefined,
+    }),
+    presentNode: ({ id }) => id === "relay" ? {
+      group: { members },
+      avatar,
+    } : id === "broken" ? { avatar: "data:image/png;base64,AAAA", group: { members: [] } }
+      : id === "absent" ? { group: { members: [] } } : undefined,
+    onMemberActivate: ({ group, member }) => activated.push([group.id, member.id]),
+  });
+  if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+  window.ringDashboard = { handle: result.value, activated };
+}
+
 export function compoundDashboard({ api = window.compoundAPI, size = 41, motion = "off", legacy = false,
   circles = false, compoundCaptions = false, bandedThreads = false, readableLabels = !legacy, centerCaption = "Observatory", hostId } = {}) {
   const root = hostId ? document.getElementById(hostId) : document.querySelector("main");

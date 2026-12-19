@@ -4,5 +4,5 @@ export type { NetworkBrowser, NetworkBrowserOptions, NetworkBrowserState, Networ
   NetworkSnapshot, NetworkViewChange } from "./network-mount.js";
 export type { NetworkIdentity } from "./network-scene.js";
 export type { NetworkEdgePresentation, NetworkGroupPresentation, NetworkIconBadge, NetworkMemberPresentation, NetworkNodePresentation,
-  NetworkRing, NetworkStroke } from "./network-presentation.js";
+  NetworkRing, NetworkRingPresentation, NetworkStroke } from "./network-presentation.js";
 export type { NetworkPeriod } from "./network-time.js";

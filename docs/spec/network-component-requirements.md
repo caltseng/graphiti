@@ -57,6 +57,15 @@ Existing evidence keys remain available.
 | NET-J: Offline host mount | NET-06, NET-07, NET-09 | Open packed file HTML under hash-only script and style CSP. At 41 records and at dense/zoomed desktop and phone sizes, check painted captions, exact Unicode/markup-like previews, clipped distinct decoded portraits, honest fallback, and hover, focus, picker, reveal and touch fan-out with stable member IDs. At 797×824 at 1.5× and at 320 CSS px, verify opt-in resting count qualifiers and simultaneous painted, individually associated member captions before activation and across fan pages. Keep exact active labels, qualifiers and independent circular targets. On a short map, check that previews use free space without obscuring member targets. Check that keyboard paging retains focus, reveal supersedes a transient preview, a pointer can enter and scroll a long member name without moving the camera or page, and detached buttons cannot activate. Check roster replacement, removal, multiple mounts, cancellation, unchanged topology on preview, and last-good invalid updates. With ESM parity, check decoded icon-badge pixels in host order on nodes and members, text fallback for invalid or undecodable icons, picker and member names, and unchanged scalar badges; no requests beyond navigation. |
 | NET-K: Host-banded threads | NET-01, NET-02, NET-04, NET-06, NET-10 | A synthetic Today peer and Today group share a rendered radius. Older, groups-only and unknown-date bands contain their assigned groups; Fit contains every mark. Group selection and member activation retain their identities; shared activity and membership do not create direct evidence. A failed band change retains the last valid layout, camera and selection. Unbanded threads still use the separate outer ring. |
 
+**NET-L (NET-09, NET-10): whole-roster rings.** Opt-in 2D hover/focus shows a
+3-, 12-, 20- or 40-member roster without paging; click/tap pins it. Keep
+individual circular portraits, 44 CSS px targets, simultaneous collision-aware
+names and stable member activation at 797 and 320 CSS px. Fit keeps the
+expanded fan in the map without changing saved camera state on preview.
+Report overflow only above the 40-member cap. Verify circular group cover
+images and initials on failed/missing images, host band and selection labels,
+unchanged default paging, and packed offline hash-CSP/ESM behavior.
+
 ## Model coverage
 
 The [radial layout contract](../architecture/network.md) and

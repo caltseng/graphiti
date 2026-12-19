@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="500" viewBox="0 0 840 500" role="img" aria-labelledby="title">
+  <title id="title">Whole-roster ring at Fit and narrow concentric rings at detail</title>
+  <defs>
+    <g id="person">
+      <circle cy="-4" r="12" fill="#cce4f4" stroke="#436679"/>
+      <circle cy="-7" r="3.8" fill="#436679"/>
+      <path d="M-6 2 Q0 -6 6 2" fill="#436679"/>
+    </g>
+    <style>
+      text { font: 12px system-ui, sans-serif; text-anchor: middle; fill: #172b3b }
+      .heading { font: 600 16px system-ui, sans-serif }
+      .ring { fill: none; stroke: #8cabbc }
+      .band { fill: none; stroke: #bccbd2 }
+    </style>
+  </defs>
+  <text class="heading" x="240" y="25">Fit: 12 members in one ring</text>
+  <text class="heading" x="660" y="25">320px detail: concentric rings</text>
+  <rect x="12" y="40" width="456" height="432" rx="10" fill="#f5fafc" stroke="#8cabbc"/>
+  <rect x="501" y="40" width="318" height="432" rx="10" fill="#f5fafc" stroke="#8cabbc"/>
+  <g transform="translate(240 241)">
+    <circle class="band" cx="-52" cy="42" r="116"/>
+    <text x="-125" y="143">Recent</text>
+    <circle class="ring" r="96"/>
+    <circle r="18" fill="#436679"/>
+    <text y="32">Field team</text>
+    <g transform="translate(0 -96)"><use href="#person"/><text y="22">Ada</text></g>
+    <g transform="translate(48 -83)"><use href="#person"/><text y="22">Bea</text></g>
+    <g transform="translate(83 -48)"><use href="#person"/><text y="22">Ciro</text></g>
+    <g transform="translate(96 0)"><use href="#person"/><text y="22">Dee</text></g>
+    <g transform="translate(83 48)"><use href="#person"/><text y="22">Emi</text></g>
+    <g transform="translate(48 83)"><use href="#person"/><text y="22">Finn</text></g>
+    <g transform="translate(0 96)"><use href="#person"/><text y="22">Gia</text></g>
+    <g transform="translate(-48 83)"><use href="#person"/><text y="22">Han</text></g>
+    <g transform="translate(-83 48)"><use href="#person"/><text y="22">Ida</text></g>
+    <g transform="translate(-96 0)"><use href="#person"/><text y="22">Jo</text></g>
+    <g transform="translate(-83 -48)"><use href="#person"/><text y="22">Kai</text></g>
+    <g transform="translate(-48 -83)"><use href="#person"/><text y="22">Luz</text></g>
+  </g>
+  <g transform="translate(660 247)">
+    <ellipse class="ring" rx="114" ry="168"/>
+    <ellipse class="ring" rx="74" ry="112"/>
+    <ellipse class="ring" rx="36" ry="58"/>
+    <circle r="17" fill="#436679"/>
+    <g transform="translate(0 -168)"><use href="#person"/><text y="22">Ada</text></g>
+    <g transform="translate(74 0)"><use href="#person"/><text y="22">Bea</text></g>
+    <g transform="translate(0 58)"><use href="#person"/><text y="22">Ciro</text></g>
+    <g transform="translate(-74 0)"><use href="#person"/><text y="22">Dee</text></g>
+    <g transform="translate(0 -58)"><use href="#person"/><text y="22">Emi</text></g>
+    <g transform="translate(-102 -75)"><use href="#person"/><text y="22">Finn</text></g>
+    <g transform="translate(102 75)"><use href="#person"/><text y="22">Gia</text></g>
+    <g transform="translate(0 168)"><use href="#person"/><text y="22">Han</text></g>
+  </g>
+  <text x="660" y="452">Representative positions; every slot is individually actionable.</text>
+</svg>

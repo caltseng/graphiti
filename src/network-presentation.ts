@@ -18,6 +18,7 @@ export interface NetworkIconBadge {
 export interface NetworkMemberPresentation {
   readonly id: string;
   readonly label: string;
+  readonly accessibleLabel?: string;
   readonly caption?: string;
   readonly avatar?: string;
   readonly badge?: string;
@@ -34,7 +35,7 @@ export interface NetworkGroupPresentation {
 export interface NetworkNodePresentation extends NetworkStroke {
   readonly label?: string;
   readonly avatar?: string;
-  readonly avatarFit?: "inset" | "cover";
+  readonly avatarFit?: "inset" | "cover" | "circle-cover";
   /** Literal cover-portrait fallback text; defaults to initials from the canonical node label. */
   readonly initials?: string;
   readonly badge?: string;
@@ -43,6 +44,10 @@ export interface NetworkNodePresentation extends NetworkStroke {
 }
 
 export interface NetworkEdgePresentation extends NetworkStroke {
+  readonly label?: string;
+}
+
+export interface NetworkRingPresentation extends NetworkStroke {
   readonly label?: string;
 }
 
@@ -147,7 +152,7 @@ export function decorateNetworkNode(mark: SVGGElement, style: NetworkNodePresent
   canonicalLabel: string, paintLabel: boolean) {
   const doc = mark.ownerDocument;
   const { label, avatar, badge } = style;
-  const cover = style.avatarFit === "cover";
+  const cover = style.avatarFit === "cover" || style.avatarFit === "circle-cover";
   const fallback = cover ? networkMarkText(doc, "", 0, radius * 0.23, radius * 0.68) : undefined;
   if (fallback) {
     fallback.classList.add("gn-portrait-initials");
@@ -162,6 +167,7 @@ export function decorateNetworkNode(mark: SVGGElement, style: NetworkNodePresent
     });
     if (cover) {
       image.classList.add("gn-avatar-cover");
+      if (style.avatarFit === "circle-cover") image.classList.add("gn-circle-cover");
       image.addEventListener("load", () => {
         fallback?.remove();
         image.setAttribute("data-network-avatar-loaded", "");

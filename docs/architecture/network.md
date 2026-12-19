@@ -300,6 +300,40 @@ A valid replacement refreshes captions and roster from the new observation,
 clears transient input and retains committed selection by typed ID. This is a
 2D presentation and adds no animation or persistent state fields.
 
+#### Whole roster rings
+
+Set `memberFan: "rings"` on the 2D mount. Hover or keyboard focus opens the
+whole roster without selecting it; click or tap pins it. Tab enters the
+member buttons and arrows move through the roster in host order. Fit retains
+a pinned fan. The display can temporarily shift or scale around the group to
+keep the fan inside the map without changing its saved camera. Escape closes
+the fan, and pointer leave closes a hover-only fan.
+
+The first 16 members fit on one ring; larger rosters use concentric rings
+with fixed 44 CSS px member buttons and smaller circular portraits. On narrow
+maps the rings can become oval; maps with more than 16 members in a roster
+reserve at least 27rem of height. At most **40** are painted, in the order
+supplied; only larger rosters expose a “+N more members” status. A caption
+uses `member.caption` or `member.label`, with a compact elided caption when
+no roomier collision-free slot is available. Use short, distinguishable names
+for dense rosters. The full name remains available to assistive technology
+and as a native pointer tooltip.
+
+In ring mode, a group (or a thread with an image) defaults to a circular
+cover crop without changing its role or relationship semantics. The image
+uses the same embedded raster format as peer portraits; absent, invalid and
+broken group images leave the initials fallback. Set `avatarFit: "circle-cover"`
+to use the same crop independently of ring mode. Explicit `"cover"` keeps
+role clipping, and `"inset"` keeps the original inset image.
+
+Return a `label` from `presentRing` to paint host text next to that band or
+unbanded thread ring. The label is plain text and moves to a collision-free
+slot on the ring; it is omitted when no such slot is visible. Return a
+nonblank string from `selectionLabel(selection, observation)` to replace the
+generated node or relationship name, including in the picker, without
+changing its value. A member may similarly provide `accessibleLabel`.
+Omitting these options preserves the original paged fan and generated names.
+
 #### Icon badges
 
 ```ts
