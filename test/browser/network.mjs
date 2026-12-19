@@ -156,6 +156,7 @@ test("NET-L: ESM roster rings fit and expose every member without paging", async
     const gateway = map.locator(".gn-group-focus");
     await gateway.focus();
     await gateway.press("ArrowRight");
+    await map.locator(".gn-group-focus[aria-label*='Reserve team']").waitFor();
     assert.match(await gateway.getAttribute("aria-label"), /Reserve team/);
     for (let i = 0; i < 5; i++) await page.keyboard.press("+");
     assert.deepEqual(errors, [], "Zooming a focused empty group offscreen does not throw");
