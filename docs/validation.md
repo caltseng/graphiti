@@ -664,6 +664,26 @@ Two fixtures changed only their setup and keep every assertion:
   card before dragging. With the rail-pitch stagger, the first card can sit a
   few pixels past the plot edge.
 
+#### Vertical decades repaint trace
+
+A local Chromium trace of the 10,000-record vertical decades step compared
+the branch with base `c8d9153`. True dates leave 4,219 entries at decades,
+versus 80 in base, so the first style and layout pass covers about 36,500
+layout objects instead of 29,700. Two later passes restyled every new
+control within the measured window:
+
+- Tab stops were synced only after the first style pass, so changing
+  `tabIndex` restyled every off-axis control (about 35–40 ms). They are now
+  set before that pass; the finishing call finds nothing to change.
+- Motion marked the whole surface with `data-motion`. Its rule
+  `[data-motion] button:focus-visible` then restyled every button (about
+  40–55 ms). The keep-focus-opaque rule now uses a `data-gt-motion-part`
+  marker on each animated control only. `data-motion` remains on the surface.
+
+Motion also reads label text only for parts inside the clip. Caption
+placement searches a two-axis spatial index and runs after the measured
+window, so it does not count toward the gate.
+
 ### Two-axis zoom
 
 The hosted timeline suite includes a synthetic Church History-shaped case with

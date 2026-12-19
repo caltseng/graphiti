@@ -22,6 +22,8 @@ export interface DetailRelationships<N extends GraphNode, E extends GraphEdge> {
   decades: boolean;
   overview: boolean;
   narrowOverview: boolean;
+  /** Plots under 600 CSS px retry a caption at a narrower wrap before moving it to Key and lists. */
+  narrowPlot?: boolean;
   displayDate?: (placement: NormalizedPlacement) => string;
   anchoredCards: boolean;
   summary?: (edges: readonly E[]) => string | undefined;
@@ -40,36 +42,73 @@ const targetList = new Intl.ListFormat("en");
 
 // Lane-axis buckets narrow the search; the exact overlap test still decides placement.
 function captionSpace(initial: readonly Rect[], cross: "x" | "y") {
-  const bins = new Map<number, Rect[]>();
+  // Cells on both axes keep each probe to nearby rects; rects spanning many along cells (lifespan rails) stay in a
+  // per-column list instead of filling every cell they cross.
+  const along = cross === "x" ? "y" : "x";
   const span = cross === "x" ? "width" : "height";
+  const alongSpan = cross === "x" ? "height" : "width";
   const cell = (value: number) => Math.floor(value / 64);
+  const alongCell = (value: number) => Math.floor(value / 256);
+  const longCells = 16;
+  const cells = new Map<number, Map<number, Rect[]>>();
+  const long = new Map<number, Rect[]>();
   const placed: Rect[] = [];
+  const push = <K>(map: Map<K, Rect[]>, key: K, rect: Rect) => {
+    const list = map.get(key);
+    if (list) list.push(rect);
+    else map.set(key, [rect]);
+  };
+  const isLong = (rect: Rect) => alongCell(rect[along] + rect[alongSpan]) - alongCell(rect[along]) > longCells;
   const add = (rect: Rect) => {
     placed.push(rect);
+    const wide = isLong(rect);
     for (let i = cell(rect[cross]); i <= cell(rect[cross] + rect[span]); i++) {
-      const bin = bins.get(i);
-      if (bin) bin.push(rect);
-      else bins.set(i, [rect]);
+      if (wide) {
+        push(long, i, rect);
+        continue;
+      }
+      let column = cells.get(i);
+      if (!column) cells.set(i, column = new Map());
+      for (let j = alongCell(rect[along]); j <= alongCell(rect[along] + rect[alongSpan]); j++) push(column, j, rect);
     }
+  };
+  const pop = <K>(map: Map<K, Rect[]>, key: K) => {
+    const list = map.get(key)!;
+    list.pop();
+    if (!list.length) map.delete(key);
   };
   for (const rect of initial) add(rect);
   return {
     add,
     get length() { return placed.length; },
-    blocked(rect: Rect, gap: number) {
+    blocked(rect: Rect, gap: number) { return this.blocker(rect, gap) !== undefined; },
+    /** The first placed rect the probe overlaps, so a search can test it first at nearby positions. */
+    blocker(rect: Rect, gap: number): Rect | undefined {
+      const overlaps = (other: Rect) => routeLabelOverlaps(rect, other, gap);
+      const first = alongCell(rect[along] - gap), last = alongCell(rect[along] + rect[alongSpan] + gap);
       for (let i = cell(rect[cross] - gap); i <= cell(rect[cross] + rect[span] + gap); i++) {
-        const bin = bins.get(i);
-        if (bin?.some((other) => routeLabelOverlaps(rect, other, gap))) return true;
+        const hit = long.get(i)?.find(overlaps);
+        if (hit) return hit;
+        const column = cells.get(i);
+        if (column) for (let j = first; j <= last; j++) {
+          const found = column.get(j)?.find(overlaps);
+          if (found) return found;
+        }
       }
-      return false;
+      return undefined;
     },
     reset(length: number) {
       while (placed.length > length) {
         const rect = placed.pop()!;
+        const wide = isLong(rect);
         for (let i = cell(rect[cross]); i <= cell(rect[cross] + rect[span]); i++) {
-          const bin = bins.get(i)!;
-          bin.pop();
-          if (!bin.length) bins.delete(i);
+          if (wide) {
+            pop(long, i);
+            continue;
+          }
+          const column = cells.get(i)!;
+          for (let j = alongCell(rect[along]); j <= alongCell(rect[along] + rect[alongSpan]); j++) pop(column, j);
+          if (!column.size) cells.delete(i);
         }
       }
     },
@@ -186,6 +225,8 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
     const nearest = (box: LabelSize) => {
       const candidate = { ...box, x: 0, y: 0 };
       const maxX = bounds.x + bounds.width - box.width, maxY = bounds.y + bounds.height - box.height;
+      // Neighbouring positions are usually blocked by the same rects; test those before the spatial index.
+      const recent: Rect[] = [];
       for (let r = 0; r <= 240 && box.width <= bounds.width && box.height <= bounds.height; r += 16) {
         for (let dx = -r; dx <= r; dx += 16) {
           const x = Math.max(bounds.x, Math.min(maxX, p.x + dx - box.width / 2));
@@ -193,7 +234,10 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
           for (const dy of upper ? [upper, -upper] : [0]) {
             candidate.x = x;
             candidate.y = Math.max(bounds.y, Math.min(maxY, p.y + dy - box.height / 2));
-            if (!space.blocked(candidate, 3)) return { ...candidate };
+            if (recent.some(other => routeLabelOverlaps(candidate, other, 3))) continue;
+            const hit = space.blocker(candidate, 3);
+            if (!hit) return { ...candidate };
+            if (recent.unshift(hit) > 4) recent.pop();
           }
         }
       }
@@ -201,7 +245,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
     };
     // A caption wraps narrower before it gives up its place beside the plot.
     const near = onPath ? undefined : nearest(box);
-    const narrow = onPath || near ? undefined : nearest(measure(text, endpoint, true));
+    const narrow = onPath || near || !detail.narrowPlot ? undefined : nearest(measure(text, endpoint, true));
     const rect = onPath ?? near ?? narrow;
     button.classList.toggle("gt-edge-label-wrap", !endpoint && !!narrow);
     if (!rect) {

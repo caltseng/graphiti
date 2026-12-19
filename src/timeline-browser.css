@@ -460,7 +460,8 @@
   border-radius: 6px;
   background: var(--gt-tint);
 }
-.graphiti-timeline .gt-surface[data-motion] button:focus-visible { opacity: 1 !important; }
+/* Only animated controls carry the marker, so starting motion does not restyle every control. */
+.graphiti-timeline .gt-surface [data-gt-motion-part]:focus-visible { opacity: 1 !important; }
 .graphiti-timeline .gt-label {
   background: var(--gt-paper);
   font-size: .78rem;

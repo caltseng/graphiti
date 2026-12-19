@@ -45,7 +45,8 @@ function parts(surface: HTMLElement, level: boolean, overviewSwap: boolean): Par
     )) {
       const key = node.dataset.gtAction ?? node.dataset.gtGroupShape;
       if (!key) continue;
-      result.push({ key, kind: "label", variant: `${node.className} ${node.dataset.kind ?? ""} ${node.textContent}`, node });
+      // Only parts inside the clip compare variants; reading text for every off-screen label is costly at scale.
+      result.push({ key, kind: "label", node, get variant() { return `${node.className} ${node.dataset.kind ?? ""} ${node.textContent}`; } });
     }
     const graphicSelector = overviewSwap ? "rect[data-gt-group-shape], [data-route-ids]" : "rect[data-gt-group-shape]";
     for (const node of surface.querySelectorAll<SVGElement>(graphicSelector)) {
@@ -121,10 +122,13 @@ export function bindTimelineMotion(surface: HTMLElement, win: Window, motion: Mo
     progress: number; settling: boolean; startProgress: number;
   } | undefined;
   let animations: Animation[] = [];
+  let marked: Element[] = [];
   let wheelEnd = 0;
   const clearPaint = () => {
     animations.forEach((animation) => animation.cancel());
     animations = [];
+    for (const node of marked) node.removeAttribute("data-gt-motion-part");
+    marked = [];
     overlay?.remove();
     overlay = undefined;
     surface.removeAttribute("data-motion");
@@ -188,7 +192,8 @@ export function bindTimelineMotion(surface: HTMLElement, win: Window, motion: Mo
         box = svgBox.get(svg) ?? boxOf(svg, origin);
         svgBox.set(svg, box);
       }
-      return [{ part, box, ghost: part.kind !== "shape" ? visualCopy(part.node, win) : undefined }];
+      // Spreading reads the variant now, before the paint replaces or reuses this node.
+      return [{ part: { ...part }, box, ghost: part.kind !== "shape" ? visualCopy(part.node, win) : undefined }];
     }) };
   };
   const paint = (source: Capture | undefined, target: MotionFrame, input: ZoomInput) => {
@@ -320,6 +325,10 @@ export function bindTimelineMotion(surface: HTMLElement, win: Window, motion: Mo
       const from = item && project.box(item.box, false);
       const to = part.kind === "label" && from && morph && !part.node.classList.contains("gt-edge-label")
         ? currentBoxes.get(part.node) : undefined;
+      if (part.node instanceof HTMLButtonElement) {
+        part.node.setAttribute("data-gt-motion-part", "");
+        marked.push(part.node);
+      }
       animate(part.node, morph && part.kind === "context" && part.node instanceof SVGLineElement ? reveal(part.node) :
         from && to ? [{ opacity: 0, transform: shift(from, to) }, { transform: "none" }] : fadeIn);
     }

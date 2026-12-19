@@ -1733,6 +1733,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       decades: shownLevel === "decades",
       overview: shownLevel === "overview",
       narrowOverview: shownLevel === "overview" && width < 600,
+      narrowPlot: width < 600,
       traceContinuations: (!columns || motionSettings.enabled("trace")) && view.selection?.kind === "node",
       ...(shownLevel === "months" ? { displayDate: (placement) => describePlacement(placement, describeMonthDate) } : {}),
       anchoredCards: true,
@@ -1845,6 +1846,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     const plot = redrawn ?? renderTimelinePlot(svg, labels, axis, size, view, plotLayout, options.nodeLabel,
       plotAction, ticks, laneTitle, laneHeading, { ...captions, reuseMarks: data, chunkRelationships: chunkRoutes });
+    // Tab stops set before the first style pass avoid restyling every new control when the paint finishes.
+    syncCalendarTabStops({ orientation: view.orientation, inset: vertical ? axisInset : headingInset, length: frame.axisLength });
     const laneAnchor = laneZoomAnchor;
     if (laneAnchor?.domain === view.domain) placeLaneAnchor(plotLayout, laneAnchor.point, laneAnchor.cross);
     paintedPlot = { signature, redraw: plot.redrawRelationships, highlightLifespan: plot.highlightLifespan };
@@ -2478,10 +2481,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const panExtent = (extra = trailingDays) => ({ start: extent().start, end: extent().end + extra });
   // The retained world extends beyond the time viewport. Use the measured boxes
   // rather than forcing layout or changing tab order on every animation frame.
-  function syncCalendarTabStops() {
-    if (!paintedFrame || presentation !== "calendar") return;
-    const vertical = paintedFrame.orientation === "vertical";
-    const limit = paintedFrame.inset + paintedFrame.length + axisInset;
+  function syncCalendarTabStops(frame: Pick<MotionFrame, "orientation" | "inset" | "length"> | undefined = paintedFrame) {
+    if (!frame || presentation !== "calendar") return;
+    const vertical = frame.orientation === "vertical";
+    const limit = frame.inset + frame.length + axisInset;
     const focused = active();
     for (const button of surface.querySelectorAll<HTMLButtonElement>("button[data-gt-action]:not(.gt-hit, .gt-lifespan-name)")) {
       const start = parseFloat(vertical ? button.style.top : button.style.left) + committedOffset;
