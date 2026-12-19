@@ -85,7 +85,8 @@ in each trace; renderer major GC took 60.6 to 114.1 ms in the measured
 interval. The fix uses the existing dense Months window for Decades as well:
 it retains full lane and relationship geometry but mounts nearby cards and
 rails and excludes distant route layers from layout. The new browser probe
-checks lane scrolling, named keyboard stops, and paint order after returning.
+checks lane scrolling, named keyboard stops, paint order after returning, and
+focus return from the inspector to its off-screen group without scrolling.
 The traces diagnose work in the frame; uninstrumented runs qualify the
 unchanged 850 ms ceiling and the other zoom budgets. The EPYC diagnostic
 also missed the Overview budget (466.3 ms against 450 ms).
@@ -93,6 +94,13 @@ also missed the Overview budget (466.3 ms against 450 ms).
 In a local Windows diagnostic with the same sampler and Chromium, the
 Decades paint frame fell from 1,290.2 to 168.0 ms and total sampled zoom
 time fell from 1,825.4 to 912.4 ms. These are not hosted-budget results.
+The first hosted candidate `7d0c43c` used the same sampler and Chromium
+on EPYC 7763: Decades measured 305.0 and 338.3 ms, with 87.3 and 95.3 ms
+in `paintFrame` ([23:08:25 UTC trace](https://github.com/caltseng/graphiti/actions/runs/50551702672/artifacts/17334869928),
+[23:08:36 UTC trace](https://github.com/caltseng/graphiti/actions/runs/50551702672/artifacts/17335372392)).
+That diagnostic cohort did not sample a Xeon 8573C. The final change also
+retains the inspector's origin so its keyboard focus return survives scrolling.
+
 The separate hosted release cohort is 16 fresh, untraced Ubuntu 24.04 jobs
 on the proposed PR head. Every sample must report and pass all four
 unchanged budgets (Overview 450, Decades 850, Years 2,800, Months 2,550 ms),

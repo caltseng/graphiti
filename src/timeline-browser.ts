@@ -1835,6 +1835,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const retainedKeys = new Set([frame.carry.key, frame.carry.remembered, frame.carry.previewState.key,
       frame.carry.previewState.action]);
     if (visibility) {
+      // Closing an inspector returns focus to its trigger, including after a repaint.
+      const originKey = !inspector.hidden && !detailOrigin?.dataset.gtListKey ? detailOrigin?.dataset.gtAction : undefined;
+      if (originKey) retainedKeys.add(originKey);
       if (pendingReveal?.selection.kind === "edge" && sameSelection(view.selection, pendingReveal.selection)) {
         const group = groupForEdge(plotLayout, pendingReveal.selection.id);
         if (group?.kind === "group") retainedKeys.add(actionKey("group", group.id));
@@ -1893,7 +1896,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const plot = redrawn ?? renderTimelinePlot(svg, labels, axis, size, view, plotLayout, options.nodeLabel,
       plotAction, ticks, laneTitle, laneHeading, { ...captions, reuseMarks: data, chunkRelationships: chunkRoutes,
         ...(visibility ? { visibility, retainAction: (key: string) => retainedKeys.has(key),
-          retainControl: (node: Element) => node === visibleFocus || node === previewController.trigger } : {}) });
+          retainControl: (node: Element) => node === visibleFocus || node === previewController.trigger ||
+            (node === detailOrigin && !inspector.hidden) } : {}) });
     const laneAnchor = laneZoomAnchor;
     if (laneAnchor?.domain === view.domain) placeLaneAnchor(plotLayout, laneAnchor.point, laneAnchor.cross);
     paintedPlot = { signature, redraw: plot.redrawRelationships, highlightLifespan: plot.highlightLifespan };

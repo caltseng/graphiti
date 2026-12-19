@@ -455,6 +455,20 @@ test("P0-11: dense vertical Decades mounts cards and rails as lanes enter view",
   assert.ok(far.rails.some((key) => !nearRails.has(key)), "scrolling mounts previously absent rails");
   assert.ok(far.cards.some((key) => !nearRails.has(key)), "new lanes have named, keyboard-reachable cards");
   assert.deepEqual(await scrollTo(false), near, "returning restores the original rails and tab order");
+
+  const farRails = new Set(far.rails);
+  const groupKey = near.cards.find((key) => JSON.parse(key)[0] === "group" && !farRails.has(key));
+  assert.ok(groupKey, "one group starts outside the far lane window");
+  const group = plot.locator(`.gt-group-label[data-gt-action=${JSON.stringify(groupKey)}]`);
+  await group.press("Enter");
+  await page.keyboard.press("F2");
+  const heading = timeline.getByRole("region", { name: "Timeline selection details" }).getByRole("heading").first();
+  assert.ok(await heading.evaluate((element) => element === document.activeElement), "F2 enters the group details");
+  await scrollTo(true);
+  await page.keyboard.press("Escape");
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.gtAction), groupKey,
+    "closing group details restores focus to the off-screen group");
+  assert.equal(await plot.evaluate((viewport) => viewport.scrollLeft), far.scroll, "closing details does not scroll the plot");
 });
 
 after(() => {
