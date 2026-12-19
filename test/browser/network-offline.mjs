@@ -231,16 +231,21 @@ test("NET-K: file HTML fits host-banded group marks and preserves evidence and i
         const { handle, snapshot, events } = window.compound;
         const inspect = () => [handle.getState(), events.length, document.querySelector(".gn-node.gn-selected")?.getAttribute("transform")];
         const before = inspect();
-        const result = handle.update({ ...snapshot, nodes: snapshot.nodes.map((node) =>
-          node.id === "relay-a" ? { ...node, bandId: "absent" } : node) });
-        return { before, after: inspect(), result };
+        const updates = ["absent", 12n].map((bandId) => {
+          const result = handle.update({ ...snapshot, nodes: snapshot.nodes.map((node) =>
+            node.id === "relay-a" ? { ...node, bandId } : node) });
+          return { after: inspect(), result };
+        });
+        return { before, updates };
       });
       assert.ok(invalid.before[0].zoom > 1);
       assert.notEqual(invalid.before[0].center.x, 0);
-      assert.deepEqual(invalid.after, invalid.before);
-      assert.equal(invalid.result.ok, false);
-      assert.deepEqual(invalid.result.diagnostics.map(({ code, id, field }) => [code, id, field]),
-        [["invalid-band", "relay-a", "bandId"]]);
+      for (const { after, result } of invalid.updates) {
+        assert.deepEqual(after, invalid.before);
+        assert.equal(result.ok, false);
+        assert.deepEqual(result.diagnostics.map(({ code, id, field }) => [code, id, field]),
+          [["invalid-band", "relay-a", "bandId"]]);
+      }
       assert.equal(await picker.inputValue(), picked);
       const selectedEvidence = await page.evaluate(() => {
         const { handle, snapshot } = window.compound;

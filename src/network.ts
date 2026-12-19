@@ -133,7 +133,11 @@ export function layoutNetworkInSlots<N extends NetworkNode, E extends NetworkEdg
     const { id, role, bandId } = node;
     validateObservation(node, "nodes");
     if (role === "peer" || (role === "thread" && bandId !== undefined)) {
-      const band = bandId === undefined ? undefined : bandMembers.get(bandId);
+      if (typeof bandId !== "string") {
+        issue("invalid-band", id, "bandId", "Expected a string band ID.");
+        continue;
+      }
+      const band = bandMembers.get(bandId);
       if (band) band.push(node);
       else issue("invalid-band", id, "bandId", `No band has ID ${JSON.stringify(bandId)}.`);
     } else if (role === "thread") {

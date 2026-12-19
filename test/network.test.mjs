@@ -128,7 +128,7 @@ test("NET-K: threads opt into host bands without inheriting peer roles or eviden
   assert.equal(unbanded.threads.radius, unbanded.bands.at(-1).radius + (2 * options.nodeRadius + options.gap) * (1 + 1e-9));
   assert.match(renderNetworkSvg(unbanded, "Default"), /<title>Threads<\/title>/);
 
-  for (const bandId of ["missing", "", null, 12]) {
+  for (const bandId of ["missing", "", null, 12, 12n]) {
     const invalid = layoutNetwork({ ...data, nodes: [center, { ...thread, bandId }], edges: [] }, options);
     assert.equal(invalid.ok, false);
     assert.deepEqual(invalid.diagnostics.map(({ code, id, field }) => [code, id, field]),
