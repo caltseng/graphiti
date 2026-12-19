@@ -62,6 +62,24 @@ that coverage; 32 runs is not a general requirement. Report misses and missing
 samples rather than retrying until green. Keep the existing samplers and
 thresholds.
 
+### Dense vertical months visibility
+
+The 10,000-record Observatory click at 1440x900 keeps the 2,550 ms months
+and 850 ms decades ceilings. In the [comparison run for `010423c`](https://github.com/caltseng/graphiti/actions/runs/50528433064),
+Chromium 145.0.7632.6 on Ubuntu 24.04 / EPYC 9V74 measured 2,722.2 ms
+for months and 669.6 ms for decades. The [later `210c068` comparison run](https://github.com/caltseng/graphiti/actions/runs/50530811628)
+measured 1,189.5 ms and 690.3 ms on Xeon 6975P-C. These are different
+revisions and runner classes, not repeated samples of the same head.
+[The comparison PR's local trace](https://github.com/caltseng/graphiti/pull/165/files)
+reported 135,712 surface nodes after settle, 7,464 rails and 36 visible labels;
+the first forced style and layout reads cost 565 ms and 265 ms respectively.
+That trace included the parallel rail-design change and is not a hosted timing sample.
+
+The culling sample captures the months click with the existing Chromium trace
+markers. The hosted scale check also records settled DOM counts and exercises
+lane scroll in both directions. Instrumented results are diagnostic, not
+release evidence.
+
 ## Phone calendar click zoom
 
 The Observatory calendar regression clicks Zoom in once from the fitted

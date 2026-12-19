@@ -17,6 +17,7 @@ import type { TimelineLevel } from "./timeline-level.js";
 import { mountAxisLabels, renderTimeAnnotations, renderTimeAxis } from "./timeline-months.js";
 import type { AnnotationLayout } from "./timeline-months.js";
 import type { TimelineKeyContribution } from "./timeline-key.js";
+import type { PlotVisibility } from "./timeline-visibility.js";
 
 export { describePlacement, formatDay } from "./timeline-annotations.js";
 export { addQualifier, placementQualifier } from "./timeline-detail-cards.js";
@@ -68,6 +69,9 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     /** Marks come from `layoutVerticalColumns` and render as tracks with shared card columns. */
     columns?: boolean;
     reuseMarks?: boolean;
+    visibility?: PlotVisibility;
+    retainAction?: (key: string) => boolean;
+    activeControl?: () => Element | null;
     nodeContext?: (placement: NormalizedPlacement) => string;
     annotations: AnnotationLayout;
     extentEnd: number;
@@ -144,6 +148,8 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   }
   const wires = element("g", { class: "gt-calendar-wires" }, group);
   const marks = captions.playback ? element("g", {}, group) : undefined;
+  const visibility = captions.visibility;
+  const rails = marks ?? (visibility ? element("g", {}, group) : group);
   const scale = timeScale(view.domain, length);
   const level = captions.level ?? "overview";
   const cards = new Map<string, HTMLButtonElement>();
@@ -163,31 +169,37 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     const lane = isGroup ? entry.lane : entry.node.lane;
     const parent = lanes.get(lane)!;
     const key = actionKey(entry.kind, id);
-    const text = isGroup ? entry.title : (captions.cardLabel ?? nodeLabel)(entry.node.record);
-    const role = isGroup ? undefined : captions.role?.(entry.node.record);
-    const name = isGroup ? `Group: ${text}. ${entry.members.length} members, ${clusterSpan(entry.members, level, true)}` :
-      [nodeLabel(entry.node.record), spokenPlacement(entry.node.placement), role].filter(Boolean).join(". ");
-    const prior = cards.get(key);
-    const button = prior ?? action(entry.kind, id, name, text);
-    if (prior) {
-      button.textContent = text;
-      button.removeAttribute("aria-expanded");
-      button.setAttribute("aria-label", name);
-      button.setAttribute("aria-pressed", String(view.selection?.kind === "node" && view.selection.id === id));
-      delete button.dataset.story;
-    }
-    button.title = name;
-    dressCard(button, entry, level, role);
-    fitLabel(button, label.x, label.y, label, parent);
-    occupied.push(label);
     const members = isGroup ? entry.members : [entry.node];
-    const emphasis = captions.story?.emphasis(entry.kind, id);
-    if (emphasis) button.dataset.story = emphasis;
+    const selectedMember = view.selection?.kind === "node" ? view.selection.id : undefined;
+    const retained = visibility && (captions.retainAction?.(key) ||
+      (selectedMember !== undefined && members.some(({ record }) => record.id === selectedMember)));
+    const makeCard = () => {
+      const text = isGroup ? entry.title : (captions.cardLabel ?? nodeLabel)(entry.node.record);
+      const role = isGroup ? undefined : captions.role?.(entry.node.record);
+      const name = isGroup ? `Group: ${text}. ${entry.members.length} members, ${clusterSpan(entry.members, level, true)}` :
+        [nodeLabel(entry.node.record), spokenPlacement(entry.node.placement), role].filter(Boolean).join(". ");
+      const prior = cards.get(key);
+      const button = prior ?? action(entry.kind, id, name, text);
+      if (prior) {
+        button.textContent = text;
+        button.removeAttribute("aria-expanded");
+        button.setAttribute("aria-label", name);
+        button.setAttribute("aria-pressed", String(view.selection?.kind === "node" && view.selection.id === id));
+        delete button.dataset.story;
+      }
+      button.title = name;
+      dressCard(button, entry, level, role);
+      fitLabel(button, label.x, label.y, label, visibility ? buttons : parent);
+      const emphasis = captions.story?.emphasis(entry.kind, id);
+      if (emphasis) button.dataset.story = emphasis;
+      return button;
+    };
+    if (visibility) visibility.mount(parent, label, makeCard,
+      (node) => Boolean(retained || (node && node === captions.activeControl?.())));
+    else makeCard();
+    occupied.push(label);
     for (const node of members) {
       const { track, pitch } = layout.memberTracks.get(node.record.id)!;
-      const target = element("g", { "data-gt-mark": actionKey("node", node.record.id) }, marks ?? group);
-      const story = captions.story?.emphasis("node", node.record.id);
-      if (story) target.dataset.story = story;
       const glyph = glyphFor({ kind: "node", node }, scale.project);
       const cross = (vertical ? origin.x : origin.y) + track * pitch;
       const at = point(glyph.start, cross);
@@ -196,40 +208,54 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
       const end = glyph.ending === "ongoing" ? scale.project(captions.extentEnd) :
         glyph.end ?? glyph.endPrecision?.[0];
       const definiteStart = glyph.startPrecision?.[1] ?? glyph.start;
-      if (end !== undefined && end > definiteStart && glyph.kind !== "point") {
-        const from = point(definiteStart, cross);
-        const parallel = captions.role?.(node.record);
-        const type = glyph.kind === "uncertain" ? "gt-window gt-dashed" : parallel ?
-          "gt-duration gt-column-track gt-parallel-track" : "gt-duration gt-column-track";
-        const to = point(end, cross);
-        const previous = strokes.get(node.record.id);
-        const stroke = previous ?? line(from, to, type, target);
-        if (previous) {
-          previous.setAttribute("class", type);
-          previous.setAttribute("x1", String(from.x));
-          previous.setAttribute("y1", String(from.y));
-          previous.setAttribute("x2", String(to.x));
-          previous.setAttribute("y2", String(to.y));
-          target.append(previous);
+      const duration = end !== undefined && end > definiteStart && glyph.kind !== "point";
+      const parallel = duration ? captions.role?.(node.record) : undefined;
+      if (parallel) frame.noteEncoding({ id: "parallel", label: "Hollow lifespan: parallel role" });
+      const makeRail = () => {
+        const target = element("g", { "data-gt-mark": actionKey("node", node.record.id) }, visibility ? graphics : rails);
+        const story = captions.story?.emphasis("node", node.record.id);
+        if (story) target.dataset.story = story;
+        if (duration) {
+          const from = point(definiteStart, cross);
+          const type = glyph.kind === "uncertain" ? "gt-window gt-dashed" : parallel ?
+            "gt-duration gt-column-track gt-parallel-track" : "gt-duration gt-column-track";
+          const to = point(end, cross);
+          const previous = strokes.get(node.record.id);
+          const stroke = previous ?? line(from, to, type, target);
+          if (previous) {
+            previous.setAttribute("class", type);
+            previous.setAttribute("x1", String(from.x));
+            previous.setAttribute("y1", String(from.y));
+            previous.setAttribute("x2", String(to.x));
+            previous.setAttribute("y2", String(to.y));
+            target.append(previous);
+          }
+          stroke.dataset.member = node.record.id;
+          stroke.style.strokeWidth = pitch < 7 ? `${pitch * .8}px` : "";
+          if (parallel) {
+            const inset = line(from, to, "gt-hollow-duration gt-track-inset", target);
+            if (pitch < 7) inset.style.strokeWidth = `${pitch * .3}px`;
+          }
+          if (glyph.ending === "ongoing") {
+            element("path", { class: "gt-ongoing-tip", "data-gt-ongoing": node.record.id,
+              d: vertical ? `M${to.x - 4} ${to.y - 6}l4 6 4 -6` : `M${to.x - 6} ${to.y - 4}l6 4 -6 4` }, target);
+          }
         }
-        stroke.dataset.member = node.record.id;
-        stroke.style.strokeWidth = pitch < 7 ? `${pitch * .8}px` : "";
-        if (parallel) {
-          const inset = line(from, to, "gt-hollow-duration gt-track-inset", target);
-          if (pitch < 7) inset.style.strokeWidth = `${pitch * .3}px`;
-          frame.noteEncoding({ id: "parallel", label: "Hollow lifespan: parallel role" });
+        for (const range of [glyph.startPrecision, glyph.endPrecision]) {
+          if (range) line(point(range[0], cross), point(range[1], cross), "gt-window gt-dashed", target);
         }
-        if (glyph.ending === "ongoing") {
-          element("path", { class: "gt-ongoing-tip", "data-gt-ongoing": node.record.id,
-            d: vertical ? `M${to.x - 4} ${to.y - 6}l4 6 4 -6` : `M${to.x - 6} ${to.y - 4}l6 4 -6 4` }, target);
+        if (!glyph.startPrecision && glyph.kind !== "uncertain") {
+          element("circle", { cx: at.x, cy: at.y, r: 3, class: "gt-anchor", "data-node": node.record.id }, target);
         }
-      }
-      for (const range of [glyph.startPrecision, glyph.endPrecision]) {
-        if (range) line(point(range[0], cross), point(range[1], cross), "gt-window gt-dashed", target);
-      }
-      if (!glyph.startPrecision && glyph.kind !== "uncertain") {
-        element("circle", { cx: at.x, cy: at.y, r: 3, class: "gt-anchor", "data-node": node.record.id }, target);
-      }
+        return target;
+      };
+      if (visibility) {
+        const start = Math.min(glyph.start, glyph.startPrecision?.[0] ?? glyph.start);
+        const stop = Math.max(glyph.start, end ?? glyph.start, glyph.startPrecision?.[1] ?? glyph.start,
+          glyph.endPrecision?.[1] ?? glyph.start);
+        visibility.mount(rails, { x: cross - 8, y: start - 8, width: 16, height: stop - start + 16 },
+          makeRail, node.record.id === selectedMember ? () => true : undefined);
+      } else makeRail();
     }
   }
   if (captions.story && group.querySelector('[data-story="quiet"]')) {
@@ -256,7 +282,8 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     } } : relationships;
     const result = yield* renderDetailRelationships({ ...frame, group: stagedGroup }, view, size, layout, stagedWires,
       stagedLabels, [...blocked], action, fitLabel, captions.measureRoute, detail, captions.axisCross,
-      memberOrigins, captions.measureBatch, captions.relationshipPlan, chunked, chunked && Boolean(captions.relationshipPlan));
+      memberOrigins, captions.measureBatch, captions.relationshipPlan, chunked, chunked && Boolean(captions.relationshipPlan),
+      visibility, captions.retainAction, captions.activeControl);
     if (chunked) {
       wires.replaceWith(stagedWires);
       routeLabels.replaceWith(stagedLabels);
@@ -271,7 +298,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
    * annotations are unchanged (a selection). The layer is everything after the wires in the plot group plus
    * the route label container, as a full paint would draw it.
    */
-  const redrawRelationships: RelationshipRedraw<N, E> | undefined = relationships && function redraw(next) {
+  const redrawRelationships: RelationshipRedraw<N, E> | undefined = !visibility && relationships ? function redraw(next) {
     if (!layer.complete || group.parentNode !== svg || layer.labels.parentNode !== labels ||
         layer.wires.parentNode !== group) return undefined;
     const nextKey = [...markKey];
@@ -288,7 +315,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     group.append(...stagedGroup.childNodes);
     layer = { wires: stagedWires, labels: stagedLabels, complete: true };
     return { ...result.value, key: nextKey, marks, redrawRelationships: redraw };
-  };
+  } : undefined;
   let drawn: { paintLaneContinuations(scroll: number, near?: number, far?: number): void } | undefined;
   const deferred = drawRelationships && captions.deferRelationships;
   const drawImmediately = () => {
@@ -301,7 +328,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
       far?: number) => drawn?.paintLaneContinuations(scroll, near, far) } : drawImmediately()
     : renderTimelineRoutes(frame, view, size, layout.crossExtent, layout.overviewBands ? [] : layout.routes,
       wires, occupied, hits, action, fitLabel, captions);
-  for (const lane of lanes.values()) if (lane.hasChildNodes()) buttons.appendChild(lane);
+  for (const lane of lanes.values()) if (visibility || lane.hasChildNodes()) buttons.appendChild(lane);
   // Removing the focused old label can flush layout. Do it before mounting
   // new graphics, and keep SVG size writes out of the route measurement pass.
   labels.replaceChildren(buttons);

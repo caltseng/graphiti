@@ -72,6 +72,45 @@ const markGeometry = (drawing) => drawing.evaluate((svg) => {
   }) };
 });
 
+async function checkMonthsWindow(page, plot) {
+  const snapshot = () => plot.evaluate((viewport) => {
+    const surface = viewport.querySelector(".gt-surface");
+    const { left, right, top, bottom } = viewport.getBoundingClientRect();
+    const rails = [...surface.querySelectorAll("[data-gt-mark]")].map((mark) => mark.dataset.gtMark);
+    const cards = [...surface.querySelectorAll(".gt-labels .gt-label[data-gt-action]")];
+    const routes = [...surface.querySelectorAll(".gt-calendar-wires .gt-calendar-route")];
+    const card = cards.find((button) => {
+      const box = button.getBoundingClientRect();
+      const x = box.left + box.width / 2, y = box.top + box.height / 2;
+      return x > left && x < right && y > top && y < bottom && button.contains(document.elementFromPoint(x, y));
+    });
+    return { rails, nodes: surface.querySelectorAll("*").length, cards: cards.length,
+      x: viewport.scrollLeft, range: viewport.scrollWidth - viewport.clientWidth,
+      visibleRouteLayers: routes.filter((wire) => wire.style.display !== "none").length, routeLayers: routes.length,
+      card: card && [card.dataset.gtAction, card.getAttribute("aria-label"), card.tabIndex] };
+  });
+  const start = await snapshot();
+  assert.ok(start.rails.length > 0 && start.rails.length < 5_000, "only nearby lifespan rails mount");
+  assert.ok(start.cards < 1_000, "off-screen cards are not mounted");
+  assert.ok(start.visibleRouteLayers > 0 && start.visibleRouteLayers < start.routeLayers,
+    "nearby routes draw while off-screen route layers skip layout");
+  assert.ok(start.range > 0, "the full lane width is retained");
+  const target = start.x < start.range / 2 ? start.range : 0;
+  await plot.evaluate((viewport, x) => { viewport.scrollLeft = x; }, target);
+  await nextFrame(page);
+  const scrolled = await snapshot();
+  const initialRails = new Set(start.rails);
+  assert.ok(scrolled.rails.some((key) => !initialRails.has(key)), "scrolling reveals previously unmounted rails");
+  assert.ok(scrolled.card?.[1] && scrolled.card[2] === 0, "newly visible cards keep names and keyboard access");
+  await plot.evaluate((viewport, x) => { viewport.scrollLeft = x; }, start.x);
+  await nextFrame(page);
+  const returned = await snapshot();
+  assert.deepEqual(returned.rails, start.rails, "scrolling back restores rail order");
+  assert.deepEqual(returned.card, start.card, "scrolling back restores the visible card and its name");
+  return { surfaceNodes: start.nodes, mountedRails: start.rails.length, mountedCards: start.cards,
+    visibleRouteLayers: start.visibleRouteLayers, totalRouteLayers: start.routeLayers };
+}
+
 async function measureZoom(page, button, trace) {
   await button.evaluate((button, trace) => {
     const chart = button.closest(".graphiti-timeline");
@@ -268,7 +307,8 @@ for (const records of recordsByTier) {
         levels[level] = { zoomPaintMs, ...await measurePan(page, plot, orientation, level) };
         assert.equal(await timeline.getAttribute("data-level"), level, "pan preserves the zoom level");
       }
-      const result = { records, orientation, chromium: page.context().browser().version(), firstRenderMs, levels };
+      const monthsWindow = records === 10_000 && orientation === "vertical" ? await checkMonthsWindow(page, plot) : undefined;
+      const result = { records, orientation, chromium: page.context().browser().version(), firstRenderMs, levels, monthsWindow };
       metrics.push(result);
       t.diagnostic(JSON.stringify(result));
       if (records === 10_000 && orientation === "vertical" && process.env.GRAPHITI_TIMELINE_ZOOM_BUDGET === "1") {

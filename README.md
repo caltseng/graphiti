@@ -113,6 +113,8 @@ component guides and [GIF recording instructions](docs/README.md#refresh-the-rea
 
 *Zoom into the fictional Station Log, then use Fit to restore the full timeline.*
 
+Dense vertical months views render [nearby timeline marks](docs/architecture/timeline-levels.md) while retaining the full record catalogue.
+
 ![The Station Log plots fictional coastal stations as dated bars linked by branches and merges.](docs/gallery/timeline.png)
 
 ### Pie and donut

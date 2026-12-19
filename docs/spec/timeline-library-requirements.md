@@ -324,6 +324,11 @@ renderers' no-dated states.
 
 ### P0-11: Measured reliability and scale
 
+Dense vertical months views may keep distant marks out of the render tree or
+layout. A lifespan spanning the window remains visible even if both endpoints
+are outside it. Panning and scrolling reveal the same dated rails, cards and
+routes without changing their geometry, accessible names or selection.
+
 Provide deterministic fixtures and invariant tests for chronology, membership,
 relationship identity and state, plus real browser interaction coverage.
 Use viewport culling and efficient hit testing without removing list/keyboard
