@@ -187,7 +187,8 @@ state, evidence, or business actions in the host, not the chart.
 
 `presentNode`, `presentEdge` and `presentRing` are optional synchronous 2D
 decorations. A node can supply a map `label` (replacing its default map
-label), a short text `badge`, and an embedded raster `avatar`; an edge can
+label), a short text `badge`, ordered icon `badges` (see
+[icon badges](#icon-badges)), and an embedded raster `avatar`; an edge can
 supply a map `label`. Labels and badges are plain text, scale with the map,
 and do not intercept input. The record labels in the picker and inspector
 stay unchanged; put essential information there rather than only on a mark.
@@ -242,7 +243,8 @@ circular marks, cover crops, and initial fallbacks without changing their roles.
 Member marks are always circular.
 
 A `group` declares a list of `NetworkMemberPresentation` records (`id`,
-canonical `label`, optional raster `avatar` and plain-text `badge`). IDs must
+canonical `label`, optional raster `avatar`, plain-text `badge` and icon
+`badges`). IDs must
 be stable and unique within that group, even when labels match; they need not
 be graph node IDs. `countText` is optional exact host text, including an
 explicit unknown; it is never inferred from the rendered roster.
@@ -265,6 +267,33 @@ the graph selection. Leave or blur clears the corresponding transient input.
 A valid replacement refreshes captions and roster from the new observation,
 clears transient input and retains committed selection by typed ID. This is a
 2D presentation and adds no animation or persistent state fields.
+
+#### Icon badges
+
+```ts
+const email: NetworkIconBadge = { label: "Email", icon: emailPng, text: "E" };
+presentNode: (node) => ({ badges: hostSources(node.id) }), // e.g. [email, chat]
+// Members accept the same field: { id, label, avatar, badges: [email] }
+```
+
+`badges` is an optional, host-ordered list of `NetworkIconBadge` records on a
+node or a group member. Each needs a non-empty `label`, its accessible full
+name; entries without one are dropped. `icon` follows the avatar rule: only a
+base64 `data:` PNG, JPEG, WebP or GIF is loaded, and nothing is inferred
+from the label or record. A missing, rejected or undecodable icon shows
+`text` (up to two characters) or the first letter of `label` instead. Chips
+are circles placed clockwise from the top-right along the right rim, in the
+given order. They stay 14–20 CSS px on nodes at every zoom and 16 CSS px on
+members. Up to four chips are painted; longer lists paint three and a `+n`
+chip. Chips don't intercept input, and readable captions avoid them. Node
+chips live in an `aria-hidden` overlay layer, so the badge names are appended
+to the node's picker entry (`…; Email, Chat`). They're also appended to the
+member button's accessible name. When a node or member has icon badges, its
+scalar `badge` text is no longer painted. A member's `badge` text still
+appears in its name and preview. Without `badges`, scalar badges, circle and
+portrait modes, the fan, selection and camera behave as before. See the
+[icon-badge mock](../design/mocks/network/icon-badges.svg) for fit, detail,
+phone and member placement.
 
 ### Offline classic mount
 
