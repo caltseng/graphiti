@@ -37,19 +37,21 @@ function landmarkIds(parts: readonly Part[]) {
     .map(({ key }) => parseActionKey(key)?.id));
 }
 
-function parts(surface: HTMLElement, level: boolean, overviewSwap: boolean): Part[] {
+// `keep` runs before any per-part read, so a dense plot pays only for the parts inside the clip.
+function parts(surface: HTMLElement, level: boolean, overviewSwap: boolean, keep: (node: Element) => boolean): Part[] {
   const result: Part[] = [];
   if (level) {
     for (const node of surface.querySelectorAll<HTMLElement>(
       ".gt-label:not(.gt-hit), .gt-edge-label, .gt-group-heading, .gt-event-label, button[data-gt-action].gt-phone-row",
     )) {
+      if (!keep(node)) continue;
       const key = node.dataset.gtAction ?? node.dataset.gtGroupShape;
       if (!key) continue;
-      // Only parts inside the clip compare variants; reading text for every off-screen label is costly at scale.
-      result.push({ key, kind: "label", node, get variant() { return `${node.className} ${node.dataset.kind ?? ""} ${node.textContent}`; } });
+      result.push({ key, kind: "label", variant: `${node.className} ${node.dataset.kind ?? ""} ${node.textContent}`, node });
     }
     const graphicSelector = overviewSwap ? "rect[data-gt-group-shape], [data-route-ids]" : "rect[data-gt-group-shape]";
     for (const node of surface.querySelectorAll<SVGElement>(graphicSelector)) {
+      if (!keep(node)) continue;
       const key = node.dataset.gtGroupShape;
       if (key) result.push({ key, kind: "shape", variant: node.getAttribute("class") ?? "", node });
       else if (node.dataset.routeIds) result.push({
@@ -58,7 +60,7 @@ function parts(surface: HTMLElement, level: boolean, overviewSwap: boolean): Par
     }
   }
   for (const node of surface.querySelectorAll<SVGLineElement>("line[data-gt-context]")) {
-    result.push({ key: node.dataset.gtContext!, kind: "context", variant: "", node });
+    if (keep(node)) result.push({ key: node.dataset.gtContext!, kind: "context", variant: "", node });
   }
   return result;
 }
@@ -178,10 +180,13 @@ export function bindTimelineMotion(surface: HTMLElement, win: Window, motion: Mo
     if (clip.top > clip.bottom || clip.left > clip.right) return;
     const origin = surface.getBoundingClientRect();
     const svgBox = new Map<SVGSVGElement, Box>();
-    const candidates = parts(surface, level, overviewSwap).flatMap((part) => {
-      const rect = part.node.getBoundingClientRect();
-      return visible(rect, clip) ? [{ part, rect }] : [];
-    });
+    const rects = new Map<Element, DOMRect>();
+    const candidates = parts(surface, level, overviewSwap, (node) => {
+      const rect = node.getBoundingClientRect();
+      if (!visible(rect, clip)) return false;
+      rects.set(node, rect);
+      return true;
+    }).map((part) => ({ part, rect: rects.get(part.node)! }));
     const landmarks = from.level === "overview" && overviewSwap ? landmarkIds(candidates.map(({ part }) => part)) : undefined;
     return { from, level, overviewSwap, parts: candidates.flatMap(({ part, rect }) => {
       // On exit from overview, only wires associated with a visible landmark can fade.
@@ -192,8 +197,7 @@ export function bindTimelineMotion(surface: HTMLElement, win: Window, motion: Mo
         box = svgBox.get(svg) ?? boxOf(svg, origin);
         svgBox.set(svg, box);
       }
-      // Spreading reads the variant now, before the paint replaces or reuses this node.
-      return [{ part: { ...part }, box, ghost: part.kind !== "shape" ? visualCopy(part.node, win) : undefined }];
+      return [{ part, box, ghost: part.kind !== "shape" ? visualCopy(part.node, win) : undefined }];
     }) };
   };
   const paint = (source: Capture | undefined, target: MotionFrame, input: ZoomInput) => {
@@ -205,7 +209,7 @@ export function bindTimelineMotion(surface: HTMLElement, win: Window, motion: Mo
     const origin = surface.getBoundingClientRect();
     const currentBoxes = new Map<Element, Box>();
     const current = parts(surface, source?.level === true || transition?.source.level === true,
-      source?.overviewSwap === true || transition?.source.overviewSwap === true).filter(({ node }) => {
+      source?.overviewSwap === true || transition?.source.overviewSwap === true, (node) => {
       const rect = node.getBoundingClientRect();
       if (!visible(rect, clip)) return false;
       currentBoxes.set(node, { x: rect.left - origin.left, y: rect.top - origin.top, width: rect.width, height: rect.height });

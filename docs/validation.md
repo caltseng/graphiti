@@ -683,7 +683,8 @@ control within the measured window:
   40–55 ms). The keep-focus-opaque rule now uses a `data-gt-motion-part`
   marker on each animated control only. `data-motion` remains on the surface.
 
-Motion also reads label text only for parts inside the clip. Caption
+Motion now tests each part against the clip before reading its dataset or
+text, so capture and paint no longer build about 5,000 off-screen parts. Caption
 placement searches a two-axis spatial index and runs after the measured
 window, so it does not count toward the gate.
 
