@@ -1503,6 +1503,22 @@ activation. A failed band change after pan and zoom retained the camera,
 selection and mark position. Shared-chat activity and membership remained
 distinct from direct edges.
 
+At 1280x900, a 30-record, three-band fixture with roughly 47 CSS px between
+rings omitted a two-line inner-band thread title on the prior revision. The
+same packed Chromium fixture now paints it in bounds without covering a mark
+or caption, connects it to its mark with a leader, and retains the picker
+name and the exact primary placement in the unobstructed view.
+
+On Windows headless Chromium at 1227x870 and 1.5x, a 333-record synthetic
+map (332 thread nodes, motion off) sampled 60 alternating arrow-key pans
+after warm-up. Median frame intervals were 16.7 ms before the fallback,
+33.4 ms with the first implementation, and 16.7 ms in both optimized runs.
+Median input handling was 2.5 ms, 38.3 ms, and 8.1-10.1 ms respectively;
+frames over 25 ms were 0, 59, and 0-5 out of 60. The optimized search kept
+the same caption and leader placements at fit and after panning as the
+first fallback. This replay still shows added input cost and does not
+establish a frame-rate guarantee.
+
 ## 2D network date-slider motion (M10)
 
 The largest network gallery fixture, Recency across sixty relays, has 61

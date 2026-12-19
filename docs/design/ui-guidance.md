@@ -129,7 +129,9 @@ are circular. The key must not describe those groups as outer-ring threads.
 
 For opt-in compound networks, follow the [fit, detail, and phone mock](mocks/network/compound.svg):
 paint readable captions where they fit and wrap the exact active name near its
-mark. Opt-in member names appear together on the open page, not only on hover.
+mark. If a thread or group title lacks a primary slot, use a short leader to
+tie a nearby horizontal caption to its mark without moving captions that fit.
+Opt-in member names appear together on the open page, not only on hover.
 An opt-in resting group count is secondary to its group and keeps its exact
 qualifier, including unknown. Keep captions visually tied to their marks without
 enlarging hit targets. Keep member portraits local, individually actionable at 44 px, and
