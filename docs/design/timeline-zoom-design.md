@@ -44,20 +44,31 @@ design captures, not runtime or performance evidence.
 | Years | [Desktop](mocks/timeline/true-years.png) | [Desktop](mocks/timeline/true-vertical-years.png) · [Phone](mocks/timeline/true-phone-years.png) |
 | Months | [Desktop](mocks/timeline/true-months.png) | [Desktop](mocks/timeline/true-vertical-months.png) · [Phone](mocks/timeline/true-phone-detail.png) · [Preview](mocks/timeline/true-group-preview.png) |
 
+The named-lifespan design adds approved boards for [fit](mocks/timeline/named-lifespans-fit.png),
+[zoom](mocks/timeline/named-lifespans-zoom.png), [vertical pan](mocks/timeline/named-lifespans-vertical.png),
+[horizontal zoom](mocks/timeline/named-lifespans-horizontal.png), [phone](mocks/timeline/named-lifespans-phone.png),
+and [previews and the Key](mocks/timeline/named-lifespans-interaction.png).
+
 - Use the earlier of the real member starts as the cluster card's start edge.
   At any zoom where cards fit at their own starts, show them separately.
   A cluster names the era using curated titles or member names, shows the member count and span, and
-  lists all members in its preview. A preview never forces overlapping cards
-  open at the current scale.
-- Render every member's lifespan at its own dates; never substitute a cluster
-  span for its member lifespans. Dates retain data precision: `1054`,
+  lists all members in its preview. The preview does not change the layout.
+- A closed cluster draws a single era-named band. When it separates, each member
+  has a named line starting at its own card. Dates retain data precision: `1054`,
   `1814–1846`, `1935–now`, `1517–?`; accessible names spell out the range and
   ending. At phone widths use the same proportional calendar, not a row
   of cards laid out independently of date.
 - Place cards, markers, and routes in timeline coordinates before clipping to
   the viewport. A pan changes only the visible slice, including during glide
-  and settle. An earlier body's line enters from the viewport edge; any
-  continuing name belongs in fixed lane chrome, not in an edge card.
+  and settle. An earlier body's line enters with a name attached to the track.
+  The continuation name moves with the chart; it is neither fixed chrome nor a
+  duplicate start card. If there is no room beside the rail, a short leader
+  connects its name in nearby free space without covering neighboring rails.
+  The line and card highlight together on hover, focus or tap.
+  A preview names the record, explains its dates and provides access to details.
+  The Key explains the start dot, end cap, ongoing arrow, uncertainty and band.
+  Relationship captions are short and single-line; keep the full sentence in the
+  preview and details.
 
 The approved 2026-12-15 visuals below remain useful for relationship labels
 and other unaffected details, but are not the reference for card
@@ -104,16 +115,12 @@ at 1606 rather than occupying that space with displaced cards.
 The approved two-axis design adds 25% of the fit lane dimension per doubling
 of time zoom (fit 1×, +2 1.5×, +4 2×, capped at 2×). The dimension is width
 in vertical calendars and height in horizontal calendars. Text does not scale.
-Vertical plots narrower than 600 CSS px cap the lane-width budget and
-lifespan rail growth at 16 CSS px each, trading track clearance for neighboring
-cards in the same view. A lane can still need more space for its wrapped cards.
-Depth goes to wider wrapped cards, more card tracks and room for lifespan
-lines and relationship curves. The rail shares each lane's growth budget:
-by +2 it targets 22 CSS px center to center (16 CSS px between strokes), and
-packs closer when that pitch would exceed the available growth. A desktop
-vertical lane spends the remaining growth on card width; a narrow one keeps
-the full 16 CSS px of card growth because its rail is already capped. When a
-zoomed narrow lane would otherwise cluster cards, it may widen toward the
+Depth goes to more card tracks and room for lifespan lines and relationship
+curves. Unfocused desktop lanes keep their card widths stable during zoom.
+A narrow vertical plot offsets overlapping
+lifespans within a shared column when their date cards do not collide.
+Continuation names use open space in that column instead of covering another
+card or name. When a zoomed narrow lane would otherwise cluster cards, it may widen toward the
 uncapped growth, but never beyond the plot's visible lane width, to open
 another track. If two tracks of its zoomed card width still do not fit, that
 lane's cards narrow to as little as 64 CSS px so co-dated members sit side by
@@ -156,10 +163,9 @@ Levels switch on visible span (thresholds are starting points, to be tuned with 
 The historical m1–m14 matrix is superseded by the true-date matrix above. At every zoom in both orientations, each card starts within 2 px of its date;
 clusters start at the earliest member. Measure wrapped cards across the complete lane.
 Only collisions at the current scale and lane width create clusters; only split when
-members fit at their own dates. Keep individual lifespan lines. Drag and glide translate
-cards, tracks, routes, labels and markers together. Only fixed chrome (axis, headings,
-continuation names) stays put. Earlier lifespans enter from the edge without docked cards.
-Settling never reallocates rows, adds or drops marks or moves them more than 2 px.
+members fit at their own dates. Follow the named-line and band design above.
+Drag and glide translate cards, tracks, routes, labels and markers together.
+Only the axis and lane headings stay fixed.
 
 **One chart at every level.** Desktop and phone use one date axis and one plot,
 even when event tracks and lane columns do not fit side by side. At desktop
@@ -217,10 +223,8 @@ Germany                         Date | Germany          |
 **One moving drawing.** At every zoom in both orientations, each card starts within 2 px of its date;
 clusters start at the earliest member. Measure wrapped cards across the complete lane.
 Only collisions at the current scale and lane width create clusters; only split when
-members fit at their own dates. Keep individual lifespan lines. Drag and glide translate
-cards, tracks, routes, labels and markers together. Only fixed chrome (axis, headings,
-continuation names) stays put. Earlier lifespans enter from the edge without docked cards.
-Settling never reallocates rows, adds or drops marks or moves them more than 2 px.
+members fit at their own dates. The named-line and band design above supersedes
+individual member rails for closed groups and fixed continuation text.
 
 Phones default to vertical at every level unless explicitly oriented.
 

@@ -21,6 +21,7 @@ export interface DetailRelationships<N extends GraphNode, E extends GraphEdge> {
   viewportCross: number;
   decades: boolean;
   overview: boolean;
+  narrowOverview: boolean;
   displayDate?: (placement: NormalizedPlacement) => string;
   anchoredCards: boolean;
   summary?: (edges: readonly E[]) => string | undefined;
@@ -118,8 +119,11 @@ export function planDetailRelationships<N extends GraphNode, E extends GraphEdge
       const qualifier = !phrase && description !== type ? ` (${description})` : "";
       const sentence = (edges.length > 1 && detail.summary?.(edges.map((e) => e.record))?.trim()) ||
         `${detail.label(record.source)} ${relation} ${targets}${qualifier}`;
-      const title = `${sentence} \u00b7 ${date}`;
-      const caption = `${detail.headlines?.get(record.id) ?? sentence} \u00b7 ${detail.displayDate?.(placement) ?? date}`;
+      const captionDate = detail.displayDate?.(placement) ?? date;
+      const title = `${sentence} \u00b7 ${captionDate}`;
+      const heading = detail.headlines?.get(record.id);
+      const short = [heading, type].find((text) => text && text.length <= 32) ?? "Relationship";
+      const caption = `${short} \u00b7 ${captionDate}`;
       const destination = marks.get(record.target)?.entry;
       const spoken = detail.overview && edges.length > 1 && destination?.kind === "group" &&
         edges.every(e => marks.get(e.record.target)?.entry === destination)
@@ -136,23 +140,25 @@ export function planDetailRelationships<N extends GraphNode, E extends GraphEdge
 export function detailCaptionTexts<N extends GraphNode, E extends GraphEdge>(
   plan: ReturnType<typeof planDetailRelationships<N, E>>, detail: DetailRelationships<N, E>,
 ) {
-  const texts = new Set<string>();
+  const badges = new Set<string>(), endpoints = new Set<string>();
   const { marks, starts, branches } = plan;
   for (const { caption, edges, emphasis, putInOverflow } of branches) {
     if (emphasis === "quiet") continue;
-    if (!putInOverflow) texts.add(caption);
+    if (!putInOverflow) badges.add(caption);
     // A continuation can change between a curve and a stub as the reader scrolls.
     for (const { record: { source, target } } of edges) {
-      if (marks.has(source) || starts.has(source)) texts.add(`To ${detail.label(target)}`);
-      if (marks.has(target) || starts.has(target)) texts.add(`From ${detail.label(source)}`);
+      if (marks.has(source) || starts.has(source)) endpoints.add(`To ${detail.label(target)}`);
+      if (marks.has(target) || starts.has(target)) endpoints.add(`From ${detail.label(source)}`);
     }
   }
-  return texts;
+  return { badges, endpoints };
 }
+
+export type MeasureDetailCaption = (text: string, endpoint?: boolean) => LabelSize;
 
 export function* renderDetailRelationships<N extends GraphNode, E extends GraphEdge>(
   frame: PlotMarks, view: TimelineView, size: LabelSize, layout: ReturnType<typeof layoutTimeline<N, E>>,
-  wires: SVGGElement, labels: HTMLElement, occupied: Rect[], action: PlotAction, fit: PlotLabel, measure: (text: string) => LabelSize,
+  wires: SVGGElement, labels: HTMLElement, occupied: Rect[], action: PlotAction, fit: PlotLabel, measure: MeasureDetailCaption,
   detail: DetailRelationships<N, E>, axisCross: number,
   memberOrigins: ReadonlyMap<string, Point>,
   measureBatch?: <T>(reads: readonly (() => T)[]) => T[],
@@ -172,7 +178,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
   const onPathBlocked = (rect: Rect) => space.blocked(rect, 2);
   const put = (button: HTMLButtonElement, text: string, p: Point, parent: SVGGElement,
     curve?: { path: PathGeometry; length: number }) => {
-    const box = measure(text);
+    const box = measure(text, button.classList.contains("gt-wire-stub"));
     const onPath = curve && placeRouteLabel(curve.path, box, bounds, onPathBlocked,
       { width: bounds.x + bounds.width, height: bounds.y + bounds.height }, curve.length);
     let rect = onPath;
@@ -209,7 +215,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
   const scrolling: { a: number; b: number; paint: (state: ClipState) => void }[] = [];
   const captions: (() => void)[] = [];
   const permanentTips: (() => void)[] = [];
-  const labelTexts = new Set<string>();
+  const badgeTexts = new Set<string>(), endpointTexts = new Set<string>();
   const batchSize = 12;
   let processed = 0;
   for (const { edges, title, caption, spoken, ids, emphasis, putInOverflow } of branches) {
@@ -239,7 +245,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
       const segment = element("g", {}, wire);
       const name = detail.label(other);
       const text = `${prefix} ${name}`;
-      if (emphasis !== "quiet") labelTexts.add(text);
+      if (emphasis !== "quiet") endpointTexts.add(text);
       const drawTip = () => stroke(`M ${coords(at)} L ${coords(tip)}`, segment);
       // A node trace snapshots every stroke, including continuations revealed by later scrolling.
       const eagerStroke = permanent || detail.traceContinuations;
@@ -304,7 +310,9 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
         (vertical ? card.height : card.width))), card[cross] + (vertical ? card.width : card.height)) :
         b);
       const remote = (emphasis !== "member" &&
-        Math.abs(detail.timeline.lanes.indexOf(fromLane) - detail.timeline.lanes.indexOf(toLane)) > 1) ||
+        (detail.narrowOverview && fromLane !== toLane && sm && tm &&
+          sm.glyph.kind !== "point" && tm.glyph.kind !== "point" ||
+          Math.abs(detail.timeline.lanes.indexOf(fromLane) - detail.timeline.lanes.indexOf(toLane)) > 1)) ||
         !sm || !tm ||
         !a || !b || !frame.visible(b[along]) || !frame.visible(datesAt ?? a[along]) ||
         Math.abs(a[cross] - b[cross]) >= detail.viewportCross - axisCross;
@@ -344,15 +352,20 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
     if (labelAt) {
       const anchor = labelAt;
       if (putInOverflow) {
+        badge.textContent = title;
         overflow.push(badge);
       } else {
-        labelTexts.add(caption);
-        captions.push(() => put(badge, caption, anchor, wire, labelCurve));
+        badgeTexts.add(caption);
+        captions.push(() => {
+          put(badge, caption, anchor, wire, labelCurve);
+          if (overflow.at(-1) === badge) badge.textContent = title;
+        });
       }
     }
   }
   if (chunked) yield;
-  const reads = [...labelTexts].map((text) => () => measure(text));
+  const reads = [...Array.from(badgeTexts, text => () => measure(text)),
+    ...Array.from(endpointTexts, text => () => measure(text, true))];
   if (measureBatch && batchCaptionProbes) {
     for (let i = 0; i < reads.length; i += 64) {
       if (i) yield;
@@ -373,7 +386,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
   if (view.focusedLane === undefined) yield* placeCaptions(permanentTips);
   const fixedRects = space.length, fixedOverflow = overflow.length;
   let prior = "";
-  return { overflow, paintLaneContinuations: (scroll: number, near = scroll + axisCross, far = scroll + detail.viewportCross) => {
+  return { terminals, overflow, paintLaneContinuations: (scroll: number, near = scroll + axisCross, far = scroll + detail.viewportCross) => {
     const outside = (x: number) => x < near || x > far;
     const mask = scrolling.map(({ a, b }) => Number(outside(a)) + Number(outside(b))).join("");
     if (mask === prior) return;

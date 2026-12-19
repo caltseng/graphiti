@@ -566,6 +566,45 @@ configuration changes, and the OS preference.
 
 ## Production-scale timeline
 
+### Named lifespan rails
+
+The production and synthetic regional-history fixtures check visible lifespan
+names, true-date card attachment, text bounds, whole-word wrapping and
+caption clearance in both orientations at fit and in 100- and 30-year
+windows. Each zoomed window is checked before, during and after a 600 CSS px
+pan. The regional fixture also exercises a real rail pointer target, touch
+preview, keyboard selection, and a relationship-only repaint.
+
+The 10,000-record vertical Observatory sampler measured axis-and-plot paint
+in local Chromium 145.0.7632.6 at 1440x900 on Windows, using the existing
+hosted ceilings unchanged. These are individual samples; the first
+optimization was measured after the horizontal run, unlike the isolated final
+vertical run. They are not hosted results.
+
+| Local 10,000-record paint (ms) | Overview | Decades | Years | Months |
+| --- | ---: | ---: | ---: | ---: |
+| Base `b44c250` | 482.8 | 801.5 | 1195.0 | 2252.3 |
+| Named rails before optimization | 970.0 | 1390.2 | 1560.9 | 3830.8 |
+| Stable desktop card widths and lazy collision search | 557.9 | 1754.4 | 2340.3 | 3436.6 |
+| Shared card measurements and clipped obstacle scans | 818.6 | 1715.4 | 2306.0 | 3332.4 |
+| Hosted ceiling | 450 | 850 | 2800 | 2550 |
+
+Separate traces showed the months repaint spending time in style and layout.
+CPU samples also identified card probes and repeated overlap checks in
+continuation placement. The final Windows sample still missed overview,
+decades and months; the base missed overview only. No timing limit was
+relaxed, and these numbers do not establish release readiness.
+
+With the 109-record production fixture, a serial Windows base/candidate
+comparison measured 16.8 ms pan p95 and no pan long tasks in either
+orientation on either revision. Button / wheel / pinch paints were
+101.9 / 136.5 / 107.6 ms on the base and 89.1 / 103.8 / 84.9 ms on the
+candidate in horizontal mode, and 107.7 / 128.6 / 131.9 ms on the base and
+159.6 / 146.9 / 160.1 ms on the candidate in vertical mode. Both revisions
+missed the 100 ms paint limit. Earlier samples passed, so retain the
+same thresholds for the hosted run instead of treating a single pass or
+failure as representative of all environments.
+
 ### Two-axis zoom
 
 The hosted timeline suite includes a synthetic Church History-shaped case with

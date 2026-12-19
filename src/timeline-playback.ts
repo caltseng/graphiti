@@ -495,12 +495,6 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
         updateControls();
       } else {
         stop();
-        const marks = plot?.marks;
-        if (marks?.isConnected) {
-          const children = root.ownerDocument.createDocumentFragment();
-          while (marks.firstChild) children.append(marks.firstChild);
-          marks.replaceWith(children);
-        }
         controls?.dispose();
         controls = model = domain = plot = undefined;
         available = false;

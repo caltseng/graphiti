@@ -106,10 +106,11 @@ Preserve original date values and qualifications.
 At every zoom in both orientations, each card starts within 2 px of its date;
 clusters start at the earliest member. Measure wrapped cards across the complete lane.
 Only collisions at the current scale and lane width create clusters; only split when
-members fit at their own dates. Keep individual lifespan lines. Drag and glide translate
-cards, tracks, routes, labels and markers together. Only fixed chrome (axis, headings,
-continuation names) stays put. Earlier lifespans enter from the edge without docked cards.
-Settling never reallocates rows, adds or drops marks or moves them more than 2 px.
+members fit at their own dates. A closed group uses one named band; it does not draw
+individual member lifespans. Drag and glide translate cards, tracks, routes, labels and
+markers together. Only the axis and lane headings stay fixed. Earlier lifespans enter
+from the edge with names attached to their own line, not docked in chrome. Settling
+never reallocates rows or moves surviving marks more than 2 px.
 Long-running and short actual durations coexist with truthful proportional
 lengths. Short items remain accessible through separate hit targets, leaders or
 list access without inflating their temporal duration. Lifespan, ongoing/unknown
@@ -351,13 +352,9 @@ The [10,000-record scale benchmark](../validation.md#timeline-scale-benchmark)
 separately gates the click-to-axis-and-plot repaint time per vertical zoom level
 on hosted Chromium. It does not replace the click-zoom long-task check.
 
-**Content continuity while panning (Scenario N).** At every zoom in both orientations, each card starts within 2 px of its date;
-clusters start at the earliest member. Measure wrapped cards across the complete lane.
-Only collisions at the current scale and lane width create clusters; only split when
-members fit at their own dates. Keep individual lifespan lines. Drag and glide translate
-cards, tracks, routes, labels and markers together. Only fixed chrome (axis, headings,
-continuation names) stays put. Earlier lifespans enter from the edge without docked cards.
-Settling never reallocates rows, adds or drops marks or moves them more than 2 px.
+**Content continuity while panning (Scenario N).** Preserve P0-02 geometry in the
+moving and settled frames. A continuation name travels with its line; when it leaves
+the visible slice another name on the same line takes over without pinning a card.
 The range, ticks and paused playback date follow the view live. Settle within 100 ms
 after glide. Keep the pan gate above; never restyle every mark per frame.
 Publish timings,
@@ -401,13 +398,12 @@ and when zoomed in, in both orientations. This adds obligations; it does not rel
      to its dates. Hover is not required.
    - The summary describes membership only; it must not imply that members are related to
      each other or that category membership is ancestry.
-2. **Cluster at collisions.** At every zoom in both orientations, each card starts within 2 px of its date;
-clusters start at the earliest member. Measure wrapped cards across the complete lane.
-Only collisions at the current scale and lane width create clusters; only split when
-members fit at their own dates. Keep individual lifespan lines. Drag and glide translate
-cards, tracks, routes, labels and markers together. Only fixed chrome (axis, headings,
-continuation names) stays put. Earlier lifespans enter from the edge without docked cards.
-Settling never reallocates rows, adds or drops marks or moves them more than 2 px.
+2. **Cluster at collisions.** Keep P0-02 geometry. Show one band carrying the era name
+   while the group is closed; when zoom separates the cards, show the individual named
+   lifespans.
+   Let readers inspect any lifespan name, dates and details action with a pointer,
+   touch or keyboard. Show which card and line belong together and persist that
+   indication for the selection.
 3. **No avoidable truncation.** Wrap names to a second line before shortening. Never truncate dates. Show `1814–1846`,
    `1935–now`, `1517–?` or `1054`; at months use at most abbreviated month and year.
    Speak ranges and endings in accessible names, e.g. “1935 to present”.

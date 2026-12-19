@@ -718,7 +718,6 @@
   line-height: 1.2;
   letter-spacing: .04em;
   text-transform: uppercase;
-  overflow-wrap: anywhere;
   pointer-events: none;
 }
 .graphiti-timeline[data-density="compact"] .gt-label {
@@ -771,6 +770,9 @@
   border-top: 4px solid var(--gt-line);
 }
 .graphiti-timeline .gt-calendar-help .gt-key-duration::before { border-color: var(--gt-accent); }
+.graphiti-timeline .gt-calendar-help .gt-key-start::before { content: "●"; border: none; color: var(--gt-accent); }
+.graphiti-timeline .gt-calendar-help .gt-key-lifespan-ongoing::before { content: "⟶"; border: none; color: var(--gt-accent); }
+.graphiti-timeline .gt-calendar-help .gt-key-lifespan-ended::before { content: "━┫"; border: none; color: var(--gt-accent); }
 .graphiti-timeline .gt-calendar-help .gt-key-uncertain::before { border-top-style: dashed; }
 .graphiti-timeline .gt-calendar-help .gt-key-leader::before { border-top: 1px solid var(--gt-border); }
 .graphiti-timeline .gt-calendar-help .gt-key-structural::before { content: "●⟶"; border: none; }
@@ -1071,12 +1073,96 @@
 .graphiti-timeline[data-theme] .gt-duration { stroke: var(--gt-body); }
 .graphiti-timeline[data-theme] .gt-group-window { stroke: var(--gt-group); }
 .graphiti-timeline[data-theme] .gt-anchor { fill: var(--gt-body); }
-/* V: vertical shared card columns. Tracks are thin lifespans; cards share one upright column per lane. */
-.graphiti-timeline[data-columns] .gt-column-track { stroke-width: 4; stroke-linecap: butt; }
+.graphiti-timeline .gt-lifespan {
+  --gt-track: var(--gt-body-outline, var(--gt-accent));
+  stroke-opacity: .65;
+}
+.graphiti-timeline .gt-calendar .gt-lifespan :is(.gt-column-track, .gt-window, .gt-lifespan-cap, .gt-ongoing-tip) {
+  stroke: var(--gt-track);
+  stroke-width: 1.75;
+}
+.graphiti-timeline .gt-calendar .gt-lifespan .gt-parallel-track { stroke-width: 2; }
+.graphiti-timeline .gt-lifespan .gt-track-inset { stroke-width: 1; }
+.graphiti-timeline .gt-lifespan-band { stroke: var(--gt-group); stroke-width: 8; stroke-linecap: round; }
+.graphiti-timeline .gt-lifespan-layer[data-emphasis] .gt-lifespan:not([data-lifespan-active], [data-lifespan-selected]) {
+  stroke-opacity: .24;
+  fill-opacity: .45;
+}
+.graphiti-timeline .gt-lifespan:is([data-lifespan-active], [data-lifespan-selected]) {
+  --gt-track: var(--gt-accent);
+  stroke-opacity: 1;
+}
+.graphiti-timeline .gt-lifespan:is([data-lifespan-active], [data-lifespan-selected]) :is(.gt-column-track, .gt-window) {
+  stroke-width: 3;
+}
+.graphiti-timeline .gt-lifespan:is([data-lifespan-active], [data-lifespan-selected]) .gt-lifespan-band {
+  stroke: var(--gt-accent);
+  stroke-width: 10;
+}
+.graphiti-timeline .gt-label:is([data-lifespan-active], [data-lifespan-selected]) {
+  outline: 2px solid var(--gt-accent);
+  outline-offset: -2px;
+}
+.graphiti-timeline :is(.gt-surface, .gt-measure) :is(.gt-dated-card, .gt-group-label, .gt-lifespan-name) {
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: none;
+}
+.graphiti-timeline .gt-lifespan-name {
+  background: var(--gt-paper);
+  border: 0;
+  color: var(--gt-ink);
+  font: 650 .75rem/1.2 system-ui, sans-serif;
+  padding: 2px 6px;
+  text-align: start;
+}
+.graphiti-timeline .gt-labels .gt-lifespan-hit {
+  background: transparent;
+  pointer-events: none;
+  outline: none;
+  box-shadow: none;
+}
+.graphiti-timeline .gt-lifespan-name::before {
+  content: "";
+  position: absolute;
+  pointer-events: auto;
+  top: var(--gt-track-cross);
+  left: var(--gt-track-start);
+  width: var(--gt-track-length);
+  height: var(--gt-track-hit-width);
+  transform: translateY(-50%);
+}
+.graphiti-timeline[data-orientation="vertical"] .gt-lifespan-name::before {
+  top: var(--gt-track-start);
+  left: var(--gt-track-cross);
+  width: var(--gt-track-hit-width);
+  height: var(--gt-track-length);
+  transform: translateX(-50%);
+}
+.graphiti-timeline .gt-lifespan-name:not(.gt-lifespan-hit)::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  top: var(--gt-name-link-offset);
+  left: var(--gt-name-link-time);
+  width: 1px;
+  height: var(--gt-name-link-length);
+  background: var(--gt-leader);
+}
+.graphiti-timeline[data-orientation="vertical"] .gt-lifespan-name:not(.gt-lifespan-hit)::after {
+  top: var(--gt-name-link-time);
+  left: var(--gt-name-link-offset);
+  width: var(--gt-name-link-length);
+  height: 1px;
+}
+.graphiti-timeline .gt-edge-label.gt-edge-label-text { overflow-wrap: normal; }
+.graphiti-timeline .gt-edge-label.gt-edge-label-text:not(.gt-wire-stub) { white-space: nowrap; }
+/* Vertical cards and lane headings stay upright. */
 .graphiti-timeline[data-columns] :is(.gt-labels, .gt-tile-labels) :is(.gt-lane-title, .gt-event-heading, .gt-label, .gt-event-label) {
   overflow: clip;
   max-height: 100%;
 }
+.graphiti-timeline[data-columns] .gt-labels .gt-lifespan-name { overflow: visible; }
 .graphiti-timeline[data-columns] .gt-column-leader { fill: none; stroke-width: 1; }
 .graphiti-timeline[data-columns] :is(.gt-labels, .gt-tile-labels, .gt-measure) .gt-lane-title {
   writing-mode: horizontal-tb;
@@ -1125,7 +1211,7 @@
 }
 .graphiti-timeline[data-theme] .gt-route.gt-reference { stroke-dasharray: 1 3; stroke-linecap: round; }
 .graphiti-timeline[data-theme] .gt-edge-label { border-color: transparent; border-radius: 5px; }
-.graphiti-timeline[data-theme] .gt-edge-label-text { overflow-wrap: anywhere; color: var(--gt-rel); }
+.graphiti-timeline[data-theme] .gt-edge-label-text { color: var(--gt-rel); }
 .graphiti-timeline[data-theme] .gt-wire-stub { border: 1px dashed currentColor; }
 .graphiti-timeline[data-theme] .gt-transition [data-gt-action] { color: var(--gt-rel); }
 .graphiti-timeline[data-theme] .gt-transition time { color: var(--gt-time); }

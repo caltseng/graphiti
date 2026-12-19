@@ -59,7 +59,7 @@ test("hosted selection retains focus and scroll; relationship index covers the f
         window.selectionProbe.setView({ ...window.selectionProbe.getView(), domain: observatoryDomain(years) });
       }, { kind, years });
       await nextFrame(page);
-      const selector = `.gt-viewport button[data-gt-action^='["${kind}"']`;
+      const selector = `.gt-viewport button[data-gt-action^='["${kind}"']:not(.gt-lifespan-name)`;
       const control = host.locator(selector).filter({ visible: true }).and(host.locator("button:not([tabindex='-1'])"));
       // A queued repaint can detach resolved buttons before evaluation; retry on the next frame.
       const findVisibleOnce = () => control.evaluateAll((buttons) => buttons.some((button) => !button.isConnected) ? null :
@@ -861,7 +861,7 @@ test("list activation settles the range before hosted details open and keeps it 
           window.activationProbe.reveals.push({ domain, painted: range(),
             visible: visible.some((mark) => mark.textContent.includes(narrow ? selection.id : `${selection.id} (updated)`)) });
           if (storyLayout) {
-            window.activationProbe.storyMembers = [...host.querySelectorAll('.gt-labels button[data-story="member"]')]
+            window.activationProbe.storyMembers = [...host.querySelectorAll('.gt-labels button.gt-label[data-story="member"]')]
               .map((mark) => JSON.parse(mark.dataset.gtAction))
               .filter(([kind]) => kind === "node").map(([, id]) => id).sort();
           }

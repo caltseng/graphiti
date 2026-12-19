@@ -4,11 +4,12 @@ import { actionKey } from "./timeline-action.js";
 import type { NormalizedPlacement } from "./temporal.js";
 import type { CalendarTicks, LabelSize, Point, TimelineView, layoutTimeline } from "./timeline.js";
 import { spokenPlacement } from "./timeline-annotations.js";
-import { clusterSpan, dressCard, type anchoredLayout } from "./timeline-anchored.js";
+import { clusterSpan, dressCard } from "./timeline-anchored.js";
 import { glyphFor } from "./timeline-glyph.js";
 import { timeScale } from "./timeline-viewport.js";
 import { renderTimelineRoutes } from "./timeline-route-plot.js";
-import { renderDetailRelationships, type DetailRelationships, type planDetailRelationships } from "./timeline-detail-routes.js";
+import { renderDetailRelationships, type DetailRelationships, type MeasureDetailCaption,
+  type planDetailRelationships } from "./timeline-detail-routes.js";
 import type { RouteCaptions } from "./timeline-route-plot.js";
 import type { PlotAction, PlotMarks } from "./timeline-plot-contract.js";
 import { noteDetailCardDates } from "./timeline-detail-cards.js";
@@ -26,13 +27,18 @@ export const axisInset = 16;
 type PlotLayout<N extends GraphNode, E extends GraphEdge> =
   ReturnType<typeof layoutTimeline<N, E>> & { readonly overviewBands?: OverviewBands };
 
+interface LifespanLayer {
+  paintLifespans(near: number, far: number, crossNear: number, crossFar: number): void;
+  highlightLifespan(preview?: string, selected?: string): void;
+}
+
 /** A relationship-only repaint of a mounted plot; undefined when the plot is no longer mounted as drawn. */
 export type RelationshipRedraw<N extends GraphNode, E extends GraphEdge> = (next: {
   view: TimelineView;
   layout: PlotLayout<N, E>;
   relationships: DetailRelationships<N, E>;
   relationshipPlan?: ReturnType<typeof planDetailRelationships<N, E>>;
-  measureRoute: (text: string) => LabelSize;
+  measureRoute: MeasureDetailCaption;
   measureBatch?: <T>(reads: readonly (() => T)[]) => T[];
 }) => {
   overflow: HTMLButtonElement[];
@@ -40,18 +46,18 @@ export type RelationshipRedraw<N extends GraphNode, E extends GraphEdge> = (next
   key: TimelineKeyContribution[];
   marks: SVGGElement | undefined;
   redrawRelationships: RelationshipRedraw<N, E>;
-} | undefined;
+} & LifespanLayer | undefined;
 
 export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   svg: SVGSVGElement, labels: HTMLElement, axis: HTMLElement, size: LabelSize, view: TimelineView,
-  layout: ReturnType<typeof layoutTimeline<N, E>> & { readonly overviewBands?: OverviewBands;
-    readonly memberTracks: ReturnType<typeof anchoredLayout<N, E>>["memberTracks"] },
+  layout: PlotLayout<N, E>,
   nodeLabel: (node: N) => string,
   action: PlotAction,
   ticks: CalendarTicks | null,
   laneTitle: (lane: string) => string | undefined,
   laneHeading: (lane: string, title: string) => HTMLElement,
   captions: RouteCaptions<E> & {
+    measureRoute: MeasureDetailCaption;
     measureBatch?: <T>(reads: readonly (() => T)[]) => T[];
     level?: TimelineLevel;
     cardLabel?: (node: N) => string;
@@ -143,7 +149,8 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     lanes.set(lane.id, wrapper);
   }
   const wires = element("g", { class: "gt-calendar-wires" }, group);
-  const marks = captions.playback ? element("g", {}, group) : undefined;
+  const trackLayer = element("g", { class: "gt-lifespan-layer" }, group);
+  const marks = captions.playback ? trackLayer : undefined;
   const scale = timeScale(view.domain, length);
   const level = captions.level ?? "overview";
   const cards = new Map<string, HTMLButtonElement>();
@@ -157,7 +164,20 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     }
   }
   const memberOrigins = new Map<string, Point>();
-  for (const { entry, label, origin } of layout.marks) {
+  const memberGroups = new Map<string, string>();
+  type Box = Point & LabelSize;
+  type RailBounds = { rail: number; start: number; end: number; width: number };
+  const cardsByLane = new Map<HTMLElement, Box[]>();
+  const trackBounds = new Map<HTMLElement, RailBounds[]>();
+  const tracks = new Map<string, {
+    target: SVGGElement; card: HTMLButtonElement; label: Box; rail: number; start: number; end: number;
+    makeControl: () => HTMLButtonElement; parent: HTMLElement; text: string; name?: HTMLButtonElement;
+    hitWidth?: number; alternateSides?: readonly number[];
+    anchor?: number; cross?: number; mode?: "name" | "hit" | "hidden";
+  }>();
+  const along = vertical ? "y" : "x", across = vertical ? "x" : "y";
+  const alongSize = vertical ? "height" : "width", acrossSize = vertical ? "width" : "height";
+  for (const { entry, label, origin, glyph } of layout.marks) {
     const isGroup = entry.kind === "group";
     const id = isGroup ? entry.id : entry.node.record.id;
     const lane = isGroup ? entry.lane : entry.node.lane;
@@ -180,58 +200,218 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     dressCard(button, entry, level, role);
     fitLabel(button, label.x, label.y, label, parent);
     occupied.push(label);
+    const laneCards = cardsByLane.get(parent) ?? [];
+    laneCards.push(label);
+    cardsByLane.set(parent, laneCards);
     const members = isGroup ? entry.members : [entry.node];
     const emphasis = captions.story?.emphasis(entry.kind, id);
     if (emphasis) button.dataset.story = emphasis;
+    const target = element("g", { "data-gt-mark": key, class: "gt-lifespan" }, trackLayer);
+    if (emphasis) target.dataset.story = emphasis;
+    const cross = origin[across];
     for (const node of members) {
-      const { track, pitch } = layout.memberTracks.get(node.record.id)!;
-      const target = element("g", { "data-gt-mark": actionKey("node", node.record.id) }, marks ?? group);
-      const story = captions.story?.emphasis("node", node.record.id);
-      if (story) target.dataset.story = story;
-      const glyph = glyphFor({ kind: "node", node }, scale.project);
-      const cross = (vertical ? origin.x : origin.y) + track * pitch;
-      const at = point(glyph.start, cross);
-      memberOrigins.set(node.record.id, at);
+      const member = isGroup ? glyphFor({ kind: "node", node }, scale.project) : glyph;
+      memberOrigins.set(node.record.id, point(member.start, cross));
+      if (isGroup) memberGroups.set(actionKey("node", node.record.id), key);
       noteDetailCardDates(node.placement, frame.noteEncoding);
-      const end = glyph.ending === "ongoing" ? scale.project(captions.extentEnd) :
-        glyph.end ?? glyph.endPrecision?.[0];
-      const definiteStart = glyph.startPrecision?.[1] ?? glyph.start;
-      if (end !== undefined && end > definiteStart && glyph.kind !== "point") {
-        const from = point(definiteStart, cross);
-        const parallel = captions.role?.(node.record);
-        const type = glyph.kind === "uncertain" ? "gt-window gt-dashed" : parallel ?
-          "gt-duration gt-column-track gt-parallel-track" : "gt-duration gt-column-track";
-        const to = point(end, cross);
-        const previous = strokes.get(node.record.id);
-        const stroke = previous ?? line(from, to, type, target);
-        if (previous) {
-          previous.setAttribute("class", type);
-          previous.setAttribute("x1", String(from.x));
-          previous.setAttribute("y1", String(from.y));
-          previous.setAttribute("x2", String(to.x));
-          previous.setAttribute("y2", String(to.y));
-          target.append(previous);
-        }
-        stroke.dataset.member = node.record.id;
-        stroke.style.strokeWidth = pitch < 7 ? `${pitch * .8}px` : "";
-        if (parallel) {
-          const inset = line(from, to, "gt-hollow-duration gt-track-inset", target);
-          if (pitch < 7) inset.style.strokeWidth = `${pitch * .3}px`;
-          frame.noteEncoding({ id: "parallel", label: "Hollow lifespan: parallel role" });
-        }
-        if (glyph.ending === "ongoing") {
-          element("path", { class: "gt-ongoing-tip", "data-gt-ongoing": node.record.id,
-            d: vertical ? `M${to.x - 4} ${to.y - 6}l4 6 4 -6` : `M${to.x - 6} ${to.y - 4}l6 4 -6 4` }, target);
-        }
+    }
+    const ongoing = glyph.ending === "ongoing" || isGroup && members.some(({ placement }) =>
+      placement.kind === "interval" && placement.end.kind === "ongoing");
+    const start = glyph.startPrecision?.[1] ?? glyph.start;
+    const end = ongoing ? scale.project(captions.extentEnd) : glyph.end ?? glyph.endPrecision?.[0] ?? start;
+    if (end > start && glyph.kind !== "point") {
+      const from = point(start, cross), to = point(end, cross);
+      const type = isGroup ? "gt-lifespan-band" : glyph.kind === "uncertain" ? "gt-window gt-dashed" :
+        role ? "gt-duration gt-column-track gt-parallel-track" : "gt-duration gt-column-track";
+      const previous = !isGroup ? strokes.get(id) : undefined;
+      const stroke = previous ?? line(from, to, type, target);
+      if (previous) {
+        previous.setAttribute("class", type);
+        previous.setAttribute("x1", String(from.x));
+        previous.setAttribute("y1", String(from.y));
+        previous.setAttribute("x2", String(to.x));
+        previous.setAttribute("y2", String(to.y));
+        target.append(previous);
       }
-      for (const range of [glyph.startPrecision, glyph.endPrecision]) {
-        if (range) line(point(range[0], cross), point(range[1], cross), "gt-window gt-dashed", target);
+      if (!isGroup) stroke.dataset.member = id;
+      if (role) {
+        line(from, to, "gt-hollow-duration gt-track-inset", target);
+        frame.noteEncoding({ id: "parallel", label: "Hollow lifespan: parallel role" });
       }
-      if (!glyph.startPrecision && glyph.kind !== "uncertain") {
-        element("circle", { cx: at.x, cy: at.y, r: 3, class: "gt-anchor", "data-node": node.record.id }, target);
+      if (!isGroup && ongoing) {
+        element("path", { class: "gt-ongoing-tip", "data-gt-ongoing": id,
+          d: vertical ? `M${to.x - 4} ${to.y - 6}l4 6 4 -6` : `M${to.x - 6} ${to.y - 4}l6 4 -6 4` }, target);
+        frame.noteEncoding({ id: "lifespan-ongoing", label: "Arrow: still active" });
+      } else if (glyph.ending === "known" && !glyph.endPrecision) {
+        line(point(end, cross - 4), point(end, cross + 4), "gt-lifespan-cap", target);
+        frame.noteEncoding({ id: "lifespan-ended", label: "Flat cap: ended at this date" });
       }
     }
+    for (const range of [glyph.startPrecision, glyph.endPrecision]) {
+      if (range && range[0] !== range[1]) line(point(range[0], cross), point(range[1], cross), "gt-window gt-dashed", target);
+    }
+    if (!glyph.startPrecision && glyph.kind !== "uncertain") {
+      element("circle", { cx: origin.x, cy: origin.y, r: 3.5, class: "gt-anchor",
+        ...(!isGroup ? { "data-node": id } : {}) }, target);
+    }
+    const last = Math.max(end, glyph.startPrecision?.[1] ?? end, glyph.endPrecision?.[1] ?? end);
+    if (last > glyph.start) {
+      const strokeWidth = isGroup ? 10 : 3;
+      const bounds = trackBounds.get(parent) ?? [];
+      bounds.push({ rail: cross, start: glyph.start, end: last, width: strokeWidth });
+      trackBounds.set(parent, bounds);
+      const box = point(glyph.start, cross - strokeWidth / 2);
+      occupied.push({ ...box, width: vertical ? strokeWidth : last - glyph.start,
+        height: vertical ? last - glyph.start : strokeWidth });
+      const makeControl = () => {
+        const control = action(entry.kind, id, name, "");
+        control.classList.add("gt-lifespan-name");
+        control.append(doc.createElement("span"));
+        return control;
+      };
+      tracks.set(key, { target, card: button, label, rail: cross, start: glyph.start,
+        end: last, makeControl, parent, text });
+    }
   }
+  let captionBoxes = new Map<HTMLElement, Box>();
+  const collectCaption = (boxes: typeof captionBoxes): typeof fitLabel => (button, x, y, size, parent) => {
+    if (button.classList.contains("gt-edge-label-text")) boxes.set(button, { x, y, ...size });
+    fitLabel(button, x, y, size, parent);
+  };
+  const paintLifespans: LifespanLayer["paintLifespans"] = (near, far, crossNear, crossFar) => {
+    const inWindow = (box: Box) => box[along] < far && box[along] + box[alongSize] > near &&
+      box[across] < crossFar && box[across] + box[acrossSize] > crossNear;
+    const visibleCaptions: Box[] = [];
+    for (const [button, rect] of captionBoxes) if (inWindow(rect) && button.isConnected) visibleCaptions.push(rect);
+    const visibleObstacles = new Map<HTMLElement, { cards: Box[]; rails: RailBounds[] }>();
+    const namesByLane = new Map<HTMLElement, Box[]>();
+    for (const track of tracks.values()) {
+      const { label, rail, start, end, parent } = track;
+      const depth = label[acrossSize], cross = label[across], room = label[alongSize];
+      const intersects = far > near && start < far && end > near && rail >= crossNear && rail <= crossFar;
+      if (!intersects) {
+        if (track.mode !== "hidden") {
+          track.name?.remove();
+          track.mode = "hidden";
+        }
+        continue;
+      }
+      const bounds = trackBounds.get(parent)!;
+      const crossFits = (at: number) => at >= crossNear && at + depth <= crossFar;
+      const cardFits = crossFits(cross) && start >= near && start + room <= far;
+      // Positions repeat from the record's true start, not the viewport edge.
+      const first = start + room + 4, step = Math.max(12, Math.min(room / 2, (length - room) / 3));
+      const repeat = first + step * Math.max(0, Math.ceil((near - first) / step - 1e-8));
+      let anchor: number | undefined;
+      let nameCross = cross;
+      if (!cardFits && room <= far - near && depth <= crossFar - crossNear) {
+        let obstacles = visibleObstacles.get(parent);
+        if (!obstacles) {
+          obstacles = {
+            cards: cardsByLane.get(parent)!.filter(inWindow),
+            rails: bounds.filter(other => other.start < far && other.end > near &&
+              other.rail + other.width / 2 > crossNear && other.rail - other.width / 2 < crossFar),
+          };
+          visibleObstacles.set(parent, obstacles);
+        }
+        const { cards, rails } = obstacles;
+        const clear = (at: number, cross: number) => {
+          if (at < near || at + room > far) return false;
+          const overlaps = (box: Box) => box[along] < at + room && box[along] + box[alongSize] > at &&
+            box[across] < cross + depth && box[across] + box[acrossSize] > cross;
+          return !cards.some(overlaps) && !namesByLane.get(parent)?.some(overlaps) &&
+            !rails.some(other => other.rail !== rail && other.start < at + room && other.end > at &&
+              other.rail - other.width / 2 < cross + depth && other.rail + other.width / 2 > cross) &&
+            !visibleCaptions.some(overlaps);
+        };
+        const findAnchor = (candidate: number) => {
+          if (!crossFits(candidate)) return undefined;
+          for (let at = repeat; at <= end && at + room <= far; at += step) {
+            if (clear(at, candidate)) return at;
+          }
+          return [end - room, start, start - room, end].find(at => clear(at, candidate));
+        };
+        const opposite = vertical ? rail - depth : rail;
+        anchor = findAnchor(cross);
+        if (anchor === undefined) {
+          anchor = findAnchor(opposite);
+          if (anchor !== undefined) nameCross = opposite;
+        }
+        if (anchor === undefined) {
+          // Only continuation names with neither adjacent slot free need the wider search.
+          const alternate = track.alternateSides ??= [...new Set(bounds
+            .filter(other => other.rail !== rail && other.start < end && other.end > start)
+            .flatMap(other => [other.rail - other.width / 2 - depth - 2, other.rail + other.width / 2 + 2]))]
+            .filter(at => at !== cross && at !== opposite).sort((a, b) => Math.abs(a - cross) - Math.abs(b - cross));
+          for (const candidate of alternate) {
+            anchor = findAnchor(candidate);
+            if (anchor !== undefined) { nameCross = candidate; break; }
+          }
+        }
+        if (anchor !== undefined) {
+          const names = namesByLane.get(parent) ?? [];
+          names.push({ ...label, ...point(anchor, nameCross) });
+          namesByLane.set(parent, names);
+        }
+      }
+      const mode = anchor !== undefined ? "name" : "hit";
+      const name = track.name ??= track.makeControl();
+      const hit = start + step * Math.max(0, Math.ceil((near - start) / step));
+      const at = anchor ?? (cardFits ? start : Math.min(end, hit));
+      if (mode !== track.mode) {
+        name.firstChild!.textContent = mode === "name" ? track.text : "";
+        name.classList.toggle("gt-lifespan-hit", mode === "hit");
+        track.mode = mode;
+      }
+      const tabIndex = cardFits && !name.matches(":focus") ? -1 : 0;
+      if (name.tabIndex !== tabIndex) name.tabIndex = tabIndex;
+      if (at !== track.anchor || nameCross !== track.cross || name.parentNode !== parent) {
+        if (track.hitWidth === undefined) {
+          let width = 8;
+          for (const other of bounds) {
+            const distance = Math.abs(other.rail - rail);
+            if (distance > 0 && distance < width && other.start < end && other.end > start) width = distance;
+          }
+          track.hitWidth = width;
+        }
+        const p = point(at, nameCross);
+        fitLabel(name, p.x, p.y, label, parent);
+        name.style.setProperty("--gt-track-start", `${start - at}px`);
+        name.style.setProperty("--gt-track-length", `${end - start}px`);
+        name.style.setProperty("--gt-track-cross", `${rail - nameCross}px`);
+        name.style.setProperty("--gt-track-hit-width", `${track.hitWidth}px`);
+        const linkFrom = Math.min(rail - nameCross, depth);
+        const linkTo = Math.max(0, rail - nameCross);
+        name.style.setProperty("--gt-name-link-offset", `${linkFrom}px`);
+        name.style.setProperty("--gt-name-link-length", `${Math.max(0, linkTo - linkFrom)}px`);
+        name.style.setProperty("--gt-name-link-time", `${Math.max(0, Math.min(room, start - at))}px`);
+        track.anchor = at;
+        track.cross = nameCross;
+      }
+    }
+  };
+  let activeTrack: string | undefined, selectedTrack: string | undefined;
+  const highlightLifespan: LifespanLayer["highlightLifespan"] = (preview, selected) => {
+    if (preview) preview = memberGroups.get(preview) ?? preview;
+    if (selected) selected = memberGroups.get(selected) ?? selected;
+    const set = (key: string | undefined, attribute: string, on: boolean) => {
+      const track = key && tracks.get(key);
+      if (!track) return;
+      track.target.toggleAttribute(attribute, on);
+      track.card.toggleAttribute(attribute, on);
+    };
+    if (activeTrack !== preview) {
+      set(activeTrack, "data-lifespan-active", false);
+      set(preview, "data-lifespan-active", true);
+      activeTrack = preview;
+    }
+    if (selectedTrack !== selected) {
+      set(selectedTrack, "data-lifespan-selected", false);
+      set(selected, "data-lifespan-selected", true);
+      selectedTrack = selected;
+    }
+    trackLayer.toggleAttribute("data-emphasis", tracks.has(preview ?? "") || tracks.has(selected ?? ""));
+  };
   if (captions.story && group.querySelector('[data-story="quiet"]')) {
     frame.noteEncoding({ id: "story-quiet", label: "Grey line: outside the selected story" });
   }
@@ -245,6 +425,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   // Contributions from the retained marks, axis and annotations; a relationship redraw adds its own.
   const markKey = [...key];
   let layer = { wires, labels: routeLabels, complete: false };
+  let routeTerminals: SVGGElement | undefined;
   const drawRelationships = relationships && function* (chunked: boolean) {
     // Keep an incomplete route layer offscreen and out of keyboard navigation.
     const stagedWires = chunked ? element("g", { class: "gt-calendar-wires" }, doc.createDocumentFragment()) : wires;
@@ -254,8 +435,9 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     const detail = chunked ? { ...relationships, register: (...args: Parameters<typeof relationships.register>) => {
       registrations.push(args);
     } } : relationships;
+    const boxes: typeof captionBoxes = new Map();
     const result = yield* renderDetailRelationships({ ...frame, group: stagedGroup }, view, size, layout, stagedWires,
-      stagedLabels, [...blocked], action, fitLabel, captions.measureRoute, detail, captions.axisCross,
+      stagedLabels, [...blocked], action, collectCaption(boxes), captions.measureRoute, detail, captions.axisCross,
       memberOrigins, captions.measureBatch, captions.relationshipPlan, chunked, chunked && Boolean(captions.relationshipPlan));
     if (chunked) {
       wires.replaceWith(stagedWires);
@@ -263,13 +445,14 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
       group.append(...stagedGroup.childNodes);
       for (const args of registrations) relationships.register(...args);
     }
+    captionBoxes = boxes;
+    routeTerminals = result.terminals;
     layer = { wires: stagedWires, labels: stagedLabels, complete: true };
     return result;
   };
   /**
    * Redraws only the relationship layer over the mounted marks, for a repaint whose marks, lanes, axis and
-   * annotations are unchanged (a selection). The layer is everything after the wires in the plot group plus
-   * the route label container, as a full paint would draw it.
+   * annotations are unchanged (a selection).
    */
   const redrawRelationships: RelationshipRedraw<N, E> | undefined = relationships && function redraw(next) {
     if (!layer.complete || group.parentNode !== svg || layer.labels.parentNode !== labels ||
@@ -278,16 +461,19 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     const stagedWires = svgEl(doc, "g", { class: "gt-calendar-wires" });
     const stagedLabels = doc.createElement("div");
     const stagedGroup = svgEl(doc, "g");
+    const boxes: typeof captionBoxes = new Map();
     const result = renderDetailRelationships({ ...frame, group: stagedGroup, noteEncoding: (entry) => { nextKey.push(entry); } },
-      next.view, size, next.layout, stagedWires, stagedLabels, [...blocked], action, fitLabel, next.measureRoute,
+      next.view, size, next.layout, stagedWires, stagedLabels, [...blocked], action, collectCaption(boxes), next.measureRoute,
       next.relationships, captions.axisCross, memberOrigins, next.measureBatch, next.relationshipPlan).next();
     if (!result.done) throw new Error("Immediate timeline relationship paint yielded");
-    while (layer.wires.nextSibling) layer.wires.nextSibling.remove();
+    routeTerminals?.remove();
     layer.wires.replaceWith(stagedWires);
     layer.labels.replaceWith(stagedLabels);
     group.append(...stagedGroup.childNodes);
+    routeTerminals = result.value.terminals;
+    captionBoxes = boxes;
     layer = { wires: stagedWires, labels: stagedLabels, complete: true };
-    return { ...result.value, key: nextKey, marks, redrawRelationships: redraw };
+    return { ...result.value, key: nextKey, marks, redrawRelationships: redraw, paintLifespans, highlightLifespan };
   };
   let drawn: { paintLaneContinuations(scroll: number, near?: number, far?: number): void } | undefined;
   const deferred = drawRelationships && captions.deferRelationships;
@@ -311,6 +497,6 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   labels.style.setProperty("--gt-view-length", `${length}px`);
   // The caller trims the end tick with its other layout reads.
   mountAxisLabels(axis, axisLabels, false);
-  return { ...routes, key, marks, redrawRelationships,
+  return { ...routes, key, marks, redrawRelationships, paintLifespans, highlightLifespan,
     ...(deferred ? { *renderRelationships() { drawn ??= yield* drawRelationships(Boolean(captions.chunkRelationships)); } } : {}) };
 }

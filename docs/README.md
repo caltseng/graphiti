@@ -63,13 +63,13 @@ Exhibit H fits sixteen lanes of overlapping fictional guild lifespans in a
 960x700 plot: compact density collapses each tradition's overlapping houses
 into a named group that zooming in expands.
 
-![Sixteen guild lanes with dashed member summaries after 1800 and individual earlier houses and split routes.](gallery/timeline-lifespan.png)
+![Horizontal guild lanes with individual house names attached to their lifespan lines and named bands for grouped houses.](gallery/timeline-lifespan.png)
 
 This exhibit opts into `rotateLabels` to run vertical labels and titles along the time axis,
 so the same sixteen lanes fit side by side in the 960x700 plot without
 horizontal scrolling.
 
-![Sixteen vertical guild lanes with rotated headings, early house names and dashed member summaries against century ticks.](gallery/timeline-lifespan-vertical.png)
+![Vertical guild lifespan lines with names on the tracks and grouped eras shown as thick bands beside century ticks.](gallery/timeline-lifespan-vertical.png)
 
 The synthetic **Observatory network** scales the same calendar to 18 lanes,
 109 records, 90 relationships and 40 events. Lanes scroll inside one shared plot

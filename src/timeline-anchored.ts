@@ -15,10 +15,9 @@ export const anchoredLaneGutter = 4;
 export const preferredVerticalCard = 132;
 // Narrowest card a crowded narrow lane accepts to show co-dated members side by side.
 const narrowSplitCard = 64;
-export const detailLifespanPitch = 22;
-const fitLifespanRail = 11;
-// At double lane width, reserve one split rail and the card gap before widening two cards.
-export const verticalCardGrowth = Math.floor((anchoredLaneChrome - (detailLifespanPitch - fitLifespanRail) - anchoredTrackGap) / 2);
+const cardInset = 12;
+const compactRailPitch = 8;
+export const verticalCardGrowth = 6;
 
 export function laneZoomFactor(fittedSpan: number, visibleSpan: number) {
   return Math.min(2, 1 + Math.max(0, Math.log2(fittedSpan / visibleSpan)) / 4);
@@ -77,36 +76,19 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
     omitted: [], unplaced: timeline.nodes.filter(n => !n.bounds), laneBands: [], crossExtent: 0 };
   let cross = crossStart + 6;
   const entries: TimelineEntry<N>[] = [];
-  const memberTracks = new Map<string, { track: number; pitch: number }>();
-  const geometry = new Map<string, { size: number; rail: number; cardWidth: number; packSize: number }>();
+  const geometry = new Map<string, { size: number; cardWidth: number; packSize: number }>();
   const point = (along: number, across: number) => vertical ? { x: across, y: along } : { x: along, y: across };
   for (const [lane, nodes] of lanes) {
     nodes.sort((a, b) => a.bounds.start - b.bounds.start || a.record.id.localeCompare(b.record.id));
-    const ends: number[] = [];
-    const tracks = nodes.map(node => {
-      entries.push({ kind: "node", node });
-      const available = ends.findIndex(end => end <= node.bounds.start);
-      const track = available < 0 ? ends.length : available;
-      ends[track] = node.placement.kind === "interval" && node.placement.end.kind === "ongoing" ? extentEnd : node.bounds.end;
-      return track;
-    });
-    const extra = Math.max(0, ends.length - 1);
+    for (const node of nodes) entries.push({ kind: "node", node });
     const h = heading(lane);
     const chrome = (h ? (vertical ? h.width : h.height) + 4 : 0) + anchoredLaneChrome;
     const fit = chrome + (vertical ? fitCardWidth : 66);
     const growth = (laneZoom - 1) * Math.min(fit, laneGrowthLimit);
-    const fitPitch = Math.min(7, fitLifespanRail / Math.max(1, extra));
-    const zoomedPitch = fitPitch + (detailLifespanPitch - fitPitch) * Math.min(1, (laneZoom - 1) * 2);
-    const pitch = Math.min(zoomedPitch, (fitLifespanRail + growth) / Math.max(1, extra));
-    nodes.forEach(({ record }, i) => memberTracks.set(record.id, { track: tracks[i]!, pitch }));
-    const rail = Math.max(0, extra * pitch - fitLifespanRail);
-    // Narrow lanes cap rail growth, so their cards keep the shared zoomed width rather than ceding it to the rail.
-    const cardWidth = vertical && laneLimit === Infinity && laneGrowthLimit === Infinity
-      ? Math.min(width, fitCardWidth + Math.floor(Math.max(0, growth - rail) + 1e-6)) : width;
     const size = Math.min(laneLimit, fit + growth);
     // A capped lane keeps its narrow width, but may widen up to the uncapped zoom growth (within trackLimit)
     // when packing needs another card track, so co-dated cards split instead of clustering.
-    geometry.set(lane, { size, rail, cardWidth,
+    geometry.set(lane, { size, cardWidth: width,
       packSize: Math.max(size, Math.min(laneLimit, trackLimit, fit * laneZoom)) });
   }
   const measureEntries = () => measure(entries, lane => geometry.get(lane)!.cardWidth);
@@ -120,14 +102,13 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
   if (laneZoom > 1) {
     for (const lane of lanes.keys()) {
       const h = heading(lane);
-      const chrome = (h ? (vertical ? h.width : h.height) + 4 : 0) + anchoredLaneChrome;
-      const { packSize, rail } = geometry.get(lane)!;
-      rooms.set(lane, packSize - chrome - rail);
+      const padding = trackLimit > 0 ? cardInset + anchoredLaneGutter + compactRailPitch : anchoredLaneChrome;
+      const chrome = (h ? (vertical ? h.width : h.height) + 4 : 0) + padding;
+      rooms.set(lane, geometry.get(lane)!.packSize - chrome);
     }
   }
-  // The final pass's track choices are kept so placement honors the per-track depths that made them fit.
-  let assigned: number[] = [];
   const initial = entries.slice();
+  let assigned: number[] = [];
   // A summary can be taller than its first member. Recheck only while a pass reduces the number of cards.
   const pack = () => { for (;;) {
     const next: TimelineEntry<N>[] = [];
@@ -234,33 +215,46 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
     const titleBox = h ? { ...h, ...point(0, top) } : null;
     const rail = top + (h ? (vertical ? h.width : h.height) + 4 : 0);
     const geometryForLane = geometry.get(lane)!;
-    const card = rail + 20 + geometryForLane.rail;
-    const placed: { entry: TimelineEntry<N>; glyph: ReturnType<typeof glyphFor>; size: LabelSize; track: number }[] = [];
-    const ends: number[] = [];
+    const card = rail + cardInset;
+    const placed: { entry: TimelineEntry<N>; glyph: ReturnType<typeof glyphFor>; size: LabelSize;
+      track: number; line: number }[] = [];
+    const ends: number[][] = [];
     const depths: number[] = [];
     while (index < entries.length && members(entries[index]!)[0]!.lane === lane) {
       const entry = entries[index]!;
       const glyph = glyphFor(entry, scale.project);
-      const packed = rooms.has(lane) ? assigned[index] : undefined;
+      const slot = assigned[index]!;
       const size = sizes[index++]!;
-      const free = ends.findIndex(end => end + 8 - 1e-6 <= glyph.start);
-      const track = packed ?? (free < 0 ? ends.length : free);
-      ends[track] = glyph.start + (vertical ? size.height : size.width);
-      depths[track] = Math.max(depths[track] ?? 0, vertical ? size.width : size.height);
-      placed.push({ entry, glyph, size, track });
+      const end = members(entry).some(({ placement }) => placement.kind === "interval" && placement.end.kind === "ongoing")
+        ? scale.project(extentEnd) : Math.max(glyph.endPrecision?.[1] ?? glyph.end ?? glyph.start,
+          glyph.startPrecision?.[1] ?? glyph.start);
+      const rails = ends[slot] ??= [];
+      const free = rails.findIndex(end => end + anchoredTrackGap <= glyph.start);
+      const line = end <= glyph.start ? 0 : free < 0 ? rails.length : free;
+      if (end > glyph.start) rails[line] = end;
+      depths[slot] = Math.max(depths[slot] ?? 0, crossSize(size));
+      placed.push({ entry, glyph, size, track: slot, line });
     }
     extraTracks += Math.max(0, depths.length - 1);
+    const cardDepth = depths.reduce((sum, size) => sum + size, 0) + Math.max(0, depths.length - 1) * anchoredTrackGap;
+    const cardExtent = Math.max(top + geometryForLane.size,
+      rail + (depths.length ? cardDepth : vertical ? width : 0) + anchoredLaneChrome);
+    const offsetsNeeded = ends.reduce((sum, rails) => sum + Math.max(0, rails.length - 1), 0);
+    // Share the unused lane space between overlapping lifespans without widening the packed cards.
+    const railPitch = offsetsNeeded ? Math.min(Math.max(compactRailPitch, ...depths),
+      (cardExtent - rail - cardDepth - cardInset - anchoredLaneGutter) / offsetsNeeded) : 0;
     let depth = 0;
     const offsets = depths.map((size, track) => {
       if (track) depth += anchoredTrackGap;
       const offset = depth;
-      depth += size;
+      depth += size + Math.max(0, ends[track]!.length - 1) * railPitch;
       return offset;
     });
-    for (const { entry, glyph, size, track } of placed) {
-      const mark: TimelineMark<N> = { entry, glyph, origin: point(glyph.start, rail + 6),
-        label: { ...point(glyph.start, card + offsets[track]!), ...size },
-        hit: { ...point(glyph.start - 12, rail - 6), width: 24, height: 24 } };
+    for (const { entry, glyph, size, track, line } of placed) {
+      const across = card + offsets[track]! + line * railPitch + (vertical ? 0 : depths[track]! - size.height);
+      const mark: TimelineMark<N> = { entry, glyph, origin: point(glyph.start, across + (vertical ? 0 : size.height)),
+        label: { ...point(glyph.start, across), ...size },
+        hit: { ...point(glyph.start - 12, across - 12), width: 24, height: 24 } };
       layout.marks.push(mark);
       if (entry.kind === "group") {
         const ids = new Set(entry.members.map(n => n.record.id));
@@ -268,9 +262,8 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
           edges.get(n.record.id)?.filter(e => ids.has(e.record.target)) ?? []) });
       }
     }
-    cross = Math.max(top + geometryForLane.size,
-      rail + geometryForLane.rail + (depths.length ? depth : vertical ? width : 0) + anchoredLaneChrome);
+    cross = cardExtent;
     layout.laneBands.push({ id: lane, cross: [top, cross - anchoredLaneGutter], title: titleBox });
   }
-  return { ...layout, crossExtent: cross, extraTracks, memberTracks };
+  return { ...layout, crossExtent: cross, extraTracks };
 }

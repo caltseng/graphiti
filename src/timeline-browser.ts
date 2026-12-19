@@ -533,6 +533,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (!aggregateKey) return;
     const control = findButton(surface, aggregateKey);
     aggregateKey = undefined;
+    syncLifespanFeedback();
     control?.removeAttribute("aria-pressed");
     if (control && isPhoneRow(control)) control.setAttribute("aria-keyshortcuts", "ArrowDown");
     else control?.removeAttribute("aria-keyshortcuts");
@@ -543,7 +544,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   // The layout of the drawn controls; a data update clears `layout` for regrouping, but these stay until replaced.
   let paintedLayout: Layout<N, E> | undefined;
   // The mounted plot's mark geometry and its relationship-only repaint, for selections that keep every mark.
-  let paintedPlot: { signature: string; redraw: RelationshipRedraw<N, E> | undefined } | undefined;
+  let paintedPlot: { signature: string; redraw: RelationshipRedraw<N, E> | undefined;
+    highlightLifespan: (preview?: string, selected?: string) => void } | undefined;
+  let paintLifespanPan: ((offset: number) => void) | undefined;
   const detailBundles = new Map<string, { edges: Timeline<N, E>["edges"]; type: string; title: string }>();
   type RevealIntent = { selection: Selection; focus: boolean; activation?: {
     focusDetails: boolean; previousLevel: TimelineLevel | undefined; suppressDetails?: boolean;
@@ -828,6 +831,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     action("node", record.id, `${options.nodeLabel(record)}. ${spokenPlacement(placement)}`,
       `${options.nodeLabel(record)}. ${describePlacement(placement)}`);
   const isPhoneRow = (trigger: HTMLButtonElement) => trigger.classList.contains("gt-phone-row");
+  const syncLifespanFeedback = (preview?: string) => paintedPlot?.highlightLifespan(preview, aggregateKey ??
+    (view.selection ? actionKey(view.selection.kind, view.selection.id) : undefined));
   const previewController = bindTimelinePreview(root, [surface], signal, motionSettings, {
     active, memberButton, edgeButton, nodeLabel: labelOf,
     citations: options,
@@ -840,9 +845,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       positionSelectionCard(card, anchor ?? trigger.getBoundingClientRect(), Boolean(anchor));
     },
     onSelectionDismiss: clearAggregate,
+    onPreviewChange: syncLifespanFeedback,
     ...(detailsEnabled ? { openGroup: (trigger: HTMLButtonElement) => trigger.click() } : {}),
     zoomTo: (bounds) => apply({ ...view, domain: clampDomain(bounds, extent()).domain }),
-    resolve(key) {
+    resolve(key, target) {
       const action = parseActionKey(key);
       if (!action) return undefined;
       const { kind, id } = action;
@@ -862,7 +868,16 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
             `${labelOf(first.source)} ${relation} \u2026` : `${labelOf(first.source)} \u2192 ${labelOf(first.target)}${
               route.edges.length > 1 ? " \u2026" : ""}` };
         }
-      } else if (kind === "node") return { kind, title: labelOf(id), edges: incident(id) };
+      } else if (kind === "node") {
+        const member = nodeById(id);
+        if (member && target.matches(".gt-dated-card, .gt-lifespan-name")) {
+          return { kind: "lifespan", title: labelOf(id), member, edges: incident(id) };
+        }
+        return { kind, title: labelOf(id), edges: incident(id) };
+      } else if (kind === "edge" && target.classList.contains("gt-edge-label")) {
+        const edge = timeline.edges.find(({ record }) => record.id === id);
+        if (edge) return { kind: "route", title: target.title, edges: [edge] };
+      }
       return undefined;
     },
   });
@@ -1486,8 +1501,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const box = node.getBoundingClientRect();
       return { width: Math.ceil(box.width), height: Math.ceil(box.height) };
     };
-    const measureNode = (key: string, create: () => HTMLElement): LabelSize => {
-      const cacheKey = `${vertical}:${columns}:${flowing}:${coarse}:${level}:${maxWidth}:${titleMax}:${key}`;
+    const measureNode = (key: string, create: () => HTMLElement, styleLevel: TimelineLevel | "cards" = level): LabelSize => {
+      const cacheKey = `${vertical}:${columns}:${flowing}:${coarse}:${styleLevel}:${maxWidth}:${titleMax}:${key}`;
       const cached = measured.get(cacheKey);
       if (cached) return cached;
       if (batch?.has(cacheKey)) return { width: 0, height: 0 };
@@ -1522,11 +1537,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       measureNode(JSON.stringify(["lane", title, max]), () => {
         const node = el(doc, "h3", "gt-lane-title", title);
         node.style.maxInlineSize = `${max}px`;
-        // A narrowed title wraps between words; it never becomes narrower than its longest word.
-        if (max < titleMax) {
-          node.style.overflowWrap = "normal";
-          node.style.minInlineSize = "min-content";
-        }
+        node.style.minInlineSize = "min-content";
         return node;
       });
     const measureTitle = (lane: string, max?: number): LabelSize | undefined => {
@@ -1631,7 +1642,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const bounds = extent();
     const laneZoom = laneZoomFactor(bounds.end - bounds.start, span());
     let fitCardWidth = inline;
-    if (vertical) inline = fitCardWidth + Math.round((width < 600 ? 16 : verticalCardGrowth) * (laneZoom - 1));
+    // Unfocused desktop lanes spend zoom growth on separating tracks, not remeasuring every card.
+    if (vertical && (width < 600 || focusedLane !== undefined)) {
+      inline = fitCardWidth + Math.round((width < 600 ? 16 : verticalCardGrowth) * (laneZoom - 1));
+    }
     const laneIndices = new Map(shownLanes.map((lane, i) => [lane, i] as const));
     const milestoneIds = milestones();
     const layoutCards = () => anchoredLayout({ ...scoped, lanes: shownLanes }, view, frame.axisLength,
@@ -1647,12 +1661,14 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         const role = entry.kind === "node" ? options.presentationData?.role?.(entry.node.record) : undefined;
         const dates = entry.kind === "node" ? visibleContext(entry.node.placement) :
           `${entry.members.length}:${clusterSpan(entry.members, shownLevel)}`;
+        // The card uses the same styles at every level; the key includes its rendered date and role.
         return measureNode(JSON.stringify([entry.kind, cardWidth, text, dates, role]), () => {
           const probe = timelineButton(doc, text);
           dressCard(probe, entry, shownLevel, role);
           probe.style.inlineSize = probe.style.maxInlineSize = `${cardWidth}px`;
+          probe.style.minInlineSize = "min-content";
           return probe;
-        });
+        }, "cards");
       })), lane => titles[laneIndices.get(lane)!], milestoneIds, laneZoom, fitCardWidth, bounds.end,
       vertical && focusedLane !== undefined ? laneBudget : Infinity, vertical && width < 600 ? 16 : Infinity,
       vertical && width < 600 ? laneBudget : 0);
@@ -1676,7 +1692,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       relationshipPlan = planDetailRelationships(view, size.height, plotLayout, relationships);
       // Deferred routes measure their own captions; avoid probing every possible caption before a dense zoom can paint.
       if (relationshipPlan.branches.length <= denseRouteBranchCount || !canDeferStepRoutes(frame)) {
-        measureBatch(Array.from(detailCaptionTexts(relationshipPlan, relationships), text => () => measureRoute(text)));
+        const { badges, endpoints } = detailCaptionTexts(relationshipPlan, relationships);
+        measureBatch([...Array.from(badges, text => () => measureRoute(text)),
+          ...Array.from(endpoints, text => () => measureRoute(text, true))]);
       }
     }
     const room = trailingRoom(plotLayout, annotationLayout, frame.axisLength, vertical);
@@ -1697,6 +1715,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       viewportCross: vertical ? width : flowing ? Math.min(limit, contentHeight) : height,
       decades: shownLevel === "decades",
       overview: shownLevel === "overview",
+      narrowOverview: shownLevel === "overview" && width < 600,
       traceContinuations: (!columns || motionSettings.enabled("trace")) && view.selection?.kind === "node",
       ...(shownLevel === "months" ? { displayDate: (placement) => describePlacement(placement, describeMonthDate) } : {}),
       anchoredCards: true,
@@ -1709,13 +1728,14 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         reveal({ kind: "node", id }, true);
       },
     };
-    const measureRoute = (text: string) => {
-      const inline = Math.max(1, Math.min(240, vertical ? plan.inline : size.width));
-      return measureNode(JSON.stringify(["route", text, inline]), () => {
+    const measureRoute = (text: string, endpoint = false) => {
+      const max = endpoint && vertical && width < 600 ? Math.max(96, width * .36) : undefined;
+      return measureNode(JSON.stringify(["route", text, endpoint, max]), () => {
         const node = timelineButton(doc, text);
         node.setAttribute("aria-label", text);
         node.className = "gt-edge-label gt-edge-label-text";
-        node.style.maxInlineSize = `${inline}px`;
+        if (endpoint) node.classList.add("gt-wire-stub");
+        if (max !== undefined) styleMeasurement(node, max, true);
         return node;
       });
     };
@@ -1794,12 +1814,14 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       plotAction, ticks, laneTitle, laneHeading, { ...captions, reuseMarks: data, chunkRelationships: chunkRoutes });
     const laneAnchor = laneZoomAnchor;
     if (laneAnchor?.domain === view.domain) placeLaneAnchor(plotLayout, laneAnchor.point, laneAnchor.cross);
-    paintedPlot = { signature, redraw: plot.redrawRelationships };
+    paintedPlot = { signature, redraw: plot.redrawRelationships, highlightLifespan: plot.highlightLifespan };
+    syncLifespanFeedback();
     if (redrawn) feedback.refresh();
     const drawn = new Set<TimelineKeyEntry>();
     const noteDrawn = () => {
       for (const [entry, selector] of [
-        ["duration", ".gt-duration, .gt-anchor, .gt-hollow-duration"], ["group", ".gt-group-label:not(.gt-overview-label)"],
+        ["duration", ".gt-duration, .gt-hollow-duration"], ["start", ".gt-lifespan .gt-anchor"],
+        ["group", ".gt-group-label:not(.gt-overview-label)"],
         ["uncertain", ".gt-window.gt-dashed"], ["leader", ".gt-leader"],
         ["structural", ".gt-route.gt-structural"], ["reference", ".gt-route.gt-reference"],
         ["crossings", ".gt-calendar-route"],
@@ -1817,7 +1839,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     // continuation pass reads viewport geometry. Traceable continuation strokes already exist.
     trace.paint(true);
     let keyFlags: number | undefined;
-    const clips = showDetailRoutes ? ancestorClips.filter((clip) => vertical ? clip.x : clip.y).map(({ node }) => node) : [];
+    const clips = ancestorClips.filter((clip) => vertical ? clip.x : clip.y).map(({ node }) => node);
+    let lifespanClip: readonly [number, number, number, number] = [0, 0, 0, 0];
+    const paintLifespanWindow = paintLifespanPan = (offset: number) => {
+      const [near, far, crossNear, crossFar] = lifespanClip;
+      plot.paintLifespans(near - offset, far - offset, crossNear, crossFar);
+    };
     paintLaneContinuations = (scroll, fromScroll) => {
       const focus = active();
       const rect = viewport.getBoundingClientRect();
@@ -1830,7 +1857,22 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         near = Math.max(near, edge);
         far = Math.min(far, edge + (vertical ? clip.clientWidth : clip.clientHeight));
       }
+      const box = visualClientBox(viewport);
+      const plotBounds = visiblePlotBounds(box);
+      const clip = clippedBounds(viewport, plotBounds);
+      const timeOrigin = vertical ? box.top : box.left;
+      const timeScale = vertical ? box.scaleY : box.scaleX;
+      const timeInset = vertical ? axisInset : headingInset;
+      const crossOrigin = vertical ? box.left : box.top;
+      const crossScale = vertical ? box.scaleX : box.scaleY;
+      lifespanClip = clip && timeScale > 0 && crossScale > 0 ? [
+        Math.max(vertical ? -axisInset : 0, ((vertical ? clip.top : clip.left) - timeOrigin) / timeScale - timeInset),
+        ((vertical ? clip.bottom : clip.right) - timeOrigin) / timeScale - timeInset,
+        scroll + ((vertical ? clip.left : clip.top) - crossOrigin) / crossScale,
+        scroll + ((vertical ? clip.right : clip.bottom) - crossOrigin) / crossScale,
+      ] : [0, 0, 0, 0];
       plot.paintLaneContinuations(scroll, near, far);
+      paintLifespanWindow(committedOffset + panOffset);
       if (fromScroll) {
         syncCalendarTabStops();
         playback.refreshTargets();
@@ -2164,8 +2206,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     visible: number, maxScroll: number, fallback: number) {
     // Measure coverage of nearby time pans using the fixed card starts, not a second layout.
     const reach = 2 * axisLength;
-    const nearby = marks.map(({ label }) => ({ x: label.x, right: label.x + label.width, y: label.y }))
-      .filter(({ y }) => y > -reach && y < reach + axisLength)
+    const nearby = marks.map(({ label }) => ({
+      x: label.x, right: label.x + label.width, y: label.y, bottom: label.y + label.height,
+    }))
+      .filter(({ y, bottom }) => bottom > -reach && y < reach + axisLength)
       .sort((a, b) => a.y - b.y);
     const offsets = new Set<number>([Math.round(fallback)]);
     const inWindow: { min: number; max: number }[] = [];
@@ -2186,16 +2230,16 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const coverage = (offset: number, fullyVisible: boolean) => {
       const leftEdge = offset + axisCross, rightEdge = offset + visible;
       let start = 0, end = -Infinity;
-      for (const { x, right, y } of nearby) {
+      for (const { x, right, y, bottom } of nearby) {
         if (fullyVisible ? x < leftEdge || right > rightEdge :
           right < leftEdge + edgeInset || x > rightEdge - edgeInset) continue;
-        // A start at y is in view for camera starts between y - axisLength and y.
+        // Count the card until its trailing edge leaves the viewport.
         const from = y - axisLength;
         if (from > end) {
           if (end >= 0 || from >= 0) break;
           start = from;
         }
-        end = y;
+        end = Math.max(end, bottom);
       }
       return { earlier: end >= 0 ? Math.min(reach, -start) : 0, later: Math.max(0, Math.min(reach, end)) };
     };
@@ -2402,7 +2446,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const vertical = paintedFrame.orientation === "vertical";
     const limit = paintedFrame.inset + paintedFrame.length + axisInset;
     const focused = active();
-    for (const button of surface.querySelectorAll<HTMLButtonElement>("button[data-gt-action]:not(.gt-hit)")) {
+    for (const button of surface.querySelectorAll<HTMLButtonElement>("button[data-gt-action]:not(.gt-hit, .gt-lifespan-name)")) {
       const start = parseFloat(vertical ? button.style.top : button.style.left) + committedOffset;
       const extent = parseFloat(vertical ? button.style.height : button.style.width);
       const clipped = start >= limit || start + extent <= 0;
@@ -2553,6 +2597,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (!routesBatched) routeStart?.(true);
     playback.translateCursor(offset);
     plotFrame.style.setProperty("--gt-pan", `${committedOffset + offset}px`);
+    paintLifespanPan?.(committedOffset + offset);
     if (!plotFrame.hasAttribute("data-gt-overscan")) plotFrame.setAttribute("data-gt-overscan", "");
     // The range and paused playback date follow the moving view; ticks move with the drawing.
     if (dragDomain) showRange(dragDomain);
@@ -2596,6 +2641,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       notify();
     } else showRange(view.domain);
     clearPan();
+    paintLifespanPan?.(committedOffset);
     syncCalendarTabStops();
     if (lists.isOpen()) updateEndpointVisibility?.();
     markOnScreen();
@@ -2704,7 +2750,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (target instanceof Element && target.contains(stubs)) positionDetails();
       return;
     }
-    if (level !== "overview" && !options.rotateLabels && !surface.classList.contains("is-panning")) {
+    if (paintLaneContinuations && !surface.classList.contains("is-panning")) {
       paintLaneContinuations?.(viewport[scrollAxis()], true);
     } else {
       updateEndpointVisibility?.();
@@ -2880,6 +2926,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     const origin = preview.contains(target) ? previewController.trigger :
       target.classList.contains("gt-hit") ? findButton(surface, key) : target;
+    if (target.classList.contains("gt-lifespan-name") && event.pointerType === "touch") {
+      showPreview(target, false, false, true);
+      return;
+    }
     dismiss();
     if (origin && !inspector.contains(target)) {
       if (origin instanceof HTMLButtonElement && surface.contains(origin)) previewController.suppress(origin);
@@ -2915,6 +2965,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           laneRevealKey = key;
           foldedFocus = undefined;
           setPressed(surface);
+          syncLifespanFeedback();
         } else {
           selectionChanged = true;
           queue();
@@ -2945,6 +2996,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       setOrigin(origin);
       if (aggregateKey !== key) clearAggregate();
       aggregateKey = key;
+      syncLifespanFeedback();
       origin?.setAttribute("aria-pressed", "true");
       origin?.setAttribute("aria-keyshortcuts", origin instanceof HTMLButtonElement && isPhoneRow(origin) ? "F2 ArrowDown" : "F2");
       const title = group?.mark.entry.kind === "group" ? group.mark.entry.title : detail?.title ?? routeName(route!);

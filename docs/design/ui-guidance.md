@@ -80,10 +80,13 @@ Hosts embedding Graphiti should follow these rules; gallery pages follow them to
 11. **Direct, continuous pan and zoom.** Drag from any card; a click still selects. At every zoom in both orientations, each card starts within 2 px of its date;
 clusters start at the earliest member. Measure wrapped cards across the complete lane.
 Only collisions at the current scale and lane width create clusters; only split when
-members fit at their own dates. Keep individual lifespan lines. Drag and glide translate
-cards, tracks, routes, labels and markers together. Only fixed chrome (axis, headings,
-continuation names) stays put. Earlier lifespans enter from the edge without docked cards.
-Settling never reallocates rows, adds or drops marks or moves them more than 2 px.
+members fit at their own dates. A closed cluster draws one era-named band, not a rail per
+member. Put a readable name beside each visible lifespan, attached to its card or repeated
+at a position on the timeline. Hover, focus and tap show the name, dates and a details
+action; highlight the matching card and rail, and keep the highlight on selection.
+Drag and glide translate cards, tracks, routes, labels and markers together. Only the
+axis and lane headings stay fixed. Earlier lifespans enter from the edge without docked
+cards. Settling never reallocates rows or moves surviving marks more than 2 px.
 At narrow widths, wrap lane titles and narrow vertical cards, including milestone
 tracks, before scrolling. Opening a filtered window must not scroll away labels
 the reader can already see. If a narrow years window needs an initial cross-scroll,

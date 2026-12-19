@@ -17,6 +17,8 @@ export interface PreviewGroup<N> {
 
 export type TimelinePreview<N, E> =
   | { readonly kind: "group"; readonly group: PreviewGroup<N> }
+  | { readonly kind: "lifespan"; readonly title: string; readonly member: TimelineNode<N>;
+      readonly edges: readonly TimelineEdge<E>[] }
   | { readonly kind: "route" | "node"; readonly title: string; readonly type?: string;
       readonly edges: readonly TimelineEdge<E>[] };
 
@@ -27,7 +29,8 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
   motion: MotionController,
   options: {
     readonly active: () => Element | null;
-    readonly resolve: (key: string) => TimelinePreview<N, E> | undefined;
+    readonly resolve: (key: string, target: HTMLButtonElement) => TimelinePreview<N, E> | undefined;
+    readonly onPreviewChange: (key?: string) => void;
     readonly memberButton: (member: TimelineNode<N>) => HTMLButtonElement;
     readonly edgeButton: (edge: E) => HTMLButtonElement;
     readonly nodeLabel: (id: string) => string;
@@ -75,6 +78,7 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
     selected = false;
     // Removing a focused control can synchronously re-enter dismiss via focusout.
     trigger = undefined;
+    options.onPreviewChange();
     opening?.cancel();
     opening = undefined;
     origin.setAttribute("aria-expanded", "false");
@@ -118,21 +122,28 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
     }
     dismiss();
     const key = target.dataset.gtAction;
-    const data = key && options.resolve(key);
+    const data = key && options.resolve(key, target);
     if (!data) return;
     const group = data.kind === "group" ? data.group : undefined;
+    const lifespan = data.kind === "lifespan" ? data.member : undefined;
     const edges = data.kind === "group" ? [] : data.edges;
     const dates = [...new Set(edges.map(({ placement }) => describePlacement(placement)))];
-    const rows = data.kind === "group" ? data.group.members.map((member) => ({
-      name: options.nodeLabel(member.record.id), detail: describePlacement(member.placement),
-      label: "Show", control: options.memberButton(member), citations: options.citations.nodeCitations?.(member.record),
-    })) : edges.map(({ record, placement }) => ({
+    const edgeRows = edges.map(({ record, placement }) => ({
       name: `${options.nodeLabel(record.source)} \u2192 ${options.nodeLabel(record.target)}`,
       detail: `${options.edgePhrase(record)} \u00b7 ${describePlacement(placement)}`,
       label: "Select", control: options.edgeButton(record), citations: options.citations.edgeCitations?.(record),
     }));
+    const rows = data.kind === "group" ? data.group.members.map((member) => ({
+      name: options.nodeLabel(member.record.id), detail: describePlacement(member.placement),
+      label: "Show", control: options.memberButton(member), citations: options.citations.nodeCitations?.(member.record),
+    })) : data.kind === "lifespan" ? [{
+      name: data.title, detail: describePlacement(data.member.placement),
+      label: "Open details", control: options.memberButton(data.member),
+      citations: options.citations.nodeCitations?.(data.member.record),
+    }, ...edgeRows] : edgeRows;
     if (!rows.length) return;
     trigger = target;
+    options.onPreviewChange(key);
     hovering = hover;
     selected = selection;
     element.classList.toggle("gt-selection-card", selected);
@@ -146,12 +157,13 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
     const title = data.kind === "group" ? data.group.title : data.title;
     element.setAttribute("aria-label", `Timeline preview: ${title}`);
     const header = doc.createElement("header");
-    const summary = group ? `${rows.length} members · ${clusterSpan(group.members, "years")}` :
+    const summary = group ? `${rows.length} members · ${clusterSpan(group.members, "years")}` : lifespan ? "" :
       `${rows.length} ${rows.length === 1 ? "relationship" : "relationships"} \u00b7 ${dates.length === 1 ? dates[0] : "Multiple dates"}${
-        data.kind !== "group" && data.type ? ` \u00b7 ${data.type}` : ""}`;
+        (data.kind === "node" || data.kind === "route") && data.type ? ` \u00b7 ${data.type}` : ""}`;
     const close = previewButton("Close", "close", () => dismiss(true));
     close.setAttribute("aria-label", "Close preview");
-    header.append(el(doc, "strong", "", title), el(doc, "small", "", summary));
+    header.append(el(doc, "strong", "", title));
+    if (summary) header.append(el(doc, "small", "", summary));
     const list = doc.createElement("ul");
     const copiedRows: string[] = [];
     for (const [index, { control, name, detail, label, citations }] of rows.entries()) {
@@ -159,7 +171,7 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
       const description = doc.createElement("span");
       const line = el(doc, "small", "", detail);
       appendCitations(line, citations);
-      const edge = edges[index];
+      const edge = edges[index - Number(Boolean(lifespan))];
       if (edge) {
         const links = Array.from(line.querySelectorAll("a"));
         const markers = links.map((link) => link.textContent).join("");
@@ -167,10 +179,11 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
         const exact = `${options.edgePhrase(edge.record)} \u00b7 ${describePlacement(edge.placement, describeExactDate)}`;
         copiedRows.push(`${name} \u00b7 ${exact}${links.length ? ` ${markers} \u2014 ${references}` : ""}`);
       }
-      description.append(el(doc, "b", "", name), line);
+      if (!lifespan || edge) description.append(el(doc, "b", "", name));
+      description.append(line);
       control.textContent = label;
       const spoken = edge ? `${name}, ${options.edgePhrase(edge.record)} · ${spokenPlacement(edge.placement)}`
-        : `${name}. ${spokenPlacement(group!.members[index]!.placement)}`;
+        : `${name}. ${spokenPlacement(lifespan?.placement ?? group!.members[index]!.placement)}`;
       control.setAttribute("aria-label", `${label}: ${spoken}`);
       item.append(description, control);
       list.append(item);
@@ -190,7 +203,7 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
           options.zoomTo(group.bounds);
         }),
       );
-    } else {
+    } else if (edges.length) {
       const ids = new Set(edges.flatMap(({ record }) => [record.source, record.target]));
       endpoints.append(el(doc, "strong", "", "Endpoints"), ...[...ids].map(options.endpointButton));
       const toggle = previewButton("Show all endpoints", "endpoints", () => {
@@ -290,7 +303,8 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
         } else if (panState === "released") return;
       } else if (repainting && panState !== "idle") return;
       const target = e.target instanceof Element && e.target.closest<HTMLButtonElement>("button[data-gt-action]");
-      if (!target || target.tabIndex === -1 || target === suppressed || element.contains(options.active())) return;
+      if (!target || target.tabIndex === -1 && !target.classList.contains("gt-lifespan-name") ||
+          target === suppressed || element.contains(options.active())) return;
       if (e instanceof PointerEvent) {
         if (selected || !options.previewOnHover(target)) return;
         // A card swept under a resting cursor must not replace the focused card's preview until the pointer moves.

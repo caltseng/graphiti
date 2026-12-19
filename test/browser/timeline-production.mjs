@@ -146,6 +146,7 @@ test("F / M4: a vertical filter retains surviving controls and graphics and upda
       focused: document.activeElement === beforeCard,
       pressed: card(kept).getAttribute("aria-pressed"),
       expanded: card(kept).getAttribute("aria-expanded"),
+      preview: host.querySelector(".gt-preview:not([hidden])")?.textContent ?? "",
       removed: !card(removed) && !row(removed) && !track(removed),
     };
 
@@ -162,16 +163,272 @@ test("F / M4: a vertical filter retains surviving controls and graphics and upda
       updatedTrack: track(pinned) === earlier && earlier.getAttribute("y1") !== earlierStart };
   });
   assert.equal(report.expanded, "true");
-  assert.deepEqual(report.afterFilter, {
+  const { preview, ...retained } = report.afterFilter;
+  assert.deepEqual(retained, {
     card: true, row: true, moved: true, retained: true, movedTrack: true, earlier: true,
-    focused: true, pressed: "true", expanded: null, removed: true,
+    focused: true, pressed: "true", expanded: "true", removed: true,
   });
+  assert.match(preview, /Open details/);
+  assert.doesNotMatch(preview, /Show all endpoints/);
   assert.match(report.renamedCard, /^Renamed station\./);
   assert.match(report.renamedRow, /\u00b7 Renamed station\.$/);
   assert.ok(report.rowFocused);
   assert.ok(report.unpinned);
   assert.ok(report.updatedTrack);
 });
+
+for (const fixture of ["regional history", "production"]) {
+  test(`P0-02: panned lifespans carry names in ${fixture}`, async (t) => {
+    const page = await pageFor(t, { viewport: { width: 1440, height: 1000 }, hasTouch: true });
+    const chart = await page.evaluateHandle(async (fixture) => {
+      const host = document.createElement("main");
+      host.style.height = "880px";
+      document.body.replaceChildren(host);
+      if (fixture === "production") {
+        const { mountProductionTimeline } = await import("/demo/production-timeline.mjs");
+        return mountProductionTimeline(host, "vertical", { motion: { level: "off" } });
+      }
+      const { createTimeline } = await import("/dist/timeline.js");
+      const { mountTimeline } = await import("/dist/timeline-browser.js");
+      const nodes = [
+        { id: "first", kind: "body", label: "Regional mission society", start: "1801-01-01", end: "2024-01-01" },
+        { id: "split-a", kind: "body", label: "New convention and societies", start: "1934-01-01", end: "2024-01-01" },
+        { id: "split-b", kind: "body", label: "Regional charitable fellowship", start: "1934-01-02", end: "1950-01-01" },
+      ];
+      const edges = [{ id: "split", source: "first", target: "split-a", kind: "split", date: "1934-01-01" }];
+      const model = createTimeline({ nodes, edges }, {
+        placementOf: ({ start, end }) => ({ kind: "interval", start: { value: start }, end: { kind: "known", date: { value: end } } }),
+        edgePlacementOf: ({ date }) => ({ kind: "point", date: { value: date } }), isStructural: () => false,
+        lanes: { order: ["history"], of: () => "history" },
+      });
+      if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+      return mountTimeline(host, model.value, {
+        name: "Regional history", laneTitle: () => "Congregations", nodeLabel: (record) => record.label,
+        groupTitle: () => "New congregations", motion: { level: "off" },
+      });
+    }, fixture);
+    const viewport = page.locator(".gt-viewport");
+    const audit = () => viewport.evaluate((plot) => {
+      const box = plot.getBoundingClientRect();
+      const vertical = plot.dataset.orientation === "vertical";
+      const axis = plot.parentElement.querySelector(".gt-axis").getBoundingClientRect();
+      const clip = {
+        left: Math.max(box.left + plot.clientLeft, vertical ? axis.right : box.left),
+        top: Math.max(box.top + plot.clientTop, vertical ? box.top : axis.bottom),
+        right: Math.min(innerWidth, box.left + plot.clientLeft + plot.clientWidth),
+        bottom: Math.min(innerHeight, box.top + plot.clientTop + plot.clientHeight),
+      };
+      const inside = (control) => {
+        const r = control.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && r.top >= clip.top - 1 && r.left >= clip.left - 1 &&
+          r.bottom <= clip.bottom + 1 && r.right <= clip.right + 1;
+      };
+      const byKey = new Map();
+      for (const button of plot.querySelectorAll("button[data-gt-action]")) {
+        const controls = byKey.get(button.dataset.gtAction) ?? [];
+        controls.push(button);
+        byKey.set(button.dataset.gtAction, controls);
+      }
+      const segmenter = new Intl.Segmenter("en", { granularity: "word" });
+      const splitWord = (control) => {
+        const words = document.createTreeWalker(control, NodeFilter.SHOW_TEXT);
+        const range = document.createRange();
+        while (words.nextNode()) {
+          const text = words.currentNode;
+          for (const { segment, index, isWordLike } of segmenter.segment(text.data)) {
+            if (!isWordLike) continue;
+            range.setStart(text, index);
+            range.setEnd(text, index + segment.length);
+            if (range.getClientRects().length > 1) return segment;
+          }
+        }
+      };
+      const trackRects = [];
+      let railHit;
+      const records = [...plot.querySelectorAll(".gt-lifespan")].flatMap((track) => {
+        const lines = [...track.querySelectorAll("line:not(.gt-lifespan-cap)")].map((line) => line.getBoundingClientRect());
+        if (!lines.some((r) => r.right >= clip.left && r.left <= clip.right && r.bottom >= clip.top &&
+          r.top <= clip.bottom)) return [];
+        const controls = byKey.get(track.dataset.gtMark) ?? [];
+        const name = controls.find((button) => button.textContent.trim() && inside(button));
+        const card = controls.find((button) => button.matches(".gt-dated-card, .gt-group-label"));
+        const dot = track.querySelector(".gt-anchor");
+        const start = dot?.getBoundingClientRect();
+        const r = card?.getBoundingClientRect();
+        const textFits = () => {
+          if (!name) return false;
+          const range = document.createRange();
+          range.selectNodeContents(name);
+          const box = name.getBoundingClientRect();
+          return [...range.getClientRects()].every((r) => r.left >= box.left - 1 && r.right <= box.right + 1 &&
+            r.top >= box.top - 1 && r.bottom <= box.bottom + 1);
+        };
+        const samples = [];
+        for (const r of lines) {
+          const first = vertical ? Math.max(r.top, clip.top) : Math.max(r.left, clip.left);
+          const last = vertical ? Math.min(r.bottom, clip.bottom) : Math.min(r.right, clip.right);
+          const cross = vertical ? Math.min(clip.right - .5, Math.max(clip.left + .5, r.left)) :
+            Math.min(clip.bottom - .5, Math.max(clip.top + .5, r.top));
+          if (vertical ? r.left < clip.left || r.left > clip.right : r.top < clip.top || r.top > clip.bottom) continue;
+          for (let at = first + 4; at < last - 3; at += 8) {
+            const x = vertical ? cross : at, y = vertical ? at : cross;
+            const hit = document.elementFromPoint(x, y);
+            const target = hit?.closest("button[data-gt-action]");
+            samples.push(target?.dataset.gtAction ?? hit?.className);
+            if (!railHit && target?.dataset.gtAction === track.dataset.gtMark && target.matches(".gt-lifespan-name")) {
+              railHit = { x, y, key: track.dataset.gtMark };
+            }
+          }
+        }
+        const reachable = samples.length === 0 || samples.includes(track.dataset.gtMark);
+        const broken = name && splitWord(name);
+        for (const line of track.querySelectorAll("line:not(.gt-lifespan-cap)")) {
+          const rect = line.getBoundingClientRect();
+          const width = Number.parseFloat(getComputedStyle(line).strokeWidth) / 2;
+          trackRects.push({ key: track.dataset.gtMark, left: rect.left - (vertical ? width : 0),
+            right: rect.right + (vertical ? width : 0), top: rect.top - (vertical ? 0 : width),
+            bottom: rect.bottom + (vertical ? 0 : width) });
+        }
+        return [{
+          key: track.dataset.gtMark, named: Boolean(name), fits: !broken && textFits(),
+          ...(broken && { broken, text: name.textContent }),
+          reachable,
+          ...(!reachable && { samples: [...new Set(samples)].map(String), strokes: lines.map((r) => r.toJSON()) }),
+          ...(!name && { card: r?.toJSON(), clip, strokes: lines.map((r) => r.toJSON()) }),
+          attached: !start || Boolean(r && Math.abs(r.left - start.left - start.width / 2) < 2 &&
+            Math.abs((plot.dataset.orientation === "vertical" ? r.top : r.bottom) - start.top - start.height / 2) < 2),
+        }];
+      });
+      const nameBoxes = [...plot.querySelectorAll(".gt-lifespan-name:not([hidden], .gt-lifespan-hit)")].filter(inside);
+      const cardBoxes = [...plot.querySelectorAll(".gt-dated-card, .gt-group-label")]
+        .map((e) => ({ key: e.dataset.gtAction, rect: e.getBoundingClientRect() }));
+      const boxes = [...cardBoxes.map(({ rect }) => rect), ...nameBoxes.map(e => e.getBoundingClientRect())];
+      const overlaps = (a, b) => a.right > b.left + 1 && a.left < b.right - 1 &&
+        a.bottom > b.top + 1 && a.top < b.bottom - 1;
+      const nameCollisions = nameBoxes.flatMap((name) => {
+        const rect = name.getBoundingClientRect();
+        return [
+          ...trackRects.filter(track => track.key !== name.dataset.gtAction && overlaps(track, rect)).map(track => track.key),
+          ...cardBoxes.filter(card => overlaps(card.rect, rect)).map(card => card.key),
+        ].map(other => [name.dataset.gtAction, other]);
+      });
+      const visibleCaptions = [...plot.querySelectorAll(".gt-edge-label-text")].filter(inside);
+      const captionCollisions = visibleCaptions.filter((caption) => {
+        const r = caption.getBoundingClientRect();
+        return [...boxes, ...trackRects].some((b) => overlaps(b, r));
+      }).map((e) => e.textContent);
+      const brokenWords = [...plot.querySelectorAll(".gt-lane-title"), ...visibleCaptions]
+        .filter(inside).filter(splitWord).map(e => e.textContent);
+      return { records, nameCollisions, captionCollisions, brokenWords, railHit,
+        captions: visibleCaptions.map((e) => e.textContent) };
+    });
+    const unreadable = [];
+    for (const orientation of ["vertical", "horizontal"]) {
+      await chart.evaluate((chart, orientation) => chart.setOrientation(orientation), orientation);
+      await nextFrame(page);
+      await page.getByRole("button", { name: "Fit timeline" }).click();
+      await nextFrame(page);
+      if (fixture === "regional history") {
+        assert.equal(await viewport.locator(".gt-lifespan-band").count(), 1);
+        assert.equal(await viewport.locator('line[data-member^="split-"]').count(), 0);
+      }
+      for (const years of [0, 100, 30]) {
+        if (years) {
+          await chart.evaluate((chart, [years, startYear]) => {
+            const start = Date.UTC(startYear, 0, 1) / 86_400_000;
+            chart.setView({ ...chart.getView(), domain: { start, end: start + years * 365 } });
+          }, [years, fixture === "production" ? 1800 : years === 100 ? 1860 : 1920]);
+          await nextFrame(page);
+        }
+        const check = async (phase) => {
+          const { records, nameCollisions, captionCollisions, brokenWords, railHit, captions } = await audit();
+          assert.ok(records.length, `${orientation} ${years}: must draw lifespans`);
+          if (fixture === "regional history") assert.ok(records.some(({ key }) => key === '["node","first"]'));
+          for (const record of records.filter(({ named, fits, attached, reachable }) => !named || !fits || !attached || !reachable)) {
+            unreadable.push({ orientation, years, phase, ...record });
+          }
+          if (nameCollisions.length || captionCollisions.length || brokenWords.length) {
+            unreadable.push({ orientation, years, phase, nameCollisions, captionCollisions, brokenWords });
+          }
+          if (phase !== "during") {
+            assert.ok(railHit, `${orientation} ${years} ${phase}: a real rail is reachable`);
+            await page.mouse.move(railHit.x, railHit.y);
+            const highlightedRail = viewport.locator(".gt-lifespan[data-lifespan-active]");
+            const highlightedCard = viewport.locator(".gt-labels [data-lifespan-active]");
+            assert.equal(await highlightedRail.getAttribute("data-gt-mark"), railHit.key);
+            assert.equal(await highlightedCard.getAttribute("data-gt-action"), railHit.key);
+            await page.mouse.move(0, 0);
+          }
+          return captions;
+        };
+        const captions = await check("before");
+        if (fixture === "regional history" && years === 30) {
+          assert.ok(captions.some(text => /split/i.test(text)), `${orientation}: a short split caption is actually visible`);
+        }
+        if (!years) continue;
+        const view = () => chart.evaluate(chart => chart.getView().domain.start);
+        const before = await view();
+        const { x, y } = await viewport.locator(".gt-surface").evaluate((surface) => {
+          const box = surface.getBoundingClientRect(), view = surface.parentElement.getBoundingClientRect();
+          return { x: Math.min(innerWidth, box.right, view.right) - 17,
+            y: Math.min(innerHeight, box.bottom, view.bottom) - 17 };
+        });
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x - (orientation === "horizontal" ? 600 : 0),
+          y - (orientation === "vertical" ? 600 : 0), { steps: 12 });
+        await check("during");
+        await page.mouse.up();
+        await nextFrame(page);
+        assert.notEqual(await view(), before, `${orientation} ${years}: the 600px gesture moves the calendar`);
+        await check("after");
+      }
+    }
+    assert.deepEqual(unreadable, [], "every visible lifespan has a readable and attached name");
+    if (fixture === "production") return;
+    const key = '["node","first"]';
+    const name = viewport.locator(`.gt-lifespan-name[data-gt-action='${key}']:not([hidden], .gt-lifespan-hit)`);
+    const stroke = viewport.locator('line[data-member="first"]');
+    const strokeWidth = () => stroke.evaluate(line => Number.parseFloat(getComputedStyle(line).strokeWidth));
+    const idleWidth = await strokeWidth();
+    assert.ok(idleWidth <= 2, "an idle lifespan is a thin rail");
+    const point = await stroke.evaluate((line) => {
+      const r = line.getBoundingClientRect();
+      const clip = line.closest(".gt-viewport").getBoundingClientRect();
+      const y = r.top;
+      for (let x = Math.max(r.left, clip.left) + 16; x < Math.min(r.right, clip.right, innerWidth) - 16; x += 16) {
+        const hit = document.elementFromPoint(x, y);
+        if (hit?.classList.contains("gt-lifespan-name") && hit.dataset.gtAction === line.parentNode.dataset.gtMark) {
+          return { x, y };
+        }
+      }
+      return null;
+    });
+    assert.ok(point, "the physical lifespan stroke is a pointer target");
+    await page.mouse.move(point.x, point.y);
+    const preview = page.locator(".gt-preview:not([hidden])");
+    assert.match(await preview.textContent(), /Regional mission society.*1801.*2024.*Open details/s);
+    const active = viewport.locator(".gt-lifespan[data-lifespan-active]");
+    assert.equal(await active.count(), 1);
+    assert.equal(await viewport.locator(".gt-dated-card[data-lifespan-active]").count(), 1);
+    assert.ok(await strokeWidth() > idleWidth, "highlighting thickens the same rail");
+    await page.mouse.move(0, 0);
+    await page.touchscreen.tap(point.x, point.y);
+    assert.match(await preview.textContent(), /Regional mission society.*1801.*2024.*Open details/s);
+    await page.keyboard.press("Escape");
+    await name.focus();
+    await name.press("Enter");
+    await nextFrame(page);
+    assert.equal(await chart.evaluate((chart) => chart.getView().selection?.id), "first");
+    assert.equal(await viewport.locator(".gt-lifespan[data-lifespan-selected]").count(), 1);
+    const track = await viewport.locator('line[data-member="first"]').elementHandle();
+    const wires = await viewport.locator(".gt-calendar-wires").elementHandle();
+    await chart.evaluate(chart => chart.setView({ ...chart.getView(), selection: { kind: "edge", id: "split" } }));
+    await nextFrame(page);
+    assert.equal(await track.evaluate(line => line.isConnected), true, "selection without a camera move keeps the lifespan layer mounted");
+    assert.equal(await wires.evaluate(layer => layer.isConnected), false, "only the relationship layer repaints");
+  });
+}
 
 test("N / P0-08: a fixed host scrolls only lanes with classic scrollbars", async (t) => {
   const page = await pageFor(t, { deviceScaleFactor: 1.5 }, { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
@@ -399,7 +656,8 @@ test("J / P0-08: lane titles focus one lane and restore the camera and lane scro
       await nextFrame(page);
       assert.deepEqual(await titles.allTextContents(), [lane]);
       assert.ok(await chart.locator(".gt-wire-stub, .gt-phone-stub")
-        .filter({ hasText: "Observatory district 5 Archive" }).count(), `${width} ${level}: named endpoint`);
+        .filter({ hasText: "Observatory district 5 Archive" }).count(), `${width} ${level}: named endpoint ${
+        JSON.stringify(await chart.locator(".gt-wire-stub, .gt-phone-stub").allTextContents())}`);
       assert.deepEqual(await state(page), { ...initial, focusedLane: lane });
       assert.deepEqual(await page.evaluate(() => window.observedView), await state(page));
       assert.equal(await title.getAttribute("aria-pressed"), "true");
@@ -536,7 +794,8 @@ test("J / N: phone overview keeps named cross-lane endpoints on the calendar", a
   await page.locator(".gt-lane-focus-chip").press("Escape");
   await nextFrame(page);
   assert.deepEqual(await page.locator(".gt-lane-title").allTextContents(), ["First", "Second"]);
-  assert.deepEqual((await stub.allTextContents()).sort(), ["From First", "To Second"]);
+  assert.deepEqual((await stub.allTextContents()).sort(), ["From First", "To Second"], await page
+    .locator(".gt-calendar-wires").evaluate(node => [...node.querySelectorAll(".gt-route")].map(e => e.getAttribute("d"))));
   assert.equal(await page.locator(".gt-surface").evaluate(node => node.getAnimations({ subtree: true }).length), 0);
 });
 
