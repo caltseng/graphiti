@@ -334,6 +334,24 @@ generated node or relationship name, including in the picker, without
 changing its value. A member may similarly provide `accessibleLabel`.
 Omitting these options preserves the original paged fan and generated names.
 
+#### Group focus view
+
+Set `memberFan: "focus"` to open the same whole-roster rings as a
+[focus view](../design/mocks/network/focus.svg). Opening a group keeps the
+group, its edges and badges at full emphasis, mutes the owner and members'
+own map marks, and fades every other mark, caption, band and ring. Each member
+portrait has a connector from the group, and the ring leaves a gap around the
+owner and members' own map marks so portraits never sit on them. Member names
+sit on the outer side of their portrait, or as a compact name under it when
+that is the only collision-free slot. Resting group, count and node captions
+stay beside their marks without leaders, and optional band names share one
+gutter angle (top first) across their rings; a name that misses it takes the
+nearest free angle on its own ring and is omitted only when none is free. Closing the group, Escape or hiding the map removes every focus
+class and attribute and restores the display camera. At full motion the
+display glides for 240 ms; reduced motion (the host setting or
+`prefers-reduced-motion`) jumps directly. The interaction, caps and labels are
+otherwise those of `"rings"`.
+
 #### Icon badges
 
 ```ts

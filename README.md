@@ -182,7 +182,8 @@ For an interactive file HTML dashboard, inline `graphiti/network-browser-classic
 and `graphiti/network-inline.css` using the
 [offline mount recipe](docs/architecture/network.md#offline-classic-mount).
 2D hosts can opt in to [expanded member captions and resting group counts](docs/architecture/network.md#readable-names-cover-portraits-and-compound-members).
-They can also [show a whole roster in rings and supply reader-facing labels](docs/architecture/network.md#whole-roster-rings).
+They can also [show a whole roster in rings and supply reader-facing labels](docs/architecture/network.md#whole-roster-rings),
+or open a group as a [focus view](docs/architecture/network.md#group-focus-view).
 The 2D map supports a host-configured [observation date slider](docs/architecture/network.md#network-over-time).
 `graphiti/network-3d` adds the [optional spatial mount and mode switch](docs/architecture/network.md#3d-browser-component)
 with the same stylesheet, evidence callbacks and full-cohort picker.

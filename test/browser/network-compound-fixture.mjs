@@ -158,3 +158,50 @@ export function compoundDashboard({ api = window.compoundAPI, size = 41, motion 
   }
   window.compound = { handle: mount(), snapshot, fullname, oversizedName, tiles, events, activations, views, mount };
 }
+
+// A 12-member group on the innermost band beside dense neighbors, as in the owner's 797px side panel.
+export function focusDashboard({ api = window.GraphitiNetwork, hostId, motion = "off", size = 12, periods } = {}) {
+  const root = hostId ? document.getElementById(hostId) : document.querySelector("main");
+  const bands = [
+    { id: "day", label: "Snapshot day" }, { id: "week", label: "1–6 days before" },
+    { id: "fortnight", label: "7–13 days before" }, { id: "month", label: "14–29 days before" },
+    { id: "unknown", label: "Date unknown" },
+  ];
+  const first = ["Ana", "Ben", "Cleo", "Dov", "Eli", "Fen", "Gus", "Hana", "Ines", "Jae", "Kofi", "Lin"];
+  const peers = Array.from({ length: 30 }, (_, i) => ({
+    id: `p${i}`, role: "peer", kind: "person", label: `${first[i % 12]} ${String.fromCharCode(65 + Math.floor(i / 12))}.`,
+    bandId: bands[i < 6 ? 0 : i < 13 ? 1 : i < 20 ? 2 : i < 26 ? 3 : 4].id,
+  }));
+  const groups = [
+    { id: "greece", role: "thread", kind: "group", label: "Greece trip", bandId: "day" },
+    { id: "book", role: "thread", kind: "group", label: "Book club", bandId: "day" },
+    { id: "choir", role: "thread", kind: "group", label: "Choir", bandId: "week" },
+    { id: "team", role: "thread", kind: "group", label: "Team", bandId: "fortnight" },
+  ];
+  const nodes = [{ id: "me", role: "center", kind: "person", label: "Owner" }, ...peers, ...groups];
+  const edges = [
+    ...peers.map(({ id }) => ({ id: `e-${id}`, role: "direct", kind: "message", source: "me", target: id, label: "Messages" })),
+    ...groups.map(({ id }) => ({ id: `e-${id}`, role: "activity", kind: "chat", source: "me", target: id, label: "Chat" })),
+  ];
+  const members = Array.from({ length: size }, (_, i) => i < 4
+    ? { id: peers[i * 2].id, label: peers[i * 2].label }
+    : { id: `m${i}`, label: `Member ${first[i % 12]}` });
+  const counts = { greece: `${size} listed`, book: "3 listed", choir: "5 listed", team: "Members unlinked" };
+  const selections = [];
+  // Optional date-slider periods: each observes every edge, so the slider only adds its inline mark opacity.
+  const timeline = periods && Array.from({ length: periods }, (_, i) =>
+    ({ date: `2042-06-0${i + 1}`, observedEdgeIds: edges.map(({ id }) => id) }));
+  const result = api.mountNetwork(root, { nodes, edges, bands, observation: { id: "focus" }, periods: timeline }, {
+    name: "Connections", showDetails: false, layout: { nodeRadius: 9, gap: 18 }, motion: { level: motion, ...(periods && { networkTime: true }) },
+    readableLabels: true, memberFan: "focus",
+    presentRing: (ring) => ring.kind === "band" ? { label: ring.band.label } : undefined,
+    presentNode: ({ id }) => Object.hasOwn(counts, id) ? {
+      group: { members: id === "greece" ? members : members.slice(0, 2), countText: counts[id], showCountCaption: true },
+    } : undefined,
+    onSelectionChange: ({ selection }) => selections.push(selection?.record.id ?? null),
+  });
+  if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+  window.focusDashboard = { handle: result.value, members, selections,
+    counts: Object.fromEntries(Object.entries(counts).map(([id, text]) => [text, id])),
+    names: Object.fromEntries(nodes.map(({ id, label }) => [label, id])) };
+}

@@ -64,7 +64,7 @@ export interface NetworkBrowserOptions<N extends NetworkNode, E extends NetworkE
   readonly onMemberActivate?: (activation: NetworkMemberActivation<N, O>) => void;
   readonly readableLabels?: boolean;
   /** Defaults to the three-per-page fan. Rings show up to forty members together. */
-  readonly memberFan?: "paged" | "rings";
+  readonly memberFan?: "paged" | "rings" | "focus";
   /** A nonblank replacement for the generated picker and accessible record name. */
   readonly selectionLabel?: (selection: NetworkSelection<N, E>, observation: O) => string | undefined;
   readonly nodeShape?: "role" | "circle";
@@ -187,8 +187,9 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     }
   }, undefined, scene);
   const mapLabel = svgEl(doc, "text", { class: "gn-label", "text-anchor": "middle" });
-  if (options.memberFan === "rings") offsetLayer.append(scene);
-  svg.append(options.memberFan === "rings" ? offsetLayer : scene, mapLabel);
+  const rings = options.memberFan === "rings" || options.memberFan === "focus";
+  if (rings) offsetLayer.append(scene);
+  svg.append(rings ? offsetLayer : scene, mapLabel);
   const empty = el(doc, "p", "gn-empty", "No records for this observation.");
   map.append(svg, empty);
   const info = el(doc, "div", "gn-info");
@@ -227,7 +228,8 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     (group, member) => {
       if (options.onMemberActivate) options.onMemberActivate({ group, member, observation: layout.observation });
       else select(keyOf({ kind: "node", id: member.id }), map, map);
-    }, mapLabel, options.memberFan === "rings", offsetLayer, Boolean(options.presentRing)) : undefined;
+    }, mapLabel, rings, offsetLayer, Boolean(options.presentRing), options.memberFan === "focus",
+    () => motion.level() === "full") : undefined;
   let entries = new Map<string, NetworkSelection<N, E>>();
   let marks = new Map<string, SVGElement>();
   let placements = new Map<string, NetworkPoint>();
@@ -604,10 +606,11 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
       return mark;
     }
     const r = layout.nodeRadius;
+    const edgeMarks: { source: string; target: string; mark: SVGElement }[] = [];
     for (const route of layout.edges) {
       const { edge } = route;
       const { path, arrow, transform } = networkEdgeGeometry(route, r);
-      register({ kind: "edge", record: edge }, edges, edgeLabel(route), path, () => {
+      const edgeMark = register({ kind: "edge", record: edge }, edges, edgeLabel(route), path, () => {
         const mark = svgEl(doc, "g", { class: `gn-edge gn-${edge.role}`, "data-network-edge": edge.id });
         const line = svgEl(doc, "path", { d: path, class: "gn-edge-line" });
         const arrowMark = svgEl(doc, "path", { d: arrow, class: "gn-arrow", transform });
@@ -621,13 +624,14 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
         }
         return mark;
       });
+      if (compound) edgeMarks.push({ source: edge.source, target: edge.target, mark: edgeMark });
     }
     const presentation = [];
     for (const { x, y, node } of layout.nodes) {
       const box = r / Math.SQRT2;
       const transform = `translate(${x} ${y})`;
       const supplied = options.presentNode?.(node, layout.observation);
-      const groupPortrait = options.memberFan === "rings" && Boolean(supplied?.group || (node.role === "thread" && supplied?.avatar));
+      const groupPortrait = rings && Boolean(supplied?.group || (node.role === "thread" && supplied?.avatar));
       const style: NetworkNodePresentation | undefined = groupPortrait && supplied?.avatarFit === undefined
         ? { ...supplied, avatarFit: "circle-cover" } : supplied;
       const badgeNames = networkBadgeNames(style?.badges);
@@ -651,7 +655,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
       });
       if (compound) presentation.push({ x, y, node, mark, ...(style && { style }), ...(accessibleLabel && { accessibleLabel }) });
     }
-    compound?.replace(presentation, bandCaptions);
+    compound?.replace(presentation, bandCaptions, edgeMarks);
     if (temporal) fades.show(nextMarks, animate);
     const retained = entries.has(selected);
     if (!retained) selected = "";
@@ -815,7 +819,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     }
   }, { signal });
   if (compound) {
-    if (options.memberFan === "rings") map.addEventListener("click", (event) => {
+    if (rings) map.addEventListener("click", (event) => {
       if (compound.pinAt(event)) event.stopPropagation();
     }, { signal, capture: true });
     map.addEventListener("pointermove", (event) => {
