@@ -142,7 +142,10 @@
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 2px;
   color: var(--gn-ink); background: var(--gn-panel); font: 650 12px/15px system-ui, sans-serif;
 }
-.gn-fan-overflow { position: absolute; transform: translate(-50%, -50%); background: var(--gn-panel); }
+.gn-fan-overflow {
+  position: absolute; transform: translate(-50%, -50%);
+  background: var(--gn-panel); font-size: 0.75rem; line-height: 1.2;
+}
 .gn-caption-band { color: var(--gn-muted); }
 .gn-member-badge {
   position: absolute; top: -3px; left: 62%; max-width: 44px; overflow: hidden; text-overflow: ellipsis;

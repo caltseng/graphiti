@@ -238,6 +238,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
         reserveVisible({ left: rect.left - x, right: rect.right - x, top: rect.top - y, bottom: rect.bottom - y });
       };
       if (!preview.hidden) reserveElement(preview);
+      if (overflowCount && !fan.hidden) reserveElement(overflowCount);
       if (mapLabel.textContent && mapLabel.style.visibility !== "hidden") reserveElement(mapLabel);
       for (const text of scalarText) reserveElement(text);
       for (const button of memberButtons) {
@@ -318,11 +319,14 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     });
     for (const caption of bandCaptions) {
       caption.label.hidden = true;
-      for (let i = 0; i < 24 && caption.label.hidden; i++) {
-        const angle = -Math.PI / 2 + ((i % 2 ? 1 : -1) * Math.ceil(i / 2)) * Math.PI / 12;
-        const point = projectPoint({ x: caption.radius * Math.cos(angle), y: caption.radius * Math.sin(angle) });
-        if (point.x >= 0 && point.x <= width && point.y >= 0 && point.y <= height) {
-          place(caption, point, 1, "primary");
+      const anchors = Array.from({ length: 72 }, (_, i) => {
+        const angle = -Math.PI / 2 + ((i % 2 ? 1 : -1) * Math.ceil(i / 2)) * Math.PI / 36;
+        return projectPoint({ x: caption.radius * Math.cos(angle), y: caption.radius * Math.sin(angle) });
+      }).filter(({ x, y }) => x >= 0 && x <= width && y >= 0 && y <= height);
+      for (const placement of ["primary", "nearby"] as const) {
+        for (const point of anchors) {
+          if (!caption.label.hidden) break;
+          place(caption, point, 1, placement);
         }
       }
     }
@@ -383,7 +387,8 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
         unproject(point));
     };
     const groupId = [focusing, hovering, committed].find((id) => id !== undefined &&
-      (ringFan ? onBaseMap(id) || focusing === id || hovering === id : visible.has(id)) && records.get(id)?.style?.group);
+      (ringFan ? onBaseMap(id) || ((focusing === id || hovering === id) &&
+        Boolean(records.get(id)?.style?.group?.members.length)) : visible.has(id)) && records.get(id)?.style?.group);
     const record = groupId === undefined ? undefined : records.get(groupId);
       const group = record?.style?.group;
       let baseAnchor: NetworkPoint | undefined;
@@ -396,15 +401,16 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
         if (point && size) {
           baseAnchor = unproject(point);
           const zoom = Math.min(1, 18 / camera.radius);
-          const key = `${size}/${width}/${height}`;
+          const overflowInset = (group?.members.length ?? 0) > memberRingCap ? 24 : 0;
+          const key = `${size}/${width}/${height}/${overflowInset}`;
           if (key !== ringKey) {
             ringKey = key;
-            ringGeometry = layoutMemberRings(size, width, height);
+            ringGeometry = layoutMemberRings(size, width, height - overflowInset);
           }
           geometry = ringGeometry!;
           nextDisplay = {
             x: clamp(baseAnchor.x, geometry.insetX, width - geometry.insetX) - baseAnchor.x * zoom,
-            y: clamp(baseAnchor.y, geometry.insetY, height - geometry.insetY) - baseAnchor.y * zoom,
+            y: clamp(baseAnchor.y, geometry.insetY + overflowInset, height - geometry.insetY) - baseAnchor.y * zoom,
             scale: zoom,
           };
         }
@@ -417,7 +423,9 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       }
       const radius = camera.radius * display.scale;
     const available = groups.filter((id) => visible.has(id));
-    navigation = groupId ?? (navigation && available.includes(navigation) ? navigation : available[0]);
+    navigation = groupId && visible.has(groupId) ? groupId
+      : navigation && available.includes(navigation) ? navigation : available[0];
+    if (!navigation && activeIn(surface) === gateway) surface.focus({ preventScroll: true });
     gateway.hidden = !navigation;
     if (navigation) {
       const { node, style, accessibleLabel } = records.get(navigation)!;
@@ -473,7 +481,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
         if (geometry) {
           ringLayer.replaceChildren(...geometry.rings.map(({ x, y }) =>
             svgEl(doc, "ellipse", { cx: anchor.x, cy: anchor.y, rx: x, ry: y })));
-          if (overflowCount) position(overflowCount, { x: anchor.x, y: anchor.y + 20 });
+          if (overflowCount) position(overflowCount, { x: width / 2, y: 12 });
         }
       }
     }

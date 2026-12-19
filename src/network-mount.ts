@@ -637,7 +637,8 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
         const mark = svgEl(doc, "g", { class: `gn-node gn-${node.role}${circles ? " gn-circle" : ""}`,
           "data-network-node": node.id, transform });
         const attrs = { class: "gn-node-shape" };
-        const shape = circles || node.role === "peer" ? svgEl(doc, "circle", { ...attrs, r })
+        const shape = circles || node.role === "peer" || style?.avatarFit === "circle-cover"
+          ? svgEl(doc, "circle", { ...attrs, r })
           : node.role === "center" ? svgEl(doc, "rect", { ...attrs, x: -box, y: -box, width: 2 * box, height: 2 * box })
           : svgEl(doc, "path", { ...attrs, d: `M 0 ${-r} L ${r} 0 L 0 ${r} L ${-r} 0 Z` });
         applyNetworkStroke(shape, style);

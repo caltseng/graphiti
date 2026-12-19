@@ -52,6 +52,18 @@ test("NET-L: ESM roster rings fit and expose every member without paging", async
       for (const size of [3, 12, 20, 40, 42]) {
         await page.evaluate(ringDashboard, { hostId: "ring-test", size });
         const group = mark("relay");
+        if (size === 12) {
+          await group.scrollIntoViewIfNeeded();
+          await group.locator("image[data-network-avatar-loaded]").waitFor();
+          const missed = await group.evaluate((node) => {
+            const { x, y, width, height } = node.querySelector(".gn-node-shape").getBoundingClientRect();
+            return [0.19, 0.81].flatMap((u) => [0.19, 0.81].flatMap((v) => {
+              const hit = document.elementFromPoint(x + width * u, y + height * v);
+              return node.contains(hit) ? [] : [hit?.outerHTML.slice(0, 100) ?? "outside viewport"];
+            }));
+          });
+          assert.deepEqual(missed, [], `${width}px: the visible circular portrait is a hit target`);
+        }
         const nav = map.getByRole("button", { name: /^Preview group: Field team\./ });
         const fan = map.getByRole("group", { name: "Members of Field team" });
         const members = fan.getByRole("button");
@@ -78,7 +90,7 @@ test("NET-L: ESM roster rings fit and expose every member without paging", async
         assert.equal(await fan.locator("ellipse").count(), visible <= 16 ? 1 : visible <= 23 ? 2 : 3);
         assert.equal(await fan.locator(".gn-fan-overflow").count(), size > 40 ? 1 : 0);
         if (size > 40) assert.equal(await fan.getByRole("status").textContent(), "+2 more members");
-        const { targets, captions, bandLabels, mapWidth } = await map.evaluate((element) => {
+        const { targets, captions, bandLabels, mapWidth, overflowClear } = await map.evaluate((element) => {
           const rect = element.getBoundingClientRect();
           const within = (b) => b.left >= rect.left && b.right <= rect.right && b.top >= rect.top && b.bottom <= rect.bottom;
           const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
@@ -90,7 +102,13 @@ test("NET-L: ESM roster rings fit and expose every member without paging", async
           const names = [...element.querySelectorAll(".gn-member-name:not([hidden]), .gn-caption-member:not([hidden])")];
           const bounds = names.map((name) => name.getBoundingClientRect());
           const nodes = [...element.querySelectorAll(".gn-node-shape")].map((node) => node.getBoundingClientRect());
+          const overflow = element.querySelector(".gn-fan-overflow")?.getBoundingClientRect();
+          const faces = [...element.querySelectorAll(".gn-member-face")].map((face) => face.getBoundingClientRect());
           return {
+            overflowClear: !overflow || {
+              within: within(overflow),
+              collisions: [...faces, ...bounds].filter((box) => overlaps(box, overflow)).length,
+            },
             targets: boxes.every(([b, hit]) => within(b) && b.width >= 44 && b.height >= 44 && hit),
             captions: { count: names.length, clipped: names.filter((_, i) => !within(bounds[i])).map((name) => name.textContent),
               overlaps: names.flatMap((name, i) => names.slice(i + 1).filter((_, j) =>
@@ -103,6 +121,8 @@ test("NET-L: ESM roster rings fit and expose every member without paging", async
           };
         });
         assert.ok(targets, `${width}px / ${size}: contained, hittable 44px targets`);
+        assert.deepEqual(overflowClear, size > 40 ? { within: true, collisions: 0 } : true,
+          `${width}px / ${size}: overflow notice does not cover a roster portrait or name`);
         assert.deepEqual(captions, { count: visible, clipped: [], overlaps: [] },
           `${width}px (${mapWidth}px map) / ${size}: simultaneous, nonoverlapping captions`);
         if (size === 12) assert.deepEqual(bandLabels, ["Recent", "Earlier"]);
@@ -130,6 +150,16 @@ test("NET-L: ESM roster rings fit and expose every member without paging", async
         await page.evaluate(() => window.ringDashboard.handle.destroy());
       }
     }
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.evaluate(ringDashboard, { hostId: "ring-test", size: 12 });
+    const gateway = map.locator(".gn-group-focus");
+    await gateway.focus();
+    await gateway.press("ArrowRight");
+    assert.match(await gateway.getAttribute("aria-label"), /Reserve team/);
+    for (let i = 0; i < 5; i++) await page.keyboard.press("+");
+    assert.deepEqual(errors, [], "Zooming a focused empty group offscreen does not throw");
+    await page.evaluate(() => window.ringDashboard.handle.destroy());
     await page.evaluate(ringDashboard, { hostId: "ring-test", size: 12, legacy: true });
     await mark("relay").hover();
     assert.equal(await map.locator(".gn-member").count(), 3);
