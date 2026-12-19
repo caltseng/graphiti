@@ -1747,6 +1747,20 @@ HTML using script and style hashes, without any other requests or CSP violations
 These are synthetic Chromium results, not physical-touch or screen-reader
 conformance measurements.
 
+The ArrowRight probe could try to focus the gateway before the first map
+resize. An early focus attempt left the gateway unfocused, so waiting for the
+label after pressing the key did not help ([main failure after #165](https://github.com/caltseng/graphiti/actions/runs/50545028140)).
+The probe now waits for the initial map layout before focusing and sends
+ArrowRight to the focused element. The `Reserve team` label assertion and the
+remaining NET-L assertions are unchanged.
+
+[Hosted qualification](https://github.com/caltseng/graphiti/actions/runs/50546133682)
+recorded 20 passes in 20 fresh GitHub-hosted `ubuntu-24.04` Chromium jobs (PR head
+`e4adf0451216e4fab043d5ff13cf8bda91895026`, workflow attempt 1, samples 1-20).
+Each job ran the exact ESM NET-L case once; the pass count comes from the
+individual test output. NET-L is back in the required Graphiti network
+Chromium gate.
+
 ### Group focus view (NET-M)
 
 Chromium replayed a synthetic 31-node dashboard with five bands, four groups
