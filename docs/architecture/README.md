@@ -179,8 +179,8 @@ is cued once per mount, so the cue never loops. Only transform and opacity anima
 The glint color follows `--gt-glint`, which defaults to white.
 
 Extract shared primitives from concrete needs, not speculative future graph
-types or a plug-in framework. Keep the core and layouts free of graph and
-charting-library dependencies.
+types or a plug-in framework. Reuse first-party code, but do not copy or depend
+on third-party graph or charting implementations.
 
 ## Pie model
 

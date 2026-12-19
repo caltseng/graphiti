@@ -115,10 +115,10 @@ M3 last (builds on M1 and M4). Each is a focused PR with a recording beside the 
 test that its option disables it (no listeners, timers or DOM), reduced-motion coverage and the
 motion budget check on the production-scale fixture.
 
-[M4](../architecture/README.md#chart-motion) uses keyed, interruptible 220 ms
-updates. Production timeline filters at rest and during a level-change FLIP in
-either orientation have the same p95 and long-task limits. Globe data uses a
-projected-frame crossfade; experimental 3D stays instant. Pie counts only plain
-published integers; other labels and accessible values update immediately.
-Updates to existing marks use M4 if `dataChanges` is on and replay M5 otherwise.
+[M4](../architecture/README.md#chart-motion) uses keyed, interruptible 220 ms updates.
+Production timeline filters at rest and during a level-change FLIP in either
+orientation have the same p95 and long-task limits. Globe data crossfades projected
+frames; experimental 3D stays instant. Pie counts only unadorned published integers;
+other labels and accessible values update immediately. On data replacement with
+existing marks, `dataChanges` on uses M4 without replaying M5; off replays M5.
 Run ChurchTree's production-scale regression check when repinning Graphiti there.
