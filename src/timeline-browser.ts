@@ -559,6 +559,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let size: LabelSize = { width: 1, height: 1 };
   let paintLaneContinuations: ((scroll: number, fromScroll?: boolean) => void) | undefined;
   let panVisibility: ((offset: number, moving: boolean, readWindow?: boolean) => void) | undefined;
+  let refreshSelectedPlot: (() => void) | undefined;
   let updateEndpointVisibility: (() => void) | undefined;
   let frame: number | null = null;
   let paintedFrame: MotionFrame | undefined;
@@ -1829,11 +1830,21 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const captions = plotCaptions(frame, plan, contentHeight, deferRoutes);
     const plottedRecords = plotLayout.marks.reduce((sum, { entry }) =>
       sum + (entry.kind === "group" ? entry.members.length : 1), 0);
-    const windowed = vertical && shownLevel === "months" && plottedRecords > 1_000;
+    const windowed = vertical && (shownLevel === "decades" || shownLevel === "months") && plottedRecords > 1_000;
     let plotWindow = windowed ? verticalPlotWindow(axisCross, win.innerHeight) : undefined;
     const visibility = plotWindow && plotVisibility(plotWindow);
     const retainedKeys = new Set([frame.carry.key, frame.carry.remembered, frame.carry.previewState.key,
       frame.carry.previewState.action]);
+    // A lifespan name can leave the viewport; keep its matching card as the inspector's focus fallback.
+    const inspectorPlotOrigin = () => !inspector.hidden && !detailOrigin?.dataset.gtListKey
+      ? detailOrigin?.dataset.gtAction : undefined;
+    let visibleOriginKey = visibility ? inspectorPlotOrigin() : undefined;
+    const selectedPlotKey = () => {
+      if (view.selection?.kind !== "node") return;
+      const group = groupForNode(plotLayout, view.selection.id);
+      return group?.kind === "group" ? actionKey("group", group.id) : actionKey("node", view.selection.id);
+    };
+    let selectedMarkKey = visibility ? selectedPlotKey() : undefined;
     if (visibility) {
       if (pendingReveal?.selection.kind === "edge" && sameSelection(view.selection, pendingReveal.selection)) {
         const group = groupForEdge(plotLayout, pendingReveal.selection.id);
@@ -1892,8 +1903,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     const plot = redrawn ?? renderTimelinePlot(svg, labels, axis, size, view, plotLayout, options.nodeLabel,
       plotAction, ticks, laneTitle, laneHeading, { ...captions, reuseMarks: data, chunkRelationships: chunkRoutes,
-        ...(visibility ? { visibility, retainAction: (key: string) => retainedKeys.has(key),
-          retainControl: (node: Element) => node === visibleFocus || node === previewController.trigger } : {}) });
+        ...(visibility ? { visibility, retainAction: (key: string) => key === visibleOriginKey || retainedKeys.has(key),
+          retainSelectedMark: (key: string) => key === selectedMarkKey,
+          retainControl: (node: Element) => node === visibleFocus || node === previewController.trigger ||
+            (node === detailOrigin && !inspector.hidden) } : {}) });
     const laneAnchor = laneZoomAnchor;
     if (laneAnchor?.domain === view.domain) placeLaneAnchor(plotLayout, laneAnchor.point, laneAnchor.cross);
     paintedPlot = { signature, redraw: plot.redrawRelationships, highlightLifespan: plot.highlightLifespan };
@@ -1922,11 +1935,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     trace.paint(true);
     let keyFlags: number | undefined;
     let visibilityDirty = false;
-    const refreshVisible = (offset: number, moving: boolean, readWindow = false) => {
+    const refreshVisible = (offset: number, moving: boolean, readWindow = false, syncSelection = false) => {
       if (visibility && readWindow) plotWindow = verticalPlotWindow(axisCross, win.innerHeight);
       if (!visibility || !plotWindow) return;
       visibleFocus = active();
-      const changed = visibility.update({ ...plotWindow, y: plotWindow.y - offset }, moving);
+      visibleOriginKey = inspectorPlotOrigin();
+      const changed = visibility.update({ ...plotWindow, y: plotWindow.y - offset }, moving, syncSelection);
       if (changed) {
         stillGoing.painted();
         visibilityDirty = true;
@@ -1944,6 +1958,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       keyFlags = undefined;
     };
     panVisibility = visibility ? refreshVisible : undefined;
+    refreshSelectedPlot = visibility && shownLevel === "decades" ? () => {
+      selectedMarkKey = selectedPlotKey();
+      refreshVisible(paintedPanOffset, false, false, true);
+      syncCalendarTabStops();
+      playback.refreshTargets();
+    } : undefined;
     const clips = ancestorClips.filter((clip) => vertical ? clip.x : clip.y).map(({ node }) => node);
     const lifespanTitles = labels.querySelectorAll<HTMLElement>(".gt-lane-title");
     let lifespanTitleBoxes: { x: number; y: number; width: number; height: number }[] | undefined;
@@ -2032,6 +2052,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     return { plotLayout, marks: plot.marks, drawRoutes, setLifespanCutoff: plot.setLifespanCutoff };
   }
 
+  function groupForNode(plotLayout: Layout<N, E>, id: string) {
+    return plotLayout.groups.find(({ mark }) => mark.entry.kind === "group" &&
+      mark.entry.members.some(({ record }) => record.id === id))?.mark.entry;
+  }
+
   function groupForEdge(plotLayout: Layout<N, E>, id: string) {
     return plotLayout.groups.find(({ internalEdges }) =>
       internalEdges.some(({ record }) => record.id === id))?.mark.entry;
@@ -2040,10 +2065,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   function restorePaintFocus(frame: PaintFrame, plotLayout: Layout<N, E>) {
     const { vertical, showDetailRoutes, focusedAction, priorGroup,
       carry: { previewState, key, remembered } } = frame;
-    const groupForNode = (id: string) => plotLayout.groups.find(({ mark }) => mark.entry.kind === "group" &&
-      mark.entry.members.some(({ record }) => record.id === id))?.mark.entry;
     const groupControlForNode = (id: string, find: typeof findPlotControl) => {
-      const group = groupForNode(id);
+      const group = groupForNode(plotLayout, id);
       return group?.kind === "group" ? find(actionKey("group", group.id)) : undefined;
     };
     const routeControlsFor = (ids: ReadonlySet<string>) => {
@@ -2091,7 +2114,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const { selection, focus } = pendingReveal;
       pendingReveal = undefined;
       const { kind, id } = selection;
-      const group = kind === "node" ? groupForNode(id) : groupForEdge(plotLayout, id);
+      const group = kind === "node" ? groupForNode(plotLayout, id) : groupForEdge(plotLayout, id);
       const aggregate = kind === "edge" ? plotLayout.routes.find(({ edges }) =>
         edges.length > 1 && edges.some(({ record }) => record.id === id)) : undefined;
       const bundle = kind === "edge" && [...detailBundles].find(([, b]) =>
@@ -2459,6 +2482,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (fresh) pendingCapture = undefined;
     routeStart = undefined;
     panVisibility = undefined;
+    refreshSelectedPlot = undefined;
     committedOffset = 0;
     clearPan();
     const { data, previous, story: storyMove, frame, plan } = fresh ? early : beginPaint(early);
@@ -3134,7 +3158,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const updateInPlace = changed && kind === "node" && view.selection?.kind !== "edge" && origin?.dataset.gtAction === key &&
         surface.contains(origin) &&
         presentation === "calendar" && showingColumns && paintedFrame && frame === null && !painting &&
-        wireEndpoint === undefined && !panVisibility && !motionSettings.enabled("trace");
+        wireEndpoint === undefined && (!panVisibility || refreshSelectedPlot) && !motionSettings.enabled("trace");
       if (changed) {
         // A plot click selects in the camera the reader actually clicked, not an unpainted reveal.
         const domain = activation && paintedFrame ? paintedFrame.domain : view.domain;
@@ -3145,6 +3169,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           foldedFocus = undefined;
           setPressed(surface);
           syncLifespanFeedback();
+          refreshSelectedPlot?.();
         } else {
           selectionChanged = true;
           queue();

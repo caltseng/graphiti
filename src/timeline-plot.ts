@@ -82,6 +82,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     reuseMarks?: boolean;
     visibility?: PlotVisibility;
     retainAction?: (key: string) => boolean;
+    retainSelectedMark?: (key: string) => boolean;
     retainControl?: (node: Element) => boolean;
     nodeContext?: (placement: NormalizedPlacement) => string;
     annotations: AnnotationLayout;
@@ -193,6 +194,11 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     node.toggleAttribute("data-lifespan-active", activeTrack === key);
     node.toggleAttribute("data-lifespan-selected", selectedTrack === key);
   };
+  const restorePressed = (node: Element) => {
+    const key = node.getAttribute("data-gt-action");
+    const pressed = String(key !== null && captions.retainSelectedMark?.(key) === true);
+    if (node.getAttribute("aria-pressed") !== pressed) node.setAttribute("aria-pressed", pressed);
+  };
   for (const { entry, label, origin, glyph } of layout.marks) {
     const isGroup = entry.kind === "group";
     const id = isGroup ? entry.id : entry.node.record.id;
@@ -206,9 +212,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     const members = isGroup ? entry.members : [entry.node];
     const emphasis = captions.story?.emphasis(entry.kind, id);
     if (emphasis === "quiet") quietStory = true;
-    const selectedMember = view.selection?.kind === "node" ? view.selection.id : undefined;
-    const selectedRail = selectedMember !== undefined && members.some(({ record }) => record.id === selectedMember);
-    const retained = Boolean(visibility && (captions.retainAction?.(key) || selectedRail));
+    const selectedRail = () => captions.retainSelectedMark?.(key) === true;
     let card: HTMLButtonElement | undefined, target: SVGGElement | undefined;
     const makeCard = () => {
       const prior = cards.get(key);
@@ -217,7 +221,8 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
         button.textContent = text;
         button.removeAttribute("aria-expanded");
         button.setAttribute("aria-label", name);
-        button.setAttribute("aria-pressed", String(view.selection?.kind === "node" && view.selection.id === id));
+        const pressed = visibility ? !isGroup && selectedRail() : view.selection?.kind === "node" && view.selection.id === id;
+        button.setAttribute("aria-pressed", String(pressed));
         delete button.dataset.story;
       }
       button.title = name;
@@ -228,7 +233,8 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
       return card = button;
     };
     if (visibility) visibility.mount(parent, label, makeCard,
-      (node) => Boolean(retained || (node && captions.retainControl?.(node))));
+      (node) => Boolean(selectedRail() || captions.retainAction?.(key) || (node && captions.retainControl?.(node))),
+      isGroup ? undefined : restorePressed);
     else makeCard();
     occupied.push(label);
     const laneCards = cardsByLane.get(parent) ?? [];
@@ -299,7 +305,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
       // Plot bounds of the whole rail, its cap and its start dot, in plot coordinates.
       const railBox = point(low - 8, cross - 8);
       visibility.mount(trackLayer, { ...railBox, width: vertical ? 16 : high - low + 16,
-        height: vertical ? high - low + 16 : 16 }, makeTarget, selectedRail ? () => true : undefined);
+        height: vertical ? high - low + 16 : 16 }, makeTarget, selectedRail);
     } else makeTarget();
     if (last > glyph.start) {
       const strokeWidth = isGroup ? 10 : 3;

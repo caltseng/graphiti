@@ -422,6 +422,172 @@ for (const records of recordsByTier) {
   }
 }
 
+test("P0-11: dense vertical Decades mounts cards and rails as lanes enter view", async (t) => {
+  const page = await pageFor(t, { viewport, reducedMotion: "reduce" });
+  await page.evaluate(async () => {
+    const { mountProductionTimeline, observatoryDomain, observatorySpans } = await import("/demo/production-timeline.mjs");
+    const host = document.createElement("main");
+    document.body.replaceChildren(host);
+    await document.fonts.ready;
+    const chart = mountProductionTimeline(host, "vertical", { records: 10_000, motion: { trace: false } });
+    chart.setView({ ...chart.getView(), domain: observatoryDomain(observatorySpans.decades) });
+  });
+  await nextFrame(page);
+
+  const timeline = page.locator(".graphiti-timeline");
+  assert.equal(await timeline.getAttribute("data-level"), "decades");
+  const plot = timeline.locator(".gt-viewport");
+  const scrollTo = async (far) => {
+    await plot.evaluate((viewport, far) => { viewport.scrollLeft = far ? viewport.scrollWidth : 0; }, far);
+    await nextFrame(page);
+    return plot.evaluate((viewport) => ({
+      scroll: viewport.scrollLeft,
+      rails: [...viewport.querySelectorAll("[data-gt-mark]")].map((rail) => rail.dataset.gtMark),
+      cards: [...viewport.querySelectorAll(".gt-labels .gt-label[data-gt-action]")]
+        .filter((card) => card.tabIndex === 0 && card.getAttribute("aria-label"))
+        .map((card) => card.dataset.gtAction),
+    }));
+  };
+  const near = await scrollTo(false);
+  const far = await scrollTo(true);
+  assert.ok(near.rails.length > 0 && far.scroll > near.scroll, "the chart keeps its full lane extent");
+  const nearRails = new Set(near.rails);
+  assert.ok(far.rails.some((key) => !nearRails.has(key)), "scrolling mounts previously absent rails");
+  assert.ok(far.cards.some((key) => !nearRails.has(key)), "new lanes have named, keyboard-reachable cards");
+  assert.deepEqual(await scrollTo(false), near, "returning restores the original rails and tab order");
+
+  const farRails = new Set(far.rails);
+  const groupKey = near.cards.find((key) => JSON.parse(key)[0] === "group" && !farRails.has(key));
+  assert.ok(groupKey, "one group starts outside the far lane window");
+  const group = plot.locator(`.gt-group-label[data-gt-action=${JSON.stringify(groupKey)}]`);
+  const heading = timeline.getByRole("region", { name: "Timeline selection details" }).getByRole("heading").first();
+  const checkFocusReturn = async (control, key) => {
+    await control.press("Enter");
+    await page.keyboard.press("F2");
+    assert.ok(await heading.evaluate((element) => element === document.activeElement), "F2 enters the group details");
+    await scrollTo(true);
+    await page.keyboard.press("Escape");
+    assert.equal(await plot.evaluate((viewport) => viewport.ownerDocument.activeElement.dataset.gtAction), key,
+      "closing group details restores focus to the off-screen group");
+    assert.equal(await plot.evaluate((viewport) => viewport.scrollLeft), far.scroll, "closing details does not scroll the plot");
+  };
+  await checkFocusReturn(group, groupKey);
+
+  await scrollTo(false);
+  const names = plot.locator(".gt-lifespan-name:not(.gt-lifespan-hit)");
+  const nameKey = await names.evaluateAll((controls, excluded) => controls.find((control) =>
+    control.tabIndex === 0 && JSON.parse(control.dataset.gtAction)[0] === "group" &&
+    !excluded.includes(control.dataset.gtAction))?.dataset.gtAction, [groupKey, ...farRails]);
+  assert.ok(nameKey, "a named group rail starts outside the far lane window");
+  await checkFocusReturn(names.and(plot.locator(`[data-gt-action=${JSON.stringify(nameKey)}]`)), nameKey);
+
+  await scrollTo(false);
+  const nodeKey = near.cards.find((key) => JSON.parse(key)[0] === "node" && nearRails.has(key) && !farRails.has(key));
+  assert.ok(nodeKey, "one node with a mounted card and rail starts outside the far lane window");
+  const inPlace = await plot.evaluate(async (viewport, key) => {
+    const axis = viewport.parentElement.querySelector(".gt-axis")?.firstElementChild;
+    const wires = viewport.querySelector(".gt-calendar-wires");
+    const card = [...viewport.querySelectorAll(".gt-dated-card")].find((card) => card.dataset.gtAction === key);
+    card.click();
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return {
+      axis: Boolean(axis?.isConnected),
+      routes: Boolean(wires?.isConnected),
+      selected: card.getAttribute("aria-pressed") === "true",
+    };
+  }, nodeKey);
+  assert.deepEqual(inPlace, { axis: true, routes: true, selected: true },
+    "selecting a node with tracing off preserves the axis and relationship layer");
+  const withSelection = await scrollTo(true);
+  assert.ok(withSelection.rails.includes(nodeKey) && withSelection.cards.includes(nodeKey),
+    "the newly selected node keeps its card and rail across a lane scroll");
+});
+
+test("P0-11: dense vertical Decades restores pressed state on cached cards", async (t) => {
+  const page = await pageFor(t, { viewport, reducedMotion: "reduce" });
+  await page.evaluate(async () => {
+    const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const { observatoryDomain, observatorySpans } = await import("/demo/production-timeline.mjs");
+    const point = (id, lane, value) => ({
+      id, lane, label: id, kind: "station", placement: { kind: "point", date: { value } },
+    });
+    const lanes = Array.from({ length: 18 }, (_, i) => `Lane ${i + 1}`);
+    const nodes = [{
+      id: "ongoing", label: "Ongoing research station", lane: "Research", kind: "station",
+      placement: { kind: "interval", start: { value: "1954-01-01" }, end: { kind: "ongoing" } },
+    }, ...lanes.flatMap((lane, index) => Array.from({ length: 65 }, (_, i) =>
+      point(`station-${index}-${i}`, lane, `${1967 + Math.floor(i / 12)}-${String(i % 12 + 1).padStart(2, "0")}-01`))),
+    point("later", "Research", "1984-01-01"), point("oldest", "Extent", "1500-01-01"),
+    point("latest", "Extent", "2025-01-01")];
+    const model = createTimeline({ nodes, edges: [] }, {
+      placementOf: (node) => node.placement, isStructural: () => false,
+      lanes: { order: ["Research", ...lanes, "Extent"], of: (node) => node.lane },
+    });
+    if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+    const host = document.createElement("main");
+    document.body.replaceChildren(host);
+    await document.fonts.ready;
+    const domain = observatoryDomain(observatorySpans.decades);
+    window.scaleProbe = mountTimeline(host, model.value, {
+      nodeLabel: (node) => node.label, density: "compact", maxPlotHeight: 620,
+      initialView: { ...resetTimelineView(model.value, domain, "vertical"), domain },
+      motion: { trace: false, glide: false },
+    });
+  });
+  await nextFrame(page);
+
+  const timeline = page.locator(".graphiti-timeline");
+  assert.equal(await timeline.getAttribute("data-level"), "decades");
+  const plot = timeline.locator(".gt-viewport");
+  const action = (id) => `[data-gt-action='${JSON.stringify(["node", id])}']`;
+  const card = timeline.locator(`.gt-node-label${action("ongoing")}`);
+  const name = timeline.locator(`.gt-lifespan-name:not(.gt-lifespan-hit)${action("ongoing")}`);
+  const cachedCard = await card.elementHandle();
+  const pan = async (delta) => {
+    const start = await plot.evaluate((viewport, delta) => {
+      const surface = viewport.querySelector(".gt-surface");
+      const { left, right, top, bottom } = viewport.getBoundingClientRect();
+      for (let y = top + 20; y < Math.min(bottom, innerHeight) - 20; y += 12) {
+        if (y + delta <= top + 8 || y + delta >= Math.min(bottom, innerHeight) - 8) continue;
+        for (const fraction of [0.5, 0.35, 0.65, 0.2, 0.8]) {
+          const x = left + (right - left) * fraction;
+          const hit = document.elementFromPoint(x, y);
+          if (hit?.closest(".gt-surface") === surface && !hit.closest("button, .gt-preview")) return { x, y };
+        }
+      }
+    }, delta);
+    assert.ok(start, "drag starts on bare plot");
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(start.x, start.y + delta, { steps: 12 });
+    await page.mouse.up();
+    await nextFrame(page);
+  };
+
+  await pan(-440);
+  assert.equal(await cachedCard.evaluate((element) => element.isConnected), false, "panning culls the card");
+  await name.evaluate((element) => element.focus({ preventScroll: true }));
+  await page.keyboard.press("Enter");
+  await nextFrame(page);
+  assert.deepEqual(await page.evaluate(() => window.scaleProbe.getView().selection), { kind: "node", id: "ongoing" });
+  await pan(440);
+  const state = () => cachedCard.evaluate((element) => ({
+    mounted: element.isConnected, tabIndex: element.tabIndex, pressed: element.getAttribute("aria-pressed"),
+  }));
+  assert.deepEqual(await state(), { mounted: true, tabIndex: 0, pressed: "true" });
+
+  await pan(-440);
+  assert.equal((await state()).mounted, true, "the selected card stays mounted");
+  await timeline.locator(`.gt-node-label${action("later")}`).evaluate((element) => element.focus({ preventScroll: true }));
+  await page.keyboard.press("Enter");
+  await nextFrame(page);
+  assert.deepEqual(await page.evaluate(() => window.scaleProbe.getView().selection), { kind: "node", id: "later" });
+  assert.equal((await state()).mounted, false, "changing selection releases the off-screen card");
+  await pan(440);
+  assert.deepEqual(await state(), { mounted: true, tabIndex: 0, pressed: "false" });
+});
+
 after(() => {
   const report = { viewport, density: "compact",
     environment: { platform: platform(), release: release(), cpu: cpus()[0]?.model, logicalCpus: cpus().length },

@@ -311,14 +311,15 @@ one scrollable chart frame with a single date axis. Three seams are shared acros
   Cards, lifespans and routes have a single representation in `.gt-surface`;
   use the viewport rectangle, not DOM presence, to determine visibility.
 
-Dense vertical months plots (more than 1,000 member tracks) retain the full
+Dense vertical Decades and Months plots (more than 1,000 member tracks) retain the full
 layout and route collision geometry but window the rendered plot in both axes.
 `timeline-visibility.ts` mounts nearby cards and lifespan groups in their
-original order, keeps focused and explicitly revealed controls, and skips
-layout of distant route layers. Lane scroll, page scroll and the live pan
-transform move that window; the surrounding buffer avoids remounting on
-every drag frame. The date axis, lane extent and complete catalogue do not
-depend on which marks are mounted.
+original order, keeps focused and explicitly revealed controls and open
+inspector triggers, and skips layout of distant route layers. Lane scroll,
+page scroll and the live pan transform move that window; the buffer avoids remounting on
+every drag frame. Cached node cards restore their current pressed state when
+they re-enter the DOM. The date axis, lane extent and complete catalogue do
+not depend on which marks are mounted.
 
 The [shared architecture](README.md) places selection identity and focus/list
 equivalents in shared browser primitives. At runtime the following exceptions apply:
