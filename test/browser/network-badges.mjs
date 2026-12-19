@@ -36,10 +36,14 @@ function badgeDashboard({ api = window.badgeAPI, hostId } = {}) {
   const snapshot = { observation: { id: "synthetic", revision: 1 }, bands, nodes, edges };
   const styles = {
     one: { badges: [red] },
-    two: { avatar: portrait, avatarFit: "cover", badge: "R", badges: [red, blue] },
-    invalid: { badges: [{ label: "Broken source", text: "Xy", icon: "https://invalid.example/icon.png" }] },
-    missing: { badges: [{ label: "signal source" }, { label: "" }, null] },
+    hub: { avatarFit: "cover", initials: "MF" },
+    two: { avatar: portrait, avatarFit: "cover", initials: "AB", badge: "R", badges: [red, blue] },
+    invalid: { avatarFit: "cover", initials: "B+N",
+      badges: [{ label: "Broken source", text: "Xy", icon: "https://invalid.example/icon.png" }] },
+    missing: { avatar: "data:image/png;base64,AAAA", avatarFit: "cover", initials: "?",
+      badges: [{ label: "signal source" }, { label: "" }, null] },
     legacy: { badge: "<S>" },
+    plain: { avatarFit: "cover" },
     many: { badges: Array.from({ length: 12 }, (_, i) => ({ label: `Source ${i + 1}`, text: String(i + 1) })) },
     relay: { group: { countText: "3 members", members: [
       { id: "m-multi", label: "Kit Mora", avatar: portrait, badge: "two", badges: [blue, green] },
@@ -100,6 +104,16 @@ async function checkBadges(page, map) {
   const nodeChips = (id) => map.locator(`.gn-node-badges > [data-network-badges="${id}"]`);
   await map.locator(".gn-node-badges [data-network-badge-loaded]").nth(2).waitFor();
   assert.equal(await map.locator(".gn-node-badges > .gn-icon-badges:not([hidden])").count(), 5);
+
+  const mark = (id) => map.locator(`[data-network-node="${id}"]`);
+  await mark("missing").locator("image.gn-avatar").waitFor({ state: "detached" });
+  for (const [id, expected] of [["hub", "MF"], ["invalid", "B+N"], ["missing", "?"], ["plain", "PP"]]) {
+    const glyph = mark(id).locator("text.gn-portrait-initials");
+    await glyph.waitFor();
+    assert.equal(await glyph.textContent(), expected, id);
+  }
+  await mark("two").locator("[data-network-avatar-loaded]").waitFor();
+  assert.equal(await mark("two").locator("text.gn-portrait-initials").count(), 0);
 
   // A long list fills at most one turn; the rest stays in the accessible name.
   const many = chips(nodeChips("many"));

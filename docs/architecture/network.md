@@ -248,7 +248,10 @@ from the mark into the preview, Tab from the group navigator, or Shift+Tab
 from a member to scroll without moving the camera. The picker still exposes
 every exact node name. `avatarFit: "cover"` fills and
 clips an authorized portrait to the existing role shape; unavailable images
-fall back to initials. `"inset"` (the default) keeps the original scalar style.
+fall back to initials derived from the canonical node label. Set `initials` on the
+presentation returned by `presentNode` to override that fallback with literal SVG text (for
+example, `B+N` or `?`). It does not replace the node's full accessible label.
+`"inset"` (the default) keeps the original scalar style.
 Set `nodeShape: "circle"` for a 2D map whose center, peers, and groups all use
 circular marks, cover crops, and initial fallbacks without changing their roles.
 Member marks are always circular.

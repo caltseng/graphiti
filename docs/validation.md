@@ -1469,7 +1469,9 @@ The [icon-badge fixture](../test/browser/network-badges.mjs) mounts nine
 synthetic nodes through both the ESM entry and the packed classic bundle in
 hash-pinned file HTML, with networking disabled, at 1280x900 in Playwright
 1.58.2 Chromium on Windows. Both entries produced identical picker and member
-names. Screenshot pixels at chip centers matched the decoded single-source
+names. Both also rendered the literal node fallback SVG text `MF`, `B+N`, and
+`?`, retained derived `PP` when omitted, and removed the fallback when a cover
+portrait loaded. Screenshot pixels at chip centers matched the decoded single-source
 and two-source icons in host order at fit and after four zoom steps. They
 also matched the two member icons and the member portrait. Chips stayed
 14–20 CSS px on nodes and 16 CSS px on members. Their centers stayed
