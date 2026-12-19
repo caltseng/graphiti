@@ -1454,9 +1454,11 @@ emulated touch selected members by ID, including two with identical names.
 Hover left the camera, topology and host selection unchanged. Keyboard paging
 kept focus across page boundaries, and explicit reveal replaced an uncommitted
 preview. Buttons retained after replacement or destroy could not activate.
-An oversized canonical name scrolled by keyboard, wheel and emulated touch
-without moving the map or page. The fixtures exercised separate mounts
-without external requests or CSP violations. Dense fit intentionally
+Oversized group and member names were reachable in the tab order. The group
+name scrolled by keyboard, wheel and emulated touch without moving the map
+or page, and a short map kept the name and member tap target separate. The
+fixtures exercised separate mounts without external requests or CSP
+violations. Dense fit intentionally
 omits conflicting captions; the active preview and picker still expose
 canonical names. These are synthetic Chromium results, not physical-device,
 assistive-technology, cross-engine or capacity certification.

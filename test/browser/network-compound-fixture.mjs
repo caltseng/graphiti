@@ -3,6 +3,7 @@ export function compoundDashboard({ api = window.compoundAPI, size = 41, motion 
   circles = false, hostId } = {}) {
   const root = hostId ? document.getElementById(hostId) : document.querySelector("main");
   const fullname = "Northern Relay \u2014 \u6771\u4eac <Field Station> & \u00c5ngstr\u00f6m Communications";
+  const oversizedName = `${(fullname + " ").repeat(24)}Last words`;
   const bands = [{ id: "inner", label: "Inner" }, { id: "outer", label: "Outer" }];
   const center = { id: "hub", kind: "station", role: "center", label: "Central Observatory" };
   const peers = Array.from({ length: size - 3 }, (_, i) => ({
@@ -53,9 +54,11 @@ export function compoundDashboard({ api = window.compoundAPI, size = 41, motion 
           group: {
             countText: observation.revision === 1 ? "3 members" : "Roster size unknown",
             relatedNodeIds: [peers[0].id],
-            members: observation.revision === 1 ? members : [
-              { ...members[0], label: "Kit Mora-Revised", avatar: tiles[3] }, members[2],
-            ],
+            members: observation.revision === 1 ? members
+              : observation.revision === 3 ? [members[0]]
+              : observation.revision === 4 ? [{ ...members[0], label: oversizedName }, ...members.slice(1),
+                { id: "operator-d", label: "Lee Neri" }]
+              : [{ ...members[0], label: "Kit Mora-Revised", avatar: tiles[3] }, members[2]],
           },
         };
         if (node.id === second.id) return { group: {
@@ -73,5 +76,5 @@ export function compoundDashboard({ api = window.compoundAPI, size = 41, motion 
     if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
     return result.value;
   }
-  window.compound = { handle: mount(), snapshot, fullname, tiles, events, activations, views, mount };
+  window.compound = { handle: mount(), snapshot, fullname, oversizedName, tiles, events, activations, views, mount };
 }

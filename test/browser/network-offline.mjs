@@ -388,12 +388,17 @@ test("NET-J: compound marks and exact names are painted and independently action
       assert.deepEqual((await page.evaluate(() => window.compound.activations)).at(-1),
         ["relay-a", "kit-a", "Kit Mora-Revised", 2]);
       if (width === 320) {
-        const longLabel = `${(await page.evaluate(() => window.compound.fullname) + " ").repeat(24)}Last words`;
-        assert.equal(await page.evaluate((label) => {
+        const longLabel = await page.evaluate(() => window.compound.oversizedName);
+        assert.equal(await page.evaluate(() => {
           const { handle, snapshot } = window.compound;
           return handle.update({ ...snapshot,
-            nodes: snapshot.nodes.map((node) => node.id === "relay-a" ? { ...node, label } : node) }).ok;
-        }, longLabel), true);
+            observation: { ...snapshot.observation, revision: 3 },
+            nodes: snapshot.nodes.map((node) => node.id === "relay-a" ? { ...node, label: window.compound.oversizedName } : node) }).ok;
+        }), true);
+        await page.evaluate(() => window.compound.handle.clearSelection());
+        await map.focus();
+        await page.keyboard.press("Tab");
+        assert.ok(await gateway.evaluate((e) => e === document.activeElement));
         const previewInfo = await preview.evaluate((e) => ({
           hidden: e.hidden, height: e.clientHeight, scrollHeight: e.scrollHeight, ariaHidden: e.getAttribute("aria-hidden"),
         }));
@@ -411,7 +416,10 @@ test("NET-J: compound marks and exact names are painted and independently action
           if (relation === "end") return e.scrollTop >= e.scrollHeight - e.clientHeight - 1;
           return relation === "less" ? e.scrollTop < limit : e.scrollTop > limit;
         }, { relation, limit });
-        await fullName.press("End");
+        await page.keyboard.press("Tab");
+        assert.ok(await fullName.evaluate((e) => e === document.activeElement));
+        assert.equal(await fullName.locator("strong").textContent(), longLabel);
+        await page.keyboard.press("End");
         await waitForPosition("end");
         const bottom = await readPosition();
         await fullName.hover();
@@ -431,6 +439,39 @@ test("NET-J: compound marks and exact names are painted and independently action
         await waitForPosition("more", 0);
         assert.deepEqual(await state(), beforeRead);
         assert.deepEqual(await scroll(), scrollBeforeRead);
+
+        await map.focus();
+        await map.evaluate(async (e) => {
+          e.style.height = "176px";
+          await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        });
+        await page.evaluate(() => window.compound.handle.select({ kind: "node", id: "relay-a" }));
+        await map.press("r");
+        const shortNameBox = await checkBounds(fullName, 85, 26);
+        const memberBox = await checkBounds(member("kit-a"), 44, 44);
+        assert.ok(shortNameBox.y >= memberBox.y + memberBox.height ||
+          memberBox.y >= shortNameBox.y + shortNameBox.height, "readable name must use the free strip on a short map");
+        await page.touchscreen.tap(memberBox.x + memberBox.width / 2, memberBox.y + memberBox.height / 2);
+        assert.deepEqual((await page.evaluate(() => window.compound.activations)).at(-1), ["relay-a", "kit-a", "Kit Mora", 3]);
+
+        assert.equal(await page.evaluate(() => {
+          const { handle, snapshot } = window.compound;
+          return handle.update({ ...snapshot,
+            observation: { ...snapshot.observation, revision: 4 },
+            nodes: snapshot.nodes.map((node) => node.id === "relay-a" ? { ...node, label: "North relay" } : node) }).ok;
+        }), true);
+        await map.focus();
+        await page.keyboard.press("Tab");
+        assert.ok(await gateway.evaluate((e) => e === document.activeElement));
+        assert.equal(await fullName.count(), 0, "the group name is short");
+        await page.keyboard.press("Tab");
+        assert.ok(await member("kit-a").evaluate((e) => e === document.activeElement));
+        assert.ok(await map.getByRole("button", { name: "Next member page" }).isVisible());
+        await page.keyboard.press("Shift+Tab");
+        assert.ok(await fullName.evaluate((e) => e === document.activeElement));
+        assert.equal(await fullName.locator("strong").textContent(), longLabel);
+        await page.keyboard.press("End");
+        await waitForPosition("end");
       }
       const isolation = await page.evaluate(() => {
         const { handle, mount, snapshot } = window.compound;

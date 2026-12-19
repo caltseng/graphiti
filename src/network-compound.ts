@@ -63,7 +63,8 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
   preview.setAttribute("aria-label", "Full name");
   preview.setAttribute("aria-hidden", "true");
   preview.append(name, count);
-  root.append(labels, gateway, fan, preview);
+  // Tab reaches an overflowing group preview; Shift+Tab from a member reaches its preview.
+  root.append(labels, gateway, preview, fan);
   root.hidden = gateway.hidden = fan.hidden = preview.hidden = true;
   surface.append(root);
 
@@ -229,19 +230,34 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     const offset = Math.min(radius + 12, height * .28);
     const below = Math.max(point.y + offset, (bridge?.bottom ?? 0) - 4);
     const above = Math.min(point.y - offset, (bridge?.top ?? height) + 4);
-    const placeAbove = below > height * .65 && above >= height * .32 || point.y >= height * .55;
-    const y = placeAbove ? clamp(above, height * .32, height - 8) : clamp(below, 8, height * .65);
-    preview.classList.toggle("gn-preview-above", placeAbove);
-    position(preview, { x: clamp(point.x, 8 + previewWidth / 2, width - 8 - previewWidth / 2), y });
+    let placeAbove = below > height * .65 && above >= height * .32 || point.y >= height * .55;
+    let y = placeAbove ? clamp(above, height * .32, height - 8) : clamp(below, 8, height * .65);
     if (wasHidden || contentChanged || previewSize?.width !== width || previewSize.height !== height) {
       previewSize = { width, height };
+      preview.style.maxHeight = "";
       preview.scrollTop = 0;
       const overflow = preview.scrollHeight > preview.clientHeight + 1;
       preview.toggleAttribute("data-network-preview-scroll", overflow);
       preview.tabIndex = overflow ? 0 : -1;
       preview.setAttribute("aria-hidden", String(!overflow));
-      if (!overflow && reading) surface.focus({ preventScroll: true });
     }
+    const overflow = preview.hasAttribute("data-network-preview-scroll");
+    let maxHeight = "";
+    if (overflow && bridge) {
+      const aboveFan = bridge.top - 8;
+      const belowFan = height - 8 - bridge.bottom;
+      const space = Math.max(aboveFan, belowFan);
+      // Leave a full line of text, even when the safe strip is shorter than the usual preview.
+      if (space >= 32) {
+        placeAbove = aboveFan >= belowFan;
+        y = placeAbove ? bridge.top : bridge.bottom;
+        maxHeight = `${Math.min(space, height * .3)}px`;
+      }
+    }
+    preview.style.maxHeight = maxHeight;
+    preview.classList.toggle("gn-preview-above", placeAbove);
+    position(preview, { x: clamp(point.x, 8 + previewWidth / 2, width - 8 - previewWidth / 2), y });
+    if (!overflow && reading) surface.focus({ preventScroll: true });
   }
   function renderMembers() {
     // Chromium fires focusout synchronously when a focused button is removed.
