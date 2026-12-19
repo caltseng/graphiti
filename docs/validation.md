@@ -1519,6 +1519,20 @@ the same caption and leader placements at fit and after panning as the
 first fallback. This replay still shows added input cost and does not
 establish a frame-rate guarantee.
 
+### Whole-roster rings (NET-L)
+
+Chromium replayed 3, 12, 20 and 40 members at 797 and 320 CSS px (the latter
+contained a 257 px map). Fit showed exactly the roster count, without a pager.
+Each 44 CSS px member button had a hittable center; each simultaneous caption
+was inside the map and did not overlap another caption. The 42-member case
+showed 40 buttons and a status for the two additional members. The replay also
+covered transient hover/focus, click/tap pin, arrow and Enter activation, band
+and picker text, image success and missing/broken-image fallback, and default
+paging. The installed classic package opened the 40-member roster from file
+HTML using script and style hashes, without any other requests or CSP violations.
+These are synthetic Chromium results, not physical-touch or screen-reader
+conformance measurements.
+
 ## 2D network date-slider motion (M10)
 
 The largest network gallery fixture, Recency across sixty relays, has 61

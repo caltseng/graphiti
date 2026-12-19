@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { useBrowser } from "./harness.mjs";
 import { assertCitations } from "./citations-helpers.mjs";
-import { compoundDashboard } from "./network-compound-fixture.mjs";
+import { compoundDashboard, ringDashboard } from "./network-compound-fixture.mjs";
 
 const open = useBrowser({
   launchOptions: { args: ["--disable-features=SyntheticPointerActions", "--enable-unsafe-swiftshader"] },
@@ -32,6 +32,139 @@ test("NET-09: the ESM mount exposes the same compound member contract", async (t
   await map.getByRole("button", { name: "Kit Mora [kit-a], A" }).click();
   assert.deepEqual(await page.evaluate(() => [window.compound.activations, window.compound.handle.getState().selection]),
     [[["relay-a", "kit-a", "Kit Mora", 1]], null]);
+});
+
+test("NET-L: ESM roster rings fit and expose every member without paging", async (t) => {
+    const page = await open(t, { hasTouch: true });
+    await page.evaluate(async () => {
+      window.GraphitiNetwork = await import("/dist/network-browser.js");
+      const root = document.createElement("main");
+      root.id = "ring-test";
+      document.body.replaceChildren(root);
+      document.body.style.margin = "8px";
+      window.addEventListener("pointermove", ({ clientX, clientY }) => { window.ringPointer = [clientX, clientY]; });
+    });
+    const host = page.locator("#ring-test");
+    const map = host.locator(".gn-map");
+    const mark = (id) => map.locator(`[data-network-node="${id}"]`);
+    for (const width of [797, 320]) {
+      await page.setViewportSize({ width, height: 824 });
+      for (const size of [3, 12, 20, 40, 42]) {
+        await page.evaluate(ringDashboard, { hostId: "ring-test", size });
+        const group = mark("relay");
+        if (size === 12) {
+          await group.scrollIntoViewIfNeeded();
+          await group.locator("image[data-network-avatar-loaded]").waitFor();
+          const missed = await group.evaluate((node) => {
+            const { x, y, width, height } = node.querySelector(".gn-node-shape").getBoundingClientRect();
+            return [0.19, 0.81].flatMap((u) => [0.19, 0.81].flatMap((v) => {
+              const hit = document.elementFromPoint(x + width * u, y + height * v);
+              return node.contains(hit) ? [] : [hit?.outerHTML.slice(0, 100) ?? "outside viewport"];
+            }));
+          });
+          assert.deepEqual(missed, [], `${width}px: the visible circular portrait is a hit target`);
+        }
+        const nav = map.getByRole("button", { name: /^Preview group: Field team\./ });
+        const fan = map.getByRole("group", { name: "Members of Field team" });
+        const members = fan.getByRole("button");
+        const visible = Math.min(size, 40);
+        const before = await page.evaluate(() => window.ringDashboard.handle.getState());
+        await group.hover();
+        assert.equal(await members.count(), visible);
+        assert.deepEqual(await page.evaluate(() => window.ringDashboard.handle.getState()), before);
+        await page.mouse.move(0, 0);
+        assert.equal(await fan.isVisible(), false);
+        await group.hover();
+        await page.mouse.click(...await page.evaluate(() => window.ringPointer));
+        await page.mouse.move(0, 0);
+        assert.equal(await members.count(), visible);
+        await map.press("Escape");
+        assert.equal(await fan.isVisible(), false);
+        await nav.focus();
+        assert.equal(await members.count(), visible);
+        await nav.press("Enter");
+        await host.getByRole("button", { name: "Fit map" }).click();
+        assert.equal(await members.count(), visible);
+        assert.equal(await map.locator(".gn-member-page").count(), 0);
+        assert.equal(await fan.getByRole("button", { name: "Ada Reed", exact: true }).count(), 1);
+        assert.equal(await fan.locator("ellipse").count(), visible <= 16 ? 1 : visible <= 23 ? 2 : 3);
+        assert.equal(await fan.locator(".gn-fan-overflow").count(), size > 40 ? 1 : 0);
+        if (size > 40) assert.equal(await fan.getByRole("status").textContent(), "+2 more members");
+        const { targets, captions, bandLabels, mapWidth, overflowClear } = await map.evaluate((element) => {
+          const rect = element.getBoundingClientRect();
+          const within = (b) => b.left >= rect.left && b.right <= rect.right && b.top >= rect.top && b.bottom <= rect.bottom;
+          const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+          const boxes = [...element.querySelectorAll(".gn-ring-fan .gn-member")].map((button) => {
+            const bounds = button.getBoundingClientRect();
+            const hit = document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+            return [bounds, button.contains(hit)];
+          });
+          const names = [...element.querySelectorAll(".gn-member-name:not([hidden]), .gn-caption-member:not([hidden])")];
+          const bounds = names.map((name) => name.getBoundingClientRect());
+          const nodes = [...element.querySelectorAll(".gn-node-shape")].map((node) => node.getBoundingClientRect());
+          const overflow = element.querySelector(".gn-fan-overflow")?.getBoundingClientRect();
+          const faces = [...element.querySelectorAll(".gn-member-face")].map((face) => face.getBoundingClientRect());
+          return {
+            overflowClear: !overflow || {
+              within: within(overflow),
+              collisions: [...faces, ...bounds].filter((box) => overlaps(box, overflow)).length,
+            },
+            targets: boxes.every(([b, hit]) => within(b) && b.width >= 44 && b.height >= 44 && hit),
+            captions: { count: names.length, clipped: names.filter((_, i) => !within(bounds[i])).map((name) => name.textContent),
+              overlaps: names.flatMap((name, i) => names.slice(i + 1).filter((_, j) =>
+                overlaps(bounds[i], bounds[i + j + 1])).map((other) => [name, other].map((n) => ({
+                  name: n.textContent, class: n.className, box: n.getBoundingClientRect().toJSON(),
+                })))) },
+            mapWidth: element.clientWidth,
+            bandLabels: [...element.querySelectorAll(".gn-caption-band:not([hidden])")].filter((label) =>
+              nodes.every((node) => !overlaps(node, label.getBoundingClientRect()))).map((label) => label.textContent),
+          };
+        });
+        assert.ok(targets, `${width}px / ${size}: contained, hittable 44px targets`);
+        assert.deepEqual(overflowClear, size > 40 ? { within: true, collisions: 0 } : true,
+          `${width}px / ${size}: overflow notice does not cover a roster portrait or name`);
+        assert.deepEqual(captions, { count: visible, clipped: [], overlaps: [] },
+          `${width}px (${mapWidth}px map) / ${size}: simultaneous, nonoverlapping captions`);
+        if (size === 12) assert.deepEqual(bandLabels, ["Recent", "Earlier"]);
+        await members.first().focus();
+        await members.first().press("ArrowLeft");
+        assert.equal(await page.locator(":focus").getAttribute("data-network-member"), `secret-${visible - 1}`);
+        await page.locator(":focus").press("Enter");
+        await members.first().tap();
+        assert.deepEqual(await page.evaluate(() => window.ringDashboard.activated),
+          [["relay", `secret-${visible - 1}`], ["relay", "secret-0"]]);
+        await map.press("Escape");
+        assert.equal(await fan.isVisible(), false);
+        await group.tap();
+        assert.equal(await members.count(), visible);
+        assert.equal(await group.locator("image[data-network-avatar-loaded]").count(), 1);
+        assert.equal(await group.locator("image").evaluate((image) => getComputedStyle(image).clipPath), "circle(50%)");
+        assert.equal(await mark("broken").locator(".gn-portrait-initials").textContent(), "BT");
+        assert.equal(await mark("absent").locator(".gn-portrait-initials").textContent(), "RT");
+        const picker = pickerFor(host);
+        assert.equal(await picker.locator(`option[value='${key("edge", "private-link")}']`).textContent(), "Field team signal");
+        assert.equal(await picker.locator(`option[value='${key("node", "relay")}']`).textContent(), "Field team");
+        await picker.selectOption(key("edge", "private-link"));
+        assert.deepEqual(await page.evaluate(() => window.ringDashboard.handle.getState().selection),
+          { kind: "edge", id: "private-link" });
+        await page.evaluate(() => window.ringDashboard.handle.destroy());
+      }
+    }
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.evaluate(ringDashboard, { hostId: "ring-test", size: 12 });
+    const gateway = map.locator(".gn-group-focus");
+    await gateway.focus();
+    await gateway.press("ArrowRight");
+    assert.match(await gateway.getAttribute("aria-label"), /Reserve team/);
+    for (let i = 0; i < 5; i++) await page.keyboard.press("+");
+    assert.deepEqual(errors, [], "Zooming a focused empty group offscreen does not throw");
+    await page.evaluate(() => window.ringDashboard.handle.destroy());
+    await page.evaluate(ringDashboard, { hostId: "ring-test", size: 12, legacy: true });
+    await mark("relay").hover();
+    assert.equal(await map.locator(".gn-member").count(), 3);
+    assert.equal(await map.locator(".gn-member-page").textContent(), "1/4");
+    assert.match(await pickerFor(host).locator(`option[value='${key("node", "relay")}']`).textContent(), /\[relay\]/);
 });
 
 test("M10: disabled and off match the static mount; runtime enable, disable and both reduced modes", async (t) => {
