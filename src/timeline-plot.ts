@@ -25,11 +25,13 @@ export { addQualifier, placementQualifier } from "./timeline-detail-cards.js";
 
 export const axisInset = 16;
 
+type Box = Point & LabelSize;
+
 type PlotLayout<N extends GraphNode, E extends GraphEdge> =
   ReturnType<typeof layoutTimeline<N, E>> & { readonly overviewBands?: OverviewBands };
 
 interface LifespanLayer {
-  paintLifespans(near: number, far: number, crossNear: number, crossFar: number): void;
+  paintLifespans(near: number, far: number, crossNear: number, crossFar: number, titles?: readonly Box[]): void;
   setLifespanCutoff(cutoff?: number): void;
   highlightLifespan(preview?: string, selected?: string): void;
 }
@@ -173,7 +175,6 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   }
   const memberOrigins = new Map<string, Point>();
   const memberGroups = new Map<string, string>();
-  type Box = Point & LabelSize;
   type RailBounds = { rail: number; start: number; end: number; width: number };
   const cardsByLane = new Map<HTMLElement, Box[]>();
   const trackBounds = new Map<HTMLElement, RailBounds[]>();
@@ -358,7 +359,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     }
     if (restoreFocus) captions.restoreLifespanFocus();
   };
-  const paintLifespans: LifespanLayer["paintLifespans"] = (near, far, crossNear, crossFar) => {
+  const paintLifespans: LifespanLayer["paintLifespans"] = (near, far, crossNear, crossFar, titles) => {
     const focus = activeIn(labels);
     let restoreFocus = false, focusCard: HTMLButtonElement | undefined;
     const inWindow = (box: Box) => box[along] < far && box[along] + box[alongSize] > near &&
@@ -414,6 +415,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
           if (known) return known;
           const crosses = (box: Box) => box[across] < side + depth && box[across] + box[acrossSize] > side;
           const cards = [...names.filter(crosses), ...visibleCaptions.filter(crosses)];
+          if (titles) for (const title of titles) if (crosses(title)) cards.push(title);
           const rails: RailBounds[] = [];
           for (const lane of laneRanges) {
             if (lane.cross[0] >= side + depth + 5 || lane.cross[1] <= side - 5) continue;
