@@ -239,12 +239,21 @@ test("M1: paused playback exposes rail hits and whole names only before the curs
       ?.closest("button[data-gt-action]")?.dataset.gtAction, point);
     assert.equal(await hit(point.before), key, `${orientation}: the visible rail can still be inspected`);
     assert.notEqual(await hit(point.after), key, `${orientation}: an unrevealed rail cannot receive pointer hits`);
-    const text = page.locator(`.gt-lifespan-name[data-gt-action='${key}'] > span`);
+    const name = page.locator(`.gt-lifespan-name[data-gt-action='${key}']`);
+    const text = name.locator("span");
+    const tabIndex = () => name.evaluate(button => button.tabIndex);
     await page.evaluate(day => window.probe.playback.seek(day), point.nameMiddle);
     assert.equal(await text.isVisible(), false, `${orientation}: the cursor does not cut a name in half`);
+    assert.equal(await tabIndex(), -1, `${orientation}: the hidden name is not a Tab stop`);
     await page.evaluate(day => window.probe.playback.seek(day), Date.UTC(1906, 0, 1) / 86_400_000);
     assert.equal(await text.isVisible(), true, `${orientation}: seeking forward reveals the whole name`);
+    assert.equal(await tabIndex(), 0, `${orientation}: the visible name is a Tab stop`);
+    await name.focus();
+    await page.evaluate(day => window.probe.playback.seek(day), point.nameMiddle);
+    assert.equal(await page.locator(".gt-viewport").evaluate(plot => document.activeElement === plot),
+      true, `${orientation}: seeking backward moves focus out of the hidden name`);
     await page.evaluate(() => window.probe.playback.stop());
+    assert.equal(await tabIndex(), 0, `${orientation}: stopping restores the name's Tab stop`);
     assert.equal(await hit(point.after), key, `${orientation}: stopping restores the rail's full hit region`);
   }
 });

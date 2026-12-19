@@ -287,13 +287,20 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     fitLabel(button, x, y, size, parent);
   };
   let lifespanCutoff: number | undefined;
-  type RevealedControl = { start: number; nameEnd: number | undefined };
+  type RevealedControl = { start: number; visibleStart: number; nameEnd: number | undefined; cardFits: boolean };
   const playbackControls = captions.playback ? new Map<HTMLButtonElement, RevealedControl>() : undefined;
-  const syncRailReveal = (name: HTMLButtonElement, { start, nameEnd }: RevealedControl) => {
+  const setRailTabStop = (name: HTMLButtonElement, reachable: boolean) => {
+    const tabIndex = reachable ? 0 : -1;
+    if (name.tabIndex !== tabIndex) name.tabIndex = tabIndex;
+  };
+  const syncRailReveal = (name: HTMLButtonElement, { visibleStart, nameEnd, cardFits }: RevealedControl, focused: boolean) => {
     const cutoff = lifespanCutoff ?? Infinity;
-    const future = start >= cutoff;
+    const future = visibleStart >= cutoff;
+    const concealed = future || nameEnd !== undefined && nameEnd > cutoff;
     name.toggleAttribute("data-gt-playback-future", future);
-    name.toggleAttribute("data-gt-unrevealed-name", future || nameEnd !== undefined && nameEnd > cutoff);
+    name.toggleAttribute("data-gt-unrevealed-name", concealed);
+    setRailTabStop(name, !concealed && (!cardFits || focused));
+    return concealed && focused;
   };
   const setLifespanCutoff: LifespanLayer["setLifespanCutoff"] = (cutoff) => {
     if (!playbackControls || cutoff === lifespanCutoff) return;
@@ -302,13 +309,16 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     if (cutoff === undefined) labels.style.removeProperty("--gt-lifespan-cutoff");
     else labels.style.setProperty("--gt-lifespan-cutoff", `${cutoff}px`);
     // Names keep their world position; reveal whole names without running placement on playback frames.
+    const focus = activeIn(labels);
+    let restoreFocus = false;
     for (const [name, bounds] of playbackControls) {
       if (changedMask) {
         if (cutoff === undefined) name.style.removeProperty("--gt-track-position");
         else name.style.setProperty("--gt-track-position", `${bounds.start}px`);
       }
-      syncRailReveal(name, bounds);
+      if (syncRailReveal(name, bounds, name === focus)) restoreFocus = true;
     }
+    if (restoreFocus) captions.restoreLifespanFocus();
   };
   const paintLifespans: LifespanLayer["paintLifespans"] = (near, far, crossNear, crossFar) => {
     const focus = activeIn(labels);
@@ -457,16 +467,14 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
         name.classList.toggle("gt-lifespan-hit", mode === "hit");
         track.mode = mode;
       }
-      const tabIndex = cardFits && !name.matches(":focus") ? -1 : 0;
-      if (name.tabIndex !== tabIndex) name.tabIndex = tabIndex;
       if (playbackControls) {
         if (lifespanCutoff !== undefined && !playbackControls.has(name)) {
           name.style.setProperty("--gt-track-position", `${start}px`);
         }
-        const reveal = { start, nameEnd: slot ? at + room : undefined };
+        const reveal = { start, visibleStart: Math.max(near, start), nameEnd: slot ? at + room : undefined, cardFits };
         playbackControls.set(name, reveal);
-        syncRailReveal(name, reveal);
-      }
+        if (syncRailReveal(name, reveal, name === focus)) restoreFocus = true;
+      } else setRailTabStop(name, !cardFits || name === focus);
       if (at !== track.anchor || nameCross !== track.cross || name.parentNode !== parent ||
           size.width !== track.nameSize?.width || size.height !== track.nameSize.height) {
         if (track.hitWidth === undefined) {

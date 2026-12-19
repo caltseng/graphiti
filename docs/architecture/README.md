@@ -535,8 +535,9 @@ at runtime with `setMotion`.
 
 The sweep keeps the existing axis, layout, and selection. The SVG rail and
 its pointer target share the same date cutoff; a continuation name appears
-only after the cursor passes its full label. Dated bodies and
-routes are revealed using their plotted calendar dates; relationship sentences
+and becomes a Tab stop only after the cursor passes its full label. If a
+backward seek conceals the focused name, focus returns to the plot. Dated
+bodies and routes are revealed using their plotted calendar dates; relationship sentences
 are announced and appear in the ordered Playback steps list. Unknown dates do
 not invent steps. On the compact phone list, the scrubber indicates time while
 existing rows are revealed in place rather than drawing a second time axis.

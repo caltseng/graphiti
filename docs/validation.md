@@ -635,6 +635,11 @@ passed the scale gate: 257.6 / 816.7 / 1064.9 / 1518.9 ms at vertical
 overview / decades / years / months. Its browser, production calendar and
 pan continuity gates still failed.
 
+The [hosted `18ba718` run](https://github.com/caltseng/graphiti/actions/runs/50510199650)
+measured 289.3 / 946.1 / 1408.0 / 1511.7 ms at the same levels. Vertical
+decades exceeded the unchanged 850 ms ceiling; the three functional gates
+also remained red.
+
 ### Two-axis zoom
 
 The hosted timeline suite includes a synthetic Church History-shaped case with
