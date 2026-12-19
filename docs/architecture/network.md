@@ -230,7 +230,8 @@ mark, in center, thread, then peer order. A caption wraps to two lines and is om
 collide with another mark or accepted caption or cross the bounds. There is
 no record-count cutoff. Hover or commit a node to show its **canonical**
 label in a wrapping in-map preview, even if the painted caption is different.
-The picker still exposes every exact name. `avatarFit: "cover"` fills and
+An unusually long preview can be focused and scrolled without moving the
+camera. The picker still exposes every exact name. `avatarFit: "cover"` fills and
 clips an authorized portrait to the existing role shape; unavailable images
 fall back to initials. `"inset"` (the default) keeps the original scalar style.
 Set `nodeShape: "circle"` for a 2D map whose center, peers, and groups all use

@@ -501,7 +501,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     if (!point) return false;
     cancelGestures();
     haltGlide();
-    compound?.select(entry.kind === "node" ? entry.record.id : undefined);
+    compound?.select(entry.kind === "node" ? entry.record.id : undefined, true);
     camera = { x: point.x, y: point.y,
       zoom: clampZoom(Math.max(camera.zoom, 9 / (scale(1) * layout.nodeRadius))) };
     drawCamera();

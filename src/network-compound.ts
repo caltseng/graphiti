@@ -59,6 +59,8 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
   const preview = el(doc, "div", "gn-preview");
   const name = el(doc, "strong");
   const count = el(doc, "span", "gn-group-count");
+  preview.setAttribute("role", "region");
+  preview.setAttribute("aria-label", "Full name");
   preview.setAttribute("aria-hidden", "true");
   preview.append(name, count);
   root.append(labels, gateway, fan, preview);
@@ -82,12 +84,16 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
   let suppressed: string | undefined;
   let selectionDismissed = false;
   let bridge: Box | undefined;
+  let previewFor: string | undefined;
+  let previewMember: string | undefined;
+  let previewSize: { width: number; height: number } | undefined;
   let paintedGroup: string | undefined;
   let markedContext: SVGElement[] = [];
   let roster: readonly NetworkMemberPresentation[] = [];
   let memberButtons: HTMLButtonElement[] = [];
   let pager: HTMLButtonElement | undefined;
   let rosterIndex = 0;
+  let replacingMembers = false;
 
   function position(element: HTMLElement, { x, y }: NetworkPoint) {
     element.style.left = `${x}px`;
@@ -164,6 +170,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       position(gateway, visible.get(navigation)!);
     }
     if (paintedGroup !== groupId || rosterChanged) {
+      const hadMemberFocus = fan.contains(activeIn(surface));
       for (const mark of markedContext) mark.removeAttribute("data-network-group-context");
       markedContext = [];
       const related = group?.relatedNodeIds && new Set(group.relatedNodeIds);
@@ -178,6 +185,10 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       roster = group?.members ?? [];
       rosterIndex = Math.min(rosterIndex, Math.max(0, roster.length - 1));
       renderMembers();
+      if (hadMemberFocus) {
+        focusing = focusedMember = undefined;
+        surface.focus({ preventScroll: true });
+      }
     }
     bridge = undefined;
     fan.hidden = !groupId || !roster.length;
@@ -196,14 +207,22 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     }
     const memberId = focusedMember ?? pointedMember;
     const member = groupId && memberId ? roster.find(({ id }) => id === memberId) : undefined;
-    const interactionId = groupId ?? hovering ?? committed;
+    const interactionId = groupId ?? focusing ?? hovering ?? committed;
     const active = interactionId !== undefined && (readableLabels || group) ? records.get(interactionId) : undefined;
     const point = active && visible.get(active.node.id);
+    const wasHidden = preview.hidden;
+    previewFor = point ? interactionId : undefined;
+    previewMember = point ? member?.id : undefined;
+    const reading = activeIn(surface) === preview;
     preview.hidden = !point;
-    if (!point || !active) return;
+    if (!point || !active) {
+      if (reading) surface.focus({ preventScroll: true });
+      return;
+    }
     const headline = member?.label ?? active.node.label;
-    if (name.textContent !== headline) name.textContent = headline;
     const countText = member ? member.badge : group?.countText;
+    const contentChanged = name.textContent !== headline || count.textContent !== (countText ?? "");
+    if (name.textContent !== headline) name.textContent = headline;
     count.hidden = !countText;
     if (count.textContent !== (countText ?? "")) count.textContent = countText ?? "";
     const previewWidth = Math.min(width - 16, 248);
@@ -214,9 +233,24 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     const y = placeAbove ? clamp(above, height * .32, height - 8) : clamp(below, 8, height * .65);
     preview.classList.toggle("gn-preview-above", placeAbove);
     position(preview, { x: clamp(point.x, 8 + previewWidth / 2, width - 8 - previewWidth / 2), y });
+    if (wasHidden || contentChanged || previewSize?.width !== width || previewSize.height !== height) {
+      previewSize = { width, height };
+      preview.scrollTop = 0;
+      const overflow = preview.scrollHeight > preview.clientHeight + 1;
+      preview.toggleAttribute("data-network-preview-scroll", overflow);
+      preview.tabIndex = overflow ? 0 : -1;
+      preview.setAttribute("aria-hidden", String(!overflow));
+      if (!overflow && reading) surface.focus({ preventScroll: true });
+    }
   }
   function renderMembers() {
-    fan.replaceChildren();
+    // Chromium fires focusout synchronously when a focused button is removed.
+    replacingMembers = true;
+    try {
+      fan.replaceChildren();
+    } finally {
+      replacingMembers = false;
+    }
     const first = Math.floor(rosterIndex / pageSize) * pageSize;
     memberButtons = roster.slice(first, first + pageSize).map((member, index) => {
       const item = el(doc, "button", "gn-member");
@@ -238,10 +272,6 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       }
       item.append(face);
       if (member.badge) item.append(el(doc, "span", "gn-member-badge", member.badge));
-      item.addEventListener("click", () => {
-        const entry = paintedGroup && records.get(paintedGroup);
-        if (entry && !fan.hidden) activate?.(entry.node, member);
-      });
       fan.append(item);
       return item;
     });
@@ -250,7 +280,6 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       pager = el(doc, "button", "gn-member-page", `${1 + first / pageSize}/${Math.ceil(roster.length / pageSize)}`);
       pager.type = "button";
       pager.setAttribute("aria-label", "Next member page");
-      pager.addEventListener("click", () => focusMember((first + pageSize) % roster.length));
       fan.append(pager);
     }
   }
@@ -271,8 +300,18 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     const member = event.target instanceof win.Element
       ? event.target.closest<HTMLElement>("[data-network-member]")?.dataset.networkMember : undefined;
     const rect = surface.getBoundingClientRect();
+    const x = event.clientX - rect.left - surface.clientLeft;
+    const y = event.clientY - rect.top - surface.clientTop;
+    const from = !targetId && hovering && hovering === previewFor && preview.hasAttribute("data-network-preview-scroll")
+      ? visible.get(hovering) : undefined;
+    if (from) {
+      const box = preview.getBoundingClientRect();
+      if (event.clientX >= box.left && event.clientX <= box.right &&
+        y >= Math.min(from.y, box.top - rect.top - surface.clientTop) &&
+        y <= Math.max(from.y, box.bottom - rect.top - surface.clientTop)) return;
+    }
     const next = member || (hovering === paintedGroup && bridge && contains(bridge,
-      { x: event.clientX - rect.left - surface.clientLeft, y: event.clientY - rect.top - surface.clientTop }))
+      { x, y }))
       ? hovering : targetId === suppressed ? undefined : targetId;
     if (next === hovering && member === pointedMember) return;
     hovering = next;
@@ -296,31 +335,53 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
   }
   gateway.addEventListener("click", () => { if (navigation) commit(navigation); }, { signal });
   gateway.addEventListener("keydown", (event) => {
-    if (!focusing || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
+    if (!navigation || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
     const available = groups.filter((id) => visible.has(id));
-    const i = available.indexOf(focusing);
+    const i = available.indexOf(navigation);
     if (i === -1) return;
-    focusing = available[(i + available.length + (event.key === "ArrowLeft" ? -1 : 1)) % available.length];
-    draw();
     event.preventDefault();
     event.stopPropagation();
+    focusing = available[(i + available.length + (event.key === "ArrowLeft" ? -1 : 1)) % available.length];
+    draw();
+  }, { signal });
+  fan.addEventListener("click", (event) => {
+    const button = event.target instanceof win.Element ? event.target.closest("button") : null;
+    if (fan.hidden || !button || button.parentElement !== fan) return;
+    const first = Math.floor(rosterIndex / pageSize) * pageSize;
+    if (button === pager) {
+      focusMember((first + pageSize) % roster.length);
+      return;
+    }
+    const index = memberButtons.indexOf(button);
+    const member = index >= 0 ? roster[first + index] : undefined;
+    const entry = paintedGroup && records.get(paintedGroup);
+    if (entry && member) activate?.(entry.node, member);
   }, { signal });
   fan.addEventListener("keydown", (event) => {
     const delta = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1
       : event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : 0;
     if (!delta || !roster.length) return;
-    focusMember((rosterIndex + roster.length + delta) % roster.length);
     event.preventDefault();
     event.stopPropagation();
+    focusMember((rosterIndex + roster.length + delta) % roster.length);
+  }, { signal });
+  for (const type of ["pointerdown", "pointercancel", "wheel"] as const) {
+    preview.addEventListener(type, (event) => event.stopPropagation(), { signal });
+  }
+  preview.addEventListener("keydown", (event) => {
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown", " "].includes(event.key)) {
+      event.stopPropagation();
+    }
   }, { signal });
   root.addEventListener("focusin", (event) => {
     const target = event.target;
-    focusing = target === gateway ? navigation : paintedGroup;
-    focusedMember = target instanceof win.HTMLElement ? target.dataset.networkMember : undefined;
+    focusing = target === gateway ? navigation : target === preview ? previewFor : paintedGroup;
+    focusedMember = target === preview ? previewMember
+      : target instanceof win.HTMLElement ? target.dataset.networkMember : undefined;
     draw();
   }, { signal });
   root.addEventListener("focusout", (event) => {
-    if (event.relatedTarget instanceof win.Node && root.contains(event.relatedTarget)) return;
+    if (replacingMembers || (event.relatedTarget instanceof win.Node && root.contains(event.relatedTarget))) return;
     focusing = focusedMember = undefined;
     draw();
   }, { signal });
@@ -344,12 +405,13 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       }) : [];
       labels.replaceChildren(...captions.map(({ label }) => label));
     },
-    select(id: string | undefined) {
-      if (id !== chosen) {
+    select(id: string | undefined, reveal = false) {
+      if (id !== chosen || reveal) {
         hovering = pointedMember = undefined;
-        if (focusing && focusing !== id) {
+        if (focusing && (focusing !== id || reveal)) {
+          const hadOtherMemberFocus = focusing !== id && fan.contains(activeIn(surface));
           focusing = focusedMember = undefined;
-          if (fan.contains(activeIn(surface))) surface.focus({ preventScroll: true });
+          if (hadOtherMemberFocus) surface.focus({ preventScroll: true });
         }
       }
       chosen = id;

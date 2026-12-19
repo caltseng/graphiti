@@ -246,6 +246,7 @@ test("NET-J: compound marks and exact names are painted and independently action
       await checkBounds(preview, 85, 26);
       assert.equal(await preview.locator("strong").textContent(), await page.evaluate(() => window.compound.fullname));
       assert.ok(await preview.evaluate((e) => e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1));
+      assert.equal(await preview.evaluate((e) => getComputedStyle(e).pointerEvents), "none");
       assert.equal(await preview.locator(".gn-group-count").textContent(), "3 members");
       assert.equal(await preview.locator("strong").evaluate((e) => getComputedStyle(e).fontSize), "13px");
       assert.deepEqual(await state(), beforeState);
@@ -290,6 +291,25 @@ test("NET-J: compound marks and exact names are painted and independently action
       await checkCount(0);
       assert.ok(await map.evaluate((e) => e === document.activeElement));
       await page.keyboard.press("Tab");
+      if (size === 333) {
+        await gateway.press("ArrowRight");
+        assert.equal(await preview.locator("strong").textContent(), "Southern Relay");
+        await page.keyboard.press("Tab");
+        const oldButton = await member("kit-a").elementHandle();
+        const focusedMember = () => page.evaluate(() => document.activeElement?.dataset.networkMember);
+        assert.equal(await focusedMember(), "kit-a");
+        for (const id of ["kit-b", "kit-c", "operator-d"]) {
+          await page.keyboard.press("ArrowRight");
+          assert.equal(await focusedMember(), id);
+        }
+        assert.deepEqual(await state(), beforeState);
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Tab");
+        await gateway.press("ArrowLeft");
+        await oldButton.evaluate((button) => button.click());
+        await oldButton.dispose();
+        assert.equal(await page.evaluate(() => window.compound.activations.length), 2);
+      }
       await gateway.press("Space");
       await checkCount(3);
       assert.deepEqual((await state()).selection, { kind: "node", id: "relay-a" });
@@ -308,6 +328,18 @@ test("NET-J: compound marks and exact names are painted and independently action
       }
       await picker.selectOption(JSON.stringify(["node", "relay-a"]));
       assert.equal((await state()).zoom, 1, "search selection must not move the camera");
+      if (width === 1440) {
+        await picker.selectOption(JSON.stringify(["node", "hub"]));
+        await map.focus();
+        await page.keyboard.press("Tab");
+        await gateway.press("ArrowRight");
+        assert.equal(await preview.locator("strong").textContent(), "Southern Relay");
+        await gateway.press("r");
+        assert.ok(await gateway.evaluate((e) => e === document.activeElement));
+        assert.equal(await preview.locator("strong").textContent(), "Central Observatory");
+        await checkBounds(map.locator('[data-network-node="relay-b"] .gn-node-shape'), 1, 1);
+        await picker.selectOption(JSON.stringify(["node", "relay-a"]));
+      }
       await map.press("r");
       await checkCount(3);
       await group.locator("image[data-network-avatar-loaded]").waitFor();
@@ -338,6 +370,7 @@ test("NET-J: compound marks and exact names are painted and independently action
       }), [true, true, false]);
       await checkCount(3);
       assert.equal(await preview.locator("strong").textContent(), await page.evaluate(() => window.compound.fullname));
+      const stale = await member("kit-a").elementHandle();
       assert.equal(await page.evaluate(() => window.compound.handle.update({
         ...window.compound.snapshot, observation: { id: "synthetic", revision: 2 },
         nodes: window.compound.snapshot.nodes.map((node) => node.id === "relay-a" ? { ...node, label: "Revised group" } : node),
@@ -345,11 +378,60 @@ test("NET-J: compound marks and exact names are painted and independently action
       await checkCount(2);
       assert.equal(await preview.locator("strong").textContent(), "Revised group");
       assert.equal(await member("kit-b").count(), 0);
+      const beforeStale = await page.evaluate(() => window.compound.activations.length);
+      await stale.evaluate((button) => button.click());
+      await stale.dispose();
+      assert.equal(await page.evaluate(() => window.compound.activations.length), beforeStale);
       await member("kit-a").locator("img").waitFor();
       await paint(member("kit-a"), [97, 49, 132]);
       await member("kit-a").click();
       assert.deepEqual((await page.evaluate(() => window.compound.activations)).at(-1),
         ["relay-a", "kit-a", "Kit Mora-Revised", 2]);
+      if (width === 320) {
+        const longLabel = `${(await page.evaluate(() => window.compound.fullname) + " ").repeat(24)}Last words`;
+        assert.equal(await page.evaluate((label) => {
+          const { handle, snapshot } = window.compound;
+          return handle.update({ ...snapshot,
+            nodes: snapshot.nodes.map((node) => node.id === "relay-a" ? { ...node, label } : node) }).ok;
+        }, longLabel), true);
+        const previewInfo = await preview.evaluate((e) => ({
+          hidden: e.hidden, height: e.clientHeight, scrollHeight: e.scrollHeight, ariaHidden: e.getAttribute("aria-hidden"),
+        }));
+        assert.equal(previewInfo.hidden, false);
+        assert.ok(previewInfo.scrollHeight > previewInfo.height + 1, JSON.stringify(previewInfo));
+        assert.equal(previewInfo.ariaHidden, "false", JSON.stringify(previewInfo));
+        const fullName = map.getByRole("region", { name: "Full name" });
+        await checkBounds(fullName, 85, 26);
+        assert.equal(await fullName.locator("strong").textContent(), longLabel);
+        const beforeRead = await state();
+        const scrollBeforeRead = await scroll();
+        const readPosition = () => fullName.evaluate((e) => e.scrollTop);
+        const waitForPosition = (relation, limit) => page.waitForFunction(({ relation, limit }) => {
+          const e = document.querySelector(".gn-preview");
+          if (relation === "end") return e.scrollTop >= e.scrollHeight - e.clientHeight - 1;
+          return relation === "less" ? e.scrollTop < limit : e.scrollTop > limit;
+        }, { relation, limit });
+        await fullName.press("End");
+        await waitForPosition("end");
+        const bottom = await readPosition();
+        await fullName.hover();
+        await page.mouse.wheel(0, -120);
+        await waitForPosition("less", bottom);
+        await fullName.press("Home");
+        await waitForPosition("less", 1);
+        const touch = await context.newCDPSession(page);
+        const panel = await fullName.boundingBox();
+        const x = panel.x + panel.width / 2;
+        const y = panel.y + panel.height - 10;
+        await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+        for (let i = 1; i <= 5; i++) {
+          await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y - i * 12 }] });
+        }
+        await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await waitForPosition("more", 0);
+        assert.deepEqual(await state(), beforeRead);
+        assert.deepEqual(await scroll(), scrollBeforeRead);
+      }
       const isolation = await page.evaluate(() => {
         const { handle, mount, snapshot } = window.compound;
         const secondary = document.createElement("section");
@@ -360,12 +442,19 @@ test("NET-J: compound marks and exact names are painted and independently action
           edges: snapshot.edges.filter(({ target }) => target !== "relay-a") }).ok;
         const stable = again.getState().selection === null && !secondary.querySelector(".gn-member");
         const cleared = handle.getState().selection === null && !document.querySelector("main .gn-member");
+        handle.update(snapshot);
+        handle.select({ kind: "node", id: "relay-a" });
+        handle.revealSelection();
+        const oldButton = document.querySelector("main .gn-member");
+        const activationCount = window.compound.activations.length;
         handle.destroy();
+        oldButton.click();
+        const noStaleActivation = activationCount === window.compound.activations.length;
         const retained = secondary.querySelectorAll("[data-network-node]").length;
         again.destroy();
-        return { removed, stable, cleared, retained };
+        return { removed, stable, cleared, retained, noStaleActivation };
       });
-      assert.deepEqual(isolation, { removed: true, stable: true, cleared: true, retained: size });
+      assert.deepEqual(isolation, { removed: true, stable: true, cleared: true, retained: size, noStaleActivation: true });
       assert.deepEqual(await page.evaluate(() => window.violations), []);
       assert.deepEqual(errors, []);
       assert.deepEqual(requests, [url]);

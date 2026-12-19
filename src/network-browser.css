@@ -50,9 +50,10 @@
 .gn-map {
   position: relative; min-width: 0; height: clamp(11rem, 48vh, 29rem); overflow: hidden;
   border: 1px solid var(--gn-line); border-radius: .7rem;
-  background: var(--gn-panel); touch-action: none; user-select: none; cursor: grab;
+  background: var(--gn-panel); user-select: none; cursor: grab;
 }
 .gn-map svg { display: block; width: 100%; height: 100%; }
+.gn-map > svg, .gn-overlay :is(.gn-member, .gn-member-page) { touch-action: none; }
 /* Only marks with their own cursor need overriding; a universal selector restyles every scene element when a
    drag starts and ends. */
 .gn-map.gn-dragging, .gn-map.gn-dragging :is(.gn-node, .gn-edge-hit) { cursor: grabbing; }
@@ -132,6 +133,9 @@
   color: var(--gn-ink); font: 13px/1.3 system-ui, sans-serif; overflow-wrap: anywhere;
 }
 .gn-preview-above { transform: translate(-50%, -100%); }
+.gn-preview[data-network-preview-scroll] {
+  pointer-events: auto; overscroll-behavior: contain; touch-action: pan-y; cursor: auto;
+}
 .gn-group-count { font-size: 12px; color: var(--gn-muted); }
 .gn-info { min-width: 0; }
 .gn-chooser { display: block; font-size: .9em; font-weight: 650; }
