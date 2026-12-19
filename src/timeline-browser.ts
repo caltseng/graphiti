@@ -1945,7 +1945,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     };
     panVisibility = visibility ? refreshVisible : undefined;
     const clips = ancestorClips.filter((clip) => vertical ? clip.x : clip.y).map(({ node }) => node);
-    const lifespanTitles = frame.width < 600 ? labels.querySelectorAll(".gt-lane-title") : undefined;
+    const lifespanTitles = frame.width < 600 ? labels.querySelectorAll<HTMLElement>(".gt-lane-title") : undefined;
     let lifespanTitleBoxes: { x: number; y: number; width: number; height: number }[] | undefined;
     let lifespanClip: readonly [number, number, number, number] = [0, 0, 0, 0];
     const paintLifespanWindow = paintLifespanPan = (offset: number) => {
@@ -1982,16 +1982,14 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         scroll + ((vertical ? clip.left : clip.top) - crossOrigin) / crossScale,
         scroll + ((vertical ? clip.right : clip.bottom) - crossOrigin) / crossScale,
       ] : [0, 0, 0, 0];
-      lifespanTitleBoxes = clip && box.scaleX > 0 && box.scaleY > 0 && lifespanTitles ?
-        Array.from(lifespanTitles, title => title.getBoundingClientRect())
-          .filter(title => title.left < clip.right && title.right > clip.left &&
-            title.top < clip.bottom && title.bottom > clip.top)
-          .map(title => ({
-            x: (title.left - box.left) / box.scaleX + (vertical ? scroll : -headingInset),
-            y: (title.top - box.top) / box.scaleY + (vertical ? -axisInset : scroll),
-            width: title.width / box.scaleX,
-            height: title.height / box.scaleY,
-          })) : undefined;
+      // Layout offsets are relative to .gt-labels and ignore the title's temporary FLIP transform.
+      // Outset by one pixel to cover rounding of the integer DOM offsets.
+      lifespanTitleBoxes = lifespanTitles && Array.from(lifespanTitles, title => ({
+        x: title.offsetLeft - (vertical ? 0 : headingInset) - 1,
+        y: title.offsetTop - (vertical ? axisInset : 0) - 1,
+        width: title.offsetWidth + 2,
+        height: title.offsetHeight + 2,
+      }));
       plot.paintLaneContinuations(scroll, near, far);
       paintLifespanWindow(committedOffset + panOffset);
       if (fromScroll) {

@@ -478,6 +478,14 @@ test("P0-02: phone continuation names clear the sticky lane title in a 1978-2002
     ], JSON.stringify(geometry));
   };
   await assertClear();
+  await plot.locator(".gt-lane-title").evaluate((title) => {
+    // Force a visible-window refresh while the title has a FLIP-style transform.
+    title.style.transform = "translateX(-120px)";
+    window.dispatchEvent(new Event("scroll"));
+    title.style.removeProperty("transform");
+  });
+  await assertClear();
+
   await page.mouse.move(340, 380);
   await page.mouse.down();
   await page.mouse.move(340, 326, { steps: 3 });
