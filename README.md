@@ -177,6 +177,7 @@ For host-owned details, readable names, cover portraits, and group members, see 
 For an interactive file HTML dashboard, inline `graphiti/network-browser-classic.js`
 and `graphiti/network-inline.css` using the
 [offline mount recipe](docs/architecture/network.md#offline-classic-mount).
+2D hosts can opt in to [expanded member captions and resting group counts](docs/architecture/network.md#readable-names-cover-portraits-and-compound-members).
 The 2D map supports a host-configured [observation date slider](docs/architecture/network.md#network-over-time).
 `graphiti/network-3d` adds the [optional spatial mount and mode switch](docs/architecture/network.md#3d-browser-component)
 with the same stylesheet, evidence callbacks and full-cohort picker.

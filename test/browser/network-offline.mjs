@@ -145,6 +145,138 @@ test("NET-J: installed classic mount runs from file HTML under exact script and 
   }
 });
 
+test("NET-J: opt-in member and count captions paint together before activation", async (t) => {
+  const { consumer, cleanup } = packedConsumer(process.env.GRAPHITI_SMOKE_TARBALL);
+  t.after(cleanup);
+  const browser = await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
+  t.after(() => browser.close());
+  for (const [width, height, dpr, size, motion] of [[797, 824, 1.5, 333, "off"], [320, 700, 1, 41, "reduced"]]) {
+    await t.test(`${size} records, ${width}x${height} at ${dpr}x`, async (t) => {
+      const file = writeDashboard(consumer, `captions-${width}.html`,
+        `(${compoundDashboard})({api:GraphitiNetwork,size:${size},motion:"${motion}",circles:${width === 320},compoundCaptions:true});`);
+      const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: dpr, offline: true });
+      t.after(() => page.close());
+      page.setDefaultTimeout(4000);
+      const requests = [], errors = [];
+      page.on("request", (request) => requests.push(request.url()));
+      page.on("pageerror", (error) => errors.push(error.message));
+      await page.addInitScript(() => {
+        window.violations = [];
+        document.addEventListener("securitypolicyviolation", (event) => window.violations.push(event.effectiveDirective));
+      });
+      const url = pathToFileURL(file).href;
+      await page.goto(url);
+      const map = page.getByRole("region", { name: /Compound dashboard map/ });
+      const preview = map.locator(".gn-preview");
+      const member = (id) => map.locator(`[data-network-member="${id}"]`);
+      const group = (id) => map.locator(`[data-network-node="${id}"] .gn-node-shape`);
+      const bounds = await map.boundingBox();
+      async function painted(kind, offset, entries) {
+        const captions = map.locator(`.gn-caption-${kind}`);
+        const leaders = map.locator(".gn-caption-leaders line");
+        const boxes = [];
+        assert.equal(await captions.count(), entries.length);
+        for (const [i, [text, anchor]] of entries.entries()) {
+          const caption = captions.nth(i);
+          assert.equal(await caption.textContent(), text);
+          const box = await caption.boundingBox();
+          const mark = await anchor.boundingBox();
+          assert.ok(box && box.width > 30 && box.height >= 15 &&
+            box.x >= bounds.x && box.y >= bounds.y &&
+            box.x + box.width <= bounds.x + bounds.width && box.y + box.height <= bounds.y + bounds.height,
+          `${text}: ${JSON.stringify({ box, bounds, mark, obstacles: !box && await map
+            .locator(".gn-preview:visible, .gn-member:visible, .gn-caption-count:visible, .gn-caption-member:visible")
+            .evaluateAll((elements) => elements.map((e) => [e.textContent?.slice(0, 30), e.getBoundingClientRect().toJSON()])) })}`);
+          assert.ok(mark);
+          const leader = leaders.nth(i + offset);
+          const line = await leader.evaluate((e) => {
+            const { left, top } = e.ownerSVGElement.getBoundingClientRect();
+            return [left + e.x1.baseVal.value, top + e.y1.baseVal.value,
+              left + e.x2.baseVal.value, top + e.y2.baseVal.value, e.getAttribute("visibility")];
+          });
+          assert.equal(line[4], null);
+          assert.ok(Math.hypot(line[0] - mark.x - mark.width / 2, line[1] - mark.y - mark.height / 2) <= mark.width / 2 + 3);
+          assert.ok(line[2] >= box.x - 1 && line[2] <= box.x + box.width + 1 &&
+            line[3] >= box.y - 1 && line[3] <= box.y + box.height + 1);
+          for (const other of boxes) {
+            assert.ok(box.x >= other.x + other.width || box.x + box.width <= other.x ||
+              box.y >= other.y + other.height || box.y + box.height <= other.y);
+          }
+          boxes.push(box);
+          const png = await caption.screenshot({ scale: "css" });
+          assert.ok(await caption.evaluate(async (e, data) => {
+            const image = new Image();
+            image.src = `data:image/png;base64,${data}`;
+            await image.decode();
+            const canvas = document.createElement("canvas");
+            canvas.width = image.width; canvas.height = image.height;
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(image, 0, 0);
+            const pixels = ctx.getImageData(0, 0, image.width, image.height).data;
+            const ink = getComputedStyle(e).color.match(/\d+/g).map(Number);
+            let painted = 0;
+            for (let j = 0; j < pixels.length; j += 4) {
+              if (ink.every((channel, c) => Math.abs(channel - pixels[j + c]) <= 3)) painted++;
+            }
+            return painted > 4;
+          }, png.toString("base64")), `expected painted text for ${text}`);
+        }
+      }
+      assert.equal(await preview.isVisible(), false);
+      await painted("count", 0, [
+        ["5 listed / 12 known", group("relay-a")], ["Roster size unknown", group("relay-b")],
+        ["2 linked / 4 unlinked", group("relay-c")], ["3 listed", group("relay-d")],
+      ]);
+      const initial = await page.evaluate(() => window.compound.handle.getState());
+      await group("relay-a").hover();
+      const firstPage = [["Kit Mora", member("kit-a")], ["Kai Moon", member("kit-b")], ["Rae Singh", member("kit-c")]];
+      await painted("member", 4, firstPage);
+      assert.equal(await preview.locator(".gn-group-count").textContent(), "5 listed / 12 known");
+      assert.deepEqual(await map.locator(".gn-member img:visible").evaluateAll(async (images) =>
+        Promise.all(images.map(async (image) => { await image.decode(); return image.naturalWidth; }))), [68, 68, 68]);
+      for (const id of ["kit-a", "kit-b", "kit-c"]) {
+        const hit = await member(id).boundingBox();
+        assert.equal(hit.width, 44);
+        assert.equal(hit.height, 44);
+        assert.ok(await member(id).evaluate((button) => {
+          const { left, top } = button.getBoundingClientRect();
+          return button.contains(document.elementFromPoint(left + 22, top + 22)) &&
+            !button.contains(document.elementFromPoint(left + 1, top + 1));
+        }));
+      }
+      await member("kit-b").hover();
+      assert.equal(await preview.locator("strong").textContent(), "Kai Arden Moon");
+      await member("kit-b").click();
+      await map.getByRole("button", { name: "Next member page" }).click();
+      await painted("member", 4, [
+        ["Lee Neri of the International Observatory", member("operator-d")], ["Jules Soto", member("operator-e")],
+      ]);
+      assert.equal(await preview.locator("strong").textContent(), "Lee Neri of the International Observatory");
+      await page.keyboard.press("ArrowRight");
+      assert.match(await member("operator-e").getAttribute("aria-label"), /^Jules Adrian Soto/);
+      assert.equal(await preview.locator("strong").textContent(), "Jules Adrian Soto");
+      await page.keyboard.press("Enter");
+      assert.deepEqual(await page.evaluate(() => window.compound.activations),
+        [["relay-a", "kit-b", "Kai Arden Moon", 1], ["relay-a", "operator-e", "Jules Adrian Soto", 1]]);
+      assert.deepEqual(await page.evaluate(() => window.compound.handle.getState()), initial);
+      await page.keyboard.press("Escape");
+      const detail = await page.evaluate(() => {
+        const { handle } = window.compound;
+        handle.select({ kind: "node", id: "relay-a" });
+        handle.revealSelection();
+        return handle.getState();
+      });
+      assert.ok(detail.zoom > initial.zoom);
+      await painted("member", 4, firstPage);
+      await page.getByRole("button", { name: "Fit map" }).click();
+      assert.equal(await page.evaluate(() => window.compound.handle.getState().zoom), initial.zoom);
+      assert.deepEqual(requests, [url]);
+      assert.deepEqual(errors, []);
+      assert.deepEqual(await page.evaluate(() => window.violations), []);
+    });
+  }
+});
+
 test("NET-J: compound marks and exact names are painted and independently actionable offline", async (t) => {
   const { consumer, cleanup } = packedConsumer(process.env.GRAPHITI_SMOKE_TARBALL);
   t.after(cleanup);

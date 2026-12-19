@@ -1481,6 +1481,13 @@ when no icon badges were supplied. There were no requests beyond navigation
 and no CSP violations. These are synthetic Chromium results, not assistive
 technology or physical-device certification.
 
+The opt-in caption replay checks painted text and mark association, not just
+DOM presence. At fit, 797x824 at 1.5x (333 records, motion off) and 320x700
+(41 records, reduced motion) both show **four resting count qualifiers** before
+activation, **three member captions** together on the first page and **two**
+on the next. The fixture keeps same-initial members distinct and checks
+unchanged camera state during pointer and keyboard member activation.
+
 ## 2D network date-slider motion (M10)
 
 The largest network gallery fixture, Recency across sixty relays, has 61

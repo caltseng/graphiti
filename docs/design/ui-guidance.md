@@ -126,7 +126,10 @@ Graphiti's role shapes and line patterns when customizing colors.
 
 For opt-in compound networks, follow the [fit, detail, and phone mock](mocks/network/compound.svg):
 paint readable captions where they fit and wrap the exact active name near its
-mark. Keep member portraits local, individually actionable at 44 px, and
+mark. Opt-in member names appear together on the open page, not only on hover.
+An opt-in resting group count is secondary to its group and keeps its exact
+qualifier, including unknown. Keep captions visually tied to their marks without
+enlarging hit targets. Keep member portraits local, individually actionable at 44 px, and
 separate from graph relationships and committed selection. Do not add a
 second details panel or chart toolbar row to host them.
 
