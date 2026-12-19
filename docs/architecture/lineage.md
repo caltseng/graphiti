@@ -1,8 +1,8 @@
 # Ordinal lineage model and browser
 
 `graphiti/lineage` is separate from the proportional-time timeline and the radial
-evidence network. It implements issue [#18](https://github.com/caltseng/graphiti/issues/18)
-without importing ChurchTree code, D3 or any other visualization library.
+evidence network. [Issue #18](https://github.com/caltseng/graphiti/issues/18) draws
+on ChurchTree's compact view. The model needs no visualization library.
 
 ## Pure contract
 

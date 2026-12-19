@@ -8,7 +8,7 @@ design, and evidence before changing behavior.
 ## Chart contracts
 
 - Timeline: [requirements](docs/spec/timeline-library-requirements.md)
-- Pie/donut: [requirements and extraction boundary](docs/spec/pie-component-requirements.md)
+- Pie/donut: [requirements](docs/spec/pie-component-requirements.md)
 - Relationship network: [requirements](docs/spec/network-component-requirements.md) and [browser contract](docs/architecture/network.md#browser-component)
 - Fixed bars: [requirements](docs/spec/bars-component-requirements.md) and [integration](docs/architecture/bars.md)
 - Geographic globe: [architecture](docs/architecture/globe.md)
@@ -26,9 +26,9 @@ design, and evidence before changing behavior.
 - Follow the [shared architecture](docs/architecture/README.md) for dependency
   boundaries, host responsibilities, model separation and interaction
   requirements. Avoid speculative graph types and plugin frameworks.
-- Keep reusable code under `src/`, tests under `test/`, the gallery under `demo/`,
-  and generated `dist/` output untracked. ChurchTree is a downstream consumer;
-  Heartbeat is a possible consumer. Do not modify or migrate either.
+- Keep code in `src/`, tests in `test/`, the gallery in `demo/`, and `dist/`
+  untracked. Reuse first-party ChurchTree code; keep site state and routing in
+  the host. Do not modify or migrate ChurchTree or Heartbeat in Graphiti work.
   Use synthetic gallery fixtures except for sourced public historical
   timeline facts. Follow each chart's source restrictions; never use private
   data or copy third-party datasets, prose or images into demos or captures.
@@ -67,7 +67,7 @@ design, and evidence before changing behavior.
   descriptive alt text and a relative link.
 - Update the relevant requirements, architecture and README with each
   behavioral slice. Link to canonical contracts rather than restating them here.
-- Preserve the [MIT license and notices](THIRD_PARTY_NOTICES.md) and verify
-  redistribution terms before adding third-party material. Do not change
+- Preserve the [MIT license](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md).
+  Verify redistribution terms before adding third-party material. Do not change
   licensing terms, publish packages, configure paid hosting or add secrets
   without authorization. Do not generate or update Agent assessment blocks.

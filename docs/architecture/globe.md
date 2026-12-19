@@ -1,7 +1,7 @@
 # Geographic globe
 
-The globe does not depend on graph records, host routing, external map data or
-ChurchTree. Use `graphiti/globe` for the pure model, `graphiti/globe-browser`
+The globe does not depend on graph records, host routing or external map data.
+Use `graphiti/globe` for the pure model, `graphiti/globe-browser`
 for the framework-neutral canvas mount and `graphiti/globe.css` for its styles.
 
 ```ts

@@ -84,8 +84,8 @@ tasks). A first candidate limited to phone widths still failed 15/15 trials at
 viewport and 0/5 rapid double clicks. Before the queued-pan fix, that case
 never repainted; after it, it failed 0/5. First axis paint took 31.7-49.8 ms and
 the relationship layer rendered by 60.4-109.0 ms. These are emulation results for
-the 109-record Observatory fixture, not physical-device timings or ChurchTree's
-unchanged host check.
+the 109-record Observatory fixture. Physical-device timings and ChurchTree's
+host check were not measured in this run.
 
 Separate Chromium traces attributed the baseline's 190.3 ms renderer task
 to layout preparation, relationship plotting, and style/layout and paint in
@@ -720,8 +720,8 @@ scrollbars and pans 600 px earlier by touch. Chromium on Windows measured
 20/71 blank frames at the original 972 px cross offset and 0/71 at the new
 1044 px offset; both runs settled on 1953-06-27. The new offset fully fits an
 initial card and stays fixed along with card identities, positions and widths
-through drag and settle. This fixture is independent of ChurchTree's data and
-host gesture timing.
+through drag and settle. This fixture uses synthetic data and measures gestures
+in the Graphiti gallery.
 
 A second synthetic phone fixture exposes a gap if the search considers only
 full-fit boundaries: 22/69 blank frames at offset 734. Including partial
