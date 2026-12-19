@@ -102,8 +102,7 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
   if (laneZoom > 1) {
     for (const lane of lanes.keys()) {
       const h = heading(lane);
-      const padding = trackLimit > 0 ? cardInset + anchoredLaneGutter + compactRailPitch : anchoredLaneChrome;
-      const chrome = (h ? (vertical ? h.width : h.height) + 4 : 0) + padding;
+      const chrome = (h ? (vertical ? h.width : h.height) + 4 : 0) + anchoredLaneChrome;
       rooms.set(lane, geometry.get(lane)!.packSize - chrome);
     }
   }
@@ -161,16 +160,19 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
     if (measuredPacking) sizes = measureEntries();
   } };
   pack();
-  // A narrow lane that still clusters can trade card width for a second track within its widest allowed size.
+  // Spend spare padding only on the narrow retry, where cluster membership is checked below.
   if (trackLimit > 0 && laneZoom > 1) {
+    const sparePadding = anchoredLaneChrome - (cardInset + anchoredLaneGutter + compactRailPitch);
     const widths = new Map<string, number>();
     for (const entry of entries) {
       if (entry.kind !== "group" || widths.has(entry.lane)) continue;
       const lane = geometry.get(entry.lane)!;
-      const split = Math.floor((rooms.get(entry.lane)! - anchoredTrackGap) / 2);
-      if (split >= narrowSplitCard && split < lane.cardWidth) {
+      const room = rooms.get(entry.lane)!;
+      const split = Math.min(lane.cardWidth, Math.floor((room + sparePadding - anchoredTrackGap) / 2));
+      if (split >= narrowSplitCard && 2 * lane.cardWidth + anchoredTrackGap > room) {
         widths.set(entry.lane, lane.cardWidth);
         lane.cardWidth = split;
+        rooms.set(entry.lane, room + sparePadding);
       }
     }
     if (widths.size) {

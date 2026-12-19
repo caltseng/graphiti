@@ -1744,7 +1744,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
 
   function plotCaptions(frame: PaintFrame, plan: ReturnType<typeof layoutPaint>, contentHeight: number, deferRoutes: boolean) {
     const { flowing, shownLevel, storyPlot, vertical, columns, anchoredDetail, visibleContext, showDetailRoutes } = frame;
-    const { axisCross, annotationLayout, groupedDetail, measureBatch, relationshipPlan } = plan;
+    const { axisCross, annotationLayout, groupedDetail, measureNode, measureBatch, relationshipPlan } = plan;
     const { relationships, measureRoute } = detailCaptioning(frame, plan, contentHeight);
     const playbackEnabled = motionSettings.enabled("playback");
     return {
@@ -1773,6 +1773,15 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       routeName,
       measureBatch,
       measureRoute,
+      measureLifespanName: (text: string, maxWidth: number) =>
+        measureNode(JSON.stringify(["lifespan-name", text, maxWidth]), () => {
+          const probe = timelineButton(doc, text);
+          probe.className = "gt-lifespan-name";
+          styleMeasurement(probe, maxWidth, true);
+          probe.style.minInlineSize = "min-content";
+          return probe;
+        }, "cards"),
+      restoreLifespanFocus: (card?: HTMLButtonElement) => (card ?? viewport).focus({ preventScroll: true }),
       ...(vertical && uprightCompact && !columns ? {
         measureRouteBatch: (texts: readonly string[]) => { measureBatch(texts.map((text) => () => measureRoute(text))); },
       } : {}),

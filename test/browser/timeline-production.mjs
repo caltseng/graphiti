@@ -430,6 +430,72 @@ for (const fixture of ["regional history", "production"]) {
   });
 }
 
+test("P0-02: clipped continuation fits its name and keeps focus in the plot when scrolled away", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1100, height: 880 } });
+  await page.evaluate(async () => {
+    const { createTimeline } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const clip = document.createElement("section");
+    clip.style.cssText = "width: 820px; overflow: hidden";
+    const host = document.createElement("main");
+    host.style.cssText = "width: 800px; height: 650px";
+    clip.append(host);
+    document.body.replaceChildren(clip);
+    const model = createTimeline({ nodes: [{ id: "archive", kind: "body" }], edges: [] }, {
+      placementOf: () => ({ kind: "interval", start: { value: "1801-01-01" },
+        end: { kind: "known", date: { value: "2024-01-01" } } }),
+      edgePlacementOf: () => undefined, isStructural: () => false,
+      lanes: { order: ["history"], of: () => "history" },
+    });
+    if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+    const chart = mountTimeline(host, model.value, {
+      name: "Archive history", nodeLabel: () => "Archive", motion: { level: "off" },
+    });
+    chart.setOrientation("vertical");
+    chart.setView({ ...chart.getView(), domain: {
+      start: Date.UTC(1900, 0, 1) / 86_400_000, end: Date.UTC(1920, 0, 1) / 86_400_000,
+    } });
+  });
+  const clip = page.locator("body > section");
+  await nextFrame(page);
+  const geometry = await clip.evaluate((clip) => {
+    const left = clip.getBoundingClientRect().left;
+    const rail = clip.querySelector('line[data-member="archive"]').getBoundingClientRect();
+    const card = clip.querySelector(".gt-dated-card").getBoundingClientRect();
+    clip.style.width = "100px";
+    clip.scrollLeft = rail.left - left - 24;
+    return { cardWidth: card.width, railOffset: rail.left - left };
+  });
+  assert.ok(geometry.cardWidth > 100, "the start card cannot fit in the visible strip");
+  await nextFrame(page);
+  const name = clip.locator(".gt-lifespan-name:not(.gt-lifespan-hit)");
+  const evidence = await clip.evaluate((section) => {
+    const clip = section.getBoundingClientRect();
+    const name = section.querySelector(".gt-lifespan-name:not(.gt-lifespan-hit)");
+    if (!name) return {
+      scrollLeft: section.scrollLeft, clip: clip.toJSON(),
+      rail: section.querySelector('line[data-member="archive"]').getBoundingClientRect().toJSON(),
+      hit: section.querySelector(".gt-lifespan-hit")?.getBoundingClientRect().toJSON(),
+    };
+    const label = name.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(name);
+    const text = range.getBoundingClientRect();
+    name.focus({ preventScroll: true });
+    return {
+      name: name.textContent,
+      focused: document.activeElement === name,
+      fits: label.left >= clip.left && label.right <= clip.right &&
+        text.left >= label.left && text.right <= label.right && text.height <= label.height,
+    };
+  });
+  assert.deepEqual(evidence, { name: "Archive", focused: true, fits: true });
+  await clip.evaluate((clip, cross) => { clip.scrollLeft = cross + 10; }, geometry.railOffset);
+  await nextFrame(page);
+  assert.equal(await name.count(), 0, "the continuation has left the clip");
+  assert.equal(await clip.locator(".gt-viewport").evaluate((plot) => document.activeElement === plot), true);
+});
+
 test("N / P0-08: a fixed host scrolls only lanes with classic scrollbars", async (t) => {
   const page = await pageFor(t, { deviceScaleFactor: 1.5 }, { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
   await page.evaluate(async () => {
