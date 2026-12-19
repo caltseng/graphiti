@@ -160,7 +160,7 @@ export function compoundDashboard({ api = window.compoundAPI, size = 41, motion 
 }
 
 // A 12-member group on the innermost band beside dense neighbors, as in the owner's 797px side panel.
-export function focusDashboard({ api = window.GraphitiNetwork, hostId, motion = "off", size = 12, periods } = {}) {
+export function focusDashboard({ api = window.GraphitiNetwork, hostId, motion = "off", size = 12, periods, dense = false } = {}) {
   const root = hostId ? document.getElementById(hostId) : document.querySelector("main");
   const bands = [
     { id: "day", label: "Snapshot day" }, { id: "week", label: "1–6 days before" },
@@ -168,16 +168,26 @@ export function focusDashboard({ api = window.GraphitiNetwork, hostId, motion = 
     { id: "unknown", label: "Date unknown" },
   ];
   const first = ["Ana", "Ben", "Cleo", "Dov", "Eli", "Fen", "Gus", "Hana", "Ines", "Jae", "Kofi", "Lin"];
-  const peers = Array.from({ length: 30 }, (_, i) => ({
-    id: `p${i}`, role: "peer", kind: "person", label: `${first[i % 12]} ${String.fromCharCode(65 + Math.floor(i / 12))}.`,
-    bandId: bands[i < 6 ? 0 : i < 13 ? 1 : i < 20 ? 2 : i < 26 ? 3 : 4].id,
-  }));
+  const peers = Array.from({ length: dense ? 330 : 30 }, (_, i) => {
+    const j = i % 30;
+    return {
+      id: `p${i}`, role: "peer", kind: "person", label: i < 30
+        ? `${first[i % 12]} ${String.fromCharCode(65 + Math.floor(i / 12))}.` : `Synthetic peer ${i}`,
+      bandId: bands[j < 6 ? 0 : j < 13 ? 1 : j < 20 ? 2 : j < 26 ? 3 : 4].id,
+    };
+  });
   const groups = [
     { id: "greece", role: "thread", kind: "group", label: "Greece trip", bandId: "day" },
     { id: "book", role: "thread", kind: "group", label: "Book club", bandId: "day" },
     { id: "choir", role: "thread", kind: "group", label: "Choir", bandId: "week" },
     { id: "team", role: "thread", kind: "group", label: "Team", bandId: "fortnight" },
   ];
+  if (dense) {
+    bands[4].label = "Undated records from synthetic stations without a recorded observation or reporting interval";
+    groups.push(...Array.from({ length: 50 }, (_, i) => ({
+      id: `team-${i}`, role: "thread", kind: "group", label: `Synthetic group ${i}`, bandId: bands[i % bands.length].id,
+    })));
+  }
   const nodes = [{ id: "me", role: "center", kind: "person", label: "Owner" }, ...peers, ...groups];
   const edges = [
     ...peers.map(({ id }) => ({ id: `e-${id}`, role: "direct", kind: "message", source: "me", target: id, label: "Messages" })),
@@ -195,13 +205,13 @@ export function focusDashboard({ api = window.GraphitiNetwork, hostId, motion = 
     name: "Connections", showDetails: false, layout: { nodeRadius: 9, gap: 18 }, motion: { level: motion, ...(periods && { networkTime: true }) },
     readableLabels: true, memberFan: "focus",
     presentRing: (ring) => ring.kind === "band" ? { label: ring.band.label } : undefined,
-    presentNode: ({ id }) => Object.hasOwn(counts, id) ? {
+    presentNode: ({ id, role }) => role === "thread" ? {
       group: { members: id === "greece" ? members : members.slice(0, 2), countText: counts[id], showCountCaption: true },
     } : undefined,
     onSelectionChange: ({ selection }) => selections.push(selection?.record.id ?? null),
   });
   if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
-  window.focusDashboard = { handle: result.value, members, selections,
+  window.focusDashboard = { handle: result.value, members, selections, bands,
     counts: Object.fromEntries(Object.entries(counts).map(([id, text]) => [text, id])),
     names: Object.fromEntries(nodes.map(({ id, label }) => [label, id])) };
 }

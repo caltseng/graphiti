@@ -211,7 +211,9 @@ const inspectFocus = (map) => map.evaluate((element) => {
     restingCollisions: [...pairs(restingCaptions), ...hits(restingCaptions, [...shapes])],
     restingReach: Math.max(0, ...restingCaptions.map(([, b, anchor]) => anchor ? gap(b, anchor) - anchor.r : Infinity)),
     bands: bands.map((label) => label.textContent),
-    bandCollisions: hits(named(bands, () => 0), [...shapes, ...named([...memberText, ...resting], () => 0), ...marks(faces)]),
+    bandCollisions: [...pairs(named(bands, () => 0)),
+      ...hits(named(bands, () => 0), [...shapes,
+        ...named([...memberText, ...resting, ...shown(".gn-caption-group")], () => 0), ...marks(faces)])],
     faded: {
       nodes: [...shapes.keys()].filter((id) => !kept.has(id))
         .map((id) => opacity(element.querySelector(`[data-network-node="${id}"]`))),
@@ -258,7 +260,6 @@ test("NET-M: a focused group's whole roster reads as a ring apart from the rest 
     assert.equal(rest.leaders, 0, `${width}px: resting captions need no leaders to reach their marks`);
     assert.deepEqual(rest.restingCollisions, [], `${width}px: resting captions and counts avoid every mark`);
     assert.ok(rest.restingReach <= 10, `${width}px: resting captions sit beside their marks (${rest.restingReach}px)`);
-    // The dense 320px map may have no free slot on any ring (font metrics vary); names are then omitted.
     if (width === 797) assert.ok(rest.bands.length > 0, `${width}px: band labels painted`);
     assert.deepEqual(rest.bandCollisions, [], `${width}px: resting band labels avoid marks and captions`);
 
@@ -275,7 +276,7 @@ test("NET-M: a focused group's whole roster reads as a ring apart from the rest 
     assert.equal(open.faded.group, 1);
     assert.ok(open.faded.owner > 0.3 && open.faded.owner < 0.6, `${label}: owner muted`);
     for (const [kind, values] of Object.entries(open.faded)) {
-      // A narrow focus view may have no room left for band names; any that show are faded.
+      // In-map band labels fade with the background; overflow labels are outside the map.
       if (Array.isArray(values)) assert.ok((values.length || kind === "bands") && values.every((value) => value <= 0.2), `${label}: ${kind} faded`);
     }
     await page.mouse.move(0, 0);
@@ -301,6 +302,57 @@ test("NET-M: a focused group's whole roster reads as a ring apart from the rest 
     await page.keyboard.press("Escape");
     restored(await inspectFocus(map), `${label} keyboard Escape`);
     await page.evaluate(() => window.focusDashboard.handle.destroy());
+  }
+});
+
+test("NET-M: dense focus maps paint every band once, using ring-keyed overflow", async (t) => {
+  const page = await open(t, { hasTouch: true });
+  await page.evaluate(async () => {
+    window.GraphitiNetwork = await import("/dist/network-browser.js");
+    const root = document.createElement("main");
+    root.id = "focus-test";
+    document.body.replaceChildren(root);
+    document.body.style.margin = "8px";
+  });
+  const host = page.locator("#focus-test");
+  const map = host.locator(".gn-map");
+  for (const width of [797, 320]) {
+    await page.setViewportSize({ width, height: 824 });
+    await page.evaluate(focusDashboard, { hostId: "focus-test", dense: true });
+    const before = await map.boundingBox();
+    for (const focused of [false, true]) {
+      if (focused) await map.locator('[data-network-node="greece"]').tap();
+      const view = await inspectFocus(map);
+      const label = `${width}px ${focused ? "focused" : "resting"}`;
+      assert.equal(view.focused, focused, label);
+      assert.deepEqual(await map.boundingBox(), before, `${label}: legend does not move or shrink the map`);
+      assert.deepEqual(view.bandCollisions, [], `${label}: on-map labels clear marks and captions`);
+      const { keys, expected, separate, unclipped } = await host.evaluate((element, namesOnMap) => {
+        const entries = [...element.querySelectorAll(".gn-band-overflow li")].filter((entry) => entry.checkVisibility());
+        const legend = element.querySelector(".gn-band-overflow").getBoundingClientRect();
+        const map = element.querySelector(".gn-map").getBoundingClientRect();
+        const separate = !entries.length || legend.top >= map.bottom;
+        const unclipped = entries.every((entry, i) => {
+          const range = document.createRange();
+          range.selectNodeContents(entry);
+          return [...range.getClientRects()].every((rect) => rect.width > 0 && rect.height > 0 &&
+            rect.left >= legend.left && rect.right <= legend.right && rect.top >= legend.top - 2 && rect.bottom <= legend.bottom + 2 &&
+            entries.slice(i + 1).every((other) => {
+              const box = other.getBoundingClientRect();
+              return rect.right <= box.left || rect.left >= box.right || rect.bottom <= box.top || rect.top >= box.bottom;
+            }));
+        });
+        const expected = window.focusDashboard.bands
+          .flatMap(({ label }, i) => namesOnMap.includes(label) ? [] : [`Ring ${i + 1}: ${label}`]);
+        return { keys: entries.map((entry) => entry.textContent), expected, separate, unclipped };
+      }, view.bands);
+      assert.ok(keys.length > 0, `${label}: fixture exercises the fallback`);
+      assert.deepEqual(keys, expected, `${label}: every missed name is printed in ring order`);
+      assert.equal(new Set(view.bands).size, view.bands.length, `${label}: no duplicate map labels`);
+      assert.ok(separate && unclipped, `${label}: legend text fits without overlapping marks, captions, or other entries`);
+    }
+    await page.evaluate(() => window.focusDashboard.handle.destroy());
+    assert.equal(await host.locator(".gn-band-overflow").count(), 0);
   }
 });
 
