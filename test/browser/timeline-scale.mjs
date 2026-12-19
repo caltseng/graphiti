@@ -72,6 +72,129 @@ const markGeometry = (drawing) => drawing.evaluate((svg) => {
   }) };
 });
 
+async function checkMonthsWindow(page, plot) {
+  const snapshot = () => plot.evaluate((viewport) => {
+    const surface = viewport.querySelector(".gt-surface");
+    const { left, right, top, bottom } = viewport.getBoundingClientRect();
+    const rails = [...surface.querySelectorAll("[data-gt-mark]")].map((mark) => mark.dataset.gtMark);
+    const cards = [...surface.querySelectorAll(".gt-labels .gt-label[data-gt-action]")];
+    const routes = [...surface.querySelectorAll(".gt-calendar-wires .gt-calendar-route")];
+    const card = cards.find((button) => {
+      const box = button.getBoundingClientRect();
+      const x = box.left + box.width / 2, y = box.top + box.height / 2;
+      return x > left && x < right && y > top && y < bottom && button.contains(document.elementFromPoint(x, y));
+    });
+    // Dense true-date rails cover most of the lane, so scan a small grid for bare plot.
+    const point = [0.5, 0.35, 0.65, 0.2, 0.8].flatMap((across) => [0.5, 0.35, 0.65, 0.2, 0.8].map((fraction) => ({
+      x: left + (right - left) * across, y: top + (bottom - top) * fraction,
+    }))).find(({ x, y }) => {
+      const hit = document.elementFromPoint(x, y);
+      return surface.contains(hit) && !hit.closest("button");
+    });
+    return { rails, nodes: surface.querySelectorAll("*").length, cards: cards.length,
+      cardKeys: cards.map((button) => button.dataset.gtAction), point, dragging: surface.classList.contains("is-panning"),
+      groups: cards.filter((button) => {
+        if (!button.classList.contains("gt-group-label")) return false;
+        const box = button.getBoundingClientRect();
+        const x = box.left + box.width / 2, y = box.top + box.height / 2;
+        return x > left && x < right && y > top && y < Math.min(bottom, innerHeight);
+      }).map((button) => button.dataset.gtAction),
+      x: viewport.scrollLeft, range: viewport.scrollWidth - viewport.clientWidth,
+      visibleRouteLayers: routes.filter((wire) => wire.style.display !== "none").length, routeLayers: routes.length,
+      card: card && [card.dataset.gtAction, card.getAttribute("aria-label"), card.tabIndex] };
+  });
+  const start = await snapshot();
+  assert.ok(start.rails.length > 0 && start.rails.length < 5_000, "only nearby lifespan rails mount");
+  assert.ok(start.cards < 1_000, "off-screen cards are not mounted");
+  assert.ok(start.visibleRouteLayers > 0 && start.visibleRouteLayers < start.routeLayers,
+    "nearby routes draw while off-screen route layers skip layout");
+  assert.ok(start.range > 0, "the full lane width is retained");
+  const target = start.x < start.range / 2 ? start.range : 0;
+  const scrollTo = async (x) => {
+    await plot.evaluate((viewport, x) => { viewport.scrollLeft = x; }, x);
+    await nextFrame(page);
+  };
+  assert.ok(start.point, "lane drag starts on the plot background");
+  await page.mouse.move(start.point.x, start.point.y);
+  await page.mouse.down();
+  let scrolled;
+  try {
+    await page.mouse.move(start.point.x + (target > start.x ? -20 : 20), start.point.y);
+    await scrollTo(target);
+    scrolled = await snapshot();
+    assert.ok(scrolled.dragging, "the pointer is still held in a lane drag");
+  } finally {
+    await page.mouse.up();
+  }
+  const initialRails = new Set(start.rails);
+  assert.ok(scrolled.rails.some((key) => !initialRails.has(key)), "lane drag reveals previously unmounted rails before release");
+  assert.ok(scrolled.card?.[1] && scrolled.card[2] === 0, "newly visible cards keep names and keyboard access");
+  await scrollTo(start.x);
+  const returned = await snapshot();
+  assert.deepEqual(returned.rails, start.rails, "scrolling back restores rail order");
+  assert.deepEqual(returned.card, start.card, "scrolling back restores the visible card and its name");
+  // Use a settled layout rather than the translated drawing left by the pan measurement.
+  await page.evaluate(() => {
+    const { chart, observatoryDomain } = window.observatory;
+    chart.setView({ ...chart.getView(), domain: observatoryDomain(3) });
+  });
+  await nextFrame(page);
+  await scrollTo(0);
+  const near = await snapshot();
+  await scrollTo(near.range);
+  const far = await snapshot();
+  const reveal = await page.evaluate(({ near, far }) => {
+    const { chart, productionTimeline } = window.observatory;
+    const { start, end } = chart.getView().domain;
+    const edges = productionTimeline(10_000).edges.filter(({ placement }) =>
+      placement.kind === "point" && placement.date.firstDay >= start && placement.date.afterLastDay <= end);
+    const findInternal = (candidates, opposite, fromFar) => {
+      const distant = new Set(opposite);
+      for (const key of candidates) {
+        const [kind, ids] = JSON.parse(key);
+        if (kind !== "group" || distant.has(key)) continue;
+        const members = new Set(ids);
+        const internal = edges.find(({ record }) => members.has(record.source) && members.has(record.target));
+        if (internal) return { key, edge: internal.record.id, fromFar };
+      }
+    };
+    return findInternal(near.groups, far.cardKeys, true) ?? findInternal(far.groups, near.cardKeys, false);
+  }, { near, far });
+  assert.ok(reveal, "the fixture has an internal relationship whose group starts outside one lane window");
+  await scrollTo(reveal.fromFar ? 0 : near.range);
+  const group = plot.locator(`.gt-group-label[data-gt-action=${JSON.stringify(reveal.key)}]`);
+  // A tall preview clamped to the window can cover its own card once open; the hover has landed by then.
+  await group.hover({ timeout: 3_000, force: true });
+  await group.focus();
+  await page.keyboard.press("Tab");
+  assert.ok(await page.evaluate(() => Boolean(document.activeElement.closest(".gt-preview"))),
+    "focus enters the group preview");
+  await scrollTo(reveal.fromFar ? near.range : 0);
+  await page.keyboard.press("Escape");
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.gtAction), reveal.key,
+    "closing the preview restores focus to its off-screen trigger");
+  await page.evaluate(() => document.activeElement.blur());
+
+  await page.evaluate((id) => {
+    const { chart } = window.observatory;
+    chart.setView({ ...chart.getView(), selection: { kind: "edge", id } });
+  }, reveal.edge);
+  await nextFrame(page);
+  await scrollTo(reveal.fromFar ? near.range : 0);
+  assert.ok(!(await snapshot()).cardKeys.includes(reveal.key), "the reveal target starts unmounted");
+  await page.locator("#scale-probe").getByRole("button", { name: "Reveal on timeline", exact: true }).press("Enter");
+  await nextFrame(page);
+  const revealed = await plot.evaluate((viewport, key) => {
+    const card = viewport.querySelector(`.gt-labels [data-gt-action="${CSS.escape(key)}"]`);
+    if (!card) return false;
+    const box = card.getBoundingClientRect(), clip = viewport.getBoundingClientRect();
+    return card === document.activeElement && box.right > clip.left + 16 && box.left < clip.right;
+  }, reveal.key);
+  assert.ok(revealed, "revealing an internal relationship scrolls its group into the lane viewport");
+  return { surfaceNodes: start.nodes, mountedRails: start.rails.length, mountedCards: start.cards,
+    visibleRouteLayers: start.visibleRouteLayers, totalRouteLayers: start.routeLayers };
+}
+
 async function measureZoom(page, button, trace) {
   await button.evaluate((button, trace) => {
     const chart = button.closest(".graphiti-timeline");
@@ -268,7 +391,8 @@ for (const records of recordsByTier) {
         levels[level] = { zoomPaintMs, ...await measurePan(page, plot, orientation, level) };
         assert.equal(await timeline.getAttribute("data-level"), level, "pan preserves the zoom level");
       }
-      const result = { records, orientation, chromium: page.context().browser().version(), firstRenderMs, levels };
+      const monthsWindow = records === 10_000 && orientation === "vertical" ? await checkMonthsWindow(page, plot) : undefined;
+      const result = { records, orientation, chromium: page.context().browser().version(), firstRenderMs, levels, monthsWindow };
       metrics.push(result);
       t.diagnostic(JSON.stringify(result));
       if (records === 10_000 && orientation === "vertical" && process.env.GRAPHITI_TIMELINE_ZOOM_BUDGET === "1") {

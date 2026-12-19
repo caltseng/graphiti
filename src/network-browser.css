@@ -147,6 +147,11 @@
   background: var(--gn-panel); font-size: 0.75rem; line-height: 1.2;
 }
 .gn-caption-band { color: var(--gn-muted); }
+.gn-band-overflow:not([hidden]) {
+  display: flex; flex-wrap: wrap; gap: .2em 1em; list-style: none;
+  padding: 0; margin: .3em 0 0; color: var(--gn-muted); font-size: .85em;
+}
+.gn-band-overflow li { min-width: 0; white-space: pre-wrap; }
 /* Important: settles over the date slider's inline mark opacity; exiting marks keep their fade-out. */
 .gn-focus-view :is(.gn-node, .gn-edge, .gn-ring, .gn-node-badges > *):not([data-network-focus], [data-network-exiting]),
 .gn-focus-view .gn-caption:not(.gn-caption-member, .gn-caption-group),

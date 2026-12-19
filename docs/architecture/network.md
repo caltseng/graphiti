@@ -328,13 +328,21 @@ role clipping, and `"inset"` keeps the original inset image.
 
 Return a `label` from `presentRing` to paint host text next to that band or
 unbanded thread ring. The label is plain text and moves to a collision-free
-slot on the ring; it is omitted when no such slot is visible. Return a
+slot on the ring. If none is visible, only [focus-mode maps](#group-focus-view)
+show that label in the fallback key. Return a
 nonblank string from `selectionLabel(selection, observation)` to replace the
 generated node or relationship name, including in the picker, without
 changing its value. A member may similarly provide `accessibleLabel`.
 Omitting these options preserves the original paged fan and generated names.
 
 #### Group focus view
+
+At rest and with a roster open, focus-mode maps first try the shared gutter
+angle, then nearby angles on each ring. A label that cannot fit in full appears
+once in a wrapping key immediately below the map, outside its drawing area.
+The key uses actual ring numbers from the center outward, including gaps for
+unlabeled rings, and names the separate unbanded threads ring explicitly.
+It takes no space when all labels fit and does not move or shrink the map.
 
 Set `memberFan: "focus"` to open the same whole-roster rings as a
 [focus view](../design/mocks/network/focus.svg). Opening a group keeps the

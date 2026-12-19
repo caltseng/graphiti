@@ -62,6 +62,41 @@ that coverage; 32 runs is not a general requirement. Report misses and missing
 samples rather than retrying until green. Keep the existing samplers and
 thresholds.
 
+### Dense vertical months visibility
+
+The 10,000-record Observatory click at 1440x900 keeps the 2,550 ms months
+and 850 ms decades ceilings. In the [comparison run for `010423c`](https://github.com/caltseng/graphiti/actions/runs/50528433064),
+Chromium 145.0.7632.6 on Ubuntu 24.04 / EPYC 9V74 measured 2,722.2 ms
+for months and 669.6 ms for decades. The [later `210c068` comparison run](https://github.com/caltseng/graphiti/actions/runs/50530811628)
+measured 1,189.5 ms and 690.3 ms on Xeon 6975P-C. These are different
+revisions and runner classes, not repeated samples of the same head.
+[The comparison PR's local trace](https://github.com/caltseng/graphiti/pull/165/files)
+reported 135,712 surface nodes after settle, 7,464 rails and 36 visible labels;
+the first forced style and layout reads cost 565 ms and 265 ms respectively.
+That trace included the parallel rail-design change and is not a hosted timing sample.
+
+The [hosted `43d4628` diagnostic](https://github.com/caltseng/graphiti/actions/runs/50532265713/artifacts/17327871270)
+used the same Chromium version and EPYC 9V74 runner class as the first
+comparison run. It measured 1,048.2 ms for months (traced) and 615.7 ms for
+decades (untraced). Between the months click and axis-and-plot markers, the
+longest renderer style recalculation was 66.7 ms and the longest layout was
+109.3 ms. After pan settled, 80,257 surface descendants remained, with 303
+mounted rails, 15 mounted cards, and 45 of 6,310 route layers displayed.
+Hidden route layers count toward DOM size, but not layout. The local reference
+and hosted trace use different revisions and measurements, so these figures
+describe the observed work rather than a controlled speedup.
+
+The [uninstrumented `fec6976` run](https://github.com/caltseng/graphiti/actions/runs/50533065824)
+landed on EPYC 7763 and failed before reporting 10,000-record vertical sample
+data: its interaction fixture could not find a card that opened a preview.
+That run did not satisfy either the interaction gate or the runner coverage.
+
+The release check uses one uninstrumented PR cohort on Ubuntu 24.04, with
+one EPYC 9V74 sample (the runner class with the recorded miss). Both existing
+budgets, the lane-drag, keyboard-focus and relationship-reveal regressions, and all required jobs
+must pass. A missing artifact or a different CPU class does not satisfy this
+coverage; a timing miss is not retried to obtain a pass.
+
 ## Phone calendar click zoom
 
 The Observatory calendar regression clicks Zoom in once from the fitted
@@ -696,7 +731,10 @@ Hosted vertical zoom results, in ms (budgets 450 / 850 / 2,800 / 2,550):
 | `6849b35` | EPYC 9V74 | — | 896.3 | — | 1,661.3 |
 | `010423c` | EPYC 9V74 | 322.3 | 669.6 | 1,435.5 | 2,722.2 |
 
-#### Vertical months (open)
+#### Vertical months
+
+Since then, `210c068` met the months budget on its own hosted run: Xeon
+6975P-C, months 1,189.5 ms. The analysis below came before that run.
 
 `010423c` passes decades on the slower runner but misses months by 172 ms.
 The same design has measured 1,454–2,722 ms for hosted months across five
@@ -719,6 +757,22 @@ run in the frame anyway. Shrinking it means not rendering off-screen rails
 (only 36 of 7,464 labels are visible at months), which is a change to how
 the plot renders rather than to this design. Merging end caps per lane would
 remove about 6,000 nodes, but it would lose per-rail emphasis.
+
+Off-screen culling (#168) then landed on `main`, and this branch adopts it.
+Dense vertical months mount each named rail and its card only while their
+plot bounds are near the window. Name controls already followed the
+window. Every rail's geometry still counts as an obstacle, so caption and
+name placement doesn't change. A local 10,000-record vertical run mounted
+130 rails and 46 cards (93,406 surface nodes), and months zoomed in
+1,327 ms. Three changes to #168's months-window probe follow this layout:
+
+- It looks for bare plot on a small grid, because dense rails cover the
+  lane's centre line.
+- It picks a group card whose centre is inside the viewport.
+- It forces the hover on that card, because its tall preview can be
+  clamped over the card once open.
+
+The assertions are unchanged.
 
 ### Two-axis zoom
 
@@ -1693,8 +1747,8 @@ Chromium replayed a synthetic 31-node dashboard with five bands, four groups
 and a 12-member Greece trip group (four members also on the map) at 797 and
 320 CSS px. At rest there were no leaders and no caption, count or band-label
 collisions; every resting caption was within 10 px of its mark. Band names
-were painted at 797 px; at 320 px a name may be omitted when its ring has no
-free slot, which depends on font metrics. With the group
+were painted at 797 px; before the ring-key fallback, labels could be omitted
+at 320 px when their rings had no free slot. With the group
 open, all 12 portraits had connectors and none overlapped the owner, the group,
 members' map marks or each other. Member names were within 6 px of their
 portraits and overlapped no kept mark or portrait. The group stayed at opacity

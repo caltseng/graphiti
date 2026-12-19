@@ -8,6 +8,7 @@ import { columnCurve } from "./timeline-vertical.js";
 import { timeScale, type LabelSize, type Point, type Timeline, type TimelineEdge,
   type TimelineView, type layoutTimeline } from "./timeline.js";
 import type { NormalizedPlacement } from "./temporal.js";
+import type { PlotVisibility } from "./timeline-visibility.js";
 
 type Rect = Point & LabelSize;
 export interface DetailRelationships<N extends GraphNode, E extends GraphEdge> {
@@ -202,6 +203,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
   memberOrigins: ReadonlyMap<string, Point>,
   measureBatch?: <T>(reads: readonly (() => T)[]) => T[],
   plan = planDetailRelationships(view, frame.length, layout, detail), chunked = false, batchCaptionProbes = false,
+  visibility?: PlotVisibility, retainAction?: (key: string) => boolean, retainControl?: (node: Element) => boolean,
 ) {
   const { element, vertical, point, within } = frame;
   const along = vertical ? "y" : "x", cross = vertical ? "x" : "y";
@@ -216,7 +218,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
   const space = captionSpace(occupied, cross);
   const onPathBlocked = (rect: Rect) => space.blocked(rect, 2);
   const put = (button: HTMLButtonElement, text: string, p: Point, parent: SVGGElement,
-    curve?: { path: PathGeometry; length: number }) => {
+    curve?: { path: PathGeometry; length: number }, retained = false) => {
     const endpoint = button.classList.contains("gt-wire-stub");
     const box = measure(text, endpoint);
     const onPath = curve && placeRouteLabel(curve.path, box, bounds, onPathBlocked,
@@ -249,6 +251,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
     const rect = onPath ?? near ?? narrow;
     button.classList.toggle("gt-edge-label-wrap", !endpoint && !!narrow);
     if (!rect) {
+      visibility?.forget(button);
       button.classList.remove("gt-edge-label", "gt-edge-label-text");
       button.removeAttribute("style");
       overflow.push(button);
@@ -258,6 +261,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
       y: Math.max(rect.y, Math.min(p.y, rect.y + rect.height)) }, "gt-leader", parent) : undefined;
     button.classList.add("gt-edge-label", "gt-edge-label-text");
     fit(button, rect.x, rect.y, rect, labels);
+    visibility?.layer(button, rect, () => retained || Boolean(retainControl?.(button)));
     space.add(rect);
     return leader;
   };
@@ -281,6 +285,16 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
     wire.dataset.routeIds = ends.dataset.routeIds = key;
     if (emphasis) wire.dataset.story = ends.dataset.story = emphasis;
     const selected = view.selection?.kind === "edge" && ids.includes(view.selection.id);
+    const retained = selected || Boolean(visibility && retainAction?.(badge.dataset.gtAction!));
+    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+    const include = (...points: Point[]) => {
+      if (!visibility) return;
+      for (const { x, y } of points) {
+        left = Math.min(left, x); right = Math.max(right, x);
+        top = Math.min(top, y); bottom = Math.max(bottom, y);
+      }
+    };
+    const activeTips: Element[] | undefined = visibility ? [] : undefined;
     const emphasize = () => {
       for (const part of [wire, ends]) part.toggleAttribute("data-active", selected || badge.matches(":hover, :focus-visible"));
     };
@@ -292,6 +306,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
     };
     const stub = (at: Point, other: string, prefix: string, direction: number, edgeId: string, permanent = true) => {
       const tip = point(within(at[along] + direction * 18), at[cross] + direction * 10);
+      include(at, tip);
       const segment = element("g", {}, wire);
       const name = detail.label(other);
       const text = `${prefix} ${name}`;
@@ -309,10 +324,13 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
         button.className = "gt-wire-stub";
         button.dataset.gtAction = memberActionKey("stub", [edgeId, prefix]);
         button.addEventListener("click", (event) => { event.stopPropagation(); detail.reveal(other); });
+        activeTips?.push(button);
         return button;
       };
       const fixed = permanent ? createTip() : undefined;
-      if (fixed && emphasis !== "quiet") permanentTips.push(() => { put(fixed, text, tip, wire); });
+      if (fixed && emphasis !== "quiet") permanentTips.push(() => {
+        put(fixed, text, tip, wire, undefined, retained || Boolean(retainAction?.(fixed.dataset.gtAction!)));
+      });
       let button = fixed;
       let leader: SVGLineElement | undefined;
       let neededOverflow = false;
@@ -330,10 +348,14 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
           neededOverflow ||= overflow.includes(button);
         } else if (state === "neither-visible" && neededOverflow) {
           // Keep the fallback reachable as the reader scrolls down to its disclosure.
+          visibility?.forget(button);
           button.classList.remove("gt-edge-label", "gt-edge-label-text");
           button.removeAttribute("style");
           overflow.push(button);
-        } else button.remove();
+        } else {
+          visibility?.forget(button);
+          button.remove();
+        }
       };
     };
     let labelAt: Point | undefined, labelCurve: { path: PathGeometry; length: number } | undefined;
@@ -350,8 +372,9 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
       if (a && start && (start.anchorDay === null || placement.kind === "uncertain")) {
         const end = placement.kind === "uncertain" ? placement.window.afterLastDay : start.afterLastDay;
         const early = scale.project(start.firstDay), late = scale.project(end);
-        frame.line(point(within(early), a[cross]), point(within(late), a[cross]),
-          "gt-route gt-reference", wire);
+        const from = point(within(early), a[cross]), to = point(within(late), a[cross]);
+        include(from, to);
+        frame.line(from, to, "gt-route gt-reference", wire);
       }
       const card = tm?.label;
       const targetOnPlot = b && frame.visible(b[along]) && card && tm.entry.kind === "node";
@@ -375,6 +398,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
         const curve = element("g", {}, wire);
         const tips = element("g", {}, ends);
         const [c1, c2] = port?.controls ?? [point(sa[along], bend), point(tb[along], bend)];
+        include(sa, c1, c2, tb);
         const d = port?.d ?? `M ${coords(sa)} C ${coords(c1)} ${coords(c2)} ${coords(tb)}`;
         stroke(d, curve);
         // Geometry comes entirely from the curve; keep reads off the SVG tree.
@@ -407,10 +431,18 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
       } else {
         badgeTexts.add(caption);
         captions.push(() => {
-          put(badge, caption, anchor, wire, labelCurve);
+          put(badge, caption, anchor, wire, labelCurve, retained);
           if (overflow.at(-1) === badge) badge.textContent = title;
         });
       }
+    }
+    if (visibility && left !== Infinity) {
+      // A leader may reach 240 px away from the path; include it even when only the leader is in view.
+      const box = { x: left - 248, y: top - 248, width: right - left + 496, height: bottom - top + 496 };
+      const keep = () => retained || Boolean(retainControl &&
+        (retainControl(badge) || activeTips?.some(retainControl)));
+      visibility.layer(wire, box, keep);
+      visibility.layer(ends, box, keep);
     }
   }
   if (chunked) yield;

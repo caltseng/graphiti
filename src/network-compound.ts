@@ -8,6 +8,7 @@ type RecordMark<N> = NetworkPoint & { node: N; mark: SVGElement; style?: Network
 type Camera = NetworkPoint & { scale: number; width: number; height: number; radius: number };
 type Box = { left: number; right: number; top: number; bottom: number };
 type Caption = { label: HTMLElement; width: number; height: number; leader: SVGLineElement | undefined };
+type BandCaption = Caption & { radius: number; overflow: HTMLLIElement | undefined; clipped?: boolean };
 type CaptionPlacement = "primary" | "nearby" | "compound" | "anchored";
 type EdgeMark = { source: string; target: string; mark: SVGElement };
 const hasCaption = (text: unknown): text is string => typeof text === "string" && Boolean(text.trim());
@@ -93,7 +94,7 @@ function fanPoints(anchor: NetworkPoint, count: number, width: number, height: n
 export function networkCompound<N extends NetworkNode>(surface: HTMLElement, signal: AbortSignal, readableLabels: boolean,
   commit: (id: string) => void, activate: ((group: N, member: NetworkMemberPresentation) => void) | undefined,
   mapLabel: SVGTextElement, ringFan: boolean, offsetLayer: SVGGElement, paintBandLabels: boolean,
-  focusView = false, glide: () => boolean = () => false) {
+  focusView = false, glide: () => boolean = () => false, bandOverflow?: HTMLUListElement) {
   const doc = surface.ownerDocument;
   const win = doc.defaultView!;
   const root = el(doc, "div", "gn-overlay");
@@ -127,7 +128,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
   let nodeBadges: { id: string; chips: HTMLElement }[] = [];
   let badgeBoxes: Box[] = [];
   let captions: (Caption & { id: string })[] = [];
-  let bandCaptions: (Caption & { radius: number })[] = [];
+  let bandCaptions: BandCaption[] = [];
   let fallbackCaptions: typeof captions = [];
   let countCaptions: (Caption & { id: string })[] = [];
   let memberCaptions: (Caption | undefined)[] = [];
@@ -358,7 +359,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       label.hidden && visible.has(id) && !(groupCaption && id === paintedGroup));
     if (displaced.length && !compoundCaptions) reserveDetails();
     for (const caption of displaced) place(caption, visible.get(caption.id), radius, "nearby");
-    function gutter({ radius: ring, width: labelWidth, height: labelHeight }: Caption & { radius: number }, angle: number) {
+    function gutter({ radius: ring, width: labelWidth, height: labelHeight }: BandCaption, angle: number) {
       const point = projectPoint({ x: ring * Math.cos(angle), y: ring * Math.sin(angle) });
       // Across the ring line, else just outside or inside it, on the same angle.
       for (const y of [point.y - labelHeight / 2, point.y - labelHeight - 3, point.y + 3]) {
@@ -368,26 +369,53 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       }
     }
     function placeGutter() {
+      const unmeasured = bandCaptions.filter(({ clipped }) => clipped === undefined);
+      for (const { label } of unmeasured) label.hidden = false;
+      for (const caption of unmeasured) {
+        const text = caption.label.firstElementChild!;
+        // The initial draw can run before the map is attached.
+        if (!text.clientHeight) continue;
+        caption.clipped = text.scrollWidth > text.clientWidth || text.scrollHeight > text.clientHeight;
+        caption.height = Math.max(caption.height, text.clientHeight);
+      }
+      if (fanPositions.length) {
+        const origin = surface.getBoundingClientRect();
+        const x = origin.left + surface.clientLeft, y = origin.top + surface.clientTop;
+        for (const name of fan.querySelectorAll(".gn-member-name:not([hidden])")) {
+          const rect = name.getBoundingClientRect();
+          reserveVisible({ left: rect.left - x, right: rect.right - x, top: rect.top - y, bottom: rect.bottom - y });
+        }
+      }
       // Band names share one angle: the top, or the nearest angle round the map where most names fit.
+      const eligible = bandCaptions.filter(({ clipped }) => !clipped);
       const angles = Array.from({ length: 48 }, (_, i) => -Math.PI / 2 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * Math.PI / 24);
       let best = angles[0]!, fits = -1;
       for (const angle of angles) {
-        if (fits === bandCaptions.length) break;
-        const count = bandCaptions.filter((caption) => gutter(caption, angle)).length;
+        if (fits === eligible.length) break;
+        const count = eligible.filter((caption) => gutter(caption, angle)).length;
         if (count > fits) [best, fits] = [angle, count];
       }
+      const nearest = angles.sort((a, b) => turn(a - best) - turn(b - best));
+      let hasOverflow = false;
       for (const caption of bandCaptions) {
         // A name that misses the shared angle takes the free angle on its own ring closest to it.
-        let slot = gutter(caption, best);
-        for (const angle of [...angles].sort((a, b) => turn(a - best) - turn(b - best))) {
-          if (slot) break;
-          slot = gutter(caption, angle);
+        let slot;
+        if (!caption.clipped) {
+          for (const angle of nearest) {
+            slot = gutter(caption, angle);
+            if (slot) break;
+          }
         }
         caption.label.hidden = !slot;
+        if (caption.overflow) {
+          caption.overflow.hidden = Boolean(slot);
+          hasOverflow ||= !slot;
+        }
         if (!slot) continue;
         position(caption.label, slot);
         reserve(slot.box);
       }
+      if (bandOverflow) bandOverflow.hidden = !hasOverflow;
     }
     function turn(angle: number) {
       const a = Math.abs(angle) % (2 * Math.PI);
@@ -867,7 +895,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       return true;
     },
     get interactive() { return readableLabels || groups.length > 0; },
-    replace(next: readonly RecordMark<N>[], bands: readonly { radius: number; label: string }[], edges: readonly EdgeMark[] = []) {
+    replace(next: readonly RecordMark<N>[], bands: readonly { radius: number; label: string; key: string }[], edges: readonly EdgeMark[] = []) {
       if (root.contains(activeIn(surface))) surface.focus({ preventScroll: true });
       hovering = focusing = suppressed = pointedMember = focusedMember = undefined;
       hoverOrigin = undefined;
@@ -876,11 +904,17 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       groups = next.filter(({ style }) => style?.group).map(({ node }) => node.id);
       surface.classList.toggle("gn-room-for-rings", ringFan &&
         next.some(({ style }) => (style?.group?.members.length ?? 0) > 16));
-      bandCaptions = bands.map(({ radius, label }) => {
+      bandCaptions = bands.map(({ radius, label, key }) => {
         const caption = makeCaption(label);
         caption.label.classList.add("gn-caption-band");
-        return { ...caption, radius };
+        const overflow = bandOverflow ? el(doc, "li", "", `${key}: ${label}`) : undefined;
+        if (overflow) overflow.hidden = true;
+        return { ...caption, radius, overflow };
       });
+      if (bandOverflow) {
+        bandOverflow.hidden = true;
+        bandOverflow.replaceChildren(...bandCaptions.flatMap(({ overflow }) => overflow ? [overflow] : []));
+      }
       countCaptions = next.flatMap(({ node, style }) => style?.group?.showCountCaption && hasCaption(style.group.countText)
         ? [{ id: node.id, ...makeCaption(style.group.countText, "count") }] : []);
       compoundCaptions = ringFan || countCaptions.length > 0 ||
@@ -919,6 +953,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     view(next: Camera, selected: string | undefined, enabled: boolean, refreshed = false) {
       root.hidden = !enabled || (!readableLabels && !groups.length && !nodeBadges.length && !paintBandLabels);
       if (root.hidden) {
+        if (bandOverflow) bandOverflow.hidden = true;
         if (focusView && paintedGroup !== undefined) {
           roster = [];
           applyFocus(paintedGroup = undefined);
