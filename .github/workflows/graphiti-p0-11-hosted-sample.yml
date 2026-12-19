@@ -1,0 +1,50 @@
+name: Graphiti P0-11 hosted sample
+
+on:
+  push:
+    branches: [phalanx/evidence-60cbd0a7d00f4683b4f3b7e1ad925cd6]
+
+permissions:
+  contents: read
+
+jobs:
+  sample:
+    name: Observatory 10k vertical (${{ matrix.sample }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        sample: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 1c46efabdabd9a982024a0c1c161d9f9532d9611
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm install --ignore-scripts --no-package-lock
+      - run: npm exec -- playwright install --with-deps chromium
+      - run: npm run build
+      - name: Sample the unchanged P0-11 workload
+        run: |
+          printf 'UTC=%s revision=%s image=%s imageVersion=%s\n' \
+            "$(date -u +%FT%TZ)" "$(git rev-parse HEAD)" "$ImageOS" "$ImageVersion"
+          lscpu | grep '^Model name:'
+          node --test --test-name-pattern='^P0-11: 10000 records, vertical, all four zoom levels$' test/browser/timeline-scale.mjs
+        env:
+          GRAPHITI_SCALE_ZOOM_TRACE: ${{ runner.temp }}/scale
+          GRAPHITI_SCALE_ZOOM_TRACE_LEVELS: decades
+          GRAPHITI_TIMELINE_BENCHMARK_OUTPUT: ${{ runner.temp }}/timeline-scale.json
+          GRAPHITI_TIMELINE_ZOOM_BUDGET: '1'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ !cancelled() }}
+        with:
+          name: p0-11-sample-${{ matrix.sample }}
+          path: |
+            ${{ runner.temp }}/scale-decades.json
+            ${{ runner.temp }}/timeline-scale.json
+          if-no-files-found: error
+          retention-days: 14
