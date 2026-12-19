@@ -237,13 +237,20 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
     const card = rail + cardInset;
     const placed: { entry: TimelineEntry<N>; glyph: ReturnType<typeof glyphFor>; size: LabelSize;
       track: number; line: number }[] = [];
+    const cardEnds: number[] = [];
     const ends: number[][] = [];
     const depths: number[] = [];
     while (index < entries.length && members(entries[index]!)[0]!.lane === lane) {
       const entry = entries[index]!;
       const glyph = glyphFor(entry, scale.project);
-      const slot = assigned[index]!;
+      let slot = assigned[index]!;
       const size = sizes[index++]!;
+      if (!measuredPacking) {
+        // Preserve Fit clusters while giving wide, whole-word cards enough room at their true dates.
+        const free = cardEnds.findIndex(end => end + anchoredTrackGap - 1e-6 <= glyph.start);
+        slot = free < 0 ? cardEnds.length : free;
+        cardEnds[slot] = glyph.start + size.width;
+      }
       const end = members(entry).some(({ placement }) => placement.kind === "interval" && placement.end.kind === "ongoing")
         ? scale.project(extentEnd) : Math.max(glyph.endPrecision?.[1] ?? glyph.end ?? glyph.start,
           glyph.startPrecision?.[1] ?? glyph.start);

@@ -1777,14 +1777,19 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       routeName,
       measureBatch,
       measureRoute,
-      measureLifespanName: (text: string, maxWidth: number) =>
-        measureNode(JSON.stringify(["lifespan-name", text, maxWidth]), () => {
-          const probe = timelineButton(doc, text);
-          probe.className = "gt-lifespan-name";
-          styleMeasurement(probe, maxWidth, true);
-          probe.style.minInlineSize = "0";
-          return probe;
-        }, "cards"),
+      measureLifespanName: (text: string, maxWidth: number, available: number) => {
+        const read = (wholeWords: boolean) =>
+          measureNode(JSON.stringify(["lifespan-name", text, maxWidth, wholeWords]), () => {
+            const probe = timelineButton(doc, "", text);
+            probe.className = "gt-lifespan-name";
+            probe.append(el(doc, "span", "", text));
+            styleMeasurement(probe, maxWidth, true);
+            probe.style.minInlineSize = wholeWords ? "min-content" : "0";
+            return probe;
+          }, "cards");
+        const size = read(true);
+        return size.width <= available ? size : read(false);
+      },
       restoreLifespanFocus: (card?: HTMLButtonElement) => (card ?? viewport).focus({ preventScroll: true }),
       ...(vertical && uprightCompact && !columns ? {
         measureRouteBatch: (texts: readonly string[]) => { measureBatch(texts.map((text) => () => measureRoute(text))); },

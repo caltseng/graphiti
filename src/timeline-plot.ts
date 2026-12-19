@@ -58,7 +58,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   laneHeading: (lane: string, title: string) => HTMLElement,
   captions: RouteCaptions<E> & {
     measureRoute: MeasureDetailCaption;
-    measureLifespanName: (text: string, maxWidth: number) => LabelSize;
+    measureLifespanName: (text: string, maxWidth: number, available: number) => LabelSize;
     restoreLifespanFocus: (card?: HTMLButtonElement) => void;
     measureBatch?: <T>(reads: readonly (() => T)[]) => T[];
     level?: TimelineLevel;
@@ -174,7 +174,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   const tracks = new Map<string, {
     target: SVGGElement; card: HTMLButtonElement; label: Box; rail: number; start: number; end: number;
     bounds: RailBounds; makeControl: () => HTMLButtonElement; parent: HTMLElement; text: string; name?: HTMLButtonElement;
-    hitWidth?: number; alternateSides?: readonly number[];
+    hitWidth?: number; alternateSides?: { depth: number; positions: number[] };
     anchor?: number; cross?: number; nameSize?: LabelSize; mode?: "name" | "hit" | "hidden";
   }>();
   const along = vertical ? "y" : "x", across = vertical ? "x" : "y";
@@ -290,17 +290,27 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     let restoreFocus = false, focusCard: HTMLButtonElement | undefined;
     const inWindow = (box: Box) => box[along] < far && box[along] + box[alongSize] > near &&
       box[across] < crossFar && box[across] + box[acrossSize] > crossNear;
+    const intersects = ({ start, end, rail }: RailBounds) =>
+      far > near && start < far && end > near && rail >= crossNear && rail <= crossFar;
+    const fitsCard = (label: Box) => label[along] >= near && label[along] + label[alongSize] <= far &&
+      label[across] >= crossNear && label[across] + label[acrossSize] <= crossFar;
+    const available = Math.floor(vertical ? crossFar - crossNear : far - near);
+    const measureNames: (() => readonly [string, LabelSize])[] = [];
+    if (available > 0) for (const [key, { label, bounds, text }] of tracks) {
+      if (intersects(bounds) && !fitsCard(label)) {
+        measureNames.push(() => [key, captions.measureLifespanName(text, Math.min(label.width, available), available)]);
+      }
+    }
+    const nameSizes = new Map(captions.measureBatch?.(measureNames) ?? measureNames.map(read => read()));
     const visibleCaptions: Box[] = [];
     for (const [button, rect] of captionBoxes) if (inWindow(rect) && button.isConnected) visibleCaptions.push(rect);
     const visibleObstacles = new Map<HTMLElement, { cards: Box[]; rails: RailBounds[] }>();
     const laneRanges = layout.laneBands.filter(({ cross }) => cross[0] < crossFar + 5 && cross[1] > crossNear - 5);
     const names: Box[] = [];
-    for (const track of tracks.values()) {
+    for (const [key, track] of tracks) {
       const { label, rail, start, end, parent } = track;
-      const intersects = far > near && start < far && end > near && rail >= crossNear && rail <= crossFar;
-      const cardFits = label[along] >= near && label[along] + label[alongSize] <= far &&
-        label[across] >= crossNear && label[across] + label[acrossSize] <= crossFar;
-      if (!intersects) {
+      const cardFits = fitsCard(label);
+      if (!intersects(track.bounds)) {
         if (track.mode !== "hidden") {
           if (track.name === focus) {
             restoreFocus = true;
@@ -373,7 +383,8 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
             .filter(other => other.rail !== rail && other.start < end && other.end > start)
             .flatMap(other => [other.rail - other.width / 2 - depth - 2, other.rail + other.width / 2 + 2]))]
             .filter(at => at !== cross && at !== opposite).sort((a, b) => Math.abs(a - cross) - Math.abs(b - cross));
-        const alternate = size === label ? (track.alternateSides ??= alternateSides()) : alternateSides();
+        if (track.alternateSides?.depth !== depth) track.alternateSides = { depth, positions: alternateSides() };
+        const alternate = track.alternateSides.positions;
         for (const side of alternate) {
           const anchor = findAnchor(side);
           if (anchor !== undefined) return { anchor, cross: side, size };
@@ -402,11 +413,8 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
           }
         }
       };
-      let slot = locateName(label);
-      if (!slot && !cardFits) {
-        const width = Math.floor(Math.min(label.width, vertical ? crossFar - crossNear : far - near));
-        if (width > 0) slot = locateName(captions.measureLifespanName(track.text, width));
-      }
+      const measured = nameSizes.get(key);
+      const slot = measured && locateName(measured);
       if (slot) names.push({ ...slot.size, ...point(slot.anchor, slot.cross) });
       const mode = slot ? "name" : "hit";
       const name = track.name ??= track.makeControl();
