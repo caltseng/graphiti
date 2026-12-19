@@ -211,6 +211,8 @@ const inspectFocus = (map) => map.evaluate((element) => {
     restingCollisions: [...pairs(restingCaptions), ...hits(restingCaptions, [...shapes])],
     restingReach: Math.max(0, ...restingCaptions.map(([, b, anchor]) => anchor ? gap(b, anchor) - anchor.r : Infinity)),
     bands: bands.map((label) => label.textContent),
+    clippedBands: bands.filter(({ firstElementChild: text }) =>
+      text.scrollWidth > text.clientWidth || text.scrollHeight > text.clientHeight).map((label) => label.textContent),
     bandCollisions: [...pairs(named(bands, () => 0)),
       ...hits(named(bands, () => 0), [...shapes,
         ...named([...memberText, ...resting, ...shown(".gn-caption-group")], () => 0), ...marks(faces)])],
@@ -327,6 +329,7 @@ test("NET-M: dense focus maps paint every band once, using ring-keyed overflow",
       assert.equal(view.focused, focused, label);
       assert.deepEqual(await map.boundingBox(), before, `${label}: legend does not move or shrink the map`);
       assert.deepEqual(view.bandCollisions, [], `${label}: on-map labels clear marks and captions`);
+      assert.deepEqual(view.clippedBands, [], `${label}: no band label is clipped in the gutter`);
       const { keys, expected, separate, unclipped } = await host.evaluate((element, namesOnMap) => {
         const entries = [...element.querySelectorAll(".gn-band-overflow li")].filter((entry) => entry.checkVisibility());
         const legend = element.querySelector(".gn-band-overflow").getBoundingClientRect();
@@ -354,6 +357,14 @@ test("NET-M: dense focus maps paint every band once, using ring-keyed overflow",
     await page.evaluate(() => window.focusDashboard.handle.destroy());
     assert.equal(await host.locator(".gn-band-overflow").count(), 0);
   }
+  await page.setViewportSize({ width: 797, height: 824 });
+  await page.evaluate(focusDashboard, { hostId: "focus-test", longBand: true });
+  const longName = await page.evaluate(() => window.focusDashboard.bands[4].label);
+  await host.getByRole("list", { name: "Band labels" }).getByText(`Ring 5: ${longName}`, { exact: true }).waitFor();
+  const sparse = await inspectFocus(map);
+  assert.ok(sparse.bands.length > 0, "sparse map still uses available gutter space");
+  assert.ok(!sparse.bands.includes(longName), "initial attachment measures the full label before keeping it on the map");
+  await page.evaluate(() => window.focusDashboard.handle.destroy());
 });
 
 test("NET-M: the focus camera glides only at full motion", async (t) => {

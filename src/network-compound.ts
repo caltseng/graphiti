@@ -8,7 +8,7 @@ type RecordMark<N> = NetworkPoint & { node: N; mark: SVGElement; style?: Network
 type Camera = NetworkPoint & { scale: number; width: number; height: number; radius: number };
 type Box = { left: number; right: number; top: number; bottom: number };
 type Caption = { label: HTMLElement; width: number; height: number; leader: SVGLineElement | undefined };
-type BandCaption = Caption & { radius: number; overflow?: HTMLLIElement; clipped?: boolean };
+type BandCaption = Caption & { radius: number; overflow: HTMLLIElement | undefined; clipped?: boolean };
 type CaptionPlacement = "primary" | "nearby" | "compound" | "anchored";
 type EdgeMark = { source: string; target: string; mark: SVGElement };
 const hasCaption = (text: unknown): text is string => typeof text === "string" && Boolean(text.trim());
@@ -373,6 +373,8 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       for (const { label } of unmeasured) label.hidden = false;
       for (const caption of unmeasured) {
         const text = caption.label.firstElementChild!;
+        // The initial draw can run before the map is attached.
+        if (!text.clientHeight) continue;
         caption.clipped = text.scrollWidth > text.clientWidth || text.scrollHeight > text.clientHeight;
         caption.height = Math.max(caption.height, text.clientHeight);
       }

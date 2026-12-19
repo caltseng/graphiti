@@ -160,7 +160,8 @@ export function compoundDashboard({ api = window.compoundAPI, size = 41, motion 
 }
 
 // A 12-member group on the innermost band beside dense neighbors, as in the owner's 797px side panel.
-export function focusDashboard({ api = window.GraphitiNetwork, hostId, motion = "off", size = 12, periods, dense = false } = {}) {
+export function focusDashboard({ api = window.GraphitiNetwork, hostId, motion = "off", size = 12, periods,
+  dense = false, longBand = dense } = {}) {
   const root = hostId ? document.getElementById(hostId) : document.querySelector("main");
   const bands = [
     { id: "day", label: "Snapshot day" }, { id: "week", label: "1–6 days before" },
@@ -182,8 +183,8 @@ export function focusDashboard({ api = window.GraphitiNetwork, hostId, motion = 
     { id: "choir", role: "thread", kind: "group", label: "Choir", bandId: "week" },
     { id: "team", role: "thread", kind: "group", label: "Team", bandId: "fortnight" },
   ];
+  if (longBand) bands[4].label = "Undated records from synthetic stations without a recorded observation or reporting interval";
   if (dense) {
-    bands[4].label = "Undated records from synthetic stations without a recorded observation or reporting interval";
     groups.push(...Array.from({ length: 50 }, (_, i) => ({
       id: `team-${i}`, role: "thread", kind: "group", label: `Synthetic group ${i}`, bandId: bands[i % bands.length].id,
     })));
