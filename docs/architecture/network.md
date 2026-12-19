@@ -345,8 +345,8 @@ owner and members' own map marks so portraits never sit on them. Member names
 sit on the outer side of their portrait, or as a compact name under it when
 that is the only collision-free slot. Resting group, count and node captions
 stay beside their marks without leaders, and optional band names share one
-gutter angle (top first) across their rings; a name is omitted when no shared
-slot is free. Closing the group, Escape or hiding the map removes every focus
+gutter angle (top first) across their rings; a name that misses it takes the
+nearest free angle on its own ring and is omitted only when none is free. Closing the group, Escape or hiding the map removes every focus
 class and attribute and restores the display camera. At full motion the
 display glides for 240 ms; reduced motion (the host setting or
 `prefers-reduced-motion`) jumps directly. The interaction, caps and labels are
