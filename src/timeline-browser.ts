@@ -1774,7 +1774,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (flowing && !vertical) viewport.style.height = `${plotHeight + 2 * viewport.clientTop}px`;
     const captions = plotCaptions(frame, plan, contentHeight, deferRoutes);
     const windowed = vertical && shownLevel === "months" && plotLayout.memberTracks.size > 1_000;
-    let plotWindow = windowed ? verticalPlotWindow(axisCross) : undefined;
+    let plotWindow = windowed ? verticalPlotWindow(axisCross, win.innerHeight) : undefined;
     const visibility = plotWindow && plotVisibility(plotWindow);
     const retainedKeys = new Set([frame.carry.key, frame.carry.remembered, frame.carry.previewState.key,
       frame.carry.previewState.action]);
@@ -1853,7 +1853,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     paintLaneContinuations = (scroll, fromScroll) => {
       const focus = active();
       if (visibility) {
-        plotWindow = verticalPlotWindow(axisCross);
+        plotWindow = verticalPlotWindow(axisCross, win.innerHeight);
         refreshVisible(committedOffset, false);
       }
       const rect = viewport.getBoundingClientRect();
@@ -2082,13 +2082,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     };
   }
 
-  function verticalPlotWindow(axisCross: number): PlotBounds {
+  function verticalPlotWindow(axisCross: number, pageHeight: number): PlotBounds {
     const box = visualClientBox(viewport);
     const scroll = viewport.scrollLeft;
     let left = Math.max(box.left + axisCross * box.scaleX, 0);
     let top = Math.max(box.top, 0);
     let right = Math.min(box.right, doc.documentElement.clientWidth);
-    let bottom = Math.min(box.bottom, win.innerHeight);
+    let bottom = Math.min(box.bottom, pageHeight);
     for (const { node, x, y } of ancestorClips) {
       if (!x && !y) continue;
       const clip = visualClientBox(node);
