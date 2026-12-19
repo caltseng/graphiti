@@ -35,6 +35,7 @@ network from scratch with the [shared boundaries](../architecture/README.md).
 | NET-07 | Keep multiple mounts independent across selection, camera, resize, update and cleanup. Use DOM-safe text and synthetic fixtures only. Provide explicit empty/partial states; no real contacts, messages, photos, source access, requests to collect data, persistence of private evidence or telemetry. |
 | NET-08 / M10 | Optionally scrub host-supplied dated periods in 2D via a keyboard-operable slider or exact-date host setter. Crossfade dated relationships and activity-band membership in fixed slots; undated relationships stay visible and labeled. No pulses or implied strength. Reduced motion is instant; off restores the static snapshot without capability controls, listeners or animations. |
 | NET-09 | Allow an external details panel to consume typed selection and camera notifications and invoke selection, reveal and fit without replacing chart controls. Enable opt-in safe 2D decoration, collision-aware readable captions and full canonical previews, role-clipped cover portraits, ordered host-supplied icon badges with accessible names and text fallback on nodes and members, and local group-member fan-out from a typed host roster. Hover and focus must not commit a selection or change camera, topology or identity; members are independently activatable with pointer, keyboard and touch. Ship the same mount contract and self-contained styles in the offline classic bundle for hash-pinned file HTML without network or runtime code generation. Data, business actions and persistence remain host-owned. |
+| NET-10 | Allow threads to opt into a host-supplied band without changing their semantic role, allowed edges, evidence, visuals or interactions. Place peers and threads in the same band at the same radius, including mixed and threads-only bands. The host supplies exact assignments, including any unknown-date band; reject invalid assignments without losing the last valid view. Omitted thread assignments keep the default outer-thread ring. |
 
 Linked sources for the current observation end the inspector heading as
 [named inline markers](../architecture/README.md#inline-citations) in both modes.
@@ -54,6 +55,7 @@ Existing evidence keys remain available.
 | NET-H: Interactive static report | NET-01, NET-02, NET-06, NET-07 | Default inline SVG is an image with no tab stops. An opted-in SVG is a named group whose node and directed edge links expose their names, receive visible focus in drawing order, and navigate to host destinations without script. |
 | NET-I: Network over time | NET-05, NET-06, NET-08 | Scrub forward and back; visible relationships and bands match each period without moving mark geometry. Undated edges remain visible; a second input retargets the current fade and disabling restores the unsliced view. |
 | NET-J: Offline host mount | NET-06, NET-07, NET-09 | Open packed file HTML under hash-only script and style CSP. At 41 records and at dense/zoomed desktop and phone sizes, check painted captions, exact Unicode/markup-like previews, clipped distinct decoded portraits, honest fallback, and hover, focus, picker, reveal and touch fan-out with stable member IDs. At 797×824 at 1.5× and at 320 CSS px, verify opt-in resting count qualifiers and simultaneous painted, individually associated member captions before activation and across fan pages. Keep exact active labels, qualifiers and independent circular targets. On a short map, check that previews use free space without obscuring member targets. Check that keyboard paging retains focus, reveal supersedes a transient preview, a pointer can enter and scroll a long member name without moving the camera or page, and detached buttons cannot activate. Check roster replacement, removal, multiple mounts, cancellation, unchanged topology on preview, and last-good invalid updates. With ESM parity, check decoded icon-badge pixels in host order on nodes and members, text fallback for invalid or undecodable icons, picker and member names, and unchanged scalar badges; no requests beyond navigation. |
+| NET-K: Host-banded threads | NET-01, NET-02, NET-04, NET-06, NET-10 | A synthetic Today peer and Today group share a rendered radius. Older, groups-only and unknown-date bands contain their assigned groups; Fit contains every mark. Group selection and member activation retain their identities; shared activity and membership do not create direct evidence. A failed band change retains the last valid layout, camera and selection. Unbanded threads still use the separate outer ring. |
 
 ## Model coverage
 
@@ -68,6 +70,7 @@ The [radial layout contract](../architecture/network.md) and
 | NET-D | An 80-peer fixture exercises ring growth, clearance, order independence and full record/edge access. A four-peer-per-band fixture targets half-step staggering and inner-node clearance for center spokes. These are not supported-scale or visual tests. |
 | NET-E | The model atomically returns a new layout or rejects a stale tagged record. |
 | NET-F/G/H | Model fixtures use synthetic evidence only; interaction and lifecycle are browser concerns. |
+| NET-K | Mixed and threads-only rings retain deterministic placement, clearance, record identity and evidence. A missing or malformed reference fails. Static SVG uses the same radii, and period views keep the explicit thread slots fixed. |
 
 ## Browser coverage
 
@@ -85,6 +88,10 @@ validated by that suite.
 [`test/browser/static-report.mjs`](../../test/browser/static-report.mjs) targets
 NET-H in Chromium under strict CSP, including keyboard order, painted focus and
 native link activation. See the [interactive links contract](../architecture/network.md#interactive-links).
+
+[`test/browser/network-offline.mjs`](../../test/browser/network-offline.mjs)
+verifies NET-K on the packed classic mount under hash-only CSP, comparing
+projected mark centers to actual ring radii and checking containment at Fit.
 
 The 3D network fixtures target world-space radial placements and real mesh
 depth, forward/reverse and cyclic edges, obscured mark selection, and complete

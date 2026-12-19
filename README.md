@@ -172,6 +172,8 @@ and `graphiti/temporal` expose the [core contracts](docs/architecture/README.md#
 styled by the same stylesheet.
 `graphiti/network` exposes the pure network model; `graphiti/network-browser`
 and `graphiti/network.css` provide its native browser mount and styles.
+Hosts can [assign a thread to a named band](docs/architecture/network.md#host-bands)
+without changing its role; unassigned threads remain in the outer ring.
 For host-owned details, readable names, cover portraits, and group members, see the
 [network host hooks](docs/architecture/network.md#host-details-and-presentation).
 For an interactive file HTML dashboard, inline `graphiti/network-browser-classic.js`

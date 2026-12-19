@@ -3,6 +3,7 @@ import test from "node:test";
 import { layoutNetwork } from "graphiti/network";
 import { renderNetworkSvg } from "graphiti/static";
 import { buildNetworkScene } from "../dist/network-scene.js";
+import { prepareNetworkTime } from "../dist/network-time.js";
 import { prepareMeshes } from "../dist/spatial-renderer.js";
 
 const bands = ["frequent", "regular", "occasional", "group-only", "unknown", "inactive"]
@@ -82,6 +83,77 @@ test("NET-D: dense bands grow without overlap or omissions and input order does 
   }
   assert.equal(nodes[0], center);
   assert.equal(edges[0].id, people[0].id);
+});
+
+test("NET-K: threads opt into host bands without inheriting peer roles or evidence", () => {
+  const recency = [
+    { id: "a", label: "Today" }, { id: "b", label: "Older" }, { id: "c", label: "Groups only" },
+    { id: "d", label: "Unknown date" },
+  ];
+  const person = peer("person", "a");
+  const today = { ...thread, id: "today-thread", bandId: "a", metadata: { lastObserved: "unrelated", count: 0 } };
+  const older = { ...thread, id: "older-thread", bandId: "b", metadata: { lastObserved: observation.asOf, count: 99 } };
+  const a = { ...thread, id: "a-group", bandId: "c" };
+  const b = { ...thread, id: "b-group", bandId: "c" };
+  const unknown = { ...thread, id: "unknown", bandId: "d" };
+  const activity = edge("shared-chat", "activity", center.id, today.id);
+  const membership = edge("group-member", "membership", today.id, person.id);
+  const data = { observation, bands: recency, nodes: [unknown, thread, b, center, older, today, person, a],
+    edges: [activity, membership] };
+  const result = layout(data);
+  assert.deepEqual(result.bands.map(({ members }) => members.map(({ node }) => node)), [[person, today], [older], [a, b], [unknown]]);
+  assert.deepEqual(result.threads.members.map(({ node }) => node), [thread]);
+  for (const [index, ring] of [...result.bands, result.threads].entries()) {
+    assert.ok(ring.radius > (result.bands[index - 1]?.radius ?? 0));
+    for (const { x, y } of ring.members) assert.ok(Math.abs(Math.hypot(x, y) - ring.radius) < 1e-8);
+  }
+  assert.equal(result.nodes.length, data.nodes.length);
+  for (const [index, a] of result.nodes.entries()) {
+    for (const b of result.nodes.slice(index + 1)) {
+      assert.ok(Math.hypot(b.x - a.x, b.y - a.y) >= 2 * options.nodeRadius + options.gap);
+    }
+  }
+  assert.deepEqual(result.nodes, layout({ ...data, nodes: [...data.nodes].reverse() }).nodes);
+  assert.equal(result.incidentEdges(person.id)[0].edge, membership);
+  assert.deepEqual(result.edges.map(({ edge }) => edge), [membership, activity]);
+  assert.ok(result.edges.every(({ edge }) => edge.role !== "direct"));
+
+  const bandedOnly = layout({ ...data, nodes: data.nodes.filter((record) => record !== thread) });
+  const svg = renderNetworkSvg(bandedOnly, "Recency");
+  assert.equal(bandedOnly.threads, null);
+  assert.ok(svg.includes(`<circle r="${bandedOnly.bands[0].radius}"><title>Today</title></circle>`));
+  assert.doesNotMatch(svg, /<title>Threads<\/title>/);
+  const unbanded = layout({ ...data, nodes: [center, person, thread], edges: [] });
+  assert.equal(unbanded.nodes[2].node, thread);
+  assert.equal(unbanded.threads.radius, unbanded.bands.at(-1).radius + (2 * options.nodeRadius + options.gap) * (1 + 1e-9));
+  assert.match(renderNetworkSvg(unbanded, "Default"), /<title>Threads<\/title>/);
+
+  for (const bandId of ["missing", "", null, 12]) {
+    const invalid = layoutNetwork({ ...data, nodes: [center, { ...thread, bandId }], edges: [] }, options);
+    assert.equal(invalid.ok, false);
+    assert.deepEqual(invalid.diagnostics.map(({ code, id, field }) => [code, id, field]),
+      [["invalid-band", thread.id, "bandId"]]);
+  }
+  const direct = layoutNetwork({ ...data, edges: [edge("bad", "direct", center.id, today.id)] }, options);
+  assert.equal(direct.ok, false);
+  assert.equal(direct.diagnostics[0].code, "invalid-endpoints");
+});
+
+test("NET-I/K: period overrides reserve fixed slots for explicitly banded threads", () => {
+  const a = { ...thread, id: "a", bandId: "frequent" };
+  const c = { ...thread, id: "c", bandId: "frequent" };
+  const data = { observation, bands, nodes: [center, a, peer("b", "frequent"), c], edges: [], periods: [
+    { date: "2026-01-01", observedEdgeIds: [] },
+    { date: "2026-01-02", observedEdgeIds: [], peerBands: { b: "regular" } },
+  ] };
+  const result = prepareNetworkTime(data, options);
+  assert.equal(result.ok, true, JSON.stringify(result.diagnostics));
+  const [first, second] = [...result.value.layouts.values()];
+  const original = layout(data);
+  assert.deepEqual(first.bands[0], original.bands[0]);
+  assert.deepEqual(second.bands[0].members, [first.bands[0].members[0], first.bands[0].members[2]]);
+  assert.equal(second.bands[1].members[0].node.id, "b");
+  assert.equal(second.threads, null);
 });
 
 test("NET-D: a half-step rotation staggers equal-count bands and clears inner nodes from outer spokes", () => {

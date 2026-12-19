@@ -397,7 +397,11 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     button(doc, "Fit map", fit, signal));
 
   const bandLabel = (node: N) => layout.bands.find(({ id }) => id === node.bandId)?.label;
-  const nodeLabel = (node: N) => `${node.label} [${node.id}] - ${bandLabel(node) ?? nodeRoles[node.role]}`;
+  function nodeLabel(node: N) {
+    const band = bandLabel(node);
+    const role = nodeRoles[node.role];
+    return `${node.label} [${node.id}] - ${band && node.role === "thread" ? `${role}; ${band}` : band ?? role}`;
+  }
   const edgeLabel = (route: NetworkLayout<N, E, O>["edges"][number]) =>
     `${edgeRoles[route.edge.role]}: ${route.edge.label} [${route.edge.id}] - ${route.source.node.label} [${route.edge.source}] to ${route.target.node.label} [${route.edge.target}]${temporal && time?.undated.has(route.edge.id) ? " (undated)" : ""}`;
   function selectionText(entry: NetworkSelection<N, E>) {
@@ -528,9 +532,13 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     const hadDetailsFocus = focused !== null && inspector.contains(focused);
     observation.textContent = options.describeObservation?.(layout.observation) ?? `Observation: ${layout.observation.id}`;
     empty.hidden = layout.nodes.length > 0;
+    const hasBandedThreads = layout.bands.some(({ members }) => members.some(({ node }) => node.role === "thread"));
+    const threadKey = hasBandedThreads
+      ? layout.threads ? " Threads without a band use the outer ring." : ""
+      : " Threads use the outer ring.";
     bandKey.textContent = layout.bands.length
       ? `Bands from center outward: ${layout.bands.map(({ label, members }) =>
-        temporal ? `${label} (${members.length})` : label).join(" / ")}. Threads use the outer ring.`
+        temporal ? `${label} (${members.length})` : label).join(" / ")}.${threadKey}`
       : "Threads use the outer ring.";
     const layersAttached = temporal?.edges.parentNode === scene;
     if (!layersAttached) scene.replaceChildren();

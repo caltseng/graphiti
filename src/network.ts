@@ -12,8 +12,9 @@ interface ObservedRecord {
 }
 
 export type NetworkNode = GraphNode & ObservedRecord & { readonly label: string } & (
-  | { readonly role: "center" | "thread"; readonly bandId?: never }
+  | { readonly role: "center"; readonly bandId?: never }
   | { readonly role: "peer"; readonly bandId: string }
+  | { readonly role: "thread"; /** Omit to use the outer thread ring. */ readonly bandId?: string }
 );
 
 export type NetworkEdge = GraphEdge & ObservedRecord & {
@@ -53,6 +54,7 @@ export interface NetworkLayout<N extends NetworkNode, E extends NetworkEdge, O e
   readonly observation: O;
   readonly center: NetworkPlacement<N> | null;
   readonly bands: readonly (NetworkBand & { readonly radius: number; readonly members: readonly NetworkPlacement<N>[] })[];
+  /** The default outer ring contains only threads without an explicit band. */
   readonly threads: { readonly radius: number; readonly members: readonly NetworkPlacement<N>[] } | null;
   readonly nodes: readonly NetworkPlacement<N>[];
   readonly edges: readonly NetworkRoute<N, E>[];
@@ -104,9 +106,9 @@ export function layoutNetworkInSlots<N extends NetworkNode, E extends NetworkEdg
   if (!hasObservation) {
     issue("invalid-observation", null, "observation.id", "Expected a nonblank observation ID.");
   }
-  const peers = new Map<string, N[]>();
+  const bandMembers = new Map<string, N[]>();
   for (const [index, band] of data.bands.entries()) {
-    if (!band || !nonblank(band.id) || peers.has(band.id)) {
+    if (!band || !nonblank(band.id) || bandMembers.has(band.id)) {
       issue("invalid-band", band?.id ?? null, `bands[${index}].id`, "Expected a unique nonblank band ID.");
       continue;
     }
@@ -116,7 +118,7 @@ export function layoutNetworkInSlots<N extends NetworkNode, E extends NetworkEdg
     if (band.rotationOffset !== undefined && !Number.isFinite(band.rotationOffset)) {
       issue("invalid-band", band.id, `bands[${index}].rotationOffset`, "Expected a finite rotation offset in radians.");
     }
-    peers.set(band.id, []);
+    bandMembers.set(band.id, []);
   }
 
   function validateObservation(record: ObservedRecord & { readonly id: string }, collection: string) {
@@ -128,18 +130,19 @@ export function layoutNetworkInSlots<N extends NetworkNode, E extends NetworkEdg
   let centerNode: N | undefined;
   const threads: N[] = [];
   for (const node of [...graph.value.nodes].sort(byId)) {
-    const { id } = node;
+    const { id, role, bandId } = node;
     validateObservation(node, "nodes");
-    if (node.role === "peer") {
-      const band = peers.get(node.bandId);
+    if (role === "peer" || (role === "thread" && bandId !== undefined)) {
+      const band = bandId === undefined ? undefined : bandMembers.get(bandId);
       if (band) band.push(node);
-      else issue("invalid-band", node.id, "bandId", `No band has ID ${JSON.stringify(node.bandId)}.`);
-    } else if (node.role === "center" || node.role === "thread") {
-      if (node.bandId !== undefined) {
-        issue("invalid-band", id, "bandId", "Only peers may specify a band.");
+      else issue("invalid-band", id, "bandId", `No band has ID ${JSON.stringify(bandId)}.`);
+    } else if (role === "thread") {
+      threads.push(node);
+    } else if (role === "center") {
+      if (bandId !== undefined) {
+        issue("invalid-band", id, "bandId", "The center cannot specify a band.");
       }
-      if (node.role === "thread") threads.push(node);
-      else if (centerNode) issue("invalid-center", node.id, "role", `Center ${JSON.stringify(centerNode.id)} already exists.`);
+      if (centerNode) issue("invalid-center", id, "role", `Center ${JSON.stringify(centerNode.id)} already exists.`);
       else centerNode = node;
     } else {
       issue("invalid-role", id, "role", "Expected center, peer or thread.");
@@ -192,7 +195,7 @@ export function layoutNetworkInSlots<N extends NetworkNode, E extends NetworkEdg
     return { radius, members: Object.freeze(members) };
   }
   const bands = data.bands.map(({ id, label, rotationOffset }) => Object.freeze({
-    id, label, ...(rotationOffset === undefined ? {} : { rotationOffset }), ...ring(peers.get(id)!, rotationOffset, slots?.get(id)),
+    id, label, ...(rotationOffset === undefined ? {} : { rotationOffset }), ...ring(bandMembers.get(id)!, rotationOffset, slots?.get(id)),
   }));
   const threadRing = threads.length ? Object.freeze(ring(threads)) : null;
   const extent = radius + pitch + nodeRadius;

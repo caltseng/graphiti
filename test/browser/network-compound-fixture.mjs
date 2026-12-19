@@ -1,14 +1,17 @@
 // Serialized into the separately hashed host script of the offline fixture.
 export function compoundDashboard({ api = window.compoundAPI, size = 41, motion = "off", legacy = false,
-  circles = false, compoundCaptions = false, readableLabels = !legacy, centerCaption = "Observatory", hostId } = {}) {
+  circles = false, compoundCaptions = false, bandedThreads = false, readableLabels = !legacy, centerCaption = "Observatory", hostId } = {}) {
   const root = hostId ? document.getElementById(hostId) : document.querySelector("main");
   const fullname = "Northern Relay \u2014 \u6771\u4eac <Field Station> & \u00c5ngstr\u00f6m Communications";
   const oversizedName = `${(fullname + " ").repeat(24)}Last words`;
-  const bands = [{ id: "inner", label: "Inner" }, { id: "outer", label: "Outer" }];
+  const bands = bandedThreads ? [
+    { id: "today", label: "Today" }, { id: "older", label: "Older" }, { id: "groups", label: "Groups only" },
+    { id: "unknown", label: "Unknown date" },
+  ] : [{ id: "inner", label: "Inner" }, { id: "outer", label: "Outer" }];
   const center = { id: "hub", kind: "station", role: "center", label: "Central Observatory" };
   const peers = Array.from({ length: size - (compoundCaptions ? 5 : 3) }, (_, i) => ({
     id: `station-${i}`, kind: "station", label: i < 2 ? "Kit Mora" : `Station ${i}`,
-    role: "peer", bandId: bands[i % bands.length].id,
+    role: "peer", bandId: bandedThreads ? i === 0 ? "today" : "older" : bands[i % bands.length].id,
   }));
   const first = { id: "relay-a", kind: "relay", role: "thread", label: fullname };
   const second = { id: "relay-b", kind: "relay", role: "thread", label: "Southern Relay" };
@@ -16,11 +19,17 @@ export function compoundDashboard({ api = window.compoundAPI, size = 41, motion 
     { id: "relay-c", kind: "relay", role: "thread", label: "East Relay" },
     { id: "relay-d", kind: "relay", role: "thread", label: "West Relay" },
   ] : [];
-  const nodes = [center, ...peers, first, second, ...extra];
+  const groups = [first, second, ...extra];
+  const nodes = [center, ...peers, ...(bandedThreads ? groups.map((group, index) => ({ ...group, bandId: bands[index].id })) : groups)];
   const edges = nodes.slice(1).map(({ id }) => ({
     id: `link-${id}`, label: `Signal ${id}`, kind: "signal",
     role: id.startsWith("relay-") ? "activity" : "direct", source: center.id, target: id,
   }));
+  if (bandedThreads) {
+    edges.find(({ target }) => target === first.id).evidenceKeys = ["shared-chat-observation"];
+    edges.push({ id: "relay-member", label: "Roster membership", kind: "signal",
+      role: "membership", source: first.id, target: peers[0].id, evidenceKeys: ["roster-observation"] });
+  }
   const snapshot = { observation: { id: "synthetic", revision: 1 }, bands, nodes, edges };
   const tile = (background, foreground) => {
     const canvas = document.createElement("canvas");
