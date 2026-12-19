@@ -1675,7 +1675,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           ? measureCard(false) : measured;
       })), lane => titles[laneIndices.get(lane)!], milestoneIds, laneZoom, fitCardWidth, bounds.end,
       vertical && focusedLane !== undefined ? laneBudget : Infinity, vertical && width < 600 ? 16 : Infinity,
-      vertical && width < 600 ? laneBudget : 0);
+      vertical && width < 600 ? laneBudget : 0, vertical && focusedLane === undefined && width >= 600);
     let plotLayout = layoutCards();
     if (vertical && focusedLane !== undefined && plotLayout.crossExtent > width && inline > minCard) {
       inline = Math.max(minCard, inline - Math.ceil(plotLayout.crossExtent - width));
@@ -1688,6 +1688,19 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (fit >= inline && titles === before) break;
       fitCardWidth = inline = Math.min(fit, inline);
       plotLayout = layoutCards();
+    }
+    // Whole words can make a card wider than planned; narrow the cards that can still wrap to absorb the excess.
+    for (let retry = 0; retry < 3 && laneZoom === 1 && vertical && focusedLane === undefined &&
+        plotLayout.crossExtent > width && inline > minCard; retry++) {
+      const narrower = Math.max(minCard, inline - Math.ceil((plotLayout.crossExtent - width) / lanesShown));
+      const previous = inline;
+      fitCardWidth = inline = narrower;
+      const next = layoutCards();
+      if (next.crossExtent >= plotLayout.crossExtent) {
+        fitCardWidth = inline = previous;
+        break;
+      }
+      plotLayout = next;
     }
     const plan = { plotLayout, scoped, axisCross, annotationLayout, inline, groupedDetail: true, measureNode, measureBatch };
     let relationshipPlan: ReturnType<typeof planDetailRelationships<N, E>> | undefined;
@@ -1732,14 +1745,16 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         reveal({ kind: "node", id }, true);
       },
     };
-    const measureRoute = (text: string, endpoint = false) => {
-      const max = endpoint && vertical && width < 600 ? Math.max(96, width * .36) : undefined;
-      return measureNode(JSON.stringify(["route", text, endpoint, max]), () => {
+    const measureRoute = (text: string, endpoint = false, narrow = false) => {
+      const max = narrow ? 96 : endpoint && vertical && width < 600 ? Math.max(96, width * .36) : undefined;
+      return measureNode(JSON.stringify(["route", text, endpoint, max, narrow]), () => {
         const node = timelineButton(doc, text);
         node.setAttribute("aria-label", text);
         node.className = "gt-edge-label gt-edge-label-text";
         if (endpoint) node.classList.add("gt-wire-stub");
         if (max !== undefined) styleMeasurement(node, max, true);
+        if (narrow) node.classList.add("gt-narrow-measure");
+        if (narrow && !endpoint) node.classList.add("gt-edge-label-wrap");
         return node;
       });
     };

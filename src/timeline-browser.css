@@ -920,6 +920,8 @@
   pointer-events: none;
 }
 .graphiti-timeline .gt-measure :is(.gt-label, .gt-lane-title, .gt-edge-label) { inline-size: max-content; }
+/* A narrow retry still reports the width of words that cannot wrap. */
+.graphiti-timeline .gt-measure .gt-narrow-measure { min-inline-size: min-content; }
 
 .graphiti-timeline :is(.gt-inspector, .gt-event-details) {
   background: var(--gt-panel);
@@ -1167,6 +1169,8 @@
 }
 .graphiti-timeline .gt-edge-label.gt-edge-label-text { overflow-wrap: normal; }
 .graphiti-timeline .gt-edge-label.gt-edge-label-text:not(.gt-wire-stub) { white-space: nowrap; }
+/* Only a caption with no clear room on one line breaks after its relationship type. */
+.graphiti-timeline .gt-edge-label.gt-edge-label-text.gt-edge-label-wrap { white-space: normal; }
 /* Vertical cards and lane headings stay upright. */
 .graphiti-timeline[data-columns] :is(.gt-labels, .gt-tile-labels) :is(.gt-lane-title, .gt-event-heading, .gt-label, .gt-event-label) {
   overflow: clip;

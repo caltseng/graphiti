@@ -154,7 +154,7 @@ export function detailCaptionTexts<N extends GraphNode, E extends GraphEdge>(
   return { badges, endpoints };
 }
 
-export type MeasureDetailCaption = (text: string, endpoint?: boolean) => LabelSize;
+export type MeasureDetailCaption = (text: string, endpoint?: boolean, narrow?: boolean) => LabelSize;
 
 export function* renderDetailRelationships<N extends GraphNode, E extends GraphEdge>(
   frame: PlotMarks, view: TimelineView, size: LabelSize, layout: ReturnType<typeof layoutTimeline<N, E>>,
@@ -178,26 +178,32 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
   const onPathBlocked = (rect: Rect) => space.blocked(rect, 2);
   const put = (button: HTMLButtonElement, text: string, p: Point, parent: SVGGElement,
     curve?: { path: PathGeometry; length: number }) => {
-    const box = measure(text, button.classList.contains("gt-wire-stub"));
+    const endpoint = button.classList.contains("gt-wire-stub");
+    const box = measure(text, endpoint);
     const onPath = curve && placeRouteLabel(curve.path, box, bounds, onPathBlocked,
       { width: bounds.x + bounds.width, height: bounds.y + bounds.height }, curve.length);
-    let rect = onPath;
     // A leader can move the sentence, never the date. Try nearest clear space first.
-    const candidate = { ...box, x: 0, y: 0 };
-    const maxX = bounds.x + bounds.width - box.width, maxY = bounds.y + bounds.height - box.height;
-    for (let r = 0; !rect && r <= 240 && box.width <= bounds.width && box.height <= bounds.height; r += 16) {
-      for (let dx = -r; dx <= r && !rect; dx += 16) {
-        const x = Math.max(bounds.x, Math.min(maxX, p.x + dx - box.width / 2));
-        const upper = r - Math.abs(dx);
-        for (const dy of upper ? [upper, -upper] : [0]) {
-          candidate.x = x;
-          candidate.y = Math.max(bounds.y, Math.min(maxY, p.y + dy - box.height / 2));
-          if (space.blocked(candidate, 3)) continue;
-          rect = { ...candidate };
-          break;
+    const nearest = (box: LabelSize) => {
+      const candidate = { ...box, x: 0, y: 0 };
+      const maxX = bounds.x + bounds.width - box.width, maxY = bounds.y + bounds.height - box.height;
+      for (let r = 0; r <= 240 && box.width <= bounds.width && box.height <= bounds.height; r += 16) {
+        for (let dx = -r; dx <= r; dx += 16) {
+          const x = Math.max(bounds.x, Math.min(maxX, p.x + dx - box.width / 2));
+          const upper = r - Math.abs(dx);
+          for (const dy of upper ? [upper, -upper] : [0]) {
+            candidate.x = x;
+            candidate.y = Math.max(bounds.y, Math.min(maxY, p.y + dy - box.height / 2));
+            if (!space.blocked(candidate, 3)) return { ...candidate };
+          }
         }
       }
-    }
+      return undefined;
+    };
+    // A caption wraps narrower before it gives up its place beside the plot.
+    const near = onPath ? undefined : nearest(box);
+    const narrow = onPath || near ? undefined : nearest(measure(text, endpoint, true));
+    const rect = onPath ?? near ?? narrow;
+    button.classList.toggle("gt-edge-label-wrap", !endpoint && !!narrow);
     if (!rect) {
       button.classList.remove("gt-edge-label", "gt-edge-label-text");
       button.removeAttribute("style");

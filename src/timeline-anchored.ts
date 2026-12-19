@@ -17,6 +17,8 @@ export const preferredVerticalCard = 132;
 const narrowSplitCard = 64;
 const cardInset = 12;
 const compactRailPitch = 8;
+// Trailing lane padding beyond the rail inset, gutter and one compact rail offset.
+const sparePadding = anchoredLaneChrome - (cardInset + anchoredLaneGutter + compactRailPitch);
 export const verticalCardGrowth = 6;
 
 export function laneZoomFactor(fittedSpan: number, visibleSpan: number) {
@@ -59,7 +61,7 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
   heading: (lane: string) => LabelSize | undefined,
   milestones: ReadonlySet<string> = new Set(),
   laneZoom = 1, fitCardWidth = width, extentEnd = timeline.extent?.end ?? view.domain.end,
-  laneLimit = Infinity, laneGrowthLimit = Infinity, trackLimit = 0,
+  laneLimit = Infinity, laneGrowthLimit = Infinity, trackLimit = 0, absorbOverflow = false,
 ) {
   const vertical = view.orientation === "vertical";
   const scale = timeScale(view.domain, length);
@@ -103,7 +105,8 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
     for (const lane of lanes.keys()) {
       const h = heading(lane);
       const chrome = (h ? (vertical ? h.width : h.height) + 4 : 0) + anchoredLaneChrome;
-      rooms.set(lane, geometry.get(lane)!.packSize - chrome);
+      // Lanes that absorb whole-word overflow may also pack into their trailing padding.
+      rooms.set(lane, geometry.get(lane)!.packSize - chrome + (absorbOverflow ? sparePadding : 0));
     }
   }
   const initial = entries.slice();
@@ -179,20 +182,29 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
   pack();
   // Spend spare padding only on the narrow retry, where cluster membership is checked below.
   if (trackLimit > 0 && laneZoom > 1) {
-    const sparePadding = anchoredLaneChrome - (cardInset + anchoredLaneGutter + compactRailPitch);
-    const widths = new Map<string, number>();
-    for (const entry of entries) {
-      if (entry.kind !== "group" || widths.has(entry.lane)) continue;
-      const lane = geometry.get(entry.lane)!;
-      const room = rooms.get(entry.lane)!;
-      const split = Math.min(lane.cardWidth, Math.floor((room + sparePadding - anchoredTrackGap) / 2));
-      if (split >= narrowSplitCard && 2 * lane.cardWidth + anchoredTrackGap > room) {
-        widths.set(entry.lane, lane.cardWidth);
-        lane.cardWidth = split;
-        rooms.set(entry.lane, room + sparePadding);
+    const baseRooms = new Map(rooms);
+    const tried = new Set<string>(), kept = new Set<string>();
+    for (const attempt of [0, 1]) {
+      const widths = new Map<string, number>();
+      for (const entry of entries) {
+        if (entry.kind !== "group" || widths.has(entry.lane) || kept.has(entry.lane) ||
+            (attempt === 1 && (!tried.has(entry.lane) ||
+              entries.some(e => e.kind === "group" && e.lane === entry.lane && members(e).length > 2)))) continue;
+        const lane = geometry.get(entry.lane)!;
+        const room = baseRooms.get(entry.lane)!;
+        // When whole words keep a co-dated pair closed, retry with each card at its own narrowest width and let the
+        // cards alone span up to the plot budget; the lane title may then scroll out of view beside them.
+        const reach = attempt ? Math.max(room, trackLimit - anchoredLaneChrome) : room;
+        const split = attempt ? narrowSplitCard
+          : Math.min(lane.cardWidth, Math.floor((room + sparePadding - anchoredTrackGap) / 2));
+        if (split >= narrowSplitCard && 2 * lane.cardWidth + anchoredTrackGap > room) {
+          tried.add(entry.lane);
+          widths.set(entry.lane, lane.cardWidth);
+          lane.cardWidth = split;
+          rooms.set(entry.lane, reach + sparePadding);
+        }
       }
-    }
-    if (widths.size) {
+      if (!widths.size) break;
       const packed = { entries: entries.slice(), sizes, assigned };
       // Lanes pack independently, so only the narrowed lanes are re-measured and re-packed.
       entries.splice(0, entries.length, ...initial.filter(e => widths.has(members(e)[0]!.lane)));
@@ -205,8 +217,12 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
       for (const [lane, cardWidth] of widths) {
         const before = groups(packed.entries, lane);
         const after = groups(entries, lane);
-        if (after.size < before.size && [...after].every(id => before.has(id))) continue;
+        if (after.size < before.size && [...after].every(id => before.has(id))) {
+          kept.add(lane);
+          continue;
+        }
         geometry.get(lane)!.cardWidth = cardWidth;
+        rooms.set(lane, baseRooms.get(lane)!);
         widths.delete(lane);
       }
       const fresh = { entries: entries.slice(), sizes, assigned };
@@ -263,8 +279,11 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
     }
     extraTracks += Math.max(0, depths.length - 1);
     const cardDepth = depths.reduce((sum, size) => sum + size, 0) + Math.max(0, depths.length - 1) * anchoredTrackGap;
+    // Whole-word cards wider than planned spend the lane's trailing padding before widening the plot.
+    const borrowed = absorbOverflow ? Math.min(sparePadding,
+      Math.max(0, rail + cardDepth + anchoredLaneChrome - top - geometryForLane.size)) : 0;
     const cardExtent = Math.max(top + geometryForLane.size,
-      rail + (depths.length ? cardDepth : vertical ? width : 0) + anchoredLaneChrome);
+      rail + (depths.length ? cardDepth : vertical ? width : 0) + anchoredLaneChrome - borrowed);
     const offsetsNeeded = ends.reduce((sum, rails) => sum + Math.max(0, rails.length - 1), 0);
     // Share the unused lane space between overlapping lifespans without widening the packed cards.
     const railPitch = offsetsNeeded ? Math.min(Math.max(compactRailPitch, ...depths),

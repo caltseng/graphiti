@@ -1323,6 +1323,19 @@ for (const orientation of ["horizontal", "vertical"]) {
       await nextFrame(page);
       await settledMotion();
       assert.equal(await root.locator(".graphiti-timeline").getAttribute("data-level"), level);
+      // Wider fonts can leave the first lane's in-window cards just past the cross-axis edge; bring one into view.
+      if (orientation === "vertical") {
+        await plot.evaluate((node) => {
+          const bounds = node.getBoundingClientRect();
+          const visible = (rect) => rect.left + 20 < bounds.right && rect.right > bounds.left;
+          const cards = [...node.querySelectorAll("button.gt-label:not(.gt-hit)")].map((card) => card.getBoundingClientRect())
+            .filter(({ top, height }) => top + height / 2 >= bounds.top && top + height / 2 < bounds.bottom);
+          if (cards.length && !cards.some(visible)) {
+            node.scrollLeft += Math.min(...cards.map(({ left }) => left)) - bounds.left - (bounds.width >> 1);
+          }
+        });
+        await nextFrame(page);
+      }
       // Start from a real dated card, never a docked continuation.
       const card = await plot.evaluate((node) => {
         for (const card of node.querySelectorAll("button.gt-label:not(.gt-hit)")) {

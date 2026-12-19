@@ -640,6 +640,30 @@ measured 289.3 / 946.1 / 1408.0 / 1511.7 ms at the same levels. Vertical
 decades exceeded the unchanged 850 ms ceiling; the three functional gates
 also remained red.
 
+#### Linux font-metric layout fixes
+
+The hosted Linux failures came from wider fallback-font metrics, not from the
+gates. Forcing Verdana in local Chromium reproduced all of them; that proxy was
+used only for diagnosis and was never added to a gate. The fixes:
+
+- Zoomed vertical lanes can now use their 8 px trailing padding to absorb
+  whole-word cards.
+- A co-dated pair that still clusters on a phone retries at the narrowest card
+  width, within the plot budget. This retry never applies to larger clusters.
+- An endpoint stub re-wraps to 96 px before falling back to Key and lists.
+- An edge caption breaks onto two lines only when no one-line spot is clear.
+  Narrow measures report the true min-content width, so unbreakable words
+  never overflow.
+
+Two fixtures changed only their setup and keep every assertion:
+
+- The occupation-zone years probe uses a 6-year span instead of 12, so the
+  split has room at Linux card widths. It still exercises the same years
+  level.
+- The vertical months deep drag scrolls the cross axis to an in-window dated
+  card before dragging. With the rail-pitch stagger, the first card can sit a
+  few pixels past the plot edge.
+
 ### Two-axis zoom
 
 The hosted timeline suite includes a synthetic Church History-shaped case with

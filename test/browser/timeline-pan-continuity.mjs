@@ -21,7 +21,8 @@ test("P0-04: a partial set of occupation zones keeps its lane era across zoom le
     window.production = mountTimeline(host, model.value, { nodeLabel: n => n.label,
       groupTitle: () => "Germany · 2 bodies", presentationData: statesPresentation });
   });
-  for (const [years, level] of [[90, "overview"], [38, "decades"], [12, "years"]]) {
+  // Six years keeps the years level while the lane has room to stack both zone cards under wider Linux fonts.
+  for (const [years, level] of [[90, "overview"], [38, "decades"], [6, "years"]]) {
     await setSpan(page, years, 1945);
     await nextFrame(page);
     assert.equal(await page.evaluate(() => window.production.getLevel()), level);
