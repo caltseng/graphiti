@@ -1,5 +1,5 @@
 import { svgEl } from "./dom.js";
-import type { NetworkBand } from "./network.js";
+import type { NetworkBand, NetworkPoint } from "./network.js";
 
 export interface NetworkStroke {
   readonly stroke?: string;
@@ -69,8 +69,6 @@ export function networkInitials(label: string) {
   return words?.map((word) => word.match(/^.\p{M}*/u)?.[0]).join("").toLocaleUpperCase() || "?";
 }
 
-const maxBadgeChips = 4;
-
 /** Host-ordered badges with a usable label; anything else is dropped. */
 export function networkIconBadges(badges: unknown): NetworkIconBadge[] {
   if (!Array.isArray(badges)) return [];
@@ -87,8 +85,7 @@ export function networkIconBadgeChips(doc: Document, badges: readonly NetworkIco
   const container = doc.createElement("span");
   container.className = "gn-icon-badges";
   container.setAttribute("aria-hidden", "true");
-  const shown = badges.length > maxBadgeChips ? badges.slice(0, maxBadgeChips - 1) : badges;
-  for (const [index, badge] of shown.entries()) {
+  for (const [index, badge] of badges.entries()) {
     const chip = doc.createElement("span");
     chip.className = "gn-icon-badge";
     chip.dataset.networkBadge = String(index);
@@ -113,34 +110,33 @@ export function networkIconBadgeChips(doc: Document, badges: readonly NetworkIco
     }
     container.append(chip);
   }
-  if (shown.length < badges.length) {
-    const more = doc.createElement("span");
-    more.className = "gn-icon-badge gn-icon-more";
-    more.dataset.networkBadge = "more";
-    more.textContent = `+${badges.length - shown.length}`;
-    container.append(more);
-  }
   return container;
 }
 
 /**
- * Places chips clockwise from the top-right along the right rim of a mark of screen radius `rim`.
- * Returns chip offsets from the mark center so callers can reserve their area.
+ * Places chips clockwise from the top-right around a mark of screen radius `rim`. Chips that would
+ * wrap past a full turn are hidden; their names remain in the accessible label.
+ * Returns the painted chip offsets from the mark center so callers can reserve their area.
  */
 export function placeNetworkIconBadges(container: HTMLElement, rim: number, size: number) {
   const orbit = Math.max(rim + size * 0.15, size + 1);
   const step = 2 * Math.asin(Math.min(1, (size / 2 + 1) / orbit));
+  const capacity = Math.floor(2 * Math.PI / step);
   const start = -Math.PI / 2 + step * 0.55;
-  return [...container.children].map((chip, i) => {
+  const offsets: NetworkPoint[] = [];
+  [...container.children].forEach((chip, i) => {
+    const element = chip as HTMLElement;
+    element.hidden = i >= capacity;
+    if (element.hidden) return;
     const angle = start + i * step;
     const x = orbit * Math.cos(angle);
     const y = orbit * Math.sin(angle);
-    const style = (chip as HTMLElement).style;
-    style.width = style.height = `${size}px`;
-    style.left = `${x}px`;
-    style.top = `${y}px`;
-    return { x, y };
+    element.style.width = element.style.height = `${size}px`;
+    element.style.left = `${x}px`;
+    element.style.top = `${y}px`;
+    offsets.push({ x, y });
   });
+  return offsets;
 }
 
 export function decorateNetworkNode(mark: SVGGElement, style: NetworkNodePresentation, radius: number,

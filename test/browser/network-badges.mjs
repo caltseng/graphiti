@@ -24,7 +24,7 @@ function badgeDashboard({ api = window.badgeAPI, hostId } = {}) {
   const portrait = solid("#7a3fa0", 40);
   const bands = [{ id: "inner", label: "Inner" }];
   const center = { id: "hub", kind: "station", role: "center", label: "Hub" };
-  const peers = ["one", "two", "invalid", "missing", "legacy", "plain"].map((id) => ({
+  const peers = ["one", "two", "invalid", "missing", "legacy", "plain", "many"].map((id) => ({
     id, kind: "station", role: "peer", bandId: "inner", label: `Peer ${id}`,
   }));
   const relay = { id: "relay", kind: "relay", role: "thread", label: "Relay" };
@@ -40,6 +40,7 @@ function badgeDashboard({ api = window.badgeAPI, hostId } = {}) {
     invalid: { badges: [{ label: "Broken source", text: "Xy", icon: "https://invalid.example/icon.png" }] },
     missing: { badges: [{ label: "signal source" }, { label: "" }, null] },
     legacy: { badge: "<S>" },
+    many: { badges: Array.from({ length: 12 }, (_, i) => ({ label: `Source ${i + 1}`, text: String(i + 1) })) },
     relay: { group: { countText: "3 members", members: [
       { id: "m-multi", label: "Kit Mora", avatar: portrait, badge: "two", badges: [blue, green] },
       { id: "m-legacy", label: "Lee Neri", badge: "<B>" },
@@ -98,7 +99,14 @@ async function checkBadges(page, map) {
   const chips = (scope) => scope.locator(".gn-icon-badge");
   const nodeChips = (id) => map.locator(`.gn-node-badges > [data-network-badges="${id}"]`);
   await map.locator(".gn-node-badges [data-network-badge-loaded]").nth(2).waitFor();
-  assert.equal(await map.locator(".gn-node-badges > .gn-icon-badges:not([hidden])").count(), 4);
+  assert.equal(await map.locator(".gn-node-badges > .gn-icon-badges:not([hidden])").count(), 5);
+
+  // A long list fills at most one turn; the rest stays in the accessible name.
+  const many = chips(nodeChips("many"));
+  assert.equal(await many.count(), 12);
+  const painted = await many.evaluateAll((list) => list.filter((chip) => !chip.hidden).map((chip) => chip.textContent));
+  assert.ok(painted.length >= 5 && painted.length < 12, String(painted));
+  assert.deepEqual(painted, painted.map((_, i) => String(i + 1)));
 
   // Deterministic host order runs clockwise from the top-right rim and stays outside the portrait center.
   const node = map.locator('[data-network-node="two"] .gn-node-shape');

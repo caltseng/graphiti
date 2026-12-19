@@ -282,10 +282,11 @@ name; entries without one are dropped. `icon` follows the avatar rule: only a
 base64 `data:` PNG, JPEG, WebP or GIF is loaded, and nothing is inferred
 from the label or record. A missing, rejected or undecodable icon shows
 `text` (its first two characters, as given) or the uppercased first letter of `label` instead. Chips
-are circles placed clockwise from the top-right along the right rim, in the
+are circles placed clockwise from the top-right around the mark, in the
 given order. They stay 14–20 CSS px on nodes at every zoom and 16 CSS px on
-members. Up to four chips are painted; longer lists paint three and a `+n`
-chip. Chips don't intercept input, and readable captions avoid them. Node
+members. Chips fill at most one turn: at least five on a node and eight on a
+member. Any further badges are not painted but stay in the accessible names.
+Chips don't intercept input, and readable captions avoid them. Node
 chips live in an `aria-hidden` overlay layer, so the badge names are appended
 to the node's picker entry (`…; Email, Chat`). They're also appended to the
 member button's accessible name. When a node or member has icon badges, its

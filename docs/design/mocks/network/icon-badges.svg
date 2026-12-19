@@ -31,9 +31,8 @@
   <circle cx="487" cy="87" r="10" fill="#d0312d" class="chip"/>
   <circle cx="506" cy="111" r="10" fill="#1f5fbf" class="chip"/>
   <circle cx="503" cy="140" r="10" fill="#2a8a3a" class="chip"/>
-  <circle cx="483" cy="160" r="10" fill="#fff" class="chip"/>
-  <text x="483" y="163" class="glyph">+2</text>
-  <text x="580" y="122" class="note">Over four: three + "+n"</text>
+  <circle cx="483" cy="160" r="10" fill="#c98a1b" class="chip"/>
+  <text x="560" y="122" class="note">Further chips continue clockwise</text>
 
   <text x="672" y="32" class="heading">Phone / fit</text>
   <rect x="672" y="48" width="264" height="140" rx="10" class="panel"/>

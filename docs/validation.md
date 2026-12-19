@@ -1465,7 +1465,7 @@ omits conflicting captions; the active preview and picker still expose
 canonical names. These are synthetic Chromium results, not physical-device,
 assistive-technology, cross-engine or capacity certification.
 
-The [icon-badge fixture](../test/browser/network-badges.mjs) mounts eight
+The [icon-badge fixture](../test/browser/network-badges.mjs) mounts nine
 synthetic nodes through both the ESM entry and the packed classic bundle in
 hash-pinned file HTML, with networking disabled, at 1280x900 in Playwright
 1.58.2 Chromium on Windows. Both entries produced identical picker and member
@@ -1473,7 +1473,8 @@ names. Screenshot pixels at chip centers matched the decoded single-source
 and two-source icons in host order at fit and after four zoom steps. They
 also matched the two member icons and the member portrait. Chips stayed
 14–20 CSS px on nodes and 16 CSS px on members. Their centers stayed
-outside the node portrait radius, and they intercepted no hits. No visible
+outside the node portrait radius, and they intercepted no hits. A
+twelve-badge node painted one turn of chips in host order. No visible
 caption overlapped a node chip. An invalid remote icon and an undecodable
 member icon fell back to text glyphs. Scalar text badges painted unchanged
 when no icon badges were supplied. There were no requests beyond navigation
