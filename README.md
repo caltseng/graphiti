@@ -58,9 +58,8 @@ Hosts can also tell a [scroll story](docs/architecture/README.md#scroll-stories)
 with `motion: { stories: true }`; see the gallery's
 [Germany, 1918–1949 story](demo/story.html) (`npm run demo`, then `/demo/story.html`).
 
-Graphiti implements its own models, layouts and browser rendering with native
-browser APIs, not a graph or timeline library. See the [contributor guide](AGENTS.md)
-for the narrow ChurchTree pie provenance exception.
+Graphiti implements its models, layouts and rendering with native browser APIs,
+without a separate graph or charting library.
 
 - [Contributor and agent guide](AGENTS.md)
 - [Documentation index](docs/README.md)
@@ -377,9 +376,8 @@ of the bundle and preserve the exact script text, including trailing whitespace.
 
 ## License
 
-Graphiti-owned material is available under the [MIT license](LICENSE): you may
-use, modify, and redistribute it, including commercially, subject to retaining
-the copyright and permission notice. See [license scope and third-party
-notices](THIRD_PARTY_NOTICES.md) for what is included and what retains its own
-terms. This grant does not license ChurchTree. The npm package remains marked
-private and is not published to a registry.
+First-party material in this repository, including code and documentation from
+ChurchTree, is available under the [MIT license](LICENSE). You may use, modify,
+and redistribute it, including commercially, subject to retaining the copyright
+and permission notice. See the [third-party notices](THIRD_PARTY_NOTICES.md).
+The npm package remains marked private and is not published to a registry.

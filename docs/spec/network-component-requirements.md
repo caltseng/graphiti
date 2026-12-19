@@ -19,8 +19,8 @@ checks thresholds, coverage, membership, full cohort and safe rendering.
 The separate [connection model](https://github.com/caltseng/heartbeat/blob/f74438fee17e7e103da3be5699d93d33b9c1c7ea/src/contacts/model/connection-graph.ts)
 uses `GraphNode`, `GraphChat`, `correspondenceHistory` and `RINGS` for
 source-snapshot-relative recency, **not** the selected-period frequency metric.
-These are requirements references, not code or dataset sources. Build Graphiti's
-network from scratch with the [shared boundaries](../architecture/README.md).
+These are requirements references, not code or dataset sources. Graphiti's
+network follows the [shared boundaries](../architecture/README.md).
 
 ## Requirements
 

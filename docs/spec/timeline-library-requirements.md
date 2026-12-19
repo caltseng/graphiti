@@ -9,15 +9,8 @@ and documented with the relevant implementation. The
 [UI guidance](../design/ui-guidance.md) applies to every requirement here and
 overrides conflicting presentation text, which is marked superseded.
 
-**Provenance:** adapted from the ChurchTree
-[timeline library RFC](https://github.com/caltseng/churchtree/blob/5befa67adf1a3b43a6ffad97dea3eed372a644d2/docs/spec/timeline-library-requirements.md),
-source document revision `5befa67adf1a3b43a6ffad97dea3eed372a644d2`,
-source blob `51701716f678189364f105023983cf7eb269e26b`.
-The original RFC was a proposal, not implementation authorization or certification.
-Its case-study evidence is pinned separately to ChurchTree revision
-`63801cfa1944071b280a14553accefe76ab230ca`. Requirements and acceptance IDs are
-preserved below. Graphiti-specific clarifications explicitly extend that baseline.
-This standalone contract does not require the reader to inspect ChurchTree code.
+The requirements and acceptance IDs build on
+[ChurchTree's timeline library RFC](https://github.com/caltseng/churchtree/blob/5befa67adf1a3b43a6ffad97dea3eed372a644d2/docs/spec/timeline-library-requirements.md).
 
 ## Proposition and boundaries
 
@@ -34,25 +27,21 @@ Timeline is the first implementation. [Hierarchical pie/donut](pie-component-req
 and the [relationship network](network-component-requirements.md) have independent
 contracts, not modeled as timeline data.
 
-Build the graph model, temporal normalization/layout, relationship routing,
-clustering/semantic zoom, viewport interaction and renderer from scratch. Do not
-wrap, fork, copy or base them on existing graph/timeline visualization libraries
+Keep the model, layout, routing, semantic zoom, viewport interaction and
+rendering in Graphiti. Do not base them on third-party visualization libraries
 (including D3, Cytoscape, React Flow, vis-timeline, dagre/ELK). Native browser
 SVG/DOM/Canvas APIs and ordinary build/type-check/test tooling are acceptable.
 Keep dependencies minimal; justify any runtime dependency outside this core.
-ChurchTree grounding is not authorization to transplant its renderer or algorithms.
 
 Non-goals are Gantt scheduling, task/dependency editing, resource allocation,
 historical ingestion or scraping, a CMS, hosted accounts, and automated claims of
-historical truth or causation. No ChurchTree migration is required. Do not introduce
-speculative plugin frameworks or unused engines.
+historical truth or causation. Do not introduce speculative plugin frameworks
+or unused engines.
 
 ## Case-study observations and evidence
 
-These are ChurchTree observations, not Graphiti implementation, runtime rules or
-claims that every browser scenario was independently exercised. All evidence links
-are external and pinned to the original case-study revision. The requirements
-below intentionally exceed this observed behavior.
+These observations describe ChurchTree at the linked revision. Graphiti's
+requirements below extend that behavior.
 
 | Evidence | Observed behavior or constraint |
 | --- | --- |

@@ -7,44 +7,17 @@ PIE-J. Physical touch, assistive-technology and cross-browser evaluation remain 
 Timeline remains first; this is a second initial reusable component, not a request
 to infer pie hierarchies from arbitrary graph relationships.
 
-## Provenance and extraction boundary
+## Origin and scope
 
-Grounded in ChurchTree revision `5befa67adf1a3b43a6ffad97dea3eed372a644d2`:
-[view.js](https://github.com/caltseng/churchtree/blob/5befa67adf1a3b43a6ffad97dea3eed372a644d2/app/us-denominations/view.js)
-(`arcPath`, `pieModel`, `renderPie`, `pieNotes`) and
-[controller.js](https://github.com/caltseng/churchtree/blob/5befa67adf1a3b43a6ffad97dea3eed372a644d2/app/us-denominations/controller.js)
-(`tween`, `sweep`, `collapse`, callout resize, keyboard/highlight handlers).
-The inspected functions compute angles/SVG paths themselves and use native
-animation/resize APIs, rather than a chart-library implementation. This is a
-bounded source observation, not a blanket certification of third-party provenance.
+Graphiti's angle allocation and `max(denominator, knownSum)` option come from
+[ChurchTree's pie model](https://github.com/caltseng/churchtree/blob/f08690e4528d294c433d93a48ef11771dfd806aa/app/us-denominations/view.js).
+Graphiti adds a typed hierarchy, a gap and disclosure policy, solid geometry,
+and two-arc closed circles instead of the seam approximation.
 
-Current main evidence at `f08690e4528d294c433d93a48ef11771dfd806aa` confirms these
-entry points in [the SVG view](https://github.com/caltseng/churchtree/blob/f08690e4528d294c433d93a48ef11771dfd806aa/app/us-denominations/view.js)
-and [controller](https://github.com/caltseng/churchtree/blob/f08690e4528d294c433d93a48ef11771dfd806aa/app/us-denominations/controller.js),
-along with [focus and connector styles](https://github.com/caltseng/churchtree/blob/f08690e4528d294c433d93a48ef11771dfd806aa/app/us-denominations/affiliation.css),
-[keyboard and focus checks](https://github.com/caltseng/churchtree/blob/f08690e4528d294c433d93a48ef11771dfd806aa/app/us-denominations/test-browser-access.cjs)
-and [viewport/callout checks](https://github.com/caltseng/churchtree/blob/f08690e4528d294c433d93a48ef11771dfd806aa/app/us-denominations/test-browser-viewport.cjs).
-These tests inform Graphiti scenarios; their existence is not Graphiti validation.
-
-The user authorizes extracting/adapting original custom pie geometry and
-interaction code. Preserve pinned provenance and applicable notices for extracted
-code; inspect that code's provenance before bringing it over. Do not copy the whole
-page controller, global styles, `window` data, site header, URL routing or survey
-content. Do not transplant Pew survey data, report text/images or source/reuse copy
-as Graphiti content. Synthetic domain-neutral fixtures only; host metadata/source
-disclosures remain supported. See [license scope and notices](../../THIRD_PARTY_NOTICES.md).
-
-Do not introduce D3 or any external graph/chart engine. The original-code
-extraction exception is specific to this custom control and does not permit
-transplanting ChurchTree's timeline renderer/algorithms.
-
-Graphiti's model adapts the angle allocation and explicit
-`max(denominator, knownSum)` option from the pinned `f08690e4528d294c433d93a48ef11771dfd806aa`
-`view.js` entry points above. Its typed hierarchy, gap/disclosure policy, solid
-geometry and two-arc closed circles replace the site-specific inputs and seam
-approximation. No applicable notice was found in the pinned source file or at
-the source repository or component root. No controller, survey content or dataset
-was imported.
+Keep routing, global styles and page state in the host. Use synthetic,
+domain-neutral fixtures, not Pew survey data or report text and images.
+Support host metadata and source disclosures. Do not introduce D3 or another
+graph or charting engine.
 
 ## Requirements
 
@@ -172,10 +145,7 @@ separate from Graphiti's release scope; Graphiti owns no consumer migration or h
 | PIE-J | Two instances, resize/update/destroy, scoped IDs, DOM-safe labels and independent state. | PIE-07 |
 
 Use focused pure geometry/value/diagnostic tests plus minimal real-browser checks
-for interaction, labels, focus, lifecycle and animation. Do not copy ChurchTree's
-dataset/tests wholesale or treat pure tests as browser evidence. Known source gaps
-(full-circle approximation, fixed palette and site-coupled state/IDs) are adaptation
-work, not behavior to preserve. No release readiness is asserted by this spec.
-Graphiti's browser implementation uses native SVG, DOM and Web Animations from
-scratch; it does not copy the ChurchTree controller or its styling.
+for interaction, labels, focus, lifecycle and animation. Pure tests do not
+replace browser evidence. The browser component uses native SVG, DOM and Web
+Animations APIs.
 See [integrated validation](../validation.md) for targeted coverage and limits.
