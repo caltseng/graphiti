@@ -243,11 +243,26 @@ circular marks, cover crops, and initial fallbacks without changing their roles.
 Member marks are always circular.
 
 A `group` declares a list of `NetworkMemberPresentation` records (`id`,
-canonical `label`, optional raster `avatar`, plain-text `badge` and icon
-`badges`). IDs must
+canonical `label`, optional short `caption`, raster `avatar`, plain-text `badge`
+and icon `badges`). IDs must
 be stable and unique within that group, even when labels match; they need not
 be graph node IDs. `countText` is optional exact host text, including an
-explicit unknown; it is never inferred from the rendered roster.
+explicit unknown; it is never inferred from the rendered roster. Set
+`group.showCountCaption: true` to also show that text near the resting group,
+without changing the active preview or pager. Leaving `countText` absent does
+not display a count, even when the flag is set.
+
+Supply `member.caption` to name portraits together as soon as their page opens.
+Use short names that distinguish members; `label` remains the complete name
+for the active preview, keyboard and assistive technology. Both caption options
+are independent of `readableLabels`, are off by default, and use plain text
+only. At fit and detail, the screen-space layout prioritizes member captions,
+then counts, then ordinary node captions where they fit. Short leaders tie
+displaced text to its own mark; the captions do not intercept pointer input.
+Member captions may wrap to two lines and elide long tails. Group counts wrap
+without abbreviating qualifiers. In extremely tight views, individual captions
+without collision-free space are omitted, not suppressed by a record-count rule.
+
 `relatedNodeIds` is an optional explicit visual context for existing graph
 nodes: related outlines are emphasized and other nodes muted while the group
 is active. No logical nodes or relationships are created or moved.

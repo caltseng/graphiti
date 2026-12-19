@@ -221,7 +221,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     (group, member) => {
       if (options.onMemberActivate) options.onMemberActivate({ group, member, observation: layout.observation });
       else select(keyOf({ kind: "node", id: member.id }), map, map);
-    }) : undefined;
+    }, mapLabel) : undefined;
   let entries = new Map<string, NetworkSelection<N, E>>();
   let marks = new Map<string, SVGElement>();
   let placements = new Map<string, NetworkPoint>();
@@ -286,8 +286,11 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     scene.setAttribute("transform",
       `translate(${width / 2} ${height / 2}) scale(${factor}) translate(${-camera.x} ${-camera.y})`);
     const entry = entries.get(selected);
+    drawMapLabel(factor, entry);
     compound?.view({ ...camera, scale: factor, width, height, radius: layout.nodeRadius * factor },
       entry?.kind === "node" ? entry.record.id : undefined, mode === "2d", refreshed);
+  }
+  function drawMapLabel(factor: number, entry: NetworkSelection<N, E> | undefined) {
     if (options.readableLabels) {
       mapLabel.textContent = "";
       return;

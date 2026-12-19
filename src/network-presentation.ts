@@ -18,6 +18,7 @@ export interface NetworkIconBadge {
 export interface NetworkMemberPresentation {
   readonly id: string;
   readonly label: string;
+  readonly caption?: string;
   readonly avatar?: string;
   readonly badge?: string;
   readonly badges?: readonly NetworkIconBadge[];
@@ -26,6 +27,7 @@ export interface NetworkMemberPresentation {
 export interface NetworkGroupPresentation {
   readonly members: readonly NetworkMemberPresentation[];
   readonly countText?: string;
+  readonly showCountCaption?: boolean;
   readonly relatedNodeIds?: readonly string[];
 }
 

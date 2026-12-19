@@ -48,8 +48,8 @@ declare const pie: PieModel<PieRecord>;
 declare const lineage: Parameters<typeof mountLineage>[1];
 declare const snapshot: Parameters<typeof mountNetwork>[1];
 const roster: NetworkGroupPresentation = {
-  members: [{ id: "operator-a", label: "Kit Mora", badge: "A" }, { id: "operator-b", label: "Kit Mora" }],
-  countText: "2 members", relatedNodeIds: ["base"],
+  members: [{ id: "operator-a", label: "Kit Avery Mora", caption: "Kit Mora", badge: "A" }, { id: "operator-b", label: "Mina Voss" }],
+  countText: "2 listed", showCountCaption: true, relatedNodeIds: ["base"],
 };
 const mountOptions: NetworkBrowserOptions<NetworkNode, NetworkEdge, NetworkObservation> =
   { name: "Sample", layout: { nodeRadius: 8, gap: 20 } };

@@ -1,18 +1,22 @@
 // Serialized into the separately hashed host script of the offline fixture.
 export function compoundDashboard({ api = window.compoundAPI, size = 41, motion = "off", legacy = false,
-  circles = false, hostId } = {}) {
+  circles = false, compoundCaptions = false, readableLabels = !legacy, centerCaption = "Observatory", hostId } = {}) {
   const root = hostId ? document.getElementById(hostId) : document.querySelector("main");
   const fullname = "Northern Relay \u2014 \u6771\u4eac <Field Station> & \u00c5ngstr\u00f6m Communications";
   const oversizedName = `${(fullname + " ").repeat(24)}Last words`;
   const bands = [{ id: "inner", label: "Inner" }, { id: "outer", label: "Outer" }];
   const center = { id: "hub", kind: "station", role: "center", label: "Central Observatory" };
-  const peers = Array.from({ length: size - 3 }, (_, i) => ({
+  const peers = Array.from({ length: size - (compoundCaptions ? 5 : 3) }, (_, i) => ({
     id: `station-${i}`, kind: "station", label: i < 2 ? "Kit Mora" : `Station ${i}`,
     role: "peer", bandId: bands[i % bands.length].id,
   }));
   const first = { id: "relay-a", kind: "relay", role: "thread", label: fullname };
   const second = { id: "relay-b", kind: "relay", role: "thread", label: "Southern Relay" };
-  const nodes = [center, ...peers, first, second];
+  const extra = compoundCaptions ? [
+    { id: "relay-c", kind: "relay", role: "thread", label: "East Relay" },
+    { id: "relay-d", kind: "relay", role: "thread", label: "West Relay" },
+  ] : [];
+  const nodes = [center, ...peers, first, second, ...extra];
   const edges = nodes.slice(1).map(({ id }) => ({
     id: `link-${id}`, label: `Signal ${id}`, kind: "signal",
     role: id.startsWith("relay-") ? "activity" : "direct", source: center.id, target: id,
@@ -35,7 +39,14 @@ export function compoundDashboard({ api = window.compoundAPI, size = 41, motion 
     tile("#e8e79d", "#3b682f"),
     tile("#d9b9e7", "#613184"),
   ];
-  const members = [
+  const members = compoundCaptions ? [
+    { id: "kit-a", label: "Kit Avery Mora", caption: "Kit Mora", avatar: tiles[0], badge: "A" },
+    { id: "kit-b", label: "Kai Arden Moon", caption: "Kai Moon", avatar: tiles[1], badge: "B" },
+    { id: "kit-c", label: "Rae Jules Singh", caption: "Rae Singh", avatar: tiles[2],
+      badges: [{ label: "Signal operator", icon: tiles[3] }] },
+    { id: "operator-d", label: "Lee Neri of the International Observatory", caption: "Lee Neri of the International Observatory", avatar: tiles[3] },
+    { id: "operator-e", label: "Jules Adrian Soto", caption: "Jules Soto", avatar: tiles[0] },
+  ] : [
     { id: "kit-a", label: "Kit Mora", avatar: tiles[0], badge: "A" },
     { id: "kit-b", label: "Kit Mora", avatar: tiles[1], badge: "B" },
     { id: "kit-c", label: "Kit Singh", avatar: "data:image/png;base64,AAAA", badge: "<C>" },
@@ -45,14 +56,15 @@ export function compoundDashboard({ api = window.compoundAPI, size = 41, motion 
     const result = api.mountNetwork(host, snapshot, {
       name: host === root ? "Compound dashboard" : "Secondary compound dashboard",
       layout: { nodeRadius: 9, gap: 18 }, showDetails: false, motion: { level: motion },
-      readableLabels: !legacy,
+      readableLabels,
       nodeShape: circles ? "circle" : "role",
       presentNode(node, observation) {
         if (legacy) return undefined;
         if (node.id === first.id) return {
           label: "Northern relay", avatar: tiles[2], avatarFit: "cover",
           group: {
-            countText: observation.revision === 1 ? "3 members" : "Roster size unknown",
+            countText: observation.revision === 1 ? compoundCaptions ? "5 listed / 12 known" : "3 members" : "Roster size unknown",
+            ...(compoundCaptions && { showCountCaption: true }),
             relatedNodeIds: [peers[0].id],
             members: observation.revision === 1 ? members
               : observation.revision === 3 ? [members[0]]
@@ -62,10 +74,19 @@ export function compoundDashboard({ api = window.compoundAPI, size = 41, motion 
           },
         };
         if (node.id === second.id) return { group: {
-          members: size > 41 ? [...members, { id: "operator-d", label: "Lee Neri" }, { id: "operator-e", label: "Jules Soto" }] : [],
+          members: !compoundCaptions && size > 41 ? [...members, { id: "operator-d", label: "Lee Neri" }, { id: "operator-e", label: "Jules Soto" }] : [],
           countText: "Roster size unknown",
+          ...(compoundCaptions && { showCountCaption: true }),
         } };
-        return node.id === center.id ? { label: "Observatory", ...(circles && { avatarFit: "cover" }) } : undefined;
+        if (compoundCaptions && extra.some(({ id }) => id === node.id)) return {
+          ...(node.id === "relay-c" && { badges: [{ label: "Verified relay", icon: tiles[1] }] }),
+          group: {
+            members: [], showCountCaption: true,
+            countText: node.id === "relay-c" ? "2 linked / 4 unlinked" : "3 listed",
+          },
+        };
+        return node.id === center.id ? { ...(centerCaption && { label: centerCaption }),
+          ...(circles && { avatarFit: "cover" }) } : undefined;
       },
       onMemberActivate: ({ group, member, observation }) =>
         activations.push([group.id, member.id, member.label, observation.revision]),

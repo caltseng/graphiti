@@ -10,6 +10,7 @@
     .hub { fill: #152636 }
     .group { fill: #fff; stroke: #1a608a; stroke-width: 2 }
     .caption { font-size: 12px; font-weight: 650; text-anchor: middle; paint-order: stroke; stroke: #f7f9fc; stroke-width: 3 }
+    .count { fill: #465a6a }
     .preview { fill: #fff; stroke: #8796a4 }
     .member { stroke: #fff; stroke-width: 2 }
     .initials { font-weight: 700; text-anchor: middle }
@@ -29,6 +30,8 @@
       <use href="#diamond" x="66" y="-42"/>
       <text x="0" y="25" class="caption">Signal hub</text>
       <text x="66" y="-23" class="caption">Northern relay</text>
+      <path d="M76 -42H86" class="spoke"/>
+      <text x="132" y="-38" class="caption count">5 listed</text>
       <text x="-72" y="-4" class="caption">Ari Sen</text>
       <text x="63" y="61" class="caption">Kai Sol</text>
       <text x="-26" y="-53" class="caption">Nia Chen</text>
@@ -65,6 +68,10 @@
   <use href="#first" x="268" y="397"/>
   <use href="#second" x="323" y="410"/>
   <use href="#fallback" x="351" y="460"/>
+  <path d="M246 397H241M345 410H353M373 460H380" class="spoke"/>
+  <text x="212" y="401" class="caption">Ari Sen</text>
+  <text x="381" y="414" class="caption">Kai Sol</text>
+  <text x="408" y="464" class="caption">Lee Smith</text>
   <rect x="164" y="489" width="238" height="50" rx="6" class="preview"/>
   <text x="174" y="508">Northern Relay &lt;Field Station&gt;</text>
   <text x="174" y="527">3 members</text>
@@ -77,6 +84,10 @@
   <use href="#first" x="739" y="405"/>
   <use href="#second" x="796" y="432"/>
   <use href="#fallback" x="806" y="486"/>
+  <path d="M739 383V379M818 432H826M828 486H836" class="spoke"/>
+  <text x="739" y="375" class="caption">Ari Sen</text>
+  <text x="853" y="436" class="caption">Kai Sol</text>
+  <text x="866" y="490" class="caption">Lee Smith</text>
   <rect x="679" y="501" width="172" height="63" rx="6" class="preview"/>
   <text x="689" y="520">Northern Relay</text>
   <text x="689" y="537">&lt;Field Station&gt;</text>
