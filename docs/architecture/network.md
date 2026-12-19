@@ -151,8 +151,9 @@ no tab stops: a labeled map region accepts arrow
 keys, `+`, `-` and `Home`, and the separately labeled picker exposes every node
 and original directed edge with its role and ID. This is the overflow strategy:
 marks are not dropped, but dense labels are kept in the picker and inspector
-rather than painted on top of each other. The visible map label is the center
-or selected node; every mark has a tooltip. The legend stays outside the camera.
+rather than painted on top of each other. By default the visible map label is
+the center or selected node; opt-in screen-space labels are described below.
+Every mark has a tooltip. The legend stays outside the camera.
 Background drag, anchored wheel and pinch use no animation. Modified browser
 zoom gestures are left to the page; touch movement over the map controls the map.
 
@@ -200,6 +201,70 @@ not set on the DOM. Supply compact, locally authorized images. Hooks should
 be deterministic for the record and observation; updates refresh decoration
 and period scrubbing may reuse marks. No host HTML or event handlers are used
 as decoration.
+
+#### Readable names, cover portraits, and compound members
+
+```ts
+const mounted = mountNetwork(host, snapshot, {
+  name: "Signal routes",
+  layout: { nodeRadius: 9, gap: 18 },
+  readableLabels: true,
+  nodeShape: "circle", // Optional. Keep role shapes by default.
+  presentNode(node, observation) {
+    const presentation = hostPresentation(node.id, observation);
+    return {
+      label: presentation.shortCaption, avatar: presentation.avatar, avatarFit: "cover",
+      group: presentation.roster, // NetworkGroupPresentation | undefined
+    };
+  },
+  onMemberActivate({ group, member, observation }) {
+    openHostRecord(group.id, member.id, observation.id);
+  },
+});
+```
+
+`readableLabels: true` keeps captions at 12 CSS px at every zoom, whether
+supplied through `presentNode.label` or taken from the canonical node label.
+It tries each caption below, above, beside, then diagonally from its visible
+mark, in center, thread, then peer order. A caption wraps to two lines and is omitted when it would
+collide with another mark or accepted caption or cross the bounds. There is
+no record-count cutoff. Hover or commit a node to show its **canonical**
+label in a wrapping in-map preview, even if the painted caption is different.
+The preview uses free space clear of the fan when it fits. Short previews
+do not intercept the pointer. For an unusually long name, move the pointer
+from the mark into the preview, Tab from the group navigator, or Shift+Tab
+from a member to scroll without moving the camera. The picker still exposes
+every exact node name. `avatarFit: "cover"` fills and
+clips an authorized portrait to the existing role shape; unavailable images
+fall back to initials. `"inset"` (the default) keeps the original scalar style.
+Set `nodeShape: "circle"` for a 2D map whose center, peers, and groups all use
+circular marks, cover crops, and initial fallbacks without changing their roles.
+Member marks are always circular.
+
+A `group` declares a list of `NetworkMemberPresentation` records (`id`,
+canonical `label`, optional raster `avatar` and plain-text `badge`). IDs must
+be stable and unique within that group, even when labels match; they need not
+be graph node IDs. `countText` is optional exact host text, including an
+explicit unknown; it is never inferred from the rendered roster.
+`relatedNodeIds` is an optional explicit visual context for existing graph
+nodes: related outlines are emphasized and other nodes muted while the group
+is active. No logical nodes or relationships are created or moved.
+
+Hover or focus an on-map group to preview its roster without host selection
+events; it remains open when the pointer or focus enters its members. Click
+or tap the group, choose it in the picker, or use `select` to commit it.
+Only explicit reveal (map `R` or `revealSelection()`) centers a selection that
+is offscreen. Tab from the map to the group navigator, use left/right to
+choose a visible group, and Enter/Space to commit; Tab reaches a roving member
+button, and arrows navigate members/pages. Larger rosters use pages of up to
+three local marks. Call `onMemberActivate` to handle off-graph members; without
+it, activation selects the graph node of the same ID if one exists. Member
+activation never runs on hover/focus. Escape, cancellation and pan/pinch
+dismiss the presentation without clearing host selection; Escape again clears
+the graph selection. Leave or blur clears the corresponding transient input.
+A valid replacement refreshes captions and roster from the new observation,
+clears transient input and retains committed selection by typed ID. This is a
+2D presentation and adds no animation or persistent state fields.
 
 ### Offline classic mount
 

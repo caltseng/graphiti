@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { useBrowser } from "./harness.mjs";
 import { assertCitations } from "./citations-helpers.mjs";
+import { compoundDashboard } from "./network-compound-fixture.mjs";
 
 const open = useBrowser({
   launchOptions: { args: ["--disable-features=SyntheticPointerActions", "--enable-unsafe-swiftshader"] },
@@ -16,6 +17,22 @@ const mapPoint = (map, x, y) => map.evaluate((e, [x, y]) => {
   const { left, top } = e.getBoundingClientRect();
   return { x: left + e.clientLeft + x * e.clientWidth, y: top + e.clientTop + y * e.clientHeight };
 }, [x, y]);
+
+test("NET-09: the ESM mount exposes the same compound member contract", async (t) => {
+  const page = await open(t);
+  await page.evaluate(async () => {
+    window.compoundAPI = await import("/dist/network-browser.js");
+    const root = document.createElement("div");
+    root.id = "compound-esm";
+    document.body.prepend(root);
+  });
+  await page.evaluate(compoundDashboard, { hostId: "compound-esm" });
+  const map = page.locator("#compound-esm .gn-map");
+  await map.locator('[data-network-node="relay-a"]').hover();
+  await map.getByRole("button", { name: "Kit Mora [kit-a], A" }).click();
+  assert.deepEqual(await page.evaluate(() => [window.compound.activations, window.compound.handle.getState().selection]),
+    [[["relay-a", "kit-a", "Kit Mora", 1]], null]);
+});
 
 test("M10: disabled and off match the static mount; runtime enable, disable and both reduced modes", async (t) => {
   const page = await open(t);

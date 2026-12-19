@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { chromium } from "playwright";
 import { node, packedConsumer } from "../packed-consumer.mjs";
+import { compoundDashboard } from "./network-compound-fixture.mjs";
 
 function dashboard() {
   const root = document.querySelector("main");
@@ -63,10 +64,8 @@ function dashboard() {
   document.querySelector("#clear").onclick = () => window.dashboard.handle.clearSelection();
 }
 
-test("NET-J: installed classic mount runs from file HTML under exact script and style hashes", async (t) => {
-  const { consumer, cleanup } = packedConsumer(process.env.GRAPHITI_SMOKE_TARBALL);
-  t.after(cleanup);
-  const file = join(consumer, "dashboard.html");
+function writeDashboard(consumer, name, script) {
+  const file = join(consumer, name);
   node(["-e", `
     const assert = require("node:assert/strict");
     const { createHash } = require("node:crypto");
@@ -74,7 +73,7 @@ test("NET-J: installed classic mount runs from file HTML under exact script and 
     const read = (name) => readFileSync(require.resolve(name), "utf8");
     const bundle = read("graphiti/network-browser-classic.js");
     const css = read("graphiti/network-inline.css");
-    const host = ${JSON.stringify(`(${dashboard.toString().replace(/\r\n?/g, "\n")})();`)};
+    const host = ${JSON.stringify(script.replace(/\r\n?/g, "\n"))};
     assert.doesNotMatch(bundle, /<\\/script|\\r|\\u0000|^\\uFEFF/i);
     assert.doesNotMatch(css, /<\\/style|@import|url\\(/i);
     const hash = (text) => "'sha256-" + createHash("sha256").update(text).digest("base64") + "'";
@@ -84,6 +83,13 @@ test("NET-J: installed classic mount runs from file HTML under exact script and 
       + '<main><p>Host content</p></main><button id="clear">Clear host details</button><aside></aside>'
       + '<script>' + bundle + '</script><script>' + host + '</script>');
   `, file], consumer);
+  return file;
+}
+
+test("NET-J: installed classic mount runs from file HTML under exact script and style hashes", async (t) => {
+  const { consumer, cleanup } = packedConsumer(process.env.GRAPHITI_SMOKE_TARBALL);
+  t.after(cleanup);
+  const file = writeDashboard(consumer, "dashboard.html", `(${dashboard.toString()})();`);
 
   const browser = await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"],
     args: ["--disable-features=SyntheticPointerActions"] });
@@ -134,129 +140,539 @@ test("NET-J: installed classic mount runs from file HTML under exact script and 
       assert.equal(await page.locator("aside").textContent(), "No selection");
       assert.ok(await page.locator("#clear").evaluate((e) => e === document.activeElement));
 
-      const mapCenter = () => map.evaluate((e) => {
-        const box = e.getBoundingClientRect();
-        return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) };
+      await verifyScalarInputs({ map, hub, page, context, t, requests, errors, url, width, lastId });
+    });
+  }
+});
+
+test("NET-J: compound marks and exact names are painted and independently actionable offline", async (t) => {
+  const { consumer, cleanup } = packedConsumer(process.env.GRAPHITI_SMOKE_TARBALL);
+  t.after(cleanup);
+  const browser = await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"],
+    args: ["--disable-features=SyntheticPointerActions"] });
+  t.after(() => browser.close());
+  for (const [width, height, dpr, size, motion] of [[1440, 900, 1, 41, "off"], [1227, 870, 1.5, 333, "reduced"], [320, 700, 1, 41, "reduced"]]) {
+    await t.test(`${size} records, ${width}x${height} at ${dpr}x, ${motion}`, async (t) => {
+      const file = writeDashboard(consumer, `compound-${width}.html`,
+        `(${compoundDashboard})({api:GraphitiNetwork,size:${size},motion:${JSON.stringify(motion)},circles:${width === 320}});`);
+      const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: dpr, offline: true, hasTouch: true });
+      t.after(() => context.close());
+      const page = await context.newPage();
+      const requests = [], errors = [];
+      page.setDefaultTimeout(6000);
+      page.on("request", (request) => requests.push(request.url()));
+      page.on("pageerror", (error) => errors.push(error.message));
+      await page.addInitScript(() => {
+        window.violations = [];
+        document.addEventListener("securitypolicyviolation", ({ effectiveDirective, blockedURI }) =>
+          window.violations.push([effectiveDirective, blockedURI]));
       });
-      const hubPoint = () => hub.locator(".gn-node-shape").evaluate((e) => {
-        const box = e.getBoundingClientRect();
-        return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
-      });
-      const worldAt = (point) => map.locator("svg > g").evaluate((e, p) =>
-        new DOMPoint(p.x, p.y).matrixTransform(e.getScreenCTM().inverse()).toJSON(), point);
-      const anchored = async (point, act) => {
-        const before = await worldAt(point);
-        await act();
-        const after = await worldAt(point);
-        assert.ok(Math.hypot(before.x - after.x, before.y - after.y) < 1, `${JSON.stringify({ before, after })}`);
+      const url = pathToFileURL(file).href;
+      await page.goto(url);
+      const map = page.getByRole("region", { name: /Compound dashboard map/ });
+      const group = map.locator('[data-network-node="relay-a"]');
+      const preview = map.locator(".gn-preview");
+      const captions = map.locator(".gn-caption:visible");
+      const member = (id) => map.locator(`[data-network-member="${id}"]`);
+      const gateway = map.locator(".gn-group-focus");
+      const picker = page.getByLabel("Find a node or relationship");
+      await page.waitForFunction(() => window.compound?.views.length > 0);
+      const checkBounds = async (locator, minWidth, minHeight) => {
+        await locator.waitFor();
+        const box = await locator.boundingBox();
+        const bounds = await map.boundingBox();
+        assert.ok(box.width >= minWidth && box.height >= minHeight &&
+          box.x >= bounds.x && box.y >= bounds.y &&
+          box.x + box.width <= bounds.x + bounds.width && box.y + box.height <= bounds.y + bounds.height,
+        JSON.stringify({ box, bounds }));
+        return box;
       };
-      const point = await mapCenter();
-      const wheelAnchor = { x: point.x + 30, y: point.y + 20 };
-      await anchored(wheelAnchor, async () => {
-        await page.mouse.move(wheelAnchor.x, wheelAnchor.y);
-        await page.mouse.wheel(0, -100);
-        await page.waitForFunction(() => window.dashboard.views.at(-1).state.zoom > 1);
-      });
-      await map.press("Home");
-      assert.equal(await page.evaluate(() => window.dashboard.handle.getState().zoom), 1);
+      const captured = process.env.GRAPHITI_COMPOUND_CAPTURES;
+      if (captured) {
+        const baseline = await context.newPage();
+        const beforeFile = writeDashboard(consumer, `compound-before-${width}.html`,
+          `(${compoundDashboard})({api:GraphitiNetwork,size:${size},legacy:true,motion:"off"});`);
+        await baseline.goto(pathToFileURL(beforeFile).href);
+        await baseline.getByRole("region", { name: /Compound dashboard map/ }).screenshot({ path: join(captured, `before-${width}.png`) });
+        await baseline.close();
+        await map.screenshot({ path: join(captured, `fit-${width}.png`) });
+      }
+      const paint = async (locator, colors) => {
+        const screenshot = await locator.screenshot({ scale: "css" });
+        const pixels = await page.evaluate(async (encoded) => {
+          const image = new Image();
+          image.src = `data:image/png;base64,${encoded}`;
+          await image.decode();
+          const canvas = document.createElement("canvas");
+          canvas.width = image.width;
+          canvas.height = image.height;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(image, 0, 0);
+          return [ctx.getImageData(Math.floor(image.width / 2), Math.floor(image.height / 2), 1, 1).data,
+            ctx.getImageData(2, 2, 1, 1).data].map((pixel) => Array.from(pixel).slice(0, 3));
+        }, screenshot.toString("base64"));
+        assert.deepEqual(pixels[0], colors, `painted center in ${JSON.stringify(pixels)}`);
+        assert.notDeepEqual(pixels[1], colors, "portrait must not paint the clipped corner");
+      };
+      const state = () => page.evaluate(() => window.compound.handle.getState());
+      const topology = () => map.locator("[data-network-node], [data-network-edge]").evaluateAll((marks) => marks.map((mark) =>
+        [mark.getAttribute("data-network-node"), mark.getAttribute("data-network-edge"),
+          mark.getAttribute("transform"), mark.querySelector(".gn-edge-line")?.getAttribute("d")]));
+      const checkCount = async (n) => assert.equal(await map.locator(".gn-member:visible").count(), n);
+      const scroll = () => page.evaluate(() => [window.scrollX, window.scrollY]);
+      const before = await topology();
+      assert.equal(before.length, 2 * size - 1);
+      assert.equal(await picker.locator("option").count(), 2 * size);
+      if (width === 320) {
+        assert.equal(await map.locator("circle.gn-node-shape").count(), size);
+        assert.equal(await map.locator('[data-network-node="hub"] .gn-portrait-initials').textContent(), "CO");
+        assert.equal(await group.locator("image").evaluate((e) => getComputedStyle(e).clipPath), "circle(50%)");
+      } else {
+        assert.equal(await map.locator('[data-network-node="hub"] rect.gn-node-shape').count(), 1);
+        assert.equal(await group.locator("path.gn-node-shape").count(), 1);
+      }
+      const title = captions.getByText("Northern relay", { exact: true });
+      const centerCaption = captions.getByText("Observatory", { exact: true });
+      await checkBounds(title, 55, 14);
+      await checkBounds(centerCaption, 40, 14);
+      assert.equal(await title.evaluate((node) => getComputedStyle(node).fontSize), "12px");
+      const captionCount = await captions.count();
+      assert.ok(captionCount >= 3);
+      t.diagnostic(`${captionCount} collision-placed captions at fit; group and center captions are 12 CSS px`);
+      const beforeState = await state();
+      const beforeScroll = await scroll();
+      await group.hover();
+      await checkCount(3);
+      await checkBounds(preview, 85, 26);
+      assert.equal(await preview.locator("strong").textContent(), await page.evaluate(() => window.compound.fullname));
+      assert.ok(await preview.evaluate((e) => e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1));
+      assert.equal(await preview.evaluate((e) => getComputedStyle(e).pointerEvents), "none");
+      assert.equal(await preview.locator(".gn-group-count").textContent(), "3 members");
+      assert.equal(await preview.locator("strong").evaluate((e) => getComputedStyle(e).fontSize), "13px");
+      assert.deepEqual(await state(), beforeState);
+      assert.deepEqual(await topology(), before);
+      assert.deepEqual(await scroll(), beforeScroll);
+      assert.deepEqual(await page.evaluate(() => window.compound.events), [["mount", null]]);
+      assert.equal(await map.locator('[data-network-node="station-0"]').getAttribute("data-network-group-context"), "related");
+      assert.equal(await map.locator('[data-network-node="station-1"]').getAttribute("data-network-group-context"), "other");
+      assert.equal(await map.locator("[data-network-edge][data-network-group-context]").count(), 0);
+      for (const id of ["kit-a", "kit-b", "kit-c"]) await checkBounds(member(id), 44, 44);
+      assert.equal(await member("kit-c").locator("img").count(), 0);
+      assert.equal(await member("kit-c").locator(".gn-member-face").textContent(), "KS");
+      assert.equal(await member("kit-c").locator(".gn-member-badge").textContent(), "<C>");
+      await member("kit-a").locator("img").waitFor();
+      await member("kit-b").locator("img").waitFor();
+      assert.deepEqual(await map.locator(".gn-member img").evaluateAll(async (images) =>
+        Promise.all(images.map(async (image) => { await image.decode(); return [image.naturalWidth, image.naturalHeight]; }))),
+      [[68, 44], [68, 44]]);
+      await paint(member("kit-a"), [36, 95, 119]);
+      await paint(member("kit-b"), [141, 60, 89]);
+      await member("kit-b").hover();
+      await checkCount(3);
+      assert.equal(await preview.locator("strong").textContent(), "Kit Mora");
+      await page.mouse.move(0, 0);
+      await checkCount(0);
+      assert.deepEqual(await state(), beforeState);
 
-      const touch = await context.newCDPSession(page);
-      const dispatch = (type, ...touchPoints) => touch.send("Input.dispatchTouchEvent", { type, touchPoints });
-      const first = { ...point, id: 1, x: point.x - 30 }, second = { ...point, id: 2, x: point.x + 30 };
-      await anchored(point, async () => {
-        await dispatch("touchStart", first);
-        await dispatch("touchStart", first, second);
-        await dispatch("touchMove", { ...first, x: first.x - 20 }, { ...second, x: second.x + 20 });
-        await dispatch("touchEnd");
-      });
-      assert.ok(await page.evaluate(() => window.dashboard.handle.getState().zoom > 1));
-      await map.press("Home");
-      let hit = await hubPoint();
-      await page.mouse.move(hit.x, hit.y);
-      await page.mouse.down();
-      await page.mouse.move(hit.x + 20, hit.y + 12);
-      await page.mouse.up();
-      assert.equal(await page.locator("aside").textContent(), "No selection");
-      await map.press("Home");
-      hit = await hubPoint();
-      await page.touchscreen.tap(hit.x, hit.y);
-      assert.equal(await page.locator("aside").textContent(), "Hub / 1");
-      assert.ok(await map.evaluate((e) => document.activeElement === e));
-
-      const replacement = await page.evaluate(() => {
-        const { handle, snapshot, events } = window.dashboard;
-        const invalid = handle.update({ ...snapshot, nodes: [] });
-        const lastGood = { state: handle.getState(), events: events.length, rendered: document.querySelectorAll("[data-network-node]").length };
-        const next = { ...snapshot, observation: { ...snapshot.observation, revision: 2 },
-          nodes: snapshot.nodes.map((record) => record.id === "hub" ? { ...record, label: "Revised hub" } : record) };
-        const started = performance.now();
-        for (let i = 0; i < 3; i++) if (!handle.update(next).ok) throw new Error("Valid replacement rejected");
-        return { rejected: !invalid.ok, lastGood, events: events.slice(0, 6), elapsed: performance.now() - started,
-          retained: handle.getState().selection, absent: handle.select({ kind: "node", id: "missing" }) };
-      });
-      t.diagnostic(`${replacement.lastGood.rendered} nodes / 480 edges; three updates in ${replacement.elapsed.toFixed(1)} ms`);
-      assert.deepEqual(replacement.events, [
-        ["mount", null, null, 1], ["select", "edge", lastId, 1], ["select", "edge", "hub", 1],
-        ["clear", null, null, 1], ["select", "node", "hub", 1], ["update", "node", "hub", 2],
-      ]);
-      assert.equal(replacement.rejected, true);
-      assert.equal(replacement.lastGood.events, 5);
-      assert.deepEqual(replacement.lastGood.state.selection, { kind: "node", id: "hub" });
-      assert.deepEqual(replacement.retained, replacement.lastGood.state.selection);
-      assert.equal(replacement.absent, false);
-      assert.equal(await page.locator("aside").textContent(), "Revised hub / 2");
-      assert.equal(await hub.locator(".gn-mark-text").first().textContent(), "Hub v2");
-
-      await page.setViewportSize({ width: width === 320 ? 667 : 320, height: width === 320 ? 340 : 700 });
-      const nextCenter = await mapCenter();
-      await anchored(nextCenter, async () => {
-        await page.mouse.move(nextCenter.x, nextCenter.y);
-        await page.mouse.wheel(0, -90);
-        await page.waitForFunction(() => window.dashboard.handle.getState().zoom > 1);
-      });
-      assert.deepEqual(await page.evaluate(() => {
-        const { handle } = window.dashboard;
-        const focused = document.activeElement;
-        const revealed = handle.revealSelection();
-        return [revealed, document.activeElement === focused];
-      }), [true, true]);
-      await map.press("Escape");
-      assert.ok(await map.evaluate((e) => document.activeElement === e));
-      const teardown = await page.evaluate(async () => {
-        const { handle, mount, events, views, violations, snapshot } = window.dashboard;
-        if (!handle.select({ kind: "edge", id: "hub" })) throw new Error("Edge select failed");
-        const removed = handle.update({ ...snapshot, nodes: [snapshot.nodes[0]], edges: [] });
-        if (!removed.ok || handle.getState().selection) throw new Error("Removed selection persisted");
-        const restored = mount({ ...handle.getState(), selection: { kind: "edge", id: "hub" } });
-        const saved = restored.getState().selection;
-        const counts = [events.length, views.length];
-        handle.destroy();
-        handle.destroy();
-        restored.destroy();
-        const sentinel = new Error("Intentional mount notification failure");
-        let failedMountViews = 0, mountThrew = false;
-        try {
-          GraphitiNetwork.mountNetwork(document.querySelector("main"),
-            { ...snapshot, nodes: [snapshot.nodes[0]], edges: [] },
-            { name: "Throwing observer", layout: { nodeRadius: 9, gap: 18 },
-              onSelectionChange() { throw sentinel; }, onViewChange() { failedMountViews++; } });
-        } catch (error) {
-          if (error !== sentinel) throw error;
-          mountThrew = true;
+      await map.focus();
+      await page.keyboard.press("Tab");
+      assert.ok(await gateway.evaluate((e) => e === document.activeElement));
+      await checkCount(3);
+      assert.equal((await state()).selection, null);
+      await page.keyboard.press("Tab");
+      assert.ok(await member("kit-a").evaluate((e) => e === document.activeElement));
+      await page.keyboard.press("Enter");
+      await page.keyboard.press("ArrowRight");
+      await page.keyboard.press("Space");
+      assert.deepEqual(await page.evaluate(() => window.compound.activations),
+        [["relay-a", "kit-a", "Kit Mora", 1], ["relay-a", "kit-b", "Kit Mora", 1]]);
+      assert.deepEqual(await state(), beforeState);
+      await page.keyboard.press("Escape");
+      await checkCount(0);
+      assert.ok(await map.evaluate((e) => e === document.activeElement));
+      await page.keyboard.press("Tab");
+      if (size === 333) {
+        await gateway.press("ArrowRight");
+        assert.equal(await preview.locator("strong").textContent(), "Southern Relay");
+        await page.keyboard.press("Tab");
+        const oldButton = await member("kit-a").elementHandle();
+        const focusedMember = () => page.evaluate(() => document.activeElement?.dataset.networkMember);
+        assert.equal(await focusedMember(), "kit-a");
+        for (const id of ["kit-b", "kit-c", "operator-d"]) {
+          await page.keyboard.press("ArrowRight");
+          assert.equal(await focusedMember(), id);
         }
-        await new Promise(requestAnimationFrame);
-        return { saved, counts, after: [events.length, views.length], violations, mountThrew, failedMountViews,
-          last: events.slice(-2), remaining: document.querySelector("main").textContent };
+        assert.deepEqual(await state(), beforeState);
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Tab");
+        await gateway.press("ArrowLeft");
+        await oldButton.evaluate((button) => button.click());
+        await oldButton.dispose();
+        assert.equal(await page.evaluate(() => window.compound.activations.length), 2);
+      }
+      await gateway.press("Space");
+      await checkCount(3);
+      assert.deepEqual((await state()).selection, { kind: "node", id: "relay-a" });
+      await page.mouse.move(0, 0);
+      await picker.focus();
+      await checkCount(3);
+      await picker.selectOption(JSON.stringify(["node", "relay-b"]));
+      await checkCount(size === 333 ? 3 : 0);
+      assert.equal(await preview.locator(".gn-group-count").textContent(), "Roster size unknown");
+      if (size === 333) {
+        await map.getByRole("button", { name: "Next member page" }).click();
+        await checkCount(2);
+        await member("operator-e").click();
+        assert.deepEqual((await page.evaluate(() => window.compound.activations)).at(-1),
+          ["relay-b", "operator-e", "Jules Soto", 1]);
+      }
+      await picker.selectOption(JSON.stringify(["node", "relay-a"]));
+      assert.equal((await state()).zoom, 1, "search selection must not move the camera");
+      if (width === 1440) {
+        await picker.selectOption(JSON.stringify(["node", "hub"]));
+        await map.focus();
+        await page.keyboard.press("Tab");
+        await gateway.press("ArrowRight");
+        assert.equal(await preview.locator("strong").textContent(), "Southern Relay");
+        await gateway.press("r");
+        assert.ok(await gateway.evaluate((e) => e === document.activeElement));
+        assert.equal(await preview.locator("strong").textContent(), "Central Observatory");
+        await checkBounds(map.locator('[data-network-node="relay-b"] .gn-node-shape'), 1, 1);
+        await picker.selectOption(JSON.stringify(["node", "relay-a"]));
+      }
+      await map.press("r");
+      await checkCount(3);
+      await group.locator("image[data-network-avatar-loaded]").waitFor();
+      await paint(group.locator(".gn-node-shape").first(), [59, 104, 47]);
+      if (captured) await map.screenshot({ path: join(captured, `active-${width}.png`) });
+      const box = await group.locator(".gn-node-shape").first().boundingBox();
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+      const target = await checkBounds(member("kit-c"), 44, 44);
+      await page.touchscreen.tap(target.x + target.width / 2, target.y + target.height / 2);
+      assert.deepEqual((await page.evaluate(() => window.compound.activations)).at(-1), ["relay-a", "kit-c", "Kit Singh", 1]);
+      await map.press("Escape");
+      await checkCount(0);
+      assert.equal((await state()).selection.id, "relay-a");
+      await map.press("Escape");
+      await group.hover();
+      await checkCount(3);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width / 2 + 28, box.y + box.height / 2 + 12);
+      await page.mouse.up();
+      await checkCount(0);
+      assert.equal((await state()).selection, null);
+
+      assert.deepEqual(await page.evaluate(() => {
+        const { handle, snapshot } = window.compound;
+        const selected = handle.select({ kind: "node", id: "relay-a" });
+        const revealed = handle.revealSelection();
+        return [selected, revealed, handle.update({ ...snapshot, nodes: [] }).ok];
+      }), [true, true, false]);
+      await checkCount(3);
+      assert.equal(await preview.locator("strong").textContent(), await page.evaluate(() => window.compound.fullname));
+      const stale = await member("kit-a").elementHandle();
+      assert.equal(await page.evaluate(() => window.compound.handle.update({
+        ...window.compound.snapshot, observation: { id: "synthetic", revision: 2 },
+        nodes: window.compound.snapshot.nodes.map((node) => node.id === "relay-a" ? { ...node, label: "Revised group" } : node),
+      }).ok), true);
+      await checkCount(2);
+      assert.equal(await preview.locator("strong").textContent(), "Revised group");
+      assert.equal(await member("kit-b").count(), 0);
+      const beforeStale = await page.evaluate(() => window.compound.activations.length);
+      await stale.evaluate((button) => button.click());
+      await stale.dispose();
+      assert.equal(await page.evaluate(() => window.compound.activations.length), beforeStale);
+      await member("kit-a").locator("img").waitFor();
+      await paint(member("kit-a"), [97, 49, 132]);
+      await member("kit-a").click();
+      assert.deepEqual((await page.evaluate(() => window.compound.activations)).at(-1),
+        ["relay-a", "kit-a", "Kit Mora-Revised", 2]);
+      if (width === 320) {
+        const longLabel = await page.evaluate(() => window.compound.oversizedName);
+        assert.equal(await page.evaluate(() => {
+          const { handle, snapshot } = window.compound;
+          return handle.update({ ...snapshot,
+            observation: { ...snapshot.observation, revision: 3 },
+            nodes: snapshot.nodes.map((node) => node.id === "relay-a" ? { ...node, label: window.compound.oversizedName } : node) }).ok;
+        }), true);
+        await page.evaluate(() => window.compound.handle.clearSelection());
+        await map.focus();
+        await page.keyboard.press("Tab");
+        assert.ok(await gateway.evaluate((e) => e === document.activeElement));
+        const previewInfo = await preview.evaluate((e) => ({
+          hidden: e.hidden, height: e.clientHeight, scrollHeight: e.scrollHeight, ariaHidden: e.getAttribute("aria-hidden"),
+        }));
+        assert.equal(previewInfo.hidden, false);
+        assert.ok(previewInfo.scrollHeight > previewInfo.height + 1, JSON.stringify(previewInfo));
+        assert.equal(previewInfo.ariaHidden, "false", JSON.stringify(previewInfo));
+        const fullName = map.getByRole("region", { name: "Full name" });
+        await checkBounds(fullName, 85, 26);
+        assert.equal(await fullName.locator("strong").textContent(), longLabel);
+        const beforeRead = await state();
+        const scrollBeforeRead = await scroll();
+        const readPosition = () => fullName.evaluate((e) => e.scrollTop);
+        const waitForPosition = (relation, limit) => page.waitForFunction(({ relation, limit }) => {
+          const e = document.querySelector(".gn-preview");
+          if (relation === "end") return e.scrollTop >= e.scrollHeight - e.clientHeight - 1;
+          return relation === "less" ? e.scrollTop < limit : e.scrollTop > limit;
+        }, { relation, limit });
+        await page.keyboard.press("Tab");
+        assert.ok(await fullName.evaluate((e) => e === document.activeElement));
+        assert.equal(await fullName.locator("strong").textContent(), longLabel);
+        await page.keyboard.press("End");
+        await waitForPosition("end");
+        const bottom = await readPosition();
+        await fullName.hover();
+        await page.mouse.wheel(0, -120);
+        await waitForPosition("less", bottom);
+        await fullName.press("Home");
+        await waitForPosition("less", 1);
+        const touch = await context.newCDPSession(page);
+        const panel = await fullName.boundingBox();
+        const x = panel.x + panel.width / 2;
+        const y = panel.y + panel.height - 10;
+        await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+        for (let i = 1; i <= 5; i++) {
+          await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y - i * 12 }] });
+        }
+        await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await waitForPosition("more", 0);
+        assert.deepEqual(await state(), beforeRead);
+        assert.deepEqual(await scroll(), scrollBeforeRead);
+
+        await map.focus();
+        await map.evaluate(async (e) => {
+          e.style.height = "176px";
+          await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        });
+        await page.evaluate(() => window.compound.handle.select({ kind: "node", id: "relay-a" }));
+        await map.press("r");
+        const shortNameBox = await checkBounds(fullName, 85, 26);
+        const memberBox = await checkBounds(member("kit-a"), 44, 44);
+        assert.ok(shortNameBox.y >= memberBox.y + memberBox.height ||
+          memberBox.y >= shortNameBox.y + shortNameBox.height, "readable name must use the free strip on a short map");
+        await page.touchscreen.tap(memberBox.x + memberBox.width / 2, memberBox.y + memberBox.height / 2);
+        assert.deepEqual((await page.evaluate(() => window.compound.activations)).at(-1), ["relay-a", "kit-a", "Kit Mora", 3]);
+
+        assert.equal(await page.evaluate(() => {
+          const { handle, snapshot } = window.compound;
+          return handle.update({ ...snapshot, observation: { ...snapshot.observation, revision: 3 },
+            nodes: snapshot.nodes.map((node) => node.id === "relay-a" ? { ...node, label: "North" } : node) }).ok;
+        }), true);
+        await map.press("r");
+        const shortMap = await map.boundingBox();
+        await page.mouse.move(shortMap.x + 5, shortMap.y + 88);
+        await page.mouse.down();
+        await page.mouse.move(shortMap.x + 5, shortMap.y + 101);
+        await page.mouse.up();
+        await page.evaluate(() => window.compound.handle.select({ kind: "node", id: "relay-a" }));
+        await checkCount(1);
+        const shortPreview = await checkBounds(preview, 60, 26);
+        const shortMember = await checkBounds(member("kit-a"), 44, 44);
+        assert.equal(await preview.locator("strong").textContent(), "North");
+        assert.ok(shortPreview.y >= shortMember.y + shortMember.height ||
+          shortMember.y >= shortPreview.y + shortPreview.height, JSON.stringify({ shortMap, shortPreview, shortMember }));
+        assert.equal(await preview.evaluate((e) => getComputedStyle(e).pointerEvents), "none");
+        const beforeShortTap = await page.evaluate(() => window.compound.activations.length);
+        await page.touchscreen.tap(shortMember.x + shortMember.width / 2, shortMember.y + shortMember.height / 2);
+        assert.deepEqual(await page.evaluate((from) => window.compound.activations.slice(from), beforeShortTap),
+          [["relay-a", "kit-a", "Kit Mora", 3]]);
+
+        assert.equal(await page.evaluate(() => {
+          const { handle, snapshot } = window.compound;
+          return handle.update({ ...snapshot,
+            observation: { ...snapshot.observation, revision: 4 },
+            nodes: snapshot.nodes.map((node) => node.id === "relay-a" ? { ...node, label: "North relay" } : node) }).ok;
+        }), true);
+        await map.focus();
+        await page.keyboard.press("Tab");
+        assert.ok(await gateway.evaluate((e) => e === document.activeElement));
+        assert.equal(await fullName.count(), 0, "the group name is short");
+        await page.keyboard.press("Tab");
+        assert.ok(await member("kit-a").evaluate((e) => e === document.activeElement));
+        assert.ok(await map.getByRole("button", { name: "Next member page" }).isVisible());
+        await page.keyboard.press("Shift+Tab");
+        assert.ok(await fullName.evaluate((e) => e === document.activeElement));
+        assert.equal(await fullName.locator("strong").textContent(), longLabel);
+        await page.keyboard.press("End");
+        await waitForPosition("end");
+
+        await map.focus();
+        await map.evaluate(async (e) => {
+          e.style.height = "";
+          await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        });
+        await page.mouse.move(0, 0);
+        await picker.selectOption(JSON.stringify(["node", "relay-a"]));
+        assert.equal(await fullName.count(), 0);
+        await member("kit-a").hover();
+        assert.equal(await fullName.locator("strong").textContent(), longLabel);
+        const memberPreview = await fullName.boundingBox();
+        const beforeMemberScroll = await state();
+        const beforePageScroll = await scroll();
+        await page.mouse.move(memberPreview.x + memberPreview.width / 2, memberPreview.y + memberPreview.height / 2, { steps: 8 });
+        assert.equal(await preview.locator("strong").textContent(), longLabel);
+        await page.mouse.wheel(0, 120);
+        await waitForPosition("more", 0);
+        assert.deepEqual(await state(), beforeMemberScroll);
+        assert.deepEqual(await scroll(), beforePageScroll);
+        const mapBounds = await map.boundingBox();
+        await page.mouse.move(mapBounds.x + 5, memberPreview.y + memberPreview.height / 2);
+        assert.equal(await preview.locator("strong").textContent(), "North relay");
+        assert.equal(await fullName.count(), 0);
+      }
+      const isolation = await page.evaluate(() => {
+        const { handle, mount, snapshot } = window.compound;
+        const secondary = document.createElement("section");
+        document.body.append(secondary);
+        const again = mount(secondary);
+        const removed = handle.update({ ...snapshot,
+          nodes: snapshot.nodes.filter(({ id }) => id !== "relay-a"),
+          edges: snapshot.edges.filter(({ target }) => target !== "relay-a") }).ok;
+        const stable = again.getState().selection === null && !secondary.querySelector(".gn-member");
+        const cleared = handle.getState().selection === null && !document.querySelector("main .gn-member");
+        handle.update(snapshot);
+        handle.select({ kind: "node", id: "relay-a" });
+        handle.revealSelection();
+        const oldButton = document.querySelector("main .gn-member");
+        const activationCount = window.compound.activations.length;
+        handle.destroy();
+        oldButton.click();
+        const noStaleActivation = activationCount === window.compound.activations.length;
+        const retained = secondary.querySelectorAll("[data-network-node]").length;
+        again.destroy();
+        return { removed, stable, cleared, retained, noStaleActivation };
       });
-      assert.deepEqual(teardown.saved, { kind: "edge", id: "hub" });
-      assert.deepEqual(teardown.counts, teardown.after);
-      assert.equal(teardown.mountThrew, true);
-      assert.equal(teardown.failedMountViews, 0);
-      assert.deepEqual(teardown.last, [["update", null, null, 1], ["mount", "edge", "hub", 1]]);
-      assert.deepEqual(teardown.violations, []);
-      assert.equal(teardown.remaining, "Host content");
+      assert.deepEqual(isolation, { removed: true, stable: true, cleared: true, retained: size, noStaleActivation: true });
+      assert.deepEqual(await page.evaluate(() => window.violations), []);
       assert.deepEqual(errors, []);
       assert.deepEqual(requests, [url]);
     });
   }
 });
+
+async function verifyScalarInputs({ map, hub, page, context, t, requests, errors, url, width, lastId }) {
+  const mapCenter = () => map.evaluate((e) => {
+    const box = e.getBoundingClientRect();
+    return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) };
+  });
+  const hubPoint = () => hub.locator(".gn-node-shape").evaluate((e) => {
+    const box = e.getBoundingClientRect();
+    return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+  });
+  const worldAt = (point) => map.locator("svg > g").evaluate((e, p) =>
+    new DOMPoint(p.x, p.y).matrixTransform(e.getScreenCTM().inverse()).toJSON(), point);
+  const anchored = async (point, act) => {
+    const before = await worldAt(point);
+    await act();
+    const after = await worldAt(point);
+    assert.ok(Math.hypot(before.x - after.x, before.y - after.y) < 1, `${JSON.stringify({ before, after })}`);
+  };
+  const point = await mapCenter();
+  const wheelAnchor = { x: point.x + 30, y: point.y + 20 };
+  await anchored(wheelAnchor, async () => {
+    await page.mouse.move(wheelAnchor.x, wheelAnchor.y);
+    await page.mouse.wheel(0, -100);
+    await page.waitForFunction(() => window.dashboard.views.at(-1).state.zoom > 1);
+  });
+  await map.press("Home");
+  assert.equal(await page.evaluate(() => window.dashboard.handle.getState().zoom), 1);
+
+  const touch = await context.newCDPSession(page);
+  const dispatch = (type, ...touchPoints) => touch.send("Input.dispatchTouchEvent", { type, touchPoints });
+  const first = { ...point, id: 1, x: point.x - 30 }, second = { ...point, id: 2, x: point.x + 30 };
+  await anchored(point, async () => {
+    await dispatch("touchStart", first);
+    await dispatch("touchStart", first, second);
+    await dispatch("touchMove", { ...first, x: first.x - 20 }, { ...second, x: second.x + 20 });
+    await dispatch("touchEnd");
+  });
+  assert.ok(await page.evaluate(() => window.dashboard.handle.getState().zoom > 1));
+  await map.press("Home");
+  let hit = await hubPoint();
+  await page.mouse.move(hit.x, hit.y);
+  await page.mouse.down();
+  await page.mouse.move(hit.x + 20, hit.y + 12);
+  await page.mouse.up();
+  assert.equal(await page.locator("aside").textContent(), "No selection");
+  await map.press("Home");
+  hit = await hubPoint();
+  await page.touchscreen.tap(hit.x, hit.y);
+  assert.equal(await page.locator("aside").textContent(), "Hub / 1");
+  assert.ok(await map.evaluate((e) => document.activeElement === e));
+
+  const replacement = await page.evaluate(() => {
+    const { handle, snapshot, events } = window.dashboard;
+    const invalid = handle.update({ ...snapshot, nodes: [] });
+    const lastGood = { state: handle.getState(), events: events.length, rendered: document.querySelectorAll("[data-network-node]").length };
+    const next = { ...snapshot, observation: { ...snapshot.observation, revision: 2 },
+      nodes: snapshot.nodes.map((record) => record.id === "hub" ? { ...record, label: "Revised hub" } : record) };
+    const started = performance.now();
+    for (let i = 0; i < 3; i++) if (!handle.update(next).ok) throw new Error("Valid replacement rejected");
+    return { rejected: !invalid.ok, lastGood, events: events.slice(0, 6), elapsed: performance.now() - started,
+      retained: handle.getState().selection, absent: handle.select({ kind: "node", id: "missing" }) };
+  });
+  t.diagnostic(`${replacement.lastGood.rendered} nodes / 480 edges; three updates in ${replacement.elapsed.toFixed(1)} ms`);
+  assert.deepEqual(replacement.events, [
+    ["mount", null, null, 1], ["select", "edge", lastId, 1], ["select", "edge", "hub", 1],
+    ["clear", null, null, 1], ["select", "node", "hub", 1], ["update", "node", "hub", 2],
+  ]);
+  assert.equal(replacement.rejected, true);
+  assert.equal(replacement.lastGood.events, 5);
+  assert.deepEqual(replacement.lastGood.state.selection, { kind: "node", id: "hub" });
+  assert.deepEqual(replacement.retained, replacement.lastGood.state.selection);
+  assert.equal(replacement.absent, false);
+  assert.equal(await page.locator("aside").textContent(), "Revised hub / 2");
+  assert.equal(await hub.locator(".gn-mark-text").first().textContent(), "Hub v2");
+
+  await page.setViewportSize({ width: width === 320 ? 667 : 320, height: width === 320 ? 340 : 700 });
+  const nextCenter = await mapCenter();
+  await anchored(nextCenter, async () => {
+    await page.mouse.move(nextCenter.x, nextCenter.y);
+    await page.mouse.wheel(0, -90);
+    await page.waitForFunction(() => window.dashboard.handle.getState().zoom > 1);
+  });
+  assert.deepEqual(await page.evaluate(() => {
+    const { handle } = window.dashboard;
+    const focused = document.activeElement;
+    const revealed = handle.revealSelection();
+    return [revealed, document.activeElement === focused];
+  }), [true, true]);
+  await map.press("Escape");
+  assert.ok(await map.evaluate((e) => document.activeElement === e));
+  const teardown = await page.evaluate(async () => {
+    const { handle, mount, events, views, violations, snapshot } = window.dashboard;
+    if (!handle.select({ kind: "edge", id: "hub" })) throw new Error("Edge select failed");
+    const removed = handle.update({ ...snapshot, nodes: [snapshot.nodes[0]], edges: [] });
+    if (!removed.ok || handle.getState().selection) throw new Error("Removed selection persisted");
+    const restored = mount({ ...handle.getState(), selection: { kind: "edge", id: "hub" } });
+    const saved = restored.getState().selection;
+    const counts = [events.length, views.length];
+    handle.destroy();
+    handle.destroy();
+    restored.destroy();
+    const sentinel = new Error("Intentional mount notification failure");
+    let failedMountViews = 0, mountThrew = false;
+    try {
+      GraphitiNetwork.mountNetwork(document.querySelector("main"),
+        { ...snapshot, nodes: [snapshot.nodes[0]], edges: [] },
+        { name: "Throwing observer", layout: { nodeRadius: 9, gap: 18 },
+          onSelectionChange() { throw sentinel; }, onViewChange() { failedMountViews++; } });
+    } catch (error) {
+      if (error !== sentinel) throw error;
+      mountThrew = true;
+    }
+    await new Promise(requestAnimationFrame);
+    return { saved, counts, after: [events.length, views.length], violations, mountThrew, failedMountViews,
+      last: events.slice(-2), remaining: document.querySelector("main").textContent };
+  });
+  assert.deepEqual(teardown.saved, { kind: "edge", id: "hub" });
+  assert.deepEqual(teardown.counts, teardown.after);
+  assert.equal(teardown.mountThrew, true);
+  assert.equal(teardown.failedMountViews, 0);
+  assert.deepEqual(teardown.last, [["update", null, null, 1], ["mount", "edge", "hub", 1]]);
+  assert.deepEqual(teardown.violations, []);
+  assert.equal(teardown.remaining, "Host content");
+  assert.deepEqual(errors, []);
+  assert.deepEqual(requests, [url]);
+}

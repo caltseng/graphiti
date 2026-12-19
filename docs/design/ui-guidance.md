@@ -124,6 +124,12 @@ full-cohort picker. Use optional mark labels and badges sparingly; keep
 essential information in the accessible record labels or details, and keep
 Graphiti's role shapes and line patterns when customizing colors.
 
+For opt-in compound networks, follow the [fit, detail, and phone mock](mocks/network/compound.svg):
+paint readable captions where they fit and wrap the exact active name near its
+mark. Keep member portraits local, individually actionable at 44 px, and
+separate from graph relationships and committed selection. Do not add a
+second details panel or chart toolbar row to host them.
+
 ## Delivery
 
 19. **Verify like a reader.** Check UI changes at production data scale in real browsers with

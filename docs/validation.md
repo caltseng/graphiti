@@ -1435,6 +1435,36 @@ total in that run; this is a diagnostic, not a supported-scale or latency
 claim. No physical-device or cross-engine results are implied. Existing
 responsive, interaction, and performance gates were not changed.
 
+The opt-in compound replay uses the same packed, hash-pinned path and the
+[fit and detail mock](design/mocks/network/compound.svg). In Chromium
+145.0.7632.6 on Windows with visible scrollbars, it measured:
+
+| Viewport | Synthetic records | Resting captions at fit |
+| --- | ---: | ---: |
+| 1440x900 at 1x | 41 | 32 |
+| 1227x870 at 1.5x | 333 | 73 |
+| 320x700 at 1x | 41 | 13 |
+
+Center and group captions were visible at 12 CSS px in all three views. The
+fan kept three 44 CSS px member targets and the wrapped canonical preview
+inside the map. Screenshot pixels distinguish the decoded cover crops from
+the clipped corners; a failed decode kept initials. The phone replay used
+the circle override without changing node roles. Pointer, keyboard and
+emulated touch selected members by ID, including two with identical names.
+Hover left the camera, topology and host selection unchanged. Keyboard paging
+kept focus across page boundaries, and explicit reveal replaced an uncommitted
+preview. Buttons retained after replacement or destroy could not activate.
+Oversized group and member names were reachable in the tab order. The group
+name scrolled by keyboard, wheel and emulated touch without moving the map
+or page. The pointer could also move from a member into its oversized name
+and wheel-scroll it without moving the map or page. At a 176 CSS px map
+height, short and oversized previews stayed clear of the member tap target. The
+fixtures exercised separate mounts without external requests or CSP
+violations. Dense fit intentionally
+omits conflicting captions; the active preview and picker still expose
+canonical names. These are synthetic Chromium results, not physical-device,
+assistive-technology, cross-engine or capacity certification.
+
 ## 2D network date-slider motion (M10)
 
 The largest network gallery fixture, Recency across sixty relays, has 61
