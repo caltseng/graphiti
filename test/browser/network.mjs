@@ -169,7 +169,7 @@ test("NET-L: ESM roster rings fit and expose every member without paging", async
 
 // Geometry of the focus view: what overlaps what, how far captions sit from their marks, and what is faded.
 const inspectFocus = (map) => map.evaluate((element) => {
-  const { members, names, counts } = window.focusDashboard;
+  const { members, names, counts, bands: configuredBands } = window.focusDashboard;
   const box = (e) => e.getBoundingClientRect();
   const overlaps = (a, b) => a.left < b.right - 0.5 && a.right > b.left + 0.5 && a.top < b.bottom - 0.5 && a.bottom > b.top + 0.5;
   const gap = (b, { x, y }) => Math.hypot(Math.max(b.left - x, 0, x - b.right), Math.max(b.top - y, 0, y - b.bottom));
@@ -211,6 +211,9 @@ const inspectFocus = (map) => map.evaluate((element) => {
     restingCollisions: [...pairs(restingCaptions), ...hits(restingCaptions, [...shapes])],
     restingReach: Math.max(0, ...restingCaptions.map(([, b, anchor]) => anchor ? gap(b, anchor) - anchor.r : Infinity)),
     bands: bands.map((label) => label.textContent),
+    expectedBands: configuredBands.map(({ label }) => label),
+    overflowBands: [...element.parentElement.querySelectorAll(".gn-band-overflow li")]
+      .filter((entry) => entry.checkVisibility()).map((entry) => entry.textContent),
     clippedBands: bands.filter(({ firstElementChild: text }) =>
       text.scrollWidth > text.clientWidth || text.scrollHeight > text.clientHeight).map((label) => label.textContent),
     bandCollisions: [...pairs(named(bands, () => 0)),
@@ -229,6 +232,14 @@ const inspectFocus = (map) => map.evaluate((element) => {
     },
   };
 });
+
+function assertFocusBandCoverage(view, label) {
+  assert.deepEqual(view.overflowBands, view.expectedBands.flatMap((name, i) =>
+    view.bands.includes(name) ? [] : [`Ring ${i + 1}: ${name}`]), `${label}: every missed band label is painted in the key`);
+  assert.equal(view.bands.length + view.overflowBands.length, view.expectedBands.length, `${label}: each band is painted once`);
+  assert.deepEqual(view.clippedBands, [], `${label}: in-map labels are not clipped`);
+  assert.deepEqual(view.bandCollisions, [], `${label}: in-map labels avoid marks and captions`);
+}
 
 test("NET-M: a focused group's whole roster reads as a ring apart from the rest of the map", async (t) => {
   const page = await open(t, { hasTouch: true });
@@ -262,8 +273,7 @@ test("NET-M: a focused group's whole roster reads as a ring apart from the rest 
     assert.equal(rest.leaders, 0, `${width}px: resting captions need no leaders to reach their marks`);
     assert.deepEqual(rest.restingCollisions, [], `${width}px: resting captions and counts avoid every mark`);
     assert.ok(rest.restingReach <= 10, `${width}px: resting captions sit beside their marks (${rest.restingReach}px)`);
-    if (width === 797) assert.ok(rest.bands.length > 0, `${width}px: band labels painted`);
-    assert.deepEqual(rest.bandCollisions, [], `${width}px: resting band labels avoid marks and captions`);
+    assertFocusBandCoverage(rest, `${width}px rest`);
 
     await group.hover();
     const open = await inspectFocus(map);
@@ -274,7 +284,7 @@ test("NET-M: a focused group's whole roster reads as a ring apart from the rest 
     assert.deepEqual(open.faceCollisions, [], `${label}: portraits clear the owner, group, members and each other`);
     assert.deepEqual(open.memberCollisions, [], `${label}: member names clear every kept mark and each other`);
     assert.ok(open.memberReach <= 6, `${label}: member names attach to their portrait (${open.memberReach}px)`);
-    assert.deepEqual(open.bandCollisions, [], `${label}: band labels avoid marks and captions`);
+    assertFocusBandCoverage(open, label);
     assert.equal(open.faded.group, 1);
     assert.ok(open.faded.owner > 0.3 && open.faded.owner < 0.6, `${label}: owner muted`);
     for (const [kind, values] of Object.entries(open.faded)) {
@@ -328,9 +338,8 @@ test("NET-M: dense focus maps paint every band once, using ring-keyed overflow",
       const label = `${width}px ${focused ? "focused" : "resting"}`;
       assert.equal(view.focused, focused, label);
       assert.deepEqual(await map.boundingBox(), before, `${label}: legend does not move or shrink the map`);
-      assert.deepEqual(view.bandCollisions, [], `${label}: on-map labels clear marks and captions`);
-      assert.deepEqual(view.clippedBands, [], `${label}: no band label is clipped in the gutter`);
-      const { keys, expected, separate, unclipped } = await host.evaluate((element, namesOnMap) => {
+      assertFocusBandCoverage(view, label);
+      const { separate, unclipped } = await host.evaluate((element) => {
         const entries = [...element.querySelectorAll(".gn-band-overflow li")].filter((entry) => entry.checkVisibility());
         const legend = element.querySelector(".gn-band-overflow").getBoundingClientRect();
         const map = element.querySelector(".gn-map").getBoundingClientRect();
@@ -345,13 +354,9 @@ test("NET-M: dense focus maps paint every band once, using ring-keyed overflow",
               return rect.right <= box.left || rect.left >= box.right || rect.bottom <= box.top || rect.top >= box.bottom;
             }));
         });
-        const expected = window.focusDashboard.bands
-          .flatMap(({ label }, i) => namesOnMap.includes(label) ? [] : [`Ring ${i + 1}: ${label}`]);
-        return { keys: entries.map((entry) => entry.textContent), expected, separate, unclipped };
-      }, view.bands);
-      assert.ok(keys.length > 0, `${label}: fixture exercises the fallback`);
-      assert.deepEqual(keys, expected, `${label}: every missed name is printed in ring order`);
-      assert.equal(new Set(view.bands).size, view.bands.length, `${label}: no duplicate map labels`);
+        return { separate, unclipped };
+      });
+      assert.ok(view.overflowBands.length > 0, `${label}: fixture exercises the fallback`);
       assert.ok(separate && unclipped, `${label}: legend text fits without overlapping marks, captions, or other entries`);
     }
     await page.evaluate(() => window.focusDashboard.handle.destroy());
