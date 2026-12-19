@@ -1778,6 +1778,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const visibility = plotWindow && plotVisibility(plotWindow);
     const retainedKeys = new Set([frame.carry.key, frame.carry.remembered, frame.carry.previewState.key,
       frame.carry.previewState.action]);
+    if (visibility && pendingReveal?.selection.kind === "edge" && sameSelection(view.selection, pendingReveal.selection)) {
+      const group = groupForEdge(plotLayout, pendingReveal.selection.id);
+      if (group?.kind === "group") retainedKeys.add(actionKey("group", group.id));
+    }
     let visibleFocus: Element | null = active();
     previewController.beginPaint();
     const signature = JSON.stringify([view.orientation, view.domain.start, view.domain.end, view.focusedLane ?? null,
@@ -1905,6 +1909,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     return { plotLayout, marks: plot.marks, drawRoutes };
   }
 
+  function groupForEdge(plotLayout: Layout<N, E>, id: string) {
+    return plotLayout.groups.find(({ internalEdges }) =>
+      internalEdges.some(({ record }) => record.id === id))?.mark.entry;
+  }
+
   function restorePaintFocus(frame: PaintFrame, plotLayout: Layout<N, E>) {
     const { vertical, showDetailRoutes, focusedAction, priorGroup,
       carry: { previewState, key, remembered } } = frame;
@@ -1959,8 +1968,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const { selection, focus } = pendingReveal;
       pendingReveal = undefined;
       const { kind, id } = selection;
-      const group = kind === "node" ? groupForNode(id) : plotLayout.groups.find(({ internalEdges }) =>
-        internalEdges.some(({ record }) => record.id === id))?.mark.entry;
+      const group = kind === "node" ? groupForNode(id) : groupForEdge(plotLayout, id);
       const aggregate = kind === "edge" ? plotLayout.routes.find(({ edges }) =>
         edges.length > 1 && edges.some(({ record }) => record.id === id)) : undefined;
       const bundle = kind === "edge" && [...detailBundles].find(([, b]) =>

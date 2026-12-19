@@ -147,7 +147,51 @@ async function checkMonthsWindow(page, plot) {
   assert.equal(await page.evaluate(() => document.activeElement.dataset.gtAction), origin,
     "closing the preview restores focus to its off-screen trigger");
   await page.evaluate(() => document.activeElement.blur());
-  await scrollTo(start.x);
+
+  // Use a settled layout rather than the translated drawing left by the pan measurement.
+  await page.evaluate(() => {
+    const { chart, observatoryDomain } = window.observatory;
+    chart.setView({ ...chart.getView(), domain: observatoryDomain(3) });
+  });
+  await nextFrame(page);
+  await scrollTo(0);
+  const near = await snapshot();
+  await scrollTo(near.range);
+  const far = await snapshot();
+  const reveal = await page.evaluate(({ near, far }) => {
+    const { chart, productionTimeline } = window.observatory;
+    const { start, end } = chart.getView().domain;
+    const edges = productionTimeline(10_000).edges.filter(({ placement }) =>
+      placement.kind === "point" && placement.date.firstDay >= start && placement.date.afterLastDay <= end);
+    const findInternal = (candidates, opposite, fromFar) => {
+      const distant = new Set(opposite);
+      for (const key of candidates) {
+        const [kind, ids] = JSON.parse(key);
+        if (kind !== "group" || distant.has(key)) continue;
+        const members = new Set(ids);
+        const internal = edges.find(({ record }) => members.has(record.source) && members.has(record.target));
+        if (internal) return { key, edge: internal.record.id, fromFar };
+      }
+    };
+    return findInternal(near, far, true) ?? findInternal(far, near, false);
+  }, { near: near.cardKeys, far: far.cardKeys });
+  assert.ok(reveal, "the fixture has an internal relationship whose group starts outside one lane window");
+  await page.evaluate((id) => {
+    const { chart } = window.observatory;
+    chart.setView({ ...chart.getView(), selection: { kind: "edge", id } });
+  }, reveal.edge);
+  await nextFrame(page);
+  await scrollTo(reveal.fromFar ? near.range : 0);
+  assert.ok(!(await snapshot()).cardKeys.includes(reveal.key), "the reveal target starts unmounted");
+  await page.locator("#scale-probe").getByRole("button", { name: "Reveal on timeline", exact: true }).press("Enter");
+  await nextFrame(page);
+  const revealed = await plot.evaluate((viewport, key) => {
+    const card = viewport.querySelector(`.gt-labels [data-gt-action="${CSS.escape(key)}"]`);
+    if (!card) return false;
+    const box = card.getBoundingClientRect(), clip = viewport.getBoundingClientRect();
+    return card === document.activeElement && box.right > clip.left + 16 && box.left < clip.right;
+  }, reveal.key);
+  assert.ok(revealed, "revealing an internal relationship scrolls its group into the lane viewport");
   return { surfaceNodes: start.nodes, mountedRails: start.rails.length, mountedCards: start.cards,
     visibleRouteLayers: start.visibleRouteLayers, totalRouteLayers: start.routeLayers };
 }

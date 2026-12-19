@@ -88,7 +88,7 @@ describe the observed work rather than a controlled speedup.
 
 The release check uses one uninstrumented PR cohort on Ubuntu 24.04, with
 one EPYC 9V74 sample (the runner class with the recorded miss). Both existing
-budgets, the lane-drag and keyboard-focus regressions, and all required jobs
+budgets, the lane-drag, keyboard-focus and relationship-reveal regressions, and all required jobs
 must pass. A missing artifact or a different CPU class does not satisfy this
 coverage; a timing miss is not retried to obtain a pass.
 
