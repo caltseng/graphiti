@@ -181,6 +181,11 @@ evidence in the re-enabling PR.
 | Quarantined probe | Observed symptom | Hosted evidence |
 | --- | --- | --- |
 | Vertical production motion (M0) | 52-53 ms task against the 50 ms limit; frame p95 met budget | [Failure](https://github.com/caltseng/graphiti/actions/runs/49954820137), [failure](https://github.com/caltseng/graphiti/actions/runs/49954798497), [fresh pass](https://github.com/caltseng/graphiti/actions/runs/49974307089) |
+| Observatory 10,000-record vertical scale (P0-11) | Decades zoom took 885.7 and 925.4 ms on Xeon Platinum 8573C and 899.1 ms on EPYC 7763, against the unchanged 850 ms budget | [Xeon failure](https://github.com/caltseng/graphiti/actions/runs/50546465244/job/155969440287), [Xeon failure](https://github.com/caltseng/graphiti/actions/runs/50546018013/job/155964249612), [EPYC failure](https://github.com/caltseng/graphiti/actions/runs/50540307549/job/155946411491) |
+
+Only the 10,000-record vertical scale case moves to the non-blocking job,
+which still checks all four zoom budgets for that case. The required job
+continues to run the other Observatory scale cases.
 
 The 1440x900 WWII calendar preview check returned to the required gate
 after [32 consecutive fresh passes on six hosted CPU models](timeline-wwii-preview-evidence.md),

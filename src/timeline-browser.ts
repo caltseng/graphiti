@@ -1945,10 +1945,15 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     };
     panVisibility = visibility ? refreshVisible : undefined;
     const clips = ancestorClips.filter((clip) => vertical ? clip.x : clip.y).map(({ node }) => node);
+    const lifespanTitles = frame.width < 600 ? labels.querySelectorAll<HTMLElement>(".gt-lane-title") : undefined;
+    let lifespanTitleBoxes: { x: number; y: number; width: number; height: number }[] | undefined;
     let lifespanClip: readonly [number, number, number, number] = [0, 0, 0, 0];
     const paintLifespanWindow = paintLifespanPan = (offset: number) => {
       const [near, far, crossNear, crossFar] = lifespanClip;
-      plot.paintLifespans(near - offset, far - offset, crossNear, crossFar);
+      // Titles counter-translate with pan; convert their fixed boxes back to rail coordinates.
+      const titles = lifespanTitleBoxes?.map(box => vertical ? { ...box, y: box.y - offset } :
+        { ...box, x: box.x - offset });
+      plot.paintLifespans(near - offset, far - offset, crossNear, crossFar, titles);
     };
     paintLaneContinuations = (scroll, fromScroll) => {
       const focus = active();
@@ -1977,6 +1982,14 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         scroll + ((vertical ? clip.left : clip.top) - crossOrigin) / crossScale,
         scroll + ((vertical ? clip.right : clip.bottom) - crossOrigin) / crossScale,
       ] : [0, 0, 0, 0];
+      // Layout offsets are relative to .gt-labels and ignore the title's temporary FLIP transform.
+      // Outset by one pixel to cover rounding of the integer DOM offsets.
+      lifespanTitleBoxes = lifespanTitles && Array.from(lifespanTitles, title => ({
+        x: title.offsetLeft - (vertical ? 0 : headingInset) - 1,
+        y: title.offsetTop - (vertical ? axisInset : 0) - 1,
+        width: title.offsetWidth + 2,
+        height: title.offsetHeight + 2,
+      }));
       plot.paintLaneContinuations(scroll, near, far);
       paintLifespanWindow(committedOffset + panOffset);
       if (fromScroll) {

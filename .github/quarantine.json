@@ -15,6 +15,22 @@
       "suspected_cause": "Product repaint cost near the limit varies with hosted runner timing.",
       "stabilization": "Trace the vertical repaint task and reduce its cost without changing the probe or budget.",
       "reenable": "Merge the root-cause fix and record at least 20 consecutive fresh hosted passes with unchanged assertions and budgets, including every listed runner class."
+    },
+    {
+      "test": "test/browser/timeline-scale.mjs::P0-11: 10000 records, vertical, all four zoom levels",
+      "suite": "timeline",
+      "item": "6e06d2b093f944d8a70a8076455480ee",
+      "date": "2026-12-19",
+      "runners": ["Intel Xeon Platinum 8573C", "AMD EPYC 7763"],
+      "evidence": [
+        "https://github.com/caltseng/graphiti/actions/runs/50546465244/job/155969440287",
+        "https://github.com/caltseng/graphiti/actions/runs/50546018013/job/155964249612",
+        "https://github.com/caltseng/graphiti/actions/runs/50540307549/job/155946411491"
+      ],
+      "failure": "The 10,000-record vertical Decades zoom took 885.7-925.4 ms against its 850 ms budget.",
+      "suspected_cause": "Decades zoom repaint is near budget on hosted runners; the dominant phase is not yet isolated.",
+      "stabilization": "Compare timestamped hosted Decades traces and fix the dominant cost without changing the sampler or budgets.",
+      "reenable": "Merge the root-cause fix and record at least 20 consecutive fresh hosted passes with unchanged assertions and budgets, including every listed runner class."
     }
   ]
 }

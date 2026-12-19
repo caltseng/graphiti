@@ -361,6 +361,7 @@ on hosted Chromium. It does not replace the click-zoom long-task check.
 **Content continuity while panning (Scenario N).** Preserve P0-02 geometry in the
 moving and settled frames. A continuation name travels with its line; when it leaves
 the visible slice another name on the same line takes over without pinning a card.
+On narrow plots, place continuation names outside the sticky lane title boxes.
 The range, ticks and paused playback date follow the view live. Settle within 100 ms
 after glide. Keep the pan gate above; never restyle every mark per frame.
 Publish timings,
