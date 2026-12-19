@@ -361,6 +361,7 @@ test("NET-M: dense focus maps paint every band once, using ring-keyed overflow",
   await page.evaluate(focusDashboard, { hostId: "focus-test", longBand: true });
   const longName = await page.evaluate(() => window.focusDashboard.bands[4].label);
   await host.getByRole("list", { name: "Band labels" }).getByText(`Ring 5: ${longName}`, { exact: true }).waitFor();
+  await map.locator(".gn-caption-band:not([hidden])").first().waitFor();
   const sparse = await inspectFocus(map);
   assert.ok(sparse.bands.length > 0, "sparse map still uses available gutter space");
   assert.ok(!sparse.bands.includes(longName), "initial attachment measures the full label before keeping it on the map");

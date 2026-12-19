@@ -169,12 +169,13 @@ export function focusDashboard({ api = window.GraphitiNetwork, hostId, motion = 
     { id: "unknown", label: "Date unknown" },
   ];
   const first = ["Ana", "Ben", "Cleo", "Dov", "Eli", "Fen", "Gus", "Hana", "Ines", "Jae", "Kofi", "Lin"];
-  const peers = Array.from({ length: dense ? 330 : 30 }, (_, i) => {
+  const sparse = longBand && !dense;
+  const peers = Array.from({ length: dense ? 330 : sparse ? 5 : 30 }, (_, i) => {
     const j = i % 30;
     return {
       id: `p${i}`, role: "peer", kind: "person", label: i < 30
         ? `${first[i % 12]} ${String.fromCharCode(65 + Math.floor(i / 12))}.` : `Synthetic peer ${i}`,
-      bandId: bands[j < 6 ? 0 : j < 13 ? 1 : j < 20 ? 2 : j < 26 ? 3 : 4].id,
+      bandId: bands[sparse ? i : j < 6 ? 0 : j < 13 ? 1 : j < 20 ? 2 : j < 26 ? 3 : 4].id,
     };
   });
   const groups = [
@@ -194,9 +195,10 @@ export function focusDashboard({ api = window.GraphitiNetwork, hostId, motion = 
     ...peers.map(({ id }) => ({ id: `e-${id}`, role: "direct", kind: "message", source: "me", target: id, label: "Messages" })),
     ...groups.map(({ id }) => ({ id: `e-${id}`, role: "activity", kind: "chat", source: "me", target: id, label: "Chat" })),
   ];
-  const members = Array.from({ length: size }, (_, i) => i < 4
-    ? { id: peers[i * 2].id, label: peers[i * 2].label }
-    : { id: `m${i}`, label: `Member ${first[i % 12]}` });
+  const members = Array.from({ length: size }, (_, i) => {
+    const peer = i < 4 && peers[i * 2];
+    return peer ? { id: peer.id, label: peer.label } : { id: `m${i}`, label: `Member ${first[i % 12]}` };
+  });
   const counts = { greece: `${size} listed`, book: "3 listed", choir: "5 listed", team: "Members unlinked" };
   const selections = [];
   // Optional date-slider periods: each observes every edge, so the slider only adds its inline mark opacity.
