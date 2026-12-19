@@ -422,6 +422,41 @@ for (const records of recordsByTier) {
   }
 }
 
+test("P0-11: dense vertical Decades mounts cards and rails as lanes enter view", async (t) => {
+  const page = await pageFor(t, { viewport, reducedMotion: "reduce" });
+  await page.evaluate(async () => {
+    const { mountProductionTimeline, observatoryDomain, observatorySpans } = await import("/demo/production-timeline.mjs");
+    const host = document.createElement("main");
+    document.body.replaceChildren(host);
+    await document.fonts.ready;
+    const chart = mountProductionTimeline(host, "vertical", { records: 10_000 });
+    chart.setView({ ...chart.getView(), domain: observatoryDomain(observatorySpans.decades) });
+  });
+  await nextFrame(page);
+
+  const timeline = page.locator(".graphiti-timeline");
+  assert.equal(await timeline.getAttribute("data-level"), "decades");
+  const plot = timeline.locator(".gt-viewport");
+  const scrollTo = async (far) => {
+    await plot.evaluate((viewport, far) => { viewport.scrollLeft = far ? viewport.scrollWidth : 0; }, far);
+    await nextFrame(page);
+    return plot.evaluate((viewport) => ({
+      scroll: viewport.scrollLeft,
+      rails: [...viewport.querySelectorAll("[data-gt-mark]")].map((rail) => rail.dataset.gtMark),
+      cards: [...viewport.querySelectorAll(".gt-labels .gt-label[data-gt-action]")]
+        .filter((card) => card.tabIndex === 0 && card.getAttribute("aria-label"))
+        .map((card) => card.dataset.gtAction),
+    }));
+  };
+  const near = await scrollTo(false);
+  const far = await scrollTo(true);
+  assert.ok(near.rails.length > 0 && far.scroll > near.scroll, "the chart keeps its full lane extent");
+  const nearRails = new Set(near.rails);
+  assert.ok(far.rails.some((key) => !nearRails.has(key)), "scrolling mounts previously absent rails");
+  assert.ok(far.cards.some((key) => !nearRails.has(key)), "new lanes have named, keyboard-reachable cards");
+  assert.deepEqual(await scrollTo(false), near, "returning restores the original rails and tab order");
+});
+
 after(() => {
   const report = { viewport, density: "compact",
     environment: { platform: platform(), release: release(), cpu: cpus()[0]?.model, logicalCpus: cpus().length },

@@ -311,7 +311,7 @@ one scrollable chart frame with a single date axis. Three seams are shared acros
   Cards, lifespans and routes have a single representation in `.gt-surface`;
   use the viewport rectangle, not DOM presence, to determine visibility.
 
-Dense vertical months plots (more than 1,000 member tracks) retain the full
+Dense vertical Decades and Months plots (more than 1,000 member tracks) retain the full
 layout and route collision geometry but window the rendered plot in both axes.
 `timeline-visibility.ts` mounts nearby cards and lifespan groups in their
 original order, keeps focused and explicitly revealed controls, and skips

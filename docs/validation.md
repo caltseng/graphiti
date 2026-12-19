@@ -62,6 +62,43 @@ that coverage; 32 runs is not a general requirement. Report misses and missing
 samples rather than retrying until green. Keep the existing samplers and
 thresholds.
 
+### Dense vertical Decades visibility
+
+The 10,000-record Observatory baseline
+[`1c46efab`](https://github.com/caltseng/graphiti/commit/1c46efabdabd9a982024a0c1c161d9f9532d9611)
+used the same 1440x900 sampler and Decades-only CDP instrumentation in eight
+[hosted jobs](https://github.com/caltseng/graphiti/actions/runs/50551030898).
+These samples use Ubuntu 24.04 image `20261129.29.1`, kernel `7.0.0-1020-azure`,
+and Chromium 145.0.7632.6. Times are milliseconds; style and layout are
+inside `paintFrame` and are not additive with it.
+
+| Sampler start (UTC, 2026-12-19) | Runner | Decades zoom | `paintFrame` | First style / layout |
+| --- | --- | --- | --- | --- |
+| 23:00:55 | Xeon Platinum 8573C ([trace](https://github.com/caltseng/graphiti/actions/runs/50551030898/artifacts/17334464621)) | 772.1 | 543.4 | 135.2 / 56.2 |
+| 23:00:54 | Xeon Platinum 8573C ([trace](https://github.com/caltseng/graphiti/actions/runs/50551030898/artifacts/17335226235)) | 968.4 | 704.5 | 150.9 / 55.7 |
+| 23:02:17 | AMD EPYC 7763 ([trace](https://github.com/caltseng/graphiti/actions/runs/50551030898/artifacts/17334883849)) | 867.4 | 612.2 | 165.0 / 61.7 |
+| 23:02:17 | Xeon Platinum 8573C ([trace](https://github.com/caltseng/graphiti/actions/runs/50551030898/artifacts/17334229762)) | 867.3 | 598.9 | 140.6 / 63.7 |
+
+On both CPUs the repaint built the entire Decades plot before reading lane
+geometry. Chrome's first post-rebuild layout reported 33,803 of 33,834 objects dirty
+in each trace; renderer major GC took 60.6 to 114.1 ms in the measured
+interval. The fix uses the existing dense Months window for Decades as well:
+it retains full lane and relationship geometry but mounts nearby cards and
+rails and excludes distant route layers from layout. The new browser probe
+checks lane scrolling, named keyboard stops, and paint order after returning.
+The traces diagnose work in the frame; uninstrumented runs qualify the
+unchanged 850 ms ceiling and the other zoom budgets. The EPYC diagnostic
+also missed the Overview budget (466.3 ms against 450 ms).
+
+In a local Windows diagnostic with the same sampler and Chromium, the
+Decades paint frame fell from 1,290.2 to 168.0 ms and total sampled zoom
+time fell from 1,825.4 to 912.4 ms. These are not hosted-budget results.
+The separate hosted release cohort is 16 fresh, untraced Ubuntu 24.04 jobs
+on the proposed PR head. Every sample must report and pass all four
+unchanged budgets (Overview 450, Decades 850, Years 2,800, Months 2,550 ms),
+with at least one sample each on Xeon 8573C and EPYC 7763. A miss, missing
+measurement, or missing CPU coverage leaves qualification incomplete.
+
 ### Dense vertical months visibility
 
 The 10,000-record Observatory click at 1440x900 keeps the 2,550 ms months
