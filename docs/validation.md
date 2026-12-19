@@ -1493,6 +1493,16 @@ camera state during pointer and keyboard member activation. A scalar
 mount with `readableLabels: false` verifies that the opt-in counts do not cover
 existing node labels.
 
+The host-banded thread replay (NET-K) used the same offline mount at 1440x900
+(41 records), 1227x870 at 1.5x (333 records), and 320x700 (8 records). At Fit
+every base mark was in view, and the projected centers of the Today group
+and peer, older group, groups-only mark and unknown-date group were within
+0.01 CSS px of their assigned rings. The Today group retained a clipped
+circular portrait, a readable caption, and touch and keyboard member
+activation. A failed band change after pan and zoom retained the camera,
+selection and mark position. Shared-chat activity and membership remained
+distinct from direct edges.
+
 ## 2D network date-slider motion (M10)
 
 The largest network gallery fixture, Recency across sixty relays, has 61

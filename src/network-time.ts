@@ -21,9 +21,12 @@ export function prepareNetworkTime<N extends NetworkNode, E extends NetworkEdge,
   undated: ReadonlySet<string>;
 }, NetworkDiagnostic | GraphDiagnostic> {
   const periods = data.periods ?? [];
-  const peers = new Map(data.nodes.flatMap((node) => node.role === "peer" ? [[node.id, node.bandId]] : []));
+  const peers = new Set<string>();
   const slots = new Map(data.bands.map(({ id }) => [id, new Set<string>()]));
-  for (const [peer, band] of peers) slots.get(band)?.add(peer);
+  for (const node of data.nodes) {
+    if (node.role === "peer") peers.add(node.id);
+    if (node.bandId !== undefined) slots.get(node.bandId)?.add(node.id);
+  }
   const undated = new Set(data.edges.map(({ id }) => id));
   const allEdges = new Set(undated);
   function invalid(index: number, message: string): Result<never, NetworkDiagnostic> {

@@ -64,8 +64,11 @@ const legacyLineage: Result<unknown, LineageProblem> = mountLineage(host, lineag
 const legacyNetwork: Result<unknown, NetworkDiagnostic | GraphDiagnostic> = mountNetwork(host, snapshot, mountOptions);
 const legacyNetwork3D: Result<unknown, NetworkDiagnostic | GraphDiagnostic> = mountNetwork3D(host, snapshot, depthOptions);
 const hostNetwork = mountNetwork(host, {
-  observation: { id: "sample", revision: 3 }, bands: [], edges: [],
-  nodes: [{ id: "base", kind: "station", role: "center" as const, label: "Base", caption: "Station" }],
+  observation: { id: "sample", revision: 3 }, bands: [{ id: "recent", label: "Recent" }], edges: [],
+  nodes: [
+    { id: "base", kind: "station", role: "center" as const, label: "Base", caption: "Station" },
+    { id: "relay", kind: "channel", role: "thread" as const, bandId: "recent", label: "Relay", caption: "Channel" },
+  ],
 }, {
   name: "Host", layout: mountOptions.layout, showDetails: false, readableLabels: true, nodeShape: "circle",
   presentNode(record, observation) {

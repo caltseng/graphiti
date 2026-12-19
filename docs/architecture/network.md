@@ -3,9 +3,20 @@
 `graphiti/network` exports `layoutNetwork({ nodes, edges, bands, observation },
 { nodeRadius, gap })`. It returns either a whole layout or diagnostics. A host
 should retain its last valid layout when a replacement fails. Empty input
-returns a null center; a nonempty network requires exactly one center. A peer
-references a band by ID; a thread belongs to a separate outer ring. The host
-supplies band IDs, labels and inside-to-outside order, including empty bands.
+returns a null center; a nonempty network requires exactly one center.
+
+### Host bands
+
+The host supplies band IDs, labels and inside-to-outside order, including empty
+bands. Every peer requires a `bandId`. A thread may opt in with the same field,
+for example `{ id: "relay", kind: "group", role: "thread", bandId: "today", label: "Relay" }`.
+It shares exactly the same ring radius as peers in `today`. Named bands may also
+contain only threads. To place an older or unknown-date group differently, supply
+its exact band ID; Graphiti does not infer dates or classification. An omitted
+thread `bandId` keeps the existing outer ring. `layout.bands[].members` contains
+both roles, and `layout.threads` contains only unbanded threads (or is `null`
+if none). An unknown or invalid `bandId` is rejected rather than falling back
+to the outer ring. The center cannot specify a band.
 
 `kind` and `metadata` retain host vocabulary and typing; `role` governs model
 constraints. Direct edges join distinct center/peer nodes. Activity and
@@ -76,7 +87,7 @@ and set a document-unique `idPrefix` in the options. The image covers and is
 clipped to the node's role shape, with its border and badges above the photo.
 No external image URL or script is needed; use `img-src 'self' data:` when
 embedding images under CSP. `ringCaptions: true` uses each band label and
-labels the outer thread ring **Threads**. Captions move right of obstructing
+labels the outer ring of unbanded threads **Threads**, when present. Captions move right of obstructing
 node content near the ring's top, and the SVG viewBox expands for text and
 badges. Bounds reserve room for glyphs without font measurement; dense node
 labels are not individually deconflicted. Keep a host-owned text alternative
@@ -369,7 +380,9 @@ capability without remounting. Disabling restores the unsliced observation.
 In `mountNetwork3D`, the slider is available in 2D only; 3D always shows the
 unsliced snapshot. Version 1 saved camera/selection state is unchanged.
 
-The chart reserves fixed peer slots across periods. Only opacity changes:
+The chart reserves fixed slots across periods for peers and explicitly banded
+threads. `peerBands` overrides peers only; threads keep their snapshot band.
+Only opacity changes:
 relationships and band placements fade for 220 ms, retargeting on rapid input;
 reduced motion is instant. No visual treatment encodes relationship strength.
 

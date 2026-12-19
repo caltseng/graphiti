@@ -123,6 +123,9 @@ replace the default inspector without removing the network's accessible
 full-cohort picker. Use optional mark labels and badges sparingly; keep
 essential information in the accessible record labels or details, and keep
 Graphiti's role shapes and line patterns when customizing colors.
+When a host assigns a group and a peer to the same band, both sit at the
+same radius at Fit; the group retains its thread identity even if all marks
+are circular. The key must not describe those groups as outer-ring threads.
 
 For opt-in compound networks, follow the [fit, detail, and phone mock](mocks/network/compound.svg):
 paint readable captions where they fit and wrap the exact active name near its
