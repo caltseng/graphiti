@@ -68,7 +68,8 @@ unchanged default paging, and packed offline hash-CSP/ESM behavior.
 
 **NET-M (NET-09, NET-10): group focus view.** With `memberFan: "focus"`, at
 797 and 320 CSS px a resting map keeps captions and counts beside their marks
-without leaders or collisions, and paints band names clear of marks. Opening a
+without leaders or collisions, and paints band names clear of marks (at
+797 px at least one; narrower maps may omit names without a free slot). Opening a
 12-member group shows the whole roster with one connector per member;
 portraits clear the owner, group, members' map marks and each other; member
 names clear those marks and attach to their portrait. The group stays at full

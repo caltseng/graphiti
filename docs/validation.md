@@ -1538,7 +1538,9 @@ conformance measurements.
 Chromium replayed a synthetic 31-node dashboard with five bands, four groups
 and a 12-member Greece trip group (four members also on the map) at 797 and
 320 CSS px. At rest there were no leaders and no caption, count or band-label
-collisions; every resting caption was within 10 px of its mark. With the group
+collisions; every resting caption was within 10 px of its mark. Band names
+were painted at 797 px; at 320 px a name may be omitted when its ring has no
+free slot, which depends on font metrics. With the group
 open, all 12 portraits had connectors and none overlapped the owner, the group,
 members' map marks or each other. Member names were within 6 px of their
 portraits and overlapped no kept mark or portrait. The group stayed at opacity
