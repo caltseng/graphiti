@@ -39,7 +39,7 @@ jobs:
         run: node scripts/browser-quarantine.mjs gate test/browser/timeline-pan-continuity.mjs
       - name: Measure Observatory timeline scale
         if: ${{ !cancelled() }}
-        run: npm run benchmark:timeline
+        run: node scripts/browser-quarantine.mjs gate test/browser/timeline-scale.mjs
         env:
           GRAPHITI_TIMELINE_BENCHMARK_OUTPUT: ${{ runner.temp }}/timeline-scale.json
           GRAPHITI_TIMELINE_ZOOM_BUDGET: '1'
@@ -99,3 +99,5 @@ jobs:
       - run: npm exec -- playwright install --with-deps chromium
       - run: npm run build
       - run: node scripts/browser-quarantine.mjs report timeline
+        env:
+          GRAPHITI_TIMELINE_ZOOM_BUDGET: '1'
