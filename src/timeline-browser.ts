@@ -1945,7 +1945,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     };
     panVisibility = visibility ? refreshVisible : undefined;
     const clips = ancestorClips.filter((clip) => vertical ? clip.x : clip.y).map(({ node }) => node);
-    const lifespanTitles = frame.width < 600 ? labels.querySelectorAll<HTMLElement>(".gt-lane-title") : undefined;
+    const lifespanTitles = labels.querySelectorAll<HTMLElement>(".gt-lane-title");
     let lifespanTitleBoxes: { x: number; y: number; width: number; height: number }[] | undefined;
     let lifespanClip: readonly [number, number, number, number] = [0, 0, 0, 0];
     const paintLifespanWindow = paintLifespanPan = (offset: number) => {
@@ -1984,7 +1984,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       ] : [0, 0, 0, 0];
       // Layout offsets are relative to .gt-labels and ignore the title's temporary FLIP transform.
       // Outset by one pixel to cover rounding of the integer DOM offsets.
-      lifespanTitleBoxes = lifespanTitles && Array.from(lifespanTitles, title => ({
+      lifespanTitleBoxes = Array.from(lifespanTitles, title => ({
         x: title.offsetLeft - (vertical ? 0 : headingInset) - 1,
         y: title.offsetTop - (vertical ? axisInset : 0) - 1,
         width: title.offsetWidth + 2,
