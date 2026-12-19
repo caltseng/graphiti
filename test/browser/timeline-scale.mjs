@@ -92,6 +92,11 @@ async function checkMonthsWindow(page, plot) {
     });
     return { rails, nodes: surface.querySelectorAll("*").length, cards: cards.length,
       cardKeys: cards.map((button) => button.dataset.gtAction), point, dragging: surface.classList.contains("is-panning"),
+      groups: cards.filter((button) => {
+        if (!button.classList.contains("gt-group-label")) return false;
+        const box = button.getBoundingClientRect();
+        return box.bottom > top && box.top < Math.min(bottom, innerHeight);
+      }).map((button) => button.dataset.gtAction),
       x: viewport.scrollLeft, range: viewport.scrollWidth - viewport.clientWidth,
       visibleRouteLayers: routes.filter((wire) => wire.style.display !== "none").length, routeLayers: routes.length,
       card: card && [card.dataset.gtAction, card.getAttribute("aria-label"), card.tabIndex] };
@@ -126,28 +131,6 @@ async function checkMonthsWindow(page, plot) {
   const returned = await snapshot();
   assert.deepEqual(returned.rails, start.rails, "scrolling back restores rail order");
   assert.deepEqual(returned.card, start.card, "scrolling back restores the visible card and its name");
-  await page.mouse.move(0, 0);
-  await page.keyboard.press("Tab");
-  const origin = await plot.evaluate((viewport, distantKeys) => {
-    const distant = new Set(distantKeys);
-    for (const button of viewport.querySelectorAll(".gt-labels .gt-label[data-gt-action]")) {
-      if (distant.has(button.dataset.gtAction) || button.tabIndex !== 0) continue;
-      const { left, top, width, height } = button.getBoundingClientRect();
-      if (!button.contains(document.elementFromPoint(left + width / 2, top + height / 2))) continue;
-      button.focus({ preventScroll: true });
-      if (button.getAttribute("aria-expanded") === "true") return button.dataset.gtAction;
-    }
-  }, scrolled.cardKeys);
-  assert.ok(origin, "a visible card that would unmount has a keyboard preview");
-  await page.keyboard.press("Tab");
-  assert.ok(await page.evaluate(() => Boolean(document.activeElement.closest(".gt-preview"))),
-    "focus enters the preview");
-  await scrollTo(target);
-  await page.keyboard.press("Escape");
-  assert.equal(await page.evaluate(() => document.activeElement.dataset.gtAction), origin,
-    "closing the preview restores focus to its off-screen trigger");
-  await page.evaluate(() => document.activeElement.blur());
-
   // Use a settled layout rather than the translated drawing left by the pan measurement.
   await page.evaluate(() => {
     const { chart, observatoryDomain } = window.observatory;
@@ -173,9 +156,22 @@ async function checkMonthsWindow(page, plot) {
         if (internal) return { key, edge: internal.record.id, fromFar };
       }
     };
-    return findInternal(near, far, true) ?? findInternal(far, near, false);
-  }, { near: near.cardKeys, far: far.cardKeys });
+    return findInternal(near.groups, far.cardKeys, true) ?? findInternal(far.groups, near.cardKeys, false);
+  }, { near, far });
   assert.ok(reveal, "the fixture has an internal relationship whose group starts outside one lane window");
+  await scrollTo(reveal.fromFar ? 0 : near.range);
+  const group = plot.locator(`.gt-group-label[data-gt-action=${JSON.stringify(reveal.key)}]`);
+  await group.hover({ timeout: 3_000 });
+  await group.focus();
+  await page.keyboard.press("Tab");
+  assert.ok(await page.evaluate(() => Boolean(document.activeElement.closest(".gt-preview"))),
+    "focus enters the group preview");
+  await scrollTo(reveal.fromFar ? near.range : 0);
+  await page.keyboard.press("Escape");
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.gtAction), reveal.key,
+    "closing the preview restores focus to its off-screen trigger");
+  await page.evaluate(() => document.activeElement.blur());
+
   await page.evaluate((id) => {
     const { chart } = window.observatory;
     chart.setView({ ...chart.getView(), selection: { kind: "edge", id } });

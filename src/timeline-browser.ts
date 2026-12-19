@@ -1778,9 +1778,41 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const visibility = plotWindow && plotVisibility(plotWindow);
     const retainedKeys = new Set([frame.carry.key, frame.carry.remembered, frame.carry.previewState.key,
       frame.carry.previewState.action]);
-    if (visibility && pendingReveal?.selection.kind === "edge" && sameSelection(view.selection, pendingReveal.selection)) {
-      const group = groupForEdge(plotLayout, pendingReveal.selection.id);
-      if (group?.kind === "group") retainedKeys.add(actionKey("group", group.id));
+    if (visibility) {
+      if (pendingReveal?.selection.kind === "edge" && sameSelection(view.selection, pendingReveal.selection)) {
+        const group = groupForEdge(plotLayout, pendingReveal.selection.id);
+        if (group?.kind === "group") retainedKeys.add(actionKey("group", group.id));
+      }
+      const focused = frame.focusedAction;
+      const preview = parseActionKey(frame.carry.previewState.key);
+      const member = parseActionKey(frame.carry.previewState.action);
+      const prior = frame.priorGroup?.mark.entry;
+      const ranks = new Map(prior?.kind === "group" ?
+        prior.members.map(({ record }, index) => [record.id, index] as const) : []);
+      const selected = view.selection?.kind === "node" ? view.selection.id : undefined;
+      if (selected !== undefined && ranks.has(selected)) ranks.set(selected, -1);
+      const previewMembers = preview?.kind === "group" ? new Set(preview.members) : undefined;
+      let fallback: { key: string; rank: number } | undefined;
+      let previewSuccessor: string | undefined;
+      let previewMatches = 0;
+      if (ranks.size || previewMembers || focused?.kind === "node" || member?.kind === "node") {
+        for (const { entry } of plotLayout.marks) {
+          const ids = entry.kind === "group" ? entry.members.map(({ record }) => record.id) : [entry.node.record.id];
+          const key = () => entry.kind === "group" ? actionKey("group", entry.id) : actionKey("node", entry.node.record.id);
+          if (entry.kind === "group" && ((focused?.kind === "node" && ids.includes(focused.id)) ||
+              (member?.kind === "node" && ids.includes(member.id)))) retainedKeys.add(key());
+          if (previewMembers && ids.some((id) => previewMembers.has(id))) {
+            previewMatches++;
+            if (entry.kind === "group") previewSuccessor = key();
+          }
+          for (const id of ids) {
+            const rank = ranks.get(id);
+            if (rank !== undefined && (!fallback || rank < fallback.rank)) fallback = { key: key(), rank };
+          }
+        }
+      }
+      if (fallback) retainedKeys.add(fallback.key);
+      if (previewMatches === 1 && previewSuccessor) retainedKeys.add(previewSuccessor);
     }
     let visibleFocus: Element | null = active();
     previewController.beginPaint();

@@ -86,6 +86,11 @@ Hidden route layers count toward DOM size, but not layout. The local reference
 and hosted trace use different revisions and measurements, so these figures
 describe the observed work rather than a controlled speedup.
 
+The [uninstrumented `fec6976` run](https://github.com/caltseng/graphiti/actions/runs/50533065824)
+landed on EPYC 7763 and failed before reporting 10,000-record vertical sample
+data: its interaction fixture could not find a card that opened a preview.
+That run did not satisfy either the interaction gate or the runner coverage.
+
 The release check uses one uninstrumented PR cohort on Ubuntu 24.04, with
 one EPYC 9V74 sample (the runner class with the recorded miss). Both existing
 budgets, the lane-drag, keyboard-focus and relationship-reveal regressions, and all required jobs
