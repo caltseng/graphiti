@@ -270,9 +270,9 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       for (let j = 0; j < fanPositions.length; j++) {
         const other = fanPositions[j]!;
         if (i !== j && Math.abs(point.y - other.y) < 16) width = Math.min(width, Math.abs(point.x - other.x) - 1);
-        // A name under a portrait must also clear a lower neighbour's portrait.
+        // In focus view a name under a portrait must also clear a lower neighbour's portrait.
         const face = fanPositions.length > 16 ? 24 : 28, drop = other.y - point.y;
-        if (i !== j && drop > 1 && drop < 16 + face) width = Math.min(width, 2 * Math.abs(point.x - other.x) - face - 1);
+        if (focusView && i !== j && drop > 1 && drop < 16 + face) width = Math.min(width, 2 * Math.abs(point.x - other.x) - face - 1);
       }
       return Math.max(1, width);
     }) : [];
@@ -368,20 +368,30 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       }
     }
     function placeGutter() {
-      // Every band name shares one angle: the top, or the nearest angle round the map where most names fit.
-      let best = -Math.PI / 2, fits = -1;
-      for (let i = 0; i < 48 && fits < bandCaptions.length; i++) {
-        const angle = -Math.PI / 2 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * Math.PI / 24;
+      // Band names share one angle: the top, or the nearest angle round the map where most names fit.
+      const angles = Array.from({ length: 48 }, (_, i) => -Math.PI / 2 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * Math.PI / 24);
+      let best = angles[0]!, fits = -1;
+      for (const angle of angles) {
+        if (fits === bandCaptions.length) break;
         const count = bandCaptions.filter((caption) => gutter(caption, angle)).length;
         if (count > fits) [best, fits] = [angle, count];
       }
       for (const caption of bandCaptions) {
-        const slot = gutter(caption, best);
+        // A name that misses the shared angle takes the free angle on its own ring closest to it.
+        let slot = gutter(caption, best);
+        for (const angle of [...angles].sort((a, b) => turn(a - best) - turn(b - best))) {
+          if (slot) break;
+          slot = gutter(caption, angle);
+        }
         caption.label.hidden = !slot;
         if (!slot) continue;
         position(caption.label, slot);
         reserve(slot.box);
       }
+    }
+    function turn(angle: number) {
+      const a = Math.abs(angle) % (2 * Math.PI);
+      return Math.min(a, 2 * Math.PI - a);
     }
     function placeBands() {
       for (const caption of bandCaptions) {
