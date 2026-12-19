@@ -688,6 +688,38 @@ text, so capture and paint no longer build about 5,000 off-screen parts. Caption
 placement searches a two-axis spatial index and runs after the measured
 window, so it does not count toward the gate.
 
+Hosted vertical zoom results, in ms (budgets 450 / 850 / 2,800 / 2,550):
+
+| Head | Runner | Overview | Decades | Years | Months |
+|---|---|---|---|---|---|
+| `22b53c7` | Xeon 8573C | — | 790.9 | — | 2,154.5 |
+| `6849b35` | EPYC 9V74 | — | 896.3 | — | 1,661.3 |
+| `010423c` | EPYC 9V74 | 322.3 | 669.6 | 1,435.5 | 2,722.2 |
+
+#### Vertical months (open)
+
+`010423c` passes decades on the slower runner but misses months by 172 ms.
+The same design has measured 1,454–2,722 ms for hosted months across five
+heads, so the miss is within this step's spread. A local trace of the months
+click compared the branch with base `c8d9153`:
+
+| | Branch | Base |
+|---|---|---|
+| Surface nodes after settle | 135,712 | 120,394 |
+| Lifespan rails (`g.gt-lifespan`) | 7,464 | — |
+| `paintFrame` | 1,675 ms | 2,739 ms |
+| Forced style at `placeLaneAnchor` | 565 ms | 459 ms |
+| Forced layout at `placeLaneAnchor` | 265 ms | 251 ms |
+| Motion `clipBounds` restyle | none | 343 ms |
+
+The branch's months frame is no slower than base. Its largest single step is
+the first style and layout pass over every rendered rail, card and route,
+which `placeLaneAnchor` forces when it reads the lane geometry. That pass would
+run in the frame anyway. Shrinking it means not rendering off-screen rails
+(only 36 of 7,464 labels are visible at months), which is a change to how
+the plot renders rather than to this design. Merging end caps per lane would
+remove about 6,000 nodes, but it would lose per-rail emphasis.
+
 ### Two-axis zoom
 
 The hosted timeline suite includes a synthetic Church History-shaped case with
