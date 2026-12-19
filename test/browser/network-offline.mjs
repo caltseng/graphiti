@@ -145,6 +145,128 @@ test("NET-J: installed classic mount runs from file HTML under exact script and 
   }
 });
 
+test("NET-K: file HTML fits host-banded group marks and preserves evidence and input", async (t) => {
+  const { consumer, cleanup } = packedConsumer(process.env.GRAPHITI_SMOKE_TARBALL);
+  t.after(cleanup);
+  const browser = await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
+  t.after(() => browser.close());
+  const captures = process.env.GRAPHITI_BANDED_CAPTURES;
+  for (const [width, height, deviceScaleFactor, size] of [[1440, 900, 1, 41], [1227, 870, 1.5, 333], [320, 700, 1, 8]]) {
+    await t.test(`${size} records, ${width}x${height} at ${deviceScaleFactor}x`, async (t) => {
+      const file = writeDashboard(consumer, `banded-${width}.html`,
+        `(${compoundDashboard})({api:GraphitiNetwork,size:${size},circles:true,compoundCaptions:true,bandedThreads:true});`);
+      const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor, offline: true, hasTouch: true });
+      t.after(() => context.close());
+      const page = await context.newPage();
+      page.setDefaultTimeout(6000);
+      const errors = [], requests = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      page.on("request", (request) => requests.push(request.url()));
+      const url = pathToFileURL(file).href;
+      await page.goto(url);
+      const map = page.getByRole("region", { name: /Compound dashboard map/ });
+      const fit = page.getByRole("button", { name: "Fit map" });
+      const group = map.locator('[data-network-node="relay-a"]');
+      const caption = map.locator(".gn-caption:visible").getByText("Northern relay", { exact: true });
+      const member = map.locator('[data-network-member="kit-a"]');
+      if (captures) {
+        assert.equal(await page.evaluate(() => {
+          const { handle, snapshot } = window.compound;
+          return handle.update({ ...snapshot, nodes: snapshot.nodes.map((node) => {
+            if (node.role !== "thread") return node;
+            const { bandId, ...outerThread } = node;
+            return outerThread;
+          }) }).ok;
+        }), true);
+        await fit.click();
+        await map.screenshot({ path: join(captures, `before-${width}.png`) });
+        assert.equal(await page.evaluate(() => window.compound.handle.update(window.compound.snapshot).ok), true);
+      }
+      await fit.click();
+      const geometry = await map.evaluate((element) => {
+        const centerOf = (mark) => new DOMPoint(0, 0).matrixTransform(mark.getScreenCTM());
+        const hub = centerOf(element.querySelector('[data-network-node="hub"]'));
+        const { left, top, right, bottom } = element.getBoundingClientRect();
+        const rings = [...element.querySelectorAll(".gn-ring")].map((ring) => ring.r.baseVal.value * ring.getScreenCTM().a);
+        const marks = [...element.querySelectorAll("[data-network-node]")].map((mark) => {
+          const shape = mark.querySelector(".gn-node-shape");
+          const { x, y } = centerOf(mark);
+          const box = shape.getBoundingClientRect();
+          return [mark.dataset.networkNode, Math.hypot(x - hub.x, y - hub.y),
+            box.width > 0 && box.height > 0 && box.left >= left && box.right <= right && box.top >= top && box.bottom <= bottom];
+        });
+        return { marks, rings };
+      });
+      assert.equal(geometry.marks.length, size);
+      assert.ok(geometry.marks.every(([, , inView]) => inView), "Fit must contain every mark");
+      assert.equal(geometry.rings.length, 4, "All threads opted in; only host bands should be visible");
+      const radiusById = new Map(geometry.marks.map(([id, radius]) => [id, radius]));
+      for (const [id, index] of [["station-0", 0], ["relay-a", 0], ["relay-b", 1], ["relay-c", 2], ["relay-d", 3]]) {
+        assert.ok(Math.abs(radiusById.get(id) - geometry.rings[index]) < 0.01, `${id} is not painted on its band`);
+      }
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      assert.equal(await group.locator("circle.gn-node-shape").count(), 1);
+      const portrait = group.locator("image[data-network-avatar-loaded]");
+      await portrait.waitFor();
+      assert.match(await portrait.evaluate((image) => getComputedStyle(image).clipPath), /^circle\(/);
+      await caption.waitFor();
+      assert.equal(await caption.evaluate((label) => getComputedStyle(label).fontSize), "12px");
+      if (captures) await map.screenshot({ path: join(captures, `fit-${width}.png`) });
+
+      const picker = page.getByLabel("Find a node or relationship");
+      const picked = JSON.stringify(["node", "relay-a"]);
+      await picker.selectOption(picked);
+      assert.match(await picker.locator("option:checked").textContent(), /Thread; Today/);
+      await member.waitFor();
+      await member.tap();
+      assert.deepEqual(await page.evaluate(() => window.compound.activations[0]), ["relay-a", "kit-a", "Kit Avery Mora", 1]);
+      await member.focus();
+      await member.press("Enter");
+      assert.equal(await page.evaluate(() => window.compound.activations.length), 2);
+      if (captures) await map.screenshot({ path: join(captures, `detail-${width}.png`) });
+
+      await map.press("+");
+      await map.press("ArrowRight");
+      const invalid = await page.evaluate(() => {
+        const { handle, snapshot, events } = window.compound;
+        const inspect = () => [handle.getState(), events.length, document.querySelector(".gn-node.gn-selected")?.getAttribute("transform")];
+        const before = inspect();
+        const updates = ["absent", 12n].map((bandId) => {
+          const result = handle.update({ ...snapshot, nodes: snapshot.nodes.map((node) =>
+            node.id === "relay-a" ? { ...node, bandId } : node) });
+          return { after: inspect(), result };
+        });
+        return { before, updates };
+      });
+      assert.ok(invalid.before[0].zoom > 1);
+      assert.notEqual(invalid.before[0].center.x, 0);
+      for (const { after, result } of invalid.updates) {
+        assert.deepEqual(after, invalid.before);
+        assert.equal(result.ok, false);
+        assert.deepEqual(result.diagnostics.map(({ code, id, field }) => [code, id, field]),
+          [["invalid-band", "relay-a", "bandId"]]);
+      }
+      assert.equal(await picker.inputValue(), picked);
+      const selectedEvidence = await page.evaluate(() => {
+        const { handle, snapshot } = window.compound;
+        const layout = GraphitiNetwork.layoutNetwork(snapshot, { nodeRadius: 9, gap: 18 });
+        const incident = layout.value.incidentEdges("relay-a").map(({ edge }) => [edge.role, edge.evidenceKeys]);
+        const next = { ...snapshot, observation: { id: "synthetic", revision: 2 },
+          nodes: snapshot.nodes.map((node) => node.id === "relay-a" ? { ...node, bandId: "older" } : node) };
+        return { incident, updated: handle.update(next).ok };
+      });
+      assert.deepEqual(selectedEvidence, { incident: [
+        ["activity", ["shared-chat-observation"]], ["membership", ["roster-observation"]],
+      ], updated: true });
+      await fit.click();
+      assert.match(await picker.locator("option:checked").textContent(), /Thread; Older/);
+      assert.equal(await map.locator(".gn-edge.gn-direct").count(), size - 5);
+      assert.deepEqual(errors, []);
+      assert.deepEqual(requests, [url]);
+    });
+  }
+});
+
 test("NET-J: opt-in member and count captions paint together before activation", async (t) => {
   const { consumer, cleanup } = packedConsumer(process.env.GRAPHITI_SMOKE_TARBALL);
   t.after(cleanup);
