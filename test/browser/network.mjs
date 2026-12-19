@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { useBrowser } from "./harness.mjs";
 import { assertCitations } from "./citations-helpers.mjs";
-import { compoundDashboard, ringDashboard } from "./network-compound-fixture.mjs";
+import { compoundDashboard, focusDashboard, ringDashboard } from "./network-compound-fixture.mjs";
 
 const open = useBrowser({
   launchOptions: { args: ["--disable-features=SyntheticPointerActions", "--enable-unsafe-swiftshader"] },
@@ -165,6 +165,169 @@ test("NET-L: ESM roster rings fit and expose every member without paging", async
     assert.equal(await map.locator(".gn-member").count(), 3);
     assert.equal(await map.locator(".gn-member-page").textContent(), "1/4");
     assert.match(await pickerFor(host).locator(`option[value='${key("node", "relay")}']`).textContent(), /\[relay\]/);
+});
+
+// Geometry of the focus view: what overlaps what, how far captions sit from their marks, and what is faded.
+const inspectFocus = (map) => map.evaluate((element) => {
+  const { members, names, counts } = window.focusDashboard;
+  const box = (e) => e.getBoundingClientRect();
+  const overlaps = (a, b) => a.left < b.right - 0.5 && a.right > b.left + 0.5 && a.top < b.bottom - 0.5 && a.bottom > b.top + 0.5;
+  const gap = (b, { x, y }) => Math.hypot(Math.max(b.left - x, 0, x - b.right), Math.max(b.top - y, 0, y - b.bottom));
+  const center = (b) => ({ x: b.left + b.width / 2, y: b.top + b.height / 2 });
+  const shown = (selector) => [...element.querySelectorAll(selector)].filter((e) => !e.closest("[hidden]") && e.getClientRects().length);
+  const opacity = (e) => Number(getComputedStyle(e).opacity);
+  const shapes = new Map([...element.querySelectorAll("[data-network-node]")].map((mark) =>
+    [mark.dataset.networkNode, box(mark.querySelector(".gn-node-shape"))]));
+  const kept = new Set(["me", "greece", ...members.map(({ id }) => id)]);
+  const faces = shown(".gn-member-face").map(box);
+  const buttons = shown(".gn-ring-fan .gn-member");
+  const memberText = shown(".gn-caption-member, .gn-member-name");
+  const bands = shown(".gn-caption-band");
+  const resting = shown(".gn-caption:not(.gn-caption-band, .gn-caption-member, .gn-caption-group)");
+  const named = (list, pick) => list.map((label) => [label.textContent, box(label), pick(label)]);
+  const pairs = (list) => list.flatMap((a, i) => list.slice(i + 1).filter((b) => overlaps(a[1], b[1])).map((b) => [a[0], b[0]]));
+  const hits = (list, boxes) => list.flatMap(([text, b]) => boxes.filter(([, other]) => overlaps(b, other)).map(([id]) => [text, id]));
+  const memberCaptions = named(memberText, (label) => {
+    const button = buttons.find((item) => item.title === label.textContent);
+    return button ? center(box(button)) : undefined;
+  });
+  const restingCaptions = named(resting, (label) => {
+    const id = names[label.textContent] ?? counts[label.textContent];
+    return id && { ...center(shapes.get(id)), r: shapes.get(id).width / 2 };
+  });
+  const keptShapes = [...shapes].filter(([id]) => kept.has(id));
+  const marks = (list) => list.map((b, i) => [`face ${i}`, b]);
+  return {
+    focused: element.classList.contains("gn-focus-view"),
+    marked: element.querySelectorAll("[data-network-focus]").length,
+    display: element.querySelector("svg > g").style.transform,
+    leaders: element.querySelectorAll(".gn-caption-leaders line:not([visibility])").length,
+    faces: faces.length,
+    connectors: [...element.querySelectorAll(".gn-member-connector")].filter((line) => !line.closest("[hidden]"))
+      .map((line) => line.dataset.networkMember).sort(),
+    faceCollisions: [...pairs(marks(faces)), ...hits(marks(faces), keptShapes)],
+    memberCollisions: [...pairs(memberCaptions), ...hits(memberCaptions, [...keptShapes, ...marks(faces)])],
+    memberReach: Math.max(0, ...memberCaptions.map(([, b, anchor]) => anchor ? gap(b, anchor) - 22 : Infinity)),
+    restingCollisions: [...pairs(restingCaptions), ...hits(restingCaptions, [...shapes])],
+    restingReach: Math.max(0, ...restingCaptions.map(([, b, anchor]) => anchor ? gap(b, anchor) - anchor.r : Infinity)),
+    bands: bands.map((label) => label.textContent),
+    bandCollisions: hits(named(bands, () => 0), [...shapes, ...named([...memberText, ...resting], () => 0), ...marks(faces)]),
+    faded: {
+      nodes: [...shapes.keys()].filter((id) => !kept.has(id))
+        .map((id) => opacity(element.querySelector(`[data-network-node="${id}"]`))),
+      owner: opacity(element.querySelector('[data-network-node="me"]')),
+      group: opacity(element.querySelector('[data-network-node="greece"]')),
+      edges: [...element.querySelectorAll("[data-network-edge]")].filter(({ dataset }) =>
+        !kept.has(dataset.networkEdge.slice(2)))
+        .map(opacity),
+      captions: resting.map(opacity),
+      bands: bands.map(opacity),
+    },
+  };
+});
+
+test("NET-M: a focused group's whole roster reads as a ring apart from the rest of the map", async (t) => {
+  const page = await open(t, { hasTouch: true });
+  await page.evaluate(async () => {
+    window.GraphitiNetwork = await import("/dist/network-browser.js");
+    const root = document.createElement("main");
+    root.id = "focus-test";
+    document.body.replaceChildren(root);
+    document.body.style.margin = "8px";
+  });
+  const host = page.locator("#focus-test");
+  const map = host.locator(".gn-map");
+  const group = map.locator('[data-network-node="greece"]');
+  const fan = map.getByRole("group", { name: "Members of Greece trip" });
+  const memberIds = (await page.evaluate(focusDashboard, { hostId: "focus-test" }),
+    await page.evaluate(() => window.focusDashboard.members.map(({ id }) => id).sort()));
+  await page.evaluate(() => window.focusDashboard.handle.destroy());
+  const restored = (state, label) => {
+    assert.equal(state.focused, false, `${label}: focus class removed`);
+    assert.equal(state.marked, 0, `${label}: no focus residue`);
+    assert.match(state.display, /^(|translate\(0px, 0px\) scale\(1\))$/, `${label}: display camera restored`);
+    assert.equal(state.faces, 0, `${label}: roster closed`);
+    assert.ok([...state.faded.nodes, ...state.faded.edges, ...state.faded.captions, ...state.faded.bands]
+      .every((value) => value === 1), `${label}: full emphasis restored`);
+  };
+  for (const width of [797, 320]) {
+    await page.setViewportSize({ width, height: 824 });
+    await page.evaluate(focusDashboard, { hostId: "focus-test" });
+    const rest = await inspectFocus(map);
+    restored(rest, `${width}px rest`);
+    assert.equal(rest.leaders, 0, `${width}px: resting captions need no leaders to reach their marks`);
+    assert.deepEqual(rest.restingCollisions, [], `${width}px: resting captions and counts avoid every mark`);
+    assert.ok(rest.restingReach <= 10, `${width}px: resting captions sit beside their marks (${rest.restingReach}px)`);
+    assert.ok(rest.bands.length > 0, `${width}px: band labels painted`);
+    assert.deepEqual(rest.bandCollisions, [], `${width}px: resting band labels avoid marks and captions`);
+
+    await group.hover();
+    const open = await inspectFocus(map);
+    const label = `${width}px focus`;
+    assert.equal(open.focused, true, `${label}: focus view`);
+    assert.equal(open.faces, 12, `${label}: whole roster`);
+    assert.deepEqual(open.connectors, memberIds, `${label}: one connector per member`);
+    assert.deepEqual(open.faceCollisions, [], `${label}: portraits clear the owner, group, members and each other`);
+    assert.deepEqual(open.memberCollisions, [], `${label}: member names clear every kept mark and each other`);
+    assert.ok(open.memberReach <= 6, `${label}: member names attach to their portrait (${open.memberReach}px)`);
+    assert.deepEqual(open.bandCollisions, [], `${label}: band labels avoid marks and captions`);
+    assert.equal(open.faded.group, 1);
+    assert.ok(open.faded.owner > 0.3 && open.faded.owner < 0.6, `${label}: owner muted`);
+    for (const [kind, values] of Object.entries(open.faded)) {
+      // A narrow focus view may have no room left for band names; any that show are faded.
+      if (Array.isArray(values)) assert.ok((values.length || kind === "bands") && values.every((value) => value <= 0.2), `${label}: ${kind} faded`);
+    }
+    await page.mouse.move(0, 0);
+    restored(await inspectFocus(map), `${label} hover-out`);
+
+    await group.hover();
+    await map.press("Escape");
+    restored(await inspectFocus(map), `${label} Escape`);
+
+    await group.tap();
+    assert.equal((await inspectFocus(map)).faces, 12, `${label}: touch pins the roster`);
+    await fan.getByRole("button", { name: "Ana A." }).click();
+    assert.deepEqual(await page.evaluate(() => window.focusDashboard.handle.getState().selection), { kind: "node", id: "p0" });
+    await map.press("Escape");
+    await map.press("Escape");
+
+    const gateway = map.locator(".gn-group-focus");
+    await gateway.focus();
+    while (!/Greece trip/.test(await gateway.getAttribute("aria-label"))) await gateway.press("ArrowRight");
+    assert.equal((await inspectFocus(map)).focused, true, `${label}: keyboard focus opens the view`);
+    await page.keyboard.press("Tab");
+    assert.equal(await page.locator(":focus").getAttribute("data-network-member"), "p0");
+    await page.keyboard.press("Escape");
+    restored(await inspectFocus(map), `${label} keyboard Escape`);
+    await page.evaluate(() => window.focusDashboard.handle.destroy());
+  }
+});
+
+test("NET-M: the focus camera glides only at full motion", async (t) => {
+  const page = await open(t, { reducedMotion: "no-preference" });
+  await page.evaluate(async () => {
+    window.GraphitiNetwork = await import("/dist/network-browser.js");
+    const root = document.createElement("main");
+    root.id = "focus-motion";
+    document.body.replaceChildren(root);
+  });
+  await page.setViewportSize({ width: 797, height: 824 });
+  await page.evaluate(focusDashboard, { hostId: "focus-motion", motion: "full", periods: 2 });
+  const map = page.locator("#focus-motion .gn-map");
+  const layer = map.locator("svg > g").first();
+  for (let i = 0; i < 4; i++) await map.press("+");
+  await map.locator('[data-network-node="greece"]').hover();
+  assert.notEqual(await layer.evaluate((g) => g.style.transform), "");
+  assert.equal(await layer.evaluate((g) => g.classList.contains("gn-display-glide")), true);
+  // The date slider writes inline opacity on every mark; the focus fade still applies over it.
+  assert.equal(await map.locator('[data-network-node="p1"]').evaluate((mark) => mark.style.opacity), "1");
+  const { faded } = await inspectFocus(map);
+  assert.ok(faded.owner > 0.3 && faded.owner < 0.6, "owner muted under the date slider");
+  assert.ok([...faded.nodes, ...faded.edges].every((value) => value <= 0.2), "other marks faded under the date slider");
+  await page.mouse.move(0, 0);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await map.locator('[data-network-node="greece"]').hover();
+  assert.equal(await layer.evaluate((g) => g.classList.contains("gn-display-glide")), false);
 });
 
 test("M10: disabled and off match the static mount; runtime enable, disable and both reduced modes", async (t) => {

@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="460" viewBox="0 0 840 460" role="img" aria-labelledby="title">
+  <title id="title">Group focus view: resting map, then an opened group with its roster ring over a faded map</title>
+  <defs>
+    <g id="person">
+      <circle cy="-4" r="12" fill="#cce4f4" stroke="#436679"/>
+      <circle cy="-7" r="3.8" fill="#436679"/>
+      <path d="M-6 2 Q0 -6 6 2" fill="#436679"/>
+    </g>
+    <style>
+      text { font: 12px system-ui, sans-serif; text-anchor: middle; fill: #172b3b }
+      .heading { font: 600 16px system-ui, sans-serif }
+      .band { fill: none; stroke: #bccbd2 }
+      .muted { fill: #8ca0ab }
+      .faded { opacity: .15 }
+      .connector { stroke: #1f7a6d }
+    </style>
+  </defs>
+  <text class="heading" x="210" y="25">Rest: captions beside marks</text>
+  <text class="heading" x="630" y="25">Open: roster in focus</text>
+  <rect x="12" y="40" width="396" height="400" rx="10" fill="#f5fafc" stroke="#8cabbc"/>
+  <rect x="432" y="40" width="396" height="400" rx="10" fill="#f5fafc" stroke="#8cabbc"/>
+  <g transform="translate(210 250)">
+    <circle class="band" r="60"/><circle class="band" r="120"/>
+    <text x="0" y="-123" class="muted">Older</text><text x="0" y="-63" class="muted">Recent</text>
+    <path d="M0 0 L50 -34 M0 0 L-60 40 M0 0 L95 70 M0 0 L-110 -40" stroke="#8cabbc"/>
+    <rect x="-6" y="-6" width="12" height="12" fill="#436679"/><text y="20">Owner</text>
+    <circle cx="50" cy="-34" r="9" fill="#436679"/><text x="50" y="-48">Greece trip</text><text x="78" y="-30" class="muted">12</text>
+    <circle cx="-60" cy="40" r="6" fill="#fff" stroke="#436679"/><text x="-60" y="58">Ana A.</text>
+    <circle cx="95" cy="70" r="6" fill="#fff" stroke="#436679"/><text x="95" y="88">Bo C.</text>
+    <circle cx="-110" cy="-40" r="6" fill="#fff" stroke="#436679"/><text x="-110" y="-52">Choir</text>
+  </g>
+  <g transform="translate(630 250)">
+    <g class="faded">
+      <circle class="band" r="60"/><circle class="band" r="120"/>
+      <path d="M0 0 L95 70 M0 0 L-110 -40" stroke="#8cabbc"/>
+      <circle cx="95" cy="70" r="6" fill="#fff" stroke="#436679"/><text x="95" y="88">Bo C.</text>
+      <circle cx="-110" cy="-40" r="6" fill="#fff" stroke="#436679"/>
+    </g>
+    <g opacity=".45">
+      <rect x="-6" y="-6" width="12" height="12" fill="#436679"/>
+      <circle cx="-60" cy="40" r="6" fill="#fff" stroke="#436679"/>
+    </g>
+    <path d="M0 0 L50 -34" stroke="#436679"/>
+    <g class="connector">
+      <path d="M50 -34 L50 -144 M50 -34 L128 -112 M50 -34 L160 -34 M50 -34 L128 44 M50 -34 L50 76 M50 -34 L-28 -112"/>
+    </g>
+    <circle cx="50" cy="-34" r="9" fill="#436679"/><text x="50" y="-14">Greece trip</text>
+    <g transform="translate(50 -144)"><use href="#person"/><text y="-20">Ana A.</text></g>
+    <g transform="translate(128 -112)"><use href="#person"/><text x="42" y="-8">Cleo A.</text></g>
+    <g transform="translate(160 -34)"><use href="#person"/><text x="44" y="0">Eli A.</text></g>
+    <g transform="translate(128 44)"><use href="#person"/><text x="44" y="12">Gus A.</text></g>
+    <g transform="translate(50 76)"><use href="#person"/><text y="24">Fen</text></g>
+    <g transform="translate(-28 -112)"><use href="#person"/><text x="-40" y="-8">Hana</text></g>
+    <text x="-50" y="-10" class="muted">gap for owner</text>
+  </g>
+  <text x="420" y="455" font-size="11">Representative positions; band names share one gutter angle and fade with the map.</text>
+</svg>

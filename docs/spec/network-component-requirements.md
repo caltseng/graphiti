@@ -66,6 +66,18 @@ Report overflow only above the 40-member cap. Verify circular group cover
 images and initials on failed/missing images, host band and selection labels,
 unchanged default paging, and packed offline hash-CSP/ESM behavior.
 
+**NET-M (NET-09, NET-10): group focus view.** With `memberFan: "focus"`, at
+797 and 320 CSS px a resting map keeps captions and counts beside their marks
+without leaders or collisions, and paints band names clear of marks. Opening a
+12-member group shows the whole roster with one connector per member;
+portraits clear the owner, group, members' map marks and each other; member
+names clear those marks and attach to their portrait. The group stays at full
+opacity, the owner is muted, and other marks, edges, captions and bands fade.
+Hover-out, Escape and keyboard Escape restore full emphasis and the display
+camera with no focus residue. Touch pins the roster and member activation
+selects the member's node; Tab moves from the group to its first member. The
+display glides only at full motion.
+
 ## Model coverage
 
 The [radial layout contract](../architecture/network.md) and

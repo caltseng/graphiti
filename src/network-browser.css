@@ -147,6 +147,13 @@
   background: var(--gn-panel); font-size: 0.75rem; line-height: 1.2;
 }
 .gn-caption-band { color: var(--gn-muted); }
+/* Important: settles over the date slider's inline mark opacity; exiting marks keep their fade-out. */
+.gn-focus-view :is(.gn-node, .gn-edge, .gn-ring, .gn-node-badges > *):not([data-network-focus], [data-network-exiting]),
+.gn-focus-view .gn-caption:not(.gn-caption-member, .gn-caption-group),
+.gn-focus-view .gn-caption-leaders > :not(.gn-leader-member) { opacity: .15 !important; }
+.gn-focus-view [data-network-focus="muted"]:not([data-network-exiting]) { opacity: .45 !important; }
+.gn-member-connector { stroke: var(--gn-accent); stroke-width: 1; }
+.gn-display-glide { transition: transform 240ms ease-out; }
 .gn-member-badge {
   position: absolute; top: -3px; left: 62%; max-width: 44px; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; padding: 2px 4px; border: 1px solid var(--gn-line);

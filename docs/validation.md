@@ -1533,6 +1533,24 @@ HTML using script and style hashes, without any other requests or CSP violations
 These are synthetic Chromium results, not physical-touch or screen-reader
 conformance measurements.
 
+### Group focus view (NET-M)
+
+Chromium replayed a synthetic 31-node dashboard with five bands, four groups
+and a 12-member Greece trip group (four members also on the map) at 797 and
+320 CSS px. At rest there were no leaders and no caption, count or band-label
+collisions; every resting caption was within 10 px of its mark. With the group
+open, all 12 portraits had connectors and none overlapped the owner, the group,
+members' map marks or each other. Member names were within 6 px of their
+portraits and overlapped no kept mark or portrait. The group stayed at opacity
+1, the owner at 0.45, and other nodes, edges, captions and visible band names
+at 0.15 or less. At 320 px no band name fitted beside the open roster, so all
+were omitted. Hover-out, Escape and keyboard Escape left no focus class or
+attribute and restored the display camera. A touch tap pinned the roster and a
+member tap selected its node; Tab moved to the first member. The display
+transform transitioned only at full motion; with the date slider on, the same
+muting and fading applied over its inline mark opacity. The browser bundle grew from
+65,082 to 68,509 bytes. These are synthetic Chromium results.
+
 ## 2D network date-slider motion (M10)
 
 The largest network gallery fixture, Recency across sixty relays, has 61
