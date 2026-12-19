@@ -430,8 +430,8 @@ for (const fixture of ["regional history", "production"]) {
   });
 }
 
-test("P0-02: phone continuation names clear the sticky lane title in a 1978-2002 window", async (t) => {
-  const page = await pageFor(t, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+async function checkContinuationTitle(t, viewport, phone = false) {
+  const page = await pageFor(t, { viewport, isMobile: phone, hasTouch: phone });
   await page.evaluate(async () => {
     const { createTimeline } = await import("/dist/timeline.js");
     const { mountTimeline } = await import("/dist/timeline-browser.js");
@@ -468,16 +468,18 @@ test("P0-02: phone continuation names clear the sticky lane title in a 1978-2002
       return { text: span.textContent, rects, readable: rects.length > 0 && rects.every(rect =>
         !(rect.left < title.right && rect.right > title.left && rect.top < title.bottom && rect.bottom > title.top)) };
     });
-    return { title, names };
+    return { plotWidth: plot.clientWidth, title, names };
   });
   const assertClear = async () => {
     const geometry = await readGeometry();
+    assert.equal(geometry.plotWidth < 600, phone, "the plot exercises the intended width");
     assert.deepEqual(geometry.names.map(({ text, readable }) => ({ text, readable })).sort((a, b) => a.text.localeCompare(b.text)), [
       { text: "Baptist movement", readable: true },
       { text: "Regional fellowship", readable: true },
     ], JSON.stringify(geometry));
   };
   await assertClear();
+  if (!phone) return;
   await plot.locator(".gt-lane-title").evaluate((title) => {
     // Force a visible-window refresh while the title has a FLIP-style transform.
     title.style.transform = "translateX(-120px)";
@@ -498,7 +500,13 @@ test("P0-02: phone continuation names clear the sticky lane title in a 1978-2002
 
   await plot.locator(".gt-lifespan-name > span").filter({ hasText: /^Baptist movement$/ }).tap();
   assert.match(await page.locator(".gt-preview:not([hidden])").textContent(), /Baptist movement.*1901.*2024/s);
-});
+}
+
+test("P0-02: phone continuation names clear the sticky lane title in a 1978-2002 window", (t) =>
+  checkContinuationTitle(t, { width: 390, height: 844 }, true));
+
+test("P0-02: desktop continuation names clear the sticky lane title in a 1978-2002 window", (t) =>
+  checkContinuationTitle(t, { width: 1440, height: 900 }));
 
 test("P0-02: clipped continuation fits its name and keeps focus in the plot when scrolled away", async (t) => {
   const page = await pageFor(t, { viewport: { width: 1100, height: 880 } });

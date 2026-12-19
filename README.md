@@ -87,7 +87,7 @@ Detail cards use [compact date captions](docs/architecture/timeline-levels.md#de
 Narrow filtered years views use the [initial viewport alignment](docs/architecture/timeline-levels.md#initial-viewport)
 to expose nearby dated cards without changing lane positions during a pan.
 [Continuation names](docs/architecture/timeline-levels.md#calendar-level-framework)
-stay clear of sticky lane titles on narrow plots.
+stay clear of sticky lane titles at all plot widths.
 Zoom expands/collapses semantic groups. Dragging the plot or its marks pans
 the view and closes hover previews; a stationary click still activates the mark.
 [Touch gestures](docs/architecture/README.md#calendar-rendering-and-integration) keep the current scale when a
