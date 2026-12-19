@@ -429,7 +429,7 @@ test("P0-11: dense vertical Decades mounts cards and rails as lanes enter view",
     const host = document.createElement("main");
     document.body.replaceChildren(host);
     await document.fonts.ready;
-    const chart = mountProductionTimeline(host, "vertical", { records: 10_000 });
+    const chart = mountProductionTimeline(host, "vertical", { records: 10_000, motion: { trace: false } });
     chart.setView({ ...chart.getView(), domain: observatoryDomain(observatorySpans.decades) });
   });
   await nextFrame(page);
@@ -480,6 +480,27 @@ test("P0-11: dense vertical Decades mounts cards and rails as lanes enter view",
     !excluded.includes(control.dataset.gtAction))?.dataset.gtAction, [groupKey, ...farRails]);
   assert.ok(nameKey, "a named group rail starts outside the far lane window");
   await checkFocusReturn(names.and(plot.locator(`[data-gt-action=${JSON.stringify(nameKey)}]`)), nameKey);
+
+  await scrollTo(false);
+  const nodeKey = near.cards.find((key) => JSON.parse(key)[0] === "node" && nearRails.has(key) && !farRails.has(key));
+  assert.ok(nodeKey, "one node with a mounted card and rail starts outside the far lane window");
+  const inPlace = await plot.evaluate(async (viewport, key) => {
+    const axis = viewport.parentElement.querySelector(".gt-axis")?.firstElementChild;
+    const wires = viewport.querySelector(".gt-calendar-wires");
+    const card = [...viewport.querySelectorAll(".gt-dated-card")].find((card) => card.dataset.gtAction === key);
+    card.click();
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return {
+      axis: Boolean(axis?.isConnected),
+      routes: Boolean(wires?.isConnected),
+      selected: card.getAttribute("aria-pressed") === "true",
+    };
+  }, nodeKey);
+  assert.deepEqual(inPlace, { axis: true, routes: true, selected: true },
+    "selecting a node with tracing off preserves the axis and relationship layer");
+  const withSelection = await scrollTo(true);
+  assert.ok(withSelection.rails.includes(nodeKey) && withSelection.cards.includes(nodeKey),
+    "the newly selected node keeps its card and rail across a lane scroll");
 });
 
 after(() => {

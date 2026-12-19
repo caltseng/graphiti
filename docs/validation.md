@@ -85,9 +85,10 @@ in each trace; renderer major GC took 60.6 to 114.1 ms in the measured
 interval. The fix uses the existing dense Months window for Decades as well:
 it retains full lane and relationship geometry but mounts nearby cards and
 rails and excludes distant route layers from layout. The new browser probe
-checks lane scrolling, named keyboard stops, paint order after returning, and
+checks lane scrolling, named keyboard stops, paint order after returning,
 focus return without scrolling when the inspector opened from a card or a
-lifespan name.
+lifespan name, and that selecting a node with tracing off retains the axis,
+routes, and selected card and rail.
 The traces diagnose work in the frame; uninstrumented runs qualify the
 unchanged 850 ms ceiling and the other zoom budgets. The EPYC diagnostic
 also missed the Overview budget (466.3 ms against 450 ms).
@@ -109,8 +110,10 @@ on both required CPUs:
 | 23:13:43 | Xeon Platinum 8573C ([trace](https://github.com/caltseng/graphiti/actions/runs/50552236537/artifacts/17335975691)) | 304.9 | 88.1 |
 | 23:14:02 | AMD EPYC 7763 ([trace](https://github.com/caltseng/graphiti/actions/runs/50552236537/artifacts/17335761524)) | 294.6 | 84.4 |
 
-These traces predate the final focus fix, which keeps the matching card
-mounted while its inspector is open, even after the lifespan name scrolls out.
+These traces predate the interaction fixes. The matching card stays mounted
+while its inspector is open, even after the lifespan name scrolls out.
+With tracing off, selecting a node updates the mounted window without
+replacing the axis or relationship layer.
 
 The separate hosted release cohort is 16 fresh, untraced Ubuntu 24.04 jobs
 on the proposed PR head. Every sample must report and pass all four

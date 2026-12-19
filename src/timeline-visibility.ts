@@ -40,12 +40,13 @@ export function plotVisibility(initial: PlotBounds) {
     forget(node: HTMLElement) {
       if (layers.delete(node)) node.style.removeProperty("display");
     },
-    update(box: PlotBounds, moving: boolean) {
-      if (moving && box.x >= window.x + guard && box.y >= window.y + guard &&
+    update(box: PlotBounds, moving: boolean, force = false) {
+      if (!force && moving && box.x >= window.x + guard && box.y >= window.y + guard &&
           box.x + box.width <= window.x + window.width - guard &&
           box.y + box.height <= window.y + window.height - guard) return false;
       const next = pad(box);
-      if (next.x === window.x && next.y === window.y && next.width === window.width && next.height === window.height) return false;
+      if (!force && next.x === window.x && next.y === window.y &&
+          next.width === window.width && next.height === window.height) return false;
       window = next;
       for (const [parent, items] of mounts) {
         let before: Element | null = null;
