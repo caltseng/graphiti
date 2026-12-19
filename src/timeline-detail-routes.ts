@@ -158,7 +158,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
   memberOrigins: ReadonlyMap<string, Point>,
   measureBatch?: <T>(reads: readonly (() => T)[]) => T[],
   plan = planDetailRelationships(view, frame.length, layout, detail), chunked = false, batchCaptionProbes = false,
-  visibility?: PlotVisibility, retainAction?: (key: string) => boolean, activeControl?: () => Element | null,
+  visibility?: PlotVisibility, retainAction?: (key: string) => boolean, retainControl?: (node: Element) => boolean,
 ) {
   const { element, vertical, point, within } = frame;
   const along = vertical ? "y" : "x", cross = vertical ? "x" : "y";
@@ -205,7 +205,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
       y: Math.max(rect.y, Math.min(p.y, rect.y + rect.height)) }, "gt-leader", parent) : undefined;
     button.classList.add("gt-edge-label", "gt-edge-label-text");
     fit(button, rect.x, rect.y, rect, labels);
-    visibility?.layer(button, rect, () => retained || button === activeControl?.());
+    visibility?.layer(button, rect, () => retained || Boolean(retainControl?.(button)));
     space.add(rect);
     return leader;
   };
@@ -238,7 +238,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
         top = Math.min(top, y); bottom = Math.max(bottom, y);
       }
     };
-    const activeTips = visibility ? new Set<Element>() : undefined;
+    const activeTips: Element[] | undefined = visibility ? [] : undefined;
     const emphasize = () => {
       for (const part of [wire, ends]) part.toggleAttribute("data-active", selected || badge.matches(":hover, :focus-visible"));
     };
@@ -268,7 +268,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
         button.className = "gt-wire-stub";
         button.dataset.gtAction = memberActionKey("stub", [edgeId, prefix]);
         button.addEventListener("click", (event) => { event.stopPropagation(); detail.reveal(other); });
-        activeTips?.add(button);
+        activeTips?.push(button);
         return button;
       };
       const fixed = permanent ? createTip() : undefined;
@@ -377,10 +377,8 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
     if (visibility && left !== Infinity) {
       // A leader may reach 240 px away from the path; include it even when only the leader is in view.
       const box = { x: left - 248, y: top - 248, width: right - left + 496, height: bottom - top + 496 };
-      const keep = () => {
-        const current = activeControl?.();
-        return retained || current === badge || (current !== undefined && current !== null && activeTips!.has(current));
-      };
+      const keep = () => retained || Boolean(retainControl &&
+        (retainControl(badge) || activeTips?.some(retainControl)));
       visibility.layer(wire, box, keep);
       visibility.layer(ends, box, keep);
     }

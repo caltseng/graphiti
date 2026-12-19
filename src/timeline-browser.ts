@@ -555,7 +555,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let story: TimelineStory<E> | undefined;
   let size: LabelSize = { width: 1, height: 1 };
   let paintLaneContinuations: ((scroll: number, fromScroll?: boolean) => void) | undefined;
-  let panVisibility: ((offset: number, moving: boolean) => void) | undefined;
+  let panVisibility: ((offset: number, moving: boolean, readWindow?: boolean) => void) | undefined;
   let updateEndpointVisibility: (() => void) | undefined;
   let frame: number | null = null;
   let paintedFrame: MotionFrame | undefined;
@@ -1801,7 +1801,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const plot = redrawn ?? renderTimelinePlot(svg, labels, axis, size, view, plotLayout, options.nodeLabel,
       plotAction, ticks, laneTitle, laneHeading, { ...captions, reuseMarks: data, chunkRelationships: chunkRoutes,
         ...(visibility ? { visibility, retainAction: (key: string) => retainedKeys.has(key),
-          activeControl: () => visibleFocus } : {}) });
+          retainControl: (node: Element) => node === visibleFocus || node === previewController.trigger } : {}) });
     const laneAnchor = laneZoomAnchor;
     if (laneAnchor?.domain === view.domain) placeLaneAnchor(plotLayout, laneAnchor.point, laneAnchor.cross);
     paintedPlot = { signature, redraw: plot.redrawRelationships };
@@ -1828,7 +1828,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     trace.paint(true);
     let keyFlags: number | undefined;
     let visibilityDirty = false;
-    const refreshVisible = (offset: number, moving: boolean) => {
+    const refreshVisible = (offset: number, moving: boolean, readWindow = false) => {
+      if (visibility && readWindow) plotWindow = verticalPlotWindow(axisCross, win.innerHeight);
       if (!visibility || !plotWindow) return;
       visibleFocus = active();
       const changed = visibility.update({ ...plotWindow, y: plotWindow.y - offset }, moving);
@@ -1852,10 +1853,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const clips = showDetailRoutes ? ancestorClips.filter((clip) => vertical ? clip.x : clip.y).map(({ node }) => node) : [];
     paintLaneContinuations = (scroll, fromScroll) => {
       const focus = active();
-      if (visibility) {
-        plotWindow = verticalPlotWindow(axisCross, win.innerHeight);
-        refreshVisible(committedOffset, false);
-      }
+      refreshVisible(committedOffset, false, true);
       const rect = viewport.getBoundingClientRect();
       const start = vertical ? rect.left + viewport.clientLeft : rect.top + viewport.clientTop;
       let near = scroll + Math.max(axisCross, -start);
@@ -2604,6 +2602,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let caught = false;
   // Keep the same world under the camera at release. A later full paint rebases its origin.
   let committedOffset = 0;
+  let paintedPanOffset = 0;
   let markerDay: number | undefined;
   function syncMarker(domain: TimeDomain) {
     if (markerDay === undefined) return;
@@ -2613,8 +2612,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const setPan = (offset: number) => {
     if (!routesBatched) routeStart?.(true);
     playback.translateCursor(offset);
-    plotFrame.style.setProperty("--gt-pan", `${committedOffset + offset}px`);
-    panVisibility?.(committedOffset + offset, true);
+    paintedPanOffset = committedOffset + offset;
+    plotFrame.style.setProperty("--gt-pan", `${paintedPanOffset}px`);
+    panVisibility?.(paintedPanOffset, true);
     if (!plotFrame.hasAttribute("data-gt-overscan")) plotFrame.setAttribute("data-gt-overscan", "");
     // The range and paused playback date follow the moving view; ticks move with the drawing.
     if (dragDomain) showRange(dragDomain);
@@ -2631,6 +2631,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     playback.previewStart(domain.start);
   };
   const clearPan = () => {
+    paintedPanOffset = committedOffset;
     playback.translateCursor(0);
     if (committedOffset) plotFrame.style.setProperty("--gt-pan", `${committedOffset}px`);
     else plotFrame.style.removeProperty("--gt-pan");
@@ -2755,10 +2756,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const time = view.orientation === "vertical" ? "scrollTop" : "scrollLeft";
     if (viewport[time]) viewport[time] = 0;
     const cross = viewport[scrollAxis()];
-    if (cross !== crossScroll) {
+    const moved = cross !== crossScroll;
+    if (moved) {
       crossScroll = cross;
     }
     if (!surface.classList.contains("is-panning")) paintLaneContinuations?.(cross, true);
+    else if (moved) panVisibility?.(paintedPanOffset, true, true);
   }, { signal });
   const outerScroll = (event: Event) => {
     const target = event.target;
@@ -2770,6 +2773,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (level !== "overview" && !options.rotateLabels && !surface.classList.contains("is-panning")) {
       paintLaneContinuations?.(viewport[scrollAxis()], true);
     } else {
+      panVisibility?.(paintedPanOffset, true, true);
       updateEndpointVisibility?.();
       positionDetails();
     }

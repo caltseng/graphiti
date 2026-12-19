@@ -71,7 +71,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     reuseMarks?: boolean;
     visibility?: PlotVisibility;
     retainAction?: (key: string) => boolean;
-    activeControl?: () => Element | null;
+    retainControl?: (node: Element) => boolean;
     nodeContext?: (placement: NormalizedPlacement) => string;
     annotations: AnnotationLayout;
     extentEnd: number;
@@ -195,7 +195,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
       return button;
     };
     if (visibility) visibility.mount(parent, label, makeCard,
-      (node) => Boolean(retained || (node && node === captions.activeControl?.())));
+      (node) => Boolean(retained || (node && captions.retainControl?.(node))));
     else makeCard();
     occupied.push(label);
     for (const node of members) {
@@ -283,7 +283,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     const result = yield* renderDetailRelationships({ ...frame, group: stagedGroup }, view, size, layout, stagedWires,
       stagedLabels, [...blocked], action, fitLabel, captions.measureRoute, detail, captions.axisCross,
       memberOrigins, captions.measureBatch, captions.relationshipPlan, chunked, chunked && Boolean(captions.relationshipPlan),
-      visibility, captions.retainAction, captions.activeControl);
+      visibility, captions.retainAction, captions.retainControl);
     if (chunked) {
       wires.replaceWith(stagedWires);
       routeLabels.replaceWith(stagedLabels);

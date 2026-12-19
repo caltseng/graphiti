@@ -75,10 +75,22 @@ reported 135,712 surface nodes after settle, 7,464 rails and 36 visible labels;
 the first forced style and layout reads cost 565 ms and 265 ms respectively.
 That trace included the parallel rail-design change and is not a hosted timing sample.
 
-The culling sample captures the months click with the existing Chromium trace
-markers. The hosted scale check also records settled DOM counts and exercises
-lane scroll in both directions. Instrumented results are diagnostic, not
-release evidence.
+The [hosted `43d4628` diagnostic](https://github.com/caltseng/graphiti/actions/runs/50532265713/artifacts/17327871270)
+used the same Chromium version and EPYC 9V74 runner class as the first
+comparison run. It measured 1,048.2 ms for months (traced) and 615.7 ms for
+decades (untraced). Between the months click and axis-and-plot markers, the
+longest renderer style recalculation was 66.7 ms and the longest layout was
+109.3 ms. After pan settled, 80,257 surface descendants remained, with 303
+mounted rails, 15 mounted cards, and 45 of 6,310 route layers displayed.
+Hidden route layers count toward DOM size, but not layout. The local reference
+and hosted trace use different revisions and measurements, so these figures
+describe the observed work rather than a controlled speedup.
+
+The release check uses one uninstrumented PR cohort on Ubuntu 24.04, with
+one EPYC 9V74 sample (the runner class with the recorded miss). Both existing
+budgets, the lane-drag and keyboard-focus regressions, and all required jobs
+must pass. A missing artifact or a different CPU class does not satisfy this
+coverage; a timing miss is not retried to obtain a pass.
 
 ## Phone calendar click zoom
 

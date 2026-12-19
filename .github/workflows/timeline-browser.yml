@@ -43,15 +43,11 @@ jobs:
         env:
           GRAPHITI_TIMELINE_BENCHMARK_OUTPUT: ${{ runner.temp }}/timeline-scale.json
           GRAPHITI_TIMELINE_ZOOM_BUDGET: '1'
-          GRAPHITI_SCALE_ZOOM_TRACE: ${{ runner.temp }}/timeline-zoom-trace
-          GRAPHITI_SCALE_ZOOM_TRACE_LEVELS: months
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: ${{ !cancelled() }}
         with:
           name: timeline-scale-evidence
-          path: |
-            ${{ runner.temp }}/timeline-scale.json
-            ${{ runner.temp }}/timeline-zoom-trace-*.json
+          path: ${{ runner.temp }}/timeline-scale.json
           if-no-files-found: warn
       - run: node --test test/browser/spatial.mjs
       - run: node --test test/browser/gallery-3d.mjs

@@ -84,7 +84,14 @@ async function checkMonthsWindow(page, plot) {
       const x = box.left + box.width / 2, y = box.top + box.height / 2;
       return x > left && x < right && y > top && y < bottom && button.contains(document.elementFromPoint(x, y));
     });
+    const point = [0.5, 0.35, 0.65].map((fraction) => ({
+      x: left + (right - left) * 0.5, y: top + (bottom - top) * fraction,
+    })).find(({ x, y }) => {
+      const hit = document.elementFromPoint(x, y);
+      return surface.contains(hit) && !hit.closest("button");
+    });
     return { rails, nodes: surface.querySelectorAll("*").length, cards: cards.length,
+      cardKeys: cards.map((button) => button.dataset.gtAction), point, dragging: surface.classList.contains("is-panning"),
       x: viewport.scrollLeft, range: viewport.scrollWidth - viewport.clientWidth,
       visibleRouteLayers: routes.filter((wire) => wire.style.display !== "none").length, routeLayers: routes.length,
       card: card && [card.dataset.gtAction, card.getAttribute("aria-label"), card.tabIndex] };
@@ -96,17 +103,51 @@ async function checkMonthsWindow(page, plot) {
     "nearby routes draw while off-screen route layers skip layout");
   assert.ok(start.range > 0, "the full lane width is retained");
   const target = start.x < start.range / 2 ? start.range : 0;
-  await plot.evaluate((viewport, x) => { viewport.scrollLeft = x; }, target);
-  await nextFrame(page);
-  const scrolled = await snapshot();
+  const scrollTo = async (x) => {
+    await plot.evaluate((viewport, x) => { viewport.scrollLeft = x; }, x);
+    await nextFrame(page);
+  };
+  assert.ok(start.point, "lane drag starts on the plot background");
+  await page.mouse.move(start.point.x, start.point.y);
+  await page.mouse.down();
+  let scrolled;
+  try {
+    await page.mouse.move(start.point.x + (target > start.x ? -20 : 20), start.point.y);
+    await scrollTo(target);
+    scrolled = await snapshot();
+    assert.ok(scrolled.dragging, "the pointer is still held in a lane drag");
+  } finally {
+    await page.mouse.up();
+  }
   const initialRails = new Set(start.rails);
-  assert.ok(scrolled.rails.some((key) => !initialRails.has(key)), "scrolling reveals previously unmounted rails");
+  assert.ok(scrolled.rails.some((key) => !initialRails.has(key)), "lane drag reveals previously unmounted rails before release");
   assert.ok(scrolled.card?.[1] && scrolled.card[2] === 0, "newly visible cards keep names and keyboard access");
-  await plot.evaluate((viewport, x) => { viewport.scrollLeft = x; }, start.x);
-  await nextFrame(page);
+  await scrollTo(start.x);
   const returned = await snapshot();
   assert.deepEqual(returned.rails, start.rails, "scrolling back restores rail order");
   assert.deepEqual(returned.card, start.card, "scrolling back restores the visible card and its name");
+  await page.mouse.move(0, 0);
+  await page.keyboard.press("Tab");
+  const origin = await plot.evaluate((viewport, distantKeys) => {
+    const distant = new Set(distantKeys);
+    for (const button of viewport.querySelectorAll(".gt-labels .gt-label[data-gt-action]")) {
+      if (distant.has(button.dataset.gtAction) || button.tabIndex !== 0) continue;
+      const { left, top, width, height } = button.getBoundingClientRect();
+      if (!button.contains(document.elementFromPoint(left + width / 2, top + height / 2))) continue;
+      button.focus({ preventScroll: true });
+      if (button.getAttribute("aria-expanded") === "true") return button.dataset.gtAction;
+    }
+  }, scrolled.cardKeys);
+  assert.ok(origin, "a visible card that would unmount has a keyboard preview");
+  await page.keyboard.press("Tab");
+  assert.ok(await page.evaluate(() => Boolean(document.activeElement.closest(".gt-preview"))),
+    "focus enters the preview");
+  await scrollTo(target);
+  await page.keyboard.press("Escape");
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.gtAction), origin,
+    "closing the preview restores focus to its off-screen trigger");
+  await page.evaluate(() => document.activeElement.blur());
+  await scrollTo(start.x);
   return { surfaceNodes: start.nodes, mountedRails: start.rails.length, mountedCards: start.cards,
     visibleRouteLayers: start.visibleRouteLayers, totalRouteLayers: start.routeLayers };
 }
