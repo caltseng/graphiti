@@ -84,8 +84,12 @@ jobs:
           if-no-files-found: error
       - run: npm exec -- playwright install --with-deps chromium
         if: github.event_name != 'workflow_dispatch'
-      - run: npm run test:browser:network
+      - name: Gate network browser and packed consumers
         if: github.event_name != 'workflow_dispatch'
+        run: |
+          node scripts/browser-quarantine.mjs gate test/browser/network.mjs
+          node --test test/browser/static-report.mjs
+          npm run test:browser:network-offline
         env:
           GRAPHITI_SMOKE_TARBALL: ${{ runner.temp }}/graphiti-package/graphiti-0.0.0.tgz
       - run: npm run test:browser:lineage
@@ -98,3 +102,20 @@ jobs:
           name: lineage-gallery
           path: docs/gallery/lineage.png
           if-no-files-found: error
+
+  quarantine:
+    name: Graphiti network Chromium quarantine (non-blocking)
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm install --ignore-scripts --no-package-lock
+      - run: npm exec -- playwright install --with-deps chromium
+      - run: npm run build
+      - run: node scripts/browser-quarantine.mjs report network

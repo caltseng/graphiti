@@ -2455,22 +2455,31 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const focused = active();
     const titleFocus = returnLaneFocus ?? (focused instanceof HTMLElement ? focused.dataset.gtLaneFocus : undefined);
     returnLaneFocus = undefined;
-    // Animated level and story camera changes can defer their relationships;
+    // Animated level, story camera and keyed data changes can defer their relationships;
     // a selection, focus or preview restores or decorates a relationship control during this paint.
     const { carry } = frame;
     const stepZoom = fresh && verticalStepZoom();
     const sameLevelStep = stepZoom && !early!.level;
-    const routesLater = !!paintedFrame && (sameLevelStep || Boolean(storyMove) ||
-      fresh && Boolean(early?.level) && motionSettings.enabled("transitions")) && !frame.storyPlot &&
+    // The data FLIP holds its start values for two frames; drawing the relationship layer after that keeps its
+    // script, style and layout out of the update frame and the animation-start frame.
+    const changeRoutes = data && Boolean(previous) && !storyMove && changes.enabled();
+    // A data change clears the painted frame; its captured FLIP start shows the marks were already painted.
+    const routesLater = (changeRoutes || !!paintedFrame && (sameLevelStep || Boolean(storyMove) ||
+      fresh && Boolean(early?.level) && motionSettings.enabled("transitions"))) && !frame.storyPlot &&
       (!motionSettings.enabled("playback") || sameLevelStep && !playback.active()) &&
       !view.selection && !carry.key && !carry.previewState.key &&
       !carry.previewState.focused;
     const denseLevelStep = stepZoom && Boolean(early?.level) &&
       (plan.relationshipPlan?.branches.length ?? 0) > denseRouteBranchCount;
-    const chunkRoutes = sameLevelStep || denseLevelStep;
+    const chunkRoutes = sameLevelStep || denseLevelStep || changeRoutes;
     const { plotLayout, marks, drawRoutes, setLifespanCutoff } = renderPaint(frame, plan, data, routesLater, chunkRoutes,
       selectionPaint && !storyMove && !early?.level);
-    if (drawRoutes) deferRoutes(drawRoutes, chunkRoutes, denseLevelStep);
+    // During the data FLIP, stage the layer in short slices, one per frame, so the marks keep their frame rate.
+    if (drawRoutes && changeRoutes) deferRoutes(function* () {
+      yield* drawRoutes();
+      fadeInChangeRoutes();
+    }, chunkRoutes, 2, 5);
+    else if (drawRoutes) deferRoutes(drawRoutes, chunkRoutes, denseLevelStep ? 1 : 0);
     paintedUnit = frame.ticks?.unit;
     stillGoing.painted();
     paintStoryHighlights();
@@ -2599,7 +2608,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let routesBatched = false;
   let routeChannel: MessageChannel | undefined;
   let routeRevision = 0;
-  function deferRoutes(draw: () => Generator<void, void>, batched: boolean, afterFrame: boolean) {
+  function deferRoutes(draw: () => Generator<void, void>, batched: boolean, afterFrames: number, frameSlice?: number) {
     if (!routeChannel) {
       routeChannel = new win!.MessageChannel();
       routeChannel.port1.onmessage = ({ data }) => {
@@ -2610,19 +2619,29 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     routesBatched = batched;
     const work = draw();
     routeStart = (finish = false) => {
-      // Draw as many batches as fit a slice well under the 50 ms long-task budget, then yield.
-      const until = win!.performance.now() + 20;
+      // Draw as many batches as fit a slice well under the 50 ms long-task budget (or the per-frame slice), then yield.
+      const until = win!.performance.now() + (frameSlice ?? 20);
       let next = work.next();
       while (!next.done && (finish || win!.performance.now() < until)) next = work.next();
       if (next.done) routeStart = undefined;
+      else if (frameSlice) wait(1);
       else routeChannel!.port2.postMessage(revision);
     };
-    if (afterFrame) {
-      // Start after the browser has had a chance to paint the new marks and axis.
-      win!.requestAnimationFrame(() => {
-        if (routeStart && routeRevision === revision && !destroyed) routeChannel!.port2.postMessage(revision);
-      });
-    } else routeChannel.port2.postMessage(revision);
+    // Start after the browser has had a chance to paint the new marks and axis (and, for a data change, to
+    // start its FLIP), so the relationship layer renders in a later frame.
+    const wait = (frames: number) => {
+      if (routeRevision !== revision || destroyed) return;
+      if (frames) win!.requestAnimationFrame(() => wait(frames - 1));
+      else if (routeStart) routeChannel!.port2.postMessage(revision);
+    };
+    wait(afterFrames);
+  }
+  function fadeInChangeRoutes() {
+    // Relationships drawn after a data change join its FLIP late; they fade in as the immediate wires would.
+    if (!changes.running()) return;
+    for (const layer of surface.querySelectorAll(":is(.gt-calendar-wires, .gt-detail-terminals, .gt-route-labels)")) {
+      if (layer.childElementCount) changes.animate(layer, [{ opacity: 0 }, { opacity: 0, offset: 0.6 }, { opacity: 1 }]);
+    }
   }
   function restoredCamera(requested: TimeDomain, room: number) {
     const days = requested.end - requested.start;

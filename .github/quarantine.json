@@ -2,16 +2,35 @@
   "quarantined": [
     {
       "test": "test/browser/timeline-motion-budget.mjs::M0: production timeline motion budget (vertical)",
+      "suite": "timeline",
       "item": "0e8ff811",
       "date": "2026-12-16",
       "runners": ["AMD EPYC 7763"],
+      "evidence": [
+        "https://github.com/caltseng/graphiti/actions/runs/49954820137",
+        "https://github.com/caltseng/graphiti/actions/runs/49954798497",
+        "https://github.com/caltseng/graphiti/actions/runs/49974307089"
+      ],
+      "failure": "A 52-53 ms main-thread task exceeded the 50 ms limit while frame p95 passed.",
+      "suspected_cause": "Product repaint cost near the limit varies with hosted runner timing.",
+      "stabilization": "Trace the vertical repaint task and reduce its cost without changing the probe or budget.",
       "reenable": "Merge the root-cause fix and record at least 20 consecutive fresh hosted passes with unchanged assertions and budgets, including every listed runner class."
     },
     {
-      "test": "test/browser/data-motion.mjs::M4: timeline vertical gallery motion budget",
-      "item": "3b1683a4",
-      "date": "2026-12-16",
-      "runners": ["AMD EPYC 7763", "Intel Xeon Platinum 8573C"],
+      "test": "test/browser/network.mjs::NET-L: ESM roster rings fit and expose every member without paging",
+      "suite": "network",
+      "item": "449c963811784f6db5d731acb5bffec4",
+      "date": "2026-12-19",
+      "runners": ["GitHub-hosted ubuntu-24.04 (CPU model not logged)"],
+      "evidence": [
+        "https://github.com/caltseng/graphiti/actions/runs/50526955528/job/155904659070",
+        "https://github.com/caltseng/graphiti/actions/runs/50526955528/job/155906033570",
+        "https://github.com/caltseng/graphiti/actions/runs/50530811653",
+        "https://github.com/caltseng/graphiti/actions/runs/50535393965"
+      ],
+      "failure": "After ArrowRight, the aria-label still names Field team instead of matching /Reserve team/.",
+      "suspected_cause": "Test synchronization: the label is read before the keyboard focus update reaches the DOM.",
+      "stabilization": "Land and qualify the locator wait in PR #165, which waits for Reserve team without weakening the assertion.",
       "reenable": "Merge the root-cause fix and record at least 20 consecutive fresh hosted passes with unchanged assertions and budgets, including every listed runner class."
     }
   ]

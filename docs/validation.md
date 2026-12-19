@@ -181,7 +181,6 @@ evidence in the re-enabling PR.
 | Quarantined probe | Observed symptom | Hosted evidence |
 | --- | --- | --- |
 | Vertical production motion (M0) | 52-53 ms task against the 50 ms limit; frame p95 met budget | [Failure](https://github.com/caltseng/graphiti/actions/runs/49954820137), [failure](https://github.com/caltseng/graphiti/actions/runs/49954798497), [fresh pass](https://github.com/caltseng/graphiti/actions/runs/49974307089) |
-| Vertical gallery filter (M4) | About 33.3 ms frame p95 against the under-20 ms limit, no long task | [Failure](https://github.com/caltseng/graphiti/actions/runs/49954805762), [failure](https://github.com/caltseng/graphiti/actions/runs/49954813309), [fresh pass](https://github.com/caltseng/graphiti/actions/runs/49974307089) |
 
 The 1440x900 WWII calendar preview check returned to the required gate
 after [32 consecutive fresh passes on six hosted CPU models](timeline-wwii-preview-evidence.md),
@@ -196,8 +195,10 @@ rerun of a still-red job. Check the PR diff and test/setup logs before
 classifying an unrelated failure. A setup failure or a reproducible regression
 does not qualify for quarantine. The M3 story-scroll race was fixed in
 [#107](https://github.com/caltseng/graphiti/pull/107), so it stays blocking.
-The plain M4 vertical filter entry does not match the interrupted-FLIP probes
-in [#108](https://github.com/caltseng/graphiti/pull/108).
+The plain M4 vertical filter probe [returned to the required gate](#plain-vertical-filter-relationships-after-the-flip-start)
+after 48 consecutive fresh hosted passes on six CPU classes, including EPYC 7763
+and Xeon Platinum 8573C. Unlike the interrupted-FLIP probes in
+[#108](https://github.com/caltseng/graphiti/pull/108), it filters from rest.
 Horizontal M0 was fixed by round 1 of #102 and is blocking again (see
 [Horizontal M0 after round 1](#horizontal-m0-after-round-1-re-enabled)).
 The horizontal M5 entrance budget is blocking again; see
@@ -2775,6 +2776,47 @@ Vertical data paints also keep matching pinned leaders and ongoing
 arrows, updating their geometry and pin limits. A leader that changes
 from pinned to unpinned gets fresh graphics; retained arrows discard
 old intersection records so a stale entry cannot use up their cue.
+
+#### Plain vertical filter: relationships after the FLIP start
+
+The plain `M4: timeline vertical gallery motion budget` probe was quarantined
+for EPYC 7763 and Xeon Platinum 8573C. Hosted results since 16 December
+(about 1,500 runs) show it misses on `main` about 13% of the time on EPYC 7763
+and 2-3% on 8573C, always at about 33.3 ms p95 with no long task: one paint
+frame missed vsync in each of the filter and restore windows.
+
+One owner-authorized trace dispatch ([run 50536606694](https://github.com/caltseng/graphiti/actions/runs/50536606694),
+8 jobs, Chromium trace and CPU profile around the probe) covered both classes.
+The data-change paint ran in one frame task: 25-26 ms for the filter and
+36-41 ms for the restore. About a third of the script was the relationship
+layer (`renderDetailRelationships`, routes and captions), and its insertion
+forced style and layout inside the task. No compositor frame was dropped.
+
+Data-change paints with motion now defer the relationship layer like animated
+level changes. It starts after the data FLIP's two-frame hold and is staged
+off-document in about 5 ms slices, one per frame. It is swapped in as a whole
+and fades in with the running change animation. Reduced motion, selections,
+focus, previews and playback still draw relationships in the paint. The probe,
+fixture, sampler and both limits are unchanged.
+
+A matched, predeclared dispatch ([run 50539749043](https://github.com/caltseng/graphiti/actions/runs/50539749043))
+had one evidence-only workflow run the unchanged probe three times per job,
+in 16 jobs for the fix (`720d681`) and 16 for its parent `main` (`79384e4`), with no reruns:
+
+| CPU | Fix (pass/total) | Parent `main` (pass/total) |
+| --- | --- | --- |
+| AMD EPYC 7763 | 3/3 | 10/15 |
+| Intel Xeon Platinum 8573C | 12/12 | 1/3 |
+| AMD EPYC 9V74 | 15/15 | 12/12 |
+| AMD EPYC 9V45 | 9/9 | 3/3 |
+| Intel Xeon 6975P-C | 6/6 | 9/9 |
+| Intel Xeon 6973P-C | 3/3 | 6/6 |
+
+All 48 fix probes passed, consecutively, on six CPU classes. On `main`, the
+EPYC 7763 and 8573C misses were the restore paint frame (index 1), plus the
+filter paint frame in failing samples, and one 53 ms longest task. On the fix,
+no window had a slow paint frame. A few had one slow update frame (index 0),
+which leaves p95 at 16.8 ms. The probe returns to the required gate.
 
 ### Chart entrance and feedback (M5/M7)
 
