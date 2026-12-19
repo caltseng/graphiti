@@ -28,15 +28,15 @@ jobs:
       - run: npm install --ignore-scripts --no-package-lock
       - run: npm exec -- playwright install --with-deps chromium
       - run: npm run build
-      - run: node scripts/timeline-browser-quarantine.mjs gate test/browser/timeline.mjs test/browser/timeline-3d.mjs
+      - run: node scripts/browser-quarantine.mjs gate test/browser/timeline.mjs test/browser/timeline-3d.mjs
         env:
           GRAPHITI_TIMELINE_SCREENSHOTS: ${{ runner.temp }}/relationship-timeline
       - name: Gate production-scale calendar interactions
         if: ${{ !cancelled() }}
-        run: node scripts/timeline-browser-quarantine.mjs gate test/browser/timeline-production.mjs
+        run: node scripts/browser-quarantine.mjs gate test/browser/timeline-production.mjs
       - name: Gate content continuity while panning
         if: ${{ !cancelled() }}
-        run: node scripts/timeline-browser-quarantine.mjs gate test/browser/timeline-pan-continuity.mjs
+        run: node scripts/browser-quarantine.mjs gate test/browser/timeline-pan-continuity.mjs
       - name: Measure Observatory timeline scale
         if: ${{ !cancelled() }}
         run: npm run benchmark:timeline
@@ -72,14 +72,14 @@ jobs:
       - name: Gate production-scale timeline motion
         if: ${{ !cancelled() }}
         run: |
-          node scripts/timeline-browser-quarantine.mjs gate test/browser/timeline-motion-budget.mjs
-          node scripts/timeline-browser-quarantine.mjs gate test/browser/chart-appearance.mjs
+          node scripts/browser-quarantine.mjs gate test/browser/timeline-motion-budget.mjs
+          node scripts/browser-quarantine.mjs gate test/browser/chart-appearance.mjs
       - name: Gate phone calendar click zoom
         if: ${{ !cancelled() }}
         run: node --test test/browser/timeline-phone-zoom.mjs
       - name: Gate chart data-change motion
         if: ${{ !cancelled() }}
-        run: node scripts/timeline-browser-quarantine.mjs gate test/browser/data-motion.mjs
+        run: node scripts/browser-quarantine.mjs gate test/browser/data-motion.mjs
       - name: Gate timeline and lineage trace motion
         if: ${{ !cancelled() }}
         run: node --test test/browser/lineage-trace.mjs
@@ -98,4 +98,4 @@ jobs:
       - run: npm install --ignore-scripts --no-package-lock
       - run: npm exec -- playwright install --with-deps chromium
       - run: npm run build
-      - run: node scripts/timeline-browser-quarantine.mjs report
+      - run: node scripts/browser-quarantine.mjs report timeline
