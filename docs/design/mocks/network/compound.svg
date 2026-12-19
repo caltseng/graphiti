@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="620" viewBox="0 0 960 620" role="img" aria-labelledby="title">
+  <title id="title">Compound relationship network: desktop and phone at fit and detail</title>
+  <style>
+    text { font: 13px system-ui, sans-serif; fill: #152636 }
+    .heading { font-size: 17px; font-weight: 650 }
+    .panel { fill: #f7f9fc; stroke: #8796a4 }
+    .ring { fill: none; stroke: #b4bec8 }
+    .spoke { stroke: #8796a4 }
+    .node { fill: #fff; stroke: #152636; stroke-width: 1.5 }
+    .hub { fill: #152636 }
+    .group { fill: #fff; stroke: #1a608a; stroke-width: 2 }
+    .caption { font-size: 12px; font-weight: 650; text-anchor: middle; paint-order: stroke; stroke: #f7f9fc; stroke-width: 3 }
+    .preview { fill: #fff; stroke: #8796a4 }
+    .member { stroke: #fff; stroke-width: 2 }
+    .initials { font-weight: 700; text-anchor: middle }
+    .badge { font-size: 10px; font-weight: 650; text-anchor: middle }
+  </style>
+  <rect width="960" height="620" fill="#fff"/>
+  <defs>
+    <g id="diamond"><path d="M0 -10 10 0 0 10 -10 0Z" class="group"/></g>
+    <g id="fit">
+      <circle r="75" class="ring"/>
+      <path d="M-72 -20 0 0 66 -42M0 0 63 42M0 0 -57 49M0 0 -26 -70" fill="none" class="spoke"/>
+      <rect x="-7" y="-7" width="14" height="14" class="hub"/>
+      <circle cx="-72" cy="-20" r="6" class="node"/>
+      <circle cx="63" cy="42" r="6" class="node"/>
+      <circle cx="-57" cy="49" r="6" class="node"/>
+      <circle cx="-26" cy="-70" r="6" class="node"/>
+      <use href="#diamond" x="66" y="-42"/>
+      <text x="0" y="25" class="caption">Signal hub</text>
+      <text x="66" y="-23" class="caption">Northern relay</text>
+      <text x="-72" y="-4" class="caption">Ari Sen</text>
+      <text x="63" y="61" class="caption">Kai Sol</text>
+      <text x="-26" y="-53" class="caption">Nia Chen</text>
+    </g>
+    <g id="first">
+      <circle r="22" fill="#78bfd8" class="member"/>
+      <path d="M-18 12Q0 -7 18 12Q2 28 -18 12Z" fill="#245f77"/>
+      <circle cy="-4" r="8" fill="#f5cbab"/>
+    </g>
+    <g id="second">
+      <circle r="22" fill="#e8a974" class="member"/>
+      <path d="M-18 12Q0 -7 18 12Q2 28 -18 12Z" fill="#8d3c59"/>
+      <circle cy="-4" r="8" fill="#975d44"/>
+      <rect x="12" y="-24" width="22" height="16" rx="5" class="preview"/>
+      <text x="23" y="-12" class="badge">B</text>
+    </g>
+    <g id="fallback">
+      <circle r="22" fill="#dce5ed" class="member"/>
+      <text y="5" class="initials">LS</text>
+    </g>
+  </defs>
+  <text x="24" y="32" class="heading">Desktop / fit: prioritize center and threads</text>
+  <rect x="24" y="48" width="620" height="230" rx="10" class="panel"/>
+  <use href="#fit" x="315" y="173"/>
+  <text x="668" y="32" class="heading">Phone / fit</text>
+  <rect x="668" y="48" width="268" height="230" rx="10" class="panel"/>
+  <use href="#fit" x="799" y="173"/>
+  <text x="24" y="320" class="heading">Desktop / zoom: local member fan, canonical preview</text>
+  <rect x="24" y="336" width="620" height="260" rx="10" class="panel"/>
+  <path d="M30 539 283 464M430 515 535 459M502 337Q615 444 584 595" fill="none" class="spoke"/>
+  <circle cx="535" cy="459" r="13" class="node"/>
+  <text x="535" y="487" class="caption">Kai Sol</text>
+  <use href="#diamond" x="283" y="464" transform="translate(-141.5 -232) scale(1.5)"/>
+  <use href="#first" x="268" y="397"/>
+  <use href="#second" x="323" y="410"/>
+  <use href="#fallback" x="351" y="460"/>
+  <rect x="164" y="489" width="238" height="50" rx="6" class="preview"/>
+  <text x="174" y="508">Northern Relay &lt;Field Station&gt;</text>
+  <text x="174" y="527">3 members</text>
+  <text x="668" y="320" class="heading">Phone / detail with circles</text>
+  <rect x="668" y="336" width="268" height="260" rx="10" class="panel"/>
+  <path d="M668 516 739 472M790 580 868 547" fill="none" class="spoke"/>
+  <circle cx="868" cy="547" r="9" class="node"/>
+  <text x="868" y="572" class="caption">Kai Sol</text>
+  <circle cx="739" cy="472" r="10" class="group"/>
+  <use href="#first" x="739" y="405"/>
+  <use href="#second" x="796" y="432"/>
+  <use href="#fallback" x="806" y="486"/>
+  <rect x="679" y="501" width="172" height="63" rx="6" class="preview"/>
+  <text x="689" y="520">Northern Relay</text>
+  <text x="689" y="537">&lt;Field Station&gt;</text>
+  <text x="689" y="554">3 members</text>
+</svg>

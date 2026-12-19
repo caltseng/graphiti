@@ -1,0 +1,378 @@
+import { activeIn, el } from "./dom.js";
+import { isNetworkAvatar, networkInitials, type NetworkMemberPresentation, type NetworkNodePresentation } from "./network-presentation.js";
+import type { NetworkNode, NetworkPoint } from "./network.js";
+
+type RecordMark<N> = NetworkPoint & { node: N; mark: SVGElement; style?: NetworkNodePresentation };
+type Camera = NetworkPoint & { scale: number; width: number; height: number; radius: number };
+type Box = { left: number; right: number; top: number; bottom: number };
+const roles = { center: 0, thread: 1, peer: 2 };
+const pageSize = 3;
+const halfTarget = 22;
+const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
+const around = ({ x, y }: NetworkPoint, r: number): Box => ({ left: x - r, right: x + r, top: y - r, bottom: y + r });
+const contains = (box: Box, { x, y }: NetworkPoint) =>
+  x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+const intersects = (a: Box, b: Box) =>
+  a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+
+function fanPoints(anchor: NetworkPoint, count: number, width: number, height: number, r: number,
+  occupied: readonly NetworkPoint[]) {
+  const orbit = Math.max(66, r + halfTarget + 12);
+  const inset = halfTarget + 7;
+  let best: NetworkPoint[] = [];
+  let bestCost = Infinity;
+  for (let direction = 0; direction < 8; direction++) {
+    const start = (direction - 2) * Math.PI / 4;
+    const points: NetworkPoint[] = [];
+    let cost = 0;
+    for (let i = 0; i < count; i++) {
+      const angle = start + (i - (count - 1) / 2) * Math.PI / 3.4;
+      const x = anchor.x + orbit * Math.cos(angle);
+      const y = anchor.y + orbit * Math.sin(angle);
+      const point = { x: clamp(x, inset, width - inset), y: clamp(y, inset, height - inset) };
+      cost += Math.hypot(point.x - x, point.y - y);
+      for (const other of points) if (intersects(around(point, halfTarget + 1), around(other, halfTarget + 1))) cost += 1000;
+      for (const other of occupied) {
+        if (contains(around(point, halfTarget + 6), other)) cost += other === anchor ? 1000 : 16;
+      }
+      points.push(point);
+    }
+    if (cost < bestCost) {
+      bestCost = cost;
+      best = points;
+    }
+  }
+  return best;
+}
+
+export function networkCompound<N extends NetworkNode>(surface: HTMLElement, signal: AbortSignal, readableLabels: boolean,
+  commit: (id: string) => void, activate: ((group: N, member: NetworkMemberPresentation) => void) | undefined) {
+  const doc = surface.ownerDocument;
+  const win = doc.defaultView!;
+  const root = el(doc, "div", "gn-overlay");
+  const labels = el(doc, "div", "gn-captions");
+  labels.setAttribute("aria-hidden", "true");
+  const gateway = el(doc, "button", "gn-group-focus");
+  gateway.type = "button";
+  const fan = el(doc, "div", "gn-member-fan");
+  fan.setAttribute("role", "group");
+  const preview = el(doc, "div", "gn-preview");
+  const name = el(doc, "strong");
+  const count = el(doc, "span", "gn-group-count");
+  preview.setAttribute("aria-hidden", "true");
+  preview.append(name, count);
+  root.append(labels, gateway, fan, preview);
+  root.hidden = gateway.hidden = fan.hidden = preview.hidden = true;
+  surface.append(root);
+
+  const measure = readableLabels ? doc.createElement("canvas").getContext("2d") : null;
+  if (measure) measure.font = "650 12px system-ui, sans-serif";
+  let records = new Map<string, RecordMark<N>>();
+  let captions: { id: string; label: HTMLElement; width: number; height: number }[] = [];
+  let groups: string[] = [];
+  let projected = new Map<string, NetworkPoint>();
+  let visible = new Map<string, NetworkPoint>();
+  let camera: Camera | undefined;
+  let chosen: string | undefined;
+  let hovering: string | undefined;
+  let focusing: string | undefined;
+  let navigation: string | undefined;
+  let pointedMember: string | undefined;
+  let focusedMember: string | undefined;
+  let suppressed: string | undefined;
+  let selectionDismissed = false;
+  let bridge: Box | undefined;
+  let paintedGroup: string | undefined;
+  let markedContext: SVGElement[] = [];
+  let roster: readonly NetworkMemberPresentation[] = [];
+  let memberButtons: HTMLButtonElement[] = [];
+  let pager: HTMLButtonElement | undefined;
+  let rosterIndex = 0;
+
+  function position(element: HTMLElement, { x, y }: NetworkPoint) {
+    element.style.left = `${x}px`;
+    element.style.top = `${y}px`;
+  }
+  function paintCaptions(radius: number) {
+    if (!camera || !captions.length) return;
+    const { width, height } = camera;
+    const cells = new Map<string, Box[]>();
+    function visit(box: Box, visitCell: (list: Box[]) => boolean) {
+      for (let y = Math.floor(box.top / 48); y <= Math.floor(box.bottom / 48); y++) {
+        for (let x = Math.floor(box.left / 48); x <= Math.floor(box.right / 48); x++) {
+          const key = `${x}:${y}`;
+          let list = cells.get(key);
+          if (!list) cells.set(key, list = []);
+          if (visitCell(list)) return true;
+        }
+      }
+      return false;
+    }
+    const reserve = (box: Box) => visit(box, (list) => { list.push(box); return false; });
+    for (const point of projected.values()) {
+      const { left, right, top, bottom } = around(point, radius + 2);
+      if (right >= 0 && bottom >= 0 && left <= width && top <= height) {
+        reserve({ left: Math.max(0, left), right: Math.min(width, right),
+          top: Math.max(0, top), bottom: Math.min(height, bottom) });
+      }
+    }
+    for (const { id, label, width: labelWidth, height: labelHeight } of captions) {
+      const point = visible.get(id);
+      if (!point || width < labelWidth + 12) {
+        label.hidden = true;
+        continue;
+      }
+      const center = clamp(point.x, labelWidth / 2 + 5, width - labelWidth / 2 - 5);
+      const below = point.y + radius + 3;
+      const above = point.y - radius - labelHeight - 3;
+      const right = point.x + radius + 6 + labelWidth / 2;
+      const left = point.x - radius - 6 - labelWidth / 2;
+      const candidates = [
+        { x: center, y: below }, { x: center, y: above },
+        { x: right, y: point.y - labelHeight / 2 }, { x: left, y: point.y - labelHeight / 2 },
+        { x: right, y: below }, { x: left, y: below },
+        { x: right, y: above }, { x: left, y: above },
+      ];
+      let fit = false;
+      for (const { x, y } of candidates) {
+        const box = { left: x - labelWidth / 2 - 3, right: x + labelWidth / 2 + 3, top: y - 1, bottom: y + labelHeight + 1 };
+        if (box.left < 2 || box.right > width - 2 || box.top < 2 || box.bottom > height - 2 ||
+          visit(box, (list) => list.some((prior) => intersects(prior, box)))) continue;
+        position(label, { x, y });
+        reserve(box);
+        fit = true;
+        break;
+      }
+      label.hidden = !fit;
+    }
+  }
+  function draw(rosterChanged = false) {
+    if (!camera || root.hidden) return;
+    const { width, height, radius } = camera;
+    const committed = !selectionDismissed ? chosen : undefined;
+    const groupId = [focusing, hovering, committed].find((id) => id !== undefined &&
+      visible.has(id) && records.get(id)?.style?.group);
+    const record = groupId === undefined ? undefined : records.get(groupId);
+      const group = record?.style?.group;
+    const available = groups.filter((id) => visible.has(id));
+    navigation = groupId ?? (navigation && available.includes(navigation) ? navigation : available[0]);
+    gateway.hidden = !navigation;
+    if (navigation) {
+      const node = records.get(navigation)!.node;
+      gateway.setAttribute("aria-label", `Preview group: ${node.label} [${node.id}]. Left and right arrows choose a group.`);
+      gateway.setAttribute("aria-expanded", String(groupId === navigation && Boolean(group?.members.length)));
+      position(gateway, visible.get(navigation)!);
+    }
+    if (paintedGroup !== groupId || rosterChanged) {
+      for (const mark of markedContext) mark.removeAttribute("data-network-group-context");
+      markedContext = [];
+      const related = group?.relatedNodeIds && new Set(group.relatedNodeIds);
+      if (related && groupId) for (const { node, mark } of records.values()) {
+        if (node.id !== groupId) {
+          mark.setAttribute("data-network-group-context", related.has(node.id) ? "related" : "other");
+          markedContext.push(mark);
+        }
+      }
+      if (paintedGroup !== groupId) rosterIndex = 0;
+      paintedGroup = groupId;
+      roster = group?.members ?? [];
+      rosterIndex = Math.min(rosterIndex, Math.max(0, roster.length - 1));
+      renderMembers();
+    }
+    bridge = undefined;
+    fan.hidden = !groupId || !roster.length;
+    const anchor = groupId === undefined ? undefined : visible.get(groupId);
+    if (anchor && record) {
+      fan.setAttribute("aria-label", `Members of ${record.node.label}`);
+      if (!fan.hidden) {
+        const items = pager ? [...memberButtons, pager] : memberButtons;
+        const points = fanPoints(anchor, items.length, width, height, Math.min(radius, Math.min(height, width) * 0.22),
+          [...visible.values()]);
+        const all = [anchor, ...points];
+        bridge = { left: Math.min(...all.map((p) => p.x)) - 28, right: Math.max(...all.map((p) => p.x)) + 28,
+          top: Math.min(...all.map((p) => p.y)) - 28, bottom: Math.max(...all.map((p) => p.y)) + 28 };
+        items.forEach((item, i) => position(item, points[i]!));
+      }
+    }
+    const memberId = focusedMember ?? pointedMember;
+    const member = groupId && memberId ? roster.find(({ id }) => id === memberId) : undefined;
+    const interactionId = groupId ?? hovering ?? committed;
+    const active = interactionId !== undefined && (readableLabels || group) ? records.get(interactionId) : undefined;
+    const point = active && visible.get(active.node.id);
+    preview.hidden = !point;
+    if (!point || !active) return;
+    const headline = member?.label ?? active.node.label;
+    if (name.textContent !== headline) name.textContent = headline;
+    const countText = member ? member.badge : group?.countText;
+    count.hidden = !countText;
+    if (count.textContent !== (countText ?? "")) count.textContent = countText ?? "";
+    const previewWidth = Math.min(width - 16, 248);
+    const offset = Math.min(radius + 12, height * .28);
+    const below = Math.max(point.y + offset, (bridge?.bottom ?? 0) - 4);
+    const above = Math.min(point.y - offset, (bridge?.top ?? height) + 4);
+    const placeAbove = below > height * .65 && above >= height * .32 || point.y >= height * .55;
+    const y = placeAbove ? clamp(above, height * .32, height - 8) : clamp(below, 8, height * .65);
+    preview.classList.toggle("gn-preview-above", placeAbove);
+    position(preview, { x: clamp(point.x, 8 + previewWidth / 2, width - 8 - previewWidth / 2), y });
+  }
+  function renderMembers() {
+    fan.replaceChildren();
+    const first = Math.floor(rosterIndex / pageSize) * pageSize;
+    memberButtons = roster.slice(first, first + pageSize).map((member, index) => {
+      const item = el(doc, "button", "gn-member");
+      item.type = "button";
+      item.dataset.networkMember = member.id;
+      item.tabIndex = first + index === rosterIndex ? 0 : -1;
+      item.setAttribute("aria-label", `${member.label} [${member.id}]${member.badge ? `, ${member.badge}` : ""}`);
+      const face = el(doc, "span", "gn-member-face", networkInitials(member.label));
+      face.setAttribute("aria-hidden", "true");
+      const avatar = member.avatar;
+      if (isNetworkAvatar(avatar)) {
+        const image = el(doc, "img");
+        image.alt = "";
+        image.hidden = true;
+        image.addEventListener("load", () => { image.hidden = false; }, { once: true });
+        image.addEventListener("error", () => image.remove(), { once: true });
+        image.src = avatar;
+        face.append(image);
+      }
+      item.append(face);
+      if (member.badge) item.append(el(doc, "span", "gn-member-badge", member.badge));
+      item.addEventListener("click", () => {
+        const entry = paintedGroup && records.get(paintedGroup);
+        if (entry && !fan.hidden) activate?.(entry.node, member);
+      });
+      fan.append(item);
+      return item;
+    });
+    pager = undefined;
+    if (roster.length > pageSize) {
+      pager = el(doc, "button", "gn-member-page", `${1 + first / pageSize}/${Math.ceil(roster.length / pageSize)}`);
+      pager.type = "button";
+      pager.setAttribute("aria-label", "Next member page");
+      pager.addEventListener("click", () => focusMember((first + pageSize) % roster.length));
+      fan.append(pager);
+    }
+  }
+  function focusMember(index: number) {
+    const before = Math.floor(rosterIndex / pageSize);
+    rosterIndex = index;
+    if (before !== Math.floor(index / pageSize)) {
+      renderMembers();
+      draw();
+    } else {
+      memberButtons.forEach((item, i) => { item.tabIndex = i === index % pageSize ? 0 : -1; });
+    }
+    memberButtons[index % pageSize]?.focus({ preventScroll: true });
+  }
+  function pointer(targetId: string | undefined, event: PointerEvent) {
+    if (root.hidden || event.pointerType === "touch" || event.buttons) return;
+    if (targetId !== suppressed) suppressed = undefined;
+    const member = event.target instanceof win.Element
+      ? event.target.closest<HTMLElement>("[data-network-member]")?.dataset.networkMember : undefined;
+    const rect = surface.getBoundingClientRect();
+    const next = member || (hovering === paintedGroup && bridge && contains(bridge,
+      { x: event.clientX - rect.left - surface.clientLeft, y: event.clientY - rect.top - surface.clientTop }))
+      ? hovering : targetId === suppressed ? undefined : targetId;
+    if (next === hovering && member === pointedMember) return;
+    hovering = next;
+    pointedMember = member;
+    draw();
+  }
+  function leave() {
+    if (!hovering && !pointedMember && !suppressed) return;
+    hovering = pointedMember = suppressed = undefined;
+    draw();
+  }
+  function dismiss() {
+    if (root.hidden) return false;
+    if (!hovering && !focusing && (selectionDismissed || !chosen) && !pointedMember) return false;
+    suppressed = hovering;
+    hovering = focusing = pointedMember = focusedMember = undefined;
+    selectionDismissed = true;
+    if (root.contains(activeIn(surface))) surface.focus({ preventScroll: true });
+    draw();
+    return true;
+  }
+  gateway.addEventListener("click", () => { if (navigation) commit(navigation); }, { signal });
+  gateway.addEventListener("keydown", (event) => {
+    if (!focusing || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
+    const available = groups.filter((id) => visible.has(id));
+    const i = available.indexOf(focusing);
+    if (i === -1) return;
+    focusing = available[(i + available.length + (event.key === "ArrowLeft" ? -1 : 1)) % available.length];
+    draw();
+    event.preventDefault();
+    event.stopPropagation();
+  }, { signal });
+  fan.addEventListener("keydown", (event) => {
+    const delta = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1
+      : event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : 0;
+    if (!delta || !roster.length) return;
+    focusMember((rosterIndex + roster.length + delta) % roster.length);
+    event.preventDefault();
+    event.stopPropagation();
+  }, { signal });
+  root.addEventListener("focusin", (event) => {
+    const target = event.target;
+    focusing = target === gateway ? navigation : paintedGroup;
+    focusedMember = target instanceof win.HTMLElement ? target.dataset.networkMember : undefined;
+    draw();
+  }, { signal });
+  root.addEventListener("focusout", (event) => {
+    if (event.relatedTarget instanceof win.Node && root.contains(event.relatedTarget)) return;
+    focusing = focusedMember = undefined;
+    draw();
+  }, { signal });
+  return {
+    pointer, leave, dismiss,
+    get interactive() { return readableLabels || groups.length > 0; },
+    replace(next: readonly RecordMark<N>[]) {
+      if (root.contains(activeIn(surface))) surface.focus({ preventScroll: true });
+      hovering = focusing = suppressed = pointedMember = focusedMember = undefined;
+      records = new Map(next.map((entry) => [entry.node.id, entry]));
+      groups = next.filter(({ style }) => style?.group).map(({ node }) => node.id);
+      captions = readableLabels ? [...next].sort((a, b) => roles[a.node.role] - roles[b.node.role]).map(({ node, style }) => {
+        const text = style?.label || node.label;
+        const label = el(doc, "span", "gn-caption");
+        label.append(el(doc, "span", "", text));
+        const measured = Math.ceil((measure?.measureText(text).width ?? text.length * 8) + 3);
+        const width = Math.min(142, measured);
+        label.style.width = `${width}px`;
+        label.hidden = true;
+        return { id: node.id, label, width, height: measured > width ? 30 : 15 };
+      }) : [];
+      labels.replaceChildren(...captions.map(({ label }) => label));
+    },
+    select(id: string | undefined) {
+      if (id !== chosen) {
+        hovering = pointedMember = undefined;
+        if (focusing && focusing !== id) {
+          focusing = focusedMember = undefined;
+          if (fan.contains(activeIn(surface))) surface.focus({ preventScroll: true });
+        }
+      }
+      chosen = id;
+      selectionDismissed = false;
+    },
+    view(next: Camera, selected: string | undefined, enabled: boolean, refreshed = false) {
+      root.hidden = !enabled || (!readableLabels && !groups.length);
+      if (root.hidden) return;
+      const changed = camera?.x !== next.x || camera.y !== next.y || camera.scale !== next.scale ||
+        camera.width !== next.width || camera.height !== next.height || camera.radius !== next.radius;
+      camera = next;
+      chosen = selected;
+      if (changed || refreshed) {
+        projected = new Map();
+        visible = new Map();
+        for (const { node, x, y } of records.values()) {
+          const point = { x: next.width / 2 + (x - next.x) * next.scale, y: next.height / 2 + (y - next.y) * next.scale };
+          projected.set(node.id, point);
+          if (point.x >= 0 && point.x <= next.width && point.y >= 0 && point.y <= next.height) visible.set(node.id, point);
+        }
+        paintCaptions(next.radius);
+      }
+      draw(refreshed);
+    },
+  };
+}

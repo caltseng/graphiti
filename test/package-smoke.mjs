@@ -37,7 +37,7 @@ import type { ChartCitation, GraphDiagnostic, MotionDiagnostic, MotionOption, Re
 import type { PieBrowserOptions } from "graphiti/pie-browser";
 import type { Pie3DOptions } from "graphiti/pie-3d";
 import type { LineageBrowserOptions } from "graphiti/lineage-browser";
-import type { NetworkBrowserOptions } from "graphiti/network-browser";
+import type { NetworkBrowserOptions, NetworkGroupPresentation, NetworkMemberActivation } from "graphiti/network-browser";
 import type { Network3DOptions } from "graphiti/network-3d";
 import type { PieDiagnostic, PieModel, PieRecord } from "graphiti/pie";
 import type { LineageEdge, LineageNode, LineageProblem } from "graphiti/lineage";
@@ -47,6 +47,10 @@ declare const host: HTMLElement;
 declare const pie: PieModel<PieRecord>;
 declare const lineage: Parameters<typeof mountLineage>[1];
 declare const snapshot: Parameters<typeof mountNetwork>[1];
+const roster: NetworkGroupPresentation = {
+  members: [{ id: "operator-a", label: "Kit Mora", badge: "A" }, { id: "operator-b", label: "Kit Mora" }],
+  countText: "2 members", relatedNodeIds: ["base"],
+};
 const mountOptions: NetworkBrowserOptions<NetworkNode, NetworkEdge, NetworkObservation> =
   { name: "Sample", layout: { nodeRadius: 8, gap: 20 } };
 const depthOptions: Network3DOptions<NetworkNode, NetworkEdge, NetworkObservation> = mountOptions;
@@ -63,8 +67,16 @@ const hostNetwork = mountNetwork(host, {
   observation: { id: "sample", revision: 3 }, bands: [], edges: [],
   nodes: [{ id: "base", kind: "station", role: "center" as const, label: "Base", caption: "Station" }],
 }, {
-  name: "Host", layout: mountOptions.layout, showDetails: false,
-  presentNode(record, observation) { return { label: record.caption + observation.revision }; },
+  name: "Host", layout: mountOptions.layout, showDetails: false, readableLabels: true, nodeShape: "circle",
+  presentNode(record, observation) {
+    return { label: record.caption + observation.revision, avatarFit: "cover", group: roster };
+  },
+  onMemberActivate(activation) {
+    const typed: NetworkMemberActivation<typeof activation.group, typeof activation.observation> = activation;
+    typed.group.caption.toUpperCase();
+    typed.member.id.toUpperCase();
+    typed.observation.revision.toFixed();
+  },
   onSelectionChange({ selection, observation }) {
     if (selection?.kind === "node") selection.record.caption.toUpperCase();
     observation.revision.toFixed();
