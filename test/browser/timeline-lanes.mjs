@@ -27,12 +27,14 @@ test("S / m5: a selected body's story labels its lineage, quiets other bodies an
     /^1945\s*Nazi Germany occupied as French occupation zone, Soviet occupation zone, British occupation zone, and American occupation zone$/);
   assert.equal(await detail.locator(".gt-story-sentence button").count(), 19);
   assert.equal(await sentences.filter({ hasText: "First Austrian Republic" }).count(), 0, "no ancestry through a contributor");
-  // Story members keep full cards; unrelated bodies stay present and focusable as quiet lines.
+  // Unrelated bodies keep their quiet, focusable marks, including one band for a folded era.
   const labels = root.locator(".gt-labels");
   assert.match(await labels.locator('.gt-label[data-gt-action*="weimar"][data-story="member"]').getAttribute("aria-label"), /Weimar|Republic|Group:/);
   const quiet = root.locator('.gt-surface g[data-gt-mark*= "pl-exile"][data-story="quiet"]');
   assert.equal(await quiet.count(), 1);
-  assert.equal(await quiet.locator(".gt-hollow-duration").count(), 1);
+  assert.equal(await quiet.locator(".gt-lifespan-band").count(), 1);
+  assert.equal(await quiet.locator(".gt-duration, .gt-hollow-duration").count(), 0);
+  assert.equal(await labels.locator('.gt-group-label[data-gt-action*="pl-exile"][data-story="quiet"]').count(), 1);
   assert.ok(await root.locator('.gt-lane-title[data-story="quiet"]').count() >= 5);
   assert.equal(await root.locator(".gt-calendar-help .gt-key-story-quiet").count(), 1);
   assert.ok(await root.locator('.gt-calendar-route[data-story="member"][data-route-ids*="cs-first>nazi"]').count());

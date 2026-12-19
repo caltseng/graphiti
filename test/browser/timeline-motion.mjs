@@ -73,13 +73,15 @@ test("T: wheel scrubs each level both ways without flicker and returns focus to 
     const sample = surface.getAnimations({ subtree: true }).find((animation) => !(animation instanceof CSSTransition));
     const axis = surface.querySelector(":scope > svg > g");
     const origin = axis.transform.baseVal.getItem(0).matrix.e;
-    const tick = surface.querySelector(".gt-anchor[data-node='first']");
+    const focus = document.activeElement?.dataset.gtAction;
+    // The folded group has one start dot at its first member's date.
+    const tick = focus && surface.querySelector(`.gt-lifespan[data-gt-mark="${CSS.escape(focus)}"] .gt-anchor`);
     const domain = window.probe.getView().domain;
     const expected = (Date.parse("1945-06-05") / 86_400_000 - domain.start) / (domain.end - domain.start) *
       (Number(axis.ownerSVGElement.getAttribute("width")) - origin - 16);
     return {
       level: window.probe.getLevel(), selection: window.probe.getView().selection,
-      focus: document.activeElement?.dataset.gtAction,
+      focus,
       time: sample?.currentTime, duration: sample?.effect.getTiming().duration,
       copiesAreInert: !ghost || ghost.inert && !ghost.querySelector("button, [data-gt-action], [tabindex]"),
       tickAligned: tick && Math.abs(Number(tick.getAttribute("cx")) - expected) < 0.1,

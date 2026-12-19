@@ -288,7 +288,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     const visibleCaptions: Box[] = [];
     for (const [button, rect] of captionBoxes) if (inWindow(rect) && button.isConnected) visibleCaptions.push(rect);
     const visibleObstacles = new Map<HTMLElement, { cards: Box[]; rails: RailBounds[] }>();
-    const namesByLane = new Map<HTMLElement, Box[]>();
+    const names: Box[] = [];
     for (const track of tracks.values()) {
       const { label, rail, start, end, parent } = track;
       const intersects = far > near && start < far && end > near && rail >= crossNear && rail <= crossFar;
@@ -329,7 +329,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
           if (at < near || at + room > far) return false;
           const overlaps = (box: Box) => box[along] < at + room && box[along] + box[alongSize] > at &&
             box[across] < cross + depth && box[across] + box[acrossSize] > cross;
-          return !cards.some(overlaps) && !namesByLane.get(parent)?.some(overlaps) &&
+          return !cards.some(overlaps) && !names.some(overlaps) &&
             !rails.some(other => other.rail !== rail && other.start < at + room && other.end > at &&
               other.rail - other.width / 2 < cross + depth && other.rail + other.width / 2 > cross) &&
             !visibleCaptions.some(overlaps);
@@ -372,7 +372,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
                   box[along] < at + room) next = Math.max(next, box[along] + box[alongSize]);
             };
             cards.forEach(visit);
-            namesByLane.get(parent)?.forEach(visit);
+            names.forEach(visit);
             visibleCaptions.forEach(visit);
             for (const other of rails) if (other.rail !== rail && other.rail - other.width / 2 < side + depth &&
                 other.rail + other.width / 2 > side && other.start < at + room) next = Math.max(next, other.end);
@@ -390,11 +390,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
         const width = Math.floor(Math.min(label.width, vertical ? crossFar - crossNear : far - near));
         if (width > 0) slot = locateName(captions.measureLifespanName(track.text, width));
       }
-      if (slot) {
-        const names = namesByLane.get(parent) ?? [];
-        names.push({ ...slot.size, ...point(slot.anchor, slot.cross) });
-        namesByLane.set(parent, names);
-      }
+      if (slot) names.push({ ...slot.size, ...point(slot.anchor, slot.cross) });
       const mode = slot ? "name" : "hit";
       const name = track.name ??= track.makeControl();
       const size = slot?.size ?? label;

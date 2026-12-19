@@ -517,6 +517,56 @@ test("P0-02: clipped continuation fits its name and keeps focus in the plot when
   assert.deepEqual(shortWindow, { text: "Archive", fits: true }, "a strip between repeating positions still shows the name");
 });
 
+test("P0-02: clipped continuation names do not cover an adjacent lane's name", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1100, height: 880 } });
+  await page.evaluate(async () => {
+    const { createTimeline } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const clip = document.createElement("section");
+    clip.style.cssText = "width: 820px; overflow: hidden";
+    const host = document.createElement("main");
+    host.style.cssText = "width: 800px; height: 650px";
+    clip.append(host);
+    document.body.replaceChildren(clip);
+    const names = ["Archive", "Records"];
+    const model = createTimeline({ nodes: names.map(id => ({ id, kind: "body" })), edges: [] }, {
+      placementOf: () => ({ kind: "interval", start: { value: "1801-01-01" },
+        end: { kind: "known", date: { value: "2024-01-01" } } }),
+      isStructural: () => false, lanes: { order: names, of: node => node.id },
+    });
+    if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+    const chart = mountTimeline(host, model.value, {
+      nodeLabel: node => node.id, motion: { level: "off" },
+    });
+    chart.setOrientation("vertical");
+    chart.setView({ ...chart.getView(), domain: {
+      start: Date.UTC(1830, 0, 1) / 86_400_000, end: Date.UTC(2020, 0, 1) / 86_400_000,
+    } });
+  });
+  const clip = page.locator("body > section");
+  await nextFrame(page);
+  await clip.evaluate((clip) => {
+    const left = clip.getBoundingClientRect().left;
+    const [first, second] = ["Archive", "Records"].map(id =>
+      clip.querySelector(`line[data-member="${id}"]`).getBoundingClientRect().left - left);
+    clip.style.width = `${second - first + 74}px`;
+    clip.scrollLeft = first - 24;
+  });
+  await nextFrame(page);
+  const evidence = await clip.evaluate((clip) => {
+    const controls = [...clip.querySelectorAll(".gt-lifespan-name:not(.gt-lifespan-hit)")];
+    const names = controls.map((control) => {
+      const { x, y, width, height } = control.getBoundingClientRect();
+      return { text: control.textContent, hit: document.elementFromPoint(x + width / 2, y + height / 2)
+        ?.closest("button") === control };
+    });
+    const [a, b] = controls.map(control => control.getBoundingClientRect());
+    return { names, overlap: Boolean(a && b && a.left < b.right && b.left < a.right &&
+      a.top < b.bottom && b.top < a.bottom) };
+  });
+  assert.deepEqual(evidence, { names: [{ text: "Archive", hit: true }, { text: "Records", hit: true }], overlap: false });
+});
+
 test("N / P0-08: a fixed host scrolls only lanes with classic scrollbars", async (t) => {
   const page = await pageFor(t, { deviceScaleFactor: 1.5 }, { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
   await page.evaluate(async () => {

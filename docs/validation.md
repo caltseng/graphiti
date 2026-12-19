@@ -576,7 +576,8 @@ pan. The regional fixture also exercises a real rail pointer target, touch
 preview, keyboard selection, and a relationship-only repaint. A clipped-host
 case checks that a short name fits where its start card would not and in a
 time strip between repeating positions. Scrolling the focused continuation
-out of view keeps focus in the plot.
+out of view keeps focus in the plot. A second clipped case checks that
+continuation names in adjacent lanes neither overlap nor steal pointer hits.
 
 The 10,000-record vertical Observatory sampler measured axis-and-plot paint
 in local Chromium 145.0.7632.6 at 1440x900 on Windows, using the existing
@@ -607,6 +608,11 @@ candidate in horizontal mode, and 107.7 / 128.6 / 131.9 ms on the base and
 missed the 100 ms paint limit. Earlier samples passed, so retain the
 same thresholds for the hosted run instead of treating a single pass or
 failure as representative of all environments.
+
+The [hosted Chromium run for `0f8e2a4`](https://github.com/caltseng/graphiti/actions/runs/50506171653)
+measured 914.5 ms for the 10,000-record vertical decades repaint, above
+the 850 ms ceiling. Its browser, production calendar and pan continuity
+gates also failed. The Windows geometry checks do not replace those gates.
 
 ### Two-axis zoom
 

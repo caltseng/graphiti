@@ -1084,7 +1084,9 @@
 .graphiti-timeline .gt-calendar .gt-lifespan .gt-parallel-track { stroke-width: 2; }
 .graphiti-timeline .gt-lifespan .gt-track-inset { stroke-width: 1; }
 .graphiti-timeline .gt-lifespan-band { stroke: var(--gt-group); stroke-width: 8; stroke-linecap: round; }
-.graphiti-timeline .gt-lifespan-layer[data-emphasis] .gt-lifespan:not([data-lifespan-active], [data-lifespan-selected]) {
+.graphiti-timeline .gt-lifespan-layer[data-emphasis] .gt-lifespan:not(
+  [data-lifespan-active], [data-lifespan-selected], [data-lineage-trace="quiet"], [data-gt-story-step="quiet"]
+) {
   stroke-opacity: .24;
   fill-opacity: .45;
 }
@@ -1107,6 +1109,9 @@
   overflow-wrap: normal;
   word-break: normal;
   hyphens: none;
+}
+.graphiti-timeline :is(.gt-surface, .gt-measure) :is(.gt-dated-card, .gt-group-label) {
+  overflow-wrap: break-word;
 }
 .graphiti-timeline .gt-lifespan-name {
   background: var(--gt-paper);

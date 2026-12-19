@@ -261,7 +261,11 @@ for (const [mock, theme, width, height, start, end, orientation, expected] of [
     if (mock === "m14") {
       assert.match(await root.locator(".gt-lane-focus-chip").textContent(), /Showing Germany only/i);
       assert.equal(await root.getAttribute("data-columns"), "");
-      assert.equal(await root.locator(".gt-anchor[data-node='gdr']").count(), 1);
+      const division = root.locator('.gt-lifespan[data-gt-mark*="gdr"]');
+      assert.match(await root.locator('.gt-group-label[data-gt-action*="gdr"]').textContent(), /^Occupation and German division/);
+      assert.equal(await division.locator(".gt-lifespan-band").count(), 1);
+      assert.equal(await division.locator(".gt-anchor").count(), 1);
+      assert.equal(await root.locator(".gt-anchor[data-node='gdr']").count(), 0);
       const lists = root.getByRole("button", { name: "Key and lists", exact: true });
       await lists.click();
       await root.locator(".gt-transition").filter({ hasText: "occupied as" }).first().waitFor();

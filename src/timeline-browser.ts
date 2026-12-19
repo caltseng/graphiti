@@ -1662,13 +1662,17 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         const dates = entry.kind === "node" ? visibleContext(entry.node.placement) :
           `${entry.members.length}:${clusterSpan(entry.members, shownLevel)}`;
         // The card uses the same styles at every level; the key includes its rendered date and role.
-        return measureNode(JSON.stringify([entry.kind, cardWidth, text, dates, role]), () => {
+        const measureCard = (wholeWords: boolean) => measureNode(JSON.stringify([entry.kind, cardWidth, text, dates, role, wholeWords]), () => {
           const probe = timelineButton(doc, text);
           dressCard(probe, entry, shownLevel, role);
           probe.style.inlineSize = probe.style.maxInlineSize = `${cardWidth}px`;
-          probe.style.minInlineSize = "min-content";
+          probe.style.minInlineSize = wholeWords ? "min-content" : "0";
           return probe;
         }, "cards");
+        const measured = measureCard(true);
+        // Only an unbreakable token wider than the plot needs the emergency wrap.
+        return measured.width > Math.max(cardWidth, vertical ? laneBudget : frame.axisLength)
+          ? measureCard(false) : measured;
       })), lane => titles[laneIndices.get(lane)!], milestoneIds, laneZoom, fitCardWidth, bounds.end,
       vertical && focusedLane !== undefined ? laneBudget : Infinity, vertical && width < 600 ? 16 : Infinity,
       vertical && width < 600 ? laneBudget : 0);
@@ -2049,7 +2053,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         previewController.restore(replacement, previewState);
         foldedFocus = undefined;
       } else {
-        if (replacement && replacement.dataset.gtAction === previewState.dismissedKey) previewController.suppress(replacement);
+        if (replacement && (replacement.dataset.gtAction === previewState.dismissedKey ||
+            (previewState.focused && focusedAction?.kind === "route" && !previewState.action))) {
+          previewController.suppress(replacement);
+        }
         const control = replacement ?? viewport;
         const identity = remembered ?? key;
         foldedFocus = replacement?.dataset.gtAction !== identity ? { key: identity, control } : undefined;
