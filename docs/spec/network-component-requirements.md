@@ -92,6 +92,9 @@ native link activation. See the [interactive links contract](../architecture/net
 [`test/browser/network-offline.mjs`](../../test/browser/network-offline.mjs)
 verifies NET-K on the packed classic mount under hash-only CSP, comparing
 projected mark centers to actual ring radii and checking containment at Fit.
+It also verifies that a dense inner-band thread title with blocked primary
+slots wraps and paints in nearby space with a leader, while a clear primary slot
+keeps its original position and the picker keeps the canonical name.
 
 The 3D network fixtures target world-space radial placements and real mesh
 depth, forward/reverse and cyclic edges, obscured mark selection, and complete

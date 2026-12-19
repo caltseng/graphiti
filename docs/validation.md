@@ -1503,6 +1503,12 @@ activation. A failed band change after pan and zoom retained the camera,
 selection and mark position. Shared-chat activity and membership remained
 distinct from direct edges.
 
+At 1280x900, a 30-record, three-band fixture with roughly 47 CSS px between
+rings omitted a two-line inner-band thread title on the prior revision. The
+same packed Chromium fixture now paints it in bounds without covering a mark
+or caption, connects it to its mark with a leader, and retains the picker
+name and the exact primary placement in the unobstructed view.
+
 ## 2D network date-slider motion (M10)
 
 The largest network gallery fixture, Recency across sixty relays, has 61

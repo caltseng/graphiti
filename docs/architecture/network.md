@@ -238,8 +238,11 @@ const mounted = mountNetwork(host, snapshot, {
 `readableLabels: true` keeps captions at 12 CSS px at every zoom, whether
 supplied through `presentNode.label` or taken from the canonical node label.
 It tries each caption below, above, beside, then diagonally from its visible
-mark, in center, thread, then peer order. A caption wraps to two lines and is omitted when it would
-collide with another mark or accepted caption or cross the bounds. There is
+mark, in center, thread, then peer order. After those placements are reserved,
+a thread or group caption with no primary slot tries the same nearby positions
+as count and member captions and uses a leader when displaced. Captions wrap to
+two lines and are omitted if no position avoids marks, badges, accepted captions
+and map bounds. There is
 no record-count cutoff. Hover or commit a node to show its **canonical**
 label in a wrapping in-map preview, even if the painted caption is different.
 The preview uses free space clear of the fan when it fits. Short previews

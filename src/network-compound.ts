@@ -7,6 +7,7 @@ type RecordMark<N> = NetworkPoint & { node: N; mark: SVGElement; style?: Network
 type Camera = NetworkPoint & { scale: number; width: number; height: number; radius: number };
 type Box = { left: number; right: number; top: number; bottom: number };
 type Caption = { label: HTMLElement; width: number; height: number; leader: SVGLineElement | undefined };
+type CaptionPlacement = "primary" | "nearby" | "compound";
 const hasCaption = (text: unknown): text is string => typeof text === "string" && Boolean(text.trim());
 function captionWidths(preferredWidth: number, width: number) {
   const wide = Math.min(preferredWidth, width - 12);
@@ -23,21 +24,23 @@ const intersects = (a: Box, b: Box) =>
   a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
 function* captionPositions(point: NetworkPoint, radius: number, width: number, height: number,
-  labelWidth: number, labelHeight: number, nearby: boolean) {
+  labelWidth: number, labelHeight: number, placement: CaptionPlacement) {
   const half = labelWidth / 2;
   const center = clamp(point.x, half + 5, width - half - 5);
   const middle = point.y - labelHeight / 2;
   const below = point.y + radius + 3, above = point.y - radius - labelHeight - 3;
   const right = point.x + radius + 6 + half, left = point.x - radius - 6 - half;
-  yield { x: center, y: below };
-  yield { x: center, y: above };
-  yield { x: right, y: middle };
-  yield { x: left, y: middle };
-  yield { x: right, y: below };
-  yield { x: left, y: below };
-  yield { x: right, y: above };
-  yield { x: left, y: above };
-  if (!nearby) return;
+  if (placement !== "nearby") {
+    yield { x: center, y: below };
+    yield { x: center, y: above };
+    yield { x: right, y: middle };
+    yield { x: left, y: middle };
+    yield { x: right, y: below };
+    yield { x: left, y: below };
+    yield { x: right, y: above };
+    yield { x: left, y: above };
+  }
+  if (placement === "primary") return;
   for (let gap = 8; gap <= 88; gap += 8) {
     for (let offset = -gap; offset <= gap; offset += 8) {
       const x = clamp(point.x + offset, half + 5, width - half - 5);
@@ -115,6 +118,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
   let nodeBadges: { id: string; chips: HTMLElement }[] = [];
   let badgeBoxes: Box[] = [];
   let captions: (Caption & { id: string })[] = [];
+  let fallbackCaptions: typeof captions = [];
   let countCaptions: (Caption & { id: string })[] = [];
   let memberCaptions: (Caption | undefined)[] = [];
   let scalarText: SVGElement[] = [];
@@ -148,12 +152,12 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     element.style.left = `${x}px`;
     element.style.top = `${y}px`;
   }
-  function makeCaption(text: string, kind?: "member" | "count"): Caption {
+  function makeCaption(text: string, kind?: "member" | "count" | "nearby-node"): Caption {
     if (measure === undefined) {
       measure = doc.createElement("canvas").getContext("2d");
       if (measure) measure.font = "650 12px system-ui, sans-serif";
     }
-    const label = el(doc, "span", kind ? `gn-caption gn-caption-${kind}` : "gn-caption");
+    const label = el(doc, "span", kind === "member" || kind === "count" ? `gn-caption gn-caption-${kind}` : "gn-caption");
     label.append(el(doc, "span", "", text));
     const measured = Math.ceil((measure?.measureText(text).width ?? text.length * 8) + 3);
     const width = Math.min(kind === "member" ? 104 : kind === "count" ? 164 : 142, measured);
@@ -206,7 +210,8 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     for (const point of projected.values()) {
       reserveVisible(around(point, radius + 2));
     }
-    if (compoundCaptions) {
+    function reserveDetails() {
+      if (preview.hidden && !mapLabel.textContent && !scalarText.length && !fanPositions.length) return;
       for (const point of fanPositions) reserveVisible(around(point, halfTarget + 2));
       const origin = surface.getBoundingClientRect();
       const x = origin.left + surface.clientLeft, y = origin.top + surface.clientTop;
@@ -222,30 +227,34 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
           reserveElement(accessory);
         }
       }
+    }
+    if (compoundCaptions) {
+      reserveDetails();
       measureWrappedCaptions(width, [
         ...countCaptions.filter(({ id }) => visible.has(id)),
         ...memberCaptions.filter((caption, i) => caption && fanPositions[i] !== undefined),
       ].filter((caption) => caption !== undefined));
     }
     function place({ label, width: preferredWidth, height: estimatedHeight, leader }: Caption,
-      point: NetworkPoint | undefined, r: number) {
-      leader?.setAttribute("visibility", "hidden");
-      if (!point || width < (leader ? Math.min(preferredWidth, 48) : preferredWidth) + 12) {
+      point: NetworkPoint | undefined, r: number, placement: CaptionPlacement = "compound") {
+      const compound = placement === "compound";
+      if (placement !== "nearby") leader?.setAttribute("visibility", "hidden");
+      if (!point || width < (compound ? Math.min(preferredWidth, 48) : preferredWidth) + 12) {
         label.hidden = true;
         return;
       }
       const fit = (labelWidth: number) => {
-        const labelHeight = leader ? wrappedHeights.get(label)?.get(labelWidth) : estimatedHeight;
+        const labelHeight = compound ? wrappedHeights.get(label)?.get(labelWidth) : estimatedHeight;
         if (labelHeight === undefined) return false;
-        for (const { x, y } of captionPositions(point, r, width, height, labelWidth, labelHeight, Boolean(leader))) {
+        for (const { x, y } of captionPositions(point, r, width, height, labelWidth, labelHeight, placement)) {
           const box = { left: x - labelWidth / 2 - 3, right: x + labelWidth / 2 + 3,
             top: y - 1, bottom: y + labelHeight + 1 };
           if (box.left < 2 || box.right > width - 2 || box.top < 2 || box.bottom > height - 2 ||
             visit(box, (list) => list.some((prior) => intersects(prior, box)))) continue;
           position(label, { x, y });
           reserve(box);
-          if (leader) {
-            label.style.width = `${labelWidth}px`;
+          if (compound) label.style.width = `${labelWidth}px`;
+          if (leader && placement !== "primary") {
             const endX = clamp(point.x, x - labelWidth / 2, x + labelWidth / 2);
             const endY = clamp(point.y, y, y + labelHeight);
             const dx = endX - point.x, dy = endY - point.y;
@@ -260,16 +269,20 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
         }
         return false;
       };
-      label.hidden = !(leader ? captionWidths(preferredWidth, width).some(fit) : fit(preferredWidth));
+      label.hidden = !(compound ? captionWidths(preferredWidth, width).some(fit) : fit(preferredWidth));
     }
     memberCaptions.forEach((caption, i) => { if (caption) place(caption, fanPositions[i], halfTarget); });
     for (const caption of countCaptions) place(caption, visible.get(caption.id), radius);
-    for (const caption of captions) place(caption, visible.get(caption.id), radius);
+    for (const caption of captions) place(caption, visible.get(caption.id), radius, "primary");
+    // Keep all existing primary placements before looking for space for displaced group titles.
+    const displaced = fallbackCaptions.filter(({ id, label }) => label.hidden && visible.has(id));
+    if (displaced.length && !compoundCaptions) reserveDetails();
+    for (const caption of displaced) place(caption, visible.get(caption.id), radius, "nearby");
   }
   function updateCompoundLabels() {
     const all = [...countCaptions, ...memberCaptions.filter((caption) => caption !== undefined)];
     compoundLabels.replaceChildren(...all.map(({ label }) => label));
-    leaders.replaceChildren(...all.flatMap(({ leader }) => leader ? [leader] : []));
+    leaders.replaceChildren(...[...all, ...fallbackCaptions].flatMap(({ leader }) => leader ? [leader] : []));
   }
   function paintBadges(radius: number) {
     badgeBoxes = [];
@@ -285,7 +298,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       }
     }
   }
-  function draw(rosterChanged = false) {
+  function draw(rosterChanged = false, cameraChanged = false) {
     if (!camera || root.hidden) return;
     const { width, height, radius } = camera;
     const committed = !selectionDismissed ? chosen : undefined;
@@ -351,12 +364,14 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     const active = interactionId !== undefined && (readableLabels || group) ? records.get(interactionId) : undefined;
     const point = active && visible.get(active.node.id);
     const wasHidden = preview.hidden;
+    const needsCaptions = compoundCaptions || rosterChanged || cameraChanged ||
+      (fallbackCaptions.length > 0 && (point !== undefined || !wasHidden));
     previewFor = point ? interactionId : undefined;
     previewMember = point ? member?.id : undefined;
     const reading = activeIn(surface) === preview;
     preview.hidden = !point;
     if (!point || !active) {
-      if (compoundCaptions) paintCaptions(radius, fanPositions);
+      if (needsCaptions) paintCaptions(radius, fanPositions);
       if (reading) surface.focus({ preventScroll: true });
       return;
     }
@@ -405,7 +420,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     preview.style.maxHeight = maxHeight;
     preview.classList.toggle("gn-preview-above", placeAbove);
     position(preview, { x: clamp(point.x, 8 + previewWidth / 2, width - 8 - previewWidth / 2), y });
-    if (compoundCaptions) paintCaptions(radius, fanPositions);
+    if (needsCaptions) paintCaptions(radius, fanPositions);
     if (!overflow && reading) surface.focus({ preventScroll: true });
   }
   function renderMembers() {
@@ -578,10 +593,12 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
         ? [{ id: node.id, ...makeCaption(style.group.countText, "count") }] : []);
       compoundCaptions = countCaptions.length > 0 ||
         next.some(({ style }) => style?.group?.members.some(({ caption }) => hasCaption(caption)));
-      scalarText = compoundCaptions ? next.flatMap(({ mark, style }) => style
-        ? [...mark.querySelectorAll<SVGElement>(".gn-mark-text:not(.gn-portrait-initials)")] : []) : [];
       captions = readableLabels ? [...next].sort((a, b) => roles[a.node.role] - roles[b.node.role])
-        .map(({ node, style }) => ({ id: node.id, ...makeCaption(style?.label || node.label) })) : [];
+        .map(({ node, style }) => ({ id: node.id, ...makeCaption(style?.label || node.label,
+          node.role === "thread" || style?.group ? "nearby-node" : undefined) })) : [];
+      fallbackCaptions = captions.filter(({ leader }) => leader !== undefined);
+      scalarText = compoundCaptions || fallbackCaptions.length ? next.flatMap(({ mark, style }) => style
+        ? [...mark.querySelectorAll<SVGElement>(".gn-mark-text:not(.gn-portrait-initials)")] : []) : [];
       labels.replaceChildren(...captions.map(({ label }) => label));
       nodeBadges = next.flatMap(({ node, style }) => {
         const badges = networkIconBadges(style?.badges);
@@ -623,9 +640,8 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
           if (point.x >= 0 && point.x <= next.width && point.y >= 0 && point.y <= next.height) visible.set(node.id, point);
         }
         paintBadges(next.radius);
-        if (!compoundCaptions) paintCaptions(next.radius);
       }
-      draw(refreshed);
+      draw(refreshed, changed);
     },
   };
 }

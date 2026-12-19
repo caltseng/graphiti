@@ -267,6 +267,78 @@ test("NET-K: file HTML fits host-banded group marks and preserves evidence and i
   }
 });
 
+test("NET-K: a dense inner-band thread title uses nearby space only when its primary slots are blocked", async (t) => {
+  const { consumer, cleanup } = packedConsumer(process.env.GRAPHITI_SMOKE_TARBALL);
+  t.after(cleanup);
+  const file = writeDashboard(consumer, "banded-title.html", `(${() => {
+    const peerCounts = [5, 11, 12];
+    const bands = peerCounts.map((_, index) => ({ id: `band-${index}`, label: `Band ${index + 1}` }));
+    const center = { id: "hub", kind: "station", role: "center", label: "Hub" };
+    const thread = { id: "relay", kind: "relay", role: "thread", bandId: bands[0].id, label: "Synthetic Weekend Research Circle" };
+    const peers = bands.flatMap(({ id: bandId }, band) => Array.from({ length: peerCounts[band] }, (_, i) => ({
+      id: `station-${band}-${i}`, kind: "station", role: "peer", bandId, label: `Station ${band}-${i}`,
+    })));
+    const observation = { id: "synthetic", revision: 1 };
+    const snapshot = { observation, bands, nodes: [center, thread], edges: [] };
+    const result = GraphitiNetwork.mountNetwork(document.querySelector("main"), snapshot, {
+      name: "Banded title", layout: { nodeRadius: 9, gap: 18 }, showDetails: false,
+      motion: { level: "off" }, nodeShape: "circle", readableLabels: true,
+    });
+    if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+    window.densify = () => result.value.update({ ...snapshot, observation: { ...observation, revision: 2 },
+      nodes: [...snapshot.nodes, ...peers] }).ok;
+  }})();`);
+  const browser = await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, offline: true });
+  await page.goto(pathToFileURL(file).href);
+  const map = page.getByRole("region", { name: /Banded title map/ });
+  const title = "Synthetic Weekend Research Circle";
+  const caption = map.locator(".gn-caption").filter({ hasText: title });
+  const mark = map.locator('[data-network-node="relay"] .gn-node-shape');
+  const primary = await caption.boundingBox();
+  assert.ok(primary, "The unobstructed thread caption must paint");
+  const anchor = await mark.boundingBox();
+  assert.ok(Math.abs(primary.x + primary.width / 2 - anchor.x - anchor.width / 2) < 1);
+  assert.ok(Math.abs(anchor.y - primary.y - primary.height - 3) < 1, "The primary position stays just above the mark");
+  assert.equal(await map.locator(".gn-caption-leaders line:visible").count(), 0);
+
+  assert.equal(await page.evaluate(() => window.densify()), true);
+  await page.getByRole("button", { name: "Fit map" }).click();
+  const placed = await caption.boundingBox();
+  assert.ok(placed, "The dense inner-band title must paint even when the primary slots are blocked");
+  const surface = await map.boundingBox();
+  assert.ok(placed.x >= surface.x && placed.y >= surface.y &&
+    placed.x + placed.width <= surface.x + surface.width && placed.y + placed.height <= surface.y + surface.height);
+  assert.equal(placed.height, 30, "The full title paints across two horizontal lines");
+  assert.ok(await caption.locator("span").evaluate((text) => text.scrollHeight === text.clientHeight),
+    "The two-line caption does not truncate the title");
+  const leader = map.locator('.gn-caption-leaders line:not([visibility="hidden"])');
+  assert.equal(await leader.count(), 1, "The displaced title has a leader while the primary title did not");
+  const [startX, startY, endX, endY] = await leader.evaluate((line) => {
+    const matrix = line.getScreenCTM();
+    return [new DOMPoint(line.x1.baseVal.value, line.y1.baseVal.value),
+      new DOMPoint(line.x2.baseVal.value, line.y2.baseVal.value)]
+      .flatMap((point) => { const { x, y } = point.matrixTransform(matrix); return [x, y]; });
+  });
+  const source = await mark.boundingBox();
+  assert.ok(Math.abs(Math.hypot(startX - source.x - source.width / 2, startY - source.y - source.height / 2) -
+    source.width / 2) < 1, "The leader starts on the same thread mark");
+  assert.ok(endX >= placed.x - 1 && endX <= placed.x + placed.width + 1 &&
+    endY >= placed.y - 1 && endY <= placed.y + placed.height + 1, "The leader reaches the displaced title");
+  const overlaps = await caption.evaluate((label) => {
+    const box = label.getBoundingClientRect();
+    return [...label.closest(".gn-map").querySelectorAll(".gn-node-shape, .gn-caption:not([hidden])")]
+      .filter((other) => other !== label).some((other) => {
+        const rect = other.getBoundingClientRect();
+        return box.left < rect.right && box.right > rect.left && box.top < rect.bottom && box.bottom > rect.top;
+      });
+  });
+  assert.equal(overlaps, false);
+  assert.equal(await page.getByLabel("Find a node or relationship").locator("option").filter({ hasText: title })
+    .textContent(), `${title} [relay] - Thread; Band 1`);
+});
+
 test("NET-J: opt-in member and count captions paint together before activation", async (t) => {
   const { consumer, cleanup } = packedConsumer(process.env.GRAPHITI_SMOKE_TARBALL);
   t.after(cleanup);
