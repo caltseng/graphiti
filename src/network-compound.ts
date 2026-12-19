@@ -16,6 +16,7 @@ function captionWidths(preferredWidth: number, width: number) {
 const roles = { center: 0, thread: 1, peer: 2 };
 const pageSize = 3;
 const halfTarget = 22;
+const cellSize = 48;
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 const around = ({ x, y }: NetworkPoint, r: number): Box => ({ left: x - r, right: x + r, top: y - r, bottom: y + r });
 const contains = (box: Box, { x, y }: NetworkPoint) =>
@@ -23,34 +24,29 @@ const contains = (box: Box, { x, y }: NetworkPoint) =>
 const intersects = (a: Box, b: Box) =>
   a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
-function* captionPositions(point: NetworkPoint, radius: number, width: number, height: number,
-  labelWidth: number, labelHeight: number, placement: CaptionPlacement) {
+function findCaptionPosition(point: NetworkPoint, radius: number, width: number, height: number,
+  labelWidth: number, labelHeight: number, placement: CaptionPlacement,
+  accept: (x: number, y: number, side?: number) => boolean) {
   const half = labelWidth / 2;
   const center = clamp(point.x, half + 5, width - half - 5);
   const middle = point.y - labelHeight / 2;
   const below = point.y + radius + 3, above = point.y - radius - labelHeight - 3;
   const right = point.x + radius + 6 + half, left = point.x - radius - 6 - half;
-  if (placement !== "nearby") {
-    yield { x: center, y: below };
-    yield { x: center, y: above };
-    yield { x: right, y: middle };
-    yield { x: left, y: middle };
-    yield { x: right, y: below };
-    yield { x: left, y: below };
-    yield { x: right, y: above };
-    yield { x: left, y: above };
+  if (placement !== "nearby" &&
+    (accept(center, below) || accept(center, above) || accept(right, middle) || accept(left, middle) ||
+      accept(right, below) || accept(left, below) || accept(right, above) || accept(left, above))) {
+    return true;
   }
-  if (placement === "primary") return;
+  if (placement === "primary") return false;
   for (let gap = 8; gap <= 88; gap += 8) {
     for (let offset = -gap; offset <= gap; offset += 8) {
       const x = clamp(point.x + offset, half + 5, width - half - 5);
-      yield { x, y: below + gap };
-      yield { x, y: above - gap };
+      if (accept(x, below + gap, 0) || accept(x, above - gap, 1)) return true;
       const y = clamp(middle + offset, 3, height - labelHeight - 3);
-      yield { x: right + gap, y };
-      yield { x: left - gap, y };
+      if (accept(right + gap, y, 2) || accept(left - gap, y, 3)) return true;
     }
   }
+  return false;
 }
 
 function fanPoints(anchor: NetworkPoint, count: number, width: number, height: number, r: number,
@@ -187,19 +183,30 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
   function paintCaptions(radius: number, fanPositions: readonly NetworkPoint[] = []) {
     if (!camera || (!captions.length && !compoundCaptions)) return;
     const { width, height } = camera;
-    const cells = new Map<string, Box[]>();
-    function visit(box: Box, visitCell: (list: Box[]) => boolean) {
-      for (let y = Math.floor(box.top / 48); y <= Math.floor(box.bottom / 48); y++) {
-        for (let x = Math.floor(box.left / 48); x <= Math.floor(box.right / 48); x++) {
-          const key = `${x}:${y}`;
-          let list = cells.get(key);
-          if (!list) cells.set(key, list = []);
-          if (visitCell(list)) return true;
+    const columns = Math.floor(width / cellSize) + 1;
+    const cells: (Box[] | undefined)[] = [];
+    function reserve(box: Box) {
+      const first = Math.floor(box.left / cellSize), last = Math.floor(box.right / cellSize);
+      for (let row = Math.floor(box.top / cellSize); row <= Math.floor(box.bottom / cellSize); row++) {
+        for (let cell = row * columns + first, end = row * columns + last; cell <= end; cell++) {
+          (cells[cell] ??= []).push(box);
         }
       }
-      return false;
     }
-    const reserve = (box: Box) => visit(box, (list) => { list.push(box); return false; });
+    const overlaps = (box: Box, left: number, right: number, top: number, bottom: number) =>
+      left < box.right && right > box.left && top < box.bottom && bottom > box.top;
+    function obstruction(left: number, right: number, top: number, bottom: number) {
+      const first = Math.floor(left / cellSize), last = Math.floor(right / cellSize), lastRow = Math.floor(bottom / cellSize);
+      for (let row = Math.floor(top / cellSize); row <= lastRow; row++) {
+        for (let cell = row * columns + first, end = row * columns + last; cell <= end; cell++) {
+          const boxes = cells[cell];
+          if (!boxes) continue;
+          for (const box of boxes) {
+            if (overlaps(box, left, right, top, bottom)) return box;
+          }
+        }
+      }
+    }
     const reserveVisible = ({ left, right, top, bottom }: Box) => {
       if (right >= 0 && bottom >= 0 && left <= width && top <= height) {
         reserve({ left: Math.max(0, left), right: Math.min(width, right),
@@ -246,16 +253,24 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       const fit = (labelWidth: number) => {
         const labelHeight = compound ? wrappedHeights.get(label)?.get(labelWidth) : estimatedHeight;
         if (labelHeight === undefined) return false;
-        for (const { x, y } of captionPositions(point, r, width, height, labelWidth, labelHeight, placement)) {
-          const box = { left: x - labelWidth / 2 - 3, right: x + labelWidth / 2 + 3,
-            top: y - 1, bottom: y + labelHeight + 1 };
-          if (box.left < 2 || box.right > width - 2 || box.top < 2 || box.bottom > height - 2 ||
-            visit(box, (list) => list.some((prior) => intersects(prior, box)))) continue;
+        const half = labelWidth / 2;
+        // Nearby candidates interleave four sweeps; consecutive slots on a side often hit the same box.
+        const blockers: (Box | undefined)[] = [];
+        return findCaptionPosition(point, r, width, height, labelWidth, labelHeight, placement, (x, y, side) => {
+          const left = x - half - 3, right = x + half + 3, top = y - 1, bottom = y + labelHeight + 1;
+          if (left < 2 || right > width - 2 || top < 2 || bottom > height - 2) return false;
+          const last = side === undefined ? undefined : blockers[side];
+          if (last && overlaps(last, left, right, top, bottom)) return false;
+          const blocked = obstruction(left, right, top, bottom);
+          if (blocked) {
+            if (side !== undefined) blockers[side] = blocked;
+            return false;
+          }
           position(label, { x, y });
-          reserve(box);
+          reserve({ left, right, top, bottom });
           if (compound) label.style.width = `${labelWidth}px`;
           if (leader && placement !== "primary") {
-            const endX = clamp(point.x, x - labelWidth / 2, x + labelWidth / 2);
+            const endX = clamp(point.x, x - half, x + half);
             const endY = clamp(point.y, y, y + labelHeight);
             const dx = endX - point.x, dy = endY - point.y;
             const fraction = r / Math.hypot(dx, dy);
@@ -266,8 +281,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
             leader.removeAttribute("visibility");
           }
           return true;
-        }
-        return false;
+        });
       };
       label.hidden = !(compound ? captionWidths(preferredWidth, width).some(fit) : fit(preferredWidth));
     }
