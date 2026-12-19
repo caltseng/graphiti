@@ -153,10 +153,18 @@ test("NET-L: ESM roster rings fit and expose every member without paging", async
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await page.evaluate(ringDashboard, { hostId: "ring-test", size: 12 });
+    // The mount's resize observer lays out the map before this later observer fires.
+    // Focusing the gateway at its provisional position can leave the key on the page.
+    await map.evaluate((element) => new Promise((resolve) => {
+      const observer = new ResizeObserver(() => {
+        observer.disconnect();
+        resolve();
+      });
+      observer.observe(element);
+    }));
     const gateway = map.locator(".gn-group-focus");
     await gateway.focus();
-    await gateway.press("ArrowRight");
-    await map.locator(".gn-group-focus[aria-label*='Reserve team']").waitFor();
+    await page.keyboard.press("ArrowRight");
     assert.match(await gateway.getAttribute("aria-label"), /Reserve team/);
     for (let i = 0; i < 5; i++) await page.keyboard.press("+");
     assert.deepEqual(errors, [], "Zooming a focused empty group offscreen does not throw");
