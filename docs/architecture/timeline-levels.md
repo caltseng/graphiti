@@ -36,6 +36,10 @@ keep the date and the fractional position in the lane under the gesture;
 buttons and keys use the plot center. Domain and scroll limits still apply.
 Typography stays fixed, and plotted names (including a host's supplied
 `shortLabel`) wrap rather than being clipped with an ellipsis.
+Below 600 CSS px, the continuation-name placement pass treats measured sticky
+lane titles as obstacles. It caches their fixed boxes with the visible plot
+bounds and applies the current pan offset in plot coordinates without reading
+title geometry on each drag or glide frame.
 
 ## Motion and focus
 

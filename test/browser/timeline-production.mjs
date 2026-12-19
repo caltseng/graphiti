@@ -430,6 +430,68 @@ for (const fixture of ["regional history", "production"]) {
   });
 }
 
+test("P0-02: phone continuation names clear the sticky lane title in a 1978-2002 window", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await page.evaluate(async () => {
+    const { createTimeline } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const host = document.createElement("main");
+    host.style.cssText = "width: 100%; height: 740px";
+    document.body.replaceChildren(host);
+    const style = document.createElement("style");
+    // Match the overlap shape of a host-styled sticky title without loading host data or CSS.
+    style.textContent = "main .gt-surface .gt-lane-title { min-width: 114px; }";
+    host.before(style);
+    const names = ["Baptist movement", "Regional fellowship"];
+    const model = createTimeline({ nodes: names.map(id => ({ id, kind: "body" })), edges: [] }, {
+      placementOf: node => ({ kind: "interval", start: { value: node.id === names[0] ? "1901-01-01" : "1913-01-01" },
+        end: { kind: "known", date: { value: "2024-01-01" } } }),
+      isStructural: () => false, lanes: { order: ["baptist"], of: () => "baptist" },
+    });
+    if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+    const chart = mountTimeline(host, model.value, {
+      nodeLabel: node => node.id, laneTitle: () => "Baptist", laneFocus: true, motion: { level: "off" },
+    });
+    chart.setOrientation("vertical");
+    chart.setView({ ...chart.getView(), focusedLane: "baptist", domain: {
+      start: Date.UTC(1978, 0, 1) / 86_400_000, end: Date.UTC(2002, 0, 1) / 86_400_000,
+    } });
+  });
+  await nextFrame(page);
+  const plot = page.locator(".gt-viewport");
+  const readGeometry = () => plot.evaluate((plot) => {
+    const title = plot.querySelector(".gt-lane-title").getBoundingClientRect();
+    const names = [...plot.querySelectorAll(".gt-lifespan-name:not(.gt-lifespan-hit) > span")].map(span => {
+      const text = document.createRange();
+      text.selectNodeContents(span);
+      const rects = [...text.getClientRects()];
+      return { text: span.textContent, rects, readable: rects.length > 0 && rects.every(rect =>
+        !(rect.left < title.right && rect.right > title.left && rect.top < title.bottom && rect.bottom > title.top)) };
+    });
+    return { title, names };
+  });
+  const assertClear = async () => {
+    const geometry = await readGeometry();
+    assert.deepEqual(geometry.names.map(({ text, readable }) => ({ text, readable })).sort((a, b) => a.text.localeCompare(b.text)), [
+      { text: "Baptist movement", readable: true },
+      { text: "Regional fellowship", readable: true },
+    ], JSON.stringify(geometry));
+  };
+  await assertClear();
+  await page.mouse.move(340, 380);
+  await page.mouse.down();
+  await page.mouse.move(340, 326, { steps: 3 });
+  await nextFrame(page);
+  assert.equal(await plot.locator(".gt-surface.is-panning").count(), 1, "the drag moved the time axis");
+  await assertClear();
+  await page.mouse.up();
+  await nextFrame(page);
+  await assertClear();
+
+  await plot.locator(".gt-lifespan-name > span").filter({ hasText: /^Baptist movement$/ }).tap();
+  assert.match(await page.locator(".gt-preview:not([hidden])").textContent(), /Baptist movement.*1901.*2024/s);
+});
+
 test("P0-02: clipped continuation fits its name and keeps focus in the plot when scrolled away", async (t) => {
   const page = await pageFor(t, { viewport: { width: 1100, height: 880 } });
   await page.evaluate(async () => {
