@@ -602,6 +602,179 @@ configuration changes, and the OS preference.
 
 ## Production-scale timeline
 
+### Named lifespan rails
+
+The production and synthetic regional-history fixtures check visible lifespan
+names, true-date card attachment, text bounds, whole-word wrapping and
+caption clearance in both orientations at fit and in 100- and 30-year
+windows. Each zoomed window is checked before, during and after a 600 CSS px
+pan. The regional fixture also exercises a real rail pointer target, touch
+preview, keyboard selection, and a relationship-only repaint. A clipped-host
+case checks that a short name fits where its start card would not and in a
+time strip between repeating positions. Scrolling the focused continuation
+out of view keeps focus in the plot. A second clipped case checks that
+continuation names neither overlap neighboring names or start cards nor steal
+their pointer hits. Continuation labels use their own measured text bounds,
+not their start card's font and padding. The clipped strip also exercises
+wrapping a token wider than the entire visible plot. The occupation-zone
+fixtures distinguish a closed cohort with a known
+start day from one whose earliest start is known only to the year. A horizontal
+Fit packing case keeps two cards at their true dates without overlap when
+the first card's measured width exceeds the nominal spacing.
+In both orientations, paused playback accepts pointer hits only on the
+revealed part of a rail. A continuation name appears whole when the cursor
+passes it, and Stop restores the full hit region. The Windows production
+playback sampler measured 16.7–16.8 ms frame p95 and no long tasks across
+the four zoom levels in either orientation.
+
+The 10,000-record vertical Observatory sampler measured axis-and-plot paint
+in local Chromium 145.0.7632.6 at 1440x900 on Windows, using the existing
+hosted ceilings unchanged. These are individual samples; the first
+optimization was measured after the horizontal run, unlike the isolated final
+vertical run. They are not hosted results.
+
+| Local 10,000-record paint (ms) | Overview | Decades | Years | Months |
+| --- | ---: | ---: | ---: | ---: |
+| Base `b44c250` | 482.8 | 801.5 | 1195.0 | 2252.3 |
+| Named rails before optimization | 970.0 | 1390.2 | 1560.9 | 3830.8 |
+| Stable desktop card widths and lazy collision search | 557.9 | 1754.4 | 2340.3 | 3436.6 |
+| Shared card measurements and clipped obstacle scans | 818.6 | 1715.4 | 2306.0 | 3332.4 |
+| Hosted ceiling | 450 | 850 | 2800 | 2550 |
+
+Separate traces showed the months repaint spending time in style and layout.
+CPU samples also identified card probes and repeated overlap checks in
+continuation placement. The final Windows sample still missed overview,
+decades and months; the base missed overview only. No timing limit was
+relaxed, and these numbers do not establish release readiness.
+
+With the 109-record production fixture, a serial Windows base/candidate
+comparison measured 16.8 ms pan p95 and no pan long tasks in either
+orientation on either revision. Button / wheel / pinch paints were
+101.9 / 136.5 / 107.6 ms on the base and 89.1 / 103.8 / 84.9 ms on the
+candidate in horizontal mode, and 107.7 / 128.6 / 131.9 ms on the base and
+159.6 / 146.9 / 160.1 ms on the candidate in vertical mode. Both revisions
+missed the 100 ms paint limit. Earlier samples passed, so retain the
+same thresholds for the hosted run instead of treating a single pass or
+failure as representative of all environments.
+
+The [hosted Chromium run for `0f8e2a4`](https://github.com/caltseng/graphiti/actions/runs/50506171653)
+measured 914.5 ms for the 10,000-record vertical decades repaint, above
+the 850 ms ceiling. Its browser, production calendar and pan continuity
+gates also failed. The [next hosted run for `8070efb`](https://github.com/caltseng/graphiti/actions/runs/50507465974)
+measured 1146.2 ms at that same level and failed the same gates. The Windows
+geometry checks do not replace those gates.
+
+The [hosted `d7cd464` run](https://github.com/caltseng/graphiti/actions/runs/50508141249)
+measured 990.2 ms at vertical decades. The
+[hosted `0a7e515` run](https://github.com/caltseng/graphiti/actions/runs/50508798751)
+passed the scale gate: 257.6 / 816.7 / 1064.9 / 1518.9 ms at vertical
+overview / decades / years / months. Its browser, production calendar and
+pan continuity gates still failed.
+
+The [hosted `18ba718` run](https://github.com/caltseng/graphiti/actions/runs/50510199650)
+measured 289.3 / 946.1 / 1408.0 / 1511.7 ms at the same levels. Vertical
+decades exceeded the unchanged 850 ms ceiling; the three functional gates
+also remained red.
+
+#### Linux font-metric layout fixes
+
+The hosted Linux failures came from wider fallback-font metrics, not from the
+gates. Forcing Verdana in local Chromium reproduced all of them; that proxy was
+used only for diagnosis and was never added to a gate. The fixes:
+
+- Zoomed vertical lanes can now use their 8 px trailing padding to absorb
+  whole-word cards.
+- A co-dated pair that still clusters on a phone retries at the narrowest card
+  width, within the plot budget. This retry never applies to larger clusters.
+- An endpoint stub re-wraps to 96 px before falling back to Key and lists.
+- An edge caption breaks onto two lines only when no one-line spot is clear.
+  Narrow measures report the true min-content width, so unbreakable words
+  never overflow.
+
+Two fixtures changed only their setup and keep every assertion:
+
+- The occupation-zone years probe uses a 6-year span instead of 12, so the
+  split has room at Linux card widths. It still exercises the same years
+  level.
+- The vertical months deep drag scrolls the cross axis to an in-window dated
+  card before dragging. With the rail-pitch stagger, the first card can sit a
+  few pixels past the plot edge.
+
+#### Vertical decades repaint trace
+
+A local Chromium trace of the 10,000-record vertical decades step compared
+the branch with base `c8d9153`. True dates leave 4,219 entries at decades,
+versus 80 in base, so the first style and layout pass covers about 36,500
+layout objects instead of 29,700. Two later passes restyled every new
+control within the measured window:
+
+- The focus ring matched `[tabindex]`, so syncing tab stops after layout
+  restyled every off-axis control (about 35–40 ms). The rule now names the
+  non-control tab stops (`h3`, `.gt-viewport`, `.gt3d-stage`) instead.
+  Setting tab stops earlier instead was tried in `22b53c7`. It broke
+  selection reveal, which looks for a control whose `tabIndex` is not -1
+  before the paint finishes. That attempt was reverted.
+- Motion marked the whole surface with `data-motion`. Its rule
+  `[data-motion] button:focus-visible` then restyled every button (about
+  40–55 ms). The keep-focus-opaque rule now uses a `data-gt-motion-part`
+  marker on each animated control only. `data-motion` remains on the surface.
+
+Motion now tests each part against the clip before reading its dataset or
+text, so capture and paint no longer build about 5,000 off-screen parts. Caption
+placement searches a two-axis spatial index and runs after the measured
+window, so it does not count toward the gate.
+
+Hosted vertical zoom results, in ms (budgets 450 / 850 / 2,800 / 2,550):
+
+| Head | Runner | Overview | Decades | Years | Months |
+|---|---|---|---|---|---|
+| `22b53c7` | Xeon 8573C | — | 790.9 | — | 2,154.5 |
+| `6849b35` | EPYC 9V74 | — | 896.3 | — | 1,661.3 |
+| `010423c` | EPYC 9V74 | 322.3 | 669.6 | 1,435.5 | 2,722.2 |
+
+#### Vertical months
+
+Since then, `210c068` met the months budget on its own hosted run: Xeon
+6975P-C, months 1,189.5 ms. The analysis below came before that run.
+
+`010423c` passes decades on the slower runner but misses months by 172 ms.
+The same design has measured 1,454–2,722 ms for hosted months across five
+heads, so the miss is within this step's spread. A local trace of the months
+click compared the branch with base `c8d9153`:
+
+| | Branch | Base |
+|---|---|---|
+| Surface nodes after settle | 135,712 | 120,394 |
+| Lifespan rails (`g.gt-lifespan`) | 7,464 | — |
+| `paintFrame` | 1,675 ms | 2,739 ms |
+| Forced style at `placeLaneAnchor` | 565 ms | 459 ms |
+| Forced layout at `placeLaneAnchor` | 265 ms | 251 ms |
+| Motion `clipBounds` restyle | none | 343 ms |
+
+The branch's months frame is no slower than base. Its largest single step is
+the first style and layout pass over every rendered rail, card and route,
+which `placeLaneAnchor` forces when it reads the lane geometry. That pass would
+run in the frame anyway. Shrinking it means not rendering off-screen rails
+(only 36 of 7,464 labels are visible at months), which is a change to how
+the plot renders rather than to this design. Merging end caps per lane would
+remove about 6,000 nodes, but it would lose per-rail emphasis.
+
+Off-screen culling (#168) then landed on `main`, and this branch adopts it.
+Dense vertical months mount each named rail and its card only while their
+plot bounds are near the window. Name controls already followed the
+window. Every rail's geometry still counts as an obstacle, so caption and
+name placement doesn't change. A local 10,000-record vertical run mounted
+130 rails and 46 cards (93,406 surface nodes), and months zoomed in
+1,327 ms. Three changes to #168's months-window probe follow this layout:
+
+- It looks for bare plot on a small grid, because dense rails cover the
+  lane's centre line.
+- It picks a group card whose centre is inside the viewport.
+- It forces the hover on that card, because its tall preview can be
+  clamped over the card once open.
+
+The assertions are unchanged.
+
 ### Two-axis zoom
 
 The hosted timeline suite includes a synthetic Church History-shaped case with

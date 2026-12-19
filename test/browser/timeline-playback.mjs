@@ -208,6 +208,56 @@ test("M1: scrub reveals dated bodies, split and merge routes; inputs pause witho
   assert.match((await steps.locator("li").allTextContents()).join(" "), /West merged into Registry/);
 });
 
+test("M1: paused playback exposes rail hits and whole names only before the cursor", async (t) => {
+  const page = await pageFor(t, { reducedMotion: "reduce" });
+  await setup(page, { playback: true });
+  const key = JSON.stringify(["node", "Archive"]);
+  for (const orientation of ["horizontal", "vertical"]) {
+    const point = await page.evaluate(async ({ orientation, key }) => {
+      const day = (year) => Date.UTC(year, 0, 1) / 86_400_000;
+      const chart = window.probe;
+      chart.setView({ ...chart.getView(), orientation, domain: { start: day(1902), end: day(1910) } });
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      chart.playback.seek(day(1906));
+      const plot = document.querySelector(".gt-viewport").getBoundingClientRect();
+      const cursor = document.querySelector(".gt-playback-cursor").getBoundingClientRect();
+      const rail = document.querySelector('line[data-member="Archive"]').getBoundingClientRect();
+      const labels = document.querySelector(".gt-labels");
+      const name = labels.querySelector(`.gt-lifespan-name[data-gt-action='${key}']:not(.gt-lifespan-hit)`);
+      const vertical = orientation === "vertical";
+      const at = (along) => vertical ? [rail.left, along] : [along, rail.top];
+      const middle = vertical ? cursor.top : cursor.left;
+      const bounds = name.getBoundingClientRect();
+      const domain = chart.getView().domain;
+      const dayPerPixel = (domain.end - domain.start) / parseFloat(labels.style.getPropertyValue("--gt-view-length"));
+      const nameMiddle = day(1906) + ((vertical ? bounds.top + bounds.height / 2 : bounds.left + bounds.width / 2)
+        - middle) * dayPerPixel;
+      return { before: at(middle - 70), after: at(Math.min(middle + 70, (vertical ? plot.bottom : plot.right) - 20)),
+        nameMiddle };
+    }, { orientation, key });
+    const hit = (point) => page.evaluate(([x, y]) => document.elementFromPoint(x, y)
+      ?.closest("button[data-gt-action]")?.dataset.gtAction, point);
+    assert.equal(await hit(point.before), key, `${orientation}: the visible rail can still be inspected`);
+    assert.notEqual(await hit(point.after), key, `${orientation}: an unrevealed rail cannot receive pointer hits`);
+    const name = page.locator(`.gt-lifespan-name[data-gt-action='${key}']`);
+    const text = name.locator("span");
+    const tabIndex = () => name.evaluate(button => button.tabIndex);
+    await page.evaluate(day => window.probe.playback.seek(day), point.nameMiddle);
+    assert.equal(await text.isVisible(), false, `${orientation}: the cursor does not cut a name in half`);
+    assert.equal(await tabIndex(), -1, `${orientation}: the hidden name is not a Tab stop`);
+    await page.evaluate(day => window.probe.playback.seek(day), Date.UTC(1906, 0, 1) / 86_400_000);
+    assert.equal(await text.isVisible(), true, `${orientation}: seeking forward reveals the whole name`);
+    assert.equal(await tabIndex(), 0, `${orientation}: the visible name is a Tab stop`);
+    await name.focus();
+    await page.evaluate(day => window.probe.playback.seek(day), point.nameMiddle);
+    assert.equal(await page.locator(".gt-viewport").evaluate(plot => document.activeElement === plot),
+      true, `${orientation}: seeking backward moves focus out of the hidden name`);
+    await page.evaluate(() => window.probe.playback.stop());
+    assert.equal(await tabIndex(), 0, `${orientation}: stopping restores the name's Tab stop`);
+    assert.equal(await hit(point.after), key, `${orientation}: stopping restores the rail's full hit region`);
+  }
+});
+
 test("M1: zooming the paused date out of view restores the ordinary chart", async (t) => {
   const page = await pageFor(t);
   await setup(page, { playback: true, transitions: false });

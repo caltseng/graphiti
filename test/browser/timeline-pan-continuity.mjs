@@ -21,19 +21,29 @@ test("P0-04: a partial set of occupation zones keeps its lane era across zoom le
     window.production = mountTimeline(host, model.value, { nodeLabel: n => n.label,
       groupTitle: () => "Germany · 2 bodies", presentationData: statesPresentation });
   });
-  for (const [years, level] of [[90, "overview"], [38, "decades"], [12, "years"]]) {
+  // Six years keeps the years level while the lane has room to stack both zone cards under wider Linux fonts.
+  for (const [years, level] of [[90, "overview"], [38, "decades"], [6, "years"]]) {
     await setSpan(page, years, 1945);
     await nextFrame(page);
     assert.equal(await page.evaluate(() => window.production.getLevel()), level);
     const group = page.locator(".gt-group-label[data-gt-action*='zone-us']");
-    assert.equal(await group.evaluate(node => node.firstChild.textContent), "Allied occupation of Germany");
-    assert.match(await group.getAttribute("aria-label"), /Allied occupation of Germany.*1945 to 1949/);
-    const track = page.locator('.gt-duration[data-member="zone-us"]');
-    const offsets = await page.locator('.gt-duration:is([data-member="zone-us"], [data-member="zone-uk"], [data-member="de-empire"])')
-      .evaluateAll(lines => lines.map(line => line.getAttribute("y1")));
-    assert.equal(new Set(offsets).size, 3, "nested intervals have separate tracks across card boundaries");
-    assert.ok(await track.evaluate(line => line.getAttribute("x1") === line.parentNode.querySelector(".gt-window").getAttribute("x2")),
-      "the definite lifespan begins after the dashed year window");
+    assert.equal(await group.count(), level === "years" ? 0 : 1);
+    const track = page.locator('.gt-lifespan[data-gt-mark*="zone-us"]');
+    const members = page.locator('line:is([data-member="zone-us"], [data-member="zone-uk"])');
+    if (level === "years") {
+      assert.equal(await members.count(), 2, "zoom separates the group into individual tracks");
+    } else {
+      assert.equal(await group.evaluate(node => node.firstChild.textContent), "Allied occupation of Germany");
+      assert.match(await group.getAttribute("aria-label"), /Allied occupation of Germany.*1945 to 1949/);
+      assert.equal(await track.locator(".gt-lifespan-band").count(), 1, "the cluster draws one era track");
+      assert.equal(await track.locator(".gt-anchor").count(), 0, "the year-only earliest member is not an exact start");
+      assert.equal(await members.count(), 0, "closed groups do not show anonymous member tracks");
+    }
+    const member = page.locator('.gt-duration[data-member="de-empire"]');
+    assert.equal(await member.count(), 1);
+    assert.ok(await member.evaluate(line => [...line.parentNode.querySelectorAll(".gt-window")].some(
+      (dash) => line.getAttribute("x2") === dash.getAttribute("x1"))),
+      "a separate definite lifespan ends at the start of its dashed year window");
   }
 });
 

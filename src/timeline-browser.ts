@@ -534,6 +534,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (!aggregateKey) return;
     const control = findButton(surface, aggregateKey);
     aggregateKey = undefined;
+    syncLifespanFeedback();
     control?.removeAttribute("aria-pressed");
     if (control && isPhoneRow(control)) control.setAttribute("aria-keyshortcuts", "ArrowDown");
     else control?.removeAttribute("aria-keyshortcuts");
@@ -544,7 +545,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   // The layout of the drawn controls; a data update clears `layout` for regrouping, but these stay until replaced.
   let paintedLayout: Layout<N, E> | undefined;
   // The mounted plot's mark geometry and its relationship-only repaint, for selections that keep every mark.
-  let paintedPlot: { signature: string; redraw: RelationshipRedraw<N, E> | undefined } | undefined;
+  let paintedPlot: { signature: string; redraw: RelationshipRedraw<N, E> | undefined;
+    highlightLifespan: (preview?: string, selected?: string) => void } | undefined;
+  let paintLifespanPan: ((offset: number) => void) | undefined;
   const detailBundles = new Map<string, { edges: Timeline<N, E>["edges"]; type: string; title: string }>();
   type RevealIntent = { selection: Selection; focus: boolean; activation?: {
     focusDetails: boolean; previousLevel: TimelineLevel | undefined; suppressDetails?: boolean;
@@ -830,6 +833,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     action("node", record.id, `${options.nodeLabel(record)}. ${spokenPlacement(placement)}`,
       `${options.nodeLabel(record)}. ${describePlacement(placement)}`);
   const isPhoneRow = (trigger: HTMLButtonElement) => trigger.classList.contains("gt-phone-row");
+  const syncLifespanFeedback = (preview?: string) => paintedPlot?.highlightLifespan(preview, aggregateKey ??
+    (view.selection ? actionKey(view.selection.kind, view.selection.id) : undefined));
   const previewController = bindTimelinePreview(root, [surface], signal, motionSettings, {
     active, memberButton, edgeButton, nodeLabel: labelOf,
     citations: options,
@@ -842,9 +847,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       positionSelectionCard(card, anchor ?? trigger.getBoundingClientRect(), Boolean(anchor));
     },
     onSelectionDismiss: clearAggregate,
+    onPreviewChange: syncLifespanFeedback,
     ...(detailsEnabled ? { openGroup: (trigger: HTMLButtonElement) => trigger.click() } : {}),
     zoomTo: (bounds) => apply({ ...view, domain: clampDomain(bounds, extent()).domain }),
-    resolve(key) {
+    resolve(key, target) {
       const action = parseActionKey(key);
       if (!action) return undefined;
       const { kind, id } = action;
@@ -864,7 +870,16 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
             `${labelOf(first.source)} ${relation} \u2026` : `${labelOf(first.source)} \u2192 ${labelOf(first.target)}${
               route.edges.length > 1 ? " \u2026" : ""}` };
         }
-      } else if (kind === "node") return { kind, title: labelOf(id), edges: incident(id) };
+      } else if (kind === "node") {
+        const member = nodeById(id);
+        if (member && target.matches(".gt-dated-card, .gt-lifespan-name")) {
+          return { kind: "lifespan", title: labelOf(id), member, edges: incident(id) };
+        }
+        return { kind, title: labelOf(id), edges: incident(id) };
+      } else if (kind === "edge" && target.classList.contains("gt-edge-label")) {
+        const edge = timeline.edges.find(({ record }) => record.id === id);
+        if (edge) return { kind: "route", title: target.title, edges: [edge] };
+      }
       return undefined;
     },
   });
@@ -1488,8 +1503,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const box = node.getBoundingClientRect();
       return { width: Math.ceil(box.width), height: Math.ceil(box.height) };
     };
-    const measureNode = (key: string, create: () => HTMLElement): LabelSize => {
-      const cacheKey = `${vertical}:${columns}:${flowing}:${coarse}:${level}:${maxWidth}:${titleMax}:${key}`;
+    const measureNode = (key: string, create: () => HTMLElement, styleLevel: TimelineLevel | "cards" = level): LabelSize => {
+      const cacheKey = `${vertical}:${columns}:${flowing}:${coarse}:${styleLevel}:${maxWidth}:${titleMax}:${key}`;
       const cached = measured.get(cacheKey);
       if (cached) return cached;
       if (batch?.has(cacheKey)) return { width: 0, height: 0 };
@@ -1524,11 +1539,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       measureNode(JSON.stringify(["lane", title, max]), () => {
         const node = el(doc, "h3", "gt-lane-title", title);
         node.style.maxInlineSize = `${max}px`;
-        // A narrowed title wraps between words; it never becomes narrower than its longest word.
-        if (max < titleMax) {
-          node.style.overflowWrap = "normal";
-          node.style.minInlineSize = "min-content";
-        }
+        node.style.minInlineSize = "min-content";
         return node;
       });
     const measureTitle = (lane: string, max?: number): LabelSize | undefined => {
@@ -1633,7 +1644,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const bounds = extent();
     const laneZoom = laneZoomFactor(bounds.end - bounds.start, span());
     let fitCardWidth = inline;
-    if (vertical) inline = fitCardWidth + Math.round((width < 600 ? 16 : verticalCardGrowth) * (laneZoom - 1));
+    // Unfocused desktop lanes spend zoom growth on separating tracks, not remeasuring every card.
+    if (vertical && (width < 600 || focusedLane !== undefined)) {
+      inline = fitCardWidth + Math.round((width < 600 ? 16 : verticalCardGrowth) * (laneZoom - 1));
+    }
     const laneIndices = new Map(shownLanes.map((lane, i) => [lane, i] as const));
     const milestoneIds = milestones();
     const layoutCards = () => anchoredLayout({ ...scoped, lanes: shownLanes }, view, frame.axisLength,
@@ -1649,15 +1663,21 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         const role = entry.kind === "node" ? options.presentationData?.role?.(entry.node.record) : undefined;
         const dates = entry.kind === "node" ? visibleContext(entry.node.placement) :
           `${entry.members.length}:${clusterSpan(entry.members, shownLevel)}`;
-        return measureNode(JSON.stringify([entry.kind, cardWidth, text, dates, role]), () => {
+        // The card uses the same styles at every level; the key includes its rendered date and role.
+        const measureCard = (wholeWords: boolean) => measureNode(JSON.stringify([entry.kind, cardWidth, text, dates, role, wholeWords]), () => {
           const probe = timelineButton(doc, text);
           dressCard(probe, entry, shownLevel, role);
           probe.style.inlineSize = probe.style.maxInlineSize = `${cardWidth}px`;
+          probe.style.minInlineSize = wholeWords ? "min-content" : "0";
           return probe;
-        });
+        }, "cards");
+        const measured = measureCard(true);
+        // Only an unbreakable token wider than the plot needs the emergency wrap.
+        return measured.width > Math.max(cardWidth, vertical ? laneBudget : frame.axisLength)
+          ? measureCard(false) : measured;
       })), lane => titles[laneIndices.get(lane)!], milestoneIds, laneZoom, fitCardWidth, bounds.end,
       vertical && focusedLane !== undefined ? laneBudget : Infinity, vertical && width < 600 ? 16 : Infinity,
-      vertical && width < 600 ? laneBudget : 0);
+      vertical && width < 600 ? laneBudget : 0, vertical && focusedLane === undefined && width >= 600);
     let plotLayout = layoutCards();
     if (vertical && focusedLane !== undefined && plotLayout.crossExtent > width && inline > minCard) {
       inline = Math.max(minCard, inline - Math.ceil(plotLayout.crossExtent - width));
@@ -1671,6 +1691,19 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       fitCardWidth = inline = Math.min(fit, inline);
       plotLayout = layoutCards();
     }
+    // Whole words can make a card wider than planned; narrow the cards that can still wrap to absorb the excess.
+    for (let retry = 0; retry < 3 && laneZoom === 1 && vertical && focusedLane === undefined &&
+        plotLayout.crossExtent > width && inline > minCard; retry++) {
+      const narrower = Math.max(minCard, inline - Math.ceil((plotLayout.crossExtent - width) / lanesShown));
+      const previous = inline;
+      fitCardWidth = inline = narrower;
+      const next = layoutCards();
+      if (next.crossExtent >= plotLayout.crossExtent) {
+        fitCardWidth = inline = previous;
+        break;
+      }
+      plotLayout = next;
+    }
     const plan = { plotLayout, scoped, axisCross, annotationLayout, inline, groupedDetail: true, measureNode, measureBatch };
     let relationshipPlan: ReturnType<typeof planDetailRelationships<N, E>> | undefined;
     if (prepareLevel && columns && frame.showDetailRoutes) {
@@ -1678,7 +1711,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       relationshipPlan = planDetailRelationships(view, size.height, plotLayout, relationships);
       // Deferred routes measure their own captions; avoid probing every possible caption before a dense zoom can paint.
       if (relationshipPlan.branches.length <= denseRouteBranchCount || !canDeferStepRoutes(frame)) {
-        measureBatch(Array.from(detailCaptionTexts(relationshipPlan, relationships), text => () => measureRoute(text)));
+        const { badges, endpoints } = detailCaptionTexts(relationshipPlan, relationships);
+        measureBatch([...Array.from(badges, text => () => measureRoute(text)),
+          ...Array.from(endpoints, text => () => measureRoute(text, true))]);
       }
     }
     const room = trailingRoom(plotLayout, annotationLayout, frame.axisLength, vertical);
@@ -1699,6 +1734,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       viewportCross: vertical ? width : flowing ? Math.min(limit, contentHeight) : height,
       decades: shownLevel === "decades",
       overview: shownLevel === "overview",
+      narrowOverview: shownLevel === "overview" && width < 600,
+      narrowPlot: width < 600,
       traceContinuations: (!columns || motionSettings.enabled("trace")) && view.selection?.kind === "node",
       ...(shownLevel === "months" ? { displayDate: (placement) => describePlacement(placement, describeMonthDate) } : {}),
       anchoredCards: true,
@@ -1711,13 +1748,16 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         reveal({ kind: "node", id }, true);
       },
     };
-    const measureRoute = (text: string) => {
-      const inline = Math.max(1, Math.min(240, vertical ? plan.inline : size.width));
-      return measureNode(JSON.stringify(["route", text, inline]), () => {
+    const measureRoute = (text: string, endpoint = false, narrow = false) => {
+      const max = narrow ? 96 : endpoint && vertical && width < 600 ? Math.max(96, width * .36) : undefined;
+      return measureNode(JSON.stringify(["route", text, endpoint, max, narrow]), () => {
         const node = timelineButton(doc, text);
         node.setAttribute("aria-label", text);
         node.className = "gt-edge-label gt-edge-label-text";
-        node.style.maxInlineSize = `${inline}px`;
+        if (endpoint) node.classList.add("gt-wire-stub");
+        if (max !== undefined) styleMeasurement(node, max, true);
+        if (narrow) node.classList.add("gt-narrow-measure");
+        if (narrow && !endpoint) node.classList.add("gt-edge-label-wrap");
         return node;
       });
     };
@@ -1726,7 +1766,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
 
   function plotCaptions(frame: PaintFrame, plan: ReturnType<typeof layoutPaint>, contentHeight: number, deferRoutes: boolean) {
     const { flowing, shownLevel, storyPlot, vertical, columns, anchoredDetail, visibleContext, showDetailRoutes } = frame;
-    const { axisCross, annotationLayout, groupedDetail, measureBatch, relationshipPlan } = plan;
+    const { axisCross, annotationLayout, groupedDetail, measureNode, measureBatch, relationshipPlan } = plan;
     const { relationships, measureRoute } = detailCaptioning(frame, plan, contentHeight);
     const playbackEnabled = motionSettings.enabled("playback");
     return {
@@ -1755,6 +1795,20 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       routeName,
       measureBatch,
       measureRoute,
+      measureLifespanName: (text: string, maxWidth: number, available: number) => {
+        const read = (wholeWords: boolean) =>
+          measureNode(JSON.stringify(["lifespan-name", text, maxWidth, wholeWords]), () => {
+            const probe = timelineButton(doc, "", text);
+            probe.className = "gt-lifespan-name";
+            probe.append(el(doc, "span", "", text));
+            styleMeasurement(probe, maxWidth, true);
+            probe.style.minInlineSize = wholeWords ? "min-content" : "0";
+            return probe;
+          }, "cards");
+        const size = read(true);
+        return size.width <= available ? size : read(false);
+      },
+      restoreLifespanFocus: (card?: HTMLButtonElement) => (card ?? viewport).focus({ preventScroll: true }),
       ...(vertical && uprightCompact && !columns ? {
         measureRouteBatch: (texts: readonly string[]) => { measureBatch(texts.map((text) => () => measureRoute(text))); },
       } : {}),
@@ -1773,7 +1827,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const plotHeight = Math.min(limit, contentHeight, Math.max(160, win.innerHeight - 130));
     if (flowing && !vertical) viewport.style.height = `${plotHeight + 2 * viewport.clientTop}px`;
     const captions = plotCaptions(frame, plan, contentHeight, deferRoutes);
-    const windowed = vertical && shownLevel === "months" && plotLayout.memberTracks.size > 1_000;
+    const plottedRecords = plotLayout.marks.reduce((sum, { entry }) =>
+      sum + (entry.kind === "group" ? entry.members.length : 1), 0);
+    const windowed = vertical && shownLevel === "months" && plottedRecords > 1_000;
     let plotWindow = windowed ? verticalPlotWindow(axisCross, win.innerHeight) : undefined;
     const visibility = plotWindow && plotVisibility(plotWindow);
     const retainedKeys = new Set([frame.carry.key, frame.carry.remembered, frame.carry.previewState.key,
@@ -1840,12 +1896,14 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           retainControl: (node: Element) => node === visibleFocus || node === previewController.trigger } : {}) });
     const laneAnchor = laneZoomAnchor;
     if (laneAnchor?.domain === view.domain) placeLaneAnchor(plotLayout, laneAnchor.point, laneAnchor.cross);
-    paintedPlot = { signature, redraw: plot.redrawRelationships };
+    paintedPlot = { signature, redraw: plot.redrawRelationships, highlightLifespan: plot.highlightLifespan };
+    syncLifespanFeedback();
     if (redrawn) feedback.refresh();
     const drawn = new Set<TimelineKeyEntry>();
     const noteDrawn = () => {
       for (const [entry, selector] of [
-        ["duration", ".gt-duration, .gt-anchor, .gt-hollow-duration"], ["group", ".gt-group-label:not(.gt-overview-label)"],
+        ["duration", ".gt-duration, .gt-hollow-duration"], ["start", ".gt-lifespan .gt-anchor"],
+        ["group", ".gt-group-label:not(.gt-overview-label)"],
         ["uncertain", ".gt-window.gt-dashed"], ["leader", ".gt-leader"],
         ["structural", ".gt-route.gt-structural"], ["reference", ".gt-route.gt-reference"],
         ["crossings", ".gt-calendar-route"],
@@ -1886,7 +1944,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       keyFlags = undefined;
     };
     panVisibility = visibility ? refreshVisible : undefined;
-    const clips = showDetailRoutes ? ancestorClips.filter((clip) => vertical ? clip.x : clip.y).map(({ node }) => node) : [];
+    const clips = ancestorClips.filter((clip) => vertical ? clip.x : clip.y).map(({ node }) => node);
+    let lifespanClip: readonly [number, number, number, number] = [0, 0, 0, 0];
+    const paintLifespanWindow = paintLifespanPan = (offset: number) => {
+      const [near, far, crossNear, crossFar] = lifespanClip;
+      plot.paintLifespans(near - offset, far - offset, crossNear, crossFar);
+    };
     paintLaneContinuations = (scroll, fromScroll) => {
       const focus = active();
       refreshVisible(committedOffset, false, true);
@@ -1900,7 +1963,22 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         near = Math.max(near, edge);
         far = Math.min(far, edge + (vertical ? clip.clientWidth : clip.clientHeight));
       }
+      const box = visualClientBox(viewport);
+      const plotBounds = visiblePlotBounds(box);
+      const clip = clippedBounds(viewport, plotBounds);
+      const timeOrigin = vertical ? box.top : box.left;
+      const timeScale = vertical ? box.scaleY : box.scaleX;
+      const timeInset = vertical ? axisInset : headingInset;
+      const crossOrigin = vertical ? box.left : box.top;
+      const crossScale = vertical ? box.scaleX : box.scaleY;
+      lifespanClip = clip && timeScale > 0 && crossScale > 0 ? [
+        Math.max(vertical ? -axisInset : 0, ((vertical ? clip.top : clip.left) - timeOrigin) / timeScale - timeInset),
+        ((vertical ? clip.bottom : clip.right) - timeOrigin) / timeScale - timeInset,
+        scroll + ((vertical ? clip.left : clip.top) - crossOrigin) / crossScale,
+        scroll + ((vertical ? clip.right : clip.bottom) - crossOrigin) / crossScale,
+      ] : [0, 0, 0, 0];
       plot.paintLaneContinuations(scroll, near, far);
+      paintLifespanWindow(committedOffset + panOffset);
       if (fromScroll) {
         syncCalendarTabStops();
         playback.refreshTargets();
@@ -1938,7 +2016,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       keyFlags = undefined;
       continuations(viewport[scrollAxis()]);
     };
-    return { plotLayout, marks: plot.marks, drawRoutes };
+    return { plotLayout, marks: plot.marks, drawRoutes, setLifespanCutoff: plot.setLifespanCutoff };
   }
 
   function groupForEdge(plotLayout: Layout<N, E>, id: string) {
@@ -2072,7 +2150,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         previewController.restore(replacement, previewState);
         foldedFocus = undefined;
       } else {
-        if (replacement && replacement.dataset.gtAction === previewState.dismissedKey) previewController.suppress(replacement);
+        if (replacement && (replacement.dataset.gtAction === previewState.dismissedKey ||
+            (previewState.focused && focusedAction?.kind === "route" && !previewState.action))) {
+          previewController.suppress(replacement);
+        }
         const control = replacement ?? viewport;
         const identity = remembered ?? key;
         foldedFocus = replacement?.dataset.gtAction !== identity ? { key: identity, control } : undefined;
@@ -2262,8 +2343,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     visible: number, maxScroll: number, fallback: number) {
     // Measure coverage of nearby time pans using the fixed card starts, not a second layout.
     const reach = 2 * axisLength;
-    const nearby = marks.map(({ label }) => ({ x: label.x, right: label.x + label.width, y: label.y }))
-      .filter(({ y }) => y > -reach && y < reach + axisLength)
+    const nearby = marks.map(({ label }) => ({
+      x: label.x, right: label.x + label.width, y: label.y, bottom: label.y + label.height,
+    }))
+      .filter(({ y, bottom }) => bottom > -reach && y < reach + axisLength)
       .sort((a, b) => a.y - b.y);
     const offsets = new Set<number>([Math.round(fallback)]);
     const inWindow: { min: number; max: number }[] = [];
@@ -2284,16 +2367,16 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const coverage = (offset: number, fullyVisible: boolean) => {
       const leftEdge = offset + axisCross, rightEdge = offset + visible;
       let start = 0, end = -Infinity;
-      for (const { x, right, y } of nearby) {
+      for (const { x, right, y, bottom } of nearby) {
         if (fullyVisible ? x < leftEdge || right > rightEdge :
           right < leftEdge + edgeInset || x > rightEdge - edgeInset) continue;
-        // A start at y is in view for camera starts between y - axisLength and y.
+        // Count the card until its trailing edge leaves the viewport.
         const from = y - axisLength;
         if (from > end) {
           if (end >= 0 || from >= 0) break;
           start = from;
         }
-        end = y;
+        end = Math.max(end, bottom);
       }
       return { earlier: end >= 0 ? Math.min(reach, -start) : 0, later: Math.max(0, Math.min(reach, end)) };
     };
@@ -2389,7 +2472,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const denseLevelStep = stepZoom && Boolean(early?.level) &&
       (plan.relationshipPlan?.branches.length ?? 0) > denseRouteBranchCount;
     const chunkRoutes = sameLevelStep || denseLevelStep || changeRoutes;
-    const { plotLayout, marks, drawRoutes } = renderPaint(frame, plan, data, routesLater, chunkRoutes,
+    const { plotLayout, marks, drawRoutes, setLifespanCutoff } = renderPaint(frame, plan, data, routesLater, chunkRoutes,
       selectionPaint && !storyMove && !early?.level);
     // During the data FLIP, stage the layer in short slices, one per frame, so the marks keep their frame rate.
     if (drawRoutes && changeRoutes) deferRoutes(function* () {
@@ -2443,7 +2526,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (wires?.childElementCount) changes.animate(wires, [{ opacity: 0 }, { opacity: 0, offset: 0.6 }, { opacity: 1 }]);
     }
     if (motionSettings.enabled("playback")) playback.refresh(timeline, view.domain, {
-      vertical: frame.vertical, length: frame.axisLength, inset: frame.vertical ? axisInset : headingInset, marks,
+      vertical: frame.vertical, length: frame.axisLength, inset: frame.vertical ? axisInset : headingInset,
+      marks, setLifespanCutoff,
     }, presentation === "calendar");
     const anchor = zoomAnchor;
     zoomAnchor = undefined;
@@ -2510,7 +2594,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const vertical = paintedFrame.orientation === "vertical";
     const limit = paintedFrame.inset + paintedFrame.length + axisInset;
     const focused = active();
-    for (const button of surface.querySelectorAll<HTMLButtonElement>("button[data-gt-action]:not(.gt-hit)")) {
+    for (const button of surface.querySelectorAll<HTMLButtonElement>("button[data-gt-action]:not(.gt-hit, .gt-lifespan-name)")) {
       const start = parseFloat(vertical ? button.style.top : button.style.left) + committedOffset;
       const extent = parseFloat(vertical ? button.style.height : button.style.width);
       const clipped = start >= limit || start + extent <= 0;
@@ -2674,6 +2758,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     paintedPanOffset = committedOffset + offset;
     plotFrame.style.setProperty("--gt-pan", `${paintedPanOffset}px`);
     panVisibility?.(paintedPanOffset, true);
+    paintLifespanPan?.(paintedPanOffset);
     if (!plotFrame.hasAttribute("data-gt-overscan")) plotFrame.setAttribute("data-gt-overscan", "");
     // The range and paused playback date follow the moving view; ticks move with the drawing.
     if (dragDomain) showRange(dragDomain);
@@ -2719,6 +2804,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       notify();
     } else showRange(view.domain);
     clearPan();
+    paintLifespanPan?.(committedOffset);
     syncCalendarTabStops();
     if (lists.isOpen()) updateEndpointVisibility?.();
     markOnScreen();
@@ -2829,7 +2915,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (target instanceof Element && target.contains(stubs)) positionDetails();
       return;
     }
-    if (level !== "overview" && !options.rotateLabels && !surface.classList.contains("is-panning")) {
+    if (paintLaneContinuations && !surface.classList.contains("is-panning")) {
       paintLaneContinuations?.(viewport[scrollAxis()], true);
     } else {
       panVisibility?.(paintedPanOffset, true, true);
@@ -3006,6 +3092,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     const origin = preview.contains(target) ? previewController.trigger :
       target.classList.contains("gt-hit") ? findButton(surface, key) : target;
+    if (target.classList.contains("gt-lifespan-name") && event.pointerType === "touch") {
+      showPreview(target, false, false, true);
+      return;
+    }
     dismiss();
     if (origin && !inspector.contains(target)) {
       if (origin instanceof HTMLButtonElement && surface.contains(origin)) previewController.suppress(origin);
@@ -3041,6 +3131,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           laneRevealKey = key;
           foldedFocus = undefined;
           setPressed(surface);
+          syncLifespanFeedback();
         } else {
           selectionChanged = true;
           queue();
@@ -3071,6 +3162,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       setOrigin(origin);
       if (aggregateKey !== key) clearAggregate();
       aggregateKey = key;
+      syncLifespanFeedback();
       origin?.setAttribute("aria-pressed", "true");
       origin?.setAttribute("aria-keyshortcuts", origin instanceof HTMLButtonElement && isPhoneRow(origin) ? "F2 ArrowDown" : "F2");
       const title = group?.mark.entry.kind === "group" ? group.mark.entry.title : detail?.title ?? routeName(route!);

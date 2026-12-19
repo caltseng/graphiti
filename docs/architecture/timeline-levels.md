@@ -189,10 +189,13 @@ without changing source dates in anchors or bundles.
 At every zoom in both orientations, each card starts within 2 px of its date;
 clusters start at the earliest member. Measure wrapped cards across the complete lane.
 Only collisions at the current scale and lane width create clusters; only split when
-members fit at their own dates. Keep individual lifespan lines. Drag and glide translate
-cards, tracks, routes, labels and markers together. Only fixed chrome (axis, headings,
-continuation names) stays put. Earlier lifespans enter from the edge without docked cards.
-Settling never reallocates rows, adds or drops marks or moves them more than 2 px.
+members fit at their own dates. After grouping, assign the card and its lifespan to the
+same track, reserving space for the caption and for the span. A closed group draws one
+band; routes to its members retain their record dates on that band. `timeline-plot.ts`
+places continuation controls at record-relative positions. Drag and glide translate
+the retained plot; the clipping pass changes which occurrence of a name is available
+without reallocating tracks or pinning a name to the viewport. The axis and lane
+headings are the fixed chrome.
 
 ### Initial viewport
 

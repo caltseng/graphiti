@@ -533,8 +533,11 @@ names, keyboard order and screen-reader output are unchanged. `compactPlayback`
 is off by default, has no effect unless `playback` is on, and can be switched
 at runtime with `setMotion`.
 
-The sweep keeps the existing axis, layout, and selection. Dated bodies and
-routes are revealed using their plotted calendar dates; relationship sentences
+The sweep keeps the existing axis, layout, and selection. The SVG rail and
+its pointer target share the same date cutoff; a continuation name appears
+and becomes a Tab stop only after the cursor passes its full label. If a
+backward seek conceals the focused name, focus returns to the plot. Dated
+bodies and routes are revealed using their plotted calendar dates; relationship sentences
 are announced and appear in the ordered Playback steps list. Unknown dates do
 not invent steps. On the compact phone list, the scrubber indicates time while
 existing rows are revealed in place rather than drawing a second time axis.
@@ -653,10 +656,9 @@ Use `groupTitle(members)` to supply an era name from the original nodes.
 At every zoom in both orientations, each card starts within 2 px of its date;
 clusters start at the earliest member. Measure wrapped cards across the complete lane.
 Only collisions at the current scale and lane width create clusters; only split when
-members fit at their own dates. Keep individual lifespan lines. Drag and glide translate
-cards, tracks, routes, labels and markers together. Only fixed chrome (axis, headings,
-continuation names) stays put. Earlier lifespans enter from the edge without docked cards.
-Settling never reallocates rows, adds or drops marks or moves them more than 2 px.
+members fit at their own dates. Closed clusters draw one era-named band. See the
+[calendar layout](timeline-levels.md) for lifespan marks, route origins and named
+continuations that travel with the retained world during pan.
 Only overflowing lanes get a native scrollbar (down for horizontal time,
 sideways for vertical time). The pinned date axis fits the viewport's client
 box after borders and any scrollbar; pan and zoom move time. Lane headings

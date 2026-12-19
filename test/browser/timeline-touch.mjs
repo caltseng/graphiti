@@ -179,24 +179,28 @@ test("B/C/F/G: measured grouping, keyboard details and focus return, internal ed
   await page.evaluate(() => window.probe.fit());
   await nextFrame(page);
   assert.equal(await mapNode.count(), 0);
+  const updatePrecisionFixture = async (approximate) => {
+    const { createTimeline } = await import("/dist/timeline.js");
+    const { stationLog, timelineOptions } = await import("/demo/fixtures.mjs");
+    const nodes = stationLog.nodes.filter(({ id }) => ["shoal", "buoy", "survey"].includes(id))
+      .map((node) => node.id !== "survey" || !approximate ? node : {
+        ...node, at: { ...node.at, earliest: { ...node.at.earliest, approximate: true } },
+      });
+    const result = createTimeline({ nodes, edges: [] }, timelineOptions);
+    if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+    window.probe.update(result.value);
+  };
+  await page.evaluate(updatePrecisionFixture, false);
+  await nextFrame(page);
   const lengths = await plot.locator(".gt-duration").evaluateAll((lines) => lines.map((line) =>
     Math.abs(Number(line.getAttribute("x2")) - Number(line.getAttribute("x1")))));
   assert.ok(lengths.some((n) => n > 200) && lengths.some((n) => n > 0 && n < 1));
-  const windowLine = plot.locator(".gt-window.gt-dashed");
+  const windowLine = plot.locator('.gt-window.gt-dashed[data-member="survey"]');
   const timeBounds = (line) => [line.getAttribute("x1"), line.getAttribute("x2")];
   const originalWindow = await windowLine.evaluate(timeBounds);
-  await page.evaluate(async () => {
-    const { createTimeline } = await import("/dist/timeline.js");
-    const { stationLog, timelineOptions } = await import("/demo/fixtures.mjs");
-    const nodes = stationLog.nodes.map((node) => node.id !== "survey" ? node : {
-      ...node, at: { ...node.at, earliest: { ...node.at.earliest, approximate: true } },
-    });
-    const result = createTimeline({ nodes, edges: stationLog.edges }, timelineOptions);
-    if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
-    window.probe.update(result.value);
-  });
+  await page.evaluate(updatePrecisionFixture, true);
   await nextFrame(page);
-  await plot.locator('.gt-group-label[data-gt-action*="survey"]').focus();
+  await plot.locator('.gt-node-label[data-gt-action=\'["node","survey"]\']').focus();
   assert.match(await page.locator("#probe .gt-preview").innerText(), /Uncertain: About/);
   assert.deepEqual(await windowLine.evaluate(timeBounds), originalWindow);
 });
@@ -306,7 +310,7 @@ test("E: adding and lifting a finger before the next paint does not change pinch
 
 test("G: desktop, short landscape and 320px portrait, dark mode and untruncated labels", async (t) => {
   const page = await pageFor(t, { colorScheme: "light" });
-  await page.locator("#station-log .gt-window.gt-dashed").first().waitFor({ state: "attached" });
+  await page.locator("#station-log .gt-lifespan-band").first().waitFor({ state: "attached" });
   assert.ok(await page.locator("#long-view .gt-window.gt-dashed").count());
   for (const [width, height] of [[1280, 900], [667, 320], [320, 680]]) {
     await page.setViewportSize({ width, height });
@@ -411,12 +415,20 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
             }
           }
           if (period.startsWith("1945")) {
-            const card = plot.locator('.gt-group-label[data-gt-action*="zone-us"]');
-            await plot.focus();
-            await card.focus();
-            const preview = await root.locator(".gt-preview").innerText();
-            for (const zone of ["us", "uk", "fr", "su"]) assert.ok(preview.includes(names.get(`zone-${zone}`)), label);
-            await page.keyboard.press("Escape");
+            const zones = ["zone-us", "zone-uk", "zone-fr", "zone-su"];
+            const groups = result.entries.filter(([kind, ids]) => kind === "group" && ids.some(id => zones.includes(id)));
+            assert.ok(groups.some(([, ids]) => ids.includes("zone-us") && ids.includes("zone-uk")),
+              `${label}: co-dated zones stay together`);
+            for (const [, ids] of groups) {
+              const card = plot.locator(`.gt-group-label[data-gt-action*='"${ids[0]}"']`);
+              await plot.focus();
+              await card.focus();
+              const preview = await root.locator(".gt-preview").innerText();
+              for (const zone of ids.filter(id => zones.includes(id))) {
+                assert.ok(preview.includes(names.get(zone)), `${label}: missing ${zone} in ${preview}`);
+              }
+              await page.keyboard.press("Escape");
+            }
           }
         }
       }

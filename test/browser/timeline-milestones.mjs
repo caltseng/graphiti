@@ -42,6 +42,8 @@ const mountLanes = (page, { orientation, presentationData, edges = [], data = la
   }
   window.probe?.destroy();
   document.body.replaceChildren(host);
+  window.probeStarts = Object.fromEntries(nodes.map(({ id, placement }) =>
+    [id, Number((placement.start ?? placement.date).value)]));
   window.probe = mountTimeline(host, model.value, { nodeLabel: (record) => record.label,
     ...(!fixedPlot && !hideLaneTitles && { laneTitle: (lane) => lane }),
     ...(fullHeight || fixedPlot ? { motion: { entrance: false } } : {}),
@@ -54,18 +56,27 @@ const mountLanes = (page, { orientation, presentationData, edges = [], data = la
 
 /** Card geometry along time beside the anchor geometry of the dated members, independent of printed dates. */
 const cards = (page) => page.evaluate(() => {
-  const vertical = window.probe.getView().orientation === "vertical";
+  const { orientation, domain } = window.probe.getView();
+  const vertical = orientation === "vertical";
   const along = (rect) => vertical ? rect.top : rect.left;
   const viewport = document.querySelector("#milestone-probe .gt-viewport");
   const box = viewport.getBoundingClientRect();
   const axis = viewport.parentElement.querySelector(".gt-axis").getBoundingClientRect();
   const right = box.left + viewport.clientLeft + viewport.clientWidth;
   const bottom = box.top + viewport.clientTop + viewport.clientHeight;
+  const world = viewport.querySelector(".gt-surface svg > g[transform]");
+  const origin = new DOMPoint().matrixTransform(world.getScreenCTM());
+  const inset = world.transform.baseVal.getItem(0).matrix[vertical ? "f" : "e"];
+  const projection = { start: domain.start, span: domain.end - domain.start,
+    origin: vertical ? origin.y : origin.x, length: (vertical ? viewport.clientHeight : viewport.clientWidth) - inset - 16 };
   const anchors = {};
   for (const mark of document.querySelectorAll("#milestone-probe g[data-gt-mark]")) {
-    const id = JSON.parse(mark.dataset.gtMark)[1];
-    for (const line of mark.querySelectorAll("line")) {
-      const point = new DOMPoint(Number(line.getAttribute("x1")), Number(line.getAttribute("y1"))).matrixTransform(line.getScreenCTM());
+    const [kind, payload] = JSON.parse(mark.dataset.gtMark);
+    const id = kind === "group" ? [...payload].sort((a, b) => window.probeStarts[a] - window.probeStarts[b] || a.localeCompare(b))[0] : payload;
+    for (const stroke of mark.querySelectorAll("line:not(.gt-lifespan-cap), circle.gt-anchor")) {
+      const circle = stroke.tagName === "circle";
+      const point = new DOMPoint(Number(stroke.getAttribute(circle ? "cx" : "x1")),
+        Number(stroke.getAttribute(circle ? "cy" : "y1"))).matrixTransform(stroke.getScreenCTM());
       const along = vertical ? point.y : point.x;
       anchors[id] = Math.min(anchors[id] ?? Infinity, along);
     }
@@ -74,17 +85,21 @@ const cards = (page) => page.evaluate(() => {
     .filter((card) => card.dataset.gtAction).map((card) => {
       const [kind, payload] = JSON.parse(card.dataset.gtAction);
       const rect = card.getBoundingClientRect();
-      return { kind, ids: kind === "group" ? payload : [payload], start: along(rect), visible: card.checkVisibility() && rect.width > 0,
+      return { kind, ids: kind === "group"
+        ? [...payload].sort((a, b) => window.probeStarts[a] - window.probeStarts[b] || a.localeCompare(b))
+        : [payload], start: along(rect), visible: card.checkVisibility() && rect.width > 0,
         left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width,
         fullyInPlot: rect.left >= axis.right - 1 &&
           rect.right <= right + 1 && rect.top >= box.top && rect.bottom <= bottom + 1,
         text: card.firstChild.textContent };
     });
-  return { anchors, cards: list, scroll: viewport.scrollLeft, right, bottom, axisRight: axis.right,
+  return { anchors, projection, cards: list, scroll: viewport.scrollLeft, right, bottom, axisRight: axis.right,
     overflow: viewport.scrollWidth - viewport.clientWidth };
 });
 
 const memberCard = ({ cards }, id) => cards.find((card) => card.ids.includes(id));
+const projectedYear = ({ projection }, year) =>
+  projection.origin + (days(year) - projection.start) * projection.length / projection.span;
 
 test("P0-04 / P0-06: cross-axis zoom opens co-dated cards and anchors all zoom inputs", async (t) => {
   const page = await pageFor(t, { viewport: { width: 1440, height: 900 }, hasTouch: true, reducedMotion: "reduce" },
@@ -301,8 +316,7 @@ for (const [width, height, dpr] of [[1440, 900, 1], [1227, 870, 1.5], [390, 844,
       `plot right=${drawn.right}, bottom=${drawn.bottom}, axis right=${drawn.axisRight}, ` +
       `scroll=${drawn.scroll}, overflow=${drawn.overflow}`);
     assert.ok(Math.abs(milestone.start - drawn.anchors.milestone) <= 2, "the card is anchored to its own date");
-    const expected = drawn.anchors["0-0"] + (drawn.anchors["15-2"] - drawn.anchors["0-0"]) *
-      (days(1907) - days(1054)) / (days(2016) - days(1054));
+    const expected = projectedYear(drawn, 1907);
     assert.ok(Math.abs(milestone.start - expected) <= 2, "the date is proportional to the full extent");
     assert.ok(milestone.fullyInPlot, "the entire 1907 card fits inside the plot, clear of the pinned axis");
     const control = page.locator("#milestone-probe .gt-group-label").filter({ hasText: /\b1907–now\b/ });
@@ -606,10 +620,9 @@ for (const [name, viewport, extra] of [
       assert.equal(milestone.ids[0], "b1907", `${orientation}: the milestone starts its own card`);
       assert.ok(milestone.visible, `${orientation}: the milestone card is visible`);
       // Geometry: the card starts at the 1907 anchor, and that anchor is proportional to the lane's own dates.
-      const { b1814, b1907, m1968 } = drawn.anchors;
+      const { b1907 } = drawn.anchors;
       assert.ok(Math.abs(milestone.start - b1907) <= 2, `${orientation}: card ${milestone.start} vs anchor ${b1907}`);
-      const days = (year) => Date.UTC(year, 0, 1) / 86_400_000;
-      const expected = b1814 + (m1968 - b1814) * (days(1907) - days(1814)) / (days(1968) - days(1814));
+      const expected = projectedYear(drawn, 1907);
       assert.ok(Math.abs(b1907 - expected) <= 1, `${orientation}: anchor ${b1907} is proportional (${expected})`);
       // Earlier members stay truthfully represented: each exactly once, each card at its own earliest member.
       const shown = drawn.cards.flatMap((card) => card.ids).filter((id) => baptist.includes(id)).sort();
@@ -671,7 +684,7 @@ test("P0-02 / N: a milestone keeps its membership and date through a 600px pan, 
     .map((node) => node.dataset.gtAction).join(" "));
   assert.match(edges, /split-1/, "the relationship into the milestone remains actionable");
   assert.match(edges, /split-2/, "the relationship out of the milestone remains actionable");
-  const card = page.locator(`#milestone-probe .gt-labels [data-gt-action='${JSON.stringify(["node", "b1907"])}']`);
+  const card = page.locator(`#milestone-probe .gt-labels .gt-node-label[data-gt-action='${JSON.stringify(["node", "b1907"])}']`);
   await card.focus();
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => window.probe.getView().selection?.id === "b1907");

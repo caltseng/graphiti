@@ -84,18 +84,32 @@ async function checkMonthsWindow(page, plot) {
       const x = box.left + box.width / 2, y = box.top + box.height / 2;
       return x > left && x < right && y > top && y < bottom && button.contains(document.elementFromPoint(x, y));
     });
-    const point = [0.5, 0.35, 0.65].map((fraction) => ({
-      x: left + (right - left) * 0.5, y: top + (bottom - top) * fraction,
-    })).find(({ x, y }) => {
+    // Dense true-date rails cover most of the lane, so scan a small grid for bare plot.
+    const point = [0.5, 0.35, 0.65, 0.2, 0.8].flatMap((across) => [0.5, 0.35, 0.65, 0.2, 0.8].map((fraction) => ({
+      x: left + (right - left) * across, y: top + (bottom - top) * fraction,
+    }))).find(({ x, y }) => {
       const hit = document.elementFromPoint(x, y);
       return surface.contains(hit) && !hit.closest("button");
     });
-    return { rails, nodes: surface.querySelectorAll("*").length, cards: cards.length,
+    const railIndex = new Map(rails.map((key, index) => [key, index]));
+    const lanes = new Map();
+    for (const button of cards) {
+      const index = railIndex.get(button.dataset.gtAction);
+      if (index === undefined) continue;
+      const lane = lanes.get(button.parentElement) ?? [];
+      lanes.set(button.parentElement, lane);
+      lane.push({ key: button.dataset.gtAction, index });
+    }
+    const outOfOrder = [...lanes.values()].flatMap((lane) =>
+      lane.slice(1).filter((card, at) => card.index < lane[at].index).map(({ key }) => key));
+    return { rails, nodes: surface.querySelectorAll("*").length, cards: cards.length, outOfOrder,
+      orderedCards: [...lanes.values()].flatMap((lane) => lane.length > 1 ? lane.map(({ key }) => key) : []),
       cardKeys: cards.map((button) => button.dataset.gtAction), point, dragging: surface.classList.contains("is-panning"),
       groups: cards.filter((button) => {
         if (!button.classList.contains("gt-group-label")) return false;
         const box = button.getBoundingClientRect();
-        return box.bottom > top && box.top < Math.min(bottom, innerHeight);
+        const x = box.left + box.width / 2, y = box.top + box.height / 2;
+        return x > left && x < right && y > top && y < Math.min(bottom, innerHeight);
       }).map((button) => button.dataset.gtAction),
       x: viewport.scrollLeft, range: viewport.scrollWidth - viewport.clientWidth,
       visibleRouteLayers: routes.filter((wire) => wire.style.display !== "none").length, routeLayers: routes.length,
@@ -127,6 +141,9 @@ async function checkMonthsWindow(page, plot) {
   const initialRails = new Set(start.rails);
   assert.ok(scrolled.rails.some((key) => !initialRails.has(key)), "lane drag reveals previously unmounted rails before release");
   assert.ok(scrolled.card?.[1] && scrolled.card[2] === 0, "newly visible cards keep names and keyboard access");
+  const initialCards = new Set(start.cardKeys);
+  assert.ok(scrolled.orderedCards.some((key) => !initialCards.has(key)), "the drag reveals cards that share a lane");
+  assert.deepEqual(scrolled.outOfOrder, [], "newly mounted cards keep lane paint and keyboard order");
   await scrollTo(start.x);
   const returned = await snapshot();
   assert.deepEqual(returned.rails, start.rails, "scrolling back restores rail order");
@@ -161,7 +178,8 @@ async function checkMonthsWindow(page, plot) {
   assert.ok(reveal, "the fixture has an internal relationship whose group starts outside one lane window");
   await scrollTo(reveal.fromFar ? 0 : near.range);
   const group = plot.locator(`.gt-group-label[data-gt-action=${JSON.stringify(reveal.key)}]`);
-  await group.hover({ timeout: 3_000 });
+  // A tall preview clamped to the window can cover its own card once open; the hover has landed by then.
+  await group.hover({ timeout: 3_000, force: true });
   await group.focus();
   await page.keyboard.press("Tab");
   assert.ok(await page.evaluate(() => Boolean(document.activeElement.closest(".gt-preview"))),

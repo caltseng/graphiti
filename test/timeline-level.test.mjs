@@ -313,6 +313,24 @@ test("V: vertical columns anchor every body at its true start and share one card
   assert.ok(layout.marks.every(({ label }) => label.y + label.height <= length));
 });
 
+test("P0-04: horizontal Fit keeps measured cards from overlapping at their true dates", () => {
+  const day = (date) => Date.parse(date) / 86400000;
+  const first = "1900-01-01", second = "1900-07-10";
+  const point = (id, value) => ({ id, kind: "event", at: { kind: "point", date: { value } } });
+  const { value: model } = createTimeline({ nodes: [point("wide", first), point("later", second)], edges: [] },
+    { placementOf: n => n.at, isStructural: () => false, lanes: { order: ["lane"], of: () => "lane" } });
+  const domain = { start: day(first), end: day(first) + 1000 };
+  const view = { ...resetTimelineView(model, domain), domain };
+  const layout = anchoredLayout(model, view, 1000, 0, 158, () => "Cluster", (entries) => entries.map(e => ({
+    width: e.kind === "node" && e.node.record.id === "wide" ? 240 : 158, height: 42,
+  })), () => undefined);
+  const [wide, later] = layout.marks;
+  assert.equal(layout.marks.length, 2);
+  assert.equal(wide.label.x, 0);
+  assert.equal(later.label.x, 190);
+  assert.ok(later.label.y >= wide.label.y + wide.label.height, "the wider card needs its own track");
+});
+
 test("P0-04: zoomed lanes place cards on the tracks that packing fitted within the lane", () => {
   const point = (id, year) => ({ id, kind: "event", lane: "church", at: { kind: "point", date: { value: year } } });
   const depth = { england: 41, reformation: 84, settlement: 84 };

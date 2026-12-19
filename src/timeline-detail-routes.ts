@@ -22,6 +22,9 @@ export interface DetailRelationships<N extends GraphNode, E extends GraphEdge> {
   viewportCross: number;
   decades: boolean;
   overview: boolean;
+  narrowOverview: boolean;
+  /** Plots under 600 CSS px retry a caption at a narrower wrap before moving it to Key and lists. */
+  narrowPlot?: boolean;
   displayDate?: (placement: NormalizedPlacement) => string;
   anchoredCards: boolean;
   summary?: (edges: readonly E[]) => string | undefined;
@@ -40,36 +43,73 @@ const targetList = new Intl.ListFormat("en");
 
 // Lane-axis buckets narrow the search; the exact overlap test still decides placement.
 function captionSpace(initial: readonly Rect[], cross: "x" | "y") {
-  const bins = new Map<number, Rect[]>();
+  // Cells on both axes keep each probe to nearby rects; rects spanning many along cells (lifespan rails) stay in a
+  // per-column list instead of filling every cell they cross.
+  const along = cross === "x" ? "y" : "x";
   const span = cross === "x" ? "width" : "height";
+  const alongSpan = cross === "x" ? "height" : "width";
   const cell = (value: number) => Math.floor(value / 64);
+  const alongCell = (value: number) => Math.floor(value / 256);
+  const longCells = 16;
+  const cells = new Map<number, Map<number, Rect[]>>();
+  const long = new Map<number, Rect[]>();
   const placed: Rect[] = [];
+  const push = <K>(map: Map<K, Rect[]>, key: K, rect: Rect) => {
+    const list = map.get(key);
+    if (list) list.push(rect);
+    else map.set(key, [rect]);
+  };
+  const isLong = (rect: Rect) => alongCell(rect[along] + rect[alongSpan]) - alongCell(rect[along]) > longCells;
   const add = (rect: Rect) => {
     placed.push(rect);
+    const wide = isLong(rect);
     for (let i = cell(rect[cross]); i <= cell(rect[cross] + rect[span]); i++) {
-      const bin = bins.get(i);
-      if (bin) bin.push(rect);
-      else bins.set(i, [rect]);
+      if (wide) {
+        push(long, i, rect);
+        continue;
+      }
+      let column = cells.get(i);
+      if (!column) cells.set(i, column = new Map());
+      for (let j = alongCell(rect[along]); j <= alongCell(rect[along] + rect[alongSpan]); j++) push(column, j, rect);
     }
+  };
+  const pop = <K>(map: Map<K, Rect[]>, key: K) => {
+    const list = map.get(key)!;
+    list.pop();
+    if (!list.length) map.delete(key);
   };
   for (const rect of initial) add(rect);
   return {
     add,
     get length() { return placed.length; },
-    blocked(rect: Rect, gap: number) {
+    blocked(rect: Rect, gap: number) { return this.blocker(rect, gap) !== undefined; },
+    /** The first placed rect the probe overlaps, so a search can test it first at nearby positions. */
+    blocker(rect: Rect, gap: number): Rect | undefined {
+      const overlaps = (other: Rect) => routeLabelOverlaps(rect, other, gap);
+      const first = alongCell(rect[along] - gap), last = alongCell(rect[along] + rect[alongSpan] + gap);
       for (let i = cell(rect[cross] - gap); i <= cell(rect[cross] + rect[span] + gap); i++) {
-        const bin = bins.get(i);
-        if (bin?.some((other) => routeLabelOverlaps(rect, other, gap))) return true;
+        const hit = long.get(i)?.find(overlaps);
+        if (hit) return hit;
+        const column = cells.get(i);
+        if (column) for (let j = first; j <= last; j++) {
+          const found = column.get(j)?.find(overlaps);
+          if (found) return found;
+        }
       }
-      return false;
+      return undefined;
     },
     reset(length: number) {
       while (placed.length > length) {
         const rect = placed.pop()!;
+        const wide = isLong(rect);
         for (let i = cell(rect[cross]); i <= cell(rect[cross] + rect[span]); i++) {
-          const bin = bins.get(i)!;
-          bin.pop();
-          if (!bin.length) bins.delete(i);
+          if (wide) {
+            pop(long, i);
+            continue;
+          }
+          const column = cells.get(i)!;
+          for (let j = alongCell(rect[along]); j <= alongCell(rect[along] + rect[alongSpan]); j++) pop(column, j);
+          if (!column.size) cells.delete(i);
         }
       }
     },
@@ -119,8 +159,11 @@ export function planDetailRelationships<N extends GraphNode, E extends GraphEdge
       const qualifier = !phrase && description !== type ? ` (${description})` : "";
       const sentence = (edges.length > 1 && detail.summary?.(edges.map((e) => e.record))?.trim()) ||
         `${detail.label(record.source)} ${relation} ${targets}${qualifier}`;
-      const title = `${sentence} \u00b7 ${date}`;
-      const caption = `${detail.headlines?.get(record.id) ?? sentence} \u00b7 ${detail.displayDate?.(placement) ?? date}`;
+      const captionDate = detail.displayDate?.(placement) ?? date;
+      const title = `${sentence} \u00b7 ${captionDate}`;
+      const heading = detail.headlines?.get(record.id);
+      const short = [heading, type].find((text) => text && text.length <= 32) ?? "Relationship";
+      const caption = `${short} \u00b7 ${captionDate}`;
       const destination = marks.get(record.target)?.entry;
       const spoken = detail.overview && edges.length > 1 && destination?.kind === "group" &&
         edges.every(e => marks.get(e.record.target)?.entry === destination)
@@ -137,23 +180,25 @@ export function planDetailRelationships<N extends GraphNode, E extends GraphEdge
 export function detailCaptionTexts<N extends GraphNode, E extends GraphEdge>(
   plan: ReturnType<typeof planDetailRelationships<N, E>>, detail: DetailRelationships<N, E>,
 ) {
-  const texts = new Set<string>();
+  const badges = new Set<string>(), endpoints = new Set<string>();
   const { marks, starts, branches } = plan;
   for (const { caption, edges, emphasis, putInOverflow } of branches) {
     if (emphasis === "quiet") continue;
-    if (!putInOverflow) texts.add(caption);
+    if (!putInOverflow) badges.add(caption);
     // A continuation can change between a curve and a stub as the reader scrolls.
     for (const { record: { source, target } } of edges) {
-      if (marks.has(source) || starts.has(source)) texts.add(`To ${detail.label(target)}`);
-      if (marks.has(target) || starts.has(target)) texts.add(`From ${detail.label(source)}`);
+      if (marks.has(source) || starts.has(source)) endpoints.add(`To ${detail.label(target)}`);
+      if (marks.has(target) || starts.has(target)) endpoints.add(`From ${detail.label(source)}`);
     }
   }
-  return texts;
+  return { badges, endpoints };
 }
+
+export type MeasureDetailCaption = (text: string, endpoint?: boolean, narrow?: boolean) => LabelSize;
 
 export function* renderDetailRelationships<N extends GraphNode, E extends GraphEdge>(
   frame: PlotMarks, view: TimelineView, size: LabelSize, layout: ReturnType<typeof layoutTimeline<N, E>>,
-  wires: SVGGElement, labels: HTMLElement, occupied: Rect[], action: PlotAction, fit: PlotLabel, measure: (text: string) => LabelSize,
+  wires: SVGGElement, labels: HTMLElement, occupied: Rect[], action: PlotAction, fit: PlotLabel, measure: MeasureDetailCaption,
   detail: DetailRelationships<N, E>, axisCross: number,
   memberOrigins: ReadonlyMap<string, Point>,
   measureBatch?: <T>(reads: readonly (() => T)[]) => T[],
@@ -174,26 +219,37 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
   const onPathBlocked = (rect: Rect) => space.blocked(rect, 2);
   const put = (button: HTMLButtonElement, text: string, p: Point, parent: SVGGElement,
     curve?: { path: PathGeometry; length: number }, retained = false) => {
-    const box = measure(text);
+    const endpoint = button.classList.contains("gt-wire-stub");
+    const box = measure(text, endpoint);
     const onPath = curve && placeRouteLabel(curve.path, box, bounds, onPathBlocked,
       { width: bounds.x + bounds.width, height: bounds.y + bounds.height }, curve.length);
-    let rect = onPath;
     // A leader can move the sentence, never the date. Try nearest clear space first.
-    const candidate = { ...box, x: 0, y: 0 };
-    const maxX = bounds.x + bounds.width - box.width, maxY = bounds.y + bounds.height - box.height;
-    for (let r = 0; !rect && r <= 240 && box.width <= bounds.width && box.height <= bounds.height; r += 16) {
-      for (let dx = -r; dx <= r && !rect; dx += 16) {
-        const x = Math.max(bounds.x, Math.min(maxX, p.x + dx - box.width / 2));
-        const upper = r - Math.abs(dx);
-        for (const dy of upper ? [upper, -upper] : [0]) {
-          candidate.x = x;
-          candidate.y = Math.max(bounds.y, Math.min(maxY, p.y + dy - box.height / 2));
-          if (space.blocked(candidate, 3)) continue;
-          rect = { ...candidate };
-          break;
+    const nearest = (box: LabelSize) => {
+      const candidate = { ...box, x: 0, y: 0 };
+      const maxX = bounds.x + bounds.width - box.width, maxY = bounds.y + bounds.height - box.height;
+      // Neighbouring positions are usually blocked by the same rects; test those before the spatial index.
+      const recent: Rect[] = [];
+      for (let r = 0; r <= 240 && box.width <= bounds.width && box.height <= bounds.height; r += 16) {
+        for (let dx = -r; dx <= r; dx += 16) {
+          const x = Math.max(bounds.x, Math.min(maxX, p.x + dx - box.width / 2));
+          const upper = r - Math.abs(dx);
+          for (const dy of upper ? [upper, -upper] : [0]) {
+            candidate.x = x;
+            candidate.y = Math.max(bounds.y, Math.min(maxY, p.y + dy - box.height / 2));
+            if (recent.some(other => routeLabelOverlaps(candidate, other, 3))) continue;
+            const hit = space.blocker(candidate, 3);
+            if (!hit) return { ...candidate };
+            if (recent.unshift(hit) > 4) recent.pop();
+          }
         }
       }
-    }
+      return undefined;
+    };
+    // A caption wraps narrower before it gives up its place beside the plot.
+    const near = onPath ? undefined : nearest(box);
+    const narrow = onPath || near || !detail.narrowPlot ? undefined : nearest(measure(text, endpoint, true));
+    const rect = onPath ?? near ?? narrow;
+    button.classList.toggle("gt-edge-label-wrap", !endpoint && !!narrow);
     if (!rect) {
       visibility?.forget(button);
       button.classList.remove("gt-edge-label", "gt-edge-label-text");
@@ -213,7 +269,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
   const scrolling: { a: number; b: number; paint: (state: ClipState) => void }[] = [];
   const captions: (() => void)[] = [];
   const permanentTips: (() => void)[] = [];
-  const labelTexts = new Set<string>();
+  const badgeTexts = new Set<string>(), endpointTexts = new Set<string>();
   const batchSize = 12;
   let processed = 0;
   for (const { edges, title, caption, spoken, ids, emphasis, putInOverflow } of branches) {
@@ -254,7 +310,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
       const segment = element("g", {}, wire);
       const name = detail.label(other);
       const text = `${prefix} ${name}`;
-      if (emphasis !== "quiet") labelTexts.add(text);
+      if (emphasis !== "quiet") endpointTexts.add(text);
       const drawTip = () => stroke(`M ${coords(at)} L ${coords(tip)}`, segment);
       // A node trace snapshots every stroke, including continuations revealed by later scrolling.
       const eagerStroke = permanent || detail.traceContinuations;
@@ -327,7 +383,9 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
         (vertical ? card.height : card.width))), card[cross] + (vertical ? card.width : card.height)) :
         b);
       const remote = (emphasis !== "member" &&
-        Math.abs(detail.timeline.lanes.indexOf(fromLane) - detail.timeline.lanes.indexOf(toLane)) > 1) ||
+        (detail.narrowOverview && fromLane !== toLane && sm && tm &&
+          sm.glyph.kind !== "point" && tm.glyph.kind !== "point" ||
+          Math.abs(detail.timeline.lanes.indexOf(fromLane) - detail.timeline.lanes.indexOf(toLane)) > 1)) ||
         !sm || !tm ||
         !a || !b || !frame.visible(b[along]) || !frame.visible(datesAt ?? a[along]) ||
         Math.abs(a[cross] - b[cross]) >= detail.viewportCross - axisCross;
@@ -368,10 +426,14 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
     if (labelAt) {
       const anchor = labelAt;
       if (putInOverflow) {
+        badge.textContent = title;
         overflow.push(badge);
       } else {
-        labelTexts.add(caption);
-        captions.push(() => put(badge, caption, anchor, wire, labelCurve, retained));
+        badgeTexts.add(caption);
+        captions.push(() => {
+          put(badge, caption, anchor, wire, labelCurve, retained);
+          if (overflow.at(-1) === badge) badge.textContent = title;
+        });
       }
     }
     if (visibility && left !== Infinity) {
@@ -384,7 +446,8 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
     }
   }
   if (chunked) yield;
-  const reads = [...labelTexts].map((text) => () => measure(text));
+  const reads = [...Array.from(badgeTexts, text => () => measure(text)),
+    ...Array.from(endpointTexts, text => () => measure(text, true))];
   if (measureBatch && batchCaptionProbes) {
     for (let i = 0; i < reads.length; i += 64) {
       if (i) yield;
@@ -405,7 +468,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
   if (view.focusedLane === undefined) yield* placeCaptions(permanentTips);
   const fixedRects = space.length, fixedOverflow = overflow.length;
   let prior = "";
-  return { overflow, paintLaneContinuations: (scroll: number, near = scroll + axisCross, far = scroll + detail.viewportCross) => {
+  return { terminals, overflow, paintLaneContinuations: (scroll: number, near = scroll + axisCross, far = scroll + detail.viewportCross) => {
     const outside = (x: number) => x < near || x > far;
     const mask = scrolling.map(({ a, b }) => Number(outside(a)) + Number(outside(b))).join("");
     if (mask === prior) return;

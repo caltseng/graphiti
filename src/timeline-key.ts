@@ -1,9 +1,10 @@
 import type { TimelineLevel } from "./timeline-level.js";
 
 const foundationEncodings = {
-  duration: "Start dot / lifespan",
-  group: "Group span / outlined card",
-  uncertain: "Precision or uncertainty",
+  duration: "Named line: when a record existed",
+  start: "Dot: exact start",
+  group: "Named band: records grouped where cards would collide",
+  uncertain: "Dashes: date or span is uncertain",
   leader: "Label guide",
   structural: "Source to target",
   reference: "Non-structural relationship",

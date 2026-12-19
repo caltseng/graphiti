@@ -10,7 +10,8 @@ test("L: detail wires retain dated fan-outs and name both tips of a distant conn
   await page.locator("#states-period").selectOption("1936-01-01/1950-01-01");
   await nextFrame(page);
   const badge = root.locator('.gt-edge-label[data-gt-action*="nazi>zone-us"][data-gt-action*="nazi>zone-su"]');
-  assert.match(await badge.innerText(), /Nazi Germany.*four Allied occupation zones.*1945/);
+  assert.doesNotMatch(await badge.innerText(), /Nazi Germany/);
+  assert.match(await badge.getAttribute("title"), /Nazi Germany.*four Allied occupation zones.*1945/);
   const [, members] = JSON.parse(await badge.getAttribute("data-gt-action"));
   assert.deepEqual(members, ["nazi>zone-fr", "nazi>zone-su", "nazi>zone-uk", "nazi>zone-us"]);
   const actual = await root.locator('.gt-calendar-route[data-route-ids*="nazi>zone-us"] circle').first()
@@ -37,7 +38,7 @@ test("L: detail wires retain dated fan-outs and name both tips of a distant conn
   assert.equal(await page.evaluate(() => document.activeElement?.dataset.gtAction), '["node","nazi"]');
 });
 
-test("L: grouped sources connect from their own lifespan tracks in both orientations", async t => {
+test("L: grouped sources connect from the shared lifespan band in both orientations", async t => {
   const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
   await page.evaluate(async () => {
     const { createTimeline } = await import("/dist/timeline.js");
@@ -61,8 +62,10 @@ test("L: grouped sources connect from their own lifespan tracks in both orientat
     assert.equal(await page.locator('.gt-group-label[data-gt-action*="zone-uk"][data-gt-action*="zone-us"]').count(), 1, orientation);
     assert.equal(await page.locator('.gt-node-label[data-gt-action*= "bizone"]').count(), 1, orientation);
     const cross = orientation === "vertical" ? "x" : "y";
+    const band = page.locator('.gt-lifespan[data-gt-mark*="zone-uk"][data-gt-mark*="zone-us"] .gt-lifespan-band');
+    assert.equal(await band.count(), 1);
+    const track = await band.getAttribute(`${cross}1`);
     for (const zone of ["zone-uk", "zone-us"]) {
-      const track = await page.locator(`line[data-member="${zone}"]`).getAttribute(`${cross}1`);
       const dot = page.locator(`.gt-calendar-route[data-route-ids*="${zone}>bizone"] .gt-route-source`);
       assert.equal(await dot.getAttribute(`c${cross}`), track);
     }
@@ -176,13 +179,18 @@ test("L: world routes retain grouped targets and offscreen sources at their real
     node.scrollTop = node.scrollHeight;
   });
   await nextFrame(page);
-  const visible = () => viewport.evaluate(node => {
-    const glyph = node.querySelector('.gt-anchor[data-node="chain-50"]').getBoundingClientRect();
+  const anchor = Date.UTC(1998, 6, 1001) / 86400000;
+  const visible = () => viewport.evaluate((node, day) => {
+    const band = node.querySelector('.gt-lifespan[data-gt-mark*="chain-50"] .gt-lifespan-band');
+    const { start, end } = window.probe.getView().domain;
+    const svg = node.querySelector(".gt-surface svg");
+    const inset = Number(/translate\(([\d.]+)/.exec(band.parentNode.parentNode.parentNode.getAttribute("transform"))[1]);
+    const point = new DOMPoint((day - start) / (end - start) * (svg.width.baseVal.value - inset - 16),
+      band.y1.baseVal.value).matrixTransform(band.getScreenCTM());
     const plot = node.getBoundingClientRect();
     const axis = node.closest(".graphiti-timeline").querySelector(".gt-axis").getBoundingClientRect();
-    return glyph.top >= axis.bottom && glyph.bottom <= plot.bottom &&
-      glyph.left >= plot.left && glyph.right <= plot.right;
-  });
+    return point.y >= axis.bottom && point.y <= plot.bottom && point.x >= plot.left && point.x <= plot.right;
+  }, anchor);
   assert.ok(await viewport.evaluate(node => node.scrollTop > 0));
   assert.equal(await visible(), false);
   const grouped = page.locator('.gt-external-list .gt-show-endpoint[title="To chain-50"]');
@@ -191,7 +199,6 @@ test("L: world routes retain grouped targets and offscreen sources at their real
   await nextFrame(page);
   const { domain, selection } = await viewOf(page);
   assert.deepEqual(selection, { kind: "node", id: "chain-50" });
-  const anchor = Date.UTC(1998, 6, 1001) / 86400000;
   assert.ok(domain.start <= anchor && anchor < domain.end);
   assert.ok(await visible(), "the requested glyph clears the pinned axis and the plot edges");
   assert.equal(domain.end - domain.start, initial.domain.end - initial.domain.start);
@@ -334,10 +341,13 @@ test("L: a simple succession preserves its dated action when its decades caption
     assert.equal(await scope.locator(`.gt-labels ${edge}`).count(), Number(plotted));
     if (!plotted) await scope.getByRole("button", { name: "Key and lists", exact: true }).click();
     const sentence = scope.locator(`${plotted ? ".gt-labels" : ".gt-lists"} ${edge}`);
-    assert.match(await sentence.textContent(), plotted
-      ? /Democratic Federal Yugoslavia became Federal People's Republic of Yugoslavia.*Nov 1945/
-      : /1945.*Democratic Federal Yugoslavia became Federal People's Republic of Yugoslavia/);
-    if (plotted) assert.match(await sentence.getAttribute("aria-label"), /Nov 1945/);
+    if (plotted) {
+      assert.match(await sentence.textContent(), /^succession · Nov 1945$/i);
+      assert.match(await sentence.getAttribute("title"),
+        /Democratic Federal Yugoslavia became Federal People's Republic of Yugoslavia.*Nov 1945/);
+      assert.match(await sentence.getAttribute("aria-label"), /Nov 1945/);
+    } else assert.match(await sentence.textContent(),
+      /1945.*Democratic Federal Yugoslavia became Federal People's Republic of Yugoslavia/);
     if (!plotted) {
       await scope.getByRole("button", { name: "Key and lists", exact: true }).click();
       const tip = scope.locator('.gt-labels .gt-wire-stub[data-gt-action*="nazi>zone-us"]').filter({ hasText: "To American occupation zone" });
@@ -475,7 +485,8 @@ test("L: calendar names groups, fits route badges and preserves exact relationsh
     assert.ok(await root.locator(".gt-labels :is(.gt-label, .gt-lane-title, .gt-edge-label)").evaluateAll((labels) =>
       labels.every((e) => e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1)));
     assert.ok(await plot.locator(".gt-calendar-route path[d*=' C ']").count(), "sweeping bends remain on the plot");
-    const group = plot.getByRole("button", { name: /Inland signal service.*2 members.*2000.*2001/ });
+    const group = plot.getByRole("button", { name: /Inland signal service.*2 members.*2000.*2001/ })
+      .and(plot.locator(".gt-group-label"));
     const preview = root.locator(".gt-preview");
     const unchanged = await viewOf(page);
     await group.hover();
@@ -548,7 +559,8 @@ test("L: calendar names groups, fits route badges and preserves exact relationsh
 
     const name = /2 Split relationships: Original Maritime.*\u2192 Inland signal service/;
     const badge = root.getByRole("button", { name });
-    assert.match(await badge.textContent(), /Original Maritime.*Split.*Fern Watch.*1952/);
+    assert.equal(await badge.textContent(), "Split \u00b7 1952");
+    assert.match(await badge.getAttribute("title"), /Original Maritime.*Split.*Fern Watch.*1952/);
     await badge.hover();
     await preview.getByRole("button", { name: /Select: Original Maritime.*Heath Watch.*Transfer of the Heath service.*1952/ }).waitFor();
     await page.keyboard.press("Escape");
