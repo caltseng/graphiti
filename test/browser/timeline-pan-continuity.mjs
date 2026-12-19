@@ -35,6 +35,7 @@ test("P0-04: a partial set of occupation zones keeps its lane era across zoom le
       assert.equal(await group.evaluate(node => node.firstChild.textContent), "Allied occupation of Germany");
       assert.match(await group.getAttribute("aria-label"), /Allied occupation of Germany.*1945 to 1949/);
       assert.equal(await track.locator(".gt-lifespan-band").count(), 1, "the cluster draws one era track");
+      assert.equal(await track.locator(".gt-anchor").count(), 0, "the year-only earliest member is not an exact start");
       assert.equal(await members.count(), 0, "closed groups do not show anonymous member tracks");
     }
     const member = page.locator('.gt-duration[data-member="de-empire"]');

@@ -1782,7 +1782,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           const probe = timelineButton(doc, text);
           probe.className = "gt-lifespan-name";
           styleMeasurement(probe, maxWidth, true);
-          probe.style.minInlineSize = "min-content";
+          probe.style.minInlineSize = "0";
           return probe;
         }, "cards"),
       restoreLifespanFocus: (card?: HTMLButtonElement) => (card ?? viewport).focus({ preventScroll: true }),

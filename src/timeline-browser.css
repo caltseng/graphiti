@@ -1106,12 +1106,9 @@
   outline-offset: -2px;
 }
 .graphiti-timeline :is(.gt-surface, .gt-measure) :is(.gt-dated-card, .gt-group-label, .gt-lifespan-name) {
-  overflow-wrap: normal;
+  overflow-wrap: break-word;
   word-break: normal;
   hyphens: none;
-}
-.graphiti-timeline :is(.gt-surface, .gt-measure) :is(.gt-dated-card, .gt-group-label) {
-  overflow-wrap: break-word;
 }
 .graphiti-timeline .gt-lifespan-name {
   background: var(--gt-paper);

@@ -173,7 +173,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   const trackBounds = new Map<HTMLElement, RailBounds[]>();
   const tracks = new Map<string, {
     target: SVGGElement; card: HTMLButtonElement; label: Box; rail: number; start: number; end: number;
-    makeControl: () => HTMLButtonElement; parent: HTMLElement; text: string; name?: HTMLButtonElement;
+    bounds: RailBounds; makeControl: () => HTMLButtonElement; parent: HTMLElement; text: string; name?: HTMLButtonElement;
     hitWidth?: number; alternateSides?: readonly number[];
     anchor?: number; cross?: number; nameSize?: LabelSize; mode?: "name" | "hit" | "hidden";
   }>();
@@ -211,10 +211,14 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     const target = element("g", { "data-gt-mark": key, class: "gt-lifespan" }, trackLayer);
     if (emphasis) target.dataset.story = emphasis;
     const cross = origin[across];
+    let exactStart = !glyph.startPrecision && glyph.kind !== "uncertain" && !isGroup;
     for (const node of members) {
       const member = isGroup ? glyphFor({ kind: "node", node }, scale.project) : glyph;
       memberOrigins.set(node.record.id, point(member.start, cross));
-      if (isGroup) memberGroups.set(actionKey("node", node.record.id), key);
+      if (isGroup) {
+        memberGroups.set(actionKey("node", node.record.id), key);
+        exactStart ||= member.start === glyph.start && !member.startPrecision && member.kind !== "uncertain";
+      }
       noteDetailCardDates(node.placement, frame.noteEncoding);
     }
     const ongoing = glyph.ending === "ongoing" || isGroup && members.some(({ placement }) =>
@@ -252,15 +256,16 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     for (const range of [glyph.startPrecision, glyph.endPrecision]) {
       if (range && range[0] !== range[1]) line(point(range[0], cross), point(range[1], cross), "gt-window gt-dashed", target);
     }
-    if (!glyph.startPrecision && glyph.kind !== "uncertain") {
+    if (exactStart) {
       element("circle", { cx: origin.x, cy: origin.y, r: 3.5, class: "gt-anchor",
         ...(!isGroup ? { "data-node": id } : {}) }, target);
     }
     const last = Math.max(end, glyph.startPrecision?.[1] ?? end, glyph.endPrecision?.[1] ?? end);
     if (last > glyph.start) {
       const strokeWidth = isGroup ? 10 : 3;
+      const railBounds = { rail: cross, start: glyph.start, end: last, width: strokeWidth };
       const bounds = trackBounds.get(parent) ?? [];
-      bounds.push({ rail: cross, start: glyph.start, end: last, width: strokeWidth });
+      bounds.push(railBounds);
       trackBounds.set(parent, bounds);
       const box = point(glyph.start, cross - strokeWidth / 2);
       occupied.push({ ...box, width: vertical ? strokeWidth : last - glyph.start,
@@ -272,7 +277,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
         return control;
       };
       tracks.set(key, { target, card: button, label, rail: cross, start: glyph.start,
-        end: last, makeControl, parent, text });
+        end: last, bounds: railBounds, makeControl, parent, text });
     }
   }
   let captionBoxes = new Map<HTMLElement, Box>();
@@ -288,6 +293,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     const visibleCaptions: Box[] = [];
     for (const [button, rect] of captionBoxes) if (inWindow(rect) && button.isConnected) visibleCaptions.push(rect);
     const visibleObstacles = new Map<HTMLElement, { cards: Box[]; rails: RailBounds[] }>();
+    const laneRanges = layout.laneBands.filter(({ cross }) => cross[0] < crossFar + 5 && cross[1] > crossNear - 5);
     const names: Box[] = [];
     for (const track of tracks.values()) {
       const { label, rail, start, end, parent } = track;
@@ -315,34 +321,50 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
         // Positions repeat from the record's true start, not the viewport edge.
         const first = start + room + 4, step = spacing(room);
         const repeat = first + step * Math.max(0, Math.ceil((near - first) / step - 1e-8));
-        let obstacles = visibleObstacles.get(parent);
-        if (!obstacles) {
-          obstacles = {
-            cards: cardsByLane.get(parent)!.filter(inWindow),
-            rails: bounds.filter(other => other.start < far && other.end > near &&
-              other.rail + other.width / 2 > crossNear && other.rail - other.width / 2 < crossFar),
-          };
-          visibleObstacles.set(parent, obstacles);
-        }
-        const { cards, rails } = obstacles;
-        const clear = (at: number, cross: number) => {
+        const sides = new Map<number, { cards: Box[]; rails: RailBounds[] }>();
+        const obstaclesAt = (side: number) => {
+          const known = sides.get(side);
+          if (known) return known;
+          const crosses = (box: Box) => box[across] < side + depth && box[across] + box[acrossSize] > side;
+          const cards = [...names.filter(crosses), ...visibleCaptions.filter(crosses)];
+          const rails: RailBounds[] = [];
+          for (const lane of laneRanges) {
+            if (lane.cross[0] >= side + depth + 5 || lane.cross[1] <= side - 5) continue;
+            const wrapper = lanes.get(lane.id)!;
+            let obstacles = visibleObstacles.get(wrapper);
+            if (!obstacles) {
+              obstacles = {
+                cards: (cardsByLane.get(wrapper) ?? []).filter(inWindow),
+                rails: (trackBounds.get(wrapper) ?? []).filter(other => other.start < far && other.end > near),
+              };
+              visibleObstacles.set(wrapper, obstacles);
+            }
+            for (const box of obstacles.cards) if (crosses(box)) cards.push(box);
+            for (const other of obstacles.rails) if (other !== track.bounds &&
+                other.rail - other.width / 2 < side + depth && other.rail + other.width / 2 > side) rails.push(other);
+          }
+          const result = { cards, rails };
+          sides.set(side, result);
+          return result;
+        };
+        const clear = (at: number, { cards, rails }: ReturnType<typeof obstaclesAt>) => {
           if (at < near || at + room > far) return false;
-          const overlaps = (box: Box) => box[along] < at + room && box[along] + box[alongSize] > at &&
-            box[across] < cross + depth && box[across] + box[acrossSize] > cross;
-          return !cards.some(overlaps) && !names.some(overlaps) &&
-            !rails.some(other => other.rail !== rail && other.start < at + room && other.end > at &&
-              other.rail - other.width / 2 < cross + depth && other.rail + other.width / 2 > cross) &&
-            !visibleCaptions.some(overlaps);
+          return !cards.some(box => box[along] < at + room && box[along] + box[alongSize] > at) &&
+            !rails.some(other => other.start < at + room && other.end > at);
         };
         const findAnchor = (candidate: number) => {
           if (!crossFits(candidate)) return undefined;
+          const obstacles = obstaclesAt(candidate);
           for (let at = repeat; at <= end && at + room <= far; at += step) {
-            if (clear(at, candidate)) return at;
+            if (clear(at, obstacles)) return at;
           }
-          return [end - room, start, start - room, end].find(at => clear(at, candidate));
+          return [end - room, start, start - room, end].find(at => clear(at, obstacles));
         };
         const opposite = vertical ? rail - depth : rail;
-        for (const side of [cross, opposite]) {
+        const clippedSide = Math.max(crossNear, Math.min(cross, crossFar - depth));
+        const adjacent = [cross, opposite];
+        if (!adjacent.includes(clippedSide)) adjacent.push(clippedSide);
+        for (const side of adjacent) {
           const anchor = findAnchor(side);
           if (anchor !== undefined) return { anchor, cross: side, size };
         }
@@ -358,24 +380,19 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
         }
         // A clear interval can fall between repeating positions. Keep a surviving world anchor,
         // otherwise jump past each obstruction until this name fits beside the visible rail.
-        for (const side of [cross, opposite, ...alternate]) {
+        for (const side of [...adjacent, ...alternate]) {
           if (!crossFits(side)) continue;
+          const obstacles = obstaclesAt(side);
           const low = Math.max(near, start - room), high = Math.min(far - room, end);
           if (track.mode === "name" && track.cross === side && track.anchor !== undefined &&
-              track.anchor >= low && track.anchor <= high && clear(track.anchor, side)) {
+              track.anchor >= low && track.anchor <= high && clear(track.anchor, obstacles)) {
             return { anchor: track.anchor, cross: side, size };
           }
           const nextFree = (at: number) => {
             let next = at;
-            const visit = (box: Box) => {
-              if (box[across] < side + depth && box[across] + box[acrossSize] > side &&
-                  box[along] < at + room) next = Math.max(next, box[along] + box[alongSize]);
-            };
-            cards.forEach(visit);
-            names.forEach(visit);
-            visibleCaptions.forEach(visit);
-            for (const other of rails) if (other.rail !== rail && other.rail - other.width / 2 < side + depth &&
-                other.rail + other.width / 2 > side && other.start < at + room) next = Math.max(next, other.end);
+            for (const box of obstacles.cards) if (box[along] < at + room)
+              next = Math.max(next, box[along] + box[alongSize]);
+            for (const other of obstacles.rails) if (other.start < at + room) next = Math.max(next, other.end);
             return next;
           };
           for (let at = low; at <= high;) {

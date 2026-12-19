@@ -517,9 +517,14 @@ test("P0-02: clipped continuation fits its name and keeps focus in the plot when
   assert.deepEqual(shortWindow, { text: "Archive", fits: true }, "a strip between repeating positions still shows the name");
 });
 
-test("P0-02: clipped continuation names do not cover an adjacent lane's name", async (t) => {
+for (const startsInView of [false, true]) {
+  test(`P0-02: clipped continuation names do not cover an adjacent lane's ${startsInView ? "start card" : "name"}`,
+    t => assertAdjacentNames(t, startsInView));
+}
+
+async function assertAdjacentNames(t, startsInView) {
   const page = await pageFor(t, { viewport: { width: 1100, height: 880 } });
-  await page.evaluate(async () => {
+  await page.evaluate(async (startsInView) => {
     const { createTimeline } = await import("/dist/timeline.js");
     const { mountTimeline } = await import("/dist/timeline-browser.js");
     const clip = document.createElement("section");
@@ -530,7 +535,8 @@ test("P0-02: clipped continuation names do not cover an adjacent lane's name", a
     document.body.replaceChildren(clip);
     const names = ["Archive", "Records"];
     const model = createTimeline({ nodes: names.map(id => ({ id, kind: "body" })), edges: [] }, {
-      placementOf: () => ({ kind: "interval", start: { value: "1801-01-01" },
+      placementOf: node => ({ kind: "interval", start: { value: startsInView && node.id === "Archive"
+        ? "1830-01-01" : "1801-01-01" },
         end: { kind: "known", date: { value: "2024-01-01" } } }),
       isStructural: () => false, lanes: { order: names, of: node => node.id },
     });
@@ -542,7 +548,7 @@ test("P0-02: clipped continuation names do not cover an adjacent lane's name", a
     chart.setView({ ...chart.getView(), domain: {
       start: Date.UTC(1830, 0, 1) / 86_400_000, end: Date.UTC(2020, 0, 1) / 86_400_000,
     } });
-  });
+  }, startsInView);
   const clip = page.locator("body > section");
   await nextFrame(page);
   await clip.evaluate((clip) => {
@@ -553,18 +559,65 @@ test("P0-02: clipped continuation names do not cover an adjacent lane's name", a
     clip.scrollLeft = first - 24;
   });
   await nextFrame(page);
-  const evidence = await clip.evaluate((clip) => {
-    const controls = [...clip.querySelectorAll(".gt-lifespan-name:not(.gt-lifespan-hit)")];
+  const evidence = await clip.evaluate((clip, startsInView) => {
+    const controls = [...clip.querySelectorAll(".gt-lifespan-name:not(.gt-lifespan-hit)" +
+      (startsInView ? ', .gt-dated-card[data-gt-action*="Archive"]' : ""))];
     const names = controls.map((control) => {
       const { x, y, width, height } = control.getBoundingClientRect();
-      return { text: control.textContent, hit: document.elementFromPoint(x + width / 2, y + height / 2)
+      return { text: control.firstChild.textContent, hit: document.elementFromPoint(x + width / 2, y + height / 2)
         ?.closest("button") === control };
     });
     const [a, b] = controls.map(control => control.getBoundingClientRect());
-    return { names, overlap: Boolean(a && b && a.left < b.right && b.left < a.right &&
-      a.top < b.bottom && b.top < a.bottom) };
+    return {
+      names, overlap: Boolean(a && b && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom),
+      geometry: controls.map(control => ({ className: control.className, box: control.getBoundingClientRect().toJSON() })),
+    };
+  }, startsInView);
+  const { geometry, ...result } = evidence;
+  assert.deepEqual(result, { names: [{ text: "Archive", hit: true }, { text: "Records", hit: true }], overlap: false },
+    JSON.stringify(geometry));
+}
+
+test("P0-02: a continuation wraps a name whose longest word is wider than the visible strip", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 950, height: 780 } });
+  const label = "Interdenominational".repeat(5);
+  await page.evaluate(async (label) => {
+    const { createTimeline } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const clip = document.createElement("section");
+    clip.style.cssText = "width: 800px; overflow: hidden";
+    const host = document.createElement("main");
+    host.style.cssText = "width: 800px; height: 650px";
+    clip.append(host);
+    document.body.replaceChildren(clip);
+    const model = createTimeline({ nodes: [{ id: "archive", kind: "body" }], edges: [] }, {
+      placementOf: () => ({ kind: "interval", start: { value: "1801-01-01" },
+        end: { kind: "known", date: { value: "2024-01-01" } } }),
+      isStructural: () => false, lanes: { order: ["history"], of: () => "history" },
+    });
+    if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+    const chart = mountTimeline(host, model.value, { nodeLabel: () => label, motion: { level: "off" } });
+    chart.setOrientation("vertical");
+    chart.setView({ ...chart.getView(), domain: {
+      start: Date.UTC(1900, 0, 1) / 86_400_000, end: Date.UTC(1920, 0, 1) / 86_400_000,
+    } });
+    clip.style.width = "130px";
+    clip.scrollLeft = clip.querySelector('line[data-member="archive"]').getBoundingClientRect().left -
+      clip.getBoundingClientRect().left - 1;
+  }, label);
+  await nextFrame(page);
+  const name = page.locator(".gt-lifespan-name:not(.gt-lifespan-hit)");
+  assert.equal(await name.count(), 1);
+  assert.equal(await name.textContent(), label);
+  const fits = await name.evaluate((name) => {
+    const box = name.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(name.firstChild);
+    const lines = Array.from(range.getClientRects());
+    return lines.length > 1 && lines.every(rect => rect.left >= box.left && rect.right <= box.right &&
+      rect.top >= box.top && rect.bottom <= box.bottom);
   });
-  assert.deepEqual(evidence, { names: [{ text: "Archive", hit: true }, { text: "Records", hit: true }], overlap: false });
+  assert.ok(fits, "all wrapped lines fit their visible control");
 });
 
 test("N / P0-08: a fixed host scrolls only lanes with classic scrollbars", async (t) => {

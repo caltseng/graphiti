@@ -577,7 +577,10 @@ preview, keyboard selection, and a relationship-only repaint. A clipped-host
 case checks that a short name fits where its start card would not and in a
 time strip between repeating positions. Scrolling the focused continuation
 out of view keeps focus in the plot. A second clipped case checks that
-continuation names in adjacent lanes neither overlap nor steal pointer hits.
+continuation names neither overlap neighboring names or start cards nor steal
+their pointer hits. The clipped strip also exercises wrapping an unbreakable
+name. The occupation-zone fixtures distinguish a closed cohort with a known
+start day from one whose earliest start is known only to the year.
 
 The 10,000-record vertical Observatory sampler measured axis-and-plot paint
 in local Chromium 145.0.7632.6 at 1440x900 on Windows, using the existing

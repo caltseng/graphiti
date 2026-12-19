@@ -113,6 +113,7 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
     const next: TimelineEntry<N>[] = [];
     assigned = [];
     let activeLane: string | undefined;
+    let coDatedEnd = 0, keepCoDated = false;
     const slots: { index: number; end: number; depth: number }[] = [];
     const grouped = new Map<number, Member<N>[]>();
     entries.forEach((entry, i) => {
@@ -126,6 +127,22 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
       const end = at + (measuredPacking ? alongSize(sizes[i]!) : width);
       const room = rooms.get(start.lane);
       const depth = room === undefined ? 0 : crossSize(sizes[i]!);
+      const foldIntoPeer = i < coDatedEnd && keepCoDated;
+      if (i >= coDatedEnd) {
+        coDatedEnd = i + 1;
+        keepCoDated = false;
+        if (!vertical && room !== undefined && entry.kind === "node" && !milestones.has(start.record.id)) {
+          let required = depth;
+          while (coDatedEnd < entries.length) {
+            const peer = entries[coDatedEnd]!;
+            if (peer.kind !== "node" || peer.node.lane !== start.lane ||
+                peer.node.bounds.start !== start.bounds.start || milestones.has(peer.node.record.id)) break;
+            required += anchoredTrackGap + crossSize(sizes[coDatedEnd++]!);
+          }
+          // Do not peel members off a same-date cohort that cannot fit even in an empty lane.
+          keepCoDated = required > room + 1e-6;
+        }
+      }
       const total = slots.reduce((sum, slot, k) => sum + slot.depth + (k ? anchoredTrackGap : 0), 0);
       const fits = (k: number) => room !== undefined && (slots.length === 0 || (slots.length === 1 && k === 0) ||
         (k < slots.length ? total - slots[k]!.depth + Math.max(slots[k]!.depth, depth)
@@ -133,7 +150,7 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
       // An overflow milestone starts the next cluster when this lane cannot otherwise pack parallel cards.
       const free = slots.findIndex((slot, k) => (fits(k) || k === slots.length - 1) &&
         slot.end + anchoredTrackGap - 1e-6 <= at);
-      if (free >= 0 || slots.length === 0 || fits(slots.length) || milestones.has(start.record.id)) {
+      if (!foldIntoPeer && (free >= 0 || slots.length === 0 || fits(slots.length) || milestones.has(start.record.id))) {
         const k = free < 0 ? slots.length : free;
         slots[k] = { index: next.length, end, depth: Math.max(free < 0 ? 0 : slots[k]!.depth, depth) };
         assigned[next.length] = k;

@@ -107,7 +107,8 @@ At every zoom in both orientations, each card starts within 2 px of its date;
 clusters start at the earliest member. Measure wrapped cards across the complete lane.
 Only collisions at the current scale and lane width create clusters; only split when
 members fit at their own dates. A closed group uses one named band; it does not draw
-individual member lifespans. Drag and glide translate cards, tracks, routes, labels and
+individual member lifespans or mark an imprecise group start as exact. Drag and glide
+translate cards, tracks, routes, labels and
 markers together. Only the axis and lane headings stay fixed. Earlier lifespans enter
 from the edge with names attached to their own line, not docked in chrome. Settling
 never reallocates rows or moves surviving marks more than 2 px.
