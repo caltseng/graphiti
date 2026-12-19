@@ -1485,8 +1485,9 @@ The opt-in caption replay checks painted text and mark association, not just
 DOM presence. At fit, 797x824 at 1.5x (333 records, motion off) and 320x700
 (41 records, reduced motion) both show **four resting count qualifiers** before
 activation, **three member captions** together on the first page and **two**
-on the next. The fixture keeps same-initial members distinct and checks
-unchanged camera state during pointer and keyboard member activation. A scalar
+on the next. The fixture keeps same-initial members distinct, checks that
+captions do not overlap node or member icon badges, and verifies unchanged
+camera state during pointer and keyboard member activation. A scalar
 mount with `readableLabels: false` verifies that the opt-in counts do not cover
 existing node labels.
 

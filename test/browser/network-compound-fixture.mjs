@@ -42,7 +42,8 @@ export function compoundDashboard({ api = window.compoundAPI, size = 41, motion 
   const members = compoundCaptions ? [
     { id: "kit-a", label: "Kit Avery Mora", caption: "Kit Mora", avatar: tiles[0], badge: "A" },
     { id: "kit-b", label: "Kai Arden Moon", caption: "Kai Moon", avatar: tiles[1], badge: "B" },
-    { id: "kit-c", label: "Rae Jules Singh", caption: "Rae Singh", avatar: tiles[2] },
+    { id: "kit-c", label: "Rae Jules Singh", caption: "Rae Singh", avatar: tiles[2],
+      badges: [{ label: "Signal operator", icon: tiles[3] }] },
     { id: "operator-d", label: "Lee Neri of the International Observatory", caption: "Lee Neri of the International Observatory", avatar: tiles[3] },
     { id: "operator-e", label: "Jules Adrian Soto", caption: "Jules Soto", avatar: tiles[0] },
   ] : [
@@ -77,10 +78,13 @@ export function compoundDashboard({ api = window.compoundAPI, size = 41, motion 
           countText: "Roster size unknown",
           ...(compoundCaptions && { showCountCaption: true }),
         } };
-        if (compoundCaptions && extra.some(({ id }) => id === node.id)) return { group: {
-          members: [], showCountCaption: true,
-          countText: node.id === "relay-c" ? "2 linked / 4 unlinked" : "3 listed",
-        } };
+        if (compoundCaptions && extra.some(({ id }) => id === node.id)) return {
+          ...(node.id === "relay-c" && { badges: [{ label: "Verified relay", icon: tiles[1] }] }),
+          group: {
+            members: [], showCountCaption: true,
+            countText: node.id === "relay-c" ? "2 linked / 4 unlinked" : "3 listed",
+          },
+        };
         return node.id === center.id ? { ...(centerCaption && { label: centerCaption }),
           ...(circles && { avatarFit: "cover" }) } : undefined;
       },

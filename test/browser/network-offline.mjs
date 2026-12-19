@@ -174,6 +174,8 @@ test("NET-J: opt-in member and count captions paint together before activation",
       async function painted(kind, offset, entries) {
         const captions = map.locator(`.gn-caption-${kind}`);
         const leaders = map.locator(".gn-caption-leaders line");
+        const badges = await map.locator(".gn-icon-badge:visible")
+          .evaluateAll((chips) => chips.map((chip) => chip.getBoundingClientRect().toJSON()));
         const boxes = [];
         assert.equal(await captions.count(), entries.length);
         for (const [i, [text, anchor]] of entries.entries()) {
@@ -188,6 +190,10 @@ test("NET-J: opt-in member and count captions paint together before activation",
             .locator(".gn-preview:visible, .gn-member:visible, .gn-caption-count:visible, .gn-caption-member:visible")
             .evaluateAll((elements) => elements.map((e) => [e.textContent?.slice(0, 30), e.getBoundingClientRect().toJSON()])) })}`);
           assert.ok(mark);
+          for (const chip of badges) {
+            assert.ok(box.x >= chip.right || box.x + box.width <= chip.left ||
+              box.y >= chip.bottom || box.y + box.height <= chip.top, `${text} overlaps an icon badge`);
+          }
           const leader = leaders.nth(i + offset);
           const line = await leader.evaluate((e) => {
             const { left, top } = e.ownerSVGElement.getBoundingClientRect();
@@ -223,16 +229,18 @@ test("NET-J: opt-in member and count captions paint together before activation",
         }
       }
       assert.equal(await preview.isVisible(), false);
+      assert.equal(await map.locator('[data-network-badges="relay-c"] .gn-icon-badge:visible').count(), 1);
       await painted("count", 0, [
         ["5 listed / 12 known", group("relay-a")], ["Roster size unknown", group("relay-b")],
         ["2 linked / 4 unlinked", group("relay-c")], ["3 listed", group("relay-d")],
       ]);
       const initial = await page.evaluate(() => window.compound.handle.getState());
       await group("relay-a").hover();
+      assert.equal(await member("kit-c").locator(".gn-icon-badge:visible").count(), 1);
       const firstPage = [["Kit Mora", member("kit-a")], ["Kai Moon", member("kit-b")], ["Rae Singh", member("kit-c")]];
       await painted("member", 4, firstPage);
       assert.equal(await preview.locator(".gn-group-count").textContent(), "5 listed / 12 known");
-      assert.deepEqual(await map.locator(".gn-member img:visible").evaluateAll(async (images) =>
+      assert.deepEqual(await map.locator(".gn-member-face img:visible").evaluateAll(async (images) =>
         Promise.all(images.map(async (image) => { await image.decode(); return image.naturalWidth; }))), [68, 68, 68]);
       for (const id of ["kit-a", "kit-b", "kit-c"]) {
         const hit = await member(id).boundingBox();
