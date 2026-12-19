@@ -494,6 +494,27 @@ test("P0-02: clipped continuation fits its name and keeps focus in the plot when
   await nextFrame(page);
   assert.equal(await name.count(), 0, "the continuation has left the clip");
   assert.equal(await clip.locator(".gt-viewport").evaluate((plot) => document.activeElement === plot), true);
+
+  await clip.evaluate((clip) => {
+    clip.style.width = "820px";
+    clip.scrollLeft = 0;
+    const viewport = clip.querySelector(".gt-viewport");
+    const rail = clip.querySelector('line[data-member="archive"]').getBoundingClientRect();
+    const room = parseFloat(clip.querySelector(".gt-dated-card").style.height);
+    const step = room / 2;
+    const first = rail.top + room + 4;
+    const repeat = first + step * Math.ceil((viewport.getBoundingClientRect().top + 180 - first) / step);
+    clip.style.height = `${room + 2}px`;
+    clip.scrollTop = repeat - clip.getBoundingClientRect().top + 5;
+  });
+  await nextFrame(page);
+  const shortWindow = await clip.evaluate((clip) => {
+    const box = clip.getBoundingClientRect();
+    const name = clip.querySelector(".gt-lifespan-name:not(.gt-lifespan-hit)");
+    const rect = name?.getBoundingClientRect();
+    return { text: name?.textContent, fits: Boolean(rect && rect.top >= box.top - 1 && rect.bottom <= box.bottom + 1) };
+  });
+  assert.deepEqual(shortWindow, { text: "Archive", fits: true }, "a strip between repeating positions still shows the name");
 });
 
 test("N / P0-08: a fixed host scrolls only lanes with classic scrollbars", async (t) => {

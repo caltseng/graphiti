@@ -356,10 +356,37 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
           const anchor = findAnchor(side);
           if (anchor !== undefined) return { anchor, cross: side, size };
         }
+        // A clear interval can fall between repeating positions. Keep a surviving world anchor,
+        // otherwise jump past each obstruction until this name fits beside the visible rail.
+        for (const side of [cross, opposite, ...alternate]) {
+          if (!crossFits(side)) continue;
+          const low = Math.max(near, start - room), high = Math.min(far - room, end);
+          if (track.mode === "name" && track.cross === side && track.anchor !== undefined &&
+              track.anchor >= low && track.anchor <= high && clear(track.anchor, side)) {
+            return { anchor: track.anchor, cross: side, size };
+          }
+          const nextFree = (at: number) => {
+            let next = at;
+            const visit = (box: Box) => {
+              if (box[across] < side + depth && box[across] + box[acrossSize] > side &&
+                  box[along] < at + room) next = Math.max(next, box[along] + box[alongSize]);
+            };
+            cards.forEach(visit);
+            namesByLane.get(parent)?.forEach(visit);
+            visibleCaptions.forEach(visit);
+            for (const other of rails) if (other.rail !== rail && other.rail - other.width / 2 < side + depth &&
+                other.rail + other.width / 2 > side && other.start < at + room) next = Math.max(next, other.end);
+            return next;
+          };
+          for (let at = low; at <= high;) {
+            const next = nextFree(at);
+            if (next === at) return { anchor: at, cross: side, size };
+            at = next;
+          }
+        }
       };
       let slot = locateName(label);
-      if (!slot && !cardFits && (label[alongSize] > far - near ||
-          (rail - crossNear < label[acrossSize] && crossFar - rail < label[acrossSize]))) {
+      if (!slot && !cardFits) {
         const width = Math.floor(Math.min(label.width, vertical ? crossFar - crossNear : far - near));
         if (width > 0) slot = locateName(captions.measureLifespanName(track.text, width));
       }

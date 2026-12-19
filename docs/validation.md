@@ -574,8 +574,9 @@ caption clearance in both orientations at fit and in 100- and 30-year
 windows. Each zoomed window is checked before, during and after a 600 CSS px
 pan. The regional fixture also exercises a real rail pointer target, touch
 preview, keyboard selection, and a relationship-only repaint. A clipped-host
-case checks that a short name still fits where its start card would not and
-that scrolling the focused continuation out of view keeps focus in the plot.
+case checks that a short name fits where its start card would not and in a
+time strip between repeating positions. Scrolling the focused continuation
+out of view keeps focus in the plot.
 
 The 10,000-record vertical Observatory sampler measured axis-and-plot paint
 in local Chromium 145.0.7632.6 at 1440x900 on Windows, using the existing
