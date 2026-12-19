@@ -16,11 +16,11 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        sample: [1, 2, 3, 4, 5, 6, 7, 8]
+        sample: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: 7d0c43cd65e11ba802e87f86cea93b84fc9b718f
+          ref: 253f6611ebd595189e1ab330bb6d3f7ad7e0d6fc
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
