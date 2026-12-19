@@ -1,5 +1,6 @@
 import { activeIn, el } from "./dom.js";
-import { isNetworkAvatar, networkInitials, type NetworkMemberPresentation, type NetworkNodePresentation } from "./network-presentation.js";
+import { isNetworkAvatar, networkBadgeNames, networkIconBadgeChips, networkIconBadges, networkInitials, placeNetworkIconBadges,
+  type NetworkMemberPresentation, type NetworkNodePresentation } from "./network-presentation.js";
 import type { NetworkNode, NetworkPoint } from "./network.js";
 
 type RecordMark<N> = NetworkPoint & { node: N; mark: SVGElement; style?: NetworkNodePresentation };
@@ -52,6 +53,9 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
   const root = el(doc, "div", "gn-overlay");
   const labels = el(doc, "div", "gn-captions");
   labels.setAttribute("aria-hidden", "true");
+  // Names reach assistive technology through the node picker and member buttons.
+  const badgeLayer = el(doc, "div", "gn-node-badges");
+  badgeLayer.setAttribute("aria-hidden", "true");
   const gateway = el(doc, "button", "gn-group-focus");
   gateway.type = "button";
   const fan = el(doc, "div", "gn-member-fan");
@@ -64,7 +68,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
   preview.setAttribute("aria-hidden", "true");
   preview.append(name, count);
   // Tab reaches an overflowing group preview; Shift+Tab from a member reaches its preview.
-  root.append(labels, gateway, preview, fan);
+  root.append(badgeLayer, labels, gateway, preview, fan);
   root.hidden = gateway.hidden = fan.hidden = preview.hidden = true;
   surface.append(root);
 
@@ -72,6 +76,8 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
   if (measure) measure.font = "650 12px system-ui, sans-serif";
   let records = new Map<string, RecordMark<N>>();
   let captions: { id: string; label: HTMLElement; width: number; height: number }[] = [];
+  let nodeBadges: { id: string; chips: HTMLElement }[] = [];
+  let badgeBoxes: Box[] = [];
   let groups: string[] = [];
   let projected = new Map<string, NetworkPoint>();
   let visible = new Map<string, NetworkPoint>();
@@ -116,6 +122,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       return false;
     }
     const reserve = (box: Box) => visit(box, (list) => { list.push(box); return false; });
+    for (const box of badgeBoxes) reserve(box);
     for (const point of projected.values()) {
       const { left, right, top, bottom } = around(point, radius + 2);
       if (right >= 0 && bottom >= 0 && left <= width && top <= height) {
@@ -151,6 +158,20 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
         break;
       }
       label.hidden = !fit;
+    }
+  }
+  function paintBadges(radius: number) {
+    badgeBoxes = [];
+    if (!camera) return;
+    const size = Math.round(clamp(radius * 0.9, 14, 20));
+    for (const { id, chips } of nodeBadges) {
+      const point = visible.get(id);
+      chips.hidden = !point;
+      if (!point) continue;
+      position(chips, point);
+      for (const { x, y } of placeNetworkIconBadges(chips, radius, size)) {
+        badgeBoxes.push(around({ x: point.x + x, y: point.y + y }, size / 2 + 1));
+      }
     }
   }
   function draw(rosterChanged = false) {
@@ -283,7 +304,9 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       item.type = "button";
       item.dataset.networkMember = member.id;
       item.tabIndex = first + index === rosterIndex ? 0 : -1;
-      item.setAttribute("aria-label", `${member.label} [${member.id}]${member.badge ? `, ${member.badge}` : ""}`);
+      const names = networkBadgeNames(member.badges);
+      item.setAttribute("aria-label",
+        `${member.label} [${member.id}]${member.badge ? `, ${member.badge}` : ""}${names ? `, ${names}` : ""}`);
       const face = el(doc, "span", "gn-member-face", networkInitials(member.label));
       face.setAttribute("aria-hidden", "true");
       const avatar = member.avatar;
@@ -297,7 +320,12 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
         face.append(image);
       }
       item.append(face);
-      if (member.badge) item.append(el(doc, "span", "gn-member-badge", member.badge));
+      const badges = networkIconBadges(member.badges);
+      if (badges.length) {
+        const chips = networkIconBadgeChips(doc, badges);
+        placeNetworkIconBadges(chips, halfTarget, 16);
+        item.append(chips);
+      } else if (member.badge) item.append(el(doc, "span", "gn-member-badge", member.badge));
       fan.append(item);
       return item;
     });
@@ -436,6 +464,16 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
         return { id: node.id, label, width, height: measured > width ? 30 : 15 };
       }) : [];
       labels.replaceChildren(...captions.map(({ label }) => label));
+      nodeBadges = next.flatMap(({ node, style }) => {
+        const badges = networkIconBadges(style?.badges);
+        if (!badges.length) return [];
+        const chips = networkIconBadgeChips(doc, badges);
+        chips.hidden = true;
+        chips.dataset.networkBadges = node.id;
+        return [{ id: node.id, chips }];
+      });
+      badgeLayer.replaceChildren(...nodeBadges.map(({ chips }) => chips));
+      badgeBoxes = [];
     },
     select(id: string | undefined, reveal = false) {
       if (id !== chosen || reveal) {
@@ -450,7 +488,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       selectionDismissed = false;
     },
     view(next: Camera, selected: string | undefined, enabled: boolean, refreshed = false) {
-      root.hidden = !enabled || (!readableLabels && !groups.length);
+      root.hidden = !enabled || (!readableLabels && !groups.length && !nodeBadges.length);
       if (root.hidden) return;
       const changed = camera?.x !== next.x || camera.y !== next.y || camera.scale !== next.scale ||
         camera.width !== next.width || camera.height !== next.height || camera.radius !== next.radius;
@@ -464,6 +502,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
           projected.set(node.id, point);
           if (point.x >= 0 && point.x <= next.width && point.y >= 0 && point.y <= next.height) visible.set(node.id, point);
         }
+        paintBadges(next.radius);
         paintCaptions(next.radius);
       }
       draw(refreshed);

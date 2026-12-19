@@ -1,9 +1,18 @@
 import { svgEl } from "./dom.js";
-import type { NetworkBand } from "./network.js";
+import type { NetworkBand, NetworkPoint } from "./network.js";
 
 export interface NetworkStroke {
   readonly stroke?: string;
   readonly strokeWidth?: number;
+}
+
+export interface NetworkIconBadge {
+  /** Accessible full name of the badge, for example a source name. Badges without a label are ignored. */
+  readonly label: string;
+  /** Embedded raster data URL, validated like `avatar`; missing, invalid or undecodable icons fall back to `text`. */
+  readonly icon?: string;
+  /** Short fallback glyph; defaults to the first letter of `label`. */
+  readonly text?: string;
 }
 
 export interface NetworkMemberPresentation {
@@ -11,6 +20,7 @@ export interface NetworkMemberPresentation {
   readonly label: string;
   readonly avatar?: string;
   readonly badge?: string;
+  readonly badges?: readonly NetworkIconBadge[];
 }
 
 export interface NetworkGroupPresentation {
@@ -24,6 +34,7 @@ export interface NetworkNodePresentation extends NetworkStroke {
   readonly avatar?: string;
   readonly avatarFit?: "inset" | "cover";
   readonly badge?: string;
+  readonly badges?: readonly NetworkIconBadge[];
   readonly group?: NetworkGroupPresentation;
 }
 
@@ -58,6 +69,76 @@ export function networkInitials(label: string) {
   return words?.map((word) => word.match(/^.\p{M}*/u)?.[0]).join("").toLocaleUpperCase() || "?";
 }
 
+/** Host-ordered badges with a usable label; anything else is dropped. */
+export function networkIconBadges(badges: unknown): NetworkIconBadge[] {
+  if (!Array.isArray(badges)) return [];
+  return badges.filter((badge): badge is NetworkIconBadge => typeof badge === "object" && badge !== null &&
+    typeof badge.label === "string" && badge.label.trim() !== "");
+}
+
+export function networkBadgeNames(badges: unknown) {
+  return networkIconBadges(badges).map(({ label }) => label.trim()).join(", ");
+}
+
+/** Builds an aria-hidden zero-size container whose chips are placed by `placeNetworkIconBadges`. */
+export function networkIconBadgeChips(doc: Document, badges: readonly NetworkIconBadge[]) {
+  const container = doc.createElement("span");
+  container.className = "gn-icon-badges";
+  container.setAttribute("aria-hidden", "true");
+  for (const [index, badge] of badges.entries()) {
+    const chip = doc.createElement("span");
+    chip.className = "gn-icon-badge";
+    chip.dataset.networkBadge = String(index);
+    const text = typeof badge.text === "string" ? badge.text.trim() : "";
+    const fallback = doc.createElement("span");
+    fallback.className = "gn-icon-fallback";
+    fallback.textContent = text ? Array.from(text).slice(0, 2).join("")
+      : Array.from(badge.label.trim())[0]!.toLocaleUpperCase();
+    chip.append(fallback);
+    if (isNetworkAvatar(badge.icon)) {
+      const image = doc.createElement("img");
+      image.alt = "";
+      image.hidden = true;
+      image.addEventListener("load", () => {
+        image.hidden = false;
+        fallback.remove();
+        chip.setAttribute("data-network-badge-loaded", "");
+      }, { once: true });
+      image.addEventListener("error", () => image.remove(), { once: true });
+      image.src = badge.icon;
+      chip.append(image);
+    }
+    container.append(chip);
+  }
+  return container;
+}
+
+/**
+ * Places chips clockwise from the top-right around a mark of screen radius `rim`. Chips that would
+ * wrap past a full turn are hidden; their names remain in the accessible label.
+ * Returns the painted chip offsets from the mark center so callers can reserve their area.
+ */
+export function placeNetworkIconBadges(container: HTMLElement, rim: number, size: number) {
+  const orbit = Math.max(rim + size * 0.15, size + 1);
+  const step = 2 * Math.asin(Math.min(1, (size / 2 + 1) / orbit));
+  const capacity = Math.floor(2 * Math.PI / step);
+  const start = -Math.PI / 2 + step * 0.55;
+  const offsets: NetworkPoint[] = [];
+  [...container.children].forEach((chip, i) => {
+    const element = chip as HTMLElement;
+    element.hidden = i >= capacity;
+    if (element.hidden) return;
+    const angle = start + i * step;
+    const x = orbit * Math.cos(angle);
+    const y = orbit * Math.sin(angle);
+    element.style.width = element.style.height = `${size}px`;
+    element.style.left = `${x}px`;
+    element.style.top = `${y}px`;
+    offsets.push({ x, y });
+  });
+  return offsets;
+}
+
 export function decorateNetworkNode(mark: SVGGElement, style: NetworkNodePresentation, radius: number,
   canonicalLabel: string, paintLabel: boolean) {
   const doc = mark.ownerDocument;
@@ -86,5 +167,6 @@ export function decorateNetworkNode(mark: SVGGElement, style: NetworkNodePresent
     mark.append(image);
   }
   if (label && paintLabel) mark.append(networkMarkText(doc, label, 0, radius * 1.8, radius * 0.8));
-  if (badge) mark.append(networkMarkText(doc, badge, radius, -radius * 0.65, radius * 0.75));
+  // Icon badges are painted by the overlay; the scalar badge then stays out of their space.
+  if (badge && !networkIconBadges(style.badges).length) mark.append(networkMarkText(doc, badge, radius, -radius * 0.65, radius * 0.75));
 }

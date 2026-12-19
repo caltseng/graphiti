@@ -13,7 +13,7 @@ import type {
 import { bindNetworkGestures } from "./network-gestures.js";
 import { networkCompound } from "./network-compound.js";
 import { networkEdgeGeometry } from "./network-geometry.js";
-import { applyNetworkStroke, decorateNetworkNode, networkMarkText,
+import { applyNetworkStroke, decorateNetworkNode, networkBadgeNames, networkMarkText,
   type NetworkEdgePresentation, type NetworkMemberPresentation, type NetworkNodePresentation, type NetworkRing,
   type NetworkStroke } from "./network-presentation.js";
 import { networkFades, prepareNetworkTime, type NetworkPeriod } from "./network-time.js";
@@ -604,7 +604,9 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
       const box = r / Math.SQRT2;
       const transform = `translate(${x} ${y})`;
       const style = options.presentNode?.(node, layout.observation);
-      const mark = register({ kind: "node", record: node }, nodes, nodeLabel(node), transform, () => {
+      const badgeNames = networkBadgeNames(style?.badges);
+      const label = badgeNames ? `${nodeLabel(node)}; ${badgeNames}` : nodeLabel(node);
+      const mark = register({ kind: "node", record: node }, nodes, label, transform, () => {
         const mark = svgEl(doc, "g", { class: `gn-node gn-${node.role}${circles ? " gn-circle" : ""}`,
           "data-network-node": node.id, transform });
         const attrs = { class: "gn-node-shape" };

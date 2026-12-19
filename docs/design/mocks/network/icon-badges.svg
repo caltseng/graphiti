@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="360" viewBox="0 0 960 360" role="img" aria-labelledby="title">
+  <title id="title">Network icon badges: node chips at fit, detail and phone, member chips, and text fallbacks</title>
+  <style>
+    text { font: 13px system-ui, sans-serif; fill: #152636 }
+    .heading { font-size: 17px; font-weight: 650 }
+    .note { font-size: 12px; fill: #4b5d6d }
+    .panel { fill: #f7f9fc; stroke: #8796a4 }
+    .node { fill: #fff; stroke: #152636; stroke-width: 1.5 }
+    .chip { stroke: #8796a4; stroke-width: 1 }
+    .glyph { font-size: 9px; font-weight: 700; text-anchor: middle }
+    .caption { font-size: 12px; font-weight: 650; text-anchor: middle }
+    .member { stroke: #fff; stroke-width: 2 }
+  </style>
+  <rect width="960" height="360" fill="#fff"/>
+  <!-- Chips run clockwise from the top-right rim in host order and keep their CSS size at every zoom. -->
+  <text x="24" y="32" class="heading">Desktop / fit (node r 9 CSS px, chips 14 px)</text>
+  <rect x="24" y="48" width="300" height="140" rx="10" class="panel"/>
+  <circle cx="120" cy="110" r="9" fill="#7a3fa0" class="node"/>
+  <circle cx="126" cy="96" r="7" fill="#d0312d" class="chip"/>
+  <circle cx="136" cy="111" r="7" fill="#1f5fbf" class="chip"/>
+  <text x="120" y="138" class="caption">Two sources</text>
+  <circle cx="230" cy="110" r="9" class="node"/>
+  <circle cx="236" cy="96" r="7" fill="#fff" class="chip"/>
+  <text x="236" y="99" class="glyph">X</text>
+  <text x="230" y="138" class="caption">Fallback glyph</text>
+  <text x="40" y="176" class="note">Captions avoid chips; chips take no hits.</text>
+
+  <text x="348" y="32" class="heading">Desktop / detail (chips 20 px)</text>
+  <rect x="348" y="48" width="300" height="140" rx="10" class="panel"/>
+  <circle cx="470" cy="118" r="30" fill="#7a3fa0" class="node"/>
+  <circle cx="487" cy="87" r="10" fill="#d0312d" class="chip"/>
+  <circle cx="506" cy="111" r="10" fill="#1f5fbf" class="chip"/>
+  <circle cx="503" cy="140" r="10" fill="#2a8a3a" class="chip"/>
+  <circle cx="483" cy="160" r="10" fill="#c98a1b" class="chip"/>
+  <text x="560" y="122" class="note">Further chips continue clockwise</text>
+
+  <text x="672" y="32" class="heading">Phone / fit</text>
+  <rect x="672" y="48" width="264" height="140" rx="10" class="panel"/>
+  <circle cx="790" cy="110" r="9" fill="#7a3fa0" class="node"/>
+  <circle cx="796" cy="96" r="7" fill="#d0312d" class="chip"/>
+  <text x="790" y="138" class="caption">One source</text>
+
+  <text x="24" y="226" class="heading">Expanded members (44 px targets, 16 px chips)</text>
+  <rect x="24" y="242" width="912" height="100" rx="10" class="panel"/>
+  <circle cx="120" cy="292" r="22" fill="#7a3fa0" class="member"/>
+  <circle cx="130" cy="270" r="8" fill="#1f5fbf" class="chip"/>
+  <circle cx="142" cy="287" r="8" fill="#2a8a3a" class="chip"/>
+  <circle cx="240" cy="292" r="22" fill="#dce5ed" class="member"/>
+  <text x="240" y="297" text-anchor="middle" font-weight="700">JS</text>
+  <circle cx="250" cy="270" r="8" fill="#fff" class="chip"/>
+  <text x="250" y="273" class="glyph">C</text>
+  <text x="300" y="282" class="note">Accessible name: "Kit Mora [m-multi], Blue source, Green source".</text>
+  <text x="300" y="302" class="note">Undecodable icon shows its text glyph. Members without badges keep the scalar text badge.</text>
+</svg>
