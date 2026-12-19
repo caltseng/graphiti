@@ -456,6 +456,30 @@ test("NET-J: compound marks and exact names are painted and independently action
 
         assert.equal(await page.evaluate(() => {
           const { handle, snapshot } = window.compound;
+          return handle.update({ ...snapshot, observation: { ...snapshot.observation, revision: 3 },
+            nodes: snapshot.nodes.map((node) => node.id === "relay-a" ? { ...node, label: "North" } : node) }).ok;
+        }), true);
+        await map.press("r");
+        const shortMap = await map.boundingBox();
+        await page.mouse.move(shortMap.x + 5, shortMap.y + 88);
+        await page.mouse.down();
+        await page.mouse.move(shortMap.x + 5, shortMap.y + 101);
+        await page.mouse.up();
+        await page.evaluate(() => window.compound.handle.select({ kind: "node", id: "relay-a" }));
+        await checkCount(1);
+        const shortPreview = await checkBounds(preview, 60, 26);
+        const shortMember = await checkBounds(member("kit-a"), 44, 44);
+        assert.equal(await preview.locator("strong").textContent(), "North");
+        assert.ok(shortPreview.y >= shortMember.y + shortMember.height ||
+          shortMember.y >= shortPreview.y + shortPreview.height, JSON.stringify({ shortMap, shortPreview, shortMember }));
+        assert.equal(await preview.evaluate((e) => getComputedStyle(e).pointerEvents), "none");
+        const beforeShortTap = await page.evaluate(() => window.compound.activations.length);
+        await page.touchscreen.tap(shortMember.x + shortMember.width / 2, shortMember.y + shortMember.height / 2);
+        assert.deepEqual(await page.evaluate((from) => window.compound.activations.slice(from), beforeShortTap),
+          [["relay-a", "kit-a", "Kit Mora", 3]]);
+
+        assert.equal(await page.evaluate(() => {
+          const { handle, snapshot } = window.compound;
           return handle.update({ ...snapshot,
             observation: { ...snapshot.observation, revision: 4 },
             nodes: snapshot.nodes.map((node) => node.id === "relay-a" ? { ...node, label: "North relay" } : node) }).ok;
@@ -472,6 +496,30 @@ test("NET-J: compound marks and exact names are painted and independently action
         assert.equal(await fullName.locator("strong").textContent(), longLabel);
         await page.keyboard.press("End");
         await waitForPosition("end");
+
+        await map.focus();
+        await map.evaluate(async (e) => {
+          e.style.height = "";
+          await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        });
+        await page.mouse.move(0, 0);
+        await picker.selectOption(JSON.stringify(["node", "relay-a"]));
+        assert.equal(await fullName.count(), 0);
+        await member("kit-a").hover();
+        assert.equal(await fullName.locator("strong").textContent(), longLabel);
+        const memberPreview = await fullName.boundingBox();
+        const beforeMemberScroll = await state();
+        const beforePageScroll = await scroll();
+        await page.mouse.move(memberPreview.x + memberPreview.width / 2, memberPreview.y + memberPreview.height / 2, { steps: 8 });
+        assert.equal(await preview.locator("strong").textContent(), longLabel);
+        await page.mouse.wheel(0, 120);
+        await waitForPosition("more", 0);
+        assert.deepEqual(await state(), beforeMemberScroll);
+        assert.deepEqual(await scroll(), beforePageScroll);
+        const mapBounds = await map.boundingBox();
+        await page.mouse.move(mapBounds.x + 5, memberPreview.y + memberPreview.height / 2);
+        assert.equal(await preview.locator("strong").textContent(), "North relay");
+        assert.equal(await fullName.count(), 0);
       }
       const isolation = await page.evaluate(() => {
         const { handle, mount, snapshot } = window.compound;

@@ -87,7 +87,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
   let bridge: Box | undefined;
   let previewFor: string | undefined;
   let previewMember: string | undefined;
-  let previewSize: { width: number; height: number } | undefined;
+  let previewSize: { width: number; height: number; panelHeight: number } | undefined;
   let paintedGroup: string | undefined;
   let markedContext: SVGElement[] = [];
   let roster: readonly NetworkMemberPresentation[] = [];
@@ -192,6 +192,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       }
     }
     bridge = undefined;
+    let controls: { top: number; bottom: number } | undefined;
     fan.hidden = !groupId || !roster.length;
     const anchor = groupId === undefined ? undefined : visible.get(groupId);
     if (anchor && record) {
@@ -201,8 +202,9 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
         const points = fanPoints(anchor, items.length, width, height, Math.min(radius, Math.min(height, width) * 0.22),
           [...visible.values()]);
         const all = [anchor, ...points];
+        controls = { top: Math.min(...points.map((p) => p.y)) - 28, bottom: Math.max(...points.map((p) => p.y)) + 28 };
         bridge = { left: Math.min(...all.map((p) => p.x)) - 28, right: Math.max(...all.map((p) => p.x)) + 28,
-          top: Math.min(...all.map((p) => p.y)) - 28, bottom: Math.max(...all.map((p) => p.y)) + 28 };
+          top: Math.min(anchor.y - 28, controls.top), bottom: Math.max(anchor.y + 28, controls.bottom) };
         items.forEach((item, i) => position(item, points[i]!));
       }
     }
@@ -233,25 +235,33 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     let placeAbove = below > height * .65 && above >= height * .32 || point.y >= height * .55;
     let y = placeAbove ? clamp(above, height * .32, height - 8) : clamp(below, 8, height * .65);
     if (wasHidden || contentChanged || previewSize?.width !== width || previewSize.height !== height) {
-      previewSize = { width, height };
       preview.style.maxHeight = "";
       preview.scrollTop = 0;
       const overflow = preview.scrollHeight > preview.clientHeight + 1;
+      previewSize = { width, height, panelHeight: preview.offsetHeight };
       preview.toggleAttribute("data-network-preview-scroll", overflow);
       preview.tabIndex = overflow ? 0 : -1;
       preview.setAttribute("aria-hidden", String(!overflow));
     }
     const overflow = preview.hasAttribute("data-network-preview-scroll");
     let maxHeight = "";
-    if (overflow && bridge) {
-      const aboveFan = bridge.top - 8;
-      const belowFan = height - 8 - bridge.bottom;
-      const space = Math.max(aboveFan, belowFan);
-      // Leave a full line of text, even when the safe strip is shorter than the usual preview.
-      if (space >= 32) {
-        placeAbove = aboveFan >= belowFan;
-        y = placeAbove ? bridge.top : bridge.bottom;
-        maxHeight = `${Math.min(space, height * .3)}px`;
+    if (bridge && controls) {
+      const panelHeight = previewSize.panelHeight;
+      const overlapsControls = placeAbove ? y > controls.top && y - panelHeight < controls.bottom
+        : y < controls.bottom && y + panelHeight > controls.top;
+      if (overlapsControls) {
+        const minimum = overflow ? 32 : panelHeight;
+        // Prefer clearance from the anchor too, but never paint behind a member target when a strip fits.
+        const strip = Math.max(bridge.top - 8, height - 8 - bridge.bottom) >= minimum ? bridge : controls;
+        const aboveFan = strip.top - 8;
+        const belowFan = height - 8 - strip.bottom;
+        const space = Math.max(aboveFan, belowFan);
+        if (space >= minimum) {
+          const fittedHeight = Math.min(space, panelHeight);
+          placeAbove = aboveFan >= belowFan;
+          y = placeAbove ? clamp(above, 8 + fittedHeight, strip.top) : clamp(below, strip.bottom, height - 8 - fittedHeight);
+          if (overflow) maxHeight = `${fittedHeight}px`;
+        }
       }
     }
     preview.style.maxHeight = maxHeight;
@@ -316,15 +326,21 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     const member = event.target instanceof win.Element
       ? event.target.closest<HTMLElement>("[data-network-member]")?.dataset.networkMember : undefined;
     const rect = surface.getBoundingClientRect();
-    const x = event.clientX - rect.left - surface.clientLeft;
-    const y = event.clientY - rect.top - surface.clientTop;
-    const from = !targetId && hovering && hovering === previewFor && preview.hasAttribute("data-network-preview-scroll")
-      ? visible.get(hovering) : undefined;
-    if (from) {
-      const box = preview.getBoundingClientRect();
-      if (event.clientX >= box.left && event.clientX <= box.right &&
-        y >= Math.min(from.y, box.top - rect.top - surface.clientTop) &&
-        y <= Math.max(from.y, box.bottom - rect.top - surface.clientTop)) return;
+    const left = rect.left + surface.clientLeft;
+    const top = rect.top + surface.clientTop;
+    const x = event.clientX - left;
+    const y = event.clientY - top;
+    if (!member && previewFor && preview.hasAttribute("data-network-preview-scroll")) {
+      const button = pointedMember && pointedMember === previewMember
+        ? memberButtons.find((item) => item.dataset.networkMember === pointedMember) : undefined;
+      const group = !targetId && hovering === previewFor ? visible.get(hovering) : undefined;
+      const from = button?.getBoundingClientRect() ?? (group && around({ x: group.x + left, y: group.y + top }, 0));
+      if (from) {
+        const box = preview.getBoundingClientRect();
+        if (contains({ left: Math.min(from.left, box.left), right: Math.max(from.right, box.right),
+          top: Math.min(from.top, box.top), bottom: Math.max(from.bottom, box.bottom) },
+        { x: event.clientX, y: event.clientY })) return;
+      }
     }
     const next = member || (hovering === paintedGroup && bridge && contains(bridge,
       { x, y }))

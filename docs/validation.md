@@ -1456,7 +1456,9 @@ kept focus across page boundaries, and explicit reveal replaced an uncommitted
 preview. Buttons retained after replacement or destroy could not activate.
 Oversized group and member names were reachable in the tab order. The group
 name scrolled by keyboard, wheel and emulated touch without moving the map
-or page, and a short map kept the name and member tap target separate. The
+or page. The pointer could also move from a member into its oversized name
+and wheel-scroll it without moving the map or page. At a 176 CSS px map
+height, short and oversized previews stayed clear of the member tap target. The
 fixtures exercised separate mounts without external requests or CSP
 violations. Dense fit intentionally
 omits conflicting captions; the active preview and picker still expose
