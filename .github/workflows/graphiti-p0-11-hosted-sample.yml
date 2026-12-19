@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        sample: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        sample: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -35,16 +35,12 @@ jobs:
           lscpu | grep '^Model name:'
           node --test --test-name-pattern='^P0-11: 10000 records, vertical, all four zoom levels$' test/browser/timeline-scale.mjs
         env:
-          GRAPHITI_SCALE_ZOOM_TRACE: ${{ runner.temp }}/scale
-          GRAPHITI_SCALE_ZOOM_TRACE_LEVELS: decades
           GRAPHITI_TIMELINE_BENCHMARK_OUTPUT: ${{ runner.temp }}/timeline-scale.json
           GRAPHITI_TIMELINE_ZOOM_BUDGET: '1'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: ${{ !cancelled() }}
         with:
           name: p0-11-sample-${{ matrix.sample }}
-          path: |
-            ${{ runner.temp }}/scale-decades.json
-            ${{ runner.temp }}/timeline-scale.json
+          path: ${{ runner.temp }}/timeline-scale.json
           if-no-files-found: error
           retention-days: 14
