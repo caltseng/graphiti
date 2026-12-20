@@ -54,6 +54,8 @@ test("S / m5: a selected body's story labels its lineage, quiets other bodies an
   const gdrRoutes = await root.locator('.gt-calendar-route[data-route-ids*="nazi>zone-su"]').evaluateAll((nodes) =>
     [...new Set(nodes.map((n) => `${n.dataset.story} ${n.dataset.routeIds}`))]);
   assert.deepEqual(gdrRoutes, [`member ${JSON.stringify(["nazi>zone-su"])}`]);
+  assert.equal(await root.locator(".gt-preview").isVisible(), false,
+    "captions moving under the stationary pointer do not reopen a preview after selection");
   await page.keyboard.press("Escape");
   await nextFrame(page);
   assert.equal(await root.locator("[data-story]").count(), 0);

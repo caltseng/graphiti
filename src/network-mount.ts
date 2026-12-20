@@ -362,7 +362,8 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     }
     const node = !temporal && entry?.kind === "node" ? entry.record : layout.center?.node;
     const point = node && placements.get(node.id);
-    if (!node || !point || marks.get(keyOf({ kind: "node", id: node.id }))?.hasAttribute("data-network-custom-label")) {
+    const mark = node && marks.get(keyOf({ kind: "node", id: node.id }));
+    if (!node || !point || mark?.hasAttribute("data-network-custom-label")) {
       mapLabel.textContent = "";
       return;
     }
@@ -378,7 +379,8 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     const half = text ? Math.min(width / 2, labelWidth / 2 + 4) : 0;
     mapLabel.setAttribute("x", String(Math.max(half, Math.min(width - half, x))));
     const offset = factor * layout.nodeRadius + 14;
-    mapLabel.setAttribute("y", String(Math.max(13, Math.min(height - 4, y + offset <= height - 4 ? y + offset : y - offset))));
+    const below = y + offset <= height - 4 && !mark?.hasAttribute("data-network-count-pill");
+    mapLabel.setAttribute("y", String(Math.max(13, Math.min(height - 4, below ? y + offset : y - offset))));
   }
   function placeCamera(from: NetworkPoint, to: NetworkPoint, zoom: number, base = camera) {
     const next = clampZoom(zoom);
@@ -729,7 +731,8 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
         mark.append(shape);
         if (style) {
           decorateNetworkNode(mark, style, r, node.label, !options.readableLabels);
-          if (style.label) mark.setAttribute("data-network-custom-label", "");
+          if (style.label || style.showLabel === false) mark.setAttribute("data-network-custom-label", "");
+          if (style.group?.countPill?.text.trim()) mark.setAttribute("data-network-count-pill", "");
         }
         return mark;
       });

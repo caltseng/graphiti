@@ -9,7 +9,7 @@ evaluation.
 | --- | --- | --- |
 | [Timeline](spec/timeline-library-requirements.md) | Model and Chromium fixtures cover truthful dates and spans, ancestry, compact lanes, grouping and route details, input, resize and teardown. See [production-scale evidence](#production-scale-timeline) and [stress measurements](#timeline-scale-benchmark). | No physical-touch or screen-reader evaluation or cross-engine capacity claim. Rotated vertical labels have no reader-comprehension evaluation. See also [P0-12](#calendar-readability-results). |
 | [Pie/donut](spec/pie-component-requirements.md) | PIE-01 through PIE-07 / PIE-A through PIE-J cover geometry, missing values, drill and focus, label/list access, [drill motion](#pie-drill-motion), and mount isolation. | No physical-touch or assistive-technology evaluation, cross-engine results or supported scale. |
-| [Network](spec/network-component-requirements.md) | NET-01 through NET-08 / NET-A through NET-I cover identity, typed edge evidence, bands and uncertainty, full cohort access, atomic replacement, input, and dated 2D observations. The package and Chromium checks also cover static SVG and strict CSP. | Live sources, access/ingest and recency/frequency computation are out of scope. No physical-touch or assistive-technology evaluation, cross-engine results or supported scale. |
+| [Network](spec/network-component-requirements.md) | NET-01 through NET-08 / NET-A through NET-I cover identity, typed edge evidence, bands and uncertainty, full cohort access, atomic replacement, input, and dated 2D observations. The package and Chromium checks also cover static SVG, strict CSP and the [group count pill](#network-group-count-pill). | Live sources, access/ingest and recency/frequency computation are out of scope. No physical-touch or assistive-technology evaluation, cross-engine results or supported scale. |
 | [Globe (G1-G8)](architecture/globe.md#globe-contract-g1-g8) | G1-G4 and G6 cover projection, clipping, holes, hit testing and view bounds; the [globe Chromium fixture](../README.md#globe-browser-check) covers pointer, list and keyboard access, emulated pinch, labels and reduced motion. See [M6 journey motion](#m6-globe-journey-motion). | No physical-touch, assistive-technology, cross-engine, scale or real boundary-data evidence. Host token overrides are not measured. |
 | [Ordinal lineage](architecture/lineage.md) | LIN-A through LIN-G cover ordinal lanes, card-clear routing, hidden hops, scoped drill and focus, atomic updates and narrow layout. | No physical-touch, screen-reader, cross-engine or supported-capacity claim. Side channels may cross other edges and grow with edge count. Hosts compute scope/context, not the library. |
 | [Fixed bars](spec/bars-component-requirements.md) | BAR-A through BAR-H cover fixed scales, unplotted values, exact strings and reasons, both orientations at 360/768/1280px, table access and forced colors. | No screen-reader, physical-device, WCAG-conformance, cross-engine, supported category-count or latency claim. |
@@ -26,6 +26,61 @@ down, covering both a pinch participant and an extra touch that did not steer.
 Before the fix it moves the leading edge about 185 days; the regression requires
 it to hold until the final lift, then settle normally unless the last steering
 contact was canceled.
+
+### Dense split and merger names (A)
+
+The [wire browser regression](../test/browser/timeline-wires.mjs) surrounds
+two two-input mergers and a split with 49 dated cards and survey relationships
+across seven lanes. It checks five exact-dated source dots at Fit and at
+1954–1990 detail in desktop Chromium at 1440×900 and 1227×870 at 1.5× device
+scale, and in vertical time at 320×640. On the phone it checks each centered
+source and both Harbor dots at the same partially scrolled Fit position
+(`scrollLeft = 224`). A passing name stays inside the visible plot, has a
+leader from its own source dot, is within 64 CSS px, leaves the full name
+available, and does not cover a card or visible caption.
+
+With the same fixture, viewports, scrollbars, and browser on Windows,
+`d9899b4` missed 30 of 32 leader-linked names, including both Harbor names
+in the between-lane view. The first PR revision (`9cdb337`) met the 30
+centered checks but failed at the between-lane position: one Harbor leader
+ran 95.5 CSS px and the other dot was unnamed. The revised placement passes
+all 32 checks; matched captures are attached to the implementation PR.
+In phone detail, the two merger destinations are also tested with default,
+taller, wider and alternate card typography. The test adjusts lane offsets 136, 432 and 440 only
+as needed to clip the source dots and show the corresponding destination
+stubs. For each edge it checks the visible name prefix, full accessible
+name, tab stop, no overlap and a leader within 128 CSS px of its own stub
+tip, then reveals Harbor with Enter. The later merger needs both incoming
+buttons packed into the same gap: side by side with taller cards, or
+stacked with reduced side padding when wider cards leave a vertical gap.
+At narrower gaps, `d24814b` drops Harbor with alternate card typography and
+both inputs with wider cards at offset 440. Wrapping `From` above the name
+fits both buttons without shrinking the text or covering a card.
+Hosted Ubuntu has no Verdana, so the wider-card variant is skipped on Linux;
+Windows still runs it.
+At lane offset 432 with Arial 14px/1.4 card text, `f0f6a27` drops Harbor
+because the two controls do not fit in a single rectangle. Trying the wrapped
+control in a separate gap keeps both inputs named.
+
+With coarse-pointer emulation at 320×640 and Arial/1.36 card text, both
+full-name actions in Key and lists have a hit area of at least 44×44 CSS px
+and bring their respective predecessor into the plot when tapped. At lane
+offsets 428, 432 and 436 no 44×44 button fits within 128 CSS px of either
+wire (the nearest card-clear target is 141 px away), so before the
+owner-approved caption fallback neither predecessor was named beside its
+wire. With the fallback, each wire shows a plain short or truncated name
+whose leader starts at its own stub tip and which covers no card, caption or
+rail; the same check now also accepts such a caption, at the same distance,
+when a mouse layout has no room for a button.
+
+A scroll regression expands the fixture to 1,125 relationships and steps
+through twelve 1px lane scrolls at 320×640 Fit. In the same local Chromium
+setup, the synchronous scroll handler took 2.6–8.8 ms on `d9899b4`,
+332.8–456.7 ms on `9cdb337`, and 4.7–9.3 ms with fixed-caption reuse. The first
+PR revision rebuilt 104–107 non-branch leaders each time; the revised
+renderer kept 103–104 leaders in place and restored one on one step.
+The regression asserts DOM reuse, not a timing cutoff. These are synthetic
+observations, not a cross-engine or ChurchTree integration result.
 
 ## Release blockers
 
@@ -1976,7 +2031,11 @@ the fitted scene scale (0.84732747) against the provisional 1-by-1 camera
 (0.00211832). Deferring the first map resize locally reproduced both values
 without a hover. The test now waits for the initial map layout on each
 12- and 40-member mount before sampling the scene matrix or pointer targets.
-The traversal, roster and camera assertions are unchanged.
+The traversal, roster and camera assertions are unchanged. Before #184
+landed, this fix passed five local Chromium runs and both the [first hosted
+check](https://github.com/caltseng/graphiti/actions/runs/50670461941/job/156353101978)
+and its [repeat](https://github.com/caltseng/graphiti/actions/runs/50670461941/job/156353992308).
+The temporary skip from #184 is removed.
 
 ## 2D network date-slider motion (M10)
 
@@ -3384,3 +3443,18 @@ frame intervals are not compositor presentation, high-refresh smoothness or
 input-to-visible-pixel latency. No physical-device visual review or larger
 workload was measured; the largest fixtures were a 61-node/48-edge network,
 a 14-entry timeline and a 16-category root pie.
+
+## Network group count pill
+
+Chromium checked a 701-record synthetic network at 1440x900, 1227x870
+at 1.5 device scale, and 390x844. Fit hid pills on small marks; Detail
+showed the count at the same readable size. Geometry checks covered rim
+placement and clearance from captions and platform badges. Keyboard checks
+covered the full description even when the pill was visually hidden.
+See the [mock](design/mocks/network/count-pill.svg) and desktop comparisons:
+[Fit before](design/mocks/network/count-pill-before-fit.png) /
+[after](design/mocks/network/count-pill-fit.png);
+[Detail before](design/mocks/network/count-pill-before-detail.png) /
+[after](design/mocks/network/count-pill-detail.png).
+These are emulated viewports and DOM accessibility checks, not physical
+device or screen-reader measurements.
