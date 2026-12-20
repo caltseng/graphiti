@@ -37,10 +37,11 @@ import { bindStory, type StoryHandle, type StoryStep } from "./story.js";
 import { detailCardLabel } from "./timeline-detail-cards.js";
 import { annotationBounds, decorateEventLabel, layoutTimeAnnotations, timeAnnotations, timelineAxis } from "./timeline-months.js";
 import type { TimeAnnotations } from "./timeline-months.js";
-import { detailCaptionTexts, planDetailRelationships, selectDetailEdges, yearSourceTracks, type DetailRelationships } from "./timeline-detail-routes.js";
+import { detailCaptionTexts, isDayBranch, planDetailRelationships, selectDetailEdges, yearSourceTracks,
+  type DetailRelationships } from "./timeline-detail-routes.js";
 import {
   anchoredLaneChrome, anchoredLaneGutter, anchoredLayout, anchoredTrackGap, clusterSpan, dressCard, laneZoomFactor,
-  preferredVerticalCard, verticalCardGrowth,
+  preferredVerticalCard, verticalCardGrowth, yearSourcePitch,
 } from "./timeline-anchored.js";
 import { columnLaneMinimum, narrowDetailOrientation } from "./timeline-vertical.js";
 import { selectedStory, storyEmphasis, storySentences } from "./timeline-story.js";
@@ -1589,7 +1590,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
 
   const denseRouteBranchCount = 64;
   function layoutPaint(frame: PaintFrame, prepareLevel = false) {
-    const { shownLevel, vertical, columns, visibleContext, width, height } = frame;
+    const { shownLevel, vertical, columns, visibleContext, width, height, headlines, routeEdges } = frame;
     const coarse = coarsePointer.matches;
     const { axisCross, measureNode, measureBatch, measureTitle, arrangeAnnotations } =
       measurePaint(frame, coarse);
@@ -1621,7 +1622,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     shownLanes = columns && focusedLane === undefined && chosenLanes.length
       ? timeline.lanes.filter(lane => chosenLanes.includes(lane)) : scoped.lanes;
     const sourceTracks = frame.phone && frame.showDetailRoutes
-      ? yearSourceTracks({ ...timeline, edges: frame.routeEdges }, shownLanes, view.domain, frame.axisLength) : undefined;
+      ? yearSourceTracks({ ...timeline, edges: routeEdges }, shownLanes, view.domain, frame.axisLength) : undefined;
     let titles = measureBatch(shownLanes.map(lane => () => measureTitle(lane)));
     const laneBudget = width - annotationLayout.crossStart - 6;
     const lanesShown = Math.max(1, shownLanes.length);
@@ -1656,7 +1657,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     const laneIndices = new Map(shownLanes.map((lane, i) => [lane, i] as const));
     const milestoneIds = milestones();
-    const layoutCards = () => anchoredLayout({ ...scoped, lanes: shownLanes }, view, frame.axisLength,
+    const layoutCards = (sourcePitch = yearSourcePitch) => anchoredLayout({ ...scoped, lanes: shownLanes }, view, frame.axisLength,
       annotationLayout.crossStart, inline, members =>
         nameCluster(members, cardLabel, inline, laneTitle(members[0]!.lane)),
       (entries, cardWidthFor) => measureBatch(entries.map(entry => () => {
@@ -1683,8 +1684,16 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           ? measureCard(false) : measured;
       })), lane => titles[laneIndices.get(lane)!], milestoneIds, laneZoom, fitCardWidth, bounds.end,
       vertical && focusedLane !== undefined ? laneBudget : Infinity, vertical && width < 600 ? 16 : Infinity,
-      vertical && width < 600 ? laneBudget : 0, vertical && focusedLane === undefined && width >= 600, sourceTracks);
+      vertical && width < 600 ? laneBudget : 0, vertical && focusedLane === undefined && width >= 600, sourceTracks, sourcePitch);
     let plotLayout = layoutCards();
+    if (!vertical && sourceTracks?.size && headlines && plotLayout.crossExtent > height &&
+        routeEdges.some(edge => !headlines.has(edge.record.id)) && routeEdges.some(isDayBranch)) {
+      // Spend the extra spacing between year rails before pushing curated day endpoints out of view.
+      const minimumPitch = 16;
+      const slots = Array.from(sourceTracks.values()).reduce((sum, track) => sum + track.count, 0);
+      const pitch = Math.max(minimumPitch, yearSourcePitch - Math.ceil((plotLayout.crossExtent - height) / slots));
+      plotLayout = layoutCards(pitch);
+    }
     if (vertical && focusedLane !== undefined && plotLayout.crossExtent > width && inline > minCard) {
       inline = Math.max(minCard, inline - Math.ceil(plotLayout.crossExtent - width));
       plotLayout = layoutCards();

@@ -495,11 +495,13 @@ for (const curated of [false, true]) test(`A: dense phone year junctions keep on
   const page = await pageFor(t, { hasTouch: true, isMobile: true },
     { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
   const failures = [];
-  for (const [width, height, orientation] of [[320, 844, "vertical"], [390, 844, "vertical"], [844, 390, "horizontal"]]) {
+  const layouts = [[320, 844, "vertical"], [390, 844, "vertical"], [844, 390, "horizontal"]];
+  if (curated) layouts.push([844, 390, "horizontal", true]);
+  for (const [width, height, orientation, dayAtFit] of layouts) {
     await page.setViewportSize({ width, height });
-    for (const ancestry of curated ? [null, "reunion", "split"] : [null, "lane"]) {
+    for (const ancestry of dayAtFit ? [null] : curated ? [null, "reunion", "split"] : [null, "lane"]) {
       const wideHeading = curated && width === 320 && ancestry === "split";
-      const expected = await page.evaluate(async ({ orientation, ancestry, curated, wideHeading }) => {
+      const expected = await page.evaluate(async ({ orientation, ancestry, curated, wideHeading, dayAtFit }) => {
         window.probe?.destroy();
         document.querySelector("#wide-lane-heading")?.remove();
         if (wideHeading) {
@@ -547,7 +549,8 @@ for (const curated of [false, true]) test(`A: dense phone year junctions keep on
           ancestry === "split" ? ["pcusa", "upcna", "upcusa", "pc-usa"] : [];
         const scopedNodes = ancestry ? nodes.filter(n => n.lane === "presbyterian" && !excluded.includes(n.id)) : nodes;
         const edges = branches.filter(e => !excluded.includes(e.source) && !excluded.includes(e.target));
-        const day = { id: "exact-day", source: "pcus", target: "pc-usa", kind: "split", at: point("1983-06-01") };
+        const day = { id: "exact-day", source: "pcus", target: dayAtFit ? "later" : "pc-usa",
+          kind: "split", at: point("1983-06-01") };
         const succession = { id: "ordinary", source: "pcusa", target: "upcusa", kind: "succession", at: point(1958) };
         const model = createTimeline({ nodes: scopedNodes, edges: curated && ancestry !== "split"
           ? [...edges, day, succession] : edges }, {
@@ -562,17 +565,22 @@ for (const curated of [false, true]) test(`A: dense phone year junctions keep on
           ? { start: Date.UTC(1945, 0, 1) / 86400000, end: Date.UTC(2006, 0, 1) / 86400000 } : fit.domain;
         window.probe = mountTimeline(host, model.value, {
           initialView: { ...fit, orientation, domain },
-          nodeLabel: n => n.label, laneTitle: lane => lane === "presbyterian" ? "Presbyterian" : "Other",
+          nodeLabel: n => n.label, laneTitle: lane => lane === "presbyterian" ? "Presbyterian" : dayAtFit ? undefined : "Other",
           inspector: false, presentationData: { shortLabel: n => shortNames[n.id],
-            ...(curated ? { headlineRelationships: [{ edgeId: "pcus-1983", name: "Reunion" }] } : {}),
+            ...(curated ? { headlineRelationships: [dayAtFit ? { edgeId: "exact-day", name: "Day split" }
+              : { edgeId: "pcus-1983", name: "Reunion" }] } : {}),
           }, density: "compact", motion: { level: "off" },
         });
+        if (dayAtFit) {
+          const viewport = host.querySelector(".gt-viewport");
+          viewport.style.height = viewport.style.minHeight = viewport.style.maxHeight = "312px";
+        }
         return edges.map(({ id, source }) => ({ id, source, short: shortNames[source],
           name: nodes.find(n => n.id === source).label }));
-      }, { orientation, ancestry, curated, wideHeading });
+      }, { orientation, ancestry, curated, wideHeading, dayAtFit });
       await nextFrame(page);
       const plot = page.locator(".gt-viewport");
-      const result = await plot.evaluate((viewport, { expected, vertical }) => {
+      const result = await plot.evaluate((viewport, { expected, vertical, dayAtFit }) => {
         const scroller = viewport.getBoundingClientRect();
         const axis = viewport.closest(".graphiti-timeline").querySelector(".gt-axis").getBoundingClientRect();
         const clip = { left: vertical ? axis.right : scroller.left + viewport.clientLeft,
@@ -625,18 +633,27 @@ for (const curated of [false, true]) test(`A: dense phone year junctions keep on
           return { id, source, rail, track: junction[coord], junctionVisible: !!within(box) && !covered, reach,
             connected: !!connected, named: !!textFits && [short, name].includes(caption.textContent), collisions };
         });
-        return { routes, unlisted: [...viewport.querySelectorAll(".gt-calendar-wires [data-route-ids]")]
-          .flatMap(node => JSON.parse(node.dataset.routeIds)).filter(id => id === "exact-day" || id === "ordinary") };
-      }, { expected, vertical: orientation === "vertical" });
+        const day = dayAtFit && viewport.querySelector(`.gt-calendar-wires [data-route-ids='["exact-day"]'] path.gt-structural[d*=" C "]`);
+        const dayCurve = day && [0, day.getTotalLength()].map(length => {
+          const { x, y } = day.getPointAtLength(length).matrixTransform(day.getScreenCTM());
+          return { x, y };
+        });
+        const dayVisible = viewport.scrollTop === 0 && dayCurve &&
+          getComputedStyle(day.parentElement).display !== "none" &&
+          dayCurve.every(({ x, y }) => x >= clip.left && x <= clip.right && y >= clip.top && y <= clip.bottom);
+        return { routes, day: dayAtFit ? { visible: !!dayVisible, endpoints: dayCurve, bottom: clip.bottom } : null,
+          unlisted: [...viewport.querySelectorAll(".gt-calendar-wires [data-route-ids]")]
+            .flatMap(node => JSON.parse(node.dataset.routeIds)).filter(id => (id === "exact-day" && !dayAtFit) || id === "ordinary") };
+      }, { expected, vertical: orientation === "vertical", dayAtFit });
       const tracks = [...new Map(result.routes.map(r => [r.source, r.track])).values()].sort((a, b) => a - b);
       if (tracks.slice(1).some((track, i) => !(track - tracks[i] >= 16)) ||
-        result.unlisted.length ||
+        result.unlisted.length || (dayAtFit && !result.day.visible) ||
         result.routes.some(r => !r.rail || !r.junctionVisible || (curated && !r.connected) ||
           !r.named || !(r.reach <= 64) || r.collisions.length)) {
-        failures.push({ width, ancestry, result });
+        failures.push({ width, ancestry, dayAtFit, result });
       }
       const screenshots = process.env.GRAPHITI_DENSE_PHONE_SCREENSHOTS;
-      if (screenshots) await page.screenshot({
+      if (screenshots && !dayAtFit) await page.screenshot({
         path: join(screenshots, `year-gutter-${curated ? "headlines-" : ""}${width}-${ancestry ?? "calendar"}.png`),
       });
     }

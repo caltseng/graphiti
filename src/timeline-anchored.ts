@@ -17,7 +17,7 @@ export const preferredVerticalCard = 132;
 const narrowSplitCard = 64;
 const cardInset = 12;
 const compactRailPitch = 8;
-const yearSourcePitch = 24;
+export const yearSourcePitch = 24;
 // Trailing lane padding beyond the rail inset, gutter and one compact rail offset.
 const sparePadding = anchoredLaneChrome - (cardInset + anchoredLaneGutter + compactRailPitch);
 export const verticalCardGrowth = 6;
@@ -64,6 +64,7 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
   laneZoom = 1, fitCardWidth = width, extentEnd = timeline.extent?.end ?? view.domain.end,
   laneLimit = Infinity, laneGrowthLimit = Infinity, trackLimit = 0, absorbOverflow = false,
   sourceTracks?: ReadonlyMap<string, { slots: ReadonlyMap<string, number>; count: number }>,
+  sourcePitch = yearSourcePitch,
 ) {
   const vertical = view.orientation === "vertical";
   const scale = timeScale(view.domain, length);
@@ -253,10 +254,10 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
     const titleBox = h ? { ...h, ...point(0, top) } : null;
     const laneStart = top + (h ? (vertical ? h.width : h.height) + 4 : 0);
     const sources = sourceTracks?.get(lane);
-    const gutter = (sources?.count ?? 0) * yearSourcePitch;
+    const gutter = (sources?.count ?? 0) * sourcePitch;
     const rail = laneStart + gutter;
     if (sources) for (const [id, slot] of sources.slots) {
-      branchRails.set(id, laneStart + (slot + .5) * yearSourcePitch);
+      branchRails.set(id, laneStart + (slot + .5) * sourcePitch);
     }
     const geometryForLane = geometry.get(lane)!;
     const card = rail + cardInset;

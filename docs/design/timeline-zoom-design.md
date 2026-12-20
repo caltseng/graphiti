@@ -47,7 +47,9 @@ phones: the same named rails survive grouping and curated headline selection at
 Fit and in an ancestry window, in both portrait and landscape. If a lane
 heading reserves more space than a junction name has beside its rail, a
 short leader may use the empty part of that heading strip without covering
-the heading.
+the heading. On short mixed-precision landscape plots, year rails can move
+closer together, without touching, to keep curated exact-day curves in view
+at Fit.
 
 | View | Horizontal | Vertical |
 | --- | --- | --- |

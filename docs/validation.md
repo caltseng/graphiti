@@ -138,6 +138,12 @@ fonts. Disabling the heading-space fallback in Windows Chromium drops just
 that caption; enabling it restores the name within the same 64 CSS px bound
 without overlapping the visible heading or the other captions.
 
+The curated 844x390 calendar fixture also checks a cross-lane exact-day split
+at initial Fit in a 312 CSS px plot. With the regular 24 CSS px pitch, the
+target port was 14 px below the clip. Reducing the pitch to 16 CSS px moved
+the port 18 px inside the clip without a scroll and kept all five year
+junctions visible, named and on their own source rails.
+
 Matched Windows Chromium renders of the public ChurchTree PR #386 snapshot
 (`db2a61c`) with classic scrollbars confirm the five Presbyterian junctions
 with that lane in view at 320x844, 390x844 and horizontal 844x390. The

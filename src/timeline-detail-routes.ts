@@ -27,6 +27,7 @@ const isBranch = ({ record, structural }: TimelineEdge<GraphEdge>) =>
 const datedStart = (placement: NormalizedPlacement) =>
   placement.kind === "point" ? placement.date : placement.kind === "interval" ? placement.start : undefined;
 const isYearBranch = (edge: TimelineEdge<GraphEdge>) => isBranch(edge) && datedStart(edge.placement)?.precision === "year";
+export const isDayBranch = (edge: TimelineEdge<GraphEdge>) => isBranch(edge) && datedStart(edge.placement)?.precision === "day";
 const routeStart = (placement: NormalizedPlacement) =>
   placement.kind === "uncertain" ? placement.earliest : datedStart(placement);
 const namedStart = (placement: NormalizedPlacement) => {
