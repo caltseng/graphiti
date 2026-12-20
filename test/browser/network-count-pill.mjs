@@ -38,7 +38,7 @@ async function mount(page, { pills = true, readableLabels = true, dense = false,
         if (square && node.id === "hub") return { avatarFit: "inset", group: {
           members: [], countPill: { text: "11", accessibleLabel: "11 listed members" },
         } };
-        if (node.role !== "thread") return undefined;
+        if (node.role !== "thread") return dense && !readableLabels && node.role === "peer" ? { label: node.label } : undefined;
         const optIn = pills && node.id !== "group-1";
         return {
           label: node.label,
@@ -149,6 +149,35 @@ test("NET-09: focus glide never paints a detached count and preserves its keyboa
   assert.ok(Math.abs(count.y + count.height / 2 - shape.y - shape.height) < 1);
 });
 
+async function zoomGroup(map, steps = 4) {
+  const node = map.locator('[data-network-node="group-0"] .gn-node-shape');
+  const { x, y, width, height } = await node.boundingBox();
+  for (let i = 0; i < steps; i++) {
+    await map.dispatchEvent("wheel", { clientX: x + width / 2, clientY: y + height / 2, deltaY: -240, cancelable: true });
+  }
+}
+
+test("NET-09: dense group pills clear scalar SVG captions", async (t) => {
+  const page = await open(t, { viewport: { width: 1440, height: 900 } });
+  await mount(page, { dense: true, readableLabels: false });
+  const map = page.locator(".gn-map");
+  await zoomGroup(map, 3);
+  const geometry = await map.evaluate((element) => {
+    const captions = [...element.querySelectorAll(".gn-mark-text:not(.gn-portrait-initials), .gn-label")]
+      .filter((caption) => caption.textContent && getComputedStyle(caption).visibility === "visible")
+      .map((caption) => caption.getBoundingClientRect());
+    const pills = [...element.querySelectorAll(".gn-count-pill:not([hidden])")];
+    const overlaps = pills.flatMap((pill) => {
+      const box = pill.getBoundingClientRect();
+      return captions.some((caption) => caption.left < box.right && caption.right > box.left &&
+        caption.top < box.bottom && caption.bottom > box.top) ? [pill.dataset.networkCountPill] : [];
+    });
+    return { captions: captions.length, pills: pills.length, overlaps };
+  });
+  assert.ok(geometry.captions > 0 && geometry.pills > 0, "both captions and unobstructed pills remain visible");
+  assert.deepEqual(geometry.overlaps, []);
+});
+
 for (const [name, viewport, deviceScaleFactor] of [
   ["desktop", { width: 1440, height: 900 }, 1],
   ["scaled", { width: 1227, height: 870 }, 1.5],
@@ -159,24 +188,17 @@ for (const [name, viewport, deviceScaleFactor] of [
     const map = page.getByRole("region", { name: /Synthetic connections map/ });
     const dir = process.env.GRAPHITI_COUNT_PILL_CAPTURES;
     const capture = (id) => dir && page.screenshot({ path: join(dir, `${name}-${id}.png`) });
-    const zoomGroup = async (steps = 4) => {
-      const node = map.locator('[data-network-node="group-0"] .gn-node-shape');
-      const { x, y, width, height } = await node.boundingBox();
-      for (let i = 0; i < steps; i++) {
-        await map.dispatchEvent("wheel", { clientX: x + width / 2, clientY: y + height / 2, deltaY: -240, cancelable: true });
-      }
-    };
     await mount(page, { dense: true });
     const visiblePills = map.locator(".gn-count-pill:visible");
     assert.equal(await visiblePills.count(), 0, "Fit suppresses pills on dense, small nodes");
     await capture("fit");
-    await zoomGroup();
+    await zoomGroup(map);
     assert.ok(await visiblePills.count() > 0, "Detail shows counts where marks can accommodate them");
     await capture("detail");
     if (dir) {
       await mount(page, { pills: false, dense: true });
       await capture("before-fit");
-      await zoomGroup();
+      await zoomGroup(map);
       await capture("before-detail");
     }
   });
