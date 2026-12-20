@@ -83,7 +83,8 @@ unchanged default paging, and packed offline hash-CSP/ESM behavior.
 without leaders or collisions. At rest and with a group open, keep band labels
 in their collision-free gutter slots where they fit in full; paint only the
 remaining labels in a dedicated, ring-numbered key outside the marks and
-captions. The key uses no space when empty and does not shrink or reposition
+captions. Wrap the full labels, including preserved whitespace, within the
+key. The key uses no space when empty and does not shrink or reposition
 the map. Exercise both widths with at least 300 peers and 50 groups. Opening a
 12-member group shows the whole roster with one connector per member;
 portraits clear the owner, group, members' map marks and each other; member

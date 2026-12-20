@@ -1981,6 +1981,12 @@ transform transitioned only at full motion; with the date slider on, the same
 muting and fading applied over its inline mark opacity. The browser bundle grew from
 65,082 to 68,509 bytes. These are synthetic Chromium results.
 
+On Windows with Playwright 1.58.2 Chromium, the dense NET-M fixture (330
+peers, 54 groups) produced a trailing-space text rectangle 0.03125 CSS px
+past the key at 320 CSS px with `white-space: pre-wrap`. With `break-spaces`,
+the full label still used three lines and fit within the same 258.8125 CSS px
+key. The map and key bounds did not change.
+
 ### Stationary focus preview quarantine (NET-N)
 
 The size-6 mark was outside the required left-edge band before hover on

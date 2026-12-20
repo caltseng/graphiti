@@ -155,8 +155,9 @@ hover or focus shows the complete visible roster on one or more rings;
 click or tap pins it. Use a compact portrait and short caption on dense
 rings rather than adding a pager. Paint optional band names beside their
 rings, not on top of records. If a focus-mode label cannot fit in the gutter,
-wrap it in a ring-numbered key directly below the map, without adding a
-toolbar, overlay, or an empty strip when all labels fit. A [focus view](mocks/network/focus.svg) fades
+wrap the full label within the ring-numbered key directly below the map,
+without adding a toolbar, overlay, or an empty strip when all labels fit.
+A [focus view](mocks/network/focus.svg) fades
 the rest of the map, joins each portrait to the group and keeps names on the
 outer side of the ring; closing it restores the map exactly.
 An opt-in resting group count is secondary to its group and keeps its exact
