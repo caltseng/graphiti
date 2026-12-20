@@ -1928,14 +1928,47 @@ mark at 1.55 CSS px and skip panning; after resize it was 368.37 CSS px from
 the left edge. Waiting for layout before panning put it at 48.37 CSS px
 with the same fixture and 0-70 CSS px bounds.
 
-The test runs in **Graphiti network Chromium quarantine (non-blocking)**
-until it meets the [same re-enable policy as timeline](#timeline-browser-quarantine).
-For a fresh hosted sample on a merged fix, use
+The test ran in **Graphiti network Chromium quarantine (non-blocking)**
+under the [same re-enable policy as timeline](#timeline-browser-quarantine).
+For a fresh hosted sample of a quarantined network test on a merged fix, use
 `gh workflow run network-browser.yml --ref main -f commit=<full-main-sha> -f quarantine_only=true`.
 Read the exact scenario's result in the quarantine report and confirm the
 checked-out SHA and runner image in the job log. A green job alone is not
 a passing sample. Dispatches without `quarantine_only` still pack the
 requested commit.
+
+**Hosted qualification.** After [#182](https://github.com/caltseng/graphiti/pull/182)
+landed, the unchanged test passed 20 consecutive fresh `quarantine_only`
+dispatches on `26fcd6a8f3ea4fb699bd8ce98acf9d9e186d663e`, all attempt 1 with
+no failures in between. Each job log checked out that SHA on hosted
+`ubuntu-24.04` image `20261129.29.1`, the image of the original failure, and
+the quarantine report listed the exact NET-N title as **Passed**. The runs
+covered Xeon 6975P-C, Xeon 6973P-C, EPYC 7763, EPYC 9V45 and EPYC 9V74
+runners. These are test verdicts from the quarantine report, not workflow or
+job conclusions. NET-N is blocking again in **Graphiti network Chromium**.
+
+| First attempt | Test pass (UTC, Dec 20) | CPU |
+| --- | --- | --- |
+| [50634296153](https://github.com/caltseng/graphiti/actions/runs/50634296153/job/156239953203) | 13:58:58 | Intel Xeon 6975P-C |
+| [50634426132](https://github.com/caltseng/graphiti/actions/runs/50634426132/job/156240368326) | 14:00:06 | AMD EPYC 9V74 |
+| [50634431457](https://github.com/caltseng/graphiti/actions/runs/50634431457/job/156240384699) | 14:00:11 | AMD EPYC 7763 |
+| [50634437746](https://github.com/caltseng/graphiti/actions/runs/50634437746/job/156240401692) | 14:00:04 | AMD EPYC 9V45 |
+| [50634443428](https://github.com/caltseng/graphiti/actions/runs/50634443428/job/156240420538) | 14:00:13 | AMD EPYC 9V74 |
+| [50634448920](https://github.com/caltseng/graphiti/actions/runs/50634448920/job/156240438882) | 14:00:17 | AMD EPYC 9V74 |
+| [50634456690](https://github.com/caltseng/graphiti/actions/runs/50634456690/job/156240463146) | 14:00:27 | AMD EPYC 9V74 |
+| [50634462601](https://github.com/caltseng/graphiti/actions/runs/50634462601/job/156240482477) | 14:00:31 | AMD EPYC 7763 |
+| [50634471960](https://github.com/caltseng/graphiti/actions/runs/50634471960/job/156240514397) | 14:01:04 | Intel Xeon 6975P-C |
+| [50634478709](https://github.com/caltseng/graphiti/actions/runs/50634478709/job/156240534676) | 14:00:41 | AMD EPYC 7763 |
+| [50634486269](https://github.com/caltseng/graphiti/actions/runs/50634486269/job/156240560273) | 14:01:05 | Intel Xeon 6975P-C |
+| [50634495121](https://github.com/caltseng/graphiti/actions/runs/50634495121/job/156240592796) | 14:00:44 | AMD EPYC 9V45 |
+| [50634503373](https://github.com/caltseng/graphiti/actions/runs/50634503373/job/156240605811) | 14:01:08 | Intel Xeon 6975P-C |
+| [50634510894](https://github.com/caltseng/graphiti/actions/runs/50634510894/job/156240627661) | 14:00:51 | AMD EPYC 9V45 |
+| [50634518184](https://github.com/caltseng/graphiti/actions/runs/50634518184/job/156240642989) | 14:01:07 | Intel Xeon 6975P-C |
+| [50634525877](https://github.com/caltseng/graphiti/actions/runs/50634525877/job/156240665887) | 14:00:55 | AMD EPYC 9V45 |
+| [50634532729](https://github.com/caltseng/graphiti/actions/runs/50634532729/job/156240698760) | 14:01:12 | AMD EPYC 9V74 |
+| [50634539736](https://github.com/caltseng/graphiti/actions/runs/50634539736/job/156240714653) | 14:01:10 | AMD EPYC 7763 |
+| [50634547409](https://github.com/caltseng/graphiti/actions/runs/50634547409/job/156240730501) | 14:01:14 | AMD EPYC 7763 |
+| [50634554950](https://github.com/caltseng/graphiti/actions/runs/50634554950/job/156240779576) | 14:01:24 | Intel Xeon 6973P-C |
 
 ## 2D network date-slider motion (M10)
 
