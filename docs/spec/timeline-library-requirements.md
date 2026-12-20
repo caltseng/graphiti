@@ -452,7 +452,10 @@ and when zoomed in, in both orientations. This adds obligations; it does not rel
    optional captions and tips without covering cards or other labels; wrap, use a host short name,
    or truncate only when necessary, keeping the full name accessible. If a phone cannot fit a
    tappable From button, show a plain predecessor name with a short leader and keep reveal
-   actions in Key and lists. Preserve year-precision uncertainty; never invent an exact day.
+   actions in Key and lists. In dense phone calendar and ancestry views, keep overlapping
+   year-precision split parents and merger inputs on visibly separate rails even when their
+   cards group. Verify portrait at 320 and 390 CSS px and landscape at 844 CSS px.
+   Preserve year-precision uncertainty; never invent an exact day.
 7. **A visible key.** Every encoding in use (line styles, bar styles/colors, arrowheads,
    group styling, uncertainty bands) appears in a compact key attached to the plot.
    Use no encoding that is not in the key; minimize the number of encodings.

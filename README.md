@@ -82,7 +82,9 @@ Calendar list activation reports the settled range before either chart or host d
 Group and combined-route previews still let readers select an individual member.
 [Split and merger junctions](docs/architecture/timeline-levels.md#split-and-merger-junctions)
 name day- and year-precision predecessors beside the route without requiring hover, even when
-optional captions have to yield in dense views.
+optional captions have to yield in dense views. In dense phone layouts, overlapping year-precision
+sources keep [separate rails](docs/architecture/timeline-levels.md#split-and-merger-junctions)
+even when their cards are grouped.
 
 The timeline must preserve proportional elapsed time, variable actual durations,
 ongoing/unknown end distinctions and accessible short items without fake dates.

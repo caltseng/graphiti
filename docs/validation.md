@@ -107,6 +107,30 @@ all 26 wire tests pass in Windows Chromium. Readability, collision checks
 and the 128px year / 64px day bounds are unchanged; no renderer change or
 Ubuntu advisory is needed for these failures.
 
+The dense same-lane year fixture adds four source lifespans, five junctions
+and nine surrounding calendar cards. At 320x844, 390x844 and 844x390 with
+classic scrollbars and touch emulation, the matched PR #192 baseline
+fails all six layouts: at 320 and 390 Fit, two sources share the same
+position, the 1958 names truncate, and one 1983 junction is missing. At 844
+Fit the three visible source positions coincide. An 18 CSS px gutter
+separated the rails but still truncated the 1958 names on portrait phones;
+at 24 CSS px with short-name placement first, all six layouts pass.
+The Windows fixture checks all five junctions in both
+the full calendar and the host-filtered ancestry window: 30 visible junctions
+line up with their own lifespan, carry a readable name with a leader at most
+64 CSS px long, and cover no card or other caption. In particular, PCUSA and
+UPCNA are distinguishable at the 1958 merger and PCUS stays visible through
+the 1973 split. The gutter does not change the separate desktop layout or
+day-only junctions. These captures are not physical-touch or downstream
+ChurchTree validation.
+
+A fixed-height landscape plot resized between 844x520 and 844x390 toggles
+the gutter without remounting. In its mixed-precision fixture, two year
+junctions less than 9 CSS px apart on the Fit time axis use distinct rails.
+An exact-day split stays on its source's rail, away from an overlapping
+active source. Grouped source rails retain the exact start dot, known-end
+cap or ongoing arrow where their dates support those marks.
+
 A scroll regression expands the fixture to 1,125 relationships and steps
 through twelve 1px lane scrolls at 320×640 Fit. In the same local Chromium
 setup, the synchronous scroll handler took 2.6–8.8 ms on `d9899b4`,

@@ -42,6 +42,9 @@ the continuing parent rail, separately named merger inputs and offscreen
 continuations at Fit and detail on desktop and 320px phone layouts.
 The same name priority and phone fallback apply to year-precision starts;
 their uncertainty windows and hollow source markers remain visible.
+The junction mock also shows the dedicated source gutter for dense year-precision
+phones: the same named rails survive grouping at Fit and in an ancestry window,
+in both portrait and landscape.
 
 | View | Horizontal | Vertical |
 | --- | --- | --- |

@@ -491,6 +491,201 @@ for (const detail of [false, true]) {
   });
 }
 
+test("A: dense phone year junctions keep one named rail per source in calendar and ancestry", async (t) => {
+  const page = await pageFor(t, { hasTouch: true, isMobile: true },
+    { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+  const failures = [];
+  for (const [width, height, orientation] of [[320, 844, "vertical"], [390, 844, "vertical"], [844, 390, "horizontal"]]) {
+    await page.setViewportSize({ width, height });
+    for (const ancestry of [false, true]) {
+      const expected = await page.evaluate(async ({ orientation, ancestry }) => {
+        window.probe?.destroy();
+        const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
+        const { mountTimeline } = await import("/dist/timeline-browser.js");
+        const date = year => ({ value: String(year) });
+        const point = year => ({ kind: "point", date: date(year) });
+        const body = (id, label, start, end) => ({ id, label, kind: "body", lane: "presbyterian",
+          at: { kind: "interval", start: date(start),
+            end: end ? { kind: "known", date: date(end) } : { kind: "ongoing" } } });
+        const nodes = [
+          body("pcusa", "Presbyterian Church in the United States of America", 1814, 1958),
+          body("upcna", "United Presbyterian Church of North America", 1858, 1958),
+          body("pcus", "Presbyterian Church in the United States", 1861, 1983),
+          body("upcusa", "United Presbyterian Church in the United States of America", 1958, 1983),
+          body("pca", "Presbyterian Church in America", 1973),
+          body("pc-usa", "Presbyterian Church (USA)", 1983),
+        ];
+        const shortNames = { pcusa: "PCUSA", upcna: "UPCNA", pcus: "PCUS", upcusa: "UPCUSA" };
+        const edges = [
+          ["pcusa", "upcusa", "merge", 1958], ["upcna", "upcusa", "merge", 1958],
+          ["pcus", "pca", "split", 1973],
+          ["pcus", "pc-usa", "merge", 1983], ["upcusa", "pc-usa", "merge", 1983],
+        ].map(([source, target, kind, year]) => ({ id: `${source}-${year}`, source, target, kind, at: point(year) }));
+        for (const year of [1946, 1956, 1959, 1969, 1971, 1974, 1981, 1984, 2000]) {
+          nodes.push({ id: `ledger-${year}`, label: `Regional assembly records ${year}`, kind: "event",
+            lane: "presbyterian", at: point(year) });
+        }
+        for (const [id, year] of [["earlier", 1717], ["later", 2026]]) {
+          nodes.push({ id, label: `${id} assembly`, kind: "event", lane: "other", at: point(year) });
+        }
+        // The host's ancestry view includes both successor branches but no other calendar lane.
+        const model = createTimeline({ nodes: ancestry ? nodes.filter(n => n.lane === "presbyterian") : nodes, edges }, {
+          placementOf: n => n.at, edgePlacementOf: e => e.at, isStructural: () => true,
+          lanes: { order: ["presbyterian", "other"], of: n => n.lane },
+        });
+        if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+        const host = document.createElement("main");
+        document.body.replaceChildren(host);
+        const fit = resetTimelineView(model.value);
+        const domain = ancestry ? { start: Date.UTC(1945, 0, 1) / 86400000, end: Date.UTC(2006, 0, 1) / 86400000 } : fit.domain;
+        window.probe = mountTimeline(host, model.value, {
+          initialView: { ...fit, orientation, domain },
+          nodeLabel: n => n.label, laneTitle: lane => lane === "presbyterian" ? "Presbyterian" : "Other",
+          inspector: false, presentationData: { shortLabel: n => shortNames[n.id] }, density: "compact", motion: { level: "off" },
+        });
+        return edges.map(({ id, source }) => ({ id, source, short: shortNames[source],
+          name: nodes.find(n => n.id === source).label }));
+      }, { orientation, ancestry });
+      await nextFrame(page);
+      const plot = page.locator(".gt-viewport");
+      const result = await plot.evaluate((viewport, { expected, vertical }) => {
+        const scroller = viewport.getBoundingClientRect();
+        const axis = viewport.closest(".graphiti-timeline").querySelector(".gt-axis").getBoundingClientRect();
+        const clip = { left: vertical ? axis.right : scroller.left + viewport.clientLeft,
+          right: Math.min(innerWidth, scroller.left + viewport.clientLeft + viewport.clientWidth),
+          top: vertical ? scroller.top + viewport.clientTop : axis.bottom,
+          bottom: Math.min(innerHeight, scroller.top + viewport.clientTop + viewport.clientHeight) };
+        const within = box => box.width && box.height && box.left >= clip.left - .5 && box.right <= clip.right + .5 &&
+          box.top >= clip.top - .5 && box.bottom <= clip.bottom + .5;
+        const bounds = node => node.getBoundingClientRect();
+        const overlaps = (a, b) => a.left + .5 < b.right && b.left + .5 < a.right &&
+          a.top + .5 < b.bottom && b.top + .5 < a.bottom;
+        const distance = (p, b) => Math.hypot(Math.max(b.left - p.x, 0, p.x - b.right),
+          Math.max(b.top - p.y, 0, p.y - b.bottom));
+        const point = (line, x, y) => new DOMPoint(line[x].baseVal.value, line[y].baseVal.value)
+          .matrixTransform(line.getScreenCTM());
+        const obstacles = [...viewport.querySelectorAll(".gt-labels :is(.gt-label, .gt-lane-title, " +
+          ".gt-edge-label, .gt-route-origin-name, .gt-lifespan-name:not(.gt-lifespan-hit))")].filter(el => bounds(el).width);
+        const names = obstacles.filter(node => node.matches(".gt-route-origin-name"));
+        const leaders = [...viewport.querySelectorAll(".gt-route-origin-leader")];
+        return expected.map(({ id, source, short, name }) => {
+          const terminal = viewport.querySelector(`.gt-detail-terminals [data-route-ids='["${id}"]'] .gt-route-origin-window`);
+          if (!terminal) return { id, source, missingJunction: true };
+          const box = bounds(terminal), junction = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+          const coord = vertical ? "x" : "y";
+          const rail = [...viewport.querySelectorAll(`.gt-lifespan-layer line[data-member="${source}"]`)]
+            .some(line => Math.abs(point(line, "x1", "y1")[coord] - junction[coord]) < 1);
+          const leader = leaders.find(line => {
+            const start = point(line, "x1", "y1");
+            return Math.hypot(start.x - junction.x, start.y - junction.y) < 1;
+          });
+          const end = leader && point(leader, "x2", "y2");
+          const caption = end && names.find(node => node.title === name && within(bounds(node)) && distance(end, bounds(node)) < 1);
+          const collisions = caption ? obstacles.filter(node => node !== caption && overlaps(bounds(node), bounds(caption)))
+            .map(node => node.textContent) : [];
+          const reach = end && Math.hypot(end.x - junction.x, end.y - junction.y);
+          const range = document.createRange();
+          if (caption) range.selectNodeContents(caption);
+          const textFits = caption && [...range.getClientRects()].every(rect => rect.right <= bounds(caption).right + .5);
+          return { id, source, rail, track: junction[coord], junctionVisible: !!within(box), reach,
+            named: !!textFits && [short, name].includes(caption.textContent), collisions };
+        });
+      }, { expected, vertical: orientation === "vertical" });
+      const tracks = [...new Map(result.map(r => [r.source, r.track])).values()].sort((a, b) => a - b);
+      if (tracks.slice(1).some((track, i) => !(track - tracks[i] >= 16)) ||
+        result.some(r => !r.rail || !r.junctionVisible || !r.named || !(r.reach <= 64) || r.collisions.length)) {
+        failures.push({ width, ancestry, result });
+      }
+      const screenshots = process.env.GRAPHITI_DENSE_PHONE_SCREENSHOTS;
+      if (screenshots) await page.screenshot({
+        path: join(screenshots, `year-gutter-${width}-${ancestry ? "ancestry" : "calendar"}.png`),
+      });
+    }
+  }
+  assert.deepEqual(failures, []);
+});
+
+test("A: landscape year gutters reserve room for nearby dates and preserve mixed-precision rails on resize", async (t) => {
+  const page = await pageFor(t, { hasTouch: true }, { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+  await page.setViewportSize({ width: 844, height: 520 });
+  await page.evaluate(async () => {
+    const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const date = value => ({ value });
+    const point = value => ({ kind: "point", date: date(value) });
+    const body = (id, start, end) => ({ id, label: id, kind: "body", lane: "history",
+      at: { kind: "interval", start: date(start), end } });
+    const nodes = [
+      body("Archived", "1840-01-01", { kind: "known", date: date("1958-04-01") }),
+      body("Mission", "1840-01-01", { kind: "unknown" }),
+      body("Active", "1960-01-01", { kind: "ongoing" }),
+      ...[["Calendar start", "1717"], ["Mission branch", "1890"], ["Merger", "1958"],
+        ["Active branch", "1961"], ["Calendar end", "2026"]]
+        .map(([id, value]) => ({ id, label: id, kind: "event", lane: "history", at: point(value) })),
+      { id: "Later mission branch", label: "Later mission branch", kind: "event", lane: "successors", at: point("1961-06-01") },
+    ];
+    const edges = [
+      ["archived-year", "Archived", "Merger", "merge", "1958"],
+      ["mission-year", "Mission", "Mission branch", "split", "1890"],
+      ["mission-day", "Mission", "Later mission branch", "split", "1961-06-01"],
+      ["active-year", "Active", "Active branch", "split", "1961"],
+    ].map(([id, source, target, kind, value]) => ({ id, source, target, kind, at: point(value) }));
+    const model = createTimeline({ nodes, edges }, {
+      placementOf: n => n.at, edgePlacementOf: e => e.at, isStructural: () => true,
+      lanes: { order: ["history", "successors"], of: n => n.lane },
+    });
+    if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+    const host = document.createElement("main");
+    document.body.replaceChildren(host);
+    window.probe = mountTimeline(host, model.value, {
+      initialView: { ...resetTimelineView(model.value), orientation: "horizontal" },
+      nodeLabel: n => n.label, inspector: false, density: "compact", motion: { level: "off" },
+    });
+    const viewport = host.querySelector(".gt-viewport");
+    viewport.style.height = viewport.style.minHeight = viewport.style.maxHeight = "240px";
+  });
+  const groupedRail = '.gt-lifespan[aria-hidden="true"] [data-member="Archived"]';
+  await nextFrame(page);
+  const viewport = page.locator(".gt-viewport");
+  const height = await viewport.evaluate(el => el.getBoundingClientRect().height);
+  assert.equal(await viewport.locator(groupedRail).count(), 0);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await viewport.locator(groupedRail).waitFor({ state: "attached" });
+  const geometry = await viewport.evaluate(plot => {
+    const rail = id => plot.querySelector(`.gt-lifespan-layer line[data-member="${id}"]`);
+    const at = (id, mark) => {
+      const circle = plot.querySelector(`.gt-detail-terminals [data-route-ids='["${id}"]'] ${mark}`);
+      return circle && [circle.cx.baseVal.value, circle.cy.baseVal.value];
+    };
+    const archived = rail("Archived"), active = rail("Active");
+    return {
+      height: plot.getBoundingClientRect().height,
+      archived: at("archived-year", ".gt-route-origin-window"),
+      active: at("active-year", ".gt-route-origin-window"),
+      missionYear: at("mission-year", ".gt-route-origin-window"),
+      missionDay: at("mission-day", ".gt-route-source"),
+      archivedRail: archived?.y1.baseVal.value, activeRail: active?.y1.baseVal.value,
+      archivedEnds: Boolean(archived?.parentElement.querySelector(".gt-lifespan-cap") &&
+        archived.parentElement.querySelector(".gt-anchor")),
+      activeEnds: Boolean(active?.parentElement.querySelector(".gt-ongoing-tip") &&
+        active.parentElement.querySelector(".gt-anchor")),
+    };
+  });
+  assert.equal(geometry.height, height);
+  const { archived, active, missionYear, missionDay } = geometry;
+  assert.ok(archived && active && missionYear && missionDay, JSON.stringify(geometry));
+  assert.ok(Math.abs(active[0] - archived[0]) < 9, "the coarse Fit dates are closer than a junction diameter");
+  assert.ok(Math.abs(active[1] - archived[1]) >= 16, JSON.stringify(geometry));
+  assert.ok(Math.abs(active[1] - missionDay[1]) >= 16, JSON.stringify(geometry));
+  assert.equal(missionDay[1], missionYear[1], "the exact-day and year branches use the same source rail");
+  assert.equal(archived[1], geometry.archivedRail);
+  assert.equal(active[1], geometry.activeRail);
+  assert.ok(geometry.archivedEnds && geometry.activeEnds, JSON.stringify(geometry));
+  await page.setViewportSize({ width: 844, height: 520 });
+  await viewport.locator(groupedRail).waitFor({ state: "detached" });
+  assert.equal(await viewport.evaluate(el => el.getBoundingClientRect().height), height);
+});
+
 for (const [width, height, orientation, deviceScaleFactor, yearPrecision, font] of [
   [1440, 900, "horizontal", 1, false], [1227, 870, "horizontal", 1.5, false], [320, 640, "vertical", 1, false],
   [1440, 900, "horizontal", 1, true], [1227, 870, "horizontal", 1.5, true], [320, 844, "vertical", 1, true],
