@@ -17,6 +17,13 @@ const mapPoint = (map, x, y) => map.evaluate((e, [x, y]) => {
   const { left, top } = e.getBoundingClientRect();
   return { x: left + e.clientLeft + x * e.clientWidth, y: top + e.clientTop + y * e.clientHeight };
 }, [x, y]);
+const waitForMapLayout = (map) => map.evaluate((element) => new Promise((resolve) => {
+  const observer = new ResizeObserver(() => {
+    observer.disconnect();
+    resolve();
+  });
+  observer.observe(element);
+}));
 
 test("NET-09: the ESM mount exposes the same compound member contract", async (t) => {
   const page = await open(t);
@@ -155,13 +162,7 @@ test("NET-L: ESM roster rings fit and expose every member without paging", async
     await page.evaluate(ringDashboard, { hostId: "ring-test", size: 12 });
     // The mount's resize observer lays out the map before this later observer fires.
     // Focusing the gateway at its provisional position can leave the key on the page.
-    await map.evaluate((element) => new Promise((resolve) => {
-      const observer = new ResizeObserver(() => {
-        observer.disconnect();
-        resolve();
-      });
-      observer.observe(element);
-    }));
+    await waitForMapLayout(map);
     const gateway = map.locator(".gn-group-focus");
     await gateway.focus();
     await page.keyboard.press("ArrowRight");
@@ -573,6 +574,8 @@ test("NET-N: a stationary focus preview waits for intent and never moves the sce
   await page.evaluate(() => window.focusDashboard.handle.destroy());
   for (const size of [6, 12]) {
     await page.evaluate(focusDashboard, { hostId: "stationary-test", focusPreview: "stationary", size });
+    // Before the first resize, the mark can appear near zero and a pan uses the provisional scale.
+    await waitForMapLayout(map);
     const mark = map.locator('[data-network-node="greece"] .gn-node-shape');
     for (let i = 0; i < 20; i++) {
       const box = await mark.boundingBox(), area = await map.boundingBox();
