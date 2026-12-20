@@ -431,8 +431,9 @@ The relationship's accessible name and the relationship list retain the full
 name. If both lanes cannot fit, the visible end names the offscreen endpoint.
 When the actual source dot is offscreen, an incoming continuation's compact
 fallback can use a leader up to 128 plot CSS px from the stub tip to the
-button's edge. Inputs at the same tip can share a row of separate compact
-buttons when placing them individually would divide the only clear slot.
+button's edge. Inputs at the same tip can share a row or stack of separate
+compact buttons when placing them individually would divide the only clear
+slot. Compact buttons reduce side padding before they shorten the name.
 At a visible time boundary, both names and continuation tips
 stay inside the plot while their anchors stay at their dates. A tip that no
 longer fits leaves the tab order until

@@ -293,6 +293,12 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
   };
   const searchRadius = (box: LabelSize, reach: number, step: number) =>
     Math.ceil((Math.SQRT2 * reach + (box.width + box.height) / 2) / step) * step;
+  const compactTip = (text: string) => {
+    const prefix = Array.from(text.slice("From ".length)).slice(0, 2).join("");
+    const sample = `From ${prefix}\u2026`;
+    const width = measure(sample, true, measure(sample, true).width).width;
+    return measure(text, true, width);
+  };
   const fitPredecessor = (text: string, short: string | undefined, at: Point, endpoint: true | "origin", region: Rect,
     compactOnly = false, ignoreFixed = true): PredecessorCaption | undefined => {
     const origin = endpoint === "origin";
@@ -319,7 +325,9 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
       }
     }
     // Keep more of the name by giving up the decorative gap before shrinking the text box again.
-    const minimum = origin ? Math.max(32, measure(`${Array.from(compact).slice(0, 2).join("")}\u2026`, endpoint).width) : 64;
+    const smallest = origin ? measure(compact, endpoint,
+      Math.max(32, measure(`${Array.from(compact).slice(0, 2).join("")}\u2026`, endpoint).width)) : compactTip(compact);
+    const minimum = smallest.width;
     const tight = compactOnly ? [minimum] : origin ? [40, 36, minimum] : [72, minimum];
     for (const width of tight) {
       const rect = place(measure(compact, endpoint, width), 64, 2, 1);
@@ -327,7 +335,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
     }
     // Search by box center, but bound the actual leader to its nearest edge.
     // A continuation can reach farther than a source name because its source dot is offscreen.
-    const box = measure(compact, endpoint, minimum);
+    const box = smallest;
     const reach = origin ? predecessorReach : continuationReach;
     const step = origin ? 2 : 4;
     const rect = nearest(at, box, searchRadius(box, reach, step), step, region, 1, reach, ignoreFixed);
@@ -344,28 +352,33 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
     }
     for (const group of groups.values()) {
       if (group.length < 2 || !group.some(item => missing.has(item))) continue;
-      // Inputs sharing a tip can fill a narrow row together that greedy placement would divide.
+      // Pack inputs sharing a tip before one caption takes the gap the others need.
       const gap = 3;
-      let width = 0, height = 0;
       const parts = group.map(item => {
         const text = item.short ?? item.text;
-        const prefix = Array.from(text.slice("From ".length)).slice(0, 2).join("");
-        const box = measure(text, true, measure(`From ${prefix}\u2026`, true).width);
-        const offset = width;
-        width += box.width + gap;
-        height = Math.max(height, box.height);
-        return { item, text, box, offset };
+        return { item, text, box: compactTip(text) };
       });
-      const size = { width: width - gap, height };
       const at = group[0]!.at;
-      const partRect = ({ box, offset }: typeof parts[number], row: Rect) => ({ ...box, x: row.x + offset, y: row.y });
-      const row = nearest(at, size, searchRadius(size, continuationReach, 2), 2, region, 1, continuationReach, true,
-        rect => parts.every(part => distanceToRect(at, partRect(part, rect)) <= continuationReach));
-      if (!row) continue;
-      for (const part of parts) {
-        const rect = partRect(part, row);
-        placements.set(part.item, { rect, text: part.text, compact: true });
-        space.add(rect);
+      for (const stacked of [false, true]) {
+        const axis = stacked ? "height" : "width";
+        let offset = 0;
+        const boxes = parts.map(({ box }) => {
+          const rect = { ...box, x: stacked ? 0 : offset, y: stacked ? offset : 0 };
+          offset += box[axis] + gap;
+          return rect;
+        });
+        const size = { width: stacked ? Math.max(...boxes.map(box => box.width)) : offset - gap,
+          height: stacked ? offset - gap : Math.max(...boxes.map(box => box.height)) };
+        const translate = (box: Rect, at: Point) => ({ ...box, x: box.x + at.x, y: box.y + at.y });
+        const slot = nearest(at, size, searchRadius(size, continuationReach, 2), 2, region, 1, continuationReach, true,
+          rect => boxes.every(box => distanceToRect(at, translate(box, rect)) <= continuationReach));
+        if (!slot) continue;
+        for (const [i, { item, text }] of parts.entries()) {
+          const rect = translate(boxes[i]!, slot);
+          placements.set(item, { rect, text, compact: true });
+          space.add(rect);
+        }
+        break;
       }
     }
   };

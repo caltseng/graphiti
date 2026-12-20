@@ -300,9 +300,13 @@ test("A: both incoming merger tips stay named and reachable in clipped phone det
   const page = await pageFor(t, { viewport: { width: 320, height: 640 } },
     { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
   const plot = page.locator(".gt-viewport");
-  for (const variant of ["default cards", "taller cards"]) {
-    if (variant === "taller cards") await page.addStyleTag({
-      content: '.graphiti-timeline[data-density="compact"] .gt-label { line-height: 1.45; }',
+  for (const [variant, typography] of [
+    ["default cards", ""],
+    ["taller cards", "line-height: 1.45"],
+    ["wider card text", "line-height: 1.45; font-family: Verdana, sans-serif; font-size: .83rem"],
+  ]) {
+    const style = typography && await page.addStyleTag({
+      content: `.graphiti-timeline[data-density="compact"] .gt-label { ${typography} }`,
     });
     const names = await mountDenseJunctions(page, "vertical");
     await page.evaluate(() => window.probe.setView({ ...window.probe.getView(), domain: {
@@ -311,6 +315,26 @@ test("A: both incoming merger tips stay named and reachable in clipped phone det
     for (const [scroll, inputs] of [[136, ["north-merge", "west-merge"]], [432, ["harbor-merge", "bay-merge"]]]) {
       await plot.evaluate((viewport, left) => { viewport.scrollLeft = left; }, scroll);
       await nextFrame(page);
+      // Card metrics shift lane boundaries. Keep both destinations in view but clip both source dots.
+      const shift = await plot.evaluate((viewport, ids) => {
+        const axis = viewport.closest(".graphiti-timeline").querySelector(".gt-axis").getBoundingClientRect();
+        const right = Math.min(innerWidth, viewport.getBoundingClientRect().left + viewport.clientLeft + viewport.clientWidth);
+        return Math.max(0, ...ids.map(id => {
+          const dot = viewport.querySelector(`.gt-detail-terminals [data-route-ids='["${id}"]'] .gt-route-source`);
+          const wire = viewport.querySelector(`.gt-calendar-wires [data-route-ids='["${id}"]']`);
+          const curve = wire?.querySelector('.gt-route[d*=" C "]');
+          const incoming = [...wire?.querySelectorAll('.gt-route[d*=" L "]') ?? []].find(path =>
+            path.getPointAtLength(0).x > path.getPointAtLength(path.getTotalLength()).x);
+          if (!dot || !curve && !incoming) throw new Error(`Missing exact route geometry: ${id}`);
+          const target = curve ? curve.getPointAtLength(curve.getTotalLength()) : incoming.getPointAtLength(0);
+          const targetX = target.matrixTransform(wire.getScreenCTM()).x;
+          return Math.ceil(Math.max(dot.getBoundingClientRect().right - axis.right + 1, targetX - right + 2));
+        }));
+      }, inputs);
+      if (shift) {
+        await plot.evaluate((viewport, amount) => { viewport.scrollLeft += amount; }, shift);
+        await nextFrame(page);
+      }
       const failures = await plot.evaluate((viewport, expected) => {
         const bounds = viewport.getBoundingClientRect();
         const axis = viewport.closest(".graphiti-timeline").querySelector(".gt-axis").getBoundingClientRect();
@@ -318,16 +342,36 @@ test("A: both incoming merger tips stay named and reachable in clipped phone det
         const right = Math.min(innerWidth, bounds.left + viewport.clientLeft + viewport.clientWidth);
         const bottom = Math.min(innerHeight, top + viewport.clientHeight);
         const tips = [...viewport.querySelectorAll(".gt-wire-stub")];
-        const obstacles = [...viewport.querySelectorAll(".gt-labels :is(.gt-label, .gt-lane-title, .gt-lifespan-name, " +
-          ".gt-route-origin-name, .gt-edge-label)")];
+        const obstacles = [...viewport.querySelectorAll(".gt-labels :is(.gt-label, .gt-lane-title, " +
+          ".gt-lifespan-name:not(.gt-lifespan-hit), .gt-route-origin-name, .gt-edge-label)")];
         const point = (line, x, y) => new DOMPoint(line[x].baseVal.value, line[y].baseVal.value)
           .matrixTransform(line.getScreenCTM());
+        const inPlot = ({ x, y }) => x >= axis.right && y >= top && x <= right && y <= bottom;
+        const text = document.createElement("canvas").getContext("2d");
         return expected.flatMap(({ id, name }) => {
+          const dot = viewport.querySelector(`.gt-detail-terminals [data-route-ids='["${id}"]'] .gt-route-source`);
+          const wire = viewport.querySelector(`.gt-calendar-wires [data-route-ids='["${id}"]']`);
+          const stub = [...wire.querySelectorAll('.gt-route[d*=" L "]')].find(path =>
+            path.getBoundingClientRect().width > 0 &&
+            path.getPointAtLength(0).x > path.getPointAtLength(path.getTotalLength()).x);
+          const source = dot?.getBoundingClientRect();
+          const start = stub?.getPointAtLength(0).matrixTransform(stub.getScreenCTM());
+          const end = stub?.getPointAtLength(stub.getTotalLength()).matrixTransform(stub.getScreenCTM());
+          if (!source || source.right >= axis.right || !start || !end || !inPlot(start) || !inPlot(end)) {
+            return [{ id, setup: "Expected a clipped source and a visible incoming stub", start, end, source,
+              plot: { left: axis.right, right, top, bottom } }];
+          }
           const tip = tips.find(tip => tip.dataset.gtAction === JSON.stringify(["stub", [id, "From"]]));
           if (!tip || tip.title !== `From ${name}` || !tip.textContent.startsWith("From ") ||
             !tip.getAttribute("aria-label")?.startsWith(`Reveal ${name}.`) || tip.tabIndex !== 0) return [{ id, name }];
+          const style = getComputedStyle(tip);
+          text.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+          const contentWidth = tip.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+          const minimumText = tip.textContent.slice(0, 7) + "\u2026";
+          const nameFits = !tip.classList.contains("gt-junction-compact") ||
+            Math.min(text.measureText(minimumText).width, text.measureText(tip.textContent).width) <= contentWidth + 1;
           const rect = tip.getBoundingClientRect();
-          const inPlot = rect.width > 0 && rect.height > 0 && rect.left >= axis.right - .5 && rect.top >= top - .5 &&
+          const buttonInPlot = rect.width > 0 && rect.height > 0 && rect.left >= axis.right - .5 && rect.top >= top - .5 &&
             rect.right <= right + .5 && rect.bottom <= bottom + .5;
           const collision = obstacles.find(other => {
             if (other === tip) return false;
@@ -335,33 +379,32 @@ test("A: both incoming merger tips stay named and reachable in clipped phone det
             return b.width && b.height && rect.left + .5 < b.right && b.left + .5 < rect.right &&
               rect.top + .5 < b.bottom && b.top + .5 < rect.bottom;
           });
-          const wire = viewport.querySelector(`.gt-calendar-wires [data-route-ids='["${id}"]']`);
-          const stub = [...wire.querySelectorAll('.gt-route[d*=" L "]')].find(path => {
-            const b = path.getBoundingClientRect();
-            return b.width > 0 && path.getPointAtLength(0).x > path.getPointAtLength(path.getTotalLength()).x;
-          });
-          const end = stub?.getPointAtLength(stub.getTotalLength()).matrixTransform(stub.getScreenCTM());
-          const linked = end && [...wire.querySelectorAll("line.gt-leader")].some(line => {
+          const linked = [...wire.querySelectorAll("line.gt-leader")].some(line => {
             const a = point(line, "x1", "y1"), b = point(line, "x2", "y2");
             return Math.hypot(a.x - end.x, a.y - end.y) <= 1 && Math.hypot(b.x - a.x, b.y - a.y) <= 128.5 &&
               b.x >= rect.left - 1 && b.x <= rect.right + 1 && b.y >= rect.top - 1 && b.y <= rect.bottom + 1;
           });
-          return inPlot && !collision && linked ? [] : [{ id, inPlot, collision: collision?.textContent, linked }];
+          return buttonInPlot && nameFits && !collision && linked ? [] :
+            [{ id, buttonInPlot, nameFits, collision: collision?.textContent, linked }];
         });
       }, inputs.map(id => ({ id, name: names[id] })));
-      assert.deepEqual(failures, [], `${variant} at lane scroll ${scroll}`);
-      if (variant === "taller cards" && scroll === 432 && process.env.GRAPHITI_TIMELINE_SCREENSHOTS) {
-        await page.screenshot({ path: join(process.env.GRAPHITI_TIMELINE_SCREENSHOTS, "junctions-320-merger-detail.png") });
+      assert.deepEqual(failures, [], `${variant} at lane scroll ${scroll + shift}`);
+      if (variant !== "default cards" && scroll === 432 && process.env.GRAPHITI_TIMELINE_SCREENSHOTS) {
+        const filename = variant === "wider card text" ? "junctions-320-merger-detail-wide-cards.png" : "junctions-320-merger-detail.png";
+        await page.screenshot({ path: join(process.env.GRAPHITI_TIMELINE_SCREENSHOTS, filename) });
       }
     }
+    if (variant === "wider card text") {
+      const harbor = plot.locator(`.gt-wire-stub[data-gt-action='["stub",["harbor-merge","From"]]']`);
+      await harbor.evaluate(button => button.focus({ preventScroll: true }));
+      await page.keyboard.press("Enter");
+      await nextFrame(page);
+      const [kind, target] = JSON.parse(await focusedMark(page, "main"));
+      assert.ok(kind === "node" && target === "harbor" || kind === "group" && target.includes("harbor"),
+        "Enter reveals Harbor's card or the group that contains it");
+    }
+    if (style) await style.evaluate(node => node.remove());
   }
-  const harbor = plot.locator(`.gt-wire-stub[data-gt-action='["stub",["harbor-merge","From"]]']`);
-  await harbor.evaluate(button => button.focus({ preventScroll: true }));
-  await page.keyboard.press("Enter");
-  await nextFrame(page);
-  const [kind, target] = JSON.parse(await focusedMark(page, "main"));
-  assert.ok(kind === "node" && target === "harbor" || kind === "group" && target.includes("harbor"),
-    "Enter reveals Harbor's card or the group that contains it");
 });
 
 for (const [width, height, orientation, deviceScaleFactor] of
