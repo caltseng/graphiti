@@ -63,9 +63,10 @@ Existing evidence keys remain available.
 and focus name captions without removing its name or changing retention,
 selection, previews or the camera. A group can display its short count and
 people icon on its bottom rim, at fixed screen size where it fits without
-wrapping or colliding with platform badges or captions. At Fit and Detail,
-including on phones, verify that small marks hide the pill and that the
-keyboard navigator still exposes its full count description independently
+wrapping, clipping, or colliding with other pills, platform badges or captions.
+At Fit and Detail, including on phones, allow clear pills wider than their
+marks; hide them on marks with a screen-space rim radius below 12 CSS px.
+The keyboard navigator still exposes the full count description independently
 of the resting count caption.
 
 **NET-L (NET-09, NET-10): whole-roster rings.** Opt-in 2D hover/focus shows a

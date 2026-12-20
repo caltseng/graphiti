@@ -1,10 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 164" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 164" role="img" aria-labelledby="title desc">
   <title id="title">Group count pill at Fit, Detail and phone Detail</title>
-  <desc id="desc">Small marks hide the count. Larger marks show an 18 pixel pill centered on the bottom rim with a people icon and the count. Platform badges clear the pill and an enabled name caption can appear above.</desc>
+  <desc id="desc">Tiny marks hide the count. At Fit, a clear count pill can extend past the sides of a small mark while staying centered on its bottom rim. At Detail the pill stays the same size, platform badges clear it, and an enabled name caption can appear above.</desc>
   <defs>
     <g id="pill">
-      <rect x="-15.5" y="-8.5" width="31" height="17" rx="8.5" fill="#fff" stroke="#687681"/>
-      <g transform="translate(-10 -6) scale(.5)" fill="none" stroke="#223443" stroke-width="2" stroke-linecap="round">
+      <rect x="-20" y="-9" width="40" height="18" rx="9" fill="#fff" stroke="#687681"/>
+      <g transform="translate(-14 -6) scale(.5)" fill="none" stroke="#223443" stroke-width="2" stroke-linecap="round">
         <circle cx="9" cy="7" r="3"/>
         <path d="M2 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2M16 4a3 3 0 0 1 0 6m2 4a4 4 0 0 1 4 4v2"/>
       </g>
@@ -26,5 +26,9 @@
     <circle cx="417" cy="65" r="7" fill="#fff" stroke="#687681"/>
     <text x="417" y="68" font-size="9">A</text>
     <use href="#pill" x="400" y="97"/>
+    <text x="560" y="22">Clear Fit</text>
+    <path d="M508 117q52-68 104 0" fill="none" stroke="#bfc8ce"/>
+    <circle cx="560" cy="83" r="14"/>
+    <use href="#pill" x="560" y="97"/>
   </g>
 </svg>

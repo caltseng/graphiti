@@ -3434,11 +3434,14 @@ a 14-entry timeline and a 16-category root pie.
 
 ## Network group count pill
 
-Chromium checked a 701-record synthetic network at 1440x900, 1227x870
-at 1.5 device scale, and 390x844. Fit hid pills on small marks; Detail
-showed the count at the same readable size. Geometry checks covered rim
-placement and clearance from captions and platform badges. Keyboard checks
-covered the full description even when the pill was visually hidden.
+Chromium checked synthetic networks at 1440x900, 1227x870 at 1.5 device
+scale, and 390x844. At Fit, unobstructed two-digit pills rendered on marks
+under 30 CSS px wide where the former width gate hid them. The 701-record
+fixture still hid pills on tiny marks at Fit and showed them at Detail.
+Geometry checks covered rim placement and clearance from captions and
+platform badges. Keyboard checks covered the full description even when
+the pill was visually hidden.
+See the [before/after Fit captures](design/mocks/network/count-pill-small-fit.png).
 See the [mock](design/mocks/network/count-pill.svg) and desktop comparisons:
 [Fit before](design/mocks/network/count-pill-before-fit.png) /
 [after](design/mocks/network/count-pill-fit.png);

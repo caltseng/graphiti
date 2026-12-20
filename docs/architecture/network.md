@@ -298,9 +298,10 @@ not display a count, even when the flag is set.
 
 Use `group.countPill: { text: "11", accessibleLabel: "11 listed members" }`
 for a compact, single-line count on the bottom rim of the group mark. Keep
-`text` short; the pill stays the same screen size as the camera zooms and is
-hidden if the mark is too small, the pill cannot fit, or it would cover a
-scalar SVG caption. It reserves space before platform badges and readable
+`text` short; the pill stays the same screen size as the camera zooms and may
+be wider than its mark. It is hidden if the rim radius is below 12 CSS px, the
+pill would clip at the map edge, or it would overlap another pill or a scalar
+SVG caption. It reserves space before platform badges and readable
 captions and is briefly hidden while the focus
 view glides, so it never appears detached from its group. The keyboard group navigator reads
 `accessibleLabel` even when the pill is hidden and `showCountCaption` is off.
