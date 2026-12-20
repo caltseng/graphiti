@@ -1589,7 +1589,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     return { axisCross, measureNode, measureBatch, measureTitle, arrangeAnnotations };
   }
 
-  function laneClip(win: Window, vertical: boolean, axisCross: number) {
+  function laneClip(win: Window, vertical: boolean, axisCross: number, scroll: number) {
     const rect = viewport.getBoundingClientRect();
     const cross = vertical ? "x" : "y";
     const start = vertical ? rect.left + viewport.clientLeft : rect.top + viewport.clientTop;
@@ -1604,7 +1604,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       near = Math.max(near, edge);
       far = Math.min(far, edge + (vertical ? node.clientWidth : node.clientHeight));
     }
-    return { near, far };
+    return { near: near + scroll, far: far + scroll };
   }
 
   const denseRouteBranchCount = 64;
@@ -1708,7 +1708,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const dayRoutes = !vertical && sourceTracks?.size && headlines &&
       routeEdges.some(edge => !headlines.has(edge.record.id)) ? routeEdges.filter(isDayRoute) : [];
     if (sourceTracks && dayRoutes.length) {
-      const { near, far } = laneClip(win, false, axisCross);
+      const { near, far } = laneClip(win, false, axisCross, viewport.scrollTop);
       const overflow = plotLayout.crossExtent - far;
       if (far > near && overflow > 0) {
         const slots = Array.from(sourceTracks.values()).reduce((sum, track) => sum + track.count, 0);
@@ -2069,7 +2069,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const focus = active();
       const focusedRoute = focus?.matches(".gt-wire-stub, .gt-edge-label") ? focus : undefined;
       refreshVisible(committedOffset, false, true);
-      const { near, far } = laneClip(win, vertical, axisCross);
+      const { near, far } = laneClip(win, vertical, axisCross, scroll);
       const box = visualClientBox(viewport);
       const plotBounds = visiblePlotBounds(box);
       const clip = clippedBounds(viewport, plotBounds);
@@ -2093,7 +2093,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         height: title.offsetHeight + 2,
       }));
       const offset = committedOffset + panOffset;
-      plot.paintLaneContinuations(scroll, scroll + near, scroll + far, [lifespanClip[0] - offset, lifespanClip[1] - offset], offset);
+      plot.paintLaneContinuations(scroll, near, far, [lifespanClip[0] - offset, lifespanClip[1] - offset], offset);
       paintLifespanWindow(offset);
       if (fromScroll) {
         syncCalendarTabStops();

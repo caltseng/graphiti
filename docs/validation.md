@@ -154,7 +154,9 @@ keeps the outgoing continuation when only the source fits, and a 100 CSS px
 clip keeps the incoming continuation when only the target fits.
 Shrinking the window from 844x485 to 844x390 with a fixed plot box refits
 the route and keeps the five year names without requiring a host `resize()`
-call.
+call. With a 32 CSS px lane scroll, the same resize previously moved an
+incoming continuation below the clip. The scroll-adjusted fit preserves
+the full visible stub and the lane scroll.
 
 Matched Windows Chromium renders of the public ChurchTree PR #386 snapshot
 (`db2a61c`) with classic scrollbars confirm the five Presbyterian junctions

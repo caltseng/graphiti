@@ -499,13 +499,16 @@ for (const curated of [false, true]) test(`A: dense phone year junctions keep on
   if (curated) layouts.push([844, 390, "horizontal", "split"], [844, 390, "horizontal", "succession"],
     [844, 390, "horizontal", "split", "window"], [844, 390, "horizontal", "succession", "ancestor"],
     [844, 390, "horizontal", "split", "both"], [844, 390, "horizontal", "split", "resize"],
-    [844, 390, "horizontal", "split", "source-only"], [844, 390, "horizontal", "split", "target-only"]);
+    [844, 390, "horizontal", "split", "source-only"], [844, 390, "horizontal", "split", "target-only"],
+    [844, 390, "horizontal", "split", "scrolled-resize"]);
   for (const [width, height, orientation, dayKind, clipSource] of layouts) {
     const dayAtFit = Boolean(dayKind);
-    await page.setViewportSize({ width, height: clipSource === "resize" ? 485 : height });
+    const scrolled = clipSource === "scrolled-resize";
+    const resizes = clipSource === "resize" || scrolled;
+    await page.setViewportSize({ width, height: resizes ? 485 : height });
     for (const ancestry of dayAtFit ? [null] : curated ? [null, "reunion", "split"] : [null, "lane"]) {
       const wideHeading = curated && width === 320 && ancestry === "split";
-      const expected = await page.evaluate(async ({ orientation, ancestry, curated, wideHeading, dayKind, clipSource }) => {
+      const expected = await page.evaluate(async ({ orientation, ancestry, curated, wideHeading, dayKind, clipSource, scrolled }) => {
         window.probe?.destroy();
         document.querySelector("#wide-lane-heading")?.remove();
         if (wideHeading) {
@@ -539,33 +542,46 @@ for (const curated of [false, true]) test(`A: dense phone year junctions keep on
           ["pcus", "pca", "split", 1973],
           ["pcus", "pc-usa", "merge", 1983], ["upcusa", "pc-usa", "merge", 1983],
         ].map(([source, target, kind, year]) => ({ id: `${source}-${year}`, source, target, kind, at: point(year) }));
-        for (const year of [1946, 1956, 1959, 1969, 1971, 1974, 1981, 1984, 2000]) {
+        const ledgerYears = scrolled ? Array.from({ length: 23 }, (_, i) => 1900 + 4 * i) :
+          [1946, 1956, 1959, 1969, 1971, 1974, 1981, 1984, 2000];
+        for (const year of ledgerYears) {
           nodes.push({ id: `ledger-${year}`, label: `Regional assembly records ${year}`, kind: "event",
             lane: "presbyterian", at: point(year) });
         }
         if (curated) nodes.push({ id: "archive", label: "Early church records", kind: "event",
           lane: "presbyterian", at: point(1054) });
         for (const [id, year] of [["earlier", 1717], ["later", 2026]]) {
-          nodes.push({ id, label: `${id} assembly`, kind: "event", lane: "other", at: point(year) });
+          const name = scrolled ? id[0].toUpperCase() + id.slice(1) : id;
+          nodes.push({ id, label: `${name} assembly`, kind: "event", lane: "other", at: point(year) });
         }
+        const extraLanes = scrolled ? Array.from({ length: 4 }, (_, i) => `extra-${i}`) : [];
+        extraLanes.forEach((id, i) => nodes.push({ id, label: `Additional assembly ${i}`, kind: "event",
+          lane: id, at: point(1800 + 10 * i) }));
         // The reunited church and the split target have distinct ancestor subgraphs.
         const excluded = ancestry === "reunion" ? ["pca"] :
           ancestry === "split" ? ["pcusa", "upcna", "upcusa", "pc-usa"] : [];
         const scopedNodes = ancestry ? nodes.filter(n => n.lane === "presbyterian" && !excluded.includes(n.id)) : nodes;
         const edges = branches.filter(e => !excluded.includes(e.source) && !excluded.includes(e.target));
         const incoming = clipSource === "target-only";
-        const day = { id: "exact-day", source: incoming ? "later" : "pcus", target: incoming ? "pcus" : dayKind ? "later" : "pc-usa",
+        const day = { id: "exact-day", source: scrolled ? "extra-3" : incoming ? "later" : "pcus",
+          target: scrolled ? "extra-1" : incoming ? "pcus" : dayKind ? "later" : "pc-usa",
           kind: dayKind ?? "split", at: point("1983-06-01") };
+        const days = scrolled ? [day, { id: "second-day", source: "extra-1", target: "pcusa",
+          kind: "split", at: point("1983-06-02") }] : [day];
         const succession = { id: "ordinary", source: "pcusa", target: "upcusa", kind: "succession", at: point(1958) };
         const model = createTimeline({ nodes: scopedNodes, edges: curated && ancestry !== "split"
-          ? [...edges, day, succession] : edges }, {
+          ? [...edges, ...days, succession] : edges }, {
           placementOf: n => n.at, edgePlacementOf: e => e.at, isStructural: () => true,
-          lanes: { order: ["presbyterian", "other"], of: n => n.lane },
+          lanes: { order: ["presbyterian", "other", ...extraLanes], of: n => n.lane },
         });
         if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
         const host = document.createElement("main");
         document.body.replaceChildren(host);
-        if (clipSource === "window" || clipSource === "resize") {
+        if (scrolled) {
+          host.style.position = "relative";
+          host.style.top = "-134px";
+          host.style.setProperty("--gt-height", "560px");
+        } else if (clipSource === "window" || clipSource === "resize") {
           const header = document.createElement("header");
           header.style.height = "32px";
           host.before(header);
@@ -580,14 +596,15 @@ for (const curated of [false, true]) test(`A: dense phone year junctions keep on
         window.probe = mountTimeline(host, model.value, {
           initialView: { ...fit, orientation, domain },
           nodeLabel: n => n.label, laneTitle: lane => lane === "presbyterian" ? "Presbyterian" : dayKind ? undefined : "Other",
-          inspector: false, presentationData: { shortLabel: n => shortNames[n.id],
-            ...(curated ? { headlineRelationships: [dayKind ? { edgeId: "exact-day", name: `Day ${dayKind}` }
-              : { edgeId: "pcus-1983", name: "Reunion" }] } : {}),
+          inspector: false, presentationData: { shortLabel: n => scrolled ? undefined : shortNames[n.id],
+            ...(curated ? { headlineRelationships: dayKind ? days.map(({ id }) => ({ edgeId: id, name: `Day ${dayKind}` }))
+              : [{ edgeId: "pcus-1983", name: "Reunion" }] } : {}),
           }, density: "compact", motion: { level: "off" },
         });
         if (dayKind) {
           const viewport = host.querySelector(".gt-viewport");
-          viewport.style.height = viewport.style.minHeight = viewport.style.maxHeight = clipSource ? "366px" : "312px";
+          viewport.style.height = viewport.style.minHeight = viewport.style.maxHeight =
+            scrolled ? "560px" : clipSource ? "366px" : "312px";
           if (clipSource === "both" || clipSource?.endsWith("-only")) {
             const chart = viewport.closest(".graphiti-timeline");
             chart.style.position = "relative";
@@ -596,7 +613,7 @@ for (const curated of [false, true]) test(`A: dense phone year junctions keep on
         }
         return edges.map(({ id, source }) => ({ id, source, short: shortNames[source],
           name: nodes.find(n => n.id === source).label }));
-      }, { orientation, ancestry, curated, wideHeading, dayKind, clipSource });
+      }, { orientation, ancestry, curated, wideHeading, dayKind, clipSource, scrolled });
       await nextFrame(page);
       const plot = page.locator(".gt-viewport");
       const inspect = () => plot.evaluate((viewport, { expected, vertical, dayAtFit }) => {
@@ -672,25 +689,31 @@ for (const curated of [false, true]) test(`A: dense phone year junctions keep on
             y >= clip.top - .5 && y <= clip.bottom + .5);
           return [{ start, end, visible }];
         });
-        return { routes, height: viewport.clientHeight,
+        return { routes, height: viewport.clientHeight, scroll: viewport.scrollTop,
           day: dayAtFit ? { visible: !!dayVisible, continuations, endpoints: dayCurve, top: clip.top, bottom: clip.bottom } : null,
           unlisted: [...viewport.querySelectorAll(".gt-calendar-wires [data-route-ids]")]
             .flatMap(node => JSON.parse(node.dataset.routeIds)).filter(id => (id === "exact-day" && !dayAtFit) || id === "ordinary") };
       }, { expected, vertical: orientation === "vertical", dayAtFit });
+      if (scrolled) {
+        await plot.evaluate(viewport => { viewport.scrollTop = 32; });
+        await nextFrame(page);
+      }
       let beforeResize;
-      if (clipSource === "resize") {
+      if (resizes) {
         beforeResize = await inspect();
         await page.setViewportSize({ width, height });
         await nextFrame(page);
       }
       const result = await inspect();
-      const partial = clipSource?.endsWith("-only");
-      const continuation = partial && result.day.continuations.some(({ start, end, visible }) =>
-        visible && (clipSource === "target-only" ? end.y < start.y : end.y > start.y));
+      const partial = scrolled || clipSource?.endsWith("-only");
+      const hasContinuation = ({ day }, bottom = day.bottom) => day.continuations.some(({ start, end, visible }) =>
+        visible && start.y <= bottom && end.y <= bottom &&
+        (clipSource === "source-only" ? end.y > start.y : end.y < start.y));
       const tracks = [...new Map(result.routes.map(r => [r.source, r.track])).values()].sort((a, b) => a - b);
-      if (result.unlisted.length || (dayAtFit && (partial ? !continuation : !result.day.visible)) ||
-        (beforeResize && (!beforeResize.day.visible || beforeResize.height !== result.height ||
-          beforeResize.day.endpoints.every(({ y }) => y <= result.day.bottom))) ||
+      if (result.unlisted.length || (dayAtFit && (partial ? !hasContinuation(result) : !result.day.visible)) ||
+        (beforeResize && (beforeResize.height !== result.height || (scrolled
+          ? beforeResize.scroll !== 32 || result.scroll !== beforeResize.scroll || !hasContinuation(beforeResize, result.day.bottom)
+          : !beforeResize.day.visible || beforeResize.day.endpoints.every(({ y }) => y <= result.day.bottom)))) ||
         // The two-sided clip deliberately hides the year rails above the day source.
         (!partial && clipSource !== "both" && (tracks.slice(1).some((track, i) => !(track - tracks[i] >= 16)) ||
           result.routes.some(r => !r.rail || !r.junctionVisible || (curated && !r.connected) ||
