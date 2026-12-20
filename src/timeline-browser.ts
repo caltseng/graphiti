@@ -37,7 +37,7 @@ import { bindStory, type StoryHandle, type StoryStep } from "./story.js";
 import { detailCardLabel } from "./timeline-detail-cards.js";
 import { annotationBounds, decorateEventLabel, layoutTimeAnnotations, timeAnnotations, timelineAxis } from "./timeline-months.js";
 import type { TimeAnnotations } from "./timeline-months.js";
-import { detailCaptionTexts, isDayBranch, planDetailRelationships, selectDetailEdges, yearSourceTracks,
+import { detailCaptionTexts, isDayRoute, planDetailRelationships, selectDetailEdges, yearSourceTracks,
   type DetailRelationships } from "./timeline-detail-routes.js";
 import {
   anchoredLaneChrome, anchoredLaneGutter, anchoredLayout, anchoredTrackGap, clusterSpan, dressCard, laneZoomFactor,
@@ -1687,7 +1687,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       vertical && width < 600 ? laneBudget : 0, vertical && focusedLane === undefined && width >= 600, sourceTracks, sourcePitch);
     let plotLayout = layoutCards();
     if (!vertical && sourceTracks?.size && headlines && plotLayout.crossExtent > height &&
-        routeEdges.some(edge => !headlines.has(edge.record.id)) && routeEdges.some(isDayBranch)) {
+        routeEdges.some(edge => !headlines.has(edge.record.id)) && routeEdges.some(isDayRoute)) {
       // Spend the extra spacing between year rails before pushing curated day endpoints out of view.
       const minimumPitch = 16;
       const slots = Array.from(sourceTracks.values()).reduce((sum, track) => sum + track.count, 0);
