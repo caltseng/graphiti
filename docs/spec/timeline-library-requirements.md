@@ -128,8 +128,11 @@ from topology-driven branch lanes. Produce deterministic layout for identical
 inputs/options and minimize unnecessary movement during zoom/filtering.
 
 **Accept when:** edges retain inspectable identities and route around labels;
-influence is distinguishable from continuation without color alone. Hiding an
-intermediate ancestor either omits its path explicitly or shows labeled collapsed
+influence is distinguishable from continuation without color alone. At Fit and
+detail, including 320px phone layouts, each split and merger identifies the
+originating record by name close to its junction without covering cards or
+requiring hover. Keep a labeled continuation when an endpoint is outside the
+visible lanes. Hiding an intermediate ancestor either omits its path explicitly or shows labeled collapsed
 context retaining original relationships, never a falsely direct relationship.
 Evidence: `branchLanes`, `timelineLanes` and GRAPH-02; routing/filtering guarantees
 are generalization requirements.
@@ -489,7 +492,7 @@ Run graph scenarios in both orientations unless inherently nonvisual.
 
 | Scenario | Required outcome | Requirement IDs |
 | --- | --- | --- |
-| A: Split and merge | Parent splits into two and continues; multi-predecessor merger loses no parent or invents an ending. | P0-01, 03 |
+| A: Split and merge | At Fit and detail, name the source beside each junction. Parent splits into two and continues; multi-predecessor merger shows separate named inputs and invents no ending. | P0-01, 03 |
 | B: Thirty same-date entries | All remain inspectable; no fabricated offsets to temporal anchors. | P0-02, 04, 07 |
 | C: Sparse centuries, dense recent period | Named clusters split only at true dates when footprints fit. Preserve member identity, search and selection through zoom. | P0-02, 04, 11 |
 | D: Zoom, rotate, resize, toggle details | Actual visible domain and selection persist within documented limits; pointer zoom retains its anchor. | P0-05, 08 |

@@ -1587,6 +1587,30 @@ matched and there was still one plot. The wheel-to-frame results varied
 
 ## Calendar readability results
 
+### Named split and merger sources (P0-03, A)
+
+Matched Windows Chromium 145 captures compare `bfa51f0` and the named-junction
+renderer on the same synthetic graph (109 records, 95 relationships, 18 lanes).
+At 1440x900 and 1227x870 (1.5 device scale), Fit and the 1906-1961 detail window
+each show all four named sources and separate inputs to the merger, with no
+source label overlapping a card or another caption. The drawable scrollport
+heights stayed at 750 and 740 CSS px, respectively, with 15 px scrollbars.
+At 320x844, the scrollport stayed 697 CSS px high. Fit at lane scroll zero
+shows both split source names; detail at 340 CSS px of lane scroll shows both
+named predecessor tips on the visible side of the sticky time axis. A
+predecessor outside the scrollport cannot show its full rail; the named tip is
+the continuation, not a relocated junction or a new event.
+
+Scenario A checks both zooms at 1440 and 320 CSS px. As each source lane comes
+into view, its name is within 56 CSS px of the junction, the emphasized segment
+touches its actual rail, and the split parent continues. The test also checks
+that quiet story routes retain their names and strokes and that the phone
+merger tips do not overlap other labels. Fit may still group records on shared
+rails; this change does not ungroup the chart. The evidence is browser geometry
+and screenshots, not a touch-device or reader comprehension study.
+
+### WWII name density and relationships
+
 **P0-12 remains open.** The [WWII readability requirements](spec/timeline-library-requirements.md)
 target 25 individual names at desktop fit in Exhibit I and 80% in the
 1936-1950 window, plus 20 individual names at fit in Exhibit J. The

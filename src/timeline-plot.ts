@@ -328,7 +328,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   }
   let captionBoxes = new Map<HTMLElement, Box>();
   const collectCaption = (boxes: typeof captionBoxes): typeof fitLabel => (button, x, y, size, parent) => {
-    if (button.classList.contains("gt-edge-label-text")) boxes.set(button, { x, y, ...size });
+    if (button.matches(".gt-edge-label-text, .gt-route-origin-name")) boxes.set(button, { x, y, ...size });
     fitLabel(button, x, y, size, parent);
   };
   let lifespanCutoff: number | undefined;
@@ -383,7 +383,9 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     }
     const nameSizes = new Map(captions.measureBatch?.(measureNames) ?? measureNames.map(read => read()));
     const visibleCaptions: Box[] = [];
-    for (const [button, rect] of captionBoxes) if (inWindow(rect) && button.isConnected) visibleCaptions.push(rect);
+    for (const [button, rect] of captionBoxes) {
+      if (inWindow(rect) && button.parentElement?.classList.contains("gt-route-labels")) visibleCaptions.push(rect);
+    }
     const visibleObstacles = new Map<HTMLElement, { cards: Box[]; rails: RailBounds[] }>();
     const laneRanges = layout.laneBands.filter(({ cross }) => cross[0] < crossFar + 5 && cross[1] > crossNear - 5);
     const names: Box[] = [];

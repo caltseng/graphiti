@@ -7,7 +7,9 @@ const interval = (id, label, start, end) => ({
       ? { kind: end } : { kind: "known", date: d(end) },
   },
 });
-const edge = (id, source, target, kind) => ({ id, source, target, kind });
+const edge = (id, source, target, kind, at) => ({
+  id, source, target, kind, ...(at ? { at: { kind: "point", date: d(at) } } : {}),
+});
 
 export const stationLog = {
   nodes: [
@@ -30,10 +32,10 @@ export const stationLog = {
     { id: "notebook", label: "Undated field notebook", kind: "artifact", lane: "field-notes" },
   ],
   edges: [
-    edge("east-split", "shoal", "east", "split"),
-    edge("west-split", "shoal", "west", "split"),
-    edge("east-merge", "east", "atlas", "merge"),
-    edge("west-merge", "west", "atlas", "merge"),
+    edge("east-split", "shoal", "east", "split", "1910-02-10"),
+    edge("west-split", "shoal", "west", "split", "1922-03-27"),
+    edge("east-merge", "east", "atlas", "merge", "1952-08-30"),
+    edge("west-merge", "west", "atlas", "merge", "1952-08-30"),
     edge("logs-index", "logs", "index", "references"),
     edge("charts-map", "charts", "map", "references"),
     edge("logs-map", "logs", "map", "references"),
@@ -55,6 +57,7 @@ export const longView = {
 
 export const timelineOptions = {
   placementOf: (node) => node.at,
+  edgePlacementOf: (edge) => edge.at,
   isStructural: (edge) => edge.kind === "split" || edge.kind === "merge",
   lanes: { order: ["stations", "field-notes"], of: (node) => node.lane },
 };

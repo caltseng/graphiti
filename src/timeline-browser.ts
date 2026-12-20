@@ -1712,9 +1712,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       relationshipPlan = planDetailRelationships(view, size.height, plotLayout, relationships);
       // Deferred routes measure their own captions; avoid probing every possible caption before a dense zoom can paint.
       if (relationshipPlan.branches.length <= denseRouteBranchCount || !canDeferStepRoutes(frame)) {
-        const { badges, endpoints } = detailCaptionTexts(relationshipPlan, relationships);
+        const { badges, endpoints, origins } = detailCaptionTexts(relationshipPlan, relationships);
         measureBatch([...Array.from(badges, text => () => measureRoute(text)),
-          ...Array.from(endpoints, text => () => measureRoute(text, true))]);
+          ...Array.from(endpoints, text => () => measureRoute(text, true)),
+          ...Array.from(origins, text => () => measureRoute(text, "origin"))]);
       }
     }
     const room = trailingRoom(plotLayout, annotationLayout, frame.axisLength, vertical);
@@ -1749,9 +1750,15 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         reveal({ kind: "node", id }, true);
       },
     };
-    const measureRoute = (text: string, endpoint = false, narrow = false) => {
-      const max = narrow ? 96 : endpoint && vertical && width < 600 ? Math.max(96, width * .36) : undefined;
+    const measureRoute = (text: string, endpoint: boolean | "origin" = false, narrow = false) => {
+      const max = narrow ? (endpoint === "origin" ? 80 : 96) : (endpoint === "origin" || endpoint && vertical) && width < 600
+        ? Math.max(96, width * .36) : undefined;
       return measureNode(JSON.stringify(["route", text, endpoint, max, narrow]), () => {
+        if (endpoint === "origin") {
+          const name = el(doc, "span", "gt-route-origin-name", text);
+          if (max !== undefined) styleMeasurement(name, max, true);
+          return name;
+        }
         const node = timelineButton(doc, text);
         node.setAttribute("aria-label", text);
         node.className = "gt-edge-label gt-edge-label-text";
