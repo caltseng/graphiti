@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 190" role="img" aria-labelledby="title desc">
+  <title id="title">Focused center edges at rest and during interaction</title>
+  <desc id="desc">Fit has no center lines. At detail zoom and on a phone, the active node has one muted line with no arrow. A relationship between two other nodes remains visible.</desc>
+  <defs>
+    <g id="network">
+      <circle r="47" fill="none" stroke="#ddd"/>
+      <path d="M 28 -28 Q 48 0 29 28" fill="none" stroke="#666" stroke-dasharray="1 4"/>
+      <rect x="-5" y="-5" width="10" height="10" fill="#364c59"/>
+      <circle cx="-44" cy="9" r="6" fill="#364c59"/>
+      <circle cx="32" cy="-32" r="6" fill="#364c59"/>
+      <path d="M 32 22 l 7 10 -7 10 -7 -10 z" fill="#364c59"/>
+    </g>
+    <path id="hint" d="M 5 -5 L 28 -28" fill="none" stroke="#666" stroke-opacity=".45"/>
+  </defs>
+  <rect width="640" height="190" fill="#fff"/>
+  <g fill="none" stroke="#bbb">
+    <rect x="8" y="25" width="222" height="154" rx="5"/>
+    <rect x="245" y="25" width="222" height="154" rx="5"/>
+    <rect x="487" y="25" width="144" height="154" rx="5"/>
+  </g>
+  <g font-family="sans-serif" font-size="13" fill="#273942" text-anchor="middle">
+    <text x="119" y="17">Fit: resting</text>
+    <text x="356" y="17">Detail: active peer</text>
+    <text x="559" y="17">Phone: active peer</text>
+  </g>
+  <use href="#network" transform="translate(119 102)"/>
+  <g transform="translate(356 102) scale(1.38)"><use href="#network"/><use href="#hint"/></g>
+  <g transform="translate(559 102) scale(.9)"><use href="#network"/><use href="#hint"/></g>
+</svg>

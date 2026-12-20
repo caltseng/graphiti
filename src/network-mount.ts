@@ -63,6 +63,8 @@ export interface NetworkBrowserOptions<N extends NetworkNode, E extends NetworkE
   readonly onViewChange?: (change: NetworkViewChange) => void;
   readonly onMemberActivate?: (activation: NetworkMemberActivation<N, O>) => void;
   readonly readableLabels?: boolean;
+  /** In the 2D-only mount, show center relationships only as a passive hint for the active node. */
+  readonly centerEdges?: "focused";
   /** Defaults to the three-per-page fan. Rings show up to forty members together. */
   readonly memberFan?: "paged" | "rings" | "focus";
   /** A nonblank replacement for the generated picker and accessible record name. */
@@ -231,13 +233,20 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   }
 
   const keyOf = ({ kind, id }: NetworkIdentity) => JSON.stringify([kind, id]);
+  const focusedCenterEdges = !adapter && options.centerEdges === "focused";
+  const centerHint = focusedCenterEdges ? svgEl(doc, "path", { class: "gn-center-hint gn-edge-line" }) : undefined;
+  let pointedNode: string | undefined;
+  let focusedNode: string | undefined;
   const compound = options.readableLabels || options.presentNode || options.presentRing ? networkCompound<N>(map, signal, Boolean(options.readableLabels),
     (id) => select(keyOf({ kind: "node", id }), map),
     (group, member) => {
       if (options.onMemberActivate) options.onMemberActivate({ group, member, observation: layout.observation });
       else select(keyOf({ kind: "node", id: member.id }), map, map);
     }, mapLabel, rings, offsetLayer, Boolean(options.presentRing), options.memberFan === "focus",
-    () => motion.level() === "full", bandOverflow) : undefined;
+    () => motion.level() === "full", bandOverflow, centerHint ? (id) => {
+      focusedNode = id;
+      drawCenterHint();
+    } : undefined) : undefined;
   let entries = new Map<string, NetworkSelection<N, E>>();
   let marks = new Map<string, SVGElement>();
   let placements = new Map<string, NetworkPoint>();
@@ -299,12 +308,36 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   function drawCamera(refreshed = false) {
     notifyView();
     const factor = scale();
-    scene.setAttribute("transform",
-      `translate(${width / 2} ${height / 2}) scale(${factor}) translate(${-camera.x} ${-camera.y})`);
+    const transform = `translate(${width / 2} ${height / 2}) scale(${factor}) translate(${-camera.x} ${-camera.y})`;
+    if (pointedNode !== undefined && scene.getAttribute("transform") !== transform) pointCenterHint();
+    scene.setAttribute("transform", transform);
     const entry = entries.get(selected);
     drawMapLabel(factor, entry);
     compound?.view({ ...camera, scale: factor, width, height, radius: layout.nodeRadius * factor },
       entry?.kind === "node" ? entry.record.id : undefined, mode === "2d", refreshed);
+  }
+  function touchesCenter({ source, target }: E) {
+    const center = layout.center?.node.id;
+    return source === center || target === center;
+  }
+  function drawCenterHint() {
+    if (!centerHint) return;
+    const entry = entries.get(selected);
+    const id = entry ? entry.kind === "node" ? entry.record.id : undefined : focusedNode ?? pointedNode;
+    const route = id !== undefined && id !== layout.center?.node.id
+      ? layout.incidentEdges(id).find(({ edge }) => touchesCenter(edge)) : undefined;
+    if (!route) {
+      centerHint.remove();
+      return;
+    }
+    centerHint.setAttribute("d", networkEdgeGeometry(route, layout.nodeRadius).path);
+    centerHint.setAttribute("class", `gn-center-hint gn-edge-line gn-center-hint-${route.edge.role}`);
+    if (!centerHint.parentNode) (temporal?.edges ?? scene).prepend(centerHint);
+  }
+  function pointCenterHint(id?: string) {
+    if (id === pointedNode) return;
+    pointedNode = id;
+    drawCenterHint();
   }
   function drawMapLabel(factor: number, entry: NetworkSelection<N, E> | undefined) {
     if (options.readableLabels) {
@@ -448,7 +481,8 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
       details.append(el(doc, "p", "", `Evidence: ${entry.record.evidenceKeys.join(", ")}`));
     }
     if (entry.kind === "node") {
-      const related = layout.incidentEdges(entry.record.id);
+      const related = layout.incidentEdges(entry.record.id)
+        .filter(({ edge }) => !focusedCenterEdges || !touchesCenter(edge));
       if (related.length) {
         const label = el(doc, "label", "gn-chooser", "Incident relationships");
         const incident = el(doc, "select");
@@ -484,6 +518,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     origin = from ?? origin;
     selected = key;
     compound?.select(entry.kind === "node" ? entry.record.id : undefined);
+    drawCenterHint();
     marks.get(key)?.classList.add("gn-selected");
     presentSelection();
     drawCamera();
@@ -497,7 +532,9 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     fades.finish();
     marks.get(selected)?.classList.remove("gn-selected");
     selected = "";
+    pointedNode = focusedNode = undefined;
     compound?.select(undefined);
+    drawCenterHint();
     presentSelection();
     drawCamera();
     const activeMap = spatial?.mode === "3d" ? spatial.map : map;
@@ -559,6 +596,8 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
         temporal ? `${label} (${members.length})` : label).join(" / ")}.${threadKey}`
       : "Threads use the outer ring.";
     const layersAttached = temporal?.edges.parentNode === scene;
+    pointedNode = focusedNode = undefined;
+    centerHint?.remove();
     if (!layersAttached) scene.replaceChildren();
     entries = new Map();
     marks = new Map();
@@ -617,6 +656,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     const edgeMarks: { source: string; target: string; mark: SVGElement }[] = [];
     for (const route of layout.edges) {
       const { edge } = route;
+      if (focusedCenterEdges && touchesCenter(edge)) continue;
       const { path, arrow, transform } = networkEdgeGeometry(route, r);
       const edgeMark = register({ kind: "edge", record: edge }, edges, edgeLabel(route), path, () => {
         const mark = svgEl(doc, "g", { class: `gn-edge gn-${edge.role}`, "data-network-edge": edge.id });
@@ -670,6 +710,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     map.setAttribute("aria-label", `${options.name} map; arrow keys pan, plus and minus zoom, Home fits${
       compound?.interactive ? ", R reveals the selection; Tab reaches the group navigator when visible" : ""}`);
     marks.get(selected)?.classList.add("gn-selected");
+    drawCenterHint();
     presentSelection(spatialScene);
     if (hadDetailsFocus && (!retained || !focused?.isConnected)) {
       if (retained) reveal.focus({ preventScroll: true });
@@ -761,6 +802,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
       // Pointer capture, release and marks gliding under a still pointer would flip feedback on every edge
       // each time; feedback rests until the pan does.
       if (!dragging) compound?.dismiss();
+      pointCenterHint();
       dragging = true;
       holdFeedback(true);
       zoomAt(from, to, camera.zoom);
@@ -776,6 +818,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     },
     pinch: (at) => {
       compound?.dismiss();
+      pointCenterHint();
       haltGlide();
       glide.reset();
       const base = camera;
@@ -830,15 +873,22 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     if (rings) map.addEventListener("click", (event) => {
       if (compound.pinAt(event)) event.stopPropagation();
     }, { signal, capture: true });
+    map.addEventListener("pointerleave", compound.leave, { signal });
+    map.addEventListener("pointercancel", compound.dismiss, { signal });
+  }
+  if (compound || centerHint) {
     map.addEventListener("pointermove", (event) => {
       const target = event.target;
       const mark = target instanceof win.Element && target.closest("[data-network-node]");
       const id = mark instanceof win.SVGElement && scene.contains(mark) && !mark.hasAttribute("data-network-exiting")
         ? mark.dataset.networkNode : undefined;
-      compound.pointer(id, event);
+      if (centerHint && !event.buttons && event.pointerType !== "touch") pointCenterHint(id);
+      compound?.pointer(id, event);
     }, { signal });
-    map.addEventListener("pointerleave", compound.leave, { signal });
-    map.addEventListener("pointercancel", compound.dismiss, { signal });
+  }
+  if (centerHint) {
+    map.addEventListener("pointerleave", () => pointCenterHint(), { signal });
+    map.addEventListener("pointercancel", () => pointCenterHint(), { signal });
   }
   picker.addEventListener("change", () => {
     if (!picker.value) clearSelection();
