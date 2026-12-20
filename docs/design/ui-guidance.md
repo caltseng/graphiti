@@ -155,15 +155,17 @@ hover or focus shows the complete visible roster on one or more rings;
 click or tap pins it. Use a compact portrait and short caption on dense
 rings rather than adding a pager. Paint optional band names beside their
 rings, not on top of records. If a focus-mode label cannot fit in the gutter,
-wrap it in a ring-numbered key directly below the map, without adding a
-toolbar, overlay, or an empty strip when all labels fit. A [focus view](mocks/network/focus.svg) fades
+wrap the full label within the ring-numbered key directly below the map,
+without adding a toolbar, overlay, or an empty strip when all labels fit.
+A [focus view](mocks/network/focus.svg) fades
 the rest of the map, joins each portrait to the group and keeps names on the
 outer side of the ring; closing it restores the map exactly.
 An opt-in resting group count is secondary to its group and keeps its exact
 qualifier, including unknown. A [rim pill](mocks/network/count-pill.svg) can
 show the short count with a people icon; it stays one line at a readable
-size, disappears on small marks, and leaves the full qualifier available
-through keyboard group navigation. Keep captions visually tied to their marks without
+size, and can be wider than the mark when unclipped and clear of other labels
+and badges. Hide it on tiny marks and keep the full qualifier available through
+keyboard group navigation. Keep captions visually tied to their marks without
 enlarging hit targets. Keep member portraits local, individually actionable at 44 px, and
 separate from graph relationships and committed selection. Do not add a
 second details panel or chart toolbar row to host them.

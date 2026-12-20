@@ -157,7 +157,8 @@
   display: flex; flex-wrap: wrap; gap: .2em 1em; list-style: none;
   padding: 0; margin: .3em 0 0; color: var(--gn-muted); font-size: .85em;
 }
-.gn-band-overflow li { min-width: 0; white-space: pre-wrap; }
+/* Preserve host whitespace without hanging it past the key's edge. */
+.gn-band-overflow li { min-width: 0; white-space: break-spaces; }
 .gn-band-overflow:has(.gn-band-pill, .gn-record-overflow) { align-items: start; gap: 4px 8px; }
 .gn-band-overflow :is(.gn-band-pill, .gn-record-overflow) { position: relative; z-index: 1; max-width: 100%; }
 .gn-caption-record { line-height: 17px; }

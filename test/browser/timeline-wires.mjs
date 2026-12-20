@@ -304,14 +304,12 @@ async function expectNamedIncomingMergerTips(t, hasTouch) {
   for (const [variant, typography] of [
     ["default cards", ""],
     ["taller cards", "line-height: 1.45"],
-    ["wider card text", "line-height: 1.45; font-family: Verdana, sans-serif; font-size: .83rem"],
+    // Keep the cards wide on Windows and Ubuntu without relying on Verdana being installed.
+    ["wider card text", "line-height: 1.45; font-family: Arial, Liberation Sans, sans-serif; letter-spacing: .09em"],
     ["separate gaps", "font-family: Arial, sans-serif; font-size: 14px; line-height: 1.4"],
     ["narrow gaps", "font-family: Arial, sans-serif; line-height: 1.36"],
   ]) {
     if (hasTouch && variant !== "narrow gaps") continue;
-    // Ubuntu has no Verdana, so this variant measures fallback metrics there. Linux font
-    // coverage is non-blocking under Phalanx item b17b8798b7ab42a8b9703ae5758f3b8c.
-    if (variant === "wider card text" && process.platform === "linux") continue;
     const style = typography && await page.addStyleTag({
       content: `.graphiti-timeline[data-density="compact"] .gt-label { ${typography} }`,
     });

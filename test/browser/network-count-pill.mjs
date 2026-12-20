@@ -183,6 +183,25 @@ for (const [name, viewport, deviceScaleFactor] of [
   ["scaled", { width: 1227, height: 870 }, 1.5],
   ["phone", { width: 390, height: 844 }, 1],
 ]) {
+  test(`NET-09: unobstructed two-digit group pill at ${name} Fit on a small mark`, async (t) => {
+    const page = await open(t, { viewport, deviceScaleFactor });
+    await page.addStyleTag({ content: ".gn-map { height: 280px; }" });
+    await mount(page);
+    await page.getByRole("button", { name: "Fit map" }).click();
+    const map = page.locator(".gn-map");
+    const node = await map.locator('[data-network-node="group-0"] .gn-node-shape').boundingBox();
+    const pill = map.locator('.gn-count-pill[data-network-count-pill="group-0"]');
+    const dir = process.env.GRAPHITI_COUNT_PILL_CAPTURES;
+    if (dir) await page.screenshot({ path: join(dir, `${name}-small-fit.png`) });
+    assert.ok(node.width >= 24 && node.width < 30, `expected a small Fit mark, got ${node.width}px`);
+    const count = await pill.boundingBox();
+    assert.ok(count, "unobstructed two-digit count is visible at Fit");
+    assert.equal(await pill.textContent(), "11");
+    assert.ok(count.width > node.width + 8, "fixture exceeds the former width gate");
+    assert.ok(Math.abs(count.x + count.width / 2 - node.x - node.width / 2) < 1);
+    assert.ok(Math.abs(count.y + count.height / 2 - node.y - node.height) < 1);
+  });
+
   test(`NET-09: dense group pill ${name} fit and detail`, async (t) => {
     const page = await open(t, { viewport, deviceScaleFactor });
     const map = page.getByRole("region", { name: /Synthetic connections map/ });

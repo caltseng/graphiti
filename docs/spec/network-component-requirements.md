@@ -63,9 +63,10 @@ Existing evidence keys remain available.
 and focus name captions without removing its name or changing retention,
 selection, previews or the camera. A group can display its short count and
 people icon on its bottom rim, at fixed screen size where it fits without
-wrapping or colliding with platform badges or captions. At Fit and Detail,
-including on phones, verify that small marks hide the pill and that the
-keyboard navigator still exposes its full count description independently
+wrapping, clipping, or colliding with other pills, platform badges or captions.
+At Fit and Detail, including on phones, allow clear pills wider than their
+marks; hide them on marks with a screen-space rim radius below 12 CSS px.
+The keyboard navigator still exposes the full count description independently
 of the resting count caption.
 
 **NET-L (NET-09, NET-10): whole-roster rings.** Opt-in 2D hover/focus shows a
@@ -82,7 +83,8 @@ unchanged default paging, and packed offline hash-CSP/ESM behavior.
 without leaders or collisions. At rest and with a group open, keep band labels
 in their collision-free gutter slots where they fit in full; paint only the
 remaining labels in a dedicated, ring-numbered key outside the marks and
-captions. The key uses no space when empty and does not shrink or reposition
+captions. Wrap the full labels, including preserved whitespace, within the
+key. The key uses no space when empty and does not shrink or reposition
 the map. Exercise both widths with at least 300 peers and 50 groups. Opening a
 12-member group shows the whole roster with one connector per member;
 portraits clear the owner, group, members' map marks and each other; member
@@ -111,9 +113,7 @@ mount fitted to the current bounds, and a default mount still refits. With
 roster; a settled hover opens a 12- or 40-member roster inside the map with
 the group and its relationship emphasized, fading only at full motion; leaving
 closes it at once; keyboard focus and click open it at once. None of these
-moves the base scene. The stationary-preview Chromium check is temporarily
-skipped as flaky on hosted Chromium; Phalanx item
-61598f5b4f3f47f6bd3c5c76d8cc51d9 restores it.
+moves the base scene.
 
 **NET-Q (NET-09, NET-10): on-ring band pills and anchored record labels.**
 Two independent 2D options preserve the default map. Caller-supplied band
