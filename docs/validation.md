@@ -56,6 +56,8 @@ stacked with reduced side padding when wider cards leave a vertical gap.
 At narrower gaps, `d24814b` drops Harbor with alternate card typography and
 both inputs with wider cards at offset 440. Wrapping `From` above the name
 fits both buttons without shrinking the text or covering a card.
+Hosted Ubuntu has no Verdana, so the wider-card variant is skipped on Linux;
+Windows still runs it.
 At lane offset 432 with Arial 14px/1.4 card text, `f0f6a27` drops Harbor
 because the two controls do not fit in a single rectangle. Trying the wrapped
 control in a separate gap keeps both inputs named.

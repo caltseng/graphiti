@@ -104,7 +104,7 @@ the group and its relationship emphasized, fading only at full motion; leaving
 closes it at once; keyboard focus and click open it at once. None of these
 moves the base scene. The stationary-preview Chromium check is temporarily
 skipped as flaky on hosted Chromium; Phalanx item
-235bdddc0eb44cb0b8d9f5790266db59 restores it.
+61598f5b4f3f47f6bd3c5c76d8cc51d9 restores it.
 
 ## Model coverage
 

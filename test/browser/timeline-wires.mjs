@@ -309,6 +309,9 @@ async function expectNamedIncomingMergerTips(t, hasTouch) {
     ["narrow gaps", "font-family: Arial, sans-serif; line-height: 1.36"],
   ]) {
     if (hasTouch && variant !== "narrow gaps") continue;
+    // Ubuntu has no Verdana, so this variant measures fallback metrics there. Linux font
+    // coverage is non-blocking under Phalanx item b17b8798b7ab42a8b9703ae5758f3b8c.
+    if (variant === "wider card text" && process.platform === "linux") continue;
     const style = typography && await page.addStyleTag({
       content: `.graphiti-timeline[data-density="compact"] .gt-label { ${typography} }`,
     });
