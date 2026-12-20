@@ -37,7 +37,7 @@ import { bindStory, type StoryHandle, type StoryStep } from "./story.js";
 import { detailCardLabel } from "./timeline-detail-cards.js";
 import { annotationBounds, decorateEventLabel, layoutTimeAnnotations, timeAnnotations, timelineAxis } from "./timeline-months.js";
 import type { TimeAnnotations } from "./timeline-months.js";
-import { detailCaptionTexts, isDayRoute, planDetailRelationships, selectDetailEdges, yearSourceTracks,
+import { detailCaptionTexts, horizontalRoutePorts, isDayRoute, planDetailRelationships, selectDetailEdges, yearSourceTracks,
   type DetailRelationships } from "./timeline-detail-routes.js";
 import {
   anchoredLaneChrome, anchoredLaneGutter, anchoredLayout, anchoredTrackGap, clusterSpan, dressCard, laneZoomFactor,
@@ -1382,6 +1382,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   };
   let laneRevealKey: string | undefined;
   let ancestorClips: { node: HTMLElement; x: boolean; y: boolean }[] = [];
+  let paintedLandscapeRailFit = false;
   const plotLimit = () => options.maxPlotHeight ?? Math.max(800, win.innerHeight * 6);
   // Focus and preview state the paint restores; read again at render if layout was prepared in an earlier task.
   function paintFocus() {
@@ -1704,15 +1705,41 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       vertical && focusedLane !== undefined ? laneBudget : Infinity, vertical && width < 600 ? 16 : Infinity,
       vertical && width < 600 ? laneBudget : 0, vertical && focusedLane === undefined && width >= 600, sourceTracks, sourcePitch);
     let plotLayout = layoutCards();
-    if (!vertical && sourceTracks?.size && headlines &&
-        routeEdges.some(edge => !headlines.has(edge.record.id)) && routeEdges.some(isDayRoute)) {
-      // Spend the extra spacing between year rails before pushing curated day endpoints out of view.
+    const dayRoutes = !vertical && sourceTracks?.size && headlines &&
+      routeEdges.some(edge => !headlines.has(edge.record.id)) ? routeEdges.filter(isDayRoute) : [];
+    if (sourceTracks && dayRoutes.length) {
       const { near, far } = laneClip(win, false, axisCross);
-      const overflow = plotLayout.crossExtent - (far > near ? far : height);
-      if (overflow > 0) {
+      const overflow = plotLayout.crossExtent - far;
+      if (far > near && overflow > 0) {
         const slots = Array.from(sourceTracks.values()).reduce((sum, track) => sum + track.count, 0);
-        const pitch = Math.max(16, yearSourcePitch - Math.ceil(overflow / slots));
-        plotLayout = layoutCards(pitch);
+        const minimum = 16;
+        const preferred = Math.max(minimum, yearSourcePitch - Math.ceil(overflow / slots));
+        const packed = layoutCards(minimum);
+        const regularPorts = horizontalRoutePorts(plotLayout, dayRoutes);
+        const packedPorts = horizontalRoutePorts(packed, dayRoutes);
+        const within = (y: number) => y >= near && y <= far;
+        const routes = [...regularPorts].map(([id, regular]) => ({
+          regular, packed: packedPorts.get(id) ?? regular, keep: regular.every(within),
+        }));
+        let pitch = yearSourcePitch, best = -1;
+        // Only gutter depth changes with pitch. Interpolate the ports without packing the cards for every trial.
+        for (let trial = minimum; trial <= yearSourcePitch; trial++) {
+          const fraction = (yearSourcePitch - trial) / (yearSourcePitch - minimum);
+          let count = 0, preserves = true;
+          for (const route of routes) {
+            const fits = route.regular.every((y, i) => within(y + (route.packed[i]! - y) * fraction));
+            if (!fits && route.keep) {
+              preserves = false;
+              break;
+            }
+            if (fits) count++;
+          }
+          if (preserves && (count > best || count === best && Math.abs(trial - preferred) <= Math.abs(pitch - preferred))) {
+            pitch = trial;
+            best = count;
+          }
+        }
+        if (pitch !== yearSourcePitch) plotLayout = pitch === minimum ? packed : layoutCards(pitch);
       }
     }
     if (vertical && focusedLane !== undefined && plotLayout.crossExtent > width && inline > minCard) {
@@ -1755,7 +1782,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }
     }
     const room = trailingRoom(plotLayout, annotationLayout, frame.axisLength, vertical);
-    return { ...plan, relationshipPlan, room };
+    return { ...plan, relationshipPlan, room, landscapeRailFit: dayRoutes.length > 0 };
   }
 
   function detailCaptioning(frame: PaintFrame, plan: {
@@ -2602,6 +2629,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     alignStoryFocus();
     paintedViewport = viewportSize();
+    paintedLandscapeRailFit = plan.landscapeRailFit;
     crossScroll = viewport[scrollAxis()];
     trailingDays = plan.room;
     finishPaint(frame, false);
@@ -2629,7 +2657,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }
     }
     // Legend wrapping and a newly needed lane scrollbar can change the available time span.
-    const resized = mountResized || (frame.vertical ? frame.height !== paintedViewport.height : frame.width !== paintedViewport.width);
+    const resized = mountResized || (frame.vertical ? frame.height !== paintedViewport.height : frame.width !== paintedViewport.width) ||
+      plan.landscapeRailFit && frame.height !== paintedViewport.height;
     if (resized) {
       if (reveal?.activation && sameSelection(view.selection, reveal.selection)) pendingReveal = reveal;
       queue();
@@ -3356,6 +3385,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   host.append(root);
   resizeObserver.observe(viewport);
   if (switchable) resizeObserver.observe(context);
+  win.addEventListener("resize", () => {
+    if (paintedLandscapeRailFit && presentation === "calendar") queue();
+  }, { signal });
   shortViewport.addEventListener("change", resize, { signal });
   doc.fonts.addEventListener("loadingdone", resize, { signal });
   refreshCatalogue();

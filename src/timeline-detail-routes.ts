@@ -15,6 +15,7 @@ type Rect = Point & LabelSize;
 type Predecessor = { at: Point; text: string; short: string | undefined; preferShort?: boolean };
 type PredecessorCaption = { rect: Rect; text: string; compact: boolean; wrapPrefix?: boolean };
 type BranchRailLayout = { branchRails?: ReadonlyMap<string, number> };
+type DetailLayout<N extends GraphNode, E extends GraphEdge> = ReturnType<typeof layoutTimeline<N, E>> & BranchRailLayout;
 const predecessorReach = 64;
 const continuationReach = 128;
 const junctionRadius = 4.5;
@@ -202,15 +203,36 @@ function captionSpace(initial: readonly Rect[], cross: "x" | "y") {
   };
 }
 
+const detailMarks = <N extends GraphNode, E extends GraphEdge>({ marks }: DetailLayout<N, E>) =>
+  new Map(marks.flatMap((mark) => (mark.entry.kind === "node" ? [mark.entry.node] :
+    mark.entry.members).map(({ record }) => [record.id, mark] as const)));
+
+export function horizontalRoutePorts<N extends GraphNode, E extends GraphEdge>(
+  layout: DetailLayout<N, E>, edges: readonly TimelineEdge<E>[],
+) {
+  const marks = detailMarks(layout);
+  const lanes = new Map(layout.laneBands.map(({ id }, index) => [id, index]));
+  const laneOf = (entry: DetailLayout<N, E>["marks"][number]["entry"]) =>
+    lanes.get(entry.kind === "node" ? entry.node.lane : entry.lane)!;
+  const ports = new Map<string, readonly [number, number]>();
+  for (const edge of edges) {
+    const { id, source, target } = edge.record;
+    const a = marks.get(source), b = marks.get(target);
+    if (!a || !b || a === b && a.entry.kind === "group" ||
+        !isBranch(edge) && Math.abs(laneOf(a.entry) - laneOf(b.entry)) > 1) continue;
+    // An anchored horizontal card meets its lifespan at the card's bottom edge.
+    ports.set(id, [layout.branchRails?.get(source) ?? a.origin.y, layout.branchRails?.get(target) ?? b.origin.y]);
+  }
+  return ports;
+}
+
 export function planDetailRelationships<N extends GraphNode, E extends GraphEdge>(
-  view: TimelineView, length: number, layout: ReturnType<typeof layoutTimeline<N, E>> & BranchRailLayout,
-  detail: DetailRelationships<N, E>,
+  view: TimelineView, length: number, layout: DetailLayout<N, E>, detail: DetailRelationships<N, E>,
 ) {
   const vertical = view.orientation === "vertical";
   const point = (along: number, cross: number): Point => vertical ? { x: cross, y: along } : { x: along, y: cross };
   const scale = timeScale(view.domain, length);
-  const marks = new Map(layout.marks.flatMap((mark) => (mark.entry.kind === "node" ? [mark.entry.node] :
-    mark.entry.members).map(({ record }) => [record.id, mark] as const)));
+  const marks = detailMarks(layout);
   const lanes = new Map(detail.timeline.nodes.filter((n) => n.bounds).map((n) => [n.record.id, n.lane]));
   const bands = new Map(layout.laneBands.map((b) => [b.id, b]));
   const starts = new Map(detail.timeline.nodes.flatMap((n) => {
@@ -288,7 +310,7 @@ export type MeasureDetailCaption = (text: string, endpoint?: boolean | "origin",
   wrapPrefix?: boolean) => LabelSize;
 
 export function* renderDetailRelationships<N extends GraphNode, E extends GraphEdge>(
-  frame: PlotMarks, view: TimelineView, size: LabelSize, layout: ReturnType<typeof layoutTimeline<N, E>> & BranchRailLayout,
+  frame: PlotMarks, view: TimelineView, size: LabelSize, layout: DetailLayout<N, E>,
   wires: SVGGElement, labels: HTMLElement, occupied: Rect[], action: PlotAction, fit: PlotLabel, measure: MeasureDetailCaption,
   detail: DetailRelationships<N, E>, axisCross: number,
   memberOrigins: ReadonlyMap<string, Point>, headingStrips: ReadonlyMap<Rect, Rect>,
