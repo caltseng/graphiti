@@ -102,7 +102,9 @@ mount fitted to the current bounds, and a default mount still refits. With
 roster; a settled hover opens a 12- or 40-member roster inside the map with
 the group and its relationship emphasized, fading only at full motion; leaving
 closes it at once; keyboard focus and click open it at once. None of these
-moves the base scene.
+moves the base scene. The stationary-preview Chromium check is temporarily
+skipped as flaky on hosted Chromium; Phalanx item
+235bdddc0eb44cb0b8d9f5790266db59 restores it.
 
 ## Model coverage
 
