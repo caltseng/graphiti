@@ -131,9 +131,10 @@ inputs/options and minimize unnecessary movement during zoom/filtering.
 influence is distinguishable from continuation without color alone. At Fit and
 detail, including 320px phone layouts, each split and merger identifies the
 originating record by name close to its junction without covering cards or
-requiring hover, including at a visible time boundary. Merger inputs stay
-distinct even if they share a grouped rail. When a lane is clipped, the
-visible endpoint names the hidden one. Hiding an intermediate ancestor either
+requiring hover, including at a visible time boundary. Long names wrap if
+needed. Merger inputs stay distinct even if they share a grouped rail. When
+a lane is clipped, the visible endpoint names the hidden one within the
+visible window. Hiding an intermediate ancestor either
 omits its path explicitly or shows labeled collapsed context retaining original
 relationships, never a falsely direct relationship.
 Evidence: `branchLanes`, `timelineLanes` and GRAPH-02; routing/filtering guarantees

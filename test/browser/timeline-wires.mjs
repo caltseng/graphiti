@@ -131,31 +131,36 @@ test("A: split and merger origins stay named and joined at Fit and detail on des
         assert.ok(Math.abs(east.bow - west.bow) > 2, "merger paths fan in without sharing a stroke");
       } else {
         assert.equal(orientation, "vertical");
-        await root.locator('.gt-node-label[data-gt-action=\'["node","atlas"]\']').evaluate(card => {
+        const scrollToMerger = () => root.locator('.gt-node-label[data-gt-action=\'["node","atlas"]\']').evaluate(card => {
           const v = card.closest(".gt-viewport");
           const b = card.getBoundingClientRect(), clip = v.getBoundingClientRect();
           v.scrollLeft += b.left + b.width / 2 - clip.left - clip.width / 2;
         });
+        const assertMergerTips = async (context) => {
+          for (const [path, name] of [[east, "East Beacon Lab"], [west, "West Tide Station"]]) {
+            if (path.end) continue;
+            const tips = root.locator(`.gt-labels .gt-wire-stub[data-gt-action*="${path.id}"]`);
+            const from = tips.filter({ hasText: `From ${name}` });
+            assert.ok(await from.isVisible(), `${context}: ${name} is named at the merger while its lane is offscreen`);
+            assert.equal(await tips.filter({ hasText: /^To Atlas Field Program$/ }).count(), 0,
+              "never nudge the hidden source tip onto the merger");
+            assert.ok(await from.evaluate(el => {
+              const b = el.getBoundingClientRect(), v = el.closest(".gt-viewport").getBoundingClientRect();
+              const axis = el.closest(".graphiti-timeline").querySelector(".gt-axis").getBoundingClientRect();
+              const clear = [...el.closest(".gt-labels").querySelectorAll(
+                ":is(.gt-label, .gt-lifespan-name, .gt-route-origin-name, .gt-edge-label)")].every(other => {
+                if (other === el) return true;
+                const a = other.getBoundingClientRect();
+                return !a.width || !a.height || a.left + .5 >= b.right || b.left + .5 >= a.right ||
+                  a.top + .5 >= b.bottom || b.top + .5 >= a.bottom;
+              });
+              return clear && b.left >= axis.right - .5 && b.right <= v.right && b.top >= v.top && b.bottom <= v.bottom;
+            }), `${context}: ${name} stays inside both visible axes without covering other labels`);
+          }
+        };
+        await scrollToMerger();
         await nextFrame(page);
-        for (const [path, name] of [[east, "East Beacon Lab"], [west, "West Tide Station"]]) {
-          if (path.end) continue;
-          const from = root.locator(`.gt-wire-stub[data-gt-action*="${path.id}"]`).filter({ hasText: `From ${name}` });
-          assert.ok(await from.isVisible(), `${name} is named at the merger while its lane is offscreen`);
-          assert.equal(await root.locator(`.gt-labels .gt-wire-stub[data-gt-action*="${path.id}"]`)
-            .filter({ hasText: /^To Atlas Field Program$/ }).count(), 0, "never nudge the hidden source tip onto the merger");
-          assert.ok(await from.evaluate(el => {
-            const b = el.getBoundingClientRect(), v = el.closest(".gt-viewport").getBoundingClientRect();
-            const axis = el.closest(".graphiti-timeline").querySelector(".gt-axis").getBoundingClientRect();
-            const clear = [...el.closest(".gt-labels").querySelectorAll(
-              ":is(.gt-label, .gt-lifespan-name, .gt-route-origin-name, .gt-edge-label)")].every(other => {
-              if (other === el) return true;
-              const a = other.getBoundingClientRect();
-              return !a.width || !a.height || a.left + .5 >= b.right || b.left + .5 >= a.right ||
-                a.top + .5 >= b.bottom || b.top + .5 >= a.bottom;
-            });
-            return clear && b.left >= axis.right - .5 && b.right <= v.right && b.top >= v.top && b.bottom <= v.bottom;
-          }), `${name} remains legible beyond the sticky time axis without covering other labels`);
-        }
+        await assertMergerTips(detail ? "detail" : "Fit");
         if (detail) {
           const from = root.locator('.gt-labels .gt-wire-stub[data-gt-action*="east-merge"]').filter({ hasText: /^From / });
           const viewport = root.locator(".gt-viewport");
@@ -164,6 +169,13 @@ test("A: split and merger origins stay named and joined at Fit and detail on des
           await nextFrame(page);
           assert.ok(await viewport.evaluate(v => document.activeElement === v && v.scrollLeft === 0),
             "a clipped focused tip hands focus to the chart without undoing the scroll");
+          await page.evaluate(() => window.probe.setView({ ...window.probe.getView(), domain: {
+            start: Date.parse("1952-08-29") / 86400000, end: Date.parse("1961-01-01") / 86400000,
+          } }));
+          await nextFrame(page);
+          await scrollToMerger();
+          await nextFrame(page);
+          await assertMergerTips("detail with the merger at the leading time edge");
         }
       }
       if (detail && orientation === "horizontal") {
@@ -176,6 +188,51 @@ test("A: split and merger origins stay named and joined at Fit and detail on des
       }
     }
   }
+});
+
+test("A: a long split predecessor wraps into the available plot even above the phone breakpoint", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 768, height: 900 } });
+  const name = "Regional Federation of Independent Observatories, Marine Archives, Field Research Stations, and Tidal Monitoring Laboratories";
+  await page.evaluate(async name => {
+    const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const { stationLog, timelineOptions } = await import("/demo/fixtures.mjs");
+    const model = createTimeline({
+      nodes: stationLog.nodes.filter(n => n.id === "shoal" || n.id === "east"),
+      edges: stationLog.edges.filter(e => e.id === "east-split"),
+    }, { ...timelineOptions, lanes: { order: ["shoal", "east"], of: node => node.id } });
+    if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+    const host = document.createElement("main");
+    document.body.replaceChildren(host);
+    mountTimeline(host, model.value, {
+      nodeLabel: n => n.id === "shoal" ? name : n.label,
+      initialView: { ...resetTimelineView(model.value), orientation: "horizontal" },
+      presentationData: {}, motion: { level: "off" },
+    });
+  }, name);
+  await nextFrame(page);
+  const label = page.locator(".gt-labels .gt-route-origin-name");
+  assert.equal(await label.textContent({ timeout: 2000 }), name);
+  assert.ok(await label.evaluate(el => {
+    const plot = el.closest(".gt-viewport");
+    const viewport = plot.getBoundingClientRect();
+    const axis = el.closest(".graphiti-timeline").querySelector(".gt-axis").getBoundingClientRect();
+    const dot = plot.querySelector(".gt-detail-terminals .gt-route-source").getBoundingClientRect();
+    const x = dot.x + dot.width / 2, y = dot.y + dot.height / 2;
+    const bounds = el.getBoundingClientRect();
+    const text = document.createRange();
+    text.selectNodeContents(el);
+    const lines = Array.from(text.getClientRects());
+    const coversCard = [...plot.querySelectorAll(".gt-labels .gt-label")].some(card => {
+      const b = card.getBoundingClientRect();
+      return b.width && b.height && b.left + .5 < bounds.right && bounds.left + .5 < b.right &&
+        b.top + .5 < bounds.bottom && bounds.top + .5 < b.bottom;
+    });
+    return lines.length > 1 && lines.every(line => line.right <= bounds.right + .5 && line.bottom <= bounds.bottom + .5) &&
+      bounds.left >= viewport.left && bounds.right <= viewport.right && bounds.top >= axis.bottom &&
+      bounds.bottom <= viewport.bottom && !coversCard &&
+      Math.hypot(Math.max(bounds.left - x, 0, x - bounds.right), Math.max(bounds.top - y, 0, y - bounds.bottom)) <= 56;
+  }), "the full name fits near the dated source without covering a card");
 });
 
 test("L: detail wires retain dated fan-outs and name both tips of a distant connection", async (t) => {

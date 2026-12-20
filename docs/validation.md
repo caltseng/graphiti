@@ -1606,8 +1606,10 @@ into view, its name is within 56 CSS px of the junction, the emphasized segment
 touches its actual rail, and the split parent continues. The test also checks
 that a junction at the time boundary remains named and quiet story routes
 keep their muted color. At 320 CSS px only the visible end draws a named
-merger tip without overlap, and scrolling that focused tip away returns focus
-to the chart. Same-date merger wires on a shared rail stay apart without
+merger tip without overlap, including when the window starts one day before
+the merger. Scrolling a focused tip away returns focus to the chart. At
+768 CSS px, a long predecessor name wraps and stays inside the plot near
+the dated source. Same-date merger wires on a shared rail stay apart without
 changing the group. The evidence is browser geometry and screenshots, not a
 touch-device or reader comprehension study.
 

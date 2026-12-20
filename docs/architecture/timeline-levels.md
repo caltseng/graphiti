@@ -419,10 +419,11 @@ only where the predecessor really has a lifespan. A split leaves the rest of
 the rail intact; merger inputs take separate curves to the new record even
 when grouped predecessors share a rail and date. The
 junction does not turn an imprecise or missing date into an exact one.
-Names wrap on narrow plots and use a short leader when an adjacent label or
-rail occupies their first slot. Near the time boundary, names move within the
-visible window while the junction stays at its date. If both lanes cannot fit,
-the visible end names the offscreen endpoint. A tip that leaves the chart
+Names wrap if needed at either plot width and use a short leader when an
+adjacent label or rail occupies their first slot. If both lanes cannot fit,
+the visible end names the offscreen endpoint. At a visible time boundary,
+both names and continuation tips stay inside the plot while their anchors
+stay at their dates. A tip that leaves the chart
 returns keyboard focus to the viewport. Quiet routes in a selected story
 retain the source treatment in the quiet color; unrelated route captions
 still move to the relationship list.

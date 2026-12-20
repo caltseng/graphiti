@@ -276,7 +276,9 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
     return leader;
   };
   const scrolling: { a: number; b?: number; paint: (aVisible: boolean, bVisible: boolean) => void }[] = [];
-  let tipBounds = bounds, placedBranchTip = false;
+  let laneBounds = bounds, visibleBounds = bounds, placedBranchTip = false;
+  let timeNear = 0, timeFar = frame.length;
+  const timeVisible = (p: Point) => p[along] >= timeNear && p[along] <= timeFar;
   const captions: (() => void)[] = [];
   const branchCaptions: (() => void)[] = [];
   const permanentTips: (() => void)[] = [];
@@ -361,7 +363,8 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
         leader?.remove();
         if (show && nameTip) {
           if (branch) placedBranchTip = true;
-          leader = put(button, text, tip, wire, undefined, false, branch ? tipBounds : bounds);
+          const region = !branch ? bounds : timeVisible(at) ? visibleBounds : laneBounds;
+          leader = put(button, text, tip, wire, undefined, false, region);
           neededOverflow ||= overflow.includes(button);
         } else if (neitherVisible && neededOverflow) {
           // Keep the fallback reachable as the reader scrolls down to its disclosure.
@@ -512,7 +515,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
   const reads = [...Array.from(badgeTexts, text => () => measure(text)),
     ...Array.from(endpointTexts, text => () => measure(text, true)),
     ...Array.from(originTexts, text => () => measure(text, "origin")),
-    ...(detail.narrowPlot ? Array.from(originTexts, text => () => measure(text, "origin", true)) : [])];
+    ...Array.from(originTexts, text => () => measure(text, "origin", true))];
   if (measureBatch && batchCaptionProbes) {
     for (let i = 0; i < reads.length; i += 64) {
       if (i) yield;
@@ -536,8 +539,10 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
   const paintOrigin = (origin: Origin, region = bounds) => {
     const { at, text } = origin;
     const box = measure(text, "origin");
-    const rect = nearest(at, box, 48, 16, region) ??
-      (detail.narrowPlot ? nearest(at, measure(text, "origin", true), 64, 8, region) : undefined) ??
+    const near = nearest(at, box, 48, 16, region);
+    const wrapped = near ? undefined : measure(text, "origin", true);
+    const rect = near ??
+      (wrapped && (detail.narrowPlot || wrapped.width < box.width) ? nearest(at, wrapped, 64, 8, region) : undefined) ??
       nearest(at, box, 128, 16, region);
     if (!rect) {
       clearOrigin(origin);
@@ -560,31 +565,31 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
   yield* placeCaptions(captions);
   if (view.focusedLane === undefined) yield* placeCaptions(permanentTips);
   const fixedRects = space.length, fixedOverflow = overflow.length;
-  let prior: string | undefined, lastNear = NaN, lastFar = NaN, lastTimeNear = NaN, lastTimeFar = NaN;
+  let prior: string | undefined, lastNear = NaN, lastFar = NaN;
   return { terminals, overflow, paintLaneContinuations: (scroll: number, near = scroll + axisCross, far = scroll + detail.viewportCross,
-    [timeNear, timeFar]: readonly [number, number] = [0, frame.length]) => {
+    [startTime, endTime]: readonly [number, number] = [0, frame.length]) => {
     const outside = (x: number) => x < near || x > far;
     const mask = scrolling.map(({ a, b }) => Number(!outside(a)) + 2 * Number(b !== undefined && !outside(b))).join("");
     if (mask === prior && (!(placedBranchTip || origins.size) ||
-      near === lastNear && far === lastFar && timeNear === lastTimeNear && timeFar === lastTimeFar)) return;
+      near === lastNear && far === lastFar && startTime === timeNear && endTime === timeFar)) return;
     prior = mask;
     lastNear = near; lastFar = far;
-    lastTimeNear = timeNear; lastTimeFar = timeFar;
+    timeNear = startTime; timeFar = endTime;
     // The sticky axis covers the scrolled lanes before near; keep named tips out of it.
-    tipBounds = vertical ? { ...bounds, x: near, width: far - near } : { ...bounds, y: near, height: far - near };
+    laneBounds = vertical ? { ...bounds, x: near, width: far - near } : { ...bounds, y: near, height: far - near };
+    visibleBounds = vertical ? { ...laneBounds, y: timeNear, height: timeFar - timeNear } :
+      { ...laneBounds, x: timeNear, width: timeFar - timeNear };
     placedBranchTip = false;
     space.reset(fixedRects);
     overflow.length = fixedOverflow;
-    const visibleBounds = vertical ? { ...tipBounds, y: timeNear, height: timeFar - timeNear } :
-      { ...tipBounds, x: timeNear, width: timeFar - timeNear };
     const overscan: Origin[] = [];
     for (const origin of origins.values()) {
       if (outside(origin.at[cross])) clearOrigin(origin);
-      else if (origin.at[along] < timeNear || origin.at[along] > timeFar) overscan.push(origin);
+      else if (!timeVisible(origin.at)) overscan.push(origin);
       else paintOrigin(origin, visibleBounds);
     }
     // Keep names ready for panning, without letting offscreen names displace visible ones.
-    for (const origin of overscan) paintOrigin(origin, tipBounds);
+    for (const origin of overscan) paintOrigin(origin, laneBounds);
     scrolling.forEach(({ paint }, i) => paint(mask[i] === "1" || mask[i] === "3", mask[i] === "2" || mask[i] === "3"));
     // The named junction and continuation take priority over the event badge.
     for (const place of branchCaptions) place();
