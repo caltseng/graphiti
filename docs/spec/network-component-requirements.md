@@ -59,6 +59,15 @@ Existing evidence keys remain available.
 | NET-K: Host-banded threads | NET-01, NET-02, NET-04, NET-06, NET-10 | A synthetic Today peer and Today group share a rendered radius. Older, groups-only and unknown-date bands contain their assigned groups; Fit contains every mark. Group selection and member activation retain their identities; shared activity and membership do not create direct evidence. A failed band change retains the last valid layout, camera and selection. Unbanded threads still use the separate outer ring. |
 | NET-N: Focused center edges | NET-06, NET-09, NET-11 | In packed file HTML, center relationships are absent at rest. Hover, keyboard group focus, and selection each show one passive line. Leave, blur, and deselect clear their hints. Selection wins over transient focus. The group fan, non-center route and zoomed camera transform remain intact. |
 
+**NET-09 group count pill.** Opt-in hosts can suppress each node's resting
+and focus name captions without removing its name or changing retention,
+selection, previews or the camera. A group can display its short count and
+people icon on its bottom rim, at fixed screen size where it fits without
+wrapping or colliding with platform badges or captions. At Fit and Detail,
+including on phones, verify that small marks hide the pill and that the
+keyboard navigator still exposes its full count description independently
+of the resting count caption.
+
 **NET-L (NET-09, NET-10): whole-roster rings.** Opt-in 2D hover/focus shows a
 3-, 12-, 20- or 40-member roster without paging; click/tap pins it. Keep
 individual circular portraits, 44 CSS px targets, simultaneous collision-aware

@@ -296,6 +296,16 @@ explicit unknown; it is never inferred from the rendered roster. Set
 without changing the active preview or pager. Leaving `countText` absent does
 not display a count, even when the flag is set.
 
+Use `group.countPill: { text: "11", accessibleLabel: "11 listed members" }`
+for a compact, single-line count on the bottom rim of the group mark. Keep
+`text` short; the pill stays the same screen size as the camera zooms and is
+hidden if the mark is too small or the pill cannot fit. It reserves space
+before platform badges and captions. The keyboard group navigator reads
+`accessibleLabel` even when the pill is hidden and `showCountCaption` is off.
+This does not replace `countText` in previews. Set `showLabel: false` on the
+node presentation to hide just its map and focus name captions; the full
+name remains available in previews, keyboard navigation and selection.
+
 Supply `member.caption` to name portraits together as soon as their page opens.
 Use short names that distinguish members; `label` remains the complete name
 for the active preview, keyboard and assistive technology. Both caption options

@@ -9,7 +9,7 @@ evaluation.
 | --- | --- | --- |
 | [Timeline](spec/timeline-library-requirements.md) | Model and Chromium fixtures cover truthful dates and spans, ancestry, compact lanes, grouping and route details, input, resize and teardown. See [production-scale evidence](#production-scale-timeline) and [stress measurements](#timeline-scale-benchmark). | No physical-touch or screen-reader evaluation or cross-engine capacity claim. Rotated vertical labels have no reader-comprehension evaluation. See also [P0-12](#calendar-readability-results). |
 | [Pie/donut](spec/pie-component-requirements.md) | PIE-01 through PIE-07 / PIE-A through PIE-J cover geometry, missing values, drill and focus, label/list access, [drill motion](#pie-drill-motion), and mount isolation. | No physical-touch or assistive-technology evaluation, cross-engine results or supported scale. |
-| [Network](spec/network-component-requirements.md) | NET-01 through NET-08 / NET-A through NET-I cover identity, typed edge evidence, bands and uncertainty, full cohort access, atomic replacement, input, and dated 2D observations. The package and Chromium checks also cover static SVG and strict CSP. | Live sources, access/ingest and recency/frequency computation are out of scope. No physical-touch or assistive-technology evaluation, cross-engine results or supported scale. |
+| [Network](spec/network-component-requirements.md) | NET-01 through NET-08 / NET-A through NET-I cover identity, typed edge evidence, bands and uncertainty, full cohort access, atomic replacement, input, and dated 2D observations. The package and Chromium checks also cover static SVG, strict CSP and the [group count pill](#network-group-count-pill). | Live sources, access/ingest and recency/frequency computation are out of scope. No physical-touch or assistive-technology evaluation, cross-engine results or supported scale. |
 | [Globe (G1-G8)](architecture/globe.md#globe-contract-g1-g8) | G1-G4 and G6 cover projection, clipping, holes, hit testing and view bounds; the [globe Chromium fixture](../README.md#globe-browser-check) covers pointer, list and keyboard access, emulated pinch, labels and reduced motion. See [M6 journey motion](#m6-globe-journey-motion). | No physical-touch, assistive-technology, cross-engine, scale or real boundary-data evidence. Host token overrides are not measured. |
 | [Ordinal lineage](architecture/lineage.md) | LIN-A through LIN-G cover ordinal lanes, card-clear routing, hidden hops, scoped drill and focus, atomic updates and narrow layout. | No physical-touch, screen-reader, cross-engine or supported-capacity claim. Side channels may cross other edges and grow with edge count. Hosts compute scope/context, not the library. |
 | [Fixed bars](spec/bars-component-requirements.md) | BAR-A through BAR-H cover fixed scales, unplotted values, exact strings and reasons, both orientations at 360/768/1280px, table access and forced colors. | No screen-reader, physical-device, WCAG-conformance, cross-engine, supported category-count or latency claim. |
@@ -3376,3 +3376,18 @@ frame intervals are not compositor presentation, high-refresh smoothness or
 input-to-visible-pixel latency. No physical-device visual review or larger
 workload was measured; the largest fixtures were a 61-node/48-edge network,
 a 14-entry timeline and a 16-category root pie.
+
+## Network group count pill
+
+Chromium checked a 701-record synthetic network at 1440x900, 1227x870
+at 1.5 device scale, and 390x844. Fit hid pills on small marks; Detail
+showed the count at the same readable size. Geometry checks covered rim
+placement and clearance from captions and platform badges. Keyboard checks
+covered the full description even when the pill was visually hidden.
+See the [mock](design/mocks/network/count-pill.svg) and desktop comparisons:
+[Fit before](design/mocks/network/count-pill-before-fit.png) /
+[after](design/mocks/network/count-pill-fit.png);
+[Detail before](design/mocks/network/count-pill-before-detail.png) /
+[after](design/mocks/network/count-pill-detail.png).
+These are emulated viewports and DOM accessibility checks, not physical
+device or screen-reader measurements.

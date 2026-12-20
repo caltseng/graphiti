@@ -155,7 +155,10 @@ toolbar, overlay, or an empty strip when all labels fit. A [focus view](mocks/ne
 the rest of the map, joins each portrait to the group and keeps names on the
 outer side of the ring; closing it restores the map exactly.
 An opt-in resting group count is secondary to its group and keeps its exact
-qualifier, including unknown. Keep captions visually tied to their marks without
+qualifier, including unknown. A [rim pill](mocks/network/count-pill.svg) can
+show the short count with a people icon; it stays one line at a readable
+size, disappears on small marks, and leaves the full qualifier available
+through keyboard group navigation. Keep captions visually tied to their marks without
 enlarging hit targets. Keep member portraits local, individually actionable at 44 px, and
 separate from graph relationships and committed selection. Do not add a
 second details panel or chart toolbar row to host them.
