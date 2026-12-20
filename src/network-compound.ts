@@ -853,6 +853,8 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     event.preventDefault();
     event.stopPropagation();
     focusing = available[(i + available.length + (event.key === "ArrowLeft" ? -1 : 1)) % available.length];
+    // An arrow press is fresh input even when the navigator stays on the same group.
+    reportedFocus = undefined;
     draw();
   }, { signal });
   fan.addEventListener("click", (event) => {

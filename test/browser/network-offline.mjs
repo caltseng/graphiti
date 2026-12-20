@@ -183,6 +183,18 @@ test("NET-N: focused center edges are passive and leave the camera alone", async
   assert.ok(await navigator.evaluate((button) => document.activeElement === button));
   assert.equal(await hint.count(), 1);
   assert.match(await hint.getAttribute("class"), /gn-center-hint-membership/);
+
+  await picker.selectOption(JSON.stringify(["node", "peer"]));
+  const groupLabel = await navigator.getAttribute("aria-label");
+  await navigator.focus();
+  assert.match(await hint.getAttribute("class"), /gn-center-hint-direct/);
+  await page.evaluate(() => window.network.clearSelection());
+  assert.equal(await hint.count(), 0);
+  assert.ok(await navigator.evaluate((button) => document.activeElement === button));
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await navigator.getAttribute("aria-label"), groupLabel, "the navigator has only one visible group");
+  assert.equal(await hint.count(), 1);
+  assert.match(await hint.getAttribute("class"), /gn-center-hint-membership/);
 });
 
 test("NET-L: rosters and labels run in the packed classic mount under hash CSP", async (t) => {
