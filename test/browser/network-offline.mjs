@@ -86,6 +86,78 @@ function writeDashboard(consumer, name, script) {
   return file;
 }
 
+function focusedEdgesDashboard() {
+  const result = GraphitiNetwork.mountNetwork(document.querySelector("main"), {
+    observation: { id: "synthetic" },
+    bands: [{ id: "near", label: "Near" }],
+    nodes: [
+      { id: "hub", role: "center", kind: "station", label: "Hub" },
+      { id: "peer", role: "peer", kind: "station", label: "Peer", bandId: "near" },
+      { id: "team", role: "thread", kind: "team", label: "Team" },
+    ],
+    edges: [
+      { id: "direct", role: "direct", kind: "signal", label: "Direct", source: "hub", target: "peer" },
+      { id: "activity", role: "activity", kind: "signal", label: "Activity", source: "team", target: "hub" },
+      { id: "membership", role: "membership", kind: "signal", label: "Membership", source: "peer", target: "team" },
+    ],
+  }, {
+    name: "Focused edges", layout: { nodeRadius: 9, gap: 18 }, centerEdges: "focused", motion: { level: "off" },
+    presentNode: ({ id }) => id === "team" ? { group: { members: [{ id: "peer", label: "Peer" }] } } : undefined,
+  });
+  if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+  window.network = result.value;
+}
+
+test("NET-N: focused center edges are passive and leave the camera alone", async (t) => {
+  const { consumer, cleanup } = packedConsumer(process.env.GRAPHITI_SMOKE_TARBALL);
+  t.after(cleanup);
+  const file = writeDashboard(consumer, "focused-edges.html", `(${focusedEdgesDashboard.toString()})();`);
+  const browser = await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1227, height: 870 }, offline: true });
+  await page.goto(pathToFileURL(file).href);
+  const map = page.locator(".gn-map");
+  const scene = map.locator("svg > g[transform]");
+  const hint = map.locator(".gn-center-hint");
+  const peer = map.locator('[data-network-node="peer"] .gn-node-shape');
+  const outside = page.locator("#clear");
+  const picker = page.getByLabel("Find a node or relationship");
+  await map.focus();
+  await map.press("+");
+  const transform = await scene.getAttribute("transform");
+  assert.equal(await hint.count(), 0);
+  assert.deepEqual(await map.locator("[data-network-edge]").evaluateAll(
+    (marks) => marks.map((mark) => mark.dataset.networkEdge)), ["membership"]);
+  assert.equal(await map.locator(".gn-arrow, .gn-edge-hit").count(), 2);
+  assert.deepEqual(await picker.locator("optgroup[label=Relationships] option").evaluateAll(
+    (options) => options.map(({ value }) => JSON.parse(value)[1])), ["membership"]);
+
+  await peer.hover();
+  assert.equal(await hint.count(), 1);
+  const peerPath = await hint.getAttribute("d");
+  assert.equal(await hint.evaluate((path) => getComputedStyle(path).pointerEvents), "none");
+  await outside.hover();
+  assert.equal(await hint.count(), 0);
+
+  const gateway = map.getByRole("button", { name: /^Preview group: Team \[team\]\./ });
+  await gateway.focus();
+  assert.equal(await hint.count(), 1);
+  assert.notEqual(await hint.getAttribute("d"), peerPath);
+  assert.equal(await map.getByRole("group", { name: "Members of Team" }).getByRole("button").count(), 1);
+  await outside.focus();
+  assert.equal(await hint.count(), 0);
+
+  await picker.selectOption(JSON.stringify(["node", "peer"]));
+  await gateway.focus();
+  assert.equal(await hint.count(), 1);
+  assert.equal(await hint.getAttribute("d"), peerPath);
+  assert.equal(await page.getByLabel("Incident relationships").locator("option").count(), 2);
+  assert.equal(await page.evaluate(() => window.network.select({ kind: "edge", id: "direct" })), false);
+  await page.evaluate(() => window.network.clearSelection());
+  assert.equal(await hint.count(), 0);
+  assert.equal(await scene.getAttribute("transform"), transform);
+});
+
 test("NET-L: rosters and labels run in the packed classic mount under hash CSP", async (t) => {
   const { consumer, cleanup } = packedConsumer(process.env.GRAPHITI_SMOKE_TARBALL);
   t.after(cleanup);

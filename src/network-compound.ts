@@ -94,7 +94,8 @@ function fanPoints(anchor: NetworkPoint, count: number, width: number, height: n
 export function networkCompound<N extends NetworkNode>(surface: HTMLElement, signal: AbortSignal, readableLabels: boolean,
   commit: (id: string) => void, activate: ((group: N, member: NetworkMemberPresentation) => void) | undefined,
   mapLabel: SVGTextElement, ringFan: boolean, offsetLayer: SVGGElement, paintBandLabels: boolean,
-  focusView = false, glide: () => boolean = () => false, bandOverflow?: HTMLUListElement) {
+  focusView = false, glide: () => boolean = () => false, bandOverflow?: HTMLUListElement,
+  onNodeFocus?: (id: string | undefined) => void) {
   const doc = surface.ownerDocument;
   const win = doc.defaultView!;
   const root = el(doc, "div", "gn-overlay");
@@ -147,6 +148,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
   let navigation: string | undefined;
   let pointedMember: string | undefined;
   let focusedMember: string | undefined;
+  let reportedFocus: string | undefined;
   let suppressed: string | undefined;
   let selectionDismissed = false;
   let bridge: Box | undefined;
@@ -499,6 +501,10 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     paintBadges(radius * display.scale);
   }
   function draw(rosterChanged = false, cameraChanged = false) {
+    if (onNodeFocus) {
+      const id = focusedMember !== undefined && records.has(focusedMember) ? focusedMember : focusing;
+      if (id !== reportedFocus) onNodeFocus(reportedFocus = id);
+    }
     if (!camera || root.hidden) return;
     const { width, height } = camera;
     const unproject = (point: NetworkPoint) =>
