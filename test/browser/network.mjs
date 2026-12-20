@@ -568,6 +568,29 @@ test("NET-N: a stationary focus preview waits for intent and never moves the sce
   await fan.waitFor();
   assert.deepEqual(await page.evaluate(() => window.opened), [{ label: "Members of Greece trip", animated: 0 }],
     "reduced motion shows without a fade");
+  // Near the map edge, keep-outs that grow the ring still leave every member inside the map.
+  await page.mouse.move(0, 0);
+  await page.evaluate(() => window.focusDashboard.handle.destroy());
+  for (const size of [6, 12]) {
+    await page.evaluate(focusDashboard, { hostId: "stationary-test", focusPreview: "stationary", size });
+    const mark = map.locator('[data-network-node="greece"] .gn-node-shape');
+    for (let i = 0; i < 20; i++) {
+      const box = await mark.boundingBox(), area = await map.boundingBox();
+      if (box.x - area.x < 70) break;
+      await map.press("ArrowRight");
+    }
+    const still = await sceneMatrix(map);
+    assert.ok(still.greece[0] < 70 && still.greece[0] > 0, `${size}: group sits near the left edge`);
+    await mark.hover();
+    await map.getByRole("group", { name: "Members of Greece trip" }).waitFor();
+    assert.equal(await map.evaluate((element) => [...element.querySelectorAll(".gn-ring-fan .gn-member")].every((button) => {
+      const box = button.getBoundingClientRect(), map = element.getBoundingClientRect();
+      return box.left >= map.left && box.right <= map.right && box.top >= map.top && box.bottom <= map.bottom;
+    })), true, `${size}: near-edge roster stays inside the map`);
+    assertSameMatrix(await sceneMatrix(map), still, `${size}: near-edge hover`);
+    await page.mouse.move(0, 0);
+    await page.evaluate(() => window.focusDashboard.handle.destroy());
+  }
 });
 
 test("M10: disabled and off match the static mount; runtime enable, disable and both reduced modes", async (t) => {

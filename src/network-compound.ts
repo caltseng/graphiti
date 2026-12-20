@@ -544,26 +544,32 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
               hubKey = fitKey;
               hubInsets = layoutMemberRings(size, width, height - overflowInset);
             }
-            hub = {
-              x: clamp(point.x, hubInsets!.insetX, width - hubInsets!.insetX),
-              y: clamp(point.y, hubInsets!.insetY + overflowInset, height - hubInsets!.insetY),
-            };
           }
-          const center = hub ?? baseAnchor;
           // Member targets clear the owner and members' own map marks, which stay emphasized.
           const members = new Set(group?.members.map(({ id }) => id));
           const clearance = Math.round(camera.radius * zoom) + halfTarget + 6;
-          const avoid = !focusView ? [] : [...records.values()].flatMap(({ node }) => {
-            const point = (node.id !== groupId || hub) && (node.role === "center" || members.has(node.id) || node.id === groupId) &&
-              projected.get(node.id);
-            if (!point) return [];
-            const base = unproject(point);
-            return [{ x: Math.round((base.x - center.x) * zoom), y: Math.round((base.y - center.y) * zoom), r: clearance }];
-          });
-          const key = `${size}/${width}/${height}/${overflowInset}/${avoid.map(({ x, y }) => `${x},${y}`)}/${clearance}`;
-          if (key !== ringKey) {
-            ringKey = key;
-            ringGeometry = layoutMemberRings(size, width, height - overflowInset, avoid);
+          let insets = hubInsets;
+          // Keep-outs can grow a ring; a stationary center is re-clamped to the grown ring's insets.
+          for (let pass = 0; pass < 3; pass++) {
+            if (stationary) hub = {
+              x: clamp(point.x, insets!.insetX, width - insets!.insetX),
+              y: clamp(point.y, insets!.insetY + overflowInset, height - insets!.insetY),
+            };
+            const center = hub ?? baseAnchor;
+            const avoid = !focusView ? [] : [...records.values()].flatMap(({ node }) => {
+              const point = (node.id !== groupId || hub) && (node.role === "center" || members.has(node.id) || node.id === groupId) &&
+                projected.get(node.id);
+              if (!point) return [];
+              const base = unproject(point);
+              return [{ x: Math.round((base.x - center.x) * zoom), y: Math.round((base.y - center.y) * zoom), r: clearance }];
+            });
+            const key = `${size}/${width}/${height}/${overflowInset}/${avoid.map(({ x, y }) => `${x},${y}`)}/${clearance}`;
+            if (key !== ringKey) {
+              ringKey = key;
+              ringGeometry = layoutMemberRings(size, width, height - overflowInset, avoid);
+            }
+            if (!stationary || (ringGeometry!.insetX <= insets!.insetX && ringGeometry!.insetY <= insets!.insetY)) break;
+            insets = { insetX: Math.max(insets!.insetX, ringGeometry!.insetX), insetY: Math.max(insets!.insetY, ringGeometry!.insetY) };
           }
           geometry = ringGeometry!;
           if (!hub) nextDisplay = {
