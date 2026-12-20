@@ -409,6 +409,167 @@ test("NET-M: the focus camera glides only at full motion", async (t) => {
   assert.equal(await layer.evaluate((g) => g.classList.contains("gn-display-glide")), false);
 });
 
+// The rendered base scene relative to the map box, including the display layer, the SVG and other ancestor transforms.
+const sceneMatrix = (map) => map.evaluate((element) => {
+  const scene = element.querySelector('[data-network-node="greece"]').parentElement;
+  const { a, b, c, d, e, f } = scene.getScreenCTM();
+  const box = element.getBoundingClientRect();
+  const shape = element.querySelector('[data-network-node="greece"] .gn-node-shape').getBoundingClientRect();
+  return { a, b, c, d, e: e - box.x, f: f - box.y, greece: [shape.x - box.x, shape.y - box.y, shape.width, shape.height] };
+});
+const assertSameMatrix = (actual, expected, label) => {
+  for (const key of ["a", "b", "c", "d", "e", "f"]) {
+    assert.ok(Math.abs(actual[key] - expected[key]) < 1e-6, `${label}: ${key} ${actual[key]} vs ${expected[key]}`);
+  }
+  actual.greece.forEach((value, i) => assert.ok(Math.abs(value - expected.greece[i]) < 0.01, `${label}: group mark`));
+};
+
+test("NET-N: a stable camera keeps the rendered scene across changed bounds until an explicit fit", async (t) => {
+  const page = await open(t);
+  await page.evaluate(async () => {
+    window.GraphitiNetwork = await import("/dist/network-browser.js");
+    const root = document.createElement("main");
+    root.id = "stable-test";
+    document.body.replaceChildren(root);
+  });
+  await page.setViewportSize({ width: 797, height: 824 });
+  const host = page.locator("#stable-test");
+  const map = host.locator(".gn-map");
+  // Drop the outer band's peers, then restore them: the layout bounds shrink and grow again.
+  const change = (shrink) => page.evaluate((shrink) => {
+    const { data, handle } = window.focusDashboard;
+    const dropped = new Set(data.nodes.filter(({ bandId }) => bandId === "unknown" || bandId === "month").map(({ id }) => id));
+    const next = shrink ? { ...data, bands: data.bands.filter(({ id }) => id !== "unknown" && id !== "month"),
+      nodes: data.nodes.filter(({ id }) => !dropped.has(id)),
+      edges: data.edges.filter(({ target }) => !dropped.has(target)) } : data;
+    if (!handle.update(next).ok) throw new Error("update rejected");
+  }, shrink);
+  const results = {};
+  for (const stableCamera of [false, true]) {
+    await page.evaluate(focusDashboard, { hostId: "stable-test", stableCamera });
+    await map.press("+");
+    await map.press("+");
+    await map.press("ArrowLeft");
+    const before = await sceneMatrix(map);
+    const state = await page.evaluate(() => window.focusDashboard.handle.getState());
+    await change(true);
+    const shrunk = await sceneMatrix(map);
+    const shrunkState = await page.evaluate(() => window.focusDashboard.handle.getState());
+    await change(false);
+    const restored = await sceneMatrix(map);
+    await change(true);
+    await host.getByRole("button", { name: "Fit map" }).click();
+    const fitted = await sceneMatrix(map);
+    await change(false);
+    const grown = await sceneMatrix(map);
+    await map.press("Home");
+    const home = await sceneMatrix(map);
+    results[stableCamera] = { before, shrunk, restored, fitted, grown, home, state, shrunkState };
+    await page.evaluate(() => window.focusDashboard.handle.destroy());
+  }
+  const [standard, stable] = [results.false, results.true];
+  // Default callers keep refitting relative zoom to the changed bounds.
+  assert.ok(Math.abs(standard.shrunk.a - standard.before.a) > 1e-3, "fixture bounds change the default rendered scale");
+  assertSameMatrix(standard.restored, standard.before, "default: same bounds, same scene");
+  assertSameMatrix(stable.before, standard.before, "stable mounts render the same first view");
+  assertSameMatrix(stable.shrunk, stable.before, "stable: smaller bounds");
+  assertSameMatrix(stable.restored, stable.before, "stable: larger bounds");
+  assert.deepEqual(stable.shrunkState, stable.state, "stable: same world center and zoom state");
+  // An explicit fit, from the button or Home, uses the current bounds exactly as the default does.
+  assertSameMatrix(stable.fitted, standard.fitted, "Fit map");
+  assertSameMatrix(stable.grown, stable.fitted, "stable after fit: larger bounds");
+  assertSameMatrix(stable.home, standard.home, "Home");
+});
+
+test("NET-N: a stationary focus preview waits for intent and never moves the scene", async (t) => {
+  const page = await open(t, { reducedMotion: "no-preference" });
+  await page.evaluate(async () => {
+    window.GraphitiNetwork = await import("/dist/network-browser.js");
+    const root = document.createElement("main");
+    root.id = "stationary-test";
+    document.body.replaceChildren(root);
+  });
+  await page.setViewportSize({ width: 797, height: 824 });
+  const host = page.locator("#stationary-test");
+  const map = host.locator(".gn-map");
+  // Record every roster opening, with its fade animations at that moment.
+  const watchFan = () => page.evaluate(() => {
+    window.opened = [];
+    const fans = document.querySelector("#stationary-test .gn-member-fan");
+    let shown = false;
+    new MutationObserver(() => {
+      if (fans.hidden) shown = false;
+      else if (!shown) {
+        shown = true;
+        window.opened.push({ label: fans.getAttribute("aria-label"), animated: fans.getAnimations().length });
+      }
+    }).observe(fans, { attributes: true, attributeFilter: ["hidden"] });
+  });
+  for (const size of [12, 40]) {
+    await page.evaluate(focusDashboard, { hostId: "stationary-test", motion: "full", focusPreview: "stationary", size });
+    const fan = map.getByRole("group", { name: "Members of Greece trip" });
+    const members = fan.getByRole("button");
+    const still = await sceneMatrix(map);
+    await watchFan();
+    const centerOf = async (id) => {
+      const box = await map.locator(`[data-network-node="${id}"] .gn-node-shape`).boundingBox();
+      return [box.x + box.width / 2, box.y + box.height / 2];
+    };
+    const groups = await Promise.all(["greece", "book", "choir", "team"].map(centerOf));
+    for (const [x, y] of groups) await page.mouse.move(x, y);
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(400);
+    assert.deepEqual(await page.evaluate(() => window.opened), [], `${size}: rapid traversal opens nothing`);
+    assertSameMatrix(await sceneMatrix(map), still, `${size}: rapid traversal`);
+
+    await page.mouse.move(...groups[0]);
+    assert.equal(await fan.isVisible(), false, `${size}: no roster before intent`);
+    await fan.waitFor();
+    assert.equal(await members.count(), Math.min(size, 40), `${size}: whole roster`);
+    assert.equal(await fan.locator(".gn-member-connector").count(), Math.min(size, 40));
+    const emphasis = await map.evaluate((element) => ({
+      view: element.classList.contains("gn-focus-view"),
+      group: element.querySelector('[data-network-node="greece"]').dataset.networkFocus,
+      edge: element.querySelector('[data-network-edge="e-greece"]').dataset.networkFocus,
+      inside: [...element.querySelectorAll(".gn-ring-fan .gn-member")].every((button) => {
+        const box = button.getBoundingClientRect(), map = element.getBoundingClientRect();
+        return box.left >= map.left && box.right <= map.right && box.top >= map.top && box.bottom <= map.bottom;
+      }),
+    }));
+    assert.deepEqual(emphasis, { view: true, group: "group", edge: "group", inside: true }, `${size}: settled hover`);
+    assert.deepEqual(await page.evaluate(() => window.opened), [{ label: "Members of Greece trip", animated: 1 }],
+      `${size}: one fading preview`);
+    assertSameMatrix(await sceneMatrix(map), still, `${size}: settled hover`);
+    await page.mouse.move(0, 0);
+    assert.equal(await fan.isVisible(), false, `${size}: departure closes at once`);
+    assert.equal(await map.evaluate((element) => element.classList.contains("gn-focus-view")), false);
+
+    await map.getByRole("button", { name: /^Preview group: Greece trip/ }).focus();
+    assert.equal(await fan.isVisible(), true, `${size}: keyboard focus opens without intent`);
+    assertSameMatrix(await sceneMatrix(map), still, `${size}: keyboard focus`);
+    await map.press("Escape");
+    await map.focus();
+
+    await page.mouse.click(...groups[0]);
+    assert.equal(await page.evaluate(() => window.focusDashboard.selections.at(-1)), "greece");
+    assert.equal(await fan.isVisible(), true, `${size}: click pins the roster`);
+    assertSameMatrix(await sceneMatrix(map), still, `${size}: click`);
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(250);
+    assertSameMatrix(await sceneMatrix(map), still, `${size}: after click`);
+    assert.equal(await map.locator("svg > g").first().evaluate((g) => g.style.transform), "");
+    await page.evaluate(() => window.focusDashboard.handle.destroy());
+  }
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.evaluate(focusDashboard, { hostId: "stationary-test", motion: "full", focusPreview: "stationary" });
+  await watchFan();
+  await map.locator('[data-network-node="greece"]').hover();
+  const fan = map.getByRole("group", { name: "Members of Greece trip" });
+  await fan.waitFor();
+  assert.deepEqual(await page.evaluate(() => window.opened), [{ label: "Members of Greece trip", animated: 0 }],
+    "reduced motion shows without a fade");
+});
+
 test("M10: disabled and off match the static mount; runtime enable, disable and both reduced modes", async (t) => {
   const page = await open(t);
   const result = await page.evaluate(async () => {

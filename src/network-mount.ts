@@ -65,6 +65,16 @@ export interface NetworkBrowserOptions<N extends NetworkNode, E extends NetworkE
   readonly readableLabels?: boolean;
   /** Defaults to the three-per-page fan. Rings show up to forty members together. */
   readonly memberFan?: "paged" | "rings" | "focus";
+  /**
+   * With `memberFan: "focus"`, `"stationary"` opens the roster over a still scene after a short pointer
+   * intent instead of fitting the scene around the group. Defaults to `"fit"`.
+   */
+  readonly focusPreview?: "fit" | "stationary";
+  /**
+   * Keep the exact rendered 2D scale and world center across updates and period changes whose layout bounds
+   * differ; Fit map, Home and `fit()` rescale against the current bounds. Defaults to false.
+   */
+  readonly stableCamera?: boolean;
   /** A nonblank replacement for the generated picker and accessible record name. */
   readonly selectionLabel?: (selection: NetworkSelection<N, E>, observation: O) => string | undefined;
   readonly nodeShape?: "role" | "circle";
@@ -237,7 +247,8 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
       if (options.onMemberActivate) options.onMemberActivate({ group, member, observation: layout.observation });
       else select(keyOf({ kind: "node", id: member.id }), map, map);
     }, mapLabel, rings, offsetLayer, Boolean(options.presentRing), options.memberFan === "focus",
-    () => motion.level() === "full", bandOverflow) : undefined;
+    () => motion.level() === "full", bandOverflow,
+    options.memberFan === "focus" && options.focusPreview === "stationary") : undefined;
   let entries = new Map<string, NetworkSelection<N, E>>();
   let marks = new Map<string, SVGElement>();
   let placements = new Map<string, NetworkPoint>();
@@ -261,6 +272,8 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     zoom: 1,
   });
   let camera: Camera = saved ? { ...saved.center, zoom: saved.zoom } : midpoint();
+  // A stable camera measures zoom against the bounds at mount or the last explicit fit.
+  let fitBounds: NetworkLayout<N, E, O>["bounds"] | undefined;
   let width = 1;
   let height = 1;
   let labelWidth = 0;
@@ -289,7 +302,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     options.onSelectionChange?.({ reason, selection: entries.get(selected) ?? null, observation: layout.observation });
   }
   function scale(zoom = camera.zoom) {
-    const { minX, minY, maxX, maxY } = layout.bounds;
+    const { minX, minY, maxX, maxY } = fitBounds ?? layout.bounds;
     return zoom * Math.min(
       Math.max(1, width - 32) / (maxX - minX),
       Math.max(1, height - 32) / (maxY - minY),
@@ -406,6 +419,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     cancelGestures();
     haltGlide();
     fades.finish();
+    if (fitBounds) fitBounds = layout.bounds;
     camera = midpoint();
     drawCamera();
   }
@@ -1000,6 +1014,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
       root.remove();
     },
   };
+  if (options.stableCamera) fitBounds = layout.bounds;
   initialized = true;
   try {
     notifySelection("mount");

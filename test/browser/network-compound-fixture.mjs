@@ -161,7 +161,7 @@ export function compoundDashboard({ api = window.compoundAPI, size = 41, motion 
 
 // A 12-member group on the innermost band beside dense neighbors, as in the owner's 797px side panel.
 export function focusDashboard({ api = window.GraphitiNetwork, hostId, motion = "off", size = 12, periods,
-  dense = false, longBand = dense } = {}) {
+  dense = false, longBand = dense, focusPreview, stableCamera } = {}) {
   const root = hostId ? document.getElementById(hostId) : document.querySelector("main");
   const bands = [
     { id: "day", label: "Snapshot day" }, { id: "week", label: "1–6 days before" },
@@ -204,9 +204,10 @@ export function focusDashboard({ api = window.GraphitiNetwork, hostId, motion = 
   // Optional date-slider periods: each observes every edge, so the slider only adds its inline mark opacity.
   const timeline = periods && Array.from({ length: periods }, (_, i) =>
     ({ date: `2042-06-0${i + 1}`, observedEdgeIds: edges.map(({ id }) => id) }));
-  const result = api.mountNetwork(root, { nodes, edges, bands, observation: { id: "focus" }, periods: timeline }, {
+  const data = { nodes, edges, bands, observation: { id: "focus" }, periods: timeline };
+  const result = api.mountNetwork(root, data, {
     name: "Connections", showDetails: false, layout: { nodeRadius: 9, gap: 18 }, motion: { level: motion, ...(periods && { networkTime: true }) },
-    readableLabels: true, memberFan: "focus",
+    readableLabels: true, memberFan: "focus", ...(focusPreview && { focusPreview }), ...(stableCamera && { stableCamera }),
     presentRing: (ring) => ring.kind === "band" ? { label: ring.band.label } : undefined,
     presentNode: ({ id, role }) => role === "thread" ? {
       group: { members: id === "greece" ? members : members.slice(0, 2), countText: counts[id], showCountCaption: true },
@@ -214,7 +215,7 @@ export function focusDashboard({ api = window.GraphitiNetwork, hostId, motion = 
     onSelectionChange: ({ selection }) => selections.push(selection?.record.id ?? null),
   });
   if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
-  window.focusDashboard = { handle: result.value, members, selections, bands,
+  window.focusDashboard = { handle: result.value, members, selections, bands, data,
     counts: Object.fromEntries(Object.entries(counts).map(([id, text]) => [text, id])),
     names: Object.fromEntries(nodes.map(({ id, label }) => [label, id])) };
 }

@@ -82,6 +82,17 @@ camera with no focus residue. Touch pins the roster and member activation
 selects the member's node; Tab moves from the group to its first member. The
 display glides only at full motion.
 
+**NET-N (NET-06, NET-09): stable camera and stationary preview.** With
+`stableCamera: true`, updates that shrink and grow the layout bounds keep the
+base scene's rendered transform (measured with every ancestor, relative to the
+map) and the saved center and zoom; Fit map and `Home` then match a default
+mount fitted to the current bounds, and a default mount still refits. With
+`focusPreview: "stationary"`, rapid pointer traversal across groups opens no
+roster; a settled hover opens a 12- or 40-member roster inside the map with
+the group and its relationship emphasized, fading only at full motion; leaving
+closes it at once; keyboard focus and click open it at once. None of these
+moves the base scene.
+
 ## Model coverage
 
 The [radial layout contract](../architecture/network.md) and
