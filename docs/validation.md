@@ -73,6 +73,20 @@ whose leader starts at its own stub tip and which covers no card, caption or
 rail; the same check now also accepts such a caption, at the same distance,
 when a mouse layout has no room for a button.
 
+The year-precision variant retains the same five predecessor relationships,
+seven lanes and 49 surrounding cards at 1440×900, 1227×870 at 1.5× scale,
+and vertical 320×844, at Fit and detail and the between-lane phone position.
+Before year starts receive naming priority, all five new regression tests fail.
+The revised renderer passes all 32 source-name checks and both coarse-pointer
+incoming-name tests at Fit and detail. Names stay inside the plot, retain their
+full titles and do not cover cards or other captions. Hollow source windows
+remain year-precision windows, not exact-day dots. Where year cards consume
+the nearby source gap, a plain caption uses the incoming-tip fallback's
+128 CSS px leader bound after reserving names that already fit; exact-day
+source names retain their 64 CSS px bound. Key and lists retains full names
+and touch reveal for offscreen predecessors; a predecessor already visible
+on the chart need not show a redundant reveal button.
+
 A scroll regression expands the fixture to 1,125 relationships and steps
 through twelve 1px lane scrolls at 320×640 Fit. In the same local Chromium
 setup, the synchronous scroll handler took 2.6–8.8 ms on `d9899b4`,

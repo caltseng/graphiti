@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="992" height="976" viewBox="0 0 992 976" role="img" aria-labelledby="title desc">
   <title id="title">Timeline route source design proposal</title>
-  <desc id="desc">Fictional records show a parent rail continuing through a split, and two ending rails converging at a merger. Desktop and 320-pixel phone examples show the same sized junctions at Fit and at detail zoom. A named edge stub identifies an out-of-view predecessor. When a phone has room for names but not touch targets, two compact names still identify the inputs, and reveal actions stay in Key and lists.</desc>
+  <desc id="desc">Fictional records show a parent rail continuing through a split, and two ending rails converging at a merger. Desktop and 320-pixel phone examples show the same sized junctions at Fit and at detail zoom. Day- and year-precision starts keep the same name priority; years retain hollow source markers and uncertainty windows. A named edge stub identifies an out-of-view predecessor. When a phone has room for names but not touch targets, two compact names still identify the inputs, and reveal actions stay in Key and lists.</desc>
   <style>
     text { font: 13px system-ui, sans-serif; fill: #202830 }
     .title { font-size: 22px; font-weight: 650 }
