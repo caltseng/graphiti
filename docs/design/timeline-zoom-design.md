@@ -40,6 +40,8 @@ design captures, not runtime or performance evidence.
 The [named split and merger mock](mocks/timeline/branch-junctions.svg) shows
 the continuing parent rail, separately named merger inputs and offscreen
 continuations at Fit and detail on desktop and 320px phone layouts.
+The same name priority and phone fallback apply to year-precision starts;
+their uncertainty windows and hollow source markers remain visible.
 
 | View | Horizontal | Vertical |
 | --- | --- | --- |

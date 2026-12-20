@@ -419,14 +419,18 @@ only where the predecessor really has a lifespan. A split leaves the rest of
 the rail intact; merger inputs take separate curves to the new record even
 when grouped predecessors share a rail and date. The
 junction does not turn an imprecise or missing date into an exact one.
-For visible exact-dated junctions, predecessor names and incoming `From`
+For visible day- and year-precision junctions, predecessor names and incoming `From`
 continuations take priority over optional relationship captions and outgoing
 tips, but never displace cards. Fixed captions are placed once per plot;
 scrolling hides and restores only the fixed captions that intersect the
 required name placements. Names try the full text, a wrap, the host's
 `shortLabel`, then an ellipsis. If names compete for a slot, placement retries
 with compact names before giving up the nearby slot. Leaders stay anchored to
-their marks and span at most 64 plot CSS px for names at dated source dots.
+their marks and normally span at most 64 plot CSS px for names at source junctions.
+Year-precision starts retain their uncertainty window and hollow junction
+marker; reserving a name does not supply an exact day. When coarse-year cards
+fill the nearby gap, the plain-caption fallback can reach up to 128 plot CSS px,
+the same bound as an incoming tip, after reserving source names that already fit.
 The relationship's accessible name and the relationship list retain the full
 name. If both lanes cannot fit, the visible end names the offscreen endpoint.
 When the actual source dot is offscreen, an incoming continuation's compact

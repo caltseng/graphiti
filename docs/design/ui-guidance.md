@@ -125,7 +125,8 @@ For timeline [splits and mergers](mocks/timeline/branch-junctions.svg), put the
 originating record's name by the junction at Fit and detail. Keep the parent rail
 intact through a split, label each merger input, and use named wire tips for
 offscreen endpoints. Wrap or lead the name around cards instead of covering them.
-At exact-dated junctions let optional captions yield first. If the full wrapped
+At day- and year-precision junctions let optional captions yield first; keep
+year uncertainty visible rather than inventing an exact date. If the full wrapped
 name does not fit, use a host short name or an ellipsis without losing access to
 the full name. Where no `From` button fits within reach of an incoming wire,
 show a plain short or truncated name with a short leader instead, and keep

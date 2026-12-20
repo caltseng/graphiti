@@ -21,9 +21,10 @@ const distanceToRect = (p: Point, { x, y, width, height }: Rect) =>
 const isBranch = ({ record, structural }: TimelineEdge<GraphEdge>) =>
   structural && (record.kind === "split" || record.kind === "merge" || record.kind === "merger");
 
-const exactStart = (placement: NormalizedPlacement) =>
-  (placement.kind === "point" ? placement.date : placement.kind === "interval" ? placement.start : undefined)
-    ?.anchorDay != null;
+const namedStart = (placement: NormalizedPlacement) => {
+  const start = placement.kind === "point" ? placement.date : placement.kind === "interval" ? placement.start : undefined;
+  return start !== undefined && (start.anchorDay !== null || start.precision === "year");
+};
 
 export interface DetailRelationships<N extends GraphNode, E extends GraphEdge> {
   traceContinuations: boolean;
@@ -229,12 +230,12 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
   const { element, vertical, point, within } = frame;
   const along = vertical ? "y" : "x", cross = vertical ? "x" : "y";
   const { marks, lanes, bands, starts, scale, branches } = plan;
-  const reservePredecessors = branches.some(({ edges: [edge] }) => edge && isBranch(edge) && exactStart(edge.placement));
+  const reservePredecessors = branches.some(({ edges: [edge] }) => edge && isBranch(edge) && namedStart(edge.placement));
   const shortLabel = detail.shortLabel;
   const shortNames = new Map<string, string>();
   if (shortLabel && reservePredecessors) {
     const predecessors = new Set(branches.flatMap(({ edges: [edge] }) =>
-      edge && isBranch(edge) && exactStart(edge.placement) ? [edge.record.source] : []));
+      edge && isBranch(edge) && namedStart(edge.placement) ? [edge.record.source] : []));
     for (const { record } of detail.timeline.nodes) if (predecessors.has(record.id)) {
       const short = shortLabel(record)?.trim();
       if (short) shortNames.set(record.id, short);
@@ -467,7 +468,8 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
   const predecessorTips: PredecessorTip[] = [];
   const tipCaptions: { label: HTMLSpanElement; leader: SVGLineElement }[] = [];
   const continuationTips: (() => void)[] = [];
-  type Origin = Predecessor & { exact: boolean; label?: HTMLSpanElement; leader?: SVGLineElement };
+  type Origin = Predecessor & { required: boolean; captionReach: number;
+    label?: HTMLSpanElement; leader?: SVGLineElement };
   const origins = new Map<string, Origin>();
   const branchPaths = new Map<string, number>();
   const badgeTexts = new Set<string>(), endpointTexts = new Set<string>(), originTexts = new Set<string>();
@@ -477,7 +479,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
     if (chunked && processed++ % batchSize === 0 && processed > 1) yield;
     const first = edges[0]!, { record, placement } = first;
     const branch = isBranch(first);
-    const exact = branch && exactStart(placement);
+    const required = branch && namedStart(placement);
     const key = JSON.stringify(ids);
     detail.register(key, edges, title);
     const badge = action(ids.length > 1 ? "route" : "edge", ids.length > 1 ? key : record.id,
@@ -527,7 +529,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
       const createTip = () => {
         const button = createButton(wire.ownerDocument, text);
         button.setAttribute("aria-label", `Reveal ${name}. ${title}`);
-        if (exact && prefix === "From") button.title = text;
+        if (required && prefix === "From") button.title = text;
         button.className = "gt-wire-stub";
         button.dataset.gtAction = memberActionKey("stub", [edgeId, prefix]);
         button.addEventListener("click", (event) => { event.stopPropagation(); detail.reveal(other); });
@@ -557,7 +559,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
             leader = put(control, text, tip, wire, undefined, false, region, named);
             neededOverflow ||= overflow.includes(control);
           };
-          if (exact && prefix === "From" && timeVisible(at)) {
+          if (required && prefix === "From" && timeVisible(at)) {
             predecessorTips.push({ at: tip, text, short: short ? `From ${short}` : undefined, place,
               name, shortName: short, wire,
               drop: () => { overflowLabel(control); neededOverflow = true; } });
@@ -600,10 +602,14 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
       if (branch && sa && sm && a && frame.visible(datesAt ?? a[along])) {
         const id = JSON.stringify([source, sa.x, sa.y]);
         const origin = origins.get(id);
-        if (origin) origin.exact ||= exact;
+        const captionReach = start?.precision === "year" ? continuationReach : predecessorReach;
+        if (origin) {
+          origin.required ||= required;
+          origin.captionReach = Math.max(origin.captionReach, captionReach);
+        }
         else {
           const text = detail.label(source);
-          origins.set(id, { at: sa, text, short: shortNames.get(source), exact });
+          origins.set(id, { at: sa, text, short: shortNames.get(source), required, captionReach });
           originTexts.add(text);
           space.add({ x: sa.x - 5, y: sa.y - 5, width: 10, height: 10 });
         }
@@ -731,9 +737,9 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
     if (leader) { visibility?.forget(leader); leader.remove(); }
   };
   const paintOrigin = (origin: Origin, region: Rect, named?: PredecessorCaption) => {
-    const { at, text, exact } = origin;
+    const { at, text, required } = origin;
     let rect = named?.rect;
-    if (!exact) {
+    if (!required) {
       const full = measure(text, "origin");
       const near = nearest(at, full, 48, 16, region);
       const wrap = near ? undefined : measure(text, "origin", true);
@@ -762,9 +768,10 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
   };
   const fixedCaptions = view.focusedLane !== undefined ? [...permanentTips, ...captions] : [...captions, ...permanentTips];
   // Where no control fits, a plain caption still names the predecessor; Key and lists keeps its reveal action.
-  const fitTipCaption = ({ at, name, shortName }: PredecessorTip, region: Rect): PredecessorCaption | undefined => {
+  const fitPlainCaption = ({ at, text: name, short: shortName }: Predecessor, region: Rect,
+    reach = continuationReach): PredecessorCaption | undefined => {
     const place = (box: LabelSize, step = 4) =>
-      nearest(at, box, searchRadius(box, continuationReach, step), step, region, 1, continuationReach, true);
+      nearest(at, box, searchRadius(box, reach, step), step, region, 1, reach, true);
     const full = measure(name, "origin");
     let rect = place(full);
     if (rect) return { rect, text: name, compact: false };
@@ -824,12 +831,20 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
     for (const origin of origins.values()) {
       if (outside(origin.at[cross])) clearOrigin(origin);
       else if (!timeVisible(origin.at)) overscan.push(origin);
-      else if (origin.exact) required.push(origin);
+      else if (origin.required) required.push(origin);
       else secondary.push(origin);
     }
     const placements = planNames(required, "origin", visibleBounds);
     for (const origin of required) {
       const named = placements.get(origin);
+      if (!named && origin.captionReach > predecessorReach) continue;
+      if (named) displace(named.rect);
+      paintOrigin(origin, visibleBounds, named);
+    }
+    // Coarse-year cards can consume the entire nearby gap; reuse the plain-caption fallback
+    // after reserving all names that already fit, without changing exact-day placement.
+    for (const origin of required) if (!placements.has(origin) && origin.captionReach > predecessorReach) {
+      const named = fitPlainCaption(origin, visibleBounds, origin.captionReach);
       if (named) displace(named.rect);
       paintOrigin(origin, visibleBounds, named);
     }
@@ -844,7 +859,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
     for (const [tip, named] of tipNames) tip.place(named);
     for (const tip of predecessorTips) {
       if (tipNames.has(tip)) continue;
-      const caption = fitTipCaption(tip, visibleBounds);
+      const caption = fitPlainCaption({ ...tip, text: tip.name, short: tip.shortName }, visibleBounds);
       if (!caption) tip.place();
       else {
         tip.drop();
@@ -856,7 +871,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
     for (const rect of previousDisplaced) if (!displaced.has(rect)) fixedLabels.get(rect)!.show();
     for (const origin of secondary) paintOrigin(origin, visibleBounds);
     // Keep names ready for panning, without letting offscreen names displace visible ones.
-    for (const origin of overscan) paintOrigin(origin, laneBounds, origin.exact
+    for (const origin of overscan) paintOrigin(origin, laneBounds, origin.required
       ? fitPredecessor(origin.text, origin.short, origin.at, "origin", laneBounds, false, false) : undefined);
     for (const place of continuationTips) place();
     // The named junction and continuation take priority over the event badge.
