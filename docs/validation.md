@@ -1918,6 +1918,25 @@ transform transitioned only at full motion; with the date slider on, the same
 muting and fading applied over its inline mark opacity. The browser bundle grew from
 65,082 to 68,509 bytes. These are synthetic Chromium results.
 
+### Stationary focus preview quarantine (NET-N)
+
+The size-6 mark was outside the required left-edge band before hover on
+[`ubuntu-24.04` image `20261129.29.1`](https://github.com/caltseng/graphiti/actions/runs/50629967607/job/156226298377).
+A [same-head rerun](https://github.com/caltseng/graphiti/actions/runs/50629967607/job/156229745381) passed.
+On local Chromium, delaying the first map resize made the setup see the
+mark at 1.55 CSS px and skip panning; after resize it was 368.37 CSS px from
+the left edge. Waiting for layout before panning put it at 48.37 CSS px
+with the same fixture and 0-70 CSS px bounds.
+
+The test runs in **Graphiti network Chromium quarantine (non-blocking)**
+until it meets the [same re-enable policy as timeline](#timeline-browser-quarantine).
+For a fresh hosted sample on a merged fix, use
+`gh workflow run network-browser.yml --ref main -f commit=<full-main-sha> -f quarantine_only=true`.
+Read the exact scenario's result in the quarantine report and confirm the
+checked-out SHA and runner image in the job log. A green job alone is not
+a passing sample. Dispatches without `quarantine_only` still pack the
+requested commit.
+
 ## 2D network date-slider motion (M10)
 
 The largest network gallery fixture, Recency across sixty relays, has 61

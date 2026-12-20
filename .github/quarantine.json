@@ -15,6 +15,21 @@
       "suspected_cause": "Product repaint cost near the limit varies with hosted runner timing.",
       "stabilization": "Trace the vertical repaint task and reduce its cost without changing the probe or budget.",
       "reenable": "Merge the root-cause fix and record at least 20 consecutive fresh hosted passes with unchanged assertions and budgets, including every listed runner class."
+    },
+    {
+      "test": "test/browser/network.mjs::NET-N: a stationary focus preview waits for intent and never moves the scene",
+      "suite": "network",
+      "item": "45c7a26711604f6197fd58d31d232f63",
+      "date": "2026-12-20",
+      "runners": ["ubuntu-24.04"],
+      "evidence": [
+        "https://github.com/caltseng/graphiti/actions/runs/50629967607/job/156226298377",
+        "https://github.com/caltseng/graphiti/actions/runs/50629967607/job/156229745381"
+      ],
+      "failure": "The size-6 group did not reach the required 0-70 CSS px band at the left edge before the hover.",
+      "suspected_cause": "The test could measure and pan the provisional camera before the mount's first resize.",
+      "stabilization": "Wait for the mounted map's first resize before measuring or panning, without changing the assertions.",
+      "reenable": "After the fix merges, record at least 20 consecutive fresh ubuntu-24.04 passes of the exact test with unchanged assertions before removing the marker and entry."
     }
   ]
 }

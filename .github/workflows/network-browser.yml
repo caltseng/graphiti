@@ -8,9 +8,13 @@ on:
   workflow_dispatch:
     inputs:
       commit:
-        description: Full commit SHA on main to pack
+        description: Full commit SHA on main to pack or qualify
         required: true
         type: string
+      quarantine_only:
+        description: Run the advisory quarantine suite instead of packing
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -18,6 +22,8 @@ permissions:
 jobs:
   browser:
     name: Graphiti network Chromium
+    # Only skip this job for qualification of a commit already on main.
+    if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/main' || !inputs.quarantine_only
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -106,13 +112,27 @@ jobs:
 
   quarantine:
     name: Graphiti network Chromium quarantine (non-blocking)
-    if: github.event_name != 'workflow_dispatch'
+    if: github.event_name != 'workflow_dispatch' || (github.ref == 'refs/heads/main' && inputs.quarantine_only)
     runs-on: ubuntu-24.04
     continue-on-error: true
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && 'refs/heads/main' || github.sha }}
+          fetch-depth: ${{ github.event_name == 'workflow_dispatch' && '0' || '1' }}
           persist-credentials: false
+      - name: Check out requested main commit
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/main || ! "$COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Dispatch this workflow on main with a full lowercase commit SHA"
+            exit 1
+          fi
+          git merge-base --is-ancestor "$COMMIT" HEAD
+          git checkout --detach "$COMMIT"
+          git rev-parse HEAD
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
