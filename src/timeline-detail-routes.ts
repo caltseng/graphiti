@@ -338,11 +338,17 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
     }
     // Search by box center, but bound the actual leader to its nearest edge.
     // A continuation can reach farther than a source name because its source dot is offscreen.
-    const box = smallest;
     const reach = origin ? predecessorReach : continuationReach;
-    const step = origin ? 2 : 4;
-    const rect = nearest(at, box, searchRadius(box, reach, step), step, region, 1, reach, ignoreFixed);
-    return rect ? { rect, text: compact, compact: true } : undefined;
+    const searchCompact = (box: LabelSize, step: number) =>
+      nearest(at, box, searchRadius(box, reach, step), step, region, 1, reach, ignoreFixed);
+    const rect = searchCompact(smallest, origin ? 2 : 4);
+    if (rect) return { rect, text: compact, compact: true };
+    if (!origin) {
+      const wrapped = compactTip(compact, true);
+      const rect = searchCompact(wrapped.box, 2);
+      if (rect) return { rect, text: wrapped.text, compact: true, wrapPrefix: true };
+    }
+    return undefined;
   };
   const packIncoming = <T extends Predecessor>(items: readonly T[], region: Rect, placements: Map<T, PredecessorCaption>,
     missing: ReadonlySet<T>) => {
@@ -456,7 +462,10 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
   const captions: (() => void)[] = [];
   const branchCaptions: (() => void)[] = [];
   const permanentTips: (() => void)[] = [];
-  const predecessorTips: (Predecessor & { place(named?: PredecessorCaption): void })[] = [];
+  type PredecessorTip = Predecessor & { name: string; shortName: string | undefined; wire: SVGGElement;
+    place(named?: PredecessorCaption): void; drop(): void };
+  const predecessorTips: PredecessorTip[] = [];
+  const tipCaptions: { label: HTMLSpanElement; leader: SVGLineElement }[] = [];
   const continuationTips: (() => void)[] = [];
   type Origin = Predecessor & { exact: boolean; label?: HTMLSpanElement; leader?: SVGLineElement };
   const origins = new Map<string, Origin>();
@@ -549,7 +558,9 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
             neededOverflow ||= overflow.includes(control);
           };
           if (exact && prefix === "From" && timeVisible(at)) {
-            predecessorTips.push({ at: tip, text, short: short ? `From ${short}` : undefined, place });
+            predecessorTips.push({ at: tip, text, short: short ? `From ${short}` : undefined, place,
+              name, shortName: short, wire,
+              drop: () => { overflowLabel(control); neededOverflow = true; } });
           } else continuationTips.push(place);
         } else if (neitherVisible && neededOverflow) {
           // Keep the fallback reachable as the reader scrolls down to its disclosure.
@@ -750,6 +761,44 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
     space.add(rect);
   };
   const fixedCaptions = view.focusedLane !== undefined ? [...permanentTips, ...captions] : [...captions, ...permanentTips];
+  // Where no control fits, a plain caption still names the predecessor; Key and lists keeps its reveal action.
+  const fitTipCaption = ({ at, name, shortName }: PredecessorTip, region: Rect): PredecessorCaption | undefined => {
+    const place = (box: LabelSize, step = 4) =>
+      nearest(at, box, searchRadius(box, continuationReach, step), step, region, 1, continuationReach, true);
+    const full = measure(name, "origin");
+    let rect = place(full);
+    if (rect) return { rect, text: name, compact: false };
+    const wrap = measure(name, "origin", true);
+    if (wrap.width < full.width && (rect = place(wrap))) return { rect, text: name, compact: false };
+    if (shortName && shortName !== name && (rect = place(measure(shortName, "origin")))) {
+      return { rect, text: shortName, compact: false };
+    }
+    const compact = shortName || name;
+    const minimum = Math.max(32, measure(`${Array.from(compact).slice(0, 2).join("")}\u2026`, "origin").width);
+    for (const width of [96, 72, 48, minimum]) {
+      if (width < minimum) continue;
+      rect = place(measure(compact, "origin", width), width === minimum ? 2 : 4);
+      if (rect) return { rect, text: compact, compact: true };
+    }
+    return undefined;
+  };
+  const paintTipCaption = (tip: PredecessorTip, { rect, text, compact }: PredecessorCaption) => {
+    const label = labels.ownerDocument.createElement("span");
+    label.className = "gt-route-origin-name";
+    label.classList.toggle("gt-junction-compact", compact);
+    label.textContent = text;
+    label.title = tip.text;
+    label.setAttribute("aria-hidden", "true");
+    const leader = labelLeader(tip.at, rect, tip.wire);
+    fit(label, rect.x, rect.y, rect, labels);
+    visibility?.layer(label, rect, () => false);
+    visibility?.layer(leader, { x: Math.min(tip.at.x, rect.x), y: Math.min(tip.at.y, rect.y),
+      width: Math.max(tip.at.x, rect.x + rect.width) - Math.min(tip.at.x, rect.x),
+      height: Math.max(tip.at.y, rect.y + rect.height) - Math.min(tip.at.y, rect.y) }, () => false);
+    space.add(rect);
+    displace(rect);
+    tipCaptions.push({ label, leader });
+  };
   yield* placeCaptions(fixedCaptions);
   const fixedRects = space.length, fixedOverflow = overflow.length;
   let prior: string | undefined, lastNear = NaN, lastFar = NaN;
@@ -784,11 +833,24 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
       if (named) displace(named.rect);
       paintOrigin(origin, visibleBounds, named);
     }
+    for (const { label, leader } of tipCaptions) {
+      visibility?.forget(label); label.remove();
+      visibility?.forget(leader); leader.remove();
+    }
+    tipCaptions.length = 0;
     predecessorTips.length = continuationTips.length = 0;
     scrolling.forEach(({ paint }, i) => paint(mask[i] === "1" || mask[i] === "3", mask[i] === "2" || mask[i] === "3"));
     const tipNames = planNames(predecessorTips, true, visibleBounds);
     for (const [tip, named] of tipNames) tip.place(named);
-    for (const tip of predecessorTips) if (!tipNames.has(tip)) tip.place();
+    for (const tip of predecessorTips) {
+      if (tipNames.has(tip)) continue;
+      const caption = fitTipCaption(tip, visibleBounds);
+      if (!caption) tip.place();
+      else {
+        tip.drop();
+        paintTipCaption(tip, caption);
+      }
+    }
     // Keep fixed captions and leaders in place unless a new predecessor name needs their slot.
     for (const rect of displaced) if (!previousDisplaced.has(rect)) fixedLabels.get(rect)!.hide();
     for (const rect of previousDisplaced) if (!displaced.has(rect)) fixedLabels.get(rect)!.show();

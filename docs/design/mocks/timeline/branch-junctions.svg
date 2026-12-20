@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="992" height="784" viewBox="0 0 992 784" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="992" height="976" viewBox="0 0 992 976" role="img" aria-labelledby="title desc">
   <title id="title">Timeline route source design proposal</title>
-  <desc id="desc">Fictional records show a parent rail continuing through a split, and two ending rails converging at a merger. Desktop and 320-pixel phone examples show the same sized junctions at Fit and at detail zoom. A named edge stub identifies an out-of-view predecessor.</desc>
+  <desc id="desc">Fictional records show a parent rail continuing through a split, and two ending rails converging at a merger. Desktop and 320-pixel phone examples show the same sized junctions at Fit and at detail zoom. A named edge stub identifies an out-of-view predecessor. When a phone has room for names but not touch targets, two compact names still identify the inputs, and reveal actions stay in Key and lists.</desc>
   <style>
     text { font: 13px system-ui, sans-serif; fill: #202830 }
     .title { font-size: 22px; font-weight: 650 }
@@ -12,6 +12,7 @@
     .tick { stroke: #d9dfe6; stroke-dasharray: 3 4 }
     .rail { fill: none; stroke: #a8b4c0; stroke-width: 3; stroke-linecap: round }
     .route { fill: none; stroke: #245a76; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round }
+    .leader { fill: none; stroke: #62798b; stroke-width: 1 }
     .source { fill: none; stroke: #245a76; stroke-width: 4; stroke-linecap: round }
     .junction { fill: #245a76; stroke: #fff; stroke-width: 1.5 }
   </style>
@@ -57,7 +58,7 @@
       <text class="name" x="70" y="89">Sound<tspan x="70" dy="14">Survey</tspan></text>
     </g>
   </defs>
-  <rect width="992" height="784" fill="#f5f7fa"/>
+  <rect width="992" height="976" fill="#f5f7fa"/>
   <text class="title" x="24" y="39">Timeline routes: show where each branch comes from</text>
   <text x="24" y="64">Fictional station records. Static proposal; no hover or selection is needed to read the junction.</text>
   <text class="heading" x="24" y="99">Desktop / horizontal time</text>
@@ -103,4 +104,17 @@
   <rect class="card" x="270" y="710" width="103" height="24" rx="4"/>
   <text class="name" x="279" y="727">Sound Survey</text>
   <text class="small" x="411" y="726">Labels and cards stay above the route layer.</text>
+  <text class="heading" x="40" y="817">Dense phone fallback / Fit and detail</text>
+  <text x="40" y="841">If the gap cannot hold a 44 px control, keep the names by the shared wire tip.</text>
+  <text x="40" y="863">These plain names are not buttons. Key and lists keeps each full name and reveal action.</text>
+  <rect class="panel" x="648" y="778" width="320" height="174" rx="8"/>
+  <path class="rail" d="M767 789v153 M889 789v153"/>
+  <path class="route" d="M889 882l-18-18m0 0 2 8m-2-8 8 2"/>
+  <path class="leader" d="M871 864l-57-16m57 16-15-16"/>
+  <text class="name" x="777" y="847">Harbor</text>
+  <text class="name" x="833" y="847">Bay Fed.</text>
+  <rect class="card" x="779" y="796" width="97" height="34" rx="4"/>
+  <text class="name" x="786" y="817">Field ledger</text>
+  <rect class="card" x="893" y="867" width="63" height="51" rx="4"/>
+  <text class="name" x="899" y="884">Sound<tspan x="899" dy="14">Survey</tspan></text>
 </svg>

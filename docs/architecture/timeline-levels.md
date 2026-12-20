@@ -433,8 +433,14 @@ When the actual source dot is offscreen, an incoming continuation's compact
 fallback can use a leader up to 128 plot CSS px from the stub tip to the
 button's edge. Inputs at the same tip can share a row or stack of separate
 compact buttons when placing them individually would divide the only clear
-slot. Compact buttons reduce side padding before they shorten the name. If the
-plot is too narrow to pack single-line buttons, `From` can wrap above the name.
+slot. Compact buttons reduce side padding before they shorten the name. When
+single-line buttons do not fit, `From` can wrap above each name, including
+when the only available gaps are separate. If no button fits within that
+reach, as on a dense 320 px phone, the tip shows a plain caption
+(`gt-route-origin-name`) with a short leader instead: the full name, a wrap,
+the host `shortLabel`, then a truncated name. Its title gives the full name,
+and the Key and lists relationship action still reveals the predecessor.
+Buttons are unchanged wherever they fit.
 At a visible time boundary, both names and continuation tips
 stay inside the plot while their anchors stay at their dates. A tip that no
 longer fits leaves the tab order until

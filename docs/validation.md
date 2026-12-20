@@ -56,6 +56,20 @@ stacked with reduced side padding when wider cards leave a vertical gap.
 At narrower gaps, `d24814b` drops Harbor with alternate card typography and
 both inputs with wider cards at offset 440. Wrapping `From` above the name
 fits both buttons without shrinking the text or covering a card.
+At lane offset 432 with Arial 14px/1.4 card text, `f0f6a27` drops Harbor
+because the two controls do not fit in a single rectangle. Trying the wrapped
+control in a separate gap keeps both inputs named.
+
+With coarse-pointer emulation at 320×640 and Arial/1.36 card text, both
+full-name actions in Key and lists have a hit area of at least 44×44 CSS px
+and bring their respective predecessor into the plot when tapped. At lane
+offsets 428, 432 and 436 no 44×44 button fits within 128 CSS px of either
+wire (the nearest card-clear target is 141 px away), so before the
+owner-approved caption fallback neither predecessor was named beside its
+wire. With the fallback, each wire shows a plain short or truncated name
+whose leader starts at its own stub tip and which covers no card, caption or
+rail; the same check now also accepts such a caption, at the same distance,
+when a mouse layout has no room for a button.
 
 A scroll regression expands the fixture to 1,125 relationships and steps
 through twelve 1px lane scrolls at 320×640 Fit. In the same local Chromium

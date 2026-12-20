@@ -296,16 +296,19 @@ test("A: scrolling dense junctions keeps unrelated caption leaders in place", as
     `small lane scrolls must not recreate most unrelated leaders: ${JSON.stringify(samples)}`);
 });
 
-test("A: both incoming merger tips stay named and reachable in clipped phone detail", async (t) => {
-  const page = await pageFor(t, { viewport: { width: 320, height: 640 } },
+async function expectNamedIncomingMergerTips(t, hasTouch) {
+  const page = await pageFor(t, { viewport: { width: 320, height: 640 }, hasTouch, isMobile: hasTouch },
     { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+  if (hasTouch) assert.ok(await page.evaluate(() => matchMedia("(pointer: coarse)").matches));
   const plot = page.locator(".gt-viewport");
   for (const [variant, typography] of [
     ["default cards", ""],
     ["taller cards", "line-height: 1.45"],
     ["wider card text", "line-height: 1.45; font-family: Verdana, sans-serif; font-size: .83rem"],
+    ["separate gaps", "font-family: Arial, sans-serif; font-size: 14px; line-height: 1.4"],
     ["narrow gaps", "font-family: Arial, sans-serif; line-height: 1.36"],
   ]) {
+    if (hasTouch && variant !== "narrow gaps") continue;
     const style = typography && await page.addStyleTag({
       content: `.graphiti-timeline[data-density="compact"] .gt-label { ${typography} }`,
     });
@@ -313,7 +316,7 @@ test("A: both incoming merger tips stay named and reachable in clipped phone det
     await page.evaluate(() => window.probe.setView({ ...window.probe.getView(), domain: {
       start: Date.parse("1954-01-01") / 86400000, end: Date.parse("1990-01-01") / 86400000,
     } }));
-    const offsets = variant === "wider card text" ? [432, 440] : [432];
+    const offsets = hasTouch ? [428, 432, 436] : variant === "wider card text" ? [432, 440] : [432];
     for (const [scroll, inputs] of [[136, ["north-merge", "west-merge"]],
       ...offsets.map(left => [left, ["harbor-merge", "bay-merge"]])]) {
       await plot.evaluate((viewport, left) => { viewport.scrollLeft = left; }, scroll);
@@ -338,7 +341,7 @@ test("A: both incoming merger tips stay named and reachable in clipped phone det
         await plot.evaluate((viewport, amount) => { viewport.scrollLeft += amount; }, shift);
         await nextFrame(page);
       }
-      const failures = await plot.evaluate((viewport, expected) => {
+      const failures = await plot.evaluate((viewport, { expected, hasTouch }) => {
         const bounds = viewport.getBoundingClientRect();
         const axis = viewport.closest(".graphiti-timeline").querySelector(".gt-axis").getBoundingClientRect();
         const top = bounds.top + viewport.clientTop;
@@ -365,26 +368,31 @@ test("A: both incoming merger tips stay named and reachable in clipped phone det
               plot: { left: axis.right, right, top, bottom } }];
           }
           const tip = tips.find(tip => tip.dataset.gtAction === JSON.stringify(["stub", [id, "From"]]));
-          if (!tip || tip.title !== `From ${name}` || !/^From[ \n]/.test(tip.textContent) ||
-            !tip.getAttribute("aria-label")?.startsWith(`Reveal ${name}.`) || tip.tabIndex !== 0) {
+          const caption = !tip && obstacles.find(other =>
+            other.matches(".gt-route-origin-name") && other.title === `From ${name}`);
+          const label = tip || caption;
+          if (!label || tip && (tip.title !== `From ${name}` || !/^From[ \n]/.test(tip.textContent) ||
+            !tip.getAttribute("aria-label")?.startsWith(`Reveal ${name}.`) || tip.tabIndex !== 0) ||
+            caption && !caption.textContent.startsWith(name.slice(0, 2))) {
             return [{ id, name, tip: tip?.outerHTML, start: { x: start.x, y: start.y }, end: { x: end.x, y: end.y } }];
           }
-          const style = getComputedStyle(tip);
+          const style = getComputedStyle(label);
           text.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-          const contentWidth = tip.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-          const lines = tip.textContent.split("\n");
+          const contentWidth = label.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+          const lines = label.textContent.split("\n");
           const nameLine = lines.at(-1);
-          const minimumText = nameLine.slice(0, lines.length === 1 ? 7 : 2) + "\u2026";
-          const contentHeight = tip.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
-          const nameFits = !tip.classList.contains("gt-junction-compact") ||
+          const minimumText = nameLine.slice(0, tip && lines.length === 1 ? 7 : 2) + "\u2026";
+          const contentHeight = label.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+          const nameFits = !label.classList.contains("gt-junction-compact") ||
             (Math.max(...lines.slice(0, -1).map(line => text.measureText(line).width),
               Math.min(text.measureText(minimumText).width, text.measureText(nameLine).width)) <= contentWidth + 1 &&
              lines.length * parseFloat(style.lineHeight) <= contentHeight + 1);
-          const rect = tip.getBoundingClientRect();
-          const buttonInPlot = rect.width > 0 && rect.height > 0 && rect.left >= axis.right - .5 && rect.top >= top - .5 &&
+          const rect = label.getBoundingClientRect();
+          const touchTargetFits = !hasTouch || !tip || rect.width >= 44 && rect.height >= 44;
+          const labelInPlot = rect.width > 0 && rect.height > 0 && rect.left >= axis.right - .5 && rect.top >= top - .5 &&
             rect.right <= right + .5 && rect.bottom <= bottom + .5;
           const collision = obstacles.find(other => {
-            if (other === tip) return false;
+            if (other === label) return false;
             const b = other.getBoundingClientRect();
             return b.width && b.height && rect.left + .5 < b.right && b.left + .5 < rect.right &&
               rect.top + .5 < b.bottom && b.top + .5 < rect.bottom;
@@ -394,10 +402,43 @@ test("A: both incoming merger tips stay named and reachable in clipped phone det
             return Math.hypot(a.x - end.x, a.y - end.y) <= 1 && Math.hypot(b.x - a.x, b.y - a.y) <= 128.5 &&
               b.x >= rect.left - 1 && b.x <= rect.right + 1 && b.y >= rect.top - 1 && b.y <= rect.bottom + 1;
           });
-          return buttonInPlot && nameFits && !collision && linked ? [] :
-            [{ id, buttonInPlot, nameFits, collision: collision?.textContent, linked }];
+          return labelInPlot && touchTargetFits && nameFits && !collision && linked ? [] :
+            [{ id, labelInPlot, touchTargetFits, nameFits, collision: collision?.textContent, linked }];
         });
-      }, inputs.map(id => ({ id, name: names[id] })));
+      }, { expected: inputs.map(id => ({ id, name: names[id] })), hasTouch });
+      if (hasTouch && scroll === offsets[0]) {
+        const view = await viewOf(page);
+        const toggle = page.getByRole("button", { name: "Key and lists", exact: true });
+        const lists = page.getByRole("dialog", { name: "Key and lists" });
+        for (const source of ["harbor", "bay"]) {
+          const id = `${source}-merge`;
+          await toggle.tap();
+          const reveal = lists.locator(`.gt-transition:has([data-gt-action='["edge","${id}"]'])`)
+            .getByRole("button", { name: `Show ${names[id]} on chart`, exact: true });
+          const rect = await reveal.boundingBox({ timeout: 5000 });
+          assert.ok(rect?.width >= 44 && rect.height >= 44, `Touch reveal stays reachable for ${names[id]}`);
+          await reveal.tap();
+          await nextFrame(page);
+          assert.deepEqual((await viewOf(page)).selection, { kind: "node", id: source });
+          const shown = await plot.evaluate((viewport, source) => {
+            const axis = viewport.closest(".graphiti-timeline").querySelector(".gt-axis").getBoundingClientRect();
+            const bounds = viewport.getBoundingClientRect();
+            const far = Math.min(innerWidth, bounds.left + viewport.clientLeft + viewport.clientWidth);
+            return [...viewport.querySelectorAll(".gt-labels [data-gt-action]")].some(label => {
+              const [kind, target] = JSON.parse(label.dataset.gtAction);
+              if (!(kind === "node" && target === source || kind === "group" && target.includes(source))) return false;
+              const { left, top, right, bottom } = label.getBoundingClientRect();
+              return right > axis.right && left < far && bottom > bounds.top && top < Math.min(innerHeight, bounds.bottom);
+            });
+          }, source);
+          assert.ok(shown, `Tapping the list action brings ${names[id]} into the plot`);
+          if (await lists.isVisible()) await lists.getByRole("button", { name: "Close key and lists" }).tap();
+          await page.evaluate(view => window.probe.setView(view), view);
+          await nextFrame(page);
+          await plot.evaluate((viewport, left) => { viewport.scrollLeft = left; }, scroll + shift);
+          await nextFrame(page);
+        }
+      }
       assert.deepEqual(failures, [], `${variant} at lane scroll ${scroll + shift}`);
       if (process.env.GRAPHITI_TIMELINE_SCREENSHOTS && scroll >= 432 &&
         (variant === "taller cards" || variant === "wider card text")) {
@@ -417,6 +458,14 @@ test("A: both incoming merger tips stay named and reachable in clipped phone det
     }
     if (style) await style.evaluate(node => node.remove());
   }
+}
+
+test("A: both incoming merger tips stay named and reachable in clipped phone detail", async (t) => {
+  await expectNamedIncomingMergerTips(t, false);
+});
+
+test("A: both incoming merger tips stay named and reachable on a touch phone", async (t) => {
+  await expectNamedIncomingMergerTips(t, true);
 });
 
 for (const [width, height, orientation, deviceScaleFactor] of
