@@ -419,6 +419,11 @@ only where the predecessor really has a lifespan. A split leaves the rest of
 the rail intact; merger inputs take separate curves to the new record even
 when grouped predecessors share a rail and date. The
 junction does not turn an imprecise or missing date into an exact one.
+On dense phone plots, anchored layout gives overlapping year sources separate
+cross-axis slots ahead of the card tracks. The slots can be reused only after
+the source's lifespan and junction window end. Grouped members keep their card
+and its actions, but each source wire uses that member's own rail. Prefer the
+host's short caption on these rails to leave room for adjacent names.
 For visible day- and year-precision junctions, predecessor names and incoming `From`
 continuations take priority over optional relationship captions and outgoing
 tips, but never displace cards. Fixed captions are placed once per plot;

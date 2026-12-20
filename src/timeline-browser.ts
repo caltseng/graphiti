@@ -37,7 +37,7 @@ import { bindStory, type StoryHandle, type StoryStep } from "./story.js";
 import { detailCardLabel } from "./timeline-detail-cards.js";
 import { annotationBounds, decorateEventLabel, layoutTimeAnnotations, timeAnnotations, timelineAxis } from "./timeline-months.js";
 import type { TimeAnnotations } from "./timeline-months.js";
-import { detailCaptionTexts, planDetailRelationships, type DetailRelationships } from "./timeline-detail-routes.js";
+import { detailCaptionTexts, planDetailRelationships, yearSourceTracks, type DetailRelationships } from "./timeline-detail-routes.js";
 import {
   anchoredLaneChrome, anchoredLaneGutter, anchoredLayout, anchoredTrackGap, clusterSpan, dressCard, laneZoomFactor,
   preferredVerticalCard, verticalCardGrowth,
@@ -1617,6 +1617,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     shownLanes = columns && focusedLane === undefined && chosenLanes.length
       ? timeline.lanes.filter(lane => chosenLanes.includes(lane)) : scoped.lanes;
+    const phone = width < 600 || width <= 900 && frame.win.innerHeight <= 500;
+    const sourceTracks = phone && frame.showDetailRoutes ? yearSourceTracks(timeline, shownLanes, frame.headlines) : undefined;
     let titles = measureBatch(shownLanes.map(lane => () => measureTitle(lane)));
     const laneBudget = width - annotationLayout.crossStart - 6;
     const lanesShown = Math.max(1, shownLanes.length);
@@ -1678,7 +1680,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           ? measureCard(false) : measured;
       })), lane => titles[laneIndices.get(lane)!], milestoneIds, laneZoom, fitCardWidth, bounds.end,
       vertical && focusedLane !== undefined ? laneBudget : Infinity, vertical && width < 600 ? 16 : Infinity,
-      vertical && width < 600 ? laneBudget : 0, vertical && focusedLane === undefined && width >= 600);
+      vertical && width < 600 ? laneBudget : 0, vertical && focusedLane === undefined && width >= 600, sourceTracks);
     let plotLayout = layoutCards();
     if (vertical && focusedLane !== undefined && plotLayout.crossExtent > width && inline > minCard) {
       inline = Math.max(minCard, inline - Math.ceil(plotLayout.crossExtent - width));
@@ -1903,7 +1905,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       motionSettings.enabled("playback"), Boolean(frame.storyPlot),
       plotLayout.marks.map(({ entry, label, origin }) => [entry.kind === "group" ? entry.id : entry.node.record.id,
         label.x, label.y, label.width, label.height, origin.x, origin.y]),
-      plotLayout.laneBands.map(({ id, cross, title }) => [id, cross, title && [title.x, title.y, title.width, title.height]])]);
+      plotLayout.laneBands.map(({ id, cross, title }) => [id, cross, title && [title.x, title.y, title.width, title.height]]),
+      plotLayout.branchRails && [...plotLayout.branchRails]]);
     // A selection changes only aria-pressed on marks; redraw just its relationships when every mark stays put.
     const redrawn = !visibility && selectionPaint && !data && !deferRoutes && !chunkRoutes && !frame.storyPlot &&
       !motionSettings.enabled("trace") && captions.relationships && paintedPlot?.signature === signature

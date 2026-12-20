@@ -17,6 +17,7 @@ export const preferredVerticalCard = 132;
 const narrowSplitCard = 64;
 const cardInset = 12;
 const compactRailPitch = 8;
+const yearSourcePitch = 24;
 // Trailing lane padding beyond the rail inset, gutter and one compact rail offset.
 const sparePadding = anchoredLaneChrome - (cardInset + anchoredLaneGutter + compactRailPitch);
 export const verticalCardGrowth = 6;
@@ -62,6 +63,7 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
   milestones: ReadonlySet<string> = new Set(),
   laneZoom = 1, fitCardWidth = width, extentEnd = timeline.extent?.end ?? view.domain.end,
   laneLimit = Infinity, laneGrowthLimit = Infinity, trackLimit = 0, absorbOverflow = false,
+  sourceTracks?: ReadonlyMap<string, { slots: ReadonlyMap<string, number>; count: number }>,
 ) {
   const vertical = view.orientation === "vertical";
   const scale = timeScale(view.domain, length);
@@ -79,6 +81,7 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
   let cross = crossStart + 6;
   const entries: TimelineEntry<N>[] = [];
   const geometry = new Map<string, { size: number; cardWidth: number; packSize: number }>();
+  const branchRails = new Map<string, number>();
   const point = (along: number, across: number) => vertical ? { x: across, y: along } : { x: along, y: across };
   for (const [lane, nodes] of lanes) {
     nodes.sort((a, b) => a.bounds.start - b.bounds.start || a.record.id.localeCompare(b.record.id));
@@ -248,7 +251,13 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
     const top = cross;
     const h = heading(lane);
     const titleBox = h ? { ...h, ...point(0, top) } : null;
-    const rail = top + (h ? (vertical ? h.width : h.height) + 4 : 0);
+    const laneStart = top + (h ? (vertical ? h.width : h.height) + 4 : 0);
+    const sources = sourceTracks?.get(lane);
+    const gutter = (sources?.count ?? 0) * yearSourcePitch;
+    const rail = laneStart + gutter;
+    if (sources) for (const [id, slot] of sources.slots) {
+      branchRails.set(id, laneStart + (slot + .5) * yearSourcePitch);
+    }
     const geometryForLane = geometry.get(lane)!;
     const card = rail + cardInset;
     const placed: { entry: TimelineEntry<N>; glyph: ReturnType<typeof glyphFor>; size: LabelSize;
@@ -281,8 +290,8 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
     const cardDepth = depths.reduce((sum, size) => sum + size, 0) + Math.max(0, depths.length - 1) * anchoredTrackGap;
     // Whole-word cards wider than planned spend the lane's trailing padding before widening the plot.
     const borrowed = absorbOverflow ? Math.min(sparePadding,
-      Math.max(0, rail + cardDepth + anchoredLaneChrome - top - geometryForLane.size)) : 0;
-    const cardExtent = Math.max(top + geometryForLane.size,
+      Math.max(0, rail + cardDepth + anchoredLaneChrome - top - gutter - geometryForLane.size)) : 0;
+    const cardExtent = Math.max(top + gutter + geometryForLane.size,
       rail + (depths.length ? cardDepth : vertical ? width : 0) + anchoredLaneChrome - borrowed);
     const offsetsNeeded = ends.reduce((sum, rails) => sum + Math.max(0, rails.length - 1), 0);
     // Share the unused lane space between overlapping lifespans without widening the packed cards.
@@ -297,7 +306,8 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
     });
     for (const { entry, glyph, size, track, line } of placed) {
       const across = card + offsets[track]! + line * railPitch + (vertical ? 0 : depths[track]! - size.height);
-      const mark: TimelineMark<N> = { entry, glyph, origin: point(glyph.start, across + (vertical ? 0 : size.height)),
+      const sourceRail = entry.kind === "node" ? branchRails.get(entry.node.record.id) : undefined;
+      const mark: TimelineMark<N> = { entry, glyph, origin: point(glyph.start, sourceRail ?? across + (vertical ? 0 : size.height)),
         label: { ...point(glyph.start, across), ...size },
         hit: { ...point(glyph.start - 12, across - 12), width: 24, height: 24 } };
       layout.marks.push(mark);
@@ -310,5 +320,5 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
     cross = cardExtent;
     layout.laneBands.push({ id: lane, cross: [top, cross - anchoredLaneGutter], title: titleBox });
   }
-  return { ...layout, crossExtent: cross, extraTracks };
+  return { ...layout, crossExtent: cross, extraTracks, ...(branchRails.size ? { branchRails } : {}) };
 }

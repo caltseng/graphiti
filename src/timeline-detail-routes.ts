@@ -12,8 +12,9 @@ import type { NormalizedPlacement } from "./temporal.js";
 import type { PlotVisibility } from "./timeline-visibility.js";
 
 type Rect = Point & LabelSize;
-type Predecessor = { at: Point; text: string; short: string | undefined };
+type Predecessor = { at: Point; text: string; short: string | undefined; preferShort?: boolean };
 type PredecessorCaption = { rect: Rect; text: string; compact: boolean; wrapPrefix?: boolean };
+type BranchRailLayout = { branchRails?: ReadonlyMap<string, number> };
 const predecessorReach = 64;
 const continuationReach = 128;
 const distanceToRect = (p: Point, { x, y, width, height }: Rect) =>
@@ -21,10 +22,51 @@ const distanceToRect = (p: Point, { x, y, width, height }: Rect) =>
 const isBranch = ({ record, structural }: TimelineEdge<GraphEdge>) =>
   structural && (record.kind === "split" || record.kind === "merge" || record.kind === "merger");
 
+const datedStart = (placement: NormalizedPlacement) =>
+  placement.kind === "point" ? placement.date : placement.kind === "interval" ? placement.start : undefined;
 const namedStart = (placement: NormalizedPlacement) => {
-  const start = placement.kind === "point" ? placement.date : placement.kind === "interval" ? placement.start : undefined;
+  const start = datedStart(placement);
   return start !== undefined && (start.anchorDay !== null || start.precision === "year");
 };
+
+/** Required year sources sharing a lane need separate rails even when their cards cluster. */
+export function yearSourceTracks<N extends GraphNode, E extends GraphEdge>(
+  timeline: Timeline<N, E>, lanes: readonly string[], headlines?: ReadonlyMap<string, string>,
+) {
+  const visible = new Set(lanes);
+  const nodes = new Map(timeline.nodes.filter(node => node.bounds)
+    .map(node => [node.record.id, node]));
+  const sources = new Map<string, Map<string, { start: number; end: number }>>();
+  const sameLane = new Set<string>();
+  for (const edge of timeline.edges) {
+    const { id, source, target } = edge.record;
+    if (!isBranch(edge) || headlines && !headlines.has(id)) continue;
+    const date = datedStart(edge.placement), from = nodes.get(source), to = nodes.get(target);
+    if (date?.precision !== "year" || !from?.bounds || !visible.has(from.lane) || !to) continue;
+    let lane = sources.get(from.lane);
+    if (!lane) sources.set(from.lane, lane = new Map());
+    const range = lane.get(source) ?? { ...from.bounds };
+    if (from.placement.kind === "interval" && from.placement.end.kind === "ongoing") range.end = Infinity;
+    range.start = Math.min(range.start, date.firstDay);
+    range.end = Math.max(range.end, date.afterLastDay);
+    lane.set(source, range);
+    if (from.lane === to.lane) sameLane.add(from.lane);
+  }
+  const tracks = new Map<string, { slots: Map<string, number>; count: number }>();
+  for (const [lane, ranges] of sources) {
+    if (ranges.size < 2 && !sameLane.has(lane)) continue;
+    const ends: number[] = [];
+    const slots = new Map<string, number>();
+    for (const [id, { start, end }] of [...ranges].sort(([a, x], [b, y]) => x.start - y.start || a.localeCompare(b))) {
+      const free = ends.findIndex(last => last < start);
+      const slot = free < 0 ? ends.length : free;
+      ends[slot] = end;
+      slots.set(id, slot);
+    }
+    tracks.set(lane, { slots, count: ends.length });
+  }
+  return tracks;
+}
 
 export interface DetailRelationships<N extends GraphNode, E extends GraphEdge> {
   traceContinuations: boolean;
@@ -135,7 +177,7 @@ function captionSpace(initial: readonly Rect[], cross: "x" | "y") {
 }
 
 export function planDetailRelationships<N extends GraphNode, E extends GraphEdge>(
-  view: TimelineView, length: number, layout: ReturnType<typeof layoutTimeline<N, E>>,
+  view: TimelineView, length: number, layout: ReturnType<typeof layoutTimeline<N, E>> & BranchRailLayout,
   detail: DetailRelationships<N, E>,
 ) {
   const vertical = view.orientation === "vertical";
@@ -156,7 +198,8 @@ export function planDetailRelationships<N extends GraphNode, E extends GraphEdge
     const s = marks.get(record.source), t = marks.get(record.target);
     if ((!s && !t && (placement.kind !== "point" || !starts.has(record.source) && !starts.has(record.target))) ||
         !lanes.has(record.source) || !lanes.has(record.target) ||
-        (s && s === t && s.entry.kind === "group" && detail.story?.([record.id]) !== "member")) continue;
+        (s && s === t && s.entry.kind === "group" && detail.story?.([record.id]) !== "member" &&
+          !(isBranch(edge) && datedStart(placement)?.precision === "year" && layout.branchRails?.has(record.source)))) continue;
     const phrase = detail.phrase(record);
     const key = !detail.headlines && (phrase || detail.overview) && placement.kind === "point" ? JSON.stringify([record.source, record.kind, detail.type(record), edge.structural,
       phrase, placement.date.original.value, !!placement.date.original.approximate,
@@ -219,7 +262,7 @@ export type MeasureDetailCaption = (text: string, endpoint?: boolean | "origin",
   wrapPrefix?: boolean) => LabelSize;
 
 export function* renderDetailRelationships<N extends GraphNode, E extends GraphEdge>(
-  frame: PlotMarks, view: TimelineView, size: LabelSize, layout: ReturnType<typeof layoutTimeline<N, E>>,
+  frame: PlotMarks, view: TimelineView, size: LabelSize, layout: ReturnType<typeof layoutTimeline<N, E>> & BranchRailLayout,
   wires: SVGGElement, labels: HTMLElement, occupied: Rect[], action: PlotAction, fit: PlotLabel, measure: MeasureDetailCaption,
   detail: DetailRelationships<N, E>, axisCross: number,
   memberOrigins: ReadonlyMap<string, Point>,
@@ -304,12 +347,17 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
     return { text: label, box: measure(label, true, width, wrapPrefix), wrapPrefix };
   };
   const fitPredecessor = (text: string, short: string | undefined, at: Point, endpoint: true | "origin", region: Rect,
-    compactOnly = false, ignoreFixed = true): PredecessorCaption | undefined => {
+    compactOnly = false, ignoreFixed = true, preferShort = false): PredecessorCaption | undefined => {
     const origin = endpoint === "origin";
     const place = (box: LabelSize, radius: number, step: number, gap = 3) =>
       nearest(at, box, radius, step, region, gap, origin ? predecessorReach : undefined, ignoreFixed);
     const compact = short || text;
     if (!compactOnly) {
+      if (preferShort && short && short !== text) {
+        const box = measure(short, endpoint);
+        const rect = place(box, searchRadius(box, predecessorReach, 2), 2, 1);
+        if (rect) return { rect, text: short, compact: false };
+      }
       const full = measure(text, endpoint);
       const near = place(full, 48, 8);
       if (near) return { rect: near, text, compact: false };
@@ -399,7 +447,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
       if (missing && endpoint === true) packIncoming(items, region, placements, missing);
       for (const item of order) {
         if (placements.has(item)) continue;
-        const named = fitPredecessor(item.text, item.short, item.at, endpoint, region, Boolean(missing));
+        const named = fitPredecessor(item.text, item.short, item.at, endpoint, region, Boolean(missing), true, item.preferShort);
         if (named) { placements.set(item, named); space.add(named.rect); }
       }
       space.reset(reserved);
@@ -594,7 +642,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
         frame.line(from, to, "gt-route gt-reference", wire);
       }
       const card = tm?.label;
-      const targetOnPlot = b && frame.visible(b[along]) && card && tm.entry.kind === "node";
+      const targetOnPlot = b && frame.visible(b[along]) && card && tm.entry.kind === "node" && !layout.branchRails?.has(target);
       const port = targetOnPlot && detail.columns && sa ? columnCurve(sa, card) : undefined;
       const tb = b && (port ? port.target : targetOnPlot ? point(Math.max(card[along], Math.min(b[along], card[along] +
         (vertical ? card.height : card.width))), card[cross] + (vertical ? card.width : card.height)) :
@@ -602,14 +650,16 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
       if (branch && sa && sm && a && frame.visible(datesAt ?? a[along])) {
         const id = JSON.stringify([source, sa.x, sa.y]);
         const origin = origins.get(id);
-        const captionReach = start?.precision === "year" ? continuationReach : predecessorReach;
+        const year = start?.precision === "year";
+        const preferShort = year && Boolean(layout.branchRails?.has(source));
+        const captionReach = year && !preferShort ? continuationReach : predecessorReach;
         if (origin) {
           origin.required ||= required;
           origin.captionReach = Math.max(origin.captionReach, captionReach);
         }
         else {
           const text = detail.label(source);
-          origins.set(id, { at: sa, text, short: shortNames.get(source), required, captionReach });
+          origins.set(id, { at: sa, text, short: shortNames.get(source), required, captionReach, preferShort });
           originTexts.add(text);
           space.add({ x: sa.x - 5, y: sa.y - 5, width: 10, height: 10 });
         }
@@ -834,6 +884,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
       else if (origin.required) required.push(origin);
       else secondary.push(origin);
     }
+    if (layout.branchRails?.size) required.sort((a, b) => a.at[along] - b.at[along] || a.at[cross] - b.at[cross]);
     const placements = planNames(required, "origin", visibleBounds);
     for (const origin of required) {
       const named = placements.get(origin);

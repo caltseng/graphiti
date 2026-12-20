@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="992" height="976" viewBox="0 0 992 976" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="992" height="1224" viewBox="0 0 992 1224" role="img" aria-labelledby="title desc">
   <title id="title">Timeline route source design proposal</title>
-  <desc id="desc">Fictional records show a parent rail continuing through a split, and two ending rails converging at a merger. Desktop and 320-pixel phone examples show the same sized junctions at Fit and at detail zoom. Day- and year-precision starts keep the same name priority; years retain hollow source markers and uncertainty windows. A named edge stub identifies an out-of-view predecessor. When a phone has room for names but not touch targets, two compact names still identify the inputs, and reveal actions stay in Key and lists.</desc>
+  <desc id="desc">Fictional records show a parent rail continuing through a split, and two ending rails converging at a merger. Desktop and 320-pixel phone examples show the same sized junctions at Fit and at detail zoom. Day- and year-precision starts keep the same name priority; years retain hollow source markers and uncertainty windows. A named edge stub identifies an out-of-view predecessor. When a phone has room for names but not touch targets, two compact names still identify the inputs, and reveal actions stay in Key and lists. A dense year-precision phone lane gives source rails their own gutter, separate from the cards, in portrait and landscape.</desc>
   <style>
     text { font: 13px system-ui, sans-serif; fill: #202830 }
     .title { font-size: 22px; font-weight: 650 }
@@ -58,7 +58,7 @@
       <text class="name" x="70" y="89">Sound<tspan x="70" dy="14">Survey</tspan></text>
     </g>
   </defs>
-  <rect width="992" height="976" fill="#f5f7fa"/>
+  <rect width="992" height="1224" fill="#f5f7fa"/>
   <text class="title" x="24" y="39">Timeline routes: show where each branch comes from</text>
   <text x="24" y="64">Fictional station records. Static proposal; no hover or selection is needed to read the junction.</text>
   <text class="heading" x="24" y="99">Desktop / horizontal time</text>
@@ -117,4 +117,28 @@
   <text class="name" x="786" y="817">Field ledger</text>
   <rect class="card" x="893" y="867" width="63" height="51" rx="4"/>
   <text class="name" x="899" y="884">Sound<tspan x="899" dy="14">Survey</tspan></text>
+  <text class="heading" x="40" y="1003">Dense year-precision lane / Fit and ancestry</text>
+  <text x="40" y="1027">Keep the dated source rails in a narrow gutter beside the existing cards.</text>
+  <text x="40" y="1049">A branch can share a card column without sharing a rail.</text>
+  <rect class="panel" x="648" y="984" width="320" height="208" rx="8"/>
+  <text class="small" x="664" y="1007">320–390 px portrait</text>
+  <path class="rail" d="M707 1020v66 M726 1020v66 M745 1045v124 M764 1086v83"/>
+  <path class="route" d="M707 1086q24 24 57 0 M726 1086q18 16 38 0 M745 1138q19 19 42 0"/>
+  <path class="leader" d="M707 1086l-16 13 M726 1086l22-18 M745 1138l-22 14"/>
+  <g fill="#fff" stroke="#245a76" stroke-dasharray="3 2">
+    <circle cx="707" cy="1086" r="4.5"/><circle cx="726" cy="1086" r="4.5"/><circle cx="745" cy="1138" r="4.5"/>
+  </g>
+  <text class="name" x="669" y="1112">North</text>
+  <text class="name" x="751" y="1065">West</text>
+  <text class="name" x="695" y="1163">Bay</text>
+  <rect class="card" x="808" y="1063" width="130" height="32" rx="4"/>
+  <text class="name" x="819" y="1083">Station records</text>
+  <rect class="panel" x="40" y="1074" width="568" height="118" rx="8"/>
+  <text class="small" x="56" y="1096">844 px landscape (detail)</text>
+  <path class="rail" d="M62 1111h182 M62 1130h182 M164 1149h341"/>
+  <path class="route" d="M244 1111q24 0 31 38 M244 1130q18 0 31 19 M390 1149q20 0 32 22"/>
+  <path class="leader" d="M244 1111l10-8 M244 1130l31-6 M390 1149l14-12"/>
+  <text class="name" x="257" y="1108">North</text>
+  <text class="name" x="278" y="1128">West</text>
+  <text class="name" x="407" y="1137">Bay</text>
 </svg>

@@ -28,7 +28,8 @@ export const axisInset = 16;
 type Box = Point & LabelSize;
 
 type PlotLayout<N extends GraphNode, E extends GraphEdge> =
-  ReturnType<typeof layoutTimeline<N, E>> & { readonly overviewBands?: OverviewBands };
+  ReturnType<typeof layoutTimeline<N, E>> & { readonly overviewBands?: OverviewBands;
+    readonly branchRails?: ReadonlyMap<string, number> };
 
 interface LifespanLayer {
   paintLifespans(near: number, far: number, crossNear: number, crossFar: number, titles?: readonly Box[]): void;
@@ -191,6 +192,15 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   }>();
   const along = vertical ? "y" : "x", across = vertical ? "x" : "y";
   const alongSize = vertical ? "height" : "width", acrossSize = vertical ? "width" : "height";
+  const occupyRail = (parent: HTMLElement, rail: number, start: number, end: number, width: number) => {
+    const bounds = trackBounds.get(parent) ?? [];
+    const railBounds = { rail, start, end, width };
+    bounds.push(railBounds);
+    trackBounds.set(parent, bounds);
+    const box = point(start, rail - width / 2);
+    occupied.push({ ...box, width: vertical ? width : end - start, height: vertical ? end - start : width });
+    return railBounds;
+  };
   let activeTrack: string | undefined, selectedTrack: string | undefined, quietStory = false;
   const markLifespan = (key: string, node: Element) => {
     node.toggleAttribute("data-lifespan-active", activeTrack === key);
@@ -246,7 +256,24 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     let exactStart = !glyph.startPrecision && glyph.kind !== "uncertain" && !isGroup;
     for (const node of members) {
       const member = isGroup ? glyphFor({ kind: "node", node }, scale.project) : glyph;
-      memberOrigins.set(node.record.id, point(member.start, cross));
+      const branchRail = isGroup ? layout.branchRails?.get(node.record.id) : undefined;
+      memberOrigins.set(node.record.id, point(member.start, branchRail ?? cross));
+      if (branchRail !== undefined) {
+        const start = member.startPrecision?.[1] ?? member.start;
+        const end = member.ending === "ongoing" ? scale.project(captions.extentEnd) : member.end ?? member.endPrecision?.[0] ?? start;
+        const rail = element("g", { class: "gt-lifespan", "aria-hidden": "true" }, trackLayer);
+        if (end > start) {
+          const type = member.kind === "uncertain" ? "gt-window gt-dashed" : "gt-duration gt-column-track";
+          line(point(start, branchRail), point(end, branchRail), type, rail).dataset.member = node.record.id;
+        }
+        for (const range of [member.startPrecision, member.endPrecision]) {
+          if (range && range[0] !== range[1]) {
+            line(point(range[0], branchRail), point(range[1], branchRail), "gt-window gt-dashed", rail);
+          }
+        }
+        const last = Math.max(end, member.startPrecision?.[1] ?? end, member.endPrecision?.[1] ?? end);
+        if (last > member.start) occupyRail(parent, branchRail, member.start, last, 3);
+      }
       if (isGroup) {
         memberGroups.set(actionKey("node", node.record.id), key);
         exactStart ||= member.start === glyph.start && !member.startPrecision && member.kind !== "uncertain";
@@ -310,14 +337,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
         height: vertical ? high - low + 16 : 16 }, makeTarget, selectedRail);
     } else makeTarget();
     if (last > glyph.start) {
-      const strokeWidth = isGroup ? 10 : 3;
-      const railBounds = { rail: cross, start: glyph.start, end: last, width: strokeWidth };
-      const bounds = trackBounds.get(parent) ?? [];
-      bounds.push(railBounds);
-      trackBounds.set(parent, bounds);
-      const box = point(glyph.start, cross - strokeWidth / 2);
-      occupied.push({ ...box, width: vertical ? strokeWidth : last - glyph.start,
-        height: vertical ? last - glyph.start : strokeWidth });
+      const railBounds = occupyRail(parent, cross, glyph.start, last, isGroup ? 10 : 3);
       const makeControl = () => {
         const control = action(entry.kind, id, name, "");
         control.classList.add("gt-lifespan-name");

@@ -131,6 +131,9 @@ name does not fit, use a host short name or an ellipsis without losing access to
 the full name. Where no `From` button fits within reach of an incoming wire,
 show a plain short or truncated name with a short leader instead, and keep
 the full-name reveal action in Key and lists.
+On dense phone calendars and ancestry views, separate overlapping year source
+rails from the grouped cards and favor distinct short names close to the
+junctions. Allow the lane to scroll rather than compressing the rails together.
 
 For an embedded 2D network, use one details panel. A host-owned panel can
 replace the default inspector without removing the network's accessible
