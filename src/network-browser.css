@@ -160,6 +160,10 @@
 .gn-focus-view [data-network-focus="muted"]:not([data-network-exiting]) { opacity: .45 !important; }
 .gn-member-connector { stroke: var(--gn-accent); stroke-width: 1; }
 .gn-display-glide { transition: transform 240ms ease-out; }
+/* A stationary preview fades its roster in as one layer; the scene and its emphasis do not animate. */
+.gn-preview-fade .gn-ring-fan:not([hidden]) { animation: gn-preview-in 160ms ease-out; }
+@keyframes gn-preview-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .gn-preview-fade .gn-ring-fan:not([hidden]) { animation: none; } }
 .gn-member-badge {
   position: absolute; top: -3px; left: 62%; max-width: 44px; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; padding: 2px 4px; border: 1px solid var(--gn-line);

@@ -9,7 +9,7 @@ const open = useBrowser({
   })),
 });
 
-test("NET-N: owner-scale person clicks stay under 100 ms without redrawing the map", async (t) => {
+test("NET-P: owner-scale person clicks stay under 100 ms without redrawing the map", async (t) => {
   const page = await open(t, { viewport: { width: 1280, height: 900 } });
   await page.evaluate(async () => {
     const { mountNetwork } = await import("/dist/network-browser.js");
@@ -140,7 +140,7 @@ test("NET-N: owner-scale person clicks stay under 100 ms without redrawing the m
   assert.deepEqual(samples.map(({ mutations }) => mutations), samples.map(() => 0), "selection must not rewrite the scene or captions");
 });
 
-test("NET-N: without a built-in picker, clearing a host selection focuses the map", async (t) => {
+test("NET-P: without a built-in picker, clearing a host selection focuses the map", async (t) => {
   const page = await open(t);
   await page.evaluate(async () => {
     const { mountNetwork } = await import("/dist/network-browser.js");
@@ -157,7 +157,7 @@ test("NET-N: without a built-in picker, clearing a host selection focuses the ma
   assert.equal(await page.locator(".gn-map").evaluate((map) => map === document.activeElement), true);
 });
 
-test("NET-N: pickerless 3D does not direct users to the omitted picker", async (t) => {
+test("NET-P: pickerless 3D does not direct users to the omitted picker", async (t) => {
   const page = await open(t);
   const { label, help, warning } = await page.evaluate(async () => {
     const { mountNetwork3D } = await import("/dist/network-3d.js");

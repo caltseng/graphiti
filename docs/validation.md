@@ -1706,7 +1706,7 @@ geometry and values, depth picking, shared drill/focus and fallback to 2D or
 the list. The 4,096-segment limit is a geometry bound, not demonstrated
 capacity. See [the hosted checks in PR #23](https://github.com/caltseng/graphiti/pull/23).
 
-## Owner-scale person selection (NET-N)
+## Owner-scale person selection (NET-P)
 
 The [Chromium fixture](../test/browser/network-person-selection.mjs) measures
 six real mouse clicks between peers on an isolated 1280x900 map with 701

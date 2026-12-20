@@ -84,7 +84,7 @@ camera with no focus residue. Touch pins the roster and member activation
 selects the member's node; Tab moves from the group to its first member. The
 display glides only at full motion.
 
-**NET-N (NET-09): ordinary person selection.** With stable 2D geometry, a
+**NET-P (NET-09): ordinary person selection.** With stable 2D geometry, a
 pointer click on a non-group person from no selection or another person keeps
 the camera and placed captions intact. The mark, preview, picker, focus and
 host notifications still update. Keyboard and group selection keep their
@@ -92,6 +92,17 @@ existing behavior. Hosts with an accessible replacement can omit the native
 picker; clearing a selection then returns focus to the map. In Chromium,
 each measured select task on the synthetic 701-node map (550 chats) with a
 host-owned picker must complete within 100 ms.
+
+**NET-N (NET-06, NET-09): stable camera and stationary preview.** With
+`stableCamera: true`, updates that shrink and grow the layout bounds keep the
+base scene's rendered transform (measured with every ancestor, relative to the
+map) and the saved center and zoom; Fit map and `Home` then match a default
+mount fitted to the current bounds, and a default mount still refits. With
+`focusPreview: "stationary"`, rapid pointer traversal across groups opens no
+roster; a settled hover opens a 12- or 40-member roster inside the map with
+the group and its relationship emphasized, fading only at full motion; leaving
+closes it at once; keyboard focus and click open it at once. None of these
+moves the base scene.
 
 ## Model coverage
 
