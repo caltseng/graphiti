@@ -47,6 +47,10 @@ design, and evidence before changing behavior.
 - Keep hosted check names and GitHub Actions provenance stable (see
   `.github/workflows/`). When a 3D exhibit or mount changes, keep the
   integrated suite covering all 3D exhibits and re-record 3D measurements.
+  Hosted Ubuntu layout results are lower priority: a confirmed Ubuntu-only
+  layout or font-metric difference must not block a PR whose primary-platform
+  checks pass. Use the [tracked assertion advisory](docs/validation.md#ubuntu-only-layout-advisories);
+  do not bypass required checks or change repository protections.
   Record measured results and unmet targets in [validation](docs/validation.md);
   don't claim accessibility conformance, capacity, latency guarantees or
   release readiness without evidence. For an unexpected hosted performance miss,

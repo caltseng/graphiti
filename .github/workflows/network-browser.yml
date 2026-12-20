@@ -25,6 +25,8 @@ jobs:
     # Only skip this job for qualification of a commit already on main.
     if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/main' || !inputs.quarantine_only
     runs-on: ubuntu-24.04
+    env:
+      GRAPHITI_HOSTED_UBUNTU_LAYOUT: '1'
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
