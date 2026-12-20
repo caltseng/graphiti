@@ -37,8 +37,8 @@ import { bindStory, type StoryHandle, type StoryStep } from "./story.js";
 import { detailCardLabel } from "./timeline-detail-cards.js";
 import { annotationBounds, decorateEventLabel, layoutTimeAnnotations, timeAnnotations, timelineAxis } from "./timeline-months.js";
 import type { TimeAnnotations } from "./timeline-months.js";
-import { detailCaptionTexts, horizontalRoutePorts, isDayRoute, planDetailRelationships, selectDetailEdges, yearSourceTracks,
-  type DetailRelationships } from "./timeline-detail-routes.js";
+import { detailCaptionTexts, horizontalRoutePorts, isDayRoute, planDetailRelationships, routeStubCrossReach,
+  selectDetailEdges, yearSourceTracks, type DetailRelationships } from "./timeline-detail-routes.js";
 import {
   anchoredLaneChrome, anchoredLaneGutter, anchoredLayout, anchoredTrackGap, clusterSpan, dressCard, laneZoomFactor,
   preferredVerticalCard, verticalCardGrowth, yearSourcePitch,
@@ -1718,22 +1718,31 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         const regularPorts = horizontalRoutePorts(plotLayout, dayRoutes);
         const packedPorts = horizontalRoutePorts(packed, dayRoutes);
         const within = (y: number) => y >= near && y <= far;
+        const stubDepth = (source: number, target: number) => {
+          const from = within(source), to = within(target);
+          return from === to ? 0 : Math.min(routeStubCrossReach, from ? far - source : target - near);
+        };
         const routes = [...regularPorts].map(([id, regular]) => ({
-          regular, packed: packedPorts.get(id)!, visible: regular.map(within),
+          regular, packed: packedPorts.get(id)!, from: within(regular[0]), to: within(regular[1]),
+          depth: stubDepth(...regular),
         }));
         let pitch = yearSourcePitch, bestCurves = -1, bestPorts = -1;
         // Only gutter depth changes with pitch. Interpolate the ports without packing the cards for every trial.
         for (let trial = minimum; trial <= yearSourcePitch; trial++) {
           const fraction = (yearSourcePitch - trial) / (yearSourcePitch - minimum);
+          const interpolate = (a: number, b: number) => a + (b - a) * fraction;
           let curves = 0, ports = 0, preserves = true;
           for (const route of routes) {
-            const visible = route.regular.map((y, i) => within(y + (route.packed[i]! - y) * fraction));
-            if (route.visible.some((kept, i) => kept && !visible[i])) {
+            const source = interpolate(route.regular[0], route.packed[0]);
+            const target = interpolate(route.regular[1], route.packed[1]);
+            const from = within(source), to = within(target), complete = from && to;
+            if (route.from && !from || route.to && !to ||
+                !complete && stubDepth(source, target) < route.depth) {
               preserves = false;
               break;
             }
-            if (visible.every(Boolean)) curves++;
-            ports += Number(visible[0]) + Number(visible[1]);
+            if (complete) curves++;
+            ports += Number(from) + Number(to);
           }
           if (preserves && (curves > bestCurves || curves === bestCurves && (ports > bestPorts ||
               ports === bestPorts && Math.abs(trial - preferred) <= Math.abs(pitch - preferred)))) {

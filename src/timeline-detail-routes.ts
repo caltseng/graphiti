@@ -18,6 +18,7 @@ type BranchRailLayout = { branchRails?: ReadonlyMap<string, number> };
 type DetailLayout<N extends GraphNode, E extends GraphEdge> = ReturnType<typeof layoutTimeline<N, E>> & BranchRailLayout;
 const predecessorReach = 64;
 const continuationReach = 128;
+export const routeStubCrossReach = 10;
 const junctionRadius = 4.5;
 const junctionClearance = 2 * junctionRadius + 3;
 const distanceToRect = (p: Point, { x, y, width, height }: Rect) =>
@@ -611,7 +612,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
       return element("path", { d, class: `gt-route ${first.structural ? "gt-structural" : "gt-reference"}` }, parent);
     };
     const stub = (at: Point, other: string, prefix: string, direction: number, edgeId: string, permanent = true) => {
-      const tip = point(within(at[along] + direction * 18), at[cross] + direction * 10);
+      const tip = point(within(at[along] + direction * 18), at[cross] + direction * routeStubCrossReach);
       include(at, tip);
       const segment = element("g", {}, wire);
       const name = detail.label(other);

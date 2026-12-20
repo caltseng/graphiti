@@ -499,7 +499,7 @@ for (const curated of [false, true]) test(`A: dense phone year junctions keep on
   if (curated) layouts.push([844, 390, "horizontal", "split"], [844, 390, "horizontal", "succession"],
     [844, 390, "horizontal", "split", "window"], [844, 390, "horizontal", "succession", "ancestor"],
     [844, 390, "horizontal", "split", "both"], [844, 390, "horizontal", "split", "resize"],
-    [844, 390, "horizontal", "split", "partial"]);
+    [844, 390, "horizontal", "split", "source-only"], [844, 390, "horizontal", "split", "target-only"]);
   for (const [width, height, orientation, dayKind, clipSource] of layouts) {
     const dayAtFit = Boolean(dayKind);
     await page.setViewportSize({ width, height: clipSource === "resize" ? 485 : height });
@@ -553,7 +553,8 @@ for (const curated of [false, true]) test(`A: dense phone year junctions keep on
           ancestry === "split" ? ["pcusa", "upcna", "upcusa", "pc-usa"] : [];
         const scopedNodes = ancestry ? nodes.filter(n => n.lane === "presbyterian" && !excluded.includes(n.id)) : nodes;
         const edges = branches.filter(e => !excluded.includes(e.source) && !excluded.includes(e.target));
-        const day = { id: "exact-day", source: "pcus", target: dayKind ? "later" : "pc-usa",
+        const incoming = clipSource === "target-only";
+        const day = { id: "exact-day", source: incoming ? "later" : "pcus", target: incoming ? "pcus" : dayKind ? "later" : "pc-usa",
           kind: dayKind ?? "split", at: point("1983-06-01") };
         const succession = { id: "ordinary", source: "pcusa", target: "upcusa", kind: "succession", at: point(1958) };
         const model = createTimeline({ nodes: scopedNodes, edges: curated && ancestry !== "split"
@@ -568,8 +569,8 @@ for (const curated of [false, true]) test(`A: dense phone year junctions keep on
           const header = document.createElement("header");
           header.style.height = "32px";
           host.before(header);
-        } else if (clipSource === "ancestor" || clipSource === "both" || clipSource === "partial") {
-          host.style.height = clipSource === "partial" ? "140px" : clipSource === "both" ? "210px" : "364px";
+        } else if (clipSource) {
+          host.style.height = `${({ ancestor: 364, both: 210, "source-only": 140, "target-only": 100 })[clipSource]}px`;
           host.style.overflow = "hidden";
           host.dataset.clipFixture = "";
         }
@@ -587,10 +588,10 @@ for (const curated of [false, true]) test(`A: dense phone year junctions keep on
         if (dayKind) {
           const viewport = host.querySelector(".gt-viewport");
           viewport.style.height = viewport.style.minHeight = viewport.style.maxHeight = clipSource ? "366px" : "312px";
-          if (clipSource === "both" || clipSource === "partial") {
+          if (clipSource === "both" || clipSource?.endsWith("-only")) {
             const chart = viewport.closest(".graphiti-timeline");
             chart.style.position = "relative";
-            chart.style.top = "-181px";
+            chart.style.top = incoming ? "-168px" : "-181px";
           }
         }
         return edges.map(({ id, source }) => ({ id, source, short: shortNames[source],
@@ -652,7 +653,7 @@ for (const curated of [false, true]) test(`A: dense phone year junctions keep on
           return { id, source, rail, track: junction[coord], junctionVisible: !!within(box) && !covered, reach,
             connected: !!connected, named: !!textFits && [short, name].includes(caption.textContent), collisions };
         });
-        const dayRoute = dayAtFit && viewport.querySelector(`.gt-calendar-wires [data-route-ids='["exact-day"]']`);
+        const dayRoute = dayAtFit ? viewport.querySelector(`.gt-calendar-wires [data-route-ids='["exact-day"]']`) : null;
         const day = dayRoute && dayRoute.querySelector(`path.gt-structural[d*=" C "]`);
         const dayCurve = day && [0, day.getTotalLength()].map(length => {
           const { x, y } = day.getPointAtLength(length).matrixTransform(day.getScreenCTM());
@@ -661,13 +662,18 @@ for (const curated of [false, true]) test(`A: dense phone year junctions keep on
         const dayVisible = viewport.scrollTop === 0 && dayCurve &&
           getComputedStyle(day.parentElement).display !== "none" &&
           dayCurve.every(({ x, y }) => x >= clip.left && x <= clip.right && y >= clip.top && y <= clip.bottom);
-        const continuation = dayRoute && [...dayRoute.querySelectorAll('path.gt-structural[d*=" L "]')].some(path => {
-          if (getComputedStyle(path.parentElement).display === "none") return false;
-          const { x, y } = path.getPointAtLength(0).matrixTransform(path.getScreenCTM());
-          return x >= clip.left && x <= clip.right && y >= clip.top && y <= clip.bottom;
+        const continuations = [...dayRoute?.querySelectorAll('path.gt-structural[d*=" L "]') ?? []].flatMap(path => {
+          if (getComputedStyle(path.parentElement).display === "none") return [];
+          const [start, end] = [0, path.getTotalLength()].map(length => {
+            const { x, y } = path.getPointAtLength(length).matrixTransform(path.getScreenCTM());
+            return { x, y };
+          });
+          const visible = [start, end].every(({ x, y }) => x >= clip.left - .5 && x <= clip.right + .5 &&
+            y >= clip.top - .5 && y <= clip.bottom + .5);
+          return [{ start, end, visible }];
         });
         return { routes, height: viewport.clientHeight,
-          day: dayAtFit ? { visible: !!dayVisible, continuation, endpoints: dayCurve, top: clip.top, bottom: clip.bottom } : null,
+          day: dayAtFit ? { visible: !!dayVisible, continuations, endpoints: dayCurve, top: clip.top, bottom: clip.bottom } : null,
           unlisted: [...viewport.querySelectorAll(".gt-calendar-wires [data-route-ids]")]
             .flatMap(node => JSON.parse(node.dataset.routeIds)).filter(id => (id === "exact-day" && !dayAtFit) || id === "ordinary") };
       }, { expected, vertical: orientation === "vertical", dayAtFit });
@@ -678,9 +684,11 @@ for (const curated of [false, true]) test(`A: dense phone year junctions keep on
         await nextFrame(page);
       }
       const result = await inspect();
-      const partial = clipSource === "partial";
+      const partial = clipSource?.endsWith("-only");
+      const continuation = partial && result.day.continuations.some(({ start, end, visible }) =>
+        visible && (clipSource === "target-only" ? end.y < start.y : end.y > start.y));
       const tracks = [...new Map(result.routes.map(r => [r.source, r.track])).values()].sort((a, b) => a - b);
-      if (result.unlisted.length || (dayAtFit && (partial ? !result.day.continuation : !result.day.visible)) ||
+      if (result.unlisted.length || (dayAtFit && (partial ? !continuation : !result.day.visible)) ||
         (beforeResize && (!beforeResize.day.visible || beforeResize.height !== result.height ||
           beforeResize.day.endpoints.every(({ y }) => y <= result.day.bottom))) ||
         // The two-sided clip deliberately hides the year rails above the day source.
