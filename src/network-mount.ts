@@ -308,8 +308,9 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   function drawCamera(refreshed = false) {
     notifyView();
     const factor = scale();
-    scene.setAttribute("transform",
-      `translate(${width / 2} ${height / 2}) scale(${factor}) translate(${-camera.x} ${-camera.y})`);
+    const transform = `translate(${width / 2} ${height / 2}) scale(${factor}) translate(${-camera.x} ${-camera.y})`;
+    if (pointedNode !== undefined && scene.getAttribute("transform") !== transform) pointCenterHint();
+    scene.setAttribute("transform", transform);
     const entry = entries.get(selected);
     drawMapLabel(factor, entry);
     compound?.view({ ...camera, scale: factor, width, height, radius: layout.nodeRadius * factor },

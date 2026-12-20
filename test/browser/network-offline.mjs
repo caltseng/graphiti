@@ -94,15 +94,17 @@ function focusedEdgesDashboard() {
       { id: "hub", role: "center", kind: "station", label: "Hub" },
       { id: "peer", role: "peer", kind: "station", label: "Peer", bandId: "near" },
       { id: "team", role: "thread", kind: "team", label: "Team" },
+      { id: "zz-team", role: "thread", kind: "team", label: "Other team", bandId: "near" },
     ],
     edges: [
       { id: "direct", role: "direct", kind: "signal", label: "Direct", source: "hub", target: "peer" },
       { id: "activity", role: "activity", kind: "signal", label: "Activity", source: "team", target: "hub" },
+      { id: "hub-member", role: "membership", kind: "signal", label: "Hub membership", source: "hub", target: "zz-team" },
       { id: "membership", role: "membership", kind: "signal", label: "Membership", source: "peer", target: "team" },
     ],
   }, {
     name: "Focused edges", layout: { nodeRadius: 9, gap: 18 }, centerEdges: "focused", motion: { level: "off" },
-    presentNode: ({ id }) => id === "team" ? { group: { members: [{ id: "peer", label: "Peer" }] } } : undefined,
+    presentNode: ({ role }) => role === "thread" ? { group: { members: [{ id: "peer", label: "Peer" }] } } : undefined,
   });
   if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
   window.network = result.value;
@@ -123,7 +125,7 @@ test("NET-N: focused center edges are passive and leave the camera alone", async
   const outside = page.locator("#clear");
   const picker = page.getByLabel("Find a node or relationship");
   await map.focus();
-  await map.press("+");
+  await map.press("-");
   const transform = await scene.getAttribute("transform");
   assert.equal(await hint.count(), 0);
   assert.deepEqual(await map.locator("[data-network-edge]").evaluateAll(
@@ -140,7 +142,15 @@ test("NET-N: focused center edges are passive and leave the camera alone", async
   assert.equal(await hint.count(), 0);
 
   const gateway = map.getByRole("button", { name: /^Preview group: Team \[team\]\./ });
-  await gateway.focus();
+  const navigator = map.locator(".gn-group-focus");
+  async function focusTeam() {
+    await navigator.focus();
+    if (!(await navigator.getAttribute("aria-label")).startsWith("Preview group: Team ")) {
+      await page.keyboard.press("ArrowRight");
+    }
+    assert.equal(await gateway.count(), 1);
+  }
+  await focusTeam();
   assert.equal(await hint.count(), 1);
   assert.notEqual(await hint.getAttribute("d"), peerPath);
   assert.equal(await map.getByRole("group", { name: "Members of Team" }).getByRole("button").count(), 1);
@@ -148,7 +158,7 @@ test("NET-N: focused center edges are passive and leave the camera alone", async
   assert.equal(await hint.count(), 0);
 
   await picker.selectOption(JSON.stringify(["node", "peer"]));
-  await gateway.focus();
+  await focusTeam();
   assert.equal(await hint.count(), 1);
   assert.equal(await hint.getAttribute("d"), peerPath);
   assert.equal(await page.getByLabel("Incident relationships").locator("option").count(), 2);
@@ -156,6 +166,23 @@ test("NET-N: focused center edges are passive and leave the camera alone", async
   await page.evaluate(() => window.network.clearSelection());
   assert.equal(await hint.count(), 0);
   assert.equal(await scene.getAttribute("transform"), transform);
+
+  await map.focus();
+  await peer.hover();
+  assert.equal(await hint.count(), 1);
+  await page.keyboard.press("+");
+  assert.equal(await hint.count(), 0, "keyboard zoom clears hover without pointer movement");
+
+  await map.press("-");
+  await focusTeam();
+  assert.match(await hint.getAttribute("class"), /gn-center-hint-activity/);
+  for (let i = 0; i < 12 && !(await navigator.getAttribute("aria-label")).includes("Other team"); i += 1) {
+    await page.keyboard.press("+");
+  }
+  assert.match(await navigator.getAttribute("aria-label"), /^Preview group: Other team/);
+  assert.ok(await navigator.evaluate((button) => document.activeElement === button));
+  assert.equal(await hint.count(), 1);
+  assert.match(await hint.getAttribute("class"), /gn-center-hint-membership/);
 });
 
 test("NET-L: rosters and labels run in the packed classic mount under hash CSP", async (t) => {

@@ -226,9 +226,11 @@ The map draws at most one muted, non-interactive line along the first existing
 center route for the active non-center node. A selection takes precedence over
 keyboard focus in the group navigator or preview, which takes precedence over
 pointer hover. Leaving or blurring ends that transient state; clearing a
-selection removes the hint until fresh input. Nodes without a center route
-get no line. At Fit and at other zoom levels, on desktop and phone, the node
-positions, camera, group fans, and non-center relationships are unchanged.
+selection removes the hint until fresh input. Camera movement clears transient
+hover, and keyboard focus follows the group currently named by the navigator.
+Nodes without a center route get no line. At Fit and at other zoom levels,
+on desktop and phone, the node positions, camera, group fans, and non-center
+relationships are unchanged.
 
 #### Readable names, cover portraits, and compound members
 
