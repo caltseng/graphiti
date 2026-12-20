@@ -124,6 +124,49 @@ the 1973 split. The gutter does not change the separate desktop layout or
 day-only junctions. These captures are not physical-touch or downstream
 ChurchTree validation.
 
+With one curated headline and the host's longer short names, the regression
+checks 30 additional junctions at phone Fit across the full calendar and two
+separate ancestry graphs. On `8d2a91d` the curated overview excluded all four
+non-headline routes. With the shared filter, visible source terminals stay
+clear of cards, start continuous curves and get non-overlapping names within
+64 CSS px. Unlisted day splits and ordinary successions stay out of the plot.
+
+The [hosted 320px split-ancestry failure](https://github.com/caltseng/graphiti/actions/runs/50689161762/job/156412126813)
+had a visible PCUS rail and curve but no caption. The browser fixture now
+reproduces the tight heading and caption metrics without relying on installed
+fonts. Disabling the heading-space fallback in Windows Chromium drops just
+that caption; enabling it restores the name within the same 64 CSS px bound
+without overlapping the visible heading or the other captions.
+
+The curated 844x390 calendar fixture also checks cross-lane exact-day split
+and succession routes at initial Fit in a 312 CSS px plot. With the regular
+24 CSS px pitch, the target port was 14 px below the clip. Reducing the pitch
+to 16 CSS px moved the port 18 px inside the clip without a scroll and kept
+all five year junctions visible, named and on their own source rails.
+With a 366 CSS px plot clipped by the browser window or a host container,
+budgeting only from the plot's height left the ports 16 px and 10 px outside
+the respective clips. Budgeting against the visible clip keeps both routes
+continuous before scrolling and preserves all five names.
+The fixture also clips an embed from both sides, where compressing by height
+alone can move a visible day source above the top edge. The route stays
+continuous by retaining a pitch that fits both ports. A 140 CSS px clip
+keeps the outgoing continuation when only the source fits, and a 100 CSS px
+clip keeps the incoming continuation when only the target fits.
+Shrinking the window from 844x485 to 844x390 with a fixed plot box refits
+the route and keeps the five year names without requiring a host `resize()`
+call. With a 32 CSS px lane scroll, the same resize previously moved an
+incoming continuation below the clip. The scroll-adjusted fit preserves
+the full visible stub and the lane scroll.
+
+Matched Windows Chromium renders of the public ChurchTree PR #386 snapshot
+(`db2a61c`) with classic scrollbars confirm the five Presbyterian junctions
+with that lane in view at 320x844, 390x844 and horizontal 844x390. The
+`?ancestry=pcusa` view contains both mergers; `?ancestry=pca` contains the
+PCUS split. All 30 in-scope curves and named terminals are visible across
+these nine layouts, with leaders at most 58 CSS px. Long names can truncate
+at Fit. Matched desktop calendar and ancestry captures at 1440x900 and
+1227x870 at 1.5x are pixel-identical to the pinned baseline.
+
 A fixed-height landscape plot resized between 844x520 and 844x390 toggles
 the gutter without remounting. In its mixed-precision fixture, two year
 junctions less than 9 CSS px apart on the Fit time axis use distinct rails.

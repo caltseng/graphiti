@@ -43,8 +43,13 @@ continuations at Fit and detail on desktop and 320px phone layouts.
 The same name priority and phone fallback apply to year-precision starts;
 their uncertainty windows and hollow source markers remain visible.
 The junction mock also shows the dedicated source gutter for dense year-precision
-phones: the same named rails survive grouping at Fit and in an ancestry window,
-in both portrait and landscape.
+phones: the same named rails survive grouping and curated headline selection at
+Fit and in an ancestry window, in both portrait and landscape. If a lane
+heading reserves more space than a junction name has beside its rail, a
+short leader may use the empty part of that heading strip without covering
+the heading. On short mixed-precision landscape plots, year rails can move
+closer together, without touching, to keep curated exact-day curves in view
+at Fit.
 
 | View | Horizontal | Vertical |
 | --- | --- | --- |

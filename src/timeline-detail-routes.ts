@@ -15,8 +15,10 @@ type Rect = Point & LabelSize;
 type Predecessor = { at: Point; text: string; short: string | undefined; preferShort?: boolean };
 type PredecessorCaption = { rect: Rect; text: string; compact: boolean; wrapPrefix?: boolean };
 type BranchRailLayout = { branchRails?: ReadonlyMap<string, number> };
+type DetailLayout<N extends GraphNode, E extends GraphEdge> = ReturnType<typeof layoutTimeline<N, E>> & BranchRailLayout;
 const predecessorReach = 64;
 const continuationReach = 128;
+export const routeStubCrossReach = 10;
 const junctionRadius = 4.5;
 const junctionClearance = 2 * junctionRadius + 3;
 const distanceToRect = (p: Point, { x, y, width, height }: Rect) =>
@@ -26,6 +28,8 @@ const isBranch = ({ record, structural }: TimelineEdge<GraphEdge>) =>
 
 const datedStart = (placement: NormalizedPlacement) =>
   placement.kind === "point" ? placement.date : placement.kind === "interval" ? placement.start : undefined;
+const isYearBranch = (edge: TimelineEdge<GraphEdge>) => isBranch(edge) && datedStart(edge.placement)?.precision === "year";
+export const isDayRoute = (edge: TimelineEdge<GraphEdge>) => datedStart(edge.placement)?.precision === "day";
 const routeStart = (placement: NormalizedPlacement) =>
   placement.kind === "uncertain" ? placement.earliest : datedStart(placement);
 const namedStart = (placement: NormalizedPlacement) => {
@@ -33,17 +37,30 @@ const namedStart = (placement: NormalizedPlacement) => {
   return start !== undefined && (start.anchorDay !== null || start.precision === "year");
 };
 
+export function selectDetailEdges<N extends GraphNode, E extends GraphEdge>(
+  timeline: Timeline<N, E>, headlines: ReadonlyMap<string, string> | undefined, phone: boolean,
+) {
+  if (!headlines) return timeline.edges;
+  if (!phone) return timeline.edges.filter(edge => headlines.has(edge.record.id));
+  // A headline names a landmark, not every input that makes up its junction.
+  const lanes = new Map(timeline.nodes.filter(node => node.bounds).map(node => [node.record.id, node.lane]));
+  return timeline.edges.filter(edge => {
+    const { id, source, target } = edge.record;
+    const lane = lanes.get(source);
+    return headlines.has(id) || isYearBranch(edge) && lane !== undefined && lane === lanes.get(target);
+  });
+}
+
 /** Required year sources sharing a lane need separate rails even when their cards cluster. */
 export function yearSourceTracks<N extends GraphNode, E extends GraphEdge>(
   timeline: Timeline<N, E>, lanes: readonly string[], domain: TimelineView["domain"], length: number,
-  headlines?: ReadonlyMap<string, string>,
 ) {
   const visible = new Set(lanes);
   const nodes = new Map(timeline.nodes.filter(node => node.bounds)
     .map(node => [node.record.id, node]));
   const sources = new Map<string, Map<string, { start: number; end: number }>>();
   const sameLane = new Set<string>();
-  const branches = timeline.edges.filter(edge => isBranch(edge) && (!headlines || headlines.has(edge.record.id)));
+  const branches = timeline.edges.filter(isBranch);
   for (const edge of branches) {
     const { source, target } = edge.record;
     const date = datedStart(edge.placement), from = nodes.get(source), to = nodes.get(target);
@@ -187,15 +204,36 @@ function captionSpace(initial: readonly Rect[], cross: "x" | "y") {
   };
 }
 
+const detailMarks = <N extends GraphNode, E extends GraphEdge>({ marks }: DetailLayout<N, E>) =>
+  new Map(marks.flatMap((mark) => (mark.entry.kind === "node" ? [mark.entry.node] :
+    mark.entry.members).map(({ record }) => [record.id, mark] as const)));
+
+export function horizontalRoutePorts<N extends GraphNode, E extends GraphEdge>(
+  layout: DetailLayout<N, E>, edges: readonly TimelineEdge<E>[],
+) {
+  const marks = detailMarks(layout);
+  const lanes = new Map(layout.laneBands.map(({ id }, index) => [id, index]));
+  const laneOf = (entry: DetailLayout<N, E>["marks"][number]["entry"]) =>
+    lanes.get(entry.kind === "node" ? entry.node.lane : entry.lane)!;
+  const ports = new Map<string, readonly [number, number]>();
+  for (const edge of edges) {
+    const { id, source, target } = edge.record;
+    const a = marks.get(source), b = marks.get(target);
+    if (!a || !b || a === b && a.entry.kind === "group" ||
+        !isBranch(edge) && Math.abs(laneOf(a.entry) - laneOf(b.entry)) > 1) continue;
+    // An anchored horizontal card meets its lifespan at the card's bottom edge.
+    ports.set(id, [layout.branchRails?.get(source) ?? a.origin.y, layout.branchRails?.get(target) ?? b.origin.y]);
+  }
+  return ports;
+}
+
 export function planDetailRelationships<N extends GraphNode, E extends GraphEdge>(
-  view: TimelineView, length: number, layout: ReturnType<typeof layoutTimeline<N, E>> & BranchRailLayout,
-  detail: DetailRelationships<N, E>,
+  view: TimelineView, length: number, layout: DetailLayout<N, E>, detail: DetailRelationships<N, E>,
 ) {
   const vertical = view.orientation === "vertical";
   const point = (along: number, cross: number): Point => vertical ? { x: cross, y: along } : { x: along, y: cross };
   const scale = timeScale(view.domain, length);
-  const marks = new Map(layout.marks.flatMap((mark) => (mark.entry.kind === "node" ? [mark.entry.node] :
-    mark.entry.members).map(({ record }) => [record.id, mark] as const)));
+  const marks = detailMarks(layout);
   const lanes = new Map(detail.timeline.nodes.filter((n) => n.bounds).map((n) => [n.record.id, n.lane]));
   const bands = new Map(layout.laneBands.map((b) => [b.id, b]));
   const starts = new Map(detail.timeline.nodes.flatMap((n) => {
@@ -210,7 +248,7 @@ export function planDetailRelationships<N extends GraphNode, E extends GraphEdge
     if ((!s && !t && (placement.kind !== "point" || !starts.has(record.source) && !starts.has(record.target))) ||
         !lanes.has(record.source) || !lanes.has(record.target) ||
         (s && s === t && s.entry.kind === "group" && detail.story?.([record.id]) !== "member" &&
-          !(isBranch(edge) && datedStart(placement)?.precision === "year" && layout.branchRails?.has(record.source)))) continue;
+          !(isYearBranch(edge) && layout.branchRails?.has(record.source)))) continue;
     const phrase = detail.phrase(record);
     const key = !detail.headlines && (phrase || detail.overview) && placement.kind === "point" ? JSON.stringify([record.source, record.kind, detail.type(record), edge.structural,
       phrase, placement.date.original.value, !!placement.date.original.approximate,
@@ -242,7 +280,7 @@ export function planDetailRelationships<N extends GraphNode, E extends GraphEdge
         ? `${edges.length} ${type} relationships: ${detail.label(record.source)} \u2192 ${destination.title}` : sentence;
       const ids = edges.map((e) => e.record.id);
       const emphasis = detail.story?.(ids);
-      const putInOverflow = emphasis === "quiet" ||
+      const putInOverflow = emphasis === "quiet" || (detail.headlines !== undefined && !detail.headlines.has(record.id)) ||
         detail.decades && edges.length === 1 && record.kind === "succession" && phrase === "became";
       return { edges, title, caption, spoken, ids, emphasis, putInOverflow };
     });
@@ -273,10 +311,10 @@ export type MeasureDetailCaption = (text: string, endpoint?: boolean | "origin",
   wrapPrefix?: boolean) => LabelSize;
 
 export function* renderDetailRelationships<N extends GraphNode, E extends GraphEdge>(
-  frame: PlotMarks, view: TimelineView, size: LabelSize, layout: ReturnType<typeof layoutTimeline<N, E>> & BranchRailLayout,
+  frame: PlotMarks, view: TimelineView, size: LabelSize, layout: DetailLayout<N, E>,
   wires: SVGGElement, labels: HTMLElement, occupied: Rect[], action: PlotAction, fit: PlotLabel, measure: MeasureDetailCaption,
   detail: DetailRelationships<N, E>, axisCross: number,
-  memberOrigins: ReadonlyMap<string, Point>,
+  memberOrigins: ReadonlyMap<string, Point>, headingStrips: ReadonlyMap<Rect, Rect>,
   measureBatch?: <T>(reads: readonly (() => T)[]) => T[],
   plan = planDetailRelationships(view, frame.length, layout, detail), chunked = false, batchCaptionProbes = false,
   visibility?: PlotVisibility, retainAction?: (key: string) => boolean, retainControl?: (node: Element) => boolean,
@@ -308,12 +346,16 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
   const fixedLabels = new Map<Rect, { hide(): void; show(): void }>();
   let displaced = new Set<Rect>();
   const displace = (rect: Rect) => fixedSpace?.forEachOverlap(rect, 3, other => displaced.add(other));
-  const blocker = (rect: Rect, gap: number, ignoreFixed = false) =>
-    space.blocker(rect, gap) ?? (!ignoreFixed ? fixedSpace?.blocker(rect, gap, other => !displaced.has(other)) : undefined);
+  const headings = [...headingStrips.values()];
+  let shiftedHeadings = headings;
+  const blocker = (rect: Rect, gap: number, ignoreFixed = false, useHeadingBoxes = false) =>
+    space.blocker(rect, gap, useHeadingBoxes ? other => !headingStrips.has(other) : undefined) ??
+    (useHeadingBoxes ? shiftedHeadings.find(heading => routeLabelOverlaps(rect, heading, gap)) : undefined) ??
+    (!ignoreFixed ? fixedSpace?.blocker(rect, gap, other => !displaced.has(other)) : undefined);
   const onPathBlocked = (rect: Rect) => blocker(rect, 2) !== undefined;
   // A leader can move a label, never its junction. Prefer the nearest clear space.
   const nearest = (p: Point, box: LabelSize, radius: number, step = 16, region = bounds, gap = 3,
-    maxLeader?: number, ignoreFixed = false, accept?: (rect: Rect) => boolean) => {
+    maxLeader?: number, ignoreFixed = false, accept?: (rect: Rect) => boolean, useHeadingBoxes = false) => {
     const candidate = { ...box, x: 0, y: 0 };
     const maxX = region.x + region.width - box.width, maxY = region.y + region.height - box.height;
     const recent: Rect[] = [];
@@ -326,7 +368,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
           candidate.y = Math.max(region.y, Math.min(maxY, p.y + dy - box.height / 2));
           if (maxLeader !== undefined && distanceToRect(p, candidate) > maxLeader) continue;
           if (recent.some(other => routeLabelOverlaps(candidate, other, gap))) continue;
-          const hit = blocker(candidate, gap, ignoreFixed);
+          const hit = blocker(candidate, gap, ignoreFixed, useHeadingBoxes);
           if (!hit) {
             if (!accept || accept(candidate)) return { ...candidate };
             continue;
@@ -570,7 +612,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
       return element("path", { d, class: `gt-route ${first.structural ? "gt-structural" : "gt-reference"}` }, parent);
     };
     const stub = (at: Point, other: string, prefix: string, direction: number, edgeId: string, permanent = true) => {
-      const tip = point(within(at[along] + direction * 18), at[cross] + direction * 10);
+      const tip = point(within(at[along] + direction * 18), at[cross] + direction * routeStubCrossReach);
       include(at, tip);
       const segment = element("g", {}, wire);
       const name = detail.label(other);
@@ -792,6 +834,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
   if (chunked) yield;
   processed = 0;
   if (origins.size) frame.noteEncoding({ id: "branch-source", label: "Named junction: split or merger source" });
+  const headingFallbacks = new Map<Origin, Rect>();
   const clearOrigin = ({ label, leader }: Origin) => {
     if (label) { visibility?.forget(label); label.remove(); }
     if (leader) { visibility?.forget(leader); leader.remove(); }
@@ -814,6 +857,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
     if (origin.leader) { visibility?.forget(origin.leader); origin.leader.remove(); }
     const label = origin.label ??= labels.ownerDocument.createElement("span");
     label.className = "gt-route-origin-name";
+    if (label.style.visibility) label.style.visibility = "";
     label.classList.toggle("gt-junction-compact", Boolean(named?.compact));
     if (label.textContent !== (named?.text ?? text)) label.textContent = named?.text ?? text;
     label.title = text;
@@ -829,9 +873,9 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
   const fixedCaptions = view.focusedLane !== undefined ? [...permanentTips, ...captions] : [...captions, ...permanentTips];
   // Where no control fits, a plain caption still names the predecessor; Key and lists keeps its reveal action.
   const fitPlainCaption = ({ at, text: name, short: shortName }: Predecessor, region: Rect,
-    reach = continuationReach): PredecessorCaption | undefined => {
+    reach = continuationReach, useHeadingBoxes = false): PredecessorCaption | undefined => {
     const place = (box: LabelSize, step = 4) =>
-      nearest(at, box, searchRadius(box, reach, step), step, region, 1, reach, true);
+      nearest(at, box, searchRadius(box, reach, step), step, region, 1, reach, true, undefined, useHeadingBoxes);
     const full = measure(name, "origin");
     let rect = place(full);
     if (rect) return { rect, text: name, compact: false };
@@ -869,8 +913,16 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
   yield* placeCaptions(fixedCaptions);
   const fixedRects = space.length, fixedOverflow = overflow.length;
   let prior: string | undefined, lastNear = NaN, lastFar = NaN;
-  return { terminals, overflow, paintLaneContinuations: (scroll: number, near = scroll + axisCross, far = scroll + detail.viewportCross,
-    [startTime, endTime]: readonly [number, number] = [0, frame.length]) => {
+  return { terminals, overflow, keepOriginNamesClear: (offset: number) => {
+    for (const [{ label, leader }, rect] of headingFallbacks) {
+      // Headings stay fixed while the fallback captions travel with the plot during a pan.
+      const screenRect = { ...rect, [along]: rect[along] + offset };
+      const value = headings.some(heading => routeLabelOverlaps(screenRect, heading, 1)) ? "hidden" : "";
+      if (label && label.style.visibility !== value) label.style.visibility = value;
+      if (leader && leader.style.visibility !== value) leader.style.visibility = value;
+    }
+  }, paintLaneContinuations: (scroll: number, near = scroll + axisCross, far = scroll + detail.viewportCross,
+    [startTime, endTime]: readonly [number, number] = [0, frame.length], offset = 0) => {
     const outside = (x: number) => x < near || x > far;
     const mask = scrolling.map(({ a, b }) => Number(!outside(a)) + 2 * Number(b !== undefined && !outside(b))).join("");
     if (mask === prior && (!(placedBranchTip || origins.size) ||
@@ -878,6 +930,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
     prior = mask;
     lastNear = near; lastFar = far;
     timeNear = startTime; timeFar = endTime;
+    headingFallbacks.clear();
     // The sticky axis covers the scrolled lanes before near; keep named tips out of it.
     laneBounds = vertical ? { ...bounds, x: near, width: far - near } : { ...bounds, y: near, height: far - near };
     visibleBounds = vertical ? { ...laneBounds, y: timeNear, height: timeFar - timeNear } :
@@ -908,6 +961,18 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
       const named = fitPlainCaption(origin, visibleBounds, origin.captionReach);
       if (named) displace(named.rect);
       paintOrigin(origin, visibleBounds, named);
+    }
+    // On tight phone year rails only, reuse the empty part of the heading strip as a last resort.
+    if (headings.length && required.some(origin => origin.preferShort && !placements.has(origin))) {
+      shiftedHeadings = offset ? headings.map(heading => ({ ...heading, [along]: heading[along] - offset })) : headings;
+      for (const origin of required) {
+        if (!origin.preferShort || placements.has(origin)) continue;
+        const named = fitPlainCaption(origin, visibleBounds, predecessorReach, true);
+        if (!named) continue;
+        displace(named.rect);
+        paintOrigin(origin, visibleBounds, named);
+        headingFallbacks.set(origin, named.rect);
+      }
     }
     for (const { label, leader } of tipCaptions) {
       visibility?.forget(label); label.remove();

@@ -37,10 +37,11 @@ import { bindStory, type StoryHandle, type StoryStep } from "./story.js";
 import { detailCardLabel } from "./timeline-detail-cards.js";
 import { annotationBounds, decorateEventLabel, layoutTimeAnnotations, timeAnnotations, timelineAxis } from "./timeline-months.js";
 import type { TimeAnnotations } from "./timeline-months.js";
-import { detailCaptionTexts, planDetailRelationships, yearSourceTracks, type DetailRelationships } from "./timeline-detail-routes.js";
+import { detailCaptionTexts, horizontalRoutePorts, isDayRoute, planDetailRelationships, routeStubCrossReach,
+  selectDetailEdges, yearSourceTracks, type DetailRelationships } from "./timeline-detail-routes.js";
 import {
   anchoredLaneChrome, anchoredLaneGutter, anchoredLayout, anchoredTrackGap, clusterSpan, dressCard, laneZoomFactor,
-  preferredVerticalCard, verticalCardGrowth,
+  preferredVerticalCard, verticalCardGrowth, yearSourcePitch,
 } from "./timeline-anchored.js";
 import { columnLaneMinimum, narrowDetailOrientation } from "./timeline-vertical.js";
 import { selectedStory, storyEmphasis, storySentences } from "./timeline-story.js";
@@ -1381,6 +1382,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   };
   let laneRevealKey: string | undefined;
   let ancestorClips: { node: HTMLElement; x: boolean; y: boolean }[] = [];
+  let paintedLandscapeRailFit = false;
   const plotLimit = () => options.maxPlotHeight ?? Math.max(800, win.innerHeight * 6);
   // Focus and preview state the paint restores; read again at render if layout was prepared in an earlier task.
   function paintFocus() {
@@ -1449,7 +1451,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       shownLevel === "months" ? describePlacement(placement, describeMonthDate) : describePlacement(placement);
     const headlines = shownLevel === "overview" && view.focusedLane === undefined && options.presentationData?.headlineRelationships
       ? new Map(options.presentationData.headlineRelationships.map(h => [h.edgeId, h.name])) : undefined;
-    const showDetailRoutes = timeline.edges.length > 0 && (!headlines || headlines.size > 0);
     const limit = plotLimit();
     if (vertical && flowing) viewport.style.height = `${Math.min(limit, Math.max(160, win.innerHeight - 130))}px`;
     else if (!flowing) viewport.style.removeProperty("height");
@@ -1465,6 +1466,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       crossGutter = undefined;
     }
     const { width, height } = viewportSize();
+    const phone = width < 600 || width <= 900 && shortViewport.matches;
+    const routeEdges = selectDetailEdges(timeline, headlines, phone);
+    const showDetailRoutes = routeEdges.length > 0;
     headingInset = headingInsetFor(level, width, flowing, vertical);
     const sized = width > headingInset + axisInset && (!vertical || height > axisInset * 2);
     const nextSize = vertical
@@ -1488,7 +1492,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     size = nextSize;
     return { win, flowing, shownLevel, storyPlot, vertical, columns, plotAction, anchoredDetail, visibleContext,
-      showDetailRoutes, headlines, limit, width, height, outer, trialGutter, axisLength, ticks, focusedAction, priorGroup,
+      showDetailRoutes, headlines, phone, routeEdges, limit, width, height, outer, trialGutter, axisLength, ticks, focusedAction, priorGroup,
       carry: { previewState, key, remembered, rebaseGesture, source } };
   }
   type PaintFrame = NonNullable<ReturnType<typeof preparePaint>>;
@@ -1585,9 +1589,27 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     return { axisCross, measureNode, measureBatch, measureTitle, arrangeAnnotations };
   }
 
+  function laneClip(win: Window, vertical: boolean, axisCross: number, scroll: number) {
+    const rect = viewport.getBoundingClientRect();
+    const cross = vertical ? "x" : "y";
+    const start = vertical ? rect.left + viewport.clientLeft : rect.top + viewport.clientTop;
+    let near = Math.max(axisCross, -start);
+    let far = Math.min(vertical ? viewport.clientWidth : viewport.clientHeight,
+      (vertical ? win.innerWidth : win.innerHeight) - start);
+    for (const clip of ancestorClips) {
+      if (!clip[cross]) continue;
+      const { node } = clip;
+      const box = node.getBoundingClientRect();
+      const edge = (vertical ? box.left + node.clientLeft : box.top + node.clientTop) - start;
+      near = Math.max(near, edge);
+      far = Math.min(far, edge + (vertical ? node.clientWidth : node.clientHeight));
+    }
+    return { near: near + scroll, far: far + scroll };
+  }
+
   const denseRouteBranchCount = 64;
   function layoutPaint(frame: PaintFrame, prepareLevel = false) {
-    const { shownLevel, vertical, columns, visibleContext, width, height } = frame;
+    const { win, shownLevel, vertical, columns, visibleContext, width, height, headlines, routeEdges } = frame;
     const coarse = coarsePointer.matches;
     const { axisCross, measureNode, measureBatch, measureTitle, arrangeAnnotations } =
       measurePaint(frame, coarse);
@@ -1618,9 +1640,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     shownLanes = columns && focusedLane === undefined && chosenLanes.length
       ? timeline.lanes.filter(lane => chosenLanes.includes(lane)) : scoped.lanes;
-    const phone = width < 600 || width <= 900 && shortViewport.matches;
-    const sourceTracks = phone && frame.showDetailRoutes
-      ? yearSourceTracks(timeline, shownLanes, view.domain, frame.axisLength, frame.headlines) : undefined;
+    const sourceTracks = frame.phone && frame.showDetailRoutes
+      ? yearSourceTracks({ ...timeline, edges: routeEdges }, shownLanes, view.domain, frame.axisLength) : undefined;
     let titles = measureBatch(shownLanes.map(lane => () => measureTitle(lane)));
     const laneBudget = width - annotationLayout.crossStart - 6;
     const lanesShown = Math.max(1, shownLanes.length);
@@ -1655,7 +1676,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     const laneIndices = new Map(shownLanes.map((lane, i) => [lane, i] as const));
     const milestoneIds = milestones();
-    const layoutCards = () => anchoredLayout({ ...scoped, lanes: shownLanes }, view, frame.axisLength,
+    const layoutCards = (sourcePitch = yearSourcePitch) => anchoredLayout({ ...scoped, lanes: shownLanes }, view, frame.axisLength,
       annotationLayout.crossStart, inline, members =>
         nameCluster(members, cardLabel, inline, laneTitle(members[0]!.lane)),
       (entries, cardWidthFor) => measureBatch(entries.map(entry => () => {
@@ -1682,8 +1703,57 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           ? measureCard(false) : measured;
       })), lane => titles[laneIndices.get(lane)!], milestoneIds, laneZoom, fitCardWidth, bounds.end,
       vertical && focusedLane !== undefined ? laneBudget : Infinity, vertical && width < 600 ? 16 : Infinity,
-      vertical && width < 600 ? laneBudget : 0, vertical && focusedLane === undefined && width >= 600, sourceTracks);
+      vertical && width < 600 ? laneBudget : 0, vertical && focusedLane === undefined && width >= 600, sourceTracks, sourcePitch);
     let plotLayout = layoutCards();
+    const dayRoutes = !vertical && sourceTracks?.size && headlines &&
+      routeEdges.some(edge => !headlines.has(edge.record.id)) ? routeEdges.filter(isDayRoute) : [];
+    if (sourceTracks && dayRoutes.length) {
+      const { near, far } = laneClip(win, false, axisCross, viewport.scrollTop);
+      const overflow = plotLayout.crossExtent - far;
+      if (far > near && overflow > 0) {
+        const slots = Array.from(sourceTracks.values()).reduce((sum, track) => sum + track.count, 0);
+        const minimum = 16;
+        const preferred = Math.max(minimum, yearSourcePitch - Math.ceil(overflow / slots));
+        const packed = layoutCards(minimum);
+        const regularPorts = horizontalRoutePorts(plotLayout, dayRoutes);
+        const packedPorts = horizontalRoutePorts(packed, dayRoutes);
+        const within = (y: number) => y >= near && y <= far;
+        const stubDepth = (source: number, target: number) => {
+          const from = within(source), to = within(target);
+          return from === to ? 0 : Math.min(routeStubCrossReach, from ? far - source : target - near);
+        };
+        const routes = [...regularPorts].map(([id, regular]) => ({
+          regular, packed: packedPorts.get(id)!, from: within(regular[0]), to: within(regular[1]),
+          depth: stubDepth(...regular),
+        }));
+        let pitch = yearSourcePitch, bestCurves = -1, bestPorts = -1;
+        // Only gutter depth changes with pitch. Interpolate the ports without packing the cards for every trial.
+        for (let trial = minimum; trial <= yearSourcePitch; trial++) {
+          const fraction = (yearSourcePitch - trial) / (yearSourcePitch - minimum);
+          const interpolate = (a: number, b: number) => a + (b - a) * fraction;
+          let curves = 0, ports = 0, preserves = true;
+          for (const route of routes) {
+            const source = interpolate(route.regular[0], route.packed[0]);
+            const target = interpolate(route.regular[1], route.packed[1]);
+            const from = within(source), to = within(target), complete = from && to;
+            if (route.from && !from || route.to && !to ||
+                !complete && stubDepth(source, target) < route.depth) {
+              preserves = false;
+              break;
+            }
+            if (complete) curves++;
+            ports += Number(from) + Number(to);
+          }
+          if (preserves && (curves > bestCurves || curves === bestCurves && (ports > bestPorts ||
+              ports === bestPorts && Math.abs(trial - preferred) <= Math.abs(pitch - preferred)))) {
+            pitch = trial;
+            bestCurves = curves;
+            bestPorts = ports;
+          }
+        }
+        if (pitch !== yearSourcePitch) plotLayout = pitch === minimum ? packed : layoutCards(pitch);
+      }
+    }
     if (vertical && focusedLane !== undefined && plotLayout.crossExtent > width && inline > minCard) {
       inline = Math.max(minCard, inline - Math.ceil(plotLayout.crossExtent - width));
       plotLayout = layoutCards();
@@ -1724,7 +1794,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }
     }
     const room = trailingRoom(plotLayout, annotationLayout, frame.axisLength, vertical);
-    return { ...plan, relationshipPlan, room };
+    return { ...plan, relationshipPlan, room, landscapeRailFit: dayRoutes.length > 0 };
   }
 
   function detailCaptioning(frame: PaintFrame, plan: {
@@ -1735,7 +1805,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const source = columns ? { ...timeline, lanes: shownLanes } : scoped;
     const { headlines } = frame;
     const relationships: DetailRelationships<N, E> = {
-      timeline: headlines ? { ...source, edges: source.edges.filter(e => headlines.has(e.record.id)) } : source,
+      timeline: { ...source, edges: frame.routeEdges },
       phrase, title: edgeTitle, type: edgeType, label: labelOf,
       ...(options.presentationData?.shortLabel ? { shortLabel: options.presentationData.shortLabel } : {}),
       ...(headlines ? { headlines } : {}),
@@ -1984,7 +2054,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       syncCalendarTabStops();
       playback.refreshTargets();
     } : undefined;
-    const clips = ancestorClips.filter((clip) => vertical ? clip.x : clip.y).map(({ node }) => node);
     const lifespanTitles = labels.querySelectorAll<HTMLElement>(".gt-lane-title");
     let lifespanTitleBoxes: { x: number; y: number; width: number; height: number }[] | undefined;
     let lifespanClip: readonly [number, number, number, number] = [0, 0, 0, 0];
@@ -1993,22 +2062,14 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       // Titles counter-translate with pan; convert their fixed boxes back to rail coordinates.
       const titles = lifespanTitleBoxes?.map(box => vertical ? { ...box, y: box.y - offset } :
         { ...box, x: box.x - offset });
+      plot.keepOriginNamesClear?.(offset);
       plot.paintLifespans(near - offset, far - offset, crossNear, crossFar, titles);
     };
     paintLaneContinuations = (scroll, fromScroll) => {
       const focus = active();
       const focusedRoute = focus?.matches(".gt-wire-stub, .gt-edge-label") ? focus : undefined;
       refreshVisible(committedOffset, false, true);
-      const rect = viewport.getBoundingClientRect();
-      const start = vertical ? rect.left + viewport.clientLeft : rect.top + viewport.clientTop;
-      let near = scroll + Math.max(axisCross, -start);
-      let far = scroll + Math.min(vertical ? viewport.clientWidth : viewport.clientHeight, (vertical ? win.innerWidth : win.innerHeight) - start);
-      for (const clip of clips) {
-        const box = clip.getBoundingClientRect();
-        const edge = scroll - start + (vertical ? box.left + clip.clientLeft : box.top + clip.clientTop);
-        near = Math.max(near, edge);
-        far = Math.min(far, edge + (vertical ? clip.clientWidth : clip.clientHeight));
-      }
+      const { near, far } = laneClip(win, vertical, axisCross, scroll);
       const box = visualClientBox(viewport);
       const plotBounds = visiblePlotBounds(box);
       const clip = clippedBounds(viewport, plotBounds);
@@ -2032,7 +2093,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         height: title.offsetHeight + 2,
       }));
       const offset = committedOffset + panOffset;
-      plot.paintLaneContinuations(scroll, near, far, [lifespanClip[0] - offset, lifespanClip[1] - offset]);
+      plot.paintLaneContinuations(scroll, near, far, [lifespanClip[0] - offset, lifespanClip[1] - offset], offset);
       paintLifespanWindow(offset);
       if (fromScroll) {
         syncCalendarTabStops();
@@ -2580,6 +2641,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     alignStoryFocus();
     paintedViewport = viewportSize();
+    paintedLandscapeRailFit = plan.landscapeRailFit;
     crossScroll = viewport[scrollAxis()];
     trailingDays = plan.room;
     finishPaint(frame, false);
@@ -2607,7 +2669,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }
     }
     // Legend wrapping and a newly needed lane scrollbar can change the available time span.
-    const resized = mountResized || (frame.vertical ? frame.height !== paintedViewport.height : frame.width !== paintedViewport.width);
+    const resized = mountResized || (frame.vertical ? frame.height !== paintedViewport.height : frame.width !== paintedViewport.width) ||
+      plan.landscapeRailFit && frame.height !== paintedViewport.height;
     if (resized) {
       if (reveal?.activation && sameSelection(view.selection, reveal.selection)) pendingReveal = reveal;
       queue();
@@ -3334,6 +3397,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   host.append(root);
   resizeObserver.observe(viewport);
   if (switchable) resizeObserver.observe(context);
+  win.addEventListener("resize", () => {
+    if (paintedLandscapeRailFit && presentation === "calendar") queue();
+  }, { signal });
   shortViewport.addEventListener("change", resize, { signal });
   doc.fonts.addEventListener("loadingdone", resize, { signal });
   refreshCatalogue();

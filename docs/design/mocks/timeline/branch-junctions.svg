@@ -119,26 +119,31 @@
   <text class="name" x="899" y="884">Sound<tspan x="899" dy="14">Survey</tspan></text>
   <text class="heading" x="40" y="1003">Dense year-precision lane / Fit and ancestry</text>
   <text x="40" y="1027">Keep the dated source rails in a narrow gutter beside the existing cards.</text>
-  <text x="40" y="1049">A branch can share a card column without sharing a rail.</text>
+  <text x="40" y="1049">Keep every input and split parent, even when only one relationship is a headline.</text>
   <rect class="panel" x="648" y="984" width="320" height="208" rx="8"/>
   <text class="small" x="664" y="1007">320–390 px portrait</text>
   <path class="rail" d="M707 1020v66 M726 1020v66 M745 1045v124 M764 1086v83"/>
-  <path class="route" d="M707 1086q24 24 57 0 M726 1086q18 16 38 0 M745 1138q19 19 42 0"/>
-  <path class="leader" d="M707 1086l-16 13 M726 1086l22-18 M745 1138l-22 14"/>
+  <path class="route" d="M707 1086q24 24 57 0 M726 1086q18 16 38 0 M745 1138q19 19 42 0 M745 1169q29 20 63 0 M764 1169q21 12 44 0"/>
+  <path class="leader" d="M707 1086l-16 13 M726 1086l22-18 M745 1138l-22 4 M745 1169h-25 M764 1169l10-13"/>
   <g fill="#fff" stroke="#245a76" stroke-dasharray="3 2">
     <circle cx="707" cy="1086" r="4.5"/><circle cx="726" cy="1086" r="4.5"/><circle cx="745" cy="1138" r="4.5"/>
+    <circle cx="745" cy="1169" r="4.5"/><circle cx="764" cy="1169" r="4.5"/>
   </g>
   <text class="name" x="669" y="1112">North</text>
   <text class="name" x="751" y="1065">West</text>
-  <text class="name" x="695" y="1163">Bay</text>
+  <text class="name" x="695" y="1146">Bay</text>
+  <text class="name" x="695" y="1173">Bay</text>
+  <text class="name" x="775" y="1156">Union</text>
   <rect class="card" x="808" y="1063" width="130" height="32" rx="4"/>
   <text class="name" x="819" y="1083">Station records</text>
   <rect class="panel" x="40" y="1074" width="568" height="118" rx="8"/>
   <text class="small" x="56" y="1096">844 px landscape (detail)</text>
-  <path class="rail" d="M62 1111h182 M62 1130h182 M164 1149h341"/>
-  <path class="route" d="M244 1111q24 0 31 38 M244 1130q18 0 31 19 M390 1149q20 0 32 22"/>
-  <path class="leader" d="M244 1111l10-8 M244 1130l31-6 M390 1149l14-12"/>
+  <path class="rail" d="M62 1111h182 M62 1130h182 M164 1149h341 M275 1168h230"/>
+  <path class="route" d="M244 1111q24 0 31 57 M244 1130q18 0 31 38 M390 1149q20 0 32 22 M505 1149q17 1 31 32 M505 1168q18 1 31 13"/>
+  <path class="leader" d="M244 1111l10-8 M244 1130l31-6 M390 1149l14-12 M505 1149l10-12 M505 1168l10-9"/>
   <text class="name" x="257" y="1108">North</text>
   <text class="name" x="278" y="1128">West</text>
   <text class="name" x="407" y="1137">Bay</text>
+  <text class="name" x="518" y="1137">Bay</text>
+  <text class="name" x="518" y="1159">Union</text>
 </svg>

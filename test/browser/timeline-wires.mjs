@@ -491,15 +491,33 @@ for (const detail of [false, true]) {
   });
 }
 
-test("A: dense phone year junctions keep one named rail per source in calendar and ancestry", async (t) => {
+for (const curated of [false, true]) test(`A: dense phone year junctions keep one named rail per source in calendar and ancestry${curated ? " with curated headlines" : ""}`, async (t) => {
   const page = await pageFor(t, { hasTouch: true, isMobile: true },
     { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
   const failures = [];
-  for (const [width, height, orientation] of [[320, 844, "vertical"], [390, 844, "vertical"], [844, 390, "horizontal"]]) {
-    await page.setViewportSize({ width, height });
-    for (const ancestry of [false, true]) {
-      const expected = await page.evaluate(async ({ orientation, ancestry }) => {
+  const layouts = [[320, 844, "vertical"], [390, 844, "vertical"], [844, 390, "horizontal"]];
+  if (curated) layouts.push([844, 390, "horizontal", "split"], [844, 390, "horizontal", "succession"],
+    [844, 390, "horizontal", "split", "window"], [844, 390, "horizontal", "succession", "ancestor"],
+    [844, 390, "horizontal", "split", "both"], [844, 390, "horizontal", "split", "resize"],
+    [844, 390, "horizontal", "split", "source-only"], [844, 390, "horizontal", "split", "target-only"],
+    [844, 390, "horizontal", "split", "scrolled-resize"]);
+  for (const [width, height, orientation, dayKind, clipSource] of layouts) {
+    const dayAtFit = Boolean(dayKind);
+    const scrolled = clipSource === "scrolled-resize";
+    const resizes = clipSource === "resize" || scrolled;
+    await page.setViewportSize({ width, height: resizes ? 485 : height });
+    for (const ancestry of dayAtFit ? [null] : curated ? [null, "reunion", "split"] : [null, "lane"]) {
+      const wideHeading = curated && width === 320 && ancestry === "split";
+      const expected = await page.evaluate(async ({ orientation, ancestry, curated, wideHeading, dayKind, clipSource, scrolled }) => {
         window.probe?.destroy();
+        document.querySelector("#wide-lane-heading")?.remove();
+        if (wideHeading) {
+          const style = document.head.appendChild(document.createElement("style"));
+          style.id = "wide-lane-heading";
+          // Reproduce the wider host font metrics without depending on installed fonts.
+          style.textContent = ".gt-lane-title { min-inline-size: 135px !important; } " +
+            ".graphiti-timeline .gt-route-origin-name { font-size: 15px; }";
+        }
         const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
         const { mountTimeline } = await import("/dist/timeline-browser.js");
         const date = year => ({ value: String(year) });
@@ -508,53 +526,104 @@ test("A: dense phone year junctions keep one named rail per source in calendar a
           at: { kind: "interval", start: date(start),
             end: end ? { kind: "known", date: date(end) } : { kind: "ongoing" } } });
         const nodes = [
-          body("pcusa", "Presbyterian Church in the United States of America", 1814, 1958),
+          body("pcusa", "Presbyterian Church in the United States of America", 1789, 1958),
           body("upcna", "United Presbyterian Church of North America", 1858, 1958),
           body("pcus", "Presbyterian Church in the United States", 1861, 1983),
           body("upcusa", "United Presbyterian Church in the United States of America", 1958, 1983),
           body("pca", "Presbyterian Church in America", 1973),
           body("pc-usa", "Presbyterian Church (USA)", 1983),
         ];
-        const shortNames = { pcusa: "PCUSA", upcna: "UPCNA", pcus: "PCUS", upcusa: "UPCUSA" };
-        const edges = [
+        const shortNames = curated ? {
+          pcusa: "Presbyterian Church (1789)", upcna: "United Presbyterian Church (1858)",
+          pcus: "Southern Presbyterian Church", upcusa: "United Presbyterian Church (1958)",
+        } : { pcusa: "PCUSA", upcna: "UPCNA", pcus: "PCUS", upcusa: "UPCUSA" };
+        const branches = [
           ["pcusa", "upcusa", "merge", 1958], ["upcna", "upcusa", "merge", 1958],
           ["pcus", "pca", "split", 1973],
           ["pcus", "pc-usa", "merge", 1983], ["upcusa", "pc-usa", "merge", 1983],
         ].map(([source, target, kind, year]) => ({ id: `${source}-${year}`, source, target, kind, at: point(year) }));
-        for (const year of [1946, 1956, 1959, 1969, 1971, 1974, 1981, 1984, 2000]) {
+        const ledgerYears = scrolled ? Array.from({ length: 23 }, (_, i) => 1900 + 4 * i) :
+          [1946, 1956, 1959, 1969, 1971, 1974, 1981, 1984, 2000];
+        for (const year of ledgerYears) {
           nodes.push({ id: `ledger-${year}`, label: `Regional assembly records ${year}`, kind: "event",
             lane: "presbyterian", at: point(year) });
         }
+        if (curated) nodes.push({ id: "archive", label: "Early church records", kind: "event",
+          lane: "presbyterian", at: point(1054) });
         for (const [id, year] of [["earlier", 1717], ["later", 2026]]) {
-          nodes.push({ id, label: `${id} assembly`, kind: "event", lane: "other", at: point(year) });
+          const name = scrolled ? id[0].toUpperCase() + id.slice(1) : id;
+          nodes.push({ id, label: `${name} assembly`, kind: "event", lane: "other", at: point(year) });
         }
-        // The host's ancestry view includes both successor branches but no other calendar lane.
-        const model = createTimeline({ nodes: ancestry ? nodes.filter(n => n.lane === "presbyterian") : nodes, edges }, {
+        const extraLanes = scrolled ? Array.from({ length: 4 }, (_, i) => `extra-${i}`) : [];
+        extraLanes.forEach((id, i) => nodes.push({ id, label: `Additional assembly ${i}`, kind: "event",
+          lane: id, at: point(1800 + 10 * i) }));
+        // The reunited church and the split target have distinct ancestor subgraphs.
+        const excluded = ancestry === "reunion" ? ["pca"] :
+          ancestry === "split" ? ["pcusa", "upcna", "upcusa", "pc-usa"] : [];
+        const scopedNodes = ancestry ? nodes.filter(n => n.lane === "presbyterian" && !excluded.includes(n.id)) : nodes;
+        const edges = branches.filter(e => !excluded.includes(e.source) && !excluded.includes(e.target));
+        const incoming = clipSource === "target-only";
+        const day = { id: "exact-day", source: scrolled ? "extra-3" : incoming ? "later" : "pcus",
+          target: scrolled ? "extra-1" : incoming ? "pcus" : dayKind ? "later" : "pc-usa",
+          kind: dayKind ?? "split", at: point("1983-06-01") };
+        const days = scrolled ? [day, { id: "second-day", source: "extra-1", target: "pcusa",
+          kind: "split", at: point("1983-06-02") }] : [day];
+        const succession = { id: "ordinary", source: "pcusa", target: "upcusa", kind: "succession", at: point(1958) };
+        const model = createTimeline({ nodes: scopedNodes, edges: curated && ancestry !== "split"
+          ? [...edges, ...days, succession] : edges }, {
           placementOf: n => n.at, edgePlacementOf: e => e.at, isStructural: () => true,
-          lanes: { order: ["presbyterian", "other"], of: n => n.lane },
+          lanes: { order: ["presbyterian", "other", ...extraLanes], of: n => n.lane },
         });
         if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
         const host = document.createElement("main");
         document.body.replaceChildren(host);
+        if (scrolled) {
+          host.style.position = "relative";
+          host.style.top = "-134px";
+          host.style.setProperty("--gt-height", "560px");
+        } else if (clipSource === "window" || clipSource === "resize") {
+          const header = document.createElement("header");
+          header.style.height = "32px";
+          host.before(header);
+        } else if (clipSource) {
+          host.style.height = `${({ ancestor: 364, both: 210, "source-only": 140, "target-only": 100 })[clipSource]}px`;
+          host.style.overflow = "hidden";
+          host.dataset.clipFixture = "";
+        }
         const fit = resetTimelineView(model.value);
-        const domain = ancestry ? { start: Date.UTC(1945, 0, 1) / 86400000, end: Date.UTC(2006, 0, 1) / 86400000 } : fit.domain;
+        const domain = ancestry && !curated
+          ? { start: Date.UTC(1945, 0, 1) / 86400000, end: Date.UTC(2006, 0, 1) / 86400000 } : fit.domain;
         window.probe = mountTimeline(host, model.value, {
           initialView: { ...fit, orientation, domain },
-          nodeLabel: n => n.label, laneTitle: lane => lane === "presbyterian" ? "Presbyterian" : "Other",
-          inspector: false, presentationData: { shortLabel: n => shortNames[n.id] }, density: "compact", motion: { level: "off" },
+          nodeLabel: n => n.label, laneTitle: lane => lane === "presbyterian" ? "Presbyterian" : dayKind ? undefined : "Other",
+          inspector: false, presentationData: { shortLabel: n => scrolled ? undefined : shortNames[n.id],
+            ...(curated ? { headlineRelationships: dayKind ? days.map(({ id }) => ({ edgeId: id, name: `Day ${dayKind}` }))
+              : [{ edgeId: "pcus-1983", name: "Reunion" }] } : {}),
+          }, density: "compact", motion: { level: "off" },
         });
+        if (dayKind) {
+          const viewport = host.querySelector(".gt-viewport");
+          viewport.style.height = viewport.style.minHeight = viewport.style.maxHeight =
+            scrolled ? "560px" : clipSource ? "366px" : "312px";
+          if (clipSource === "both" || clipSource?.endsWith("-only")) {
+            const chart = viewport.closest(".graphiti-timeline");
+            chart.style.position = "relative";
+            chart.style.top = incoming ? "-168px" : "-181px";
+          }
+        }
         return edges.map(({ id, source }) => ({ id, source, short: shortNames[source],
           name: nodes.find(n => n.id === source).label }));
-      }, { orientation, ancestry });
+      }, { orientation, ancestry, curated, wideHeading, dayKind, clipSource, scrolled });
       await nextFrame(page);
       const plot = page.locator(".gt-viewport");
-      const result = await plot.evaluate((viewport, { expected, vertical }) => {
+      const inspect = () => plot.evaluate((viewport, { expected, vertical, dayAtFit }) => {
         const scroller = viewport.getBoundingClientRect();
         const axis = viewport.closest(".graphiti-timeline").querySelector(".gt-axis").getBoundingClientRect();
+        const ancestor = viewport.closest("[data-clip-fixture]")?.getBoundingClientRect();
         const clip = { left: vertical ? axis.right : scroller.left + viewport.clientLeft,
           right: Math.min(innerWidth, scroller.left + viewport.clientLeft + viewport.clientWidth),
-          top: vertical ? scroller.top + viewport.clientTop : axis.bottom,
-          bottom: Math.min(innerHeight, scroller.top + viewport.clientTop + viewport.clientHeight) };
+          top: Math.max(0, ancestor?.top ?? 0, vertical ? scroller.top + viewport.clientTop : axis.bottom),
+          bottom: Math.min(ancestor?.bottom ?? innerHeight, innerHeight, scroller.top + viewport.clientTop + viewport.clientHeight) };
         const within = box => box.width && box.height && box.left >= clip.left - .5 && box.right <= clip.right + .5 &&
           box.top >= clip.top - .5 && box.bottom <= clip.bottom + .5;
         const bounds = node => node.getBoundingClientRect();
@@ -568,11 +637,16 @@ test("A: dense phone year junctions keep one named rail per source in calendar a
           ".gt-edge-label, .gt-route-origin-name, .gt-lifespan-name:not(.gt-lifespan-hit))")].filter(el => bounds(el).width);
         const names = obstacles.filter(node => node.matches(".gt-route-origin-name"));
         const leaders = [...viewport.querySelectorAll(".gt-route-origin-leader")];
-        return expected.map(({ id, source, short, name }) => {
+        const routes = expected.map(({ id, source, short, name }) => {
           const terminal = viewport.querySelector(`.gt-detail-terminals [data-route-ids='["${id}"]'] .gt-route-origin-window`);
           if (!terminal) return { id, source, missingJunction: true };
           const box = bounds(terminal), junction = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
           const coord = vertical ? "x" : "y";
+          const path = viewport.querySelector(`.gt-calendar-wires [data-route-ids='["${id}"]'] path.gt-structural[d*=" C "]`);
+          const start = path?.getPointAtLength(0).matrixTransform(path.getScreenCTM());
+          const connected = start && getComputedStyle(path.parentElement).display !== "none" &&
+            Math.hypot(start.x - junction.x, start.y - junction.y) < 1;
+          const covered = obstacles.some(node => node.matches(".gt-label") && overlaps(box, bounds(node)));
           const rail = [...viewport.querySelectorAll(`.gt-lifespan-layer line[data-member="${source}"]`)]
             .some(line => Math.abs(point(line, "x1", "y1")[coord] - junction[coord]) < 1);
           const leader = leaders.find(line => {
@@ -580,25 +654,75 @@ test("A: dense phone year junctions keep one named rail per source in calendar a
             return Math.hypot(start.x - junction.x, start.y - junction.y) < 1;
           });
           const end = leader && point(leader, "x2", "y2");
-          const caption = end && names.find(node => node.title === name && within(bounds(node)) && distance(end, bounds(node)) < 1);
+          const caption = end && names.find(node => node.title === name && getComputedStyle(node).visibility === "visible" &&
+            within(bounds(node)) && distance(end, bounds(node)) < 1);
           const collisions = caption ? obstacles.filter(node => node !== caption && overlaps(bounds(node), bounds(caption)))
             .map(node => node.textContent) : [];
           const reach = end && Math.hypot(end.x - junction.x, end.y - junction.y);
           const range = document.createRange();
           if (caption) range.selectNodeContents(caption);
-          const textFits = caption && [...range.getClientRects()].every(rect => rect.right <= bounds(caption).right + .5);
-          return { id, source, rail, track: junction[coord], junctionVisible: !!within(box), reach,
-            named: !!textFits && [short, name].includes(caption.textContent), collisions };
+          const compact = caption?.matches(".gt-junction-compact");
+          if (compact) {
+            range.setEnd(caption.firstChild, 2);
+          }
+          const textFits = caption && [...range.getClientRects()].every(rect =>
+            rect.right + (compact ? parseFloat(getComputedStyle(caption).fontSize) : 0) <= bounds(caption).right + .5);
+          return { id, source, rail, track: junction[coord], junctionVisible: !!within(box) && !covered, reach,
+            connected: !!connected, named: !!textFits && [short, name].includes(caption.textContent), collisions };
         });
-      }, { expected, vertical: orientation === "vertical" });
-      const tracks = [...new Map(result.map(r => [r.source, r.track])).values()].sort((a, b) => a - b);
-      if (tracks.slice(1).some((track, i) => !(track - tracks[i] >= 16)) ||
-        result.some(r => !r.rail || !r.junctionVisible || !r.named || !(r.reach <= 64) || r.collisions.length)) {
-        failures.push({ width, ancestry, result });
+        const dayRoute = dayAtFit ? viewport.querySelector(`.gt-calendar-wires [data-route-ids='["exact-day"]']`) : null;
+        const day = dayRoute && dayRoute.querySelector(`path.gt-structural[d*=" C "]`);
+        const dayCurve = day && [0, day.getTotalLength()].map(length => {
+          const { x, y } = day.getPointAtLength(length).matrixTransform(day.getScreenCTM());
+          return { x, y };
+        });
+        const dayVisible = viewport.scrollTop === 0 && dayCurve &&
+          getComputedStyle(day.parentElement).display !== "none" &&
+          dayCurve.every(({ x, y }) => x >= clip.left && x <= clip.right && y >= clip.top && y <= clip.bottom);
+        const continuations = [...dayRoute?.querySelectorAll('path.gt-structural[d*=" L "]') ?? []].flatMap(path => {
+          if (getComputedStyle(path.parentElement).display === "none") return [];
+          const [start, end] = [0, path.getTotalLength()].map(length => {
+            const { x, y } = path.getPointAtLength(length).matrixTransform(path.getScreenCTM());
+            return { x, y };
+          });
+          const visible = [start, end].every(({ x, y }) => x >= clip.left - .5 && x <= clip.right + .5 &&
+            y >= clip.top - .5 && y <= clip.bottom + .5);
+          return [{ start, end, visible }];
+        });
+        return { routes, height: viewport.clientHeight, scroll: viewport.scrollTop,
+          day: dayAtFit ? { visible: !!dayVisible, continuations, endpoints: dayCurve, top: clip.top, bottom: clip.bottom } : null,
+          unlisted: [...viewport.querySelectorAll(".gt-calendar-wires [data-route-ids]")]
+            .flatMap(node => JSON.parse(node.dataset.routeIds)).filter(id => (id === "exact-day" && !dayAtFit) || id === "ordinary") };
+      }, { expected, vertical: orientation === "vertical", dayAtFit });
+      if (scrolled) {
+        await plot.evaluate(viewport => { viewport.scrollTop = 32; });
+        await nextFrame(page);
+      }
+      let beforeResize;
+      if (resizes) {
+        beforeResize = await inspect();
+        await page.setViewportSize({ width, height });
+        await nextFrame(page);
+      }
+      const result = await inspect();
+      const partial = scrolled || clipSource?.endsWith("-only");
+      const hasContinuation = ({ day }, bottom = day.bottom) => day.continuations.some(({ start, end, visible }) =>
+        visible && start.y <= bottom && end.y <= bottom &&
+        (clipSource === "source-only" ? end.y > start.y : end.y < start.y));
+      const tracks = [...new Map(result.routes.map(r => [r.source, r.track])).values()].sort((a, b) => a - b);
+      if (result.unlisted.length || (dayAtFit && (partial ? !hasContinuation(result) : !result.day.visible)) ||
+        (beforeResize && (beforeResize.height !== result.height || (scrolled
+          ? beforeResize.scroll !== 32 || result.scroll !== beforeResize.scroll || !hasContinuation(beforeResize, result.day.bottom)
+          : !beforeResize.day.visible || beforeResize.day.endpoints.every(({ y }) => y <= result.day.bottom)))) ||
+        // The two-sided clip deliberately hides the year rails above the day source.
+        (!partial && clipSource !== "both" && (tracks.slice(1).some((track, i) => !(track - tracks[i] >= 16)) ||
+          result.routes.some(r => !r.rail || !r.junctionVisible || (curated && !r.connected) ||
+            !r.named || !(r.reach <= 64) || r.collisions.length)))) {
+        failures.push({ width, ancestry, dayKind, clipSource, result, beforeResize: beforeResize?.day });
       }
       const screenshots = process.env.GRAPHITI_DENSE_PHONE_SCREENSHOTS;
-      if (screenshots) await page.screenshot({
-        path: join(screenshots, `year-gutter-${width}-${ancestry ? "ancestry" : "calendar"}.png`),
+      if (screenshots && !dayAtFit) await page.screenshot({
+        path: join(screenshots, `year-gutter-${curated ? "headlines-" : ""}${width}-${ancestry ?? "calendar"}.png`),
       });
     }
   }
