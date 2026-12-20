@@ -20,6 +20,7 @@ const roles = { center: 0, thread: 1, peer: 2 };
 const pageSize = 3;
 const halfTarget = 22;
 const cellSize = 48;
+const previewIntentMs = 200;
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 const around = ({ x, y }: NetworkPoint, r: number): Box => ({ left: x - r, right: x + r, top: y - r, bottom: y + r });
 const contains = (box: Box, { x, y }: NetworkPoint) =>
@@ -95,7 +96,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
   commit: (id: string) => void, activate: ((group: N, member: NetworkMemberPresentation) => void) | undefined,
   mapLabel: SVGTextElement, ringFan: boolean, offsetLayer: SVGGElement, paintBandLabels: boolean,
   focusView = false, glide: () => boolean = () => false, bandOverflow?: HTMLUListElement,
-  onNodeFocus?: (id: string | undefined) => void) {
+  onNodeFocus?: (id: string | undefined) => void, stationary = false) {
   const doc = surface.ownerDocument;
   const win = doc.defaultView!;
   const root = el(doc, "div", "gn-overlay");
@@ -166,9 +167,19 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
   let display = { x: 0, y: 0, scale: 1 };
   let ringGeometry: ReturnType<typeof layoutMemberRings> | undefined;
   let ringKey = "";
+  let hubKey = "";
+  let hubInsets: { insetX: number; insetY: number } | undefined;
   let edgeMarks: readonly EdgeMark[] = [];
   let focusMarks: Element[] = [];
   let kept = new Set<string>();
+  // A stationary preview opens a hovered roster only after the pointer rests on its group.
+  let intended: string | undefined;
+  let intentTimer: number | undefined;
+  function cancelIntent() {
+    if (intentTimer !== undefined) win.clearTimeout(intentTimer);
+    intentTimer = intended = undefined;
+  }
+  signal.addEventListener("abort", cancelIntent);
   const rosterSize = () => ringFan ? Math.min(roster.length, memberRingCap) : roster.length;
   const firstMember = () => ringFan ? 0 : Math.floor(rosterIndex / pageSize) * pageSize;
 
@@ -526,6 +537,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     const record = groupId === undefined ? undefined : records.get(groupId);
       const group = record?.style?.group;
       let baseAnchor: NetworkPoint | undefined;
+      let hub: NetworkPoint | undefined;
       let geometry: ReturnType<typeof layoutMemberRings> | undefined;
       if (ringFan) {
         const point = groupId === undefined ? undefined : projected.get(groupId);
@@ -534,24 +546,44 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
         mapLabel.style.visibility = point && size ? "hidden" : "";
         if (point && size) {
           baseAnchor = unproject(point);
-          const zoom = Math.min(1, 18 / camera.radius);
+          const zoom = stationary ? 1 : Math.min(1, 18 / camera.radius);
           const overflowInset = (group?.members.length ?? 0) > memberRingCap ? 24 : 0;
+          // A stationary ring centers inside the map near its group; the scene does not move to make room.
+          if (stationary) {
+            const fitKey = `${size}/${width}/${height}/${overflowInset}`;
+            if (fitKey !== hubKey) {
+              hubKey = fitKey;
+              hubInsets = layoutMemberRings(size, width, height - overflowInset);
+            }
+          }
           // Member targets clear the owner and members' own map marks, which stay emphasized.
           const members = new Set(group?.members.map(({ id }) => id));
           const clearance = Math.round(camera.radius * zoom) + halfTarget + 6;
-          const avoid = !focusView ? [] : [...records.values()].flatMap(({ node }) => {
-            const point = node.id !== groupId && (node.role === "center" || members.has(node.id)) && projected.get(node.id);
-            if (!point) return [];
-            const base = unproject(point);
-            return [{ x: Math.round((base.x - baseAnchor!.x) * zoom), y: Math.round((base.y - baseAnchor!.y) * zoom), r: clearance }];
-          });
-          const key = `${size}/${width}/${height}/${overflowInset}/${avoid.map(({ x, y }) => `${x},${y}`)}/${clearance}`;
-          if (key !== ringKey) {
-            ringKey = key;
-            ringGeometry = layoutMemberRings(size, width, height - overflowInset, avoid);
+          let insets = hubInsets;
+          // Keep-outs can grow a ring; a stationary center is re-clamped to the grown ring's insets.
+          for (let pass = 0; pass < 3; pass++) {
+            if (stationary) hub = {
+              x: clamp(point.x, insets!.insetX, width - insets!.insetX),
+              y: clamp(point.y, insets!.insetY + overflowInset, height - insets!.insetY),
+            };
+            const center = hub ?? baseAnchor;
+            const avoid = !focusView ? [] : [...records.values()].flatMap(({ node }) => {
+              const point = (node.id !== groupId || hub) && (node.role === "center" || members.has(node.id) || node.id === groupId) &&
+                projected.get(node.id);
+              if (!point) return [];
+              const base = unproject(point);
+              return [{ x: Math.round((base.x - center.x) * zoom), y: Math.round((base.y - center.y) * zoom), r: clearance }];
+            });
+            const key = `${size}/${width}/${height}/${overflowInset}/${avoid.map(({ x, y }) => `${x},${y}`)}/${clearance}`;
+            if (key !== ringKey) {
+              ringKey = key;
+              ringGeometry = layoutMemberRings(size, width, height - overflowInset, avoid);
+            }
+            if (!stationary || (ringGeometry!.insetX <= insets!.insetX && ringGeometry!.insetY <= insets!.insetY)) break;
+            insets = { insetX: Math.max(insets!.insetX, ringGeometry!.insetX), insetY: Math.max(insets!.insetY, ringGeometry!.insetY) };
           }
           geometry = ringGeometry!;
-          nextDisplay = {
+          if (!hub) nextDisplay = {
             x: clamp(baseAnchor.x, geometry.insetX, width - geometry.insetX) - baseAnchor.x * zoom,
             y: clamp(baseAnchor.y, geometry.insetY + overflowInset, height - geometry.insetY) - baseAnchor.y * zoom,
             scale: zoom,
@@ -613,12 +645,14 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     let fanPositions: NetworkPoint[] = [];
     let controls: { top: number; bottom: number } | undefined;
     fan.hidden = !groupId || !roster.length;
+    if (stationary) surface.classList.toggle("gn-preview-fade", glide());
     const anchor = groupId === undefined ? undefined : visible.get(groupId);
     if (anchor && record) {
       fan.setAttribute("aria-label", `Members of ${record.accessibleLabel ?? record.node.label}`);
       if (!fan.hidden) {
         const items = pager ? [...memberButtons, pager] : memberButtons;
-        const points = geometry ? geometry.points.map(({ x, y }) => ({ x: anchor.x + x, y: anchor.y + y }))
+        const ringCenter = hub ?? anchor;
+        const points = geometry ? geometry.points.map(({ x, y }) => ({ x: ringCenter.x + x, y: ringCenter.y + y }))
           : fanPoints(anchor, items.length, width, height, Math.min(radius, Math.min(height, width) * 0.22),
             [...visible.values()]);
         fanPositions = points;
@@ -819,6 +853,28 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     const next = member || (hovering === paintedGroup && bridge && contains(bridge,
       { x, y }))
       ? hovering : targetId === suppressed ? undefined : targetId;
+    if (stationary && next !== undefined && next !== hovering && records.get(next)?.style?.group?.members.length) {
+      if (intended !== next) {
+        cancelIntent();
+        intended = next;
+        hoverOrigin = { x: event.clientX, y: event.clientY, id: next };
+        intentTimer = win.setTimeout(() => {
+          const id = intended;
+          intentTimer = intended = undefined;
+          if (id === undefined || root.hidden) return;
+          hovering = id;
+          draw();
+        }, previewIntentMs);
+      }
+      // Leaving an open group closes it at once; the next one waits for intent.
+      if (hovering !== undefined || pointedMember !== member) {
+        hovering = undefined;
+        pointedMember = member;
+        draw();
+      }
+      return;
+    }
+    if (intended !== undefined) cancelIntent();
     if (next === hovering && (ringFan || member === pointedMember)) return;
     if (ringFan && next !== hovering && next && records.get(next)?.style?.group?.members.length) {
       hoverOrigin = { x: event.clientX, y: event.clientY, id: next };
@@ -828,12 +884,14 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     draw();
   }
   function leave() {
+    cancelIntent();
     hoverOrigin = undefined;
     if (!hovering && !pointedMember && !suppressed) return;
     hovering = pointedMember = suppressed = undefined;
     draw();
   }
   function dismiss() {
+    cancelIntent();
     if (root.hidden) return false;
     if (!hovering && !focusing && (selectionDismissed || !chosen) && !pointedMember) return false;
     suppressed = hovering;
@@ -912,6 +970,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     get interactive() { return readableLabels || groups.length > 0; },
     replace(next: readonly RecordMark<N>[], bands: readonly { radius: number; label: string; key: string }[], edges: readonly EdgeMark[] = []) {
       if (root.contains(activeIn(surface))) surface.focus({ preventScroll: true });
+      cancelIntent();
       hovering = focusing = suppressed = pointedMember = focusedMember = undefined;
       hoverOrigin = undefined;
       records = new Map(next.map((entry) => [entry.node.id, entry]));
@@ -955,6 +1014,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     },
     select(id: string | undefined, reveal = false) {
       if (id !== chosen || reveal) {
+        cancelIntent();
         hovering = pointedMember = undefined;
         if (focusing && (focusing !== id || reveal)) {
           const hadOtherMemberFocus = focusing !== id && fan.contains(activeIn(surface));
@@ -968,6 +1028,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     view(next: Camera, selected: string | undefined, enabled: boolean, refreshed = false) {
       root.hidden = !enabled || (!readableLabels && !groups.length && !nodeBadges.length && !paintBandLabels);
       if (root.hidden) {
+        cancelIntent();
         if (bandOverflow) bandOverflow.hidden = true;
         if (focusView && paintedGroup !== undefined) {
           roster = [];

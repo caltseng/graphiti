@@ -157,7 +157,16 @@ Version 1 state stores the logical layout center, zoom relative to the fit scale
 the logical center and relative zoom, not the exact screen projection. Reordered
 or reclassified nodes may move. Reveal centers the selected node or edge,
 scrolling only when the map center is offscreen or clipped by its host. Fit resets the camera against
-the actual layout bounds, independent of the chosen layout units. The SVG has
+the actual layout bounds, independent of the chosen layout units.
+
+Set `stableCamera: true` to keep the exact rendered scale and world center
+across successful updates and period changes whose layout bounds differ, for
+example after a host edit such as reclassifying a person. The zoom is then
+measured against the bounds at mount or at the last explicit fit: Fit map,
+`Home` and `fit()` rescale against the current bounds. `getState().zoom` and
+a restored `state` use that reference, so a remount with different bounds
+renders the same relative zoom, not the same pixels. Resizing the map still
+rescales the view. Omitting the option keeps the default behavior above. The SVG has
 no tab stops: a labeled map region accepts arrow
 keys, `+`, `-` and `Home`, and the separately labeled picker exposes every node
 and original directed edge with its role and ID. This is the overflow strategy:
@@ -377,6 +386,18 @@ class and attribute and restores the display camera. At full motion the
 display glides for 240 ms; reduced motion (the host setting or
 `prefers-reduced-motion`) jumps directly. The interaction, caps and labels are
 otherwise those of `"rings"`.
+
+Add `focusPreview: "stationary"` to keep the scene still instead. Hover,
+keyboard focus and click never move or scale the map; only the explicit
+camera controls and reveal do. The group, its relationships and badges keep
+the same emphasis and fades, and up to 40 members sit on rings centered on the
+group, moved inward only as far as needed to stay inside the map, with a
+connector from the group to each portrait. A pointer must rest on a group for
+about 200 ms before its roster opens, so sweeping across the map opens
+nothing; leaving the group or moving to another one closes it at once. Keyboard focus
+and click open the roster immediately. At full motion the roster fades in
+over 160 ms; reduced motion (the host setting or `prefers-reduced-motion`)
+shows it at once. The default, `"fit"`, keeps the fitted display above.
 
 #### Icon badges
 
