@@ -488,7 +488,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       const halfWidth = size.width / 2 + 1, halfHeight = size.height / 2 + 1;
       const box = { left: center.x - halfWidth, right: center.x + halfWidth,
         top: center.y - halfHeight, bottom: center.y + halfHeight };
-      pill.hidden = size.width > 2 * r + 8 || box.left < 0 || box.right > width || box.top < 0 || box.bottom > height ||
+      pill.hidden = box.left < 0 || box.right > width || box.top < 0 || box.bottom > height ||
         badgeBoxes.some((other) => intersects(box, other)) ||
         (captionBoxes ??= svgCaptionBoxes()).some((caption) => intersects(box, caption));
       if (pill.hidden) continue;

@@ -186,7 +186,8 @@ In dense views, [readable thread and group titles](docs/architecture/network.md#
 can use nearby space with a leader rather than disappear when the usual slots are blocked.
 Hosts can also supply [literal cover-portrait fallback initials](docs/architecture/network.md#readable-names-cover-portraits-and-compound-members).
 The same presentation hook can hide individual map name captions or add a
-[compact group count pill](docs/architecture/network.md#readable-names-cover-portraits-and-compound-members).
+[compact group count pill](docs/architecture/network.md#readable-names-cover-portraits-and-compound-members)
+that stays visible at Fit when it has room, even if wider than its mark.
 For an interactive file HTML dashboard, inline `graphiti/network-browser-classic.js`
 and `graphiti/network-inline.css` using the
 [offline mount recipe](docs/architecture/network.md#offline-classic-mount).
