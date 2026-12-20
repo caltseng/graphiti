@@ -55,11 +55,16 @@ design, and evidence before changing behavior.
   including chart chrome, controls, gallery pages and docs captures. Answer its
   review checklist in the PR. It overrides conflicting older design or
   requirements text; mark such text superseded when you find it.
-- Before visible chart design changes, agree on requirements and mocks for
-  every applicable zoom level and phone layout. Keep mocks in `docs/design/`
-  (see the [timeline example](docs/design/timeline-zoom-design.md)), not in
-  exports, source imports, or the gallery. Attach captures beside matching mocks
-  in implementation PRs and call out deviations; update mocks in the same PR
+- Before visible chart design changes, use the task requirements and UI guidance
+  to prepare mocks for every applicable zoom level and phone layout. For routine
+  changes within those requirements, proceed without a separate owner sign-off.
+  Evaluate the rendered result yourself against the UI checklist and fix what
+  is harder to read or use; record the evidence in the PR. Ask only if an unresolved
+  product decision or a departure from binding guidance requires the owner.
+  Keep mocks in `docs/design/` (see the
+  [timeline example](docs/design/timeline-zoom-design.md)), not in exports,
+  source imports, or the gallery. Attach captures beside matching mocks in
+  implementation PRs and call out deviations; update mocks in the same PR
   when the design changes.
 - When a visible gallery demo changes, refresh the affected
   [Chromium captures](docs/README.md#refresh-the-screenshots). Keep one set of

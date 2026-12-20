@@ -1987,6 +1987,38 @@ past the key at 320 CSS px with `white-space: pre-wrap`. With `break-spaces`,
 the full label still used three lines and fit within the same 258.8125 CSS px
 key. The map and key bounds did not change.
 
+### On-ring pills and anchored record labels (NET-Q)
+
+The [Fit, detail and phone mock](design/mocks/network/anchored-labels.svg)
+covers both in-map and keyed placements. The Chromium probe uses synthetic
+five-band maps with 385 records at 1440 CSS px and 1227 CSS px at 1.5×, and
+35 records at 797 CSS px at 1.5× and 320 CSS px, with real scrollbars.
+At Fit, one zoom step and restored Fit, the two mounts share a page so the
+comparison uses identical viewport and scrollbar geometry. Their map dimensions,
+scene transforms and saved camera state match exactly.
+It checks each visible caption block for clipping, overlap and ownership at
+all four corners, and checks for one exact-ID key entry and visible connector
+when no in-map placement fits. It measures both connector endpoints in
+rendered coordinates at Fit and with the roster open, also in a fractionally
+offset host scaled to 90%. A deliberately long band label exercises the
+wrapping fallback. The probe waits for the new map's layout after remounts,
+so it measures fitted marks rather than the initial provisional camera.
+Separate probes cover standalone band pills clearing a newly selected SVG
+name and relationship text, including in a scaled host with a keyed label
+and no member fan. They also cover compact count and label visibility options
+composing with anchored blocks, and hiding mark-bound labels and leaders
+during a full-motion glide.
+
+At desktop Fit, 5 names fit nearest their own marks and 380 moved intact to
+the key; after one zoom step, 5 fit and 326 moved to the key. At 797 CSS px,
+11 fit on the map, 24 moved to the key, and one band pill fit on its ring.
+At 320 CSS px, 2 fit on the map, 33 moved to the key, and all band pills
+moved to the key. The denser key costs vertical space, but does not steal
+space from the map. Quieter leaders keep the graph's relationships distinct;
+hovering the 12-member group in the side-panel capture makes one association
+easy to trace. This is browser evidence, not physical phone or assistive-
+technology validation.
+
 ### Stationary focus preview quarantine (NET-N)
 
 The size-6 mark was outside the required left-edge band before hover on

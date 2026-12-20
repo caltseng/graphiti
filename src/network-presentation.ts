@@ -36,6 +36,8 @@ export interface NetworkGroupPresentation {
 
 export interface NetworkNodePresentation extends NetworkStroke {
   readonly label?: string;
+  /** Optional second line when the browser uses anchored node labels. */
+  readonly caption?: string;
   /** Set false to hide map name captions without removing the node's name from previews. */
   readonly showLabel?: boolean;
   readonly avatar?: string;
@@ -56,6 +58,14 @@ export interface NetworkRingPresentation extends NetworkStroke {
 }
 
 export type NetworkRing = { readonly kind: "band"; readonly band: NetworkBand } | { readonly kind: "threads" };
+
+export function networkNodeCaption(style: NetworkNodePresentation | undefined, accessible = false) {
+  const count = style?.group?.countText;
+  if (style?.group?.showCountCaption !== false && count?.trim()) return count;
+  if (style?.caption?.trim()) return style.caption;
+  const pill = style?.group?.countPill;
+  if (pill?.text.trim()) return accessible ? pill.accessibleLabel || pill.text : pill.text;
+}
 
 export function applyNetworkStroke(mark: SVGElement, style: NetworkStroke | undefined) {
   const { stroke, strokeWidth } = style ?? {};

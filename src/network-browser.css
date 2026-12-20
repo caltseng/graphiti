@@ -148,12 +148,36 @@
   background: var(--gn-panel); font-size: 0.75rem; line-height: 1.2;
 }
 .gn-caption-band { color: var(--gn-muted); }
+.gn-band-pill {
+  box-sizing: border-box; padding: 2px 6px; border: 1px solid var(--gn-line); border-radius: 999px;
+  background: var(--gn-panel); color: var(--gn-ink); font: 650 12px/15px system-ui, sans-serif;
+}
+.gn-caption.gn-band-pill > span { display: block; white-space: nowrap; overflow: visible; }
 .gn-band-overflow:not([hidden]) {
   display: flex; flex-wrap: wrap; gap: .2em 1em; list-style: none;
   padding: 0; margin: .3em 0 0; color: var(--gn-muted); font-size: .85em;
 }
 /* Preserve host whitespace without hanging it past the key's edge. */
 .gn-band-overflow li { min-width: 0; white-space: break-spaces; }
+.gn-band-overflow:has(.gn-band-pill, .gn-record-overflow) { align-items: start; gap: 4px 8px; }
+.gn-band-overflow :is(.gn-band-pill, .gn-record-overflow) { position: relative; z-index: 1; max-width: 100%; }
+.gn-caption-record { line-height: 17px; }
+.gn-caption-record > span { display: block; overflow: visible; overflow-wrap: anywhere; }
+.gn-record-overflow {
+  box-sizing: border-box; padding: 2px 6px; border: 1px solid var(--gn-line); border-radius: 4px;
+  background: var(--gn-panel); color: var(--gn-ink); font: 650 12px/15px system-ui, sans-serif;
+}
+.gn-record-secondary { display: block; color: var(--gn-muted); font-size: 11px; white-space: pre-wrap; }
+.gn-map-column { position: relative; min-width: 0; isolation: isolate; }
+.gn-map-column .gn-captions { z-index: 1; }
+.gn-map-column :is(.gn-member-fan, .gn-preview, .gn-group-focus) { z-index: 2; }
+.gn-overflow-leaders {
+  position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;
+  stroke: var(--gn-muted); stroke-opacity: var(--gn-leader-opacity, .55); stroke-dasharray: 3 2;
+}
+.gn-overflow-leaders .gn-leader-emphasized { stroke: var(--gn-accent); stroke-opacity: 1; stroke-width: 2; }
+.gn-captions.gn-labels-gliding :is(.gn-caption-record, .gn-band-pill) { visibility: hidden; }
+.gn-overflow-leaders.gn-labels-gliding { opacity: 0; }
 /* Important: settles over the date slider's inline mark opacity; exiting marks keep their fade-out. */
 .gn-focus-view :is(.gn-node, .gn-edge, .gn-ring, .gn-node-badges > *):not([data-network-focus], [data-network-exiting]),
 .gn-focus-view .gn-caption:not(.gn-caption-member, .gn-caption-group),

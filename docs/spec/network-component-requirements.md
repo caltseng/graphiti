@@ -115,6 +115,16 @@ the group and its relationship emphasized, fading only at full motion; leaving
 closes it at once; keyboard focus and click open it at once. None of these
 moves the base scene.
 
+**NET-Q (NET-09, NET-10): on-ring band pills and anchored record labels.**
+Two independent 2D options preserve the default map. Caller-supplied band
+text appears verbatim in unnumbered pills at a shared angle or in a wrapping
+map key. A visible node's name and count or caption share one block, unless
+the host explicitly hides its label. Put the whole block nearest its mark
+without covering another mark or label; if it does not fit, move it intact to
+the key with a visible connector and a stable owner node ID. At 797 and 320
+CSS px, verify ownership, no overlap or clipping, and identical camera
+geometry with and without the options on a dense synthetic map.
+
 ## Model coverage
 
 The [radial layout contract](../architecture/network.md) and
