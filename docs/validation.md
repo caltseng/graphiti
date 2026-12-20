@@ -124,6 +124,13 @@ the 1973 split. The gutter does not change the separate desktop layout or
 day-only junctions. These captures are not physical-touch or downstream
 ChurchTree validation.
 
+A fixed-height landscape plot resized between 844x520 and 844x390 toggles
+the gutter without remounting. In its mixed-precision fixture, two year
+junctions less than 9 CSS px apart on the Fit time axis use distinct rails.
+An exact-day split stays on its source's rail, away from an overlapping
+active source. Grouped source rails retain the exact start dot, known-end
+cap or ongoing arrow where their dates support those marks.
+
 A scroll regression expands the fixture to 1,125 relationships and steps
 through twelve 1px lane scrolls at 320×640 Fit. In the same local Chromium
 setup, the synchronous scroll handler took 2.6–8.8 ms on `d9899b4`,

@@ -2,7 +2,7 @@ import { activeIn, svgEl } from "./dom.js";
 import type { GraphEdge, GraphNode } from "./index.js";
 import { actionKey } from "./timeline-action.js";
 import type { NormalizedPlacement } from "./temporal.js";
-import type { CalendarTicks, LabelSize, Point, TimelineView, layoutTimeline } from "./timeline.js";
+import type { CalendarTicks, LabelSize, Point, TimelineGlyph, TimelineView, layoutTimeline } from "./timeline.js";
 import { spokenPlacement } from "./timeline-annotations.js";
 import { clusterSpan, dressCard } from "./timeline-anchored.js";
 import { glyphFor } from "./timeline-glyph.js";
@@ -201,6 +201,30 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     occupied.push({ ...box, width: vertical ? width : end - start, height: vertical ? end - start : width });
     return railBounds;
   };
+  const paintRailEnds = (rail: SVGGElement, glyph: TimelineGlyph, cross: number, end: number, flags: {
+    tip: boolean; cap: boolean; exactStart: boolean; id?: string;
+  }) => {
+    const { tip, cap, exactStart, id } = flags;
+    if (tip) {
+      const to = point(end, cross);
+      element("path", { class: "gt-ongoing-tip", ...(id === undefined ? {} : { "data-gt-ongoing": id }),
+        d: vertical ? `M${to.x - 4} ${to.y - 6}l4 6 4 -6` : `M${to.x - 6} ${to.y - 4}l6 4 -6 4` }, rail);
+    } else if (cap) {
+      line(point(end, cross - 4), point(end, cross + 4), "gt-lifespan-cap", rail);
+    }
+    for (const range of [glyph.startPrecision, glyph.endPrecision]) {
+      if (range && range[0] !== range[1]) line(point(range[0], cross), point(range[1], cross), "gt-window gt-dashed", rail);
+    }
+    if (exactStart) {
+      const at = point(glyph.start, cross);
+      element("circle", { cx: at.x, cy: at.y, r: 3.5, class: "gt-anchor",
+        ...(id === undefined ? {} : { "data-node": id }) }, rail);
+    }
+  };
+  const noteRailEnds = (tip: boolean, cap: boolean) => {
+    if (tip) frame.noteEncoding({ id: "lifespan-ongoing", label: "Arrow: still active" });
+    if (cap) frame.noteEncoding({ id: "lifespan-ended", label: "Flat cap: ended at this date" });
+  };
   let activeTrack: string | undefined, selectedTrack: string | undefined, quietStory = false;
   const markLifespan = (key: string, node: Element) => {
     node.toggleAttribute("data-lifespan-active", activeTrack === key);
@@ -260,17 +284,27 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
       memberOrigins.set(node.record.id, point(member.start, branchRail ?? cross));
       if (branchRail !== undefined) {
         const start = member.startPrecision?.[1] ?? member.start;
-        const end = member.ending === "ongoing" ? scale.project(captions.extentEnd) : member.end ?? member.endPrecision?.[0] ?? start;
+        const ongoing = member.ending === "ongoing";
+        const end = ongoing ? scale.project(captions.extentEnd) : member.end ?? member.endPrecision?.[0] ?? start;
+        const duration = end > start && member.kind !== "point";
+        const memberRole = captions.role?.(node.record);
+        const tip = duration && ongoing;
+        const cap = duration && member.ending === "known" && !member.endPrecision;
         const rail = element("g", { class: "gt-lifespan", "aria-hidden": "true" }, trackLayer);
-        if (end > start) {
-          const type = member.kind === "uncertain" ? "gt-window gt-dashed" : "gt-duration gt-column-track";
-          line(point(start, branchRail), point(end, branchRail), type, rail).dataset.member = node.record.id;
-        }
-        for (const range of [member.startPrecision, member.endPrecision]) {
-          if (range && range[0] !== range[1]) {
-            line(point(range[0], branchRail), point(range[1], branchRail), "gt-window gt-dashed", rail);
+        if (duration) {
+          const a = point(start, branchRail), b = point(end, branchRail);
+          const type = member.kind === "uncertain" ? "gt-window gt-dashed" :
+            memberRole ? "gt-duration gt-column-track gt-parallel-track" : "gt-duration gt-column-track";
+          line(a, b, type, rail).dataset.member = node.record.id;
+          if (memberRole) {
+            frame.noteEncoding({ id: "parallel", label: "Hollow lifespan: parallel role" });
+            line(a, b, "gt-hollow-duration gt-track-inset", rail);
           }
         }
+        noteRailEnds(tip, cap);
+        paintRailEnds(rail, member, branchRail, end, {
+          tip, cap, exactStart: !member.startPrecision && member.kind !== "uncertain",
+        });
         const last = Math.max(end, member.startPrecision?.[1] ?? end, member.endPrecision?.[1] ?? end);
         if (last > member.start) occupyRail(parent, branchRail, member.start, last, 3);
       }
@@ -288,8 +322,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     const tip = duration && !isGroup && ongoing;
     const cap = duration && !tip && glyph.ending === "known" && !glyph.endPrecision;
     if (duration && role) frame.noteEncoding({ id: "parallel", label: "Hollow lifespan: parallel role" });
-    if (tip) frame.noteEncoding({ id: "lifespan-ongoing", label: "Arrow: still active" });
-    if (cap) frame.noteEncoding({ id: "lifespan-ended", label: "Flat cap: ended at this date" });
+    noteRailEnds(tip, cap);
     const makeTarget = () => {
       const rail = svgEl(doc, "g", { "data-gt-mark": key, class: "gt-lifespan" }) as SVGGElement;
       if (!visibility) trackLayer.append(rail);
@@ -310,20 +343,8 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
         }
         if (!isGroup) stroke.dataset.member = id;
         if (role) line(from, to, "gt-hollow-duration gt-track-inset", rail);
-        if (tip) {
-          element("path", { class: "gt-ongoing-tip", "data-gt-ongoing": id,
-            d: vertical ? `M${to.x - 4} ${to.y - 6}l4 6 4 -6` : `M${to.x - 6} ${to.y - 4}l6 4 -6 4` }, rail);
-        } else if (cap) {
-          line(point(end, cross - 4), point(end, cross + 4), "gt-lifespan-cap", rail);
-        }
       }
-      for (const range of [glyph.startPrecision, glyph.endPrecision]) {
-        if (range && range[0] !== range[1]) line(point(range[0], cross), point(range[1], cross), "gt-window gt-dashed", rail);
-      }
-      if (exactStart) {
-        element("circle", { cx: origin.x, cy: origin.y, r: 3.5, class: "gt-anchor",
-          ...(!isGroup ? { "data-node": id } : {}) }, rail);
-      }
+      paintRailEnds(rail, glyph, cross, end, { tip, cap, exactStart, ...(isGroup ? {} : { id }) });
       markLifespan(key, rail);
       return target = rail;
     };

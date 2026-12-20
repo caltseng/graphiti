@@ -605,6 +605,87 @@ test("A: dense phone year junctions keep one named rail per source in calendar a
   assert.deepEqual(failures, []);
 });
 
+test("A: landscape year gutters reserve room for nearby dates and preserve mixed-precision rails on resize", async (t) => {
+  const page = await pageFor(t, { hasTouch: true }, { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+  await page.setViewportSize({ width: 844, height: 520 });
+  await page.evaluate(async () => {
+    const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const date = value => ({ value });
+    const point = value => ({ kind: "point", date: date(value) });
+    const body = (id, start, end) => ({ id, label: id, kind: "body", lane: "history",
+      at: { kind: "interval", start: date(start), end } });
+    const nodes = [
+      body("Archived", "1840-01-01", { kind: "known", date: date("1958-04-01") }),
+      body("Mission", "1840-01-01", { kind: "unknown" }),
+      body("Active", "1960-01-01", { kind: "ongoing" }),
+      ...[["Calendar start", "1717"], ["Mission branch", "1890"], ["Merger", "1958"],
+        ["Active branch", "1961"], ["Calendar end", "2026"]]
+        .map(([id, value]) => ({ id, label: id, kind: "event", lane: "history", at: point(value) })),
+      { id: "Later mission branch", label: "Later mission branch", kind: "event", lane: "successors", at: point("1961-06-01") },
+    ];
+    const edges = [
+      ["archived-year", "Archived", "Merger", "merge", "1958"],
+      ["mission-year", "Mission", "Mission branch", "split", "1890"],
+      ["mission-day", "Mission", "Later mission branch", "split", "1961-06-01"],
+      ["active-year", "Active", "Active branch", "split", "1961"],
+    ].map(([id, source, target, kind, value]) => ({ id, source, target, kind, at: point(value) }));
+    const model = createTimeline({ nodes, edges }, {
+      placementOf: n => n.at, edgePlacementOf: e => e.at, isStructural: () => true,
+      lanes: { order: ["history", "successors"], of: n => n.lane },
+    });
+    if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+    const host = document.createElement("main");
+    document.body.replaceChildren(host);
+    window.probe = mountTimeline(host, model.value, {
+      initialView: { ...resetTimelineView(model.value), orientation: "horizontal" },
+      nodeLabel: n => n.label, inspector: false, density: "compact", motion: { level: "off" },
+    });
+    const viewport = host.querySelector(".gt-viewport");
+    viewport.style.height = viewport.style.minHeight = viewport.style.maxHeight = "240px";
+  });
+  const groupedRail = '.gt-lifespan[aria-hidden="true"] [data-member="Archived"]';
+  await nextFrame(page);
+  const viewport = page.locator(".gt-viewport");
+  const height = await viewport.evaluate(el => el.getBoundingClientRect().height);
+  assert.equal(await viewport.locator(groupedRail).count(), 0);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await viewport.locator(groupedRail).waitFor({ state: "attached" });
+  const geometry = await viewport.evaluate(plot => {
+    const rail = id => plot.querySelector(`.gt-lifespan-layer line[data-member="${id}"]`);
+    const at = (id, mark) => {
+      const circle = plot.querySelector(`.gt-detail-terminals [data-route-ids='["${id}"]'] ${mark}`);
+      return circle && [circle.cx.baseVal.value, circle.cy.baseVal.value];
+    };
+    const archived = rail("Archived"), active = rail("Active");
+    return {
+      height: plot.getBoundingClientRect().height,
+      archived: at("archived-year", ".gt-route-origin-window"),
+      active: at("active-year", ".gt-route-origin-window"),
+      missionYear: at("mission-year", ".gt-route-origin-window"),
+      missionDay: at("mission-day", ".gt-route-source"),
+      archivedRail: archived?.y1.baseVal.value, activeRail: active?.y1.baseVal.value,
+      archivedEnds: Boolean(archived?.parentElement.querySelector(".gt-lifespan-cap") &&
+        archived.parentElement.querySelector(".gt-anchor")),
+      activeEnds: Boolean(active?.parentElement.querySelector(".gt-ongoing-tip") &&
+        active.parentElement.querySelector(".gt-anchor")),
+    };
+  });
+  assert.equal(geometry.height, height);
+  const { archived, active, missionYear, missionDay } = geometry;
+  assert.ok(archived && active && missionYear && missionDay, JSON.stringify(geometry));
+  assert.ok(Math.abs(active[0] - archived[0]) < 9, "the coarse Fit dates are closer than a junction diameter");
+  assert.ok(Math.abs(active[1] - archived[1]) >= 16, JSON.stringify(geometry));
+  assert.ok(Math.abs(active[1] - missionDay[1]) >= 16, JSON.stringify(geometry));
+  assert.equal(missionDay[1], missionYear[1], "the exact-day and year branches use the same source rail");
+  assert.equal(archived[1], geometry.archivedRail);
+  assert.equal(active[1], geometry.activeRail);
+  assert.ok(geometry.archivedEnds && geometry.activeEnds, JSON.stringify(geometry));
+  await page.setViewportSize({ width: 844, height: 520 });
+  await viewport.locator(groupedRail).waitFor({ state: "detached" });
+  assert.equal(await viewport.evaluate(el => el.getBoundingClientRect().height), height);
+});
+
 for (const [width, height, orientation, deviceScaleFactor, yearPrecision, font] of [
   [1440, 900, "horizontal", 1, false], [1227, 870, "horizontal", 1.5, false], [320, 640, "vertical", 1, false],
   [1440, 900, "horizontal", 1, true], [1227, 870, "horizontal", 1.5, true], [320, 844, "vertical", 1, true],

@@ -17,6 +17,8 @@ type PredecessorCaption = { rect: Rect; text: string; compact: boolean; wrapPref
 type BranchRailLayout = { branchRails?: ReadonlyMap<string, number> };
 const predecessorReach = 64;
 const continuationReach = 128;
+const junctionRadius = 4.5;
+const junctionClearance = 2 * junctionRadius + 3;
 const distanceToRect = (p: Point, { x, y, width, height }: Rect) =>
   Math.hypot(Math.max(x - p.x, 0, p.x - x - width), Math.max(y - p.y, 0, p.y - y - height));
 const isBranch = ({ record, structural }: TimelineEdge<GraphEdge>) =>
@@ -24,6 +26,8 @@ const isBranch = ({ record, structural }: TimelineEdge<GraphEdge>) =>
 
 const datedStart = (placement: NormalizedPlacement) =>
   placement.kind === "point" ? placement.date : placement.kind === "interval" ? placement.start : undefined;
+const routeStart = (placement: NormalizedPlacement) =>
+  placement.kind === "uncertain" ? placement.earliest : datedStart(placement);
 const namedStart = (placement: NormalizedPlacement) => {
   const start = datedStart(placement);
   return start !== undefined && (start.anchorDay !== null || start.precision === "year");
@@ -31,34 +35,41 @@ const namedStart = (placement: NormalizedPlacement) => {
 
 /** Required year sources sharing a lane need separate rails even when their cards cluster. */
 export function yearSourceTracks<N extends GraphNode, E extends GraphEdge>(
-  timeline: Timeline<N, E>, lanes: readonly string[], headlines?: ReadonlyMap<string, string>,
+  timeline: Timeline<N, E>, lanes: readonly string[], domain: TimelineView["domain"], length: number,
+  headlines?: ReadonlyMap<string, string>,
 ) {
   const visible = new Set(lanes);
   const nodes = new Map(timeline.nodes.filter(node => node.bounds)
     .map(node => [node.record.id, node]));
   const sources = new Map<string, Map<string, { start: number; end: number }>>();
   const sameLane = new Set<string>();
-  for (const edge of timeline.edges) {
-    const { id, source, target } = edge.record;
-    if (!isBranch(edge) || headlines && !headlines.has(id)) continue;
+  const branches = timeline.edges.filter(edge => isBranch(edge) && (!headlines || headlines.has(edge.record.id)));
+  for (const edge of branches) {
+    const { source, target } = edge.record;
     const date = datedStart(edge.placement), from = nodes.get(source), to = nodes.get(target);
     if (date?.precision !== "year" || !from?.bounds || !visible.has(from.lane) || !to) continue;
     let lane = sources.get(from.lane);
     if (!lane) sources.set(from.lane, lane = new Map());
-    const range = lane.get(source) ?? { ...from.bounds };
-    if (from.placement.kind === "interval" && from.placement.end.kind === "ongoing") range.end = Infinity;
-    range.start = Math.min(range.start, date.firstDay);
-    range.end = Math.max(range.end, date.afterLastDay);
-    lane.set(source, range);
+    if (!lane.has(source)) lane.set(source, { start: from.bounds.start,
+      end: from.placement.kind === "interval" && from.placement.end.kind === "ongoing" ? Infinity : from.bounds.end });
     if (from.lane === to.lane) sameLane.add(from.lane);
   }
+  // Every branch of a moved source shares its rail, including exact-day branches.
+  for (const { record: { source }, placement } of branches) {
+    const from = nodes.get(source), date = routeStart(placement);
+    const range = from && sources.get(from.lane)?.get(source);
+    if (!range || !date) continue;
+    range.start = Math.min(range.start, date.firstDay);
+    range.end = Math.max(range.end, placement.kind === "uncertain" ? placement.window.afterLastDay : date.afterLastDay);
+  }
+  const gap = junctionClearance * (domain.end - domain.start) / length;
   const tracks = new Map<string, { slots: Map<string, number>; count: number }>();
   for (const [lane, ranges] of sources) {
     if (ranges.size < 2 && !sameLane.has(lane)) continue;
     const ends: number[] = [];
     const slots = new Map<string, number>();
     for (const [id, { start, end }] of [...ranges].sort(([a, x], [b, y]) => x.start - y.start || a.localeCompare(b))) {
-      const free = ends.findIndex(last => last < start);
+      const free = ends.findIndex(last => last + gap <= start);
       const slot = free < 0 ? ends.length : free;
       ends[slot] = end;
       slots.set(id, slot);
@@ -630,8 +641,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
       const a = memberOrigins.get(source) ?? starts.get(source);
       const b = memberOrigins.get(target) ?? starts.get(target);
       const fromLane = lanes.get(source)!, toLane = lanes.get(target)!;
-      const start = placement.kind === "point" ? placement.date :
-        placement.kind === "interval" ? placement.start : placement.kind === "uncertain" ? placement.earliest : undefined;
+      const start = routeStart(placement);
       const datesAt = start && scale.project(start.anchorDay ?? start.firstDay);
       const sa = a && point(within(datesAt ?? a[along]), a[cross]);
       if (a && start && (start.anchorDay === null || placement.kind === "uncertain")) {
@@ -672,7 +682,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
         if (glyph.kind !== "uncertain" && sa[along] > railStart && sa[along] <= railEnd) {
           frame.line(point(Math.max(railStart, sa[along] - 18), sa[cross]), sa, "gt-route-origin-rail", ends);
         }
-        element("circle", { cx: sa.x, cy: sa.y, r: 4.5,
+        element("circle", { cx: sa.x, cy: sa.y, r: junctionRadius,
           class: start?.anchorDay != null && placement.kind !== "uncertain" ? "gt-route-source" : "gt-route-origin-window" }, ends);
         include(sa);
       }

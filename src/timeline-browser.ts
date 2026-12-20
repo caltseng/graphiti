@@ -154,6 +154,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   if (!win) throw new TypeError("Mount the timeline in a document with a window.");
   const motionSettings = createMotion(win, checkedMotion(options.motion));
   const coarsePointer = win.matchMedia("(pointer: coarse)");
+  const shortViewport = win.matchMedia("(max-height: 500px)");
   const abort = new AbortController();
   const { signal } = abort;
   const emptyDomain = options.emptyDomain ?? { start: 0, end: 1 };
@@ -1617,8 +1618,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     shownLanes = columns && focusedLane === undefined && chosenLanes.length
       ? timeline.lanes.filter(lane => chosenLanes.includes(lane)) : scoped.lanes;
-    const phone = width < 600 || width <= 900 && frame.win.innerHeight <= 500;
-    const sourceTracks = phone && frame.showDetailRoutes ? yearSourceTracks(timeline, shownLanes, frame.headlines) : undefined;
+    const phone = width < 600 || width <= 900 && shortViewport.matches;
+    const sourceTracks = phone && frame.showDetailRoutes
+      ? yearSourceTracks(timeline, shownLanes, view.domain, frame.axisLength, frame.headlines) : undefined;
     let titles = measureBatch(shownLanes.map(lane => () => measureTitle(lane)));
     const laneBudget = width - annotationLayout.crossStart - 6;
     const lanesShown = Math.max(1, shownLanes.length);
@@ -3332,6 +3334,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   host.append(root);
   resizeObserver.observe(viewport);
   if (switchable) resizeObserver.observe(context);
+  shortViewport.addEventListener("change", resize, { signal });
   doc.fonts.addEventListener("loadingdone", resize, { signal });
   refreshCatalogue();
   showSelection(false);
