@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { test } from "node:test";
 import { useBrowser } from "./harness.mjs";
 import { assertCitations } from "./citations-helpers.mjs";
@@ -24,6 +25,320 @@ const waitForMapLayout = (map) => map.evaluate((element) => new Promise((resolve
   });
   observer.observe(element);
 }));
+
+test("NET-Q: band pills and atomic name/count blocks fit or retain their mark in the key", async (t) => {
+  const captures = process.env.GRAPHITI_LABEL_CAPTURES;
+  for (const [width, height, deviceScaleFactor] of [[1440, 900, 1], [1227, 870, 1.5], [797, 824, 1.5], [320, 824, 1]]) {
+    await t.test(`${width}px`, async (t) => {
+      const page = await open(t, { viewport: { width, height }, deviceScaleFactor },
+        { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+      await page.evaluate(async () => {
+        window.GraphitiNetwork = await import("/dist/network-browser.js");
+        const root = document.createElement("main");
+        root.id = "labels-test";
+        const baseline = document.createElement("main");
+        baseline.id = "labels-baseline";
+        document.body.replaceChildren(root, baseline);
+        document.body.style.margin = "8px";
+        document.documentElement.style.overflowY = "scroll";
+      });
+      const host = page.locator("#labels-test");
+      const map = host.locator(".gn-map");
+      const baseline = page.locator("#labels-baseline");
+      const baselineMap = baseline.locator(".gn-map");
+      const fixture = { hostId: "labels-test", longBand: true, dense: width > 800, crowded: true };
+      const capture = async (stage, target = host) => {
+        if (!captures) return;
+        if (width > 800) await target.evaluate((element) => element.scrollIntoView({ block: "start" }));
+        await (width > 800 ? page : target).screenshot({ path: join(captures, `${stage}-${width}.png`) });
+      };
+      const cameras = () => page.evaluate(async () => {
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        return ["labels-test", "labels-baseline"].map((id) => {
+          const svg = document.querySelector(`#${id} .gn-map > svg`);
+          const { width, height } = svg.getBoundingClientRect();
+          const dashboard = id === "labels-test" ? window.focusDashboard : window.labelsBaseline;
+          return { state: dashboard.handle.getState(),
+            transform: svg.querySelector("g > g").getAttribute("transform"), size: [width, height] };
+        });
+      });
+      await page.evaluate(focusDashboard, { ...fixture, hostId: "labels-baseline" });
+      await page.evaluate(() => { window.labelsBaseline = window.focusDashboard; });
+      await page.evaluate(focusDashboard, { ...fixture, anchoredLabels: true });
+      const [fitCamera, baselineFit] = await cameras();
+      assert.deepEqual(fitCamera, baselineFit, "Fit geometry and saved camera do not change");
+
+      const geometry = () => host.evaluate((root) => {
+        const map = root.querySelector(".gn-map");
+        const outside = (inner, outer) => inner.left < outer.left - .5 || inner.right > outer.right + .5 ||
+          inner.top < outer.top - .5 || inner.bottom > outer.bottom + .5;
+        const overlap = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+        const midpoint = (r) => [(r.left + r.right) / 2, (r.top + r.bottom) / 2];
+        const mapBounds = map.getBoundingClientRect();
+        const viewport = map.querySelector(":scope > svg").getBoundingClientRect();
+        const keyBounds = root.querySelector(".gn-band-overflow").getBoundingClientRect();
+        const marks = [...map.querySelectorAll("[data-network-node]")].map((node) => {
+          const bounds = node.querySelector(".gn-node-shape").getBoundingClientRect();
+          return { id: node.dataset.networkNode, bounds, center: midpoint(bounds) };
+        });
+        const nodesInMap = marks.filter(({ center: [x, y] }) =>
+          x >= viewport.left && x <= viewport.right && y >= viewport.top && y <= viewport.bottom);
+        const records = Object.fromEntries(marks.map((mark) => [mark.id, mark]));
+        const { bands, names } = window.focusDashboard;
+        const namesById = Object.fromEntries(Object.entries(names).map(([name, id]) => [id, name]));
+        const rings = [...map.querySelectorAll(".gn-ring")];
+        const entries = [...root.querySelectorAll("[data-network-label-node]:not([hidden]), [data-network-band-label]:not([hidden])")]
+          .map((entry) => ({ entry, bounds: entry.getBoundingClientRect() }));
+        const memberBounds = [...map.querySelectorAll(".gn-member:not([hidden]), .gn-member-name:not([hidden]), .gn-caption-member:not([hidden])")]
+          .map((member) => member.getBoundingClientRect());
+        const lines = new Map([...root.querySelectorAll("[data-network-label-for]:not([visibility])")]
+          .map((line) => [line.dataset.networkLabelFor, line]));
+        const errors = [];
+        const seenNodes = [], seenBands = [];
+        let inMap = 0, inKey = 0, pills = 0, angle;
+        const distance = (x, y, [u, v]) => Math.hypot(u - x, v - y);
+        for (const [i, { entry, bounds }] of entries.entries()) {
+          const onMap = map.contains(entry);
+          const id = entry.dataset.networkLabelNode;
+          const band = entry.dataset.networkBandLabel;
+          const identity = id ?? band;
+          const text = document.createRange();
+          text.selectNodeContents(entry);
+          if (outside(bounds, onMap ? mapBounds : keyBounds) ||
+            bounds.left < 0 || bounds.right > document.documentElement.clientWidth) errors.push(`${identity}: entry clipping`);
+          if (outside(text.getBoundingClientRect(), bounds)) {
+            errors.push(`${identity}: text clipping (${JSON.stringify(text.getBoundingClientRect())} in ${JSON.stringify(bounds)})`);
+          }
+          if (entries.slice(0, i).some((other) => overlap(other.bounds, bounds))) errors.push(`${identity}: overlaps label`);
+          if (onMap && marks.some(({ bounds: mark }) => overlap(mark, bounds))) errors.push(`${identity}: overlaps mark`);
+          if (onMap && memberBounds.some((member) => overlap(member, bounds))) errors.push(`${identity}: overlaps roster`);
+          if (id !== undefined) {
+            seenNodes.push(id);
+            if (entry.firstElementChild.textContent !== namesById[id]) errors.push(`${id}: altered name`);
+            const owner = records[id];
+            if (onMap) {
+              inMap++;
+              for (const x of [bounds.left, bounds.right]) for (const y of [bounds.top, bounds.bottom]) {
+                if (marks.some(({ id: other, center }) => other !== id &&
+                  distance(x, y, center) < distance(x, y, owner.center) - .05)) errors.push(`${id}: not nearest`);
+              }
+            } else {
+              inKey++;
+              const line = lines.get(id);
+              const matrix = line?.getScreenCTM();
+              if (!matrix) errors.push(`${id}: missing connector`);
+              else {
+                const start = new DOMPoint(line.x1.baseVal.value, line.y1.baseVal.value).matrixTransform(matrix);
+                const end = new DOMPoint(line.x2.baseVal.value, line.y2.baseVal.value).matrixTransform(matrix);
+                const startDistance = distance(start.x, start.y, owner.center);
+                const maxStart = Math.hypot(owner.bounds.width, owner.bounds.height) / 2 + 1;
+                if (!(startDistance <= maxStart)) errors.push(`${id}: connector starts ${startDistance.toFixed(2)}px from mark (max ${maxStart.toFixed(2)}px)`);
+                if (!(end.x >= bounds.left && end.x <= bounds.right && Math.abs(end.y - bounds.top) <= .5)) {
+                  errors.push(`${id}: connector misses key (x=${(end.x - bounds.left).toFixed(2)}/${bounds.width.toFixed(2)}px, y=${(end.y - bounds.top).toFixed(2)}px from top)`);
+                }
+                if (!(Number(getComputedStyle(line).strokeOpacity) > 0)) errors.push(`${id}: invisible connector`);
+              }
+            }
+            const secondary = { greece: "12 listed", choir: "5 listed", team: "Members unlinked", p0: "Field contact" }[id];
+            if (secondary && entry.querySelector(".gn-record-secondary")?.textContent !== secondary) errors.push(`${id}: split caption`);
+          } else {
+            seenBands.push(band);
+            const index = bands.findIndex(({ id }) => id === band);
+            if (entry.textContent !== bands[index]?.label) errors.push(`${band}: altered band label`);
+            if (onMap) {
+              pills++;
+              const ring = rings[index].getBoundingClientRect();
+              const [x, y] = midpoint(bounds), [cx, cy] = midpoint(ring);
+              const direction = Math.atan2(y - cy, x - cx);
+              angle ??= direction;
+              if (Math.abs(Math.hypot(x - cx, y - cy) - ring.width / 2) > 1 || Math.abs(direction - angle) > .02) {
+                errors.push(`${band}: not on the shared angle`);
+              }
+            }
+          }
+        }
+        return { errors, inMap, inKey, pills, seenBands, seenNodes,
+          expectedBands: bands.map(({ id }) => id), expectedNodes: nodesInMap.map(({ id }) => id),
+          lines: lines.size, scrollWidth: document.documentElement.scrollWidth, viewport: document.documentElement.clientWidth };
+      });
+      async function assertGeometry() {
+        const measured = await geometry();
+        assert.deepEqual(measured.errors, []);
+        assert.deepEqual(measured.seenNodes.sort(), measured.expectedNodes.sort());
+        assert.deepEqual(measured.seenBands.sort(), measured.expectedBands.sort());
+        assert.equal(measured.inKey, measured.lines);
+        assert.ok(measured.scrollWidth <= measured.viewport);
+        return measured;
+      }
+      const fit = await assertGeometry();
+      assert.ok(fit.inKey > 0 && fit.inMap > 0, "The dense fixture exercises both node label placements");
+      await capture("before", baseline);
+      await capture("fit");
+      await map.press("+");
+      await baselineMap.press("+");
+      const [detailCamera, baselineDetail] = await cameras();
+      assert.ok(detailCamera.state.zoom > fitCamera.state.zoom);
+      assert.deepEqual(detailCamera, baselineDetail, "Zoomed geometry and saved camera do not change");
+      const detail = await assertGeometry();
+      await capture("detail");
+      await map.press("Home");
+      await baselineMap.press("Home");
+      const [restored, baselineRestored] = await cameras();
+      assert.deepEqual(restored, baselineRestored, "Fit restores the original geometry");
+      assert.deepEqual(restored.state, fitCamera.state, "Fit restores the saved state");
+      await page.evaluate(() => {
+        window.labelsBaseline.handle.destroy();
+        document.getElementById("labels-baseline").remove();
+      });
+      t.diagnostic(`Fit: ${fit.inMap} map labels, ${fit.inKey} keyed labels, ${fit.pills} pills; ` +
+        `detail: ${detail.inMap} map labels, ${detail.inKey} keyed labels, ${detail.pills} pills`);
+      if (width === 797) {
+        const overflow = host.locator(".gn-record-overflow:not([hidden])").first();
+        const id = await overflow.getAttribute("data-network-label-node");
+        const connector = host.locator(`[data-network-label-for="${id}"]`);
+        await overflow.hover();
+        assert.equal(await connector.evaluate((line) => getComputedStyle(line).strokeOpacity), "1");
+        await page.mouse.move(0, 0);
+        assert.ok(Number(await connector.evaluate((line) => getComputedStyle(line).strokeOpacity)) < 1);
+        await map.locator('[data-network-node="greece"]').hover();
+        await map.getByRole("group", { name: "Members of Greece trip" }).waitFor();
+        await assertGeometry();
+        await capture("focus");
+        await page.evaluate(() => window.focusDashboard.handle.destroy());
+        await page.evaluate(focusDashboard, { ...fixture, crowded: false, anchoredLabels: true });
+        await waitForMapLayout(map);
+        const mixed = await assertGeometry();
+        assert.ok(mixed.pills > 0 && mixed.pills < mixed.expectedBands.length, "Both band placements are exercised");
+        await capture("mixed-bands");
+        await page.evaluate(() => window.focusDashboard.handle.destroy());
+        await page.evaluate(focusDashboard, { ...fixture, crowded: false, anchoredLabels: true,
+          bandPills: false, countPillContracts: true });
+        await waitForMapLayout(map);
+        const record = (id) => host.locator(`[data-network-label-node="${id}"]:not([hidden])`);
+        assert.equal(await record("book").textContent(), "Book club3 members");
+        assert.equal(await map.locator('.gn-count-pill[data-network-count-pill="book"]').count(), 0);
+        assert.equal(await record("choir").count(), 0);
+        assert.equal(await map.locator('.gn-count-pill[data-network-count-pill="choir"]').textContent(), "5");
+        await pickerFor(host).selectOption(key("node", "book"));
+        assert.equal(await map.locator(".gn-group-focus").getAttribute("aria-description"), "3 listed members");
+
+        await host.evaluate((element) => {
+          window.focusDashboard.handle.destroy();
+          element.style.transformOrigin = "top left";
+          element.style.transform = "translate(7.25px, 12.5px) scale(.9)";
+        });
+        await page.evaluate(focusDashboard, { ...fixture, anchoredLabels: true });
+        await waitForMapLayout(map);
+        const scaled = await assertGeometry();
+        assert.ok(scaled.inKey > 0, "The scaled host exercises keyed connectors");
+        await map.locator('[data-network-node="greece"]').hover();
+        await map.getByRole("group", { name: "Members of Greece trip" }).waitFor();
+        const scaledFocus = await assertGeometry();
+        assert.ok(scaledFocus.inKey > 0, "The scaled roster also exercises keyed connectors");
+      }
+    });
+  }
+});
+
+test("NET-Q: standalone labels clear SVG text and connect displaced records without a member fan", async (t) => {
+  const page = await open(t, { viewport: { width: 1000, height: 824 } });
+  const host = page.locator("#pill-case");
+  const map = host.locator(".gn-map");
+  const band = map.locator('[data-network-band-label="inner"]:not([hidden])');
+  const overlap = (a, b) => a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+  for (const [edgeLabel, scaled] of [[false, false], [true, false], [true, true]]) {
+    if (scaled) await page.setViewportSize({ width: 797, height: 824 });
+    await page.evaluate(async ({ edgeLabel, scaled }) => {
+      window.pillMount?.destroy();
+      const root = document.createElement("main");
+      root.id = "pill-case";
+      if (scaled) {
+        root.style.transformOrigin = "top left";
+        root.style.transform = "scale(.9)";
+      }
+      document.body.replaceChildren(root);
+      const { mountNetwork } = await import("/dist/network-browser.js");
+      const result = mountNetwork(root, {
+        nodes: [
+          { id: "hub", role: "center", kind: "person", label: "Hub" },
+          { id: "outer", role: "peer", kind: "person", bandId: "outer",
+            label: scaled ? "Synthetic outer contact ".repeat(48).trim() : "Synthetic outer network contact with a long display name" },
+        ],
+        edges: [{ id: "route", source: "hub", target: "outer", role: "direct", kind: "signal", label: "Signal" }],
+        bands: [{ id: "inner", label: "First interval" },
+          { id: "outer", label: "Second interval", rotationOffset: edgeLabel ? Math.PI / 6 : .94 }],
+        observation: { id: "synthetic" },
+      }, {
+        bandLabels: "on-ring", nodeLabels: scaled ? "anchored" : undefined,
+        motion: { level: "off" }, layout: { nodeRadius: 9, gap: 18 },
+        presentRing: (ring) => ring.kind === "band" && ring.band.id === "inner" ? { label: ring.band.label } : undefined,
+        presentEdge: () => edgeLabel ? { label: "Signal" } : undefined,
+      });
+      if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+      window.pillMount = result.value;
+    }, { edgeLabel, scaled });
+    await waitForMapLayout(map);
+    const preferred = await band.count() ? await band.boundingBox() : null;
+    if (edgeLabel) {
+      const label = await map.locator('[data-network-edge="route"] .gn-mark-text').boundingBox();
+      assert.ok(label && (!preferred || !overlap(preferred, label)),
+        `ring pill clears the relationship text at host scale ${scaled ? .9 : 1}`);
+      assert.equal(await host.locator('[data-network-band-label="inner"]:not([hidden])').count(), 1);
+    } else {
+      assert.ok(preferred, "the resting ring pill fits on the map");
+      const before = await transform(host);
+      await pickerFor(host).selectOption(key("node", "outer"));
+      const label = await map.locator("text.gn-label").boundingBox();
+      const placed = await band.count() ? await band.boundingBox() : null;
+      assert.ok(overlap(preferred, label), "the selected name conflicts with the old slot");
+      assert.ok(!placed || !overlap(placed, label), "the pill moves clear of the selected name");
+      assert.equal(await transform(host), before);
+    }
+    if (scaled) {
+      const entry = host.locator('.gn-band-overflow [data-network-label-node="outer"]:not([hidden])');
+      const line = host.locator('[data-network-label-for="outer"]:not([visibility])');
+      const target = await entry.boundingBox();
+      assert.ok(target, "the long standalone label moves to the key");
+      assert.equal(await line.count(), 1, "the standalone label retains a visible association");
+      const end = await line.evaluate((line) => {
+        const point = new DOMPoint(line.x2.baseVal.value, line.y2.baseVal.value).matrixTransform(line.getScreenCTM());
+        return { x: point.x, y: point.y };
+      });
+      assert.ok(end.x >= target.x && end.x <= target.x + target.width && Math.abs(end.y - target.y) <= .5,
+        "the standalone leader reaches the rendered key entry");
+    }
+  }
+});
+
+test("NET-Q: mark-bound labels wait for full-motion focus glides to settle", async (t) => {
+  const page = await open(t, { viewport: { width: 797, height: 824 }, reducedMotion: "no-preference" });
+  await page.evaluate(async () => {
+    window.GraphitiNetwork = await import("/dist/network-browser.js");
+    const root = document.createElement("main");
+    root.id = "label-motion";
+    document.body.replaceChildren(root);
+    window.labelGlides = [];
+    root.addEventListener("transitionrun", ({ target, propertyName }) => {
+      if (!target.matches(".gn-display-glide") || propertyName !== "transform") return;
+      const labels = root.querySelectorAll(".gn-captions :is(.gn-caption-record, .gn-band-pill):not([hidden])");
+      const connectors = root.querySelector(".gn-overflow-leaders");
+      window.labelGlides.push({ visibleLabels: [...labels].filter((label) => getComputedStyle(label).visibility === "visible").length,
+        connectors: getComputedStyle(connectors).opacity });
+    });
+  });
+  await page.evaluate(focusDashboard, { hostId: "label-motion", longBand: true, crowded: true, anchoredLabels: true, motion: "full" });
+  const map = page.locator("#label-motion .gn-map");
+  await waitForMapLayout(map);
+  for (let i = 0; i < 4; i++) await map.press("+");
+  await map.locator('[data-network-node="greece"]').hover();
+  await page.waitForFunction(() => window.labelGlides.length === 1 && !document.querySelector(".gn-labels-gliding"));
+  assert.deepEqual(await page.evaluate(() => window.labelGlides), [{ visibleLabels: 0, connectors: "0" }]);
+  const before = await page.locator('.gn-overflow-leaders [data-network-label-for]:not([visibility])').count();
+  assert.ok(before > 0, "keyed association returns once the roster settles");
+  await page.mouse.move(0, 0);
+  await page.waitForFunction(() => window.labelGlides.length === 2 && !document.querySelector(".gn-labels-gliding"));
+  assert.deepEqual(await page.evaluate(() => window.labelGlides[1]), { visibleLabels: 0, connectors: "0" });
+});
 
 test("NET-09: the ESM mount exposes the same compound member contract", async (t) => {
   const page = await open(t);

@@ -50,14 +50,22 @@ taller, wider and alternate card typography. The test adjusts lane offsets 136, 
 as needed to clip the source dots and show the corresponding destination
 stubs. For each edge it checks the visible name prefix, full accessible
 name, tab stop, no overlap and a leader within 128 CSS px of its own stub
-tip, then reveals Harbor with Enter. The later merger needs both incoming
-buttons packed into the same gap: side by side with taller cards, or
-stacked with reduced side padding when wider cards leave a vertical gap.
-At narrower gaps, `d24814b` drops Harbor with alternate card typography and
-both inputs with wider cards at offset 440. Wrapping `From` above the name
-fits both buttons without shrinking the text or covering a card.
-Hosted Ubuntu has no Verdana, so the wider-card variant is skipped on Linux;
-Windows still runs it.
+tip, then reveals Harbor with Enter. Packing compact buttons side by side
+or stacking them with `From` above the name can fit both without shrinking
+the text or covering a card. Before those changes, `d24814b` dropped Harbor
+with alternate card typography and both inputs with wider cards at offset 440.
+
+The original wider-card variant used Verdana. At scroll 432 in a 320×640
+Chromium 145.0.7632.6 viewport, Windows rendered both names and put Harbor's
+stub tip at (257.39, 502.56) CSS px. The [matched Ubuntu run](https://github.com/caltseng/graphiti/actions/runs/50668348512/job/156346479068)
+lacked Verdana and put the tip at (226.39, 502.56), with no visible Harbor name.
+Changing only the card font to Arial on Windows reproduced the Ubuntu tip
+coordinates; Harbor had a caption but no keyboard-reveal button. The wider
+variant now uses Arial or its metric-compatible Liberation Sans with explicit
+letter spacing. On Windows this puts the tip at (259.39, 502.56), close to the
+original Verdana geometry. Both platforms gate the same names and geometry
+at the original lane offsets, followed by the same keyboard reveal.
+
 At lane offset 432 with Arial 14px/1.4 card text, `f0f6a27` drops Harbor
 because the two controls do not fit in a single rectangle. Trying the wrapped
 control in a separate gap keeps both inputs named.
@@ -1986,6 +1994,44 @@ member tap selected its node; Tab moved to the first member. The display
 transform transitioned only at full motion; with the date slider on, the same
 muting and fading applied over its inline mark opacity. The browser bundle grew from
 65,082 to 68,509 bytes. These are synthetic Chromium results.
+
+On Windows with Playwright 1.58.2 Chromium, the dense NET-M fixture (330
+peers, 54 groups) produced a trailing-space text rectangle 0.03125 CSS px
+past the key at 320 CSS px with `white-space: pre-wrap`. With `break-spaces`,
+the full label still used three lines and fit within the same 258.8125 CSS px
+key. The map and key bounds did not change.
+
+### On-ring pills and anchored record labels (NET-Q)
+
+The [Fit, detail and phone mock](design/mocks/network/anchored-labels.svg)
+covers both in-map and keyed placements. The Chromium probe uses synthetic
+five-band maps with 385 records at 1440 CSS px and 1227 CSS px at 1.5×, and
+35 records at 797 CSS px at 1.5× and 320 CSS px, with real scrollbars.
+At Fit, one zoom step and restored Fit, the two mounts share a page so the
+comparison uses identical viewport and scrollbar geometry. Their map dimensions,
+scene transforms and saved camera state match exactly.
+It checks each visible caption block for clipping, overlap and ownership at
+all four corners, and checks for one exact-ID key entry and visible connector
+when no in-map placement fits. It measures both connector endpoints in
+rendered coordinates at Fit and with the roster open, also in a fractionally
+offset host scaled to 90%. A deliberately long band label exercises the
+wrapping fallback. The probe waits for the new map's layout after remounts,
+so it measures fitted marks rather than the initial provisional camera.
+Separate probes cover standalone band pills clearing a newly selected SVG
+name and relationship text, including in a scaled host with a keyed label
+and no member fan. They also cover compact count and label visibility options
+composing with anchored blocks, and hiding mark-bound labels and leaders
+during a full-motion glide.
+
+At desktop Fit, 5 names fit nearest their own marks and 380 moved intact to
+the key; after one zoom step, 5 fit and 326 moved to the key. At 797 CSS px,
+11 fit on the map, 24 moved to the key, and one band pill fit on its ring.
+At 320 CSS px, 2 fit on the map, 33 moved to the key, and all band pills
+moved to the key. The denser key costs vertical space, but does not steal
+space from the map. Quieter leaders keep the graph's relationships distinct;
+hovering the 12-member group in the side-panel capture makes one association
+easy to trace. This is browser evidence, not physical phone or assistive-
+technology validation.
 
 ### Stationary focus preview quarantine (NET-N)
 

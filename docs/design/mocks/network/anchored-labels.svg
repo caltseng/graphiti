@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 550" role="img" aria-labelledby="title desc">
+  <title id="title">Opt-in band pills and anchored record captions</title>
+  <desc id="desc">Synthetic examples at desktop Fit, zoomed desktop, and dense phone width. Band pills sit on rings or in the map key. Names and counts stay together; a leader ties a displaced block to its mark.</desc>
+  <style>
+    text { font: 14px system-ui, sans-serif; fill: #162f44 }
+    .heading { font-weight: 700 }
+    .map, .block { fill: #f7f9fc; stroke: #b4bec8 }
+    .ring { fill: none; stroke: #9daeba; stroke-width: 1.5 }
+    .pill { fill: #e8eff5; stroke: #9daeba }
+    .mark { fill: #245d80; stroke: #f7f9fc; stroke-width: 2 }
+    .caption { font-size: 12px; font-weight: 650 }
+    .secondary { font-size: 11px; fill: #374f60 }
+    .leader { fill: none; stroke: #537086; stroke-dasharray: 3 2 }
+  </style>
+  <rect width="1000" height="550" fill="#fff"/>
+  <text class="heading" x="16" y="25">Desktop: Fit</text>
+  <svg x="16" y="42" width="312" height="400" viewBox="0 0 312 400">
+    <rect class="map" x="1" y="1" width="310" height="398" rx="8"/>
+    <circle class="ring" cx="146" cy="180" r="63"/>
+    <circle class="ring" cx="146" cy="180" r="114"/>
+    <rect class="pill" x="147" y="116" width="62" height="19" rx="9"/>
+    <text class="caption" x="178" y="130" text-anchor="middle">Recent</text>
+    <rect class="pill" x="169" y="72" width="68" height="19" rx="9"/>
+    <text class="caption" x="203" y="86" text-anchor="middle">Earlier</text>
+    <circle class="mark" cx="83" cy="180" r="9"/>
+    <text class="caption" x="83" y="204" text-anchor="middle">Signal relay</text>
+    <text class="secondary" x="83" y="218" text-anchor="middle">5 listed</text>
+    <circle class="mark" cx="213" cy="273" r="8"/>
+    <text class="caption" x="213" y="297" text-anchor="middle">Ari Sen</text>
+    <text class="secondary" x="213" y="311" text-anchor="middle">Field contact</text>
+  </svg>
+  <text class="heading" x="344" y="25">Desktop: Zoomed</text>
+  <svg x="344" y="42" width="312" height="400" viewBox="0 0 312 400">
+    <rect class="map" x="1" y="1" width="310" height="398" rx="8"/>
+    <circle class="ring" cx="106" cy="242" r="108"/>
+    <circle class="ring" cx="106" cy="242" r="180"/>
+    <rect class="pill" x="129" y="139" width="62" height="19" rx="9"/>
+    <text class="caption" x="160" y="153" text-anchor="middle">Recent</text>
+    <rect class="pill" x="162" y="77" width="68" height="19" rx="9"/>
+    <text class="caption" x="196" y="91" text-anchor="middle">Earlier</text>
+    <circle class="mark" cx="213" cy="251" r="9"/>
+    <text class="caption" x="213" y="217" text-anchor="middle">Signal relay</text>
+    <text class="secondary" x="213" y="231" text-anchor="middle">5 listed</text>
+    <circle class="mark" cx="209" cy="275" r="8"/>
+    <text class="caption" x="209" y="300" text-anchor="middle">Ari Sen</text>
+    <text class="secondary" x="209" y="314" text-anchor="middle">Field contact</text>
+  </svg>
+  <text class="heading" x="672" y="25">Dense phone: 320 CSS px</text>
+  <svg x="672" y="42" width="320" height="472" viewBox="0 0 320 472">
+    <rect class="map" x="1" y="1" width="318" height="398" rx="8"/>
+    <circle class="ring" cx="159" cy="204" r="48"/>
+    <circle class="ring" cx="159" cy="204" r="85"/>
+    <rect class="pill" x="152" y="153" width="62" height="19" rx="9"/>
+    <text class="caption" x="183" y="167" text-anchor="middle">Recent</text>
+    <circle class="mark" cx="111" cy="204" r="9"/>
+    <text class="caption" x="100" y="181" text-anchor="middle">Signal relay</text>
+    <text class="secondary" x="100" y="194" text-anchor="middle">5 listed</text>
+    <circle class="mark" cx="139" cy="248" r="8"/>
+    <text class="caption" x="135" y="273" text-anchor="middle">Ari Sen</text>
+    <text class="secondary" x="135" y="287" text-anchor="middle">Field contact</text>
+    <circle class="mark" cx="212" cy="137" r="8"/>
+    <line class="leader" x1="203" y1="254" x2="182" y2="420"/>
+    <circle class="mark" cx="204" cy="245" r="9"/>
+    <rect class="pill" x="12" y="407" width="68" height="19" rx="9"/>
+    <text class="caption" x="46" y="421" text-anchor="middle">Earlier</text>
+    <rect class="block" x="134" y="420" width="95" height="36" rx="5"/>
+    <text class="caption" x="143" y="435">Coastal relay</text>
+    <text class="secondary" x="143" y="449">12 listed</text>
+  </svg>
+</svg>

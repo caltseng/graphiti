@@ -375,14 +375,50 @@ generated node or relationship name, including in the picker, without
 changing its value. A member may similarly provide `accessibleLabel`.
 Omitting these options preserves the original paged fan and generated names.
 
+#### On-ring pills and anchored record labels
+
+Set `bandLabels: "on-ring"` to paint `presentRing(ring, observation).label`
+as a small unnumbered pill. Pills share one upper-right angle per view, with
+a preference for 60 degrees above horizontal. Only pills whose full text
+fits without covering marks or other labels stay on the ring; the rest
+appear verbatim in the wrapping map key. No label is inferred from a ring number.
+
+Independently, set `nodeLabels: "anchored"` to show each visible node's name
+(`presentNode.label` or its canonical label) in one block with optional
+`presentNode.caption` or `group.countText`. The group count takes precedence
+unless `group.showCountCaption` is explicitly `false`; the count is not inferred
+from the roster. If neither line is supplied, `group.countPill` provides the
+second line and its accessible label supplies the expanded description. An
+anchored block replaces the separate name, count caption and rim pill;
+`showLabel: false` suppresses the block and leaves independent counts as
+configured. The canonical-name preview and full-cohort picker remain.
+
+The block prefers the space below its own mark, then flips or moves beside it.
+Every part of an in-map block must be closer to its own mark center than
+to any other. Otherwise the whole block moves to the wrapping map key with
+a dashed connector. Connectors are quieter as the key fills; pointing at
+the entry or mark or selecting the record emphasizes its connector.
+Both positions expose `data-network-label-node` with
+the exact node ID; a visible connector uses `data-network-label-for` with
+that same ID. Pills and their key entries expose `data-network-band-label`
+with the band ID (empty for the implicit threads ring). The key takes no space
+when empty and does not resize the map or change the camera. Labels are plain
+text, and neither option changes targets, roster controls, or selection.
+During a full-motion group focus glide, in-map blocks and pills and keyed
+connectors are hidden until their marks and rings settle.
+See the [Fit, detail and phone mock](../design/mocks/network/anchored-labels.svg).
+
 #### Group focus view
 
-At rest and with a roster open, focus-mode maps first try the shared gutter
+Without `bandLabels: "on-ring"`, at rest and with a roster open, focus-mode
+maps first try the shared gutter
 angle, then nearby angles on each ring. A label that cannot fit in full appears
 once in a wrapping key immediately below the map, outside its drawing area.
 The key uses actual ring numbers from the center outward, including gaps for
 unlabeled rings, and names the separate unbanded threads ring explicitly.
-It takes no space when all labels fit and does not move or shrink the map.
+Entries preserve host whitespace and wrap it within the key rather than letting
+spaces hang past its edge. The key takes no space when all labels fit and does
+not move or shrink the map.
 
 Set `memberFan: "focus"` to open the same whole-roster rings as a
 [focus view](../design/mocks/network/focus.svg). Opening a group keeps the

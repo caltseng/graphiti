@@ -195,9 +195,10 @@ Use [`centerEdges: "focused"`](docs/architecture/network.md#focused-center-edges
 to show center connections only as a subtle hint for the active node.
 2D hosts can opt in to [expanded member captions and resting group counts](docs/architecture/network.md#readable-names-cover-portraits-and-compound-members).
 They can also [show a whole roster in rings and supply reader-facing labels](docs/architecture/network.md#whole-roster-rings),
-or open a group as a [focus view with a fallback key for displaced ring labels](docs/architecture/network.md#group-focus-view),
+or open a group as a [focus view with a wrapping key for displaced ring labels](docs/architecture/network.md#group-focus-view),
 optionally as a stationary preview that never moves the map. A [stable camera](docs/architecture/network.md#browser-component)
 keeps the rendered zoom and center when host edits change the layout bounds.
+For crowded maps, [show unnumbered band pills and keep each name and count together](docs/architecture/network.md#on-ring-pills-and-anchored-record-labels).
 The 2D map supports a host-configured [observation date slider](docs/architecture/network.md#network-over-time).
 `graphiti/network-3d` adds the [optional spatial mount and mode switch](docs/architecture/network.md#3d-browser-component)
 with the same stylesheet, evidence callbacks and full-cohort picker.
