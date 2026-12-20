@@ -33,16 +33,27 @@ The [wire browser regression](../test/browser/timeline-wires.mjs) surrounds
 two two-input mergers and a split with 49 dated cards and survey relationships
 across seven lanes. It checks five exact-dated source dots at Fit and at
 1954–1990 detail in desktop Chromium at 1440×900 and 1227×870 at 1.5× device
-scale, and in vertical time at 320×640. It scrolls each source lane into view
-on the phone viewport. A passing name stays inside the visible plot, has a
+scale, and in vertical time at 320×640. On the phone it checks each centered
+source and both Harbor dots at the same partially scrolled Fit position
+(`scrollLeft = 224`). A passing name stays inside the visible plot, has a
 leader from its own source dot, is within 64 CSS px, leaves the full name
 available, and does not cover a card or visible caption.
 
 With the same fixture, viewports, scrollbars, and browser on Windows,
-`d9899b4` missed 28 of 30 leader-linked names within 64 CSS px. The revised
-placement met all 30 checks. Matched before/after captures are attached to
-the implementation PR. This is synthetic geometry evidence, not a cross-engine
-or ChurchTree integration result.
+`d9899b4` missed 30 of 32 leader-linked names, including both Harbor names
+in the between-lane view. The first PR revision (`9cdb337`) met the 30
+centered checks but failed at the between-lane position: one Harbor leader
+ran 95.5 CSS px and the other dot was unnamed. The revised placement passes
+all 32 checks; matched captures are attached to the implementation PR.
+
+A scroll regression expands the fixture to 1,125 relationships and steps
+through twelve 1px lane scrolls at 320×640 Fit. In the same local Chromium
+setup, the synchronous scroll handler took 2.6–8.8 ms on `d9899b4`,
+332.8–456.7 ms on `9cdb337`, and 4.7–9.3 ms with fixed-caption reuse. The first
+PR revision rebuilt 104–107 non-branch leaders each time; the revised
+renderer kept 103–104 leaders in place and restored one on one step.
+The regression asserts DOM reuse, not a timing cutoff. These are synthetic
+observations, not a cross-engine or ChurchTree integration result.
 
 ## Release blockers
 

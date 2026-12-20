@@ -216,6 +216,86 @@ test("A: split and merger origins stay named and joined at Fit and detail on des
   }
 });
 
+async function mountDenseJunctions(page, orientation, surveyCount) {
+  return page.evaluate(async ({ orientation, surveyCount }) => {
+    window.probe?.destroy();
+    const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const exact = value => ({ kind: "point", date: { value } });
+    const station = (id, label, lane, start, end, short) => ({
+      id, label, lane, short, kind: "station", at: { kind: "interval", start: { value: start },
+        end: end ? { kind: "known", date: { value: end } } : { kind: "ongoing" } },
+    });
+    const edge = (id, source, target, kind, at) => ({ id, source, target, kind, at: exact(at) });
+    const first = "1958-05-28", split = "1973-12-04", later = "1983-06-10";
+    const lanes = ["north", "west", "harbor", "bay", "sound", "coast", "archive"];
+    const nodes = [
+      station("north", "Northern Federation of Independent Coastal Observatories and Survey Stations", "north", "1910", first, "North Federation"),
+      station("west", "Western Association of Historical Marine Monitoring and Research Laboratories", "west", "1922", first, "West Association"),
+      station("harbor", "Harbor Observatory Network", "harbor", first, later),
+      station("bay", "Bay Interregional Federation for Ocean Safety and Tidal Survey Coordination", "bay", "1940", later, "Bay Federation"),
+      station("annex", "Harbor Annex", "sound", split),
+      station("union", "Union of Sound Stations", "coast", later),
+    ];
+    const edges = [
+      edge("north-merge", "north", "harbor", "merge", first),
+      edge("west-merge", "west", "harbor", "merge", first),
+      edge("harbor-split", "harbor", "annex", "split", split),
+      edge("harbor-merge", "harbor", "union", "merge", later),
+      edge("bay-merge", "bay", "union", "merge", later),
+    ];
+    const surveyDates = surveyCount === undefined ? ["1956-01-01", "1959-02-12", "1971-02-12", "1974-02-12",
+      "1981-02-12", "1984-02-12", "2000-02-12"] : Array.from({ length: surveyCount }, (_, i) =>
+      new Date(Date.UTC(1954, 0, 1 + i * 78)).toISOString().slice(0, 10));
+    for (const [laneIndex, lane] of lanes.entries()) {
+      for (const [i, at] of surveyDates.entries()) {
+        const id = `${lane}-${i}`;
+        const next = `${lanes[(laneIndex + 1) % lanes.length]}-${i}`;
+        nodes.push({ id, lane, label: `Station ${lane} ledger ${i + 1}`, kind: "event", at: exact(at) });
+        edges.push(edge(`survey-${id}`, id, next, "survey", at));
+      }
+    }
+    const model = createTimeline({ nodes, edges }, {
+      placementOf: n => n.at, edgePlacementOf: e => e.at, isStructural: e => e.kind !== "survey",
+      lanes: { order: lanes, of: n => n.lane },
+    });
+    if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+    const host = document.createElement("main");
+    document.body.replaceChildren(host);
+    window.probe = mountTimeline(host, model.value, {
+      initialView: { ...resetTimelineView(model.value), orientation }, nodeLabel: n => n.label,
+      presentationData: { shortLabel: n => n.short }, density: "compact", motion: { level: "off" },
+    });
+    return Object.fromEntries(edges.filter(e => e.kind !== "survey").map(e =>
+      [e.id, nodes.find(n => n.id === e.source).label]));
+  }, { orientation, surveyCount });
+}
+
+test("A: scrolling dense junctions keeps unrelated caption leaders in place", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 320, height: 640 } },
+    { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+  await mountDenseJunctions(page, "vertical", 160);
+  const plot = page.locator(".gt-viewport");
+  await plot.locator(".gt-detail-terminals [data-branch-route] .gt-route-source").first().waitFor({ state: "attached" });
+  const samples = await plot.evaluate(viewport => {
+    const leaders = () => [...viewport.querySelectorAll(".gt-calendar-wires .gt-calendar-route:not([data-branch-route]) .gt-leader")];
+    viewport.scrollLeft = 213;
+    viewport.dispatchEvent(new Event("scroll"));
+    return Array.from({ length: 12 }, (_, i) => {
+      const before = new Set(leaders());
+      viewport.scrollLeft = 214 + i;
+      const start = performance.now();
+      viewport.dispatchEvent(new Event("scroll"));
+      const ms = performance.now() - start;
+      const after = leaders();
+      return { ms, added: after.filter(node => !before.has(node)).length, retained: after.filter(node => before.has(node)).length };
+    });
+  });
+  if (process.env.GRAPHITI_JUNCTION_SCROLL_TIMINGS) t.diagnostic(JSON.stringify(samples));
+  assert.ok(samples.every(({ retained, added }) => retained > 10 && added < retained),
+    `small lane scrolls must not recreate most unrelated leaders: ${JSON.stringify(samples)}`);
+});
+
 for (const [width, height, orientation, deviceScaleFactor] of
   [[1440, 900, "horizontal", 1], [1227, 870, "horizontal", 1.5], [320, 640, "vertical", 1]]) {
   test(`A: dense Fit and detail keep all visible dated junctions named at ${width}px`, async (t) => {
@@ -223,56 +303,7 @@ for (const [width, height, orientation, deviceScaleFactor] of
       { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
     const screenshots = process.env.GRAPHITI_TIMELINE_SCREENSHOTS;
     const failures = [];
-    const predecessorNames = await page.evaluate(async orientation => {
-      window.probe?.destroy();
-      const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
-      const { mountTimeline } = await import("/dist/timeline-browser.js");
-      const exact = value => ({ kind: "point", date: { value } });
-      const station = (id, label, lane, start, end, short) => ({
-        id, label, lane, short, kind: "station", at: { kind: "interval", start: { value: start },
-          end: end ? { kind: "known", date: { value: end } } : { kind: "ongoing" } },
-      });
-      const edge = (id, source, target, kind, at) => ({ id, source, target, kind, at: exact(at) });
-      const first = "1958-05-28", split = "1973-12-04", later = "1983-06-10";
-      const lanes = ["north", "west", "harbor", "bay", "sound", "coast", "archive"];
-      const nodes = [
-        station("north", "Northern Federation of Independent Coastal Observatories and Survey Stations", "north", "1910", first, "North Federation"),
-        station("west", "Western Association of Historical Marine Monitoring and Research Laboratories", "west", "1922", first, "West Association"),
-        station("harbor", "Harbor Observatory Network", "harbor", first, later),
-        station("bay", "Bay Interregional Federation for Ocean Safety and Tidal Survey Coordination", "bay", "1940", later, "Bay Federation"),
-        station("annex", "Harbor Annex", "sound", split),
-        station("union", "Union of Sound Stations", "coast", later),
-      ];
-      const edges = [
-        edge("north-merge", "north", "harbor", "merge", first),
-        edge("west-merge", "west", "harbor", "merge", first),
-        edge("harbor-split", "harbor", "annex", "split", split),
-        edge("harbor-merge", "harbor", "union", "merge", later),
-        edge("bay-merge", "bay", "union", "merge", later),
-      ];
-      for (const [laneIndex, lane] of lanes.entries()) {
-        for (const [i, at] of ["1956-01-01", "1959-02-12", "1971-02-12", "1974-02-12",
-          "1981-02-12", "1984-02-12", "2000-02-12"].entries()) {
-          const id = `${lane}-${i}`;
-          const next = `${lanes[(laneIndex + 1) % lanes.length]}-${i}`;
-          nodes.push({ id, lane, label: `Station ${lane} ledger ${i + 1}`, kind: "event", at: exact(at) });
-          edges.push(edge(`survey-${id}`, id, next, "survey", at));
-        }
-      }
-      const model = createTimeline({ nodes, edges }, {
-        placementOf: n => n.at, edgePlacementOf: e => e.at, isStructural: e => e.kind !== "survey",
-        lanes: { order: lanes, of: n => n.lane },
-      });
-      if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
-      const host = document.createElement("main");
-      document.body.replaceChildren(host);
-      window.probe = mountTimeline(host, model.value, {
-        initialView: { ...resetTimelineView(model.value), orientation }, nodeLabel: n => n.label,
-        presentationData: { shortLabel: n => n.short }, density: "compact", motion: { level: "off" },
-      });
-      return Object.fromEntries(edges.filter(e => e.kind !== "survey").map(e =>
-        [e.id, nodes.find(n => n.id === e.source).label]));
-    }, orientation);
+    const predecessorNames = await mountDenseJunctions(page, orientation);
     for (const detail of [false, true]) {
       if (detail) await page.evaluate(() => window.probe.setView({ ...window.probe.getView(), domain: {
         start: Date.parse("1954-01-01") / 86400000, end: Date.parse("1990-01-01") / 86400000,
@@ -284,14 +315,18 @@ for (const [width, height, orientation, deviceScaleFactor] of
         ["harbor-split", "Harbor Observatory"], ["harbor-merge", "Harbor Observatory"],
         ["bay-merge", "Bay Interregional", "Bay Federation"],
       ];
-      for (const [id, prefix, short] of junctions) {
+      const probes = junctions.map(([id, prefix, short]) => ({ id, prefix, short, scroll: undefined }));
+      if (orientation === "vertical" && !detail) {
+        for (const [id, prefix, short] of junctions.slice(2, 4)) probes.push({ id, prefix, short, scroll: 224 });
+      }
+      for (const { id, prefix, short, scroll } of probes) {
         const dot = page.locator(`.gt-detail-terminals [data-route-ids='["${id}"]'] .gt-route-source`);
-        await dot.evaluate((node, vertical) => {
+        await dot.evaluate((node, { vertical, scroll }) => {
           if (!vertical) return;
           const clip = node.closest(".gt-viewport");
           const box = clip.getBoundingClientRect(), junction = node.getBoundingClientRect();
-          clip.scrollLeft += junction.left + junction.width / 2 - box.left - box.width / 2;
-        }, orientation === "vertical");
+          clip.scrollLeft = scroll ?? clip.scrollLeft + junction.left + junction.width / 2 - box.left - box.width / 2;
+        }, { vertical: orientation === "vertical", scroll });
         await nextFrame(page);
         const result = await viewport.evaluate((plot, { prefix, short, id, name, vertical }) => {
           const bounds = plot.getBoundingClientRect();
@@ -338,7 +373,7 @@ for (const [width, height, orientation, deviceScaleFactor] of
               overlaps(other.getBoundingClientRect(), byJunction.getBoundingClientRect())).map(el => el.textContent) : [] };
         }, { prefix, short, id, name: predecessorNames[id], vertical: orientation === "vertical" });
         if (!result.fullName || !result.readable || !result.junctionVisible || result.collisions.length)
-          failures.push({ width, detail, id, ...result });
+          failures.push({ width, detail, id, scroll, ...result });
       }
       if (screenshots) await page.screenshot({
         path: join(screenshots, `junctions-${width}-${detail ? "detail" : "fit"}.png`),

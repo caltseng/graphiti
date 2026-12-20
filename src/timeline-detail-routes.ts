@@ -12,6 +12,8 @@ import type { NormalizedPlacement } from "./temporal.js";
 import type { PlotVisibility } from "./timeline-visibility.js";
 
 type Rect = Point & LabelSize;
+type PredecessorCaption = { rect: Rect; text: string; compact: boolean };
+const predecessorReach = 64;
 const isBranch = ({ record, structural }: TimelineEdge<GraphEdge>) =>
   structural && (record.kind === "split" || record.kind === "merge" || record.kind === "merger");
 
@@ -91,10 +93,9 @@ function captionSpace(initial: readonly Rect[], cross: "x" | "y") {
   return {
     add,
     get length() { return placed.length; },
-    blocked(rect: Rect, gap: number) { return this.blocker(rect, gap) !== undefined; },
     /** The first placed rect the probe overlaps, so a search can test it first at nearby positions. */
-    blocker(rect: Rect, gap: number): Rect | undefined {
-      const overlaps = (other: Rect) => routeLabelOverlaps(rect, other, gap);
+    blocker(rect: Rect, gap: number, accept?: (other: Rect) => boolean): Rect | undefined {
+      const overlaps = (other: Rect) => routeLabelOverlaps(rect, other, gap) && (!accept || accept(other));
       const first = alongCell(rect[along] - gap), last = alongCell(rect[along] + rect[alongSpan] + gap);
       for (let i = cell(rect[cross] - gap); i <= cell(rect[cross] + rect[span] + gap); i++) {
         const hit = long.get(i)?.find(overlaps);
@@ -106,6 +107,9 @@ function captionSpace(initial: readonly Rect[], cross: "x" | "y") {
         }
       }
       return undefined;
+    },
+    forEachOverlap(rect: Rect, gap: number, visit: (other: Rect) => void) {
+      this.blocker(rect, gap, other => { visit(other); return false; });
     },
     reset(length: number) {
       while (placed.length > length) {
@@ -240,9 +244,16 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
   const originLeaders = element("g", {}, terminals);
   const coords = (p: Point) => `${p.x} ${p.y}`;
   const space = captionSpace(occupied, cross);
-  const onPathBlocked = (rect: Rect) => space.blocked(rect, 2);
+  const fixedSpace = reservePredecessors ? captionSpace([], cross) : undefined;
+  const fixedLabels = new Map<Rect, { hide(): void; show(): void }>();
+  let displaced = new Set<Rect>();
+  const displace = (rect: Rect) => fixedSpace?.forEachOverlap(rect, 3, other => displaced.add(other));
+  const blocker = (rect: Rect, gap: number, ignoreFixed = false) =>
+    space.blocker(rect, gap) ?? (!ignoreFixed ? fixedSpace?.blocker(rect, gap, other => !displaced.has(other)) : undefined);
+  const onPathBlocked = (rect: Rect) => blocker(rect, 2) !== undefined;
   // A leader can move a label, never its junction. Prefer the nearest clear space.
-  const nearest = (p: Point, box: LabelSize, radius: number, step = 16, region = bounds, gap = 3) => {
+  const nearest = (p: Point, box: LabelSize, radius: number, step = 16, region = bounds, gap = 3,
+    predecessor = false, ignoreFixed = false) => {
     const candidate = { ...box, x: 0, y: 0 };
     const maxX = region.x + region.width - box.width, maxY = region.y + region.height - box.height;
     const recent: Rect[] = [];
@@ -253,8 +264,10 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
         for (const dy of upper ? [upper, -upper] : [0]) {
           candidate.x = x;
           candidate.y = Math.max(region.y, Math.min(maxY, p.y + dy - box.height / 2));
+          if (predecessor && Math.hypot(Math.max(x - p.x, 0, p.x - x - box.width),
+            Math.max(candidate.y - p.y, 0, p.y - candidate.y - box.height)) > predecessorReach) continue;
           if (recent.some(other => routeLabelOverlaps(candidate, other, gap))) continue;
-          const hit = space.blocker(candidate, gap);
+          const hit = blocker(candidate, gap, ignoreFixed);
           if (!hit) return { ...candidate };
           if (recent.unshift(hit) > 4) recent.pop();
         }
@@ -272,38 +285,45 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
     button.removeAttribute("style");
     overflow.push(button);
   };
-  const fitPredecessor = (text: string, short: string | undefined, at: Point, endpoint: true | "origin", region: Rect) => {
-    const full = measure(text, endpoint);
-    const near = nearest(at, full, 48, 8, region);
-    if (near) return { rect: near, text, compact: false };
-    const wrap = measure(text, endpoint, true);
-    if (wrap.width < full.width) {
-      const rect = nearest(at, wrap, 64, 8, region);
-      if (rect) return { rect, text, compact: false };
-    }
-    if (short && short !== text) {
-      const rect = nearest(at, measure(short, endpoint), 64, 8, region);
-      if (rect) return { rect, text: short, compact: false };
-    }
+  const fitPredecessor = (text: string, short: string | undefined, at: Point, endpoint: true | "origin", region: Rect,
+    compactOnly = false, ignoreFixed = true): PredecessorCaption | undefined => {
     const compact = short || text;
-    const widths = endpoint === "origin" ? [96, 72, 48] : [112, 88];
-    for (const width of widths) {
-      const rect = nearest(at, measure(compact, endpoint, width), 64, 4, region);
-      if (rect) return { rect, text: compact, compact: true };
+    if (!compactOnly) {
+      const full = measure(text, endpoint);
+      const near = nearest(at, full, 48, 8, region, 3, true, ignoreFixed);
+      if (near) return { rect: near, text, compact: false };
+      const wrap = measure(text, endpoint, true);
+      if (wrap.width < full.width) {
+        const rect = nearest(at, wrap, 64, 8, region, 3, true, ignoreFixed);
+        if (rect) return { rect, text, compact: false };
+      }
+      if (short && short !== text) {
+        const rect = nearest(at, measure(short, endpoint), 64, 8, region, 3, true, ignoreFixed);
+        if (rect) return { rect, text: short, compact: false };
+      }
+      const widths = endpoint === "origin" ? [96, 72, 48] : [112, 88];
+      for (const width of widths) {
+        const rect = nearest(at, measure(compact, endpoint, width), 64, 4, region, 3, true, ignoreFixed);
+        if (rect) return { rect, text: compact, compact: true };
+      }
     }
     // Keep more of the name by giving up the decorative gap before shrinking the text box again.
-    const tight = endpoint === "origin" ? [40, 36, 32] : [72, 64];
+    const minimum = endpoint === "origin" ? Math.max(32, measure(`${Array.from(compact).slice(0, 2).join("")}\u2026`, endpoint).width) : 64;
+    const tight = compactOnly ? [minimum] : endpoint === "origin" ? [40, 36, minimum] : [72, minimum];
     for (const width of tight) {
-      const rect = nearest(at, measure(compact, endpoint, width), 64, 2, region, 1);
+      const rect = nearest(at, measure(compact, endpoint, width), 64, 2, region, 1, true, ignoreFixed);
       if (rect) return { rect, text: compact, compact: true };
     }
-    const rect = nearest(at, measure(compact, endpoint, tight.at(-1)!), 128, 4, region, 1);
+    // The probe moves the box center; its nearest edge can still make a short leader.
+    const box = measure(compact, endpoint, minimum);
+    const radius = Math.ceil((Math.SQRT2 * predecessorReach + (box.width + box.height) / 2) / 2) * 2;
+    const rect = nearest(at, box, radius, 2, region, 1, true, ignoreFixed);
     if (rect) return { rect, text: compact, compact: true };
     return undefined;
   };
   const put = (button: HTMLButtonElement, text: string, p: Point, parent: SVGGElement,
     curve?: { path: PathGeometry; length: number }, retained = false, region = bounds,
-    predecessor?: { short: string | undefined }) => {
+    predecessor?: { short: string | undefined }, fixed = false) => {
     const endpoint = button.classList.contains("gt-wire-stub");
     const named = predecessor && fitPredecessor(text, predecessor.short, p, true, region);
     if (endpoint && button.textContent !== (named?.text ?? text)) button.textContent = named?.text ?? text;
@@ -323,9 +343,21 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
     }
     const leader = !onPath ? labelLeader(p, rect, parent) : undefined;
     button.classList.add("gt-edge-label", "gt-edge-label-text");
-    fit(button, rect.x, rect.y, rect, labels);
-    visibility?.layer(button, rect, () => retained || Boolean(retainControl?.(button)));
-    space.add(rect);
+    const mount = () => {
+      fit(button, rect.x, rect.y, rect, labels);
+      visibility?.layer(button, rect, () => retained || Boolean(retainControl?.(button)));
+    };
+    mount();
+    if (fixed && fixedSpace) {
+      fixedSpace.add(rect);
+      fixedLabels.set(rect, {
+        hide() { visibility?.forget(button); button.remove(); leader?.remove(); },
+        show() { if (leader) parent.append(leader); mount(); },
+      });
+    } else {
+      space.add(rect);
+      if (named) displace(rect);
+    }
     return leader;
   };
   const scrolling: { a: number; b?: number; paint: (aVisible: boolean, bVisible: boolean) => void }[] = [];
@@ -406,10 +438,9 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
       };
       const fixed = permanent && !branch ? createTip() : undefined;
       let leader: SVGLineElement | undefined;
-      if (fixed && nameTip) permanentTips.push(() => {
-        leader?.remove();
-        leader = put(fixed, text, tip, wire, undefined, retained || Boolean(retainAction?.(fixed.dataset.gtAction!)));
-      });
+      if (fixed && nameTip) permanentTips.push(() =>
+        put(fixed, text, tip, wire, undefined, retained || Boolean(retainAction?.(fixed.dataset.gtAction!)),
+          bounds, undefined, true));
       let button = fixed;
       let neededOverflow = false;
       const paint = (show: boolean, neitherVisible: boolean) => {
@@ -557,7 +588,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
         let leader: SVGLineElement | undefined;
         const place = () => {
           leader?.remove();
-          leader = put(badge, caption, anchor, wire, labelCurve, retained);
+          leader = put(badge, caption, anchor, wire, labelCurve, retained, bounds, undefined, !branch);
           const text = overflow.at(-1) === badge ? title : caption;
           if (badge.textContent !== text) badge.textContent = text;
         };
@@ -598,9 +629,8 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
     if (label) { visibility?.forget(label); label.remove(); }
     if (leader) { visibility?.forget(leader); leader.remove(); }
   };
-  const paintOrigin = (origin: Origin, region: Rect) => {
-    const { at, text, short, exact } = origin;
-    const named = exact ? fitPredecessor(text, short, at, "origin", region) : undefined;
+  const paintOrigin = (origin: Origin, region: Rect, named?: PredecessorCaption) => {
+    const { at, text, exact } = origin;
     let rect = named?.rect;
     if (!exact) {
       const full = measure(text, "origin");
@@ -630,7 +660,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
     space.add(rect);
   };
   const fixedCaptions = view.focusedLane !== undefined ? [...permanentTips, ...captions] : [...captions, ...permanentTips];
-  if (!reservePredecessors) yield* placeCaptions(fixedCaptions);
+  yield* placeCaptions(fixedCaptions);
   const fixedRects = space.length, fixedOverflow = overflow.length;
   let prior: string | undefined, lastNear = NaN, lastFar = NaN;
   return { terminals, overflow, paintLaneContinuations: (scroll: number, near = scroll + axisCross, far = scroll + detail.viewportCross,
@@ -649,21 +679,52 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
     placedBranchTip = false;
     space.reset(fixedRects);
     overflow.length = fixedOverflow;
-    const overscan: Origin[] = [], secondary: Origin[] = [];
+    const previousDisplaced = displaced;
+    displaced = new Set();
+    const overscan: Origin[] = [], secondary: Origin[] = [], required: Origin[] = [];
     for (const origin of origins.values()) {
       if (outside(origin.at[cross])) clearOrigin(origin);
       else if (!timeVisible(origin.at)) overscan.push(origin);
-      else if (origin.exact) paintOrigin(origin, visibleBounds);
+      else if (origin.exact) required.push(origin);
       else secondary.push(origin);
+    }
+    const planNames = (order: readonly Origin[], compactOnly: boolean) => {
+      const placements = new Map<Origin, PredecessorCaption>();
+      for (const origin of order) {
+        const named = fitPredecessor(origin.text, origin.short, origin.at, "origin", visibleBounds, compactOnly);
+        if (named) { placements.set(origin, named); space.add(named.rect); }
+      }
+      space.reset(fixedRects);
+      return placements;
+    };
+    let placements = planNames(required, false);
+    if (placements.size < required.length && required.length > 1) {
+      // A wider name can use the only slot a neighbor can reach.
+      const missing = required.filter(origin => !placements.has(origin));
+      const compact = planNames([...missing, ...placements.keys()], true);
+      if (compact.size > placements.size) {
+        for (const [origin, original] of placements) {
+          if (compact.has(origin) && !Array.from(compact).some(([other, named]) =>
+            other !== origin && routeLabelOverlaps(original.rect, named.rect, 3))) compact.set(origin, original);
+        }
+        placements = compact;
+      }
+    }
+    for (const origin of required) {
+      const named = placements.get(origin);
+      if (named) displace(named.rect);
+      paintOrigin(origin, visibleBounds, named);
     }
     predecessorTips.length = continuationTips.length = 0;
     scrolling.forEach(({ paint }, i) => paint(mask[i] === "1" || mask[i] === "3", mask[i] === "2" || mask[i] === "3"));
     for (const place of predecessorTips) place();
-    // Cards remain fixed; relationship badges and destination tips yield to visible predecessor names.
-    if (reservePredecessors) for (const place of fixedCaptions) place();
+    // Keep fixed captions and leaders in place unless a new predecessor name needs their slot.
+    for (const rect of displaced) if (!previousDisplaced.has(rect)) fixedLabels.get(rect)!.hide();
+    for (const rect of previousDisplaced) if (!displaced.has(rect)) fixedLabels.get(rect)!.show();
     for (const origin of secondary) paintOrigin(origin, visibleBounds);
     // Keep names ready for panning, without letting offscreen names displace visible ones.
-    for (const origin of overscan) paintOrigin(origin, laneBounds);
+    for (const origin of overscan) paintOrigin(origin, laneBounds, origin.exact
+      ? fitPredecessor(origin.text, origin.short, origin.at, "origin", laneBounds, false, false) : undefined);
     for (const place of continuationTips) place();
     // The named junction and continuation take priority over the event badge.
     for (const place of branchCaptions) place();

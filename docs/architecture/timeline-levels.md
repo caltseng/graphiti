@@ -420,9 +420,13 @@ the rail intact; merger inputs take separate curves to the new record even
 when grouped predecessors share a rail and date. The
 junction does not turn an imprecise or missing date into an exact one.
 For visible exact-dated junctions, predecessor names and incoming `From`
-continuations reserve space around cards before optional relationship captions
-and outgoing tips. Names try the full text, a wrap, the host's `shortLabel`,
-then an ellipsis, and use a short leader when they cannot sit beside the mark.
+continuations take priority over optional relationship captions and outgoing
+tips, but never displace cards. Fixed captions are placed once per plot;
+scrolling hides and restores only the fixed captions that intersect the
+required name placements. Names try the full text, a wrap, the host's
+`shortLabel`, then an ellipsis. If names compete for a slot, placement retries
+with compact names before giving up the nearby slot. Leaders stay anchored to
+their marks and span at most 64 plot CSS px for names at dated source dots.
 The relationship's accessible name and the relationship list retain the full
 name. If both lanes cannot fit, the visible end names the offscreen endpoint.
 At a visible time boundary,
