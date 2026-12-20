@@ -240,11 +240,24 @@ evidence in the re-enabling PR.
 | Quarantined probe | Observed symptom | Hosted evidence |
 | --- | --- | --- |
 | Vertical production motion (M0) | 52-53 ms task against the 50 ms limit; frame p95 met budget | [Failure](https://github.com/caltseng/graphiti/actions/runs/49954820137), [failure](https://github.com/caltseng/graphiti/actions/runs/49954798497), [fresh pass](https://github.com/caltseng/graphiti/actions/runs/49974307089) |
-| Observatory 10,000-record vertical scale (P0-11) | Decades zoom took 885.7 and 925.4 ms on Xeon Platinum 8573C and 899.1 ms on EPYC 7763, against the unchanged 850 ms budget | [Xeon failure](https://github.com/caltseng/graphiti/actions/runs/50546465244/job/155969440287), [Xeon failure](https://github.com/caltseng/graphiti/actions/runs/50546018013/job/155964249612), [EPYC failure](https://github.com/caltseng/graphiti/actions/runs/50540307549/job/155946411491) |
 
-Only the 10,000-record vertical scale case moves to the non-blocking job,
-which still checks all four zoom budgets for that case. The required job
-continues to run the other Observatory scale cases.
+The Observatory 10,000-record vertical scale probe (P0-11) is back in the
+required **Measure Observatory timeline scale** step. The [quarantine PR](https://github.com/caltseng/graphiti/pull/174)
+recorded Decades misses on Xeon Platinum 8573C and EPYC 7763 against the
+850 ms limit. After the [Decades fix](https://github.com/caltseng/graphiti/pull/176)
+merged, 20 consecutive fresh Timeline browser dispatches on `main` at
+`f8df4b7f7241a449c4027be569ed42936c0b83f4` explicitly reported P0-11 passing
+in the quarantine job. Each was a first attempt with unchanged assertions
+and all four zoom budgets enabled, without trace instrumentation.
+
+| Hosted CPU | First-attempt runs |
+| --- | --- |
+| Intel Xeon Platinum 8573C | [50556496204](https://github.com/caltseng/graphiti/actions/runs/50556496204/attempts/1), [50556506420](https://github.com/caltseng/graphiti/actions/runs/50556506420/attempts/1) |
+| AMD EPYC 7763 | [50556462312](https://github.com/caltseng/graphiti/actions/runs/50556462312/attempts/1), [50556477111](https://github.com/caltseng/graphiti/actions/runs/50556477111/attempts/1), [50556511501](https://github.com/caltseng/graphiti/actions/runs/50556511501/attempts/1) |
+| AMD EPYC 9V74 | [50556457101](https://github.com/caltseng/graphiti/actions/runs/50556457101/attempts/1), [50556486476](https://github.com/caltseng/graphiti/actions/runs/50556486476/attempts/1), [50556491014](https://github.com/caltseng/graphiti/actions/runs/50556491014/attempts/1), [50556501420](https://github.com/caltseng/graphiti/actions/runs/50556501420/attempts/1), [50556541638](https://github.com/caltseng/graphiti/actions/runs/50556541638/attempts/1) |
+| AMD EPYC 9V45 | [50556472337](https://github.com/caltseng/graphiti/actions/runs/50556472337/attempts/1), [50556481853](https://github.com/caltseng/graphiti/actions/runs/50556481853/attempts/1) |
+| Intel Xeon 6973P-C | [50556467686](https://github.com/caltseng/graphiti/actions/runs/50556467686/attempts/1), [50556516749](https://github.com/caltseng/graphiti/actions/runs/50556516749/attempts/1), [50556522099](https://github.com/caltseng/graphiti/actions/runs/50556522099/attempts/1) |
+| Intel Xeon 6975P-C | [50556527246](https://github.com/caltseng/graphiti/actions/runs/50556527246/attempts/1), [50556531894](https://github.com/caltseng/graphiti/actions/runs/50556531894/attempts/1), [50556536408](https://github.com/caltseng/graphiti/actions/runs/50556536408/attempts/1), [50556546619](https://github.com/caltseng/graphiti/actions/runs/50556546619/attempts/1), [50556551505](https://github.com/caltseng/graphiti/actions/runs/50556551505/attempts/1) |
 
 The 1440x900 WWII calendar preview check returned to the required gate
 after [32 consecutive fresh passes on six hosted CPU models](timeline-wwii-preview-evidence.md),
