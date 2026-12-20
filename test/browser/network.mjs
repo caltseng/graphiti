@@ -77,7 +77,6 @@ test("NET-Q: band pills and atomic name/count blocks fit or retain their mark in
         const mapBounds = map.getBoundingClientRect();
         const viewport = map.querySelector(":scope > svg").getBoundingClientRect();
         const keyBounds = root.querySelector(".gn-band-overflow").getBoundingClientRect();
-        const layer = root.querySelector(".gn-overflow-leaders").getBoundingClientRect();
         const marks = [...map.querySelectorAll("[data-network-node]")].map((node) => {
           const bounds = node.querySelector(".gn-node-shape").getBoundingClientRect();
           return { id: node.dataset.networkNode, bounds, center: midpoint(bounds) };
@@ -126,11 +125,19 @@ test("NET-Q: band pills and atomic name/count blocks fit or retain their mark in
             } else {
               inKey++;
               const line = lines.get(id);
-              const x1 = line?.x1.baseVal.value + layer.left, y1 = line?.y1.baseVal.value + layer.top;
-              const x2 = line?.x2.baseVal.value + layer.left, y2 = line?.y2.baseVal.value + layer.top;
-              if (!line || distance(x1, y1, owner.center) > Math.hypot(owner.bounds.width, owner.bounds.height) / 2 + 1 ||
-                x2 < bounds.left || x2 > bounds.right || Math.abs(y2 - bounds.top) > .5) errors.push(`${id}: missing association`);
-              else if (!(Number(getComputedStyle(line).strokeOpacity) > 0)) errors.push(`${id}: invisible connector`);
+              const matrix = line?.getScreenCTM();
+              if (!matrix) errors.push(`${id}: missing connector`);
+              else {
+                const start = new DOMPoint(line.x1.baseVal.value, line.y1.baseVal.value).matrixTransform(matrix);
+                const end = new DOMPoint(line.x2.baseVal.value, line.y2.baseVal.value).matrixTransform(matrix);
+                const startDistance = distance(start.x, start.y, owner.center);
+                const maxStart = Math.hypot(owner.bounds.width, owner.bounds.height) / 2 + 1;
+                if (!(startDistance <= maxStart)) errors.push(`${id}: connector starts ${startDistance.toFixed(2)}px from mark (max ${maxStart.toFixed(2)}px)`);
+                if (!(end.x >= bounds.left && end.x <= bounds.right && Math.abs(end.y - bounds.top) <= .5)) {
+                  errors.push(`${id}: connector misses key (x=${(end.x - bounds.left).toFixed(2)}/${bounds.width.toFixed(2)}px, y=${(end.y - bounds.top).toFixed(2)}px from top)`);
+                }
+                if (!(Number(getComputedStyle(line).strokeOpacity) > 0)) errors.push(`${id}: invisible connector`);
+              }
             }
             const secondary = { greece: "12 listed", choir: "5 listed", team: "Members unlinked", p0: "Field contact" }[id];
             if (secondary && entry.querySelector(".gn-record-secondary")?.textContent !== secondary) errors.push(`${id}: split caption`);
@@ -212,6 +219,20 @@ test("NET-Q: band pills and atomic name/count blocks fit or retain their mark in
         assert.equal(await map.locator('.gn-count-pill[data-network-count-pill="choir"]').textContent(), "5");
         await pickerFor(host).selectOption(key("node", "book"));
         assert.equal(await map.locator(".gn-group-focus").getAttribute("aria-description"), "3 listed members");
+
+        await host.evaluate((element) => {
+          window.focusDashboard.handle.destroy();
+          element.style.transformOrigin = "top left";
+          element.style.transform = "translate(7.25px, 12.5px) scale(.9)";
+        });
+        await page.evaluate(focusDashboard, { ...fixture, anchoredLabels: true });
+        await waitForMapLayout(map);
+        const scaled = await assertGeometry();
+        assert.ok(scaled.inKey > 0, "The scaled host exercises keyed connectors");
+        await map.locator('[data-network-node="greece"]').hover();
+        await map.getByRole("group", { name: "Members of Greece trip" }).waitFor();
+        const scaledFocus = await assertGeometry();
+        assert.ok(scaledFocus.inKey > 0, "The scaled roster also exercises keyed connectors");
       }
     });
   }

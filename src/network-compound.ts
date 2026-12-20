@@ -434,23 +434,36 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       !bandCaptions.some(({ overflow }) => overflow && !overflow.hidden) &&
       !displacedRecords.length;
     if (overflowLeaders && displacedRecords.length) {
+      // Projected nodes are in map units; key entries are measured in the viewport.
+      const mapToScreen = offsetLayer.ownerSVGElement?.getScreenCTM();
+      const leadersToScreen = overflowLeaders.getScreenCTM();
+      if (!mapToScreen || !leadersToScreen ||
+        !(mapToScreen.a * mapToScreen.d - mapToScreen.b * mapToScreen.c) ||
+        !(leadersToScreen.a * leadersToScreen.d - leadersToScreen.b * leadersToScreen.c)) {
+        for (const { connector } of displacedRecords) connector.setAttribute("visibility", "hidden");
+        return;
+      }
+      const screenToMap = mapToScreen.inverse();
+      const screenToLeaders = leadersToScreen.inverse();
+      const mapToLeaders = screenToLeaders.multiply(mapToScreen);
       overflowLeaders.style.setProperty("--gn-leader-opacity", String(clamp(4.4 / displacedRecords.length, .045, .55)));
-      const origin = overflowLeaders.getBoundingClientRect(), map = surface.getBoundingClientRect();
       const entries = displacedRecords.map(({ overflow }) => overflow.getBoundingClientRect());
       for (const [index, { id, connector }] of displacedRecords.entries()) {
         const point = visible.get(id)!;
-        const x = point.x + map.left + surface.clientLeft - origin.left;
-        const y = point.y + map.top + surface.clientTop - origin.top;
-        const entry = entries[index]!;
-        const endX = clamp(x, entry.left - origin.left + 4, entry.right - origin.left - 4);
-        const endY = entry.top - origin.top;
-        const dx = endX - x, dy = endY - y;
+        const center = new win.DOMPoint(point.x, point.y).matrixTransform(mapToScreen);
+        const { left, right, top, width } = entries[index]!;
+        const inset = Math.min(4, width / 2);
+        const destination = new win.DOMPoint(clamp(center.x, left + inset, right - inset), top);
+        const inMap = destination.matrixTransform(screenToMap);
+        const dx = inMap.x - point.x, dy = inMap.y - point.y;
         const length = Math.hypot(dx, dy);
         const offset = Math.min(radius, length) / (length || 1);
-        connector.setAttribute("x1", String(x + dx * offset));
-        connector.setAttribute("y1", String(y + dy * offset));
-        connector.setAttribute("x2", String(endX));
-        connector.setAttribute("y2", String(endY));
+        const start = new win.DOMPoint(point.x + dx * offset, point.y + dy * offset).matrixTransform(mapToLeaders);
+        const end = destination.matrixTransform(screenToLeaders);
+        connector.setAttribute("x1", String(start.x));
+        connector.setAttribute("y1", String(start.y));
+        connector.setAttribute("x2", String(end.x));
+        connector.setAttribute("y2", String(end.y));
         connector.removeAttribute("visibility");
       }
     }

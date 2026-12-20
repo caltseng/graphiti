@@ -1984,8 +1984,10 @@ comparison uses identical viewport and scrollbar geometry. Their map dimensions,
 scene transforms and saved camera state match exactly.
 It checks each visible caption block for clipping, overlap and ownership at
 all four corners, and checks for one exact-ID key entry and visible connector
-when no in-map placement fits. It also includes a deliberately long band
-label to exercise the wrapping fallback. Separate probes cover standalone
+when no in-map placement fits. It measures both connector endpoints in
+rendered coordinates at Fit and with the roster open, also in a fractionally
+offset host scaled to 90%. A deliberately long band label exercises the
+wrapping fallback. Separate probes cover standalone
 band pills clearing a newly selected SVG name and relationship text, compact
 count and label visibility options composing with anchored blocks, and
 mark-bound labels and leaders being hidden during a full-motion glide.
