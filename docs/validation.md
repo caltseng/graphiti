@@ -27,6 +27,23 @@ Before the fix it moves the leading edge about 185 days; the regression requires
 it to hold until the final lift, then settle normally unless the last steering
 contact was canceled.
 
+### Dense split and merger names (A)
+
+The [wire browser regression](../test/browser/timeline-wires.mjs) surrounds
+two two-input mergers and a split with 49 dated cards and survey relationships
+across seven lanes. It checks five exact-dated source dots at Fit and at
+1954–1990 detail in desktop Chromium at 1440×900 and 1227×870 at 1.5× device
+scale, and in vertical time at 320×640. It scrolls each source lane into view
+on the phone viewport. A passing name stays inside the visible plot, has a
+leader from its own source dot, is within 64 CSS px, leaves the full name
+available, and does not cover a card or visible caption.
+
+With the same fixture, viewports, scrollbars, and browser on Windows,
+`d9899b4` missed 28 of 30 leader-linked names within 64 CSS px. The revised
+placement met all 30 checks. Matched before/after captures are attached to
+the implementation PR. This is synthetic geometry evidence, not a cross-engine
+or ChurchTree integration result.
+
 ## Release blockers
 
 Before a public release, establish an API and compatibility policy, complete

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { test } from "node:test";
 import { assertCitations } from "./citations-helpers.mjs";
 import { dayAt, focusedMark, geometry, labelOverlaps, nextFrame, pageFor, span, viewOf } from "./timeline-helpers.mjs";
@@ -192,9 +193,10 @@ test("A: split and merger origins stay named and joined at Fit and detail on des
           await revealHeight(650);
           await nextFrame(page);
           await westTip.evaluate(button => button.focus({ preventScroll: true }));
-          await revealHeight(130);
+          await revealHeight(8);
           await nextFrame(page);
-          assert.equal(await westTip.count(), 0, "an unfitted continuation leaves the plot and its tab order");
+          assert.equal(await westTip.evaluateAll(tips => tips.filter(tip => tip.tabIndex >= 0).length), 0,
+            "a continuation that cannot fit even after shortening leaves the tab order");
           assert.ok(await viewport.evaluate((v, left) => document.activeElement === v && v.scrollLeft === left, laneScroll),
             "clipping the focused continuation hands focus to the chart without jumping lanes");
           await revealHeight(650);
@@ -213,6 +215,138 @@ test("A: split and merger origins stay named and joined at Fit and detail on des
     }
   }
 });
+
+for (const [width, height, orientation, deviceScaleFactor] of
+  [[1440, 900, "horizontal", 1], [1227, 870, "horizontal", 1.5], [320, 640, "vertical", 1]]) {
+  test(`A: dense Fit and detail keep all visible dated junctions named at ${width}px`, async (t) => {
+    const page = await pageFor(t, { viewport: { width, height }, deviceScaleFactor },
+      { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+    const screenshots = process.env.GRAPHITI_TIMELINE_SCREENSHOTS;
+    const failures = [];
+    const predecessorNames = await page.evaluate(async orientation => {
+      window.probe?.destroy();
+      const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
+      const { mountTimeline } = await import("/dist/timeline-browser.js");
+      const exact = value => ({ kind: "point", date: { value } });
+      const station = (id, label, lane, start, end, short) => ({
+        id, label, lane, short, kind: "station", at: { kind: "interval", start: { value: start },
+          end: end ? { kind: "known", date: { value: end } } : { kind: "ongoing" } },
+      });
+      const edge = (id, source, target, kind, at) => ({ id, source, target, kind, at: exact(at) });
+      const first = "1958-05-28", split = "1973-12-04", later = "1983-06-10";
+      const lanes = ["north", "west", "harbor", "bay", "sound", "coast", "archive"];
+      const nodes = [
+        station("north", "Northern Federation of Independent Coastal Observatories and Survey Stations", "north", "1910", first, "North Federation"),
+        station("west", "Western Association of Historical Marine Monitoring and Research Laboratories", "west", "1922", first, "West Association"),
+        station("harbor", "Harbor Observatory Network", "harbor", first, later),
+        station("bay", "Bay Interregional Federation for Ocean Safety and Tidal Survey Coordination", "bay", "1940", later, "Bay Federation"),
+        station("annex", "Harbor Annex", "sound", split),
+        station("union", "Union of Sound Stations", "coast", later),
+      ];
+      const edges = [
+        edge("north-merge", "north", "harbor", "merge", first),
+        edge("west-merge", "west", "harbor", "merge", first),
+        edge("harbor-split", "harbor", "annex", "split", split),
+        edge("harbor-merge", "harbor", "union", "merge", later),
+        edge("bay-merge", "bay", "union", "merge", later),
+      ];
+      for (const [laneIndex, lane] of lanes.entries()) {
+        for (const [i, at] of ["1956-01-01", "1959-02-12", "1971-02-12", "1974-02-12",
+          "1981-02-12", "1984-02-12", "2000-02-12"].entries()) {
+          const id = `${lane}-${i}`;
+          const next = `${lanes[(laneIndex + 1) % lanes.length]}-${i}`;
+          nodes.push({ id, lane, label: `Station ${lane} ledger ${i + 1}`, kind: "event", at: exact(at) });
+          edges.push(edge(`survey-${id}`, id, next, "survey", at));
+        }
+      }
+      const model = createTimeline({ nodes, edges }, {
+        placementOf: n => n.at, edgePlacementOf: e => e.at, isStructural: e => e.kind !== "survey",
+        lanes: { order: lanes, of: n => n.lane },
+      });
+      if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+      const host = document.createElement("main");
+      document.body.replaceChildren(host);
+      window.probe = mountTimeline(host, model.value, {
+        initialView: { ...resetTimelineView(model.value), orientation }, nodeLabel: n => n.label,
+        presentationData: { shortLabel: n => n.short }, density: "compact", motion: { level: "off" },
+      });
+      return Object.fromEntries(edges.filter(e => e.kind !== "survey").map(e =>
+        [e.id, nodes.find(n => n.id === e.source).label]));
+    }, orientation);
+    for (const detail of [false, true]) {
+      if (detail) await page.evaluate(() => window.probe.setView({ ...window.probe.getView(), domain: {
+        start: Date.parse("1954-01-01") / 86400000, end: Date.parse("1990-01-01") / 86400000,
+      } }));
+      await nextFrame(page);
+      const viewport = page.locator(".gt-viewport");
+      const junctions = [
+        ["north-merge", "Northern", "North Federation"], ["west-merge", "Western", "West Association"],
+        ["harbor-split", "Harbor Observatory"], ["harbor-merge", "Harbor Observatory"],
+        ["bay-merge", "Bay Interregional", "Bay Federation"],
+      ];
+      for (const [id, prefix, short] of junctions) {
+        const dot = page.locator(`.gt-detail-terminals [data-route-ids='["${id}"]'] .gt-route-source`);
+        await dot.evaluate((node, vertical) => {
+          if (!vertical) return;
+          const clip = node.closest(".gt-viewport");
+          const box = clip.getBoundingClientRect(), junction = node.getBoundingClientRect();
+          clip.scrollLeft += junction.left + junction.width / 2 - box.left - box.width / 2;
+        }, orientation === "vertical");
+        await nextFrame(page);
+        const result = await viewport.evaluate((plot, { prefix, short, id, name, vertical }) => {
+          const bounds = plot.getBoundingClientRect();
+          const axis = plot.closest(".graphiti-timeline").querySelector(".gt-axis").getBoundingClientRect();
+          const left = vertical ? axis.right : bounds.left, top = vertical ? bounds.top : axis.bottom;
+          const inPlot = box => box.width && box.height && box.left >= left - .5 && box.top >= top - .5 &&
+            box.right <= bounds.left + plot.clientWidth + .5 && box.bottom <= Math.min(innerHeight, bounds.bottom) + .5;
+          const junction = plot.querySelector(`.gt-detail-terminals [data-route-ids='["${id}"]'] .gt-route-source`)
+            .getBoundingClientRect();
+          const x = junction.left + junction.width / 2, y = junction.top + junction.height / 2;
+          const names = [...plot.querySelectorAll(".gt-route-origin-name")];
+          const obstacles = [...plot.querySelectorAll(".gt-labels :is(.gt-label, .gt-lifespan-name:not(.gt-lifespan-hit), " +
+            ".gt-lane-title, .gt-edge-label, .gt-route-origin-name)")];
+          const overlaps = (a, b) => a.left + .5 < b.right && b.left + .5 < a.right &&
+            a.top + .5 < b.bottom && b.top + .5 < a.bottom;
+          const distance = (b, x, y) =>
+            Math.hypot(Math.max(b.left - x, 0, x - b.right), Math.max(b.top - y, 0, y - b.bottom));
+          const visible = names.filter(name => inPlot(name.getBoundingClientRect()));
+          const leaders = [...plot.querySelectorAll(".gt-route-origin-leader")].flatMap(line => {
+            const transform = line.getScreenCTM();
+            const start = new DOMPoint(line.x1.baseVal.value, line.y1.baseVal.value).matrixTransform(transform);
+            return Math.hypot(start.x - x, start.y - y) <= 1
+              ? [new DOMPoint(line.x2.baseVal.value, line.y2.baseVal.value).matrixTransform(transform)] : [];
+          });
+          const byJunction = visible.find(name => {
+            const b = name.getBoundingClientRect();
+            const text = name.textContent;
+            return (text.startsWith(prefix) || text === short) && distance(b, x, y) <= 64 &&
+              leaders.some(end => distance(b, end.x, end.y) <= 1);
+          });
+          const fullName = byJunction?.title === name &&
+            (byJunction.textContent === name || byJunction.textContent === short);
+          let readable = Boolean(byJunction);
+          if (byJunction?.classList.contains("gt-junction-compact")) {
+            const range = document.createRange();
+            range.setStart(byJunction.firstChild, 0);
+            range.setEnd(byJunction.firstChild, 2);
+            const padding = parseFloat(getComputedStyle(byJunction).paddingRight);
+            readable = range.getBoundingClientRect().right + padding + 8 <= byJunction.getBoundingClientRect().right;
+          }
+          return { visible: visible.map(n => n.textContent), named: !!byJunction, fullName, readable,
+            junctionVisible: !!inPlot(junction),
+            collisions: byJunction ? obstacles.filter(other => other !== byJunction &&
+              overlaps(other.getBoundingClientRect(), byJunction.getBoundingClientRect())).map(el => el.textContent) : [] };
+        }, { prefix, short, id, name: predecessorNames[id], vertical: orientation === "vertical" });
+        if (!result.fullName || !result.readable || !result.junctionVisible || result.collisions.length)
+          failures.push({ width, detail, id, ...result });
+      }
+      if (screenshots) await page.screenshot({
+        path: join(screenshots, `junctions-${width}-${detail ? "detail" : "fit"}.png`),
+      });
+    }
+    assert.deepEqual(failures, []);
+  });
+}
 
 test("A: a long split predecessor wraps into the available plot even above the phone breakpoint", async (t) => {
   const page = await pageFor(t, { viewport: { width: 768, height: 900 } });

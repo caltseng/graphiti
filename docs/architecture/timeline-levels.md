@@ -419,9 +419,13 @@ only where the predecessor really has a lifespan. A split leaves the rest of
 the rail intact; merger inputs take separate curves to the new record even
 when grouped predecessors share a rail and date. The
 junction does not turn an imprecise or missing date into an exact one.
-Names wrap if needed at either plot width and use a short leader when an
-adjacent label or rail occupies their first slot. If both lanes cannot fit,
-the visible end names the offscreen endpoint. At a visible time boundary,
+For visible exact-dated junctions, predecessor names and incoming `From`
+continuations reserve space around cards before optional relationship captions
+and outgoing tips. Names try the full text, a wrap, the host's `shortLabel`,
+then an ellipsis, and use a short leader when they cannot sit beside the mark.
+The relationship's accessible name and the relationship list retain the full
+name. If both lanes cannot fit, the visible end names the offscreen endpoint.
+At a visible time boundary,
 both names and continuation tips stay inside the plot while their anchors
 stay at their dates. A tip that no longer fits leaves the tab order until
 it fits again; a focused tip hands focus to the viewport without scrolling

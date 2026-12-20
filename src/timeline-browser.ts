@@ -1733,6 +1733,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const relationships: DetailRelationships<N, E> = {
       timeline: headlines ? { ...source, edges: source.edges.filter(e => headlines.has(e.record.id)) } : source,
       phrase, title: edgeTitle, type: edgeType, label: labelOf,
+      ...(options.presentationData?.shortLabel ? { shortLabel: options.presentationData.shortLabel } : {}),
       ...(headlines ? { headlines } : {}),
       viewportCross: vertical ? width : flowing ? Math.min(limit, contentHeight) : height,
       decades: shownLevel === "decades",
@@ -1751,13 +1752,15 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         reveal({ kind: "node", id }, true);
       },
     };
-    const measureRoute = (text: string, endpoint: boolean | "origin" = false, narrow = false) => {
+    const measureRoute = (text: string, endpoint: boolean | "origin" = false, narrow: boolean | number = false) => {
       const originWrap = width < 600 ? 80 : 200;
-      const max = narrow ? (endpoint === "origin" ? originWrap : 96) : (endpoint === "origin" || endpoint && vertical) && width < 600
+      const compact = typeof narrow === "number";
+      const max = compact ? narrow : narrow ? (endpoint === "origin" ? originWrap : 96) : endpoint === true && vertical && width < 600
         ? Math.max(96, width * .36) : undefined;
       return measureNode(JSON.stringify(["route", text, endpoint, max, narrow]), () => {
         if (endpoint === "origin") {
           const name = el(doc, "span", "gt-route-origin-name", text);
+          if (compact) name.classList.add("gt-junction-compact");
           if (max !== undefined) styleMeasurement(name, max, true);
           return name;
         }
@@ -1765,8 +1768,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         node.setAttribute("aria-label", text);
         node.className = "gt-edge-label gt-edge-label-text";
         if (endpoint) node.classList.add("gt-wire-stub");
+        if (compact) node.classList.add("gt-junction-compact");
         if (max !== undefined) styleMeasurement(node, max, true);
-        if (narrow) node.classList.add("gt-narrow-measure");
+        if (narrow === true) node.classList.add("gt-narrow-measure");
         if (narrow && !endpoint) node.classList.add("gt-edge-label-wrap");
         return node;
       });

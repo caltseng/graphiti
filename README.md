@@ -81,7 +81,8 @@ Use `inspector: false` when rendering host-owned details from `onViewChange`.
 Calendar list activation reports the settled range before either chart or host details open.
 Group and combined-route previews still let readers select an individual member.
 [Split and merger junctions](docs/architecture/timeline-levels.md#split-and-merger-junctions)
-name their predecessors beside the route without requiring hover.
+name their predecessors beside the route without requiring hover, even when
+optional captions have to yield in dense views.
 
 The timeline must preserve proportional elapsed time, variable actual durations,
 ongoing/unknown end distinctions and accessible short items without fake dates.

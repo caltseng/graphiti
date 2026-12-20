@@ -125,6 +125,9 @@ For timeline [splits and mergers](mocks/timeline/branch-junctions.svg), put the
 originating record's name by the junction at Fit and detail. Keep the parent rail
 intact through a split, label each merger input, and use named wire tips for
 offscreen endpoints. Wrap or lead the name around cards instead of covering them.
+At exact-dated junctions let optional captions yield first. If the full wrapped
+name does not fit, use a host short name or an ellipsis without losing access to
+the full name.
 
 For an embedded 2D network, use one details panel. A host-owned panel can
 replace the default inspector without removing the network's accessible

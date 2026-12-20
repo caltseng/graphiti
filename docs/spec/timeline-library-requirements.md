@@ -447,7 +447,10 @@ and when zoomed in, in both orientations. This adds obligations; it does not rel
    a group, keep the full route in world space and expose its named From/To reveal action
    in the fixed relationship list. For another scrolled lane use a labeled continuation stub
    (`from French Third Republic`). Keyboard activation reveals the endpoint. Crossings and true
-   junctions are visually distinct.
+   junctions are visually distinct. At every visible exact-dated split or merger, name each
+   predecessor beside its junction or on a short leader. In dense views keep the name ahead of
+   optional captions and tips without covering cards or other labels; wrap, use a host short name,
+   or truncate only when necessary, keeping the full name accessible.
 7. **A visible key.** Every encoding in use (line styles, bar styles/colors, arrowheads,
    group styling, uncertainty bands) appears in a compact key attached to the plot.
    Use no encoding that is not in the key; minimize the number of encodings.
