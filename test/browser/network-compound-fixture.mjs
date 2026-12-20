@@ -161,7 +161,7 @@ export function compoundDashboard({ api = window.compoundAPI, size = 41, motion 
 
 // A 12-member group on the innermost band beside dense neighbors, as in the owner's 797px side panel.
 export function focusDashboard({ api = window.GraphitiNetwork, hostId, motion = "off", size = 12, periods,
-  dense = false, longBand = dense } = {}) {
+  dense = false, longBand = dense, crowded = false, anchoredLabels = false } = {}) {
   const root = hostId ? document.getElementById(hostId) : document.querySelector("main");
   const bands = [
     { id: "day", label: "Snapshot day" }, { id: "week", label: "1–6 days before" },
@@ -169,7 +169,7 @@ export function focusDashboard({ api = window.GraphitiNetwork, hostId, motion = 
     { id: "unknown", label: "Date unknown" },
   ];
   const first = ["Ana", "Ben", "Cleo", "Dov", "Eli", "Fen", "Gus", "Hana", "Ines", "Jae", "Kofi", "Lin"];
-  const sparse = longBand && !dense;
+  const sparse = longBand && !dense && !crowded;
   const peers = Array.from({ length: dense ? 330 : sparse ? 5 : 30 }, (_, i) => {
     const j = i % 30;
     return {
@@ -207,10 +207,15 @@ export function focusDashboard({ api = window.GraphitiNetwork, hostId, motion = 
   const result = api.mountNetwork(root, { nodes, edges, bands, observation: { id: "focus" }, periods: timeline }, {
     name: "Connections", showDetails: false, layout: { nodeRadius: 9, gap: 18 }, motion: { level: motion, ...(periods && { networkTime: true }) },
     readableLabels: true, memberFan: "focus",
+    ...(anchoredLabels && { nodeLabels: "anchored", bandLabels: "on-ring" }),
     presentRing: (ring) => ring.kind === "band" ? { label: ring.band.label } : undefined,
     presentNode: ({ id, role }) => role === "thread" ? {
-      group: { members: id === "greece" ? members : members.slice(0, 2), countText: counts[id], showCountCaption: true },
-    } : undefined,
+      ...(anchoredLabels && id === "greece" && { caption: "Group caption" }),
+      ...(anchoredLabels && id === "team" && { caption: counts.team }),
+      group: { members: id === "greece" ? members : members.slice(0, 2),
+        countText: anchoredLabels && id === "team" ? "Hidden count" : counts[id],
+        showCountCaption: !anchoredLabels || id !== "team" },
+    } : anchoredLabels && id === "p0" ? { caption: "Field contact" } : undefined,
     onSelectionChange: ({ selection }) => selections.push(selection?.record.id ?? null),
   });
   if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));

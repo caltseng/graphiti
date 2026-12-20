@@ -149,8 +149,22 @@ qualifier, including unknown. Keep captions visually tied to their marks without
 enlarging hit targets. Keep member portraits local, individually actionable at 44 px, and
 separate from graph relationships and committed selection. Do not add a
 second details panel or chart toolbar row to host them.
+For [opt-in band pills and anchored record labels](mocks/network/anchored-labels.svg),
+keep band text unnumbered and name and count in the same block. A conditional
+key inside the map column may hold either type when it cannot fit. Connect each
+displaced record block to its mark without changing the map's size or camera.
+Make connectors quieter as the key fills, and emphasize the matching connector
+on hover or selection so readers can trace one record at a time.
 
 ## Delivery
+
+Use this guidance and the task requirements to resolve routine visual details.
+Prepare Fit, detail, and phone mocks as applicable, then proceed without a separate
+owner sign-off. Evaluate the actual render as a reader at each size and compare it
+with the previous version. Fix readability or interaction regressions before
+requesting review; record the tradeoffs with mocks and captures in the PR.
+Pause for the owner only when a product decision remains unresolved or the design
+would depart from binding guidance. Required checks and independent review still apply.
 
 19. **Verify like a reader.** Check UI changes at production data scale in real browsers with
     real (not hidden) scrollbars at 1440x900, 1227x870 at 1.5 device scale and phone width.
@@ -169,7 +183,7 @@ Answer each for every UI change and note the answers, with screenshots, in the P
 
 - [ ] The chart fills the viewport; chrome above it stays within about 15% of desktop height (2).
 - [ ] No footer, secondary legend, playback row, list or notes below the chart (3, 14).
-      The conditional ring-label key belongs to the focus-mode map column.
+      Conditional network label keys belong inside the map column.
 - [ ] No picker or chip row; filtering is direct with a visible way out (4).
 - [ ] No instructional, caption or methodology text on the surface; at most one freshness note;
       citations are inline `[n]` markers (5, 5a, 5b).

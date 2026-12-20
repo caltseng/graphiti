@@ -13,7 +13,7 @@ import type {
 import { bindNetworkGestures } from "./network-gestures.js";
 import { networkCompound } from "./network-compound.js";
 import { networkEdgeGeometry } from "./network-geometry.js";
-import { applyNetworkStroke, decorateNetworkNode, networkBadgeNames, networkMarkText,
+import { applyNetworkStroke, decorateNetworkNode, networkBadgeNames, networkMarkText, networkNodeCaption,
   type NetworkEdgePresentation, type NetworkMemberPresentation, type NetworkNodePresentation, type NetworkRing,
   type NetworkRingPresentation } from "./network-presentation.js";
 import { networkFades, prepareNetworkTime, type NetworkPeriod } from "./network-time.js";
@@ -63,6 +63,10 @@ export interface NetworkBrowserOptions<N extends NetworkNode, E extends NetworkE
   readonly onViewChange?: (change: NetworkViewChange) => void;
   readonly onMemberActivate?: (activation: NetworkMemberActivation<N, O>) => void;
   readonly readableLabels?: boolean;
+  /** Keep each record's name and caption together, with a keyed fallback when they do not fit. */
+  readonly nodeLabels?: "anchored";
+  /** Show labels from presentRing as unnumbered pills on a shared radial line. */
+  readonly bandLabels?: "on-ring";
   /** Defaults to the three-per-page fan. Rings show up to forty members together. */
   readonly memberFan?: "paged" | "rings" | "focus";
   /** A nonblank replacement for the generated picker and accessible record name. */
@@ -206,13 +210,18 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   inspector.append(clear, reveal, details);
   info.append(chooser);
   if (options.showDetails !== false) info.append(inspector);
-  const bandOverflow = options.memberFan === "focus" && options.presentRing
+  const anchored = options.nodeLabels === "anchored";
+  const onRing = options.bandLabels === "on-ring" && Boolean(options.presentRing);
+  const readableLabels = anchored || Boolean(options.readableLabels);
+  const bandOverflow = (options.memberFan === "focus" && options.presentRing) || onRing || anchored
     ? el(doc, "ul", "gn-band-overflow") : undefined;
+  const overflowLeaders = anchored ? svgEl(doc, "svg", { class: "gn-overflow-leaders", "aria-hidden": "true" }) : undefined;
   if (bandOverflow) {
     bandOverflow.hidden = true;
-    bandOverflow.setAttribute("aria-label", "Band labels");
-    const mapColumn = el(doc, "div");
+    bandOverflow.setAttribute("aria-label", anchored ? "Map label key" : "Band labels");
+    const mapColumn = el(doc, "div", anchored ? "gn-map-column" : "");
     mapColumn.append(map, bandOverflow);
+    if (overflowLeaders) mapColumn.append(overflowLeaders);
     grid.append(mapColumn, info);
   } else grid.append(map, info);
   root.append(observation, legend, bandKey, controls, grid, status);
@@ -231,13 +240,13 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   }
 
   const keyOf = ({ kind, id }: NetworkIdentity) => JSON.stringify([kind, id]);
-  const compound = options.readableLabels || options.presentNode || options.presentRing ? networkCompound<N>(map, signal, Boolean(options.readableLabels),
+  const compound = readableLabels || options.presentNode || options.presentRing ? networkCompound<N>(map, signal, readableLabels,
     (id) => select(keyOf({ kind: "node", id }), map),
     (group, member) => {
       if (options.onMemberActivate) options.onMemberActivate({ group, member, observation: layout.observation });
       else select(keyOf({ kind: "node", id: member.id }), map, map);
     }, mapLabel, rings, offsetLayer, Boolean(options.presentRing), options.memberFan === "focus",
-    () => motion.level() === "full", bandOverflow) : undefined;
+    () => motion.level() === "full", { bandOverflow, overflowLeaders, onRing, anchored }) : undefined;
   let entries = new Map<string, NetworkSelection<N, E>>();
   let marks = new Map<string, SVGElement>();
   let placements = new Map<string, NetworkPoint>();
@@ -307,7 +316,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
       entry?.kind === "node" ? entry.record.id : undefined, mode === "2d", refreshed);
   }
   function drawMapLabel(factor: number, entry: NetworkSelection<N, E> | undefined) {
-    if (options.readableLabels) {
+    if (readableLabels) {
       mapLabel.textContent = "";
       return;
     }
@@ -567,10 +576,12 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     placeholder.value = "";
     picker.replaceChildren(placeholder);
     picker.disabled = !layout.nodes.length;
-    const bandCaptions: { radius: number; label: string; key: string }[] = [];
+    const bandCaptions: { radius: number; label: string; key: string; id: string }[] = [];
     const ring = (identity: NetworkRing, radius: number, className: string, key: string) => {
       const style = options.presentRing?.(identity, layout.observation);
-      if (style?.label?.trim()) bandCaptions.push({ radius, label: style.label, key });
+      if (style?.label?.trim()) bandCaptions.push({
+        radius, label: style.label, key, id: identity.kind === "band" ? identity.band.id : "",
+      });
       if (!layersAttached) {
         const mark = svgEl(doc, "circle", { r: radius, class: className });
         applyNetworkStroke(mark, style);
@@ -644,7 +655,8 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
         ? { ...supplied, avatarFit: "circle-cover" } : supplied;
       const badgeNames = networkBadgeNames(style?.badges);
       const accessibleLabel = hostLabel({ kind: "node", record: node });
-      const label = accessibleLabel ?? (badgeNames ? `${nodeLabel(node)}; ${badgeNames}` : nodeLabel(node));
+      const caption = anchored ? networkNodeCaption(style) : undefined;
+      const label = accessibleLabel ?? [nodeLabel(node), caption, badgeNames].filter(Boolean).join("; ");
       const mark = register({ kind: "node", record: node }, nodes, label, transform, () => {
         const mark = svgEl(doc, "g", { class: `gn-node gn-${node.role}${circles ? " gn-circle" : ""}`,
           "data-network-node": node.id, transform });
@@ -656,7 +668,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
         applyNetworkStroke(shape, style);
         mark.append(shape);
         if (style) {
-          decorateNetworkNode(mark, style, r, node.label, !options.readableLabels);
+          decorateNetworkNode(mark, style, r, node.label, !readableLabels);
           if (style.label) mark.setAttribute("data-network-custom-label", "");
         }
         return mark;

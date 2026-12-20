@@ -82,6 +82,15 @@ camera with no focus residue. Touch pins the roster and member activation
 selects the member's node; Tab moves from the group to its first member. The
 display glides only at full motion.
 
+**NET-N (NET-09, NET-10): on-ring band pills and anchored record labels.**
+Two independent 2D options preserve the default map. Caller-supplied band
+text appears verbatim in unnumbered pills at a shared angle or in a wrapping
+map key. A visible node's name and count or caption share one block. Put the
+whole block nearest its own mark without covering another mark or label; if it
+does not fit, move it intact to the key with a visible connector and a stable
+owner node ID. On a dense synthetic map at 797 and 320 CSS px, verify ownership,
+no overlap or clipping, and identical camera geometry with and without the options.
+
 ## Model coverage
 
 The [radial layout contract](../architecture/network.md) and

@@ -34,6 +34,8 @@ export interface NetworkGroupPresentation {
 
 export interface NetworkNodePresentation extends NetworkStroke {
   readonly label?: string;
+  /** Optional second line when the browser uses anchored node labels. */
+  readonly caption?: string;
   readonly avatar?: string;
   readonly avatarFit?: "inset" | "cover" | "circle-cover";
   /** Literal cover-portrait fallback text; defaults to initials from the canonical node label. */
@@ -52,6 +54,12 @@ export interface NetworkRingPresentation extends NetworkStroke {
 }
 
 export type NetworkRing = { readonly kind: "band"; readonly band: NetworkBand } | { readonly kind: "threads" };
+
+export function networkNodeCaption(style: NetworkNodePresentation | undefined) {
+  const count = style?.group?.countText;
+  if (style?.group?.showCountCaption !== false && count?.trim()) return count;
+  return style?.caption?.trim() ? style.caption : undefined;
+}
 
 export function applyNetworkStroke(mark: SVGElement, style: NetworkStroke | undefined) {
   const { stroke, strokeWidth } = style ?? {};

@@ -1853,6 +1853,32 @@ transform transitioned only at full motion; with the date slider on, the same
 muting and fading applied over its inline mark opacity. The browser bundle grew from
 65,082 to 68,509 bytes. These are synthetic Chromium results.
 
+### On-ring pills and anchored record labels (NET-N)
+
+The [Fit, detail and phone mock](design/mocks/network/anchored-labels.svg)
+covers both in-map and keyed placements. The Chromium probe uses synthetic
+five-band maps with 385 records at 1440 CSS px and 1227 CSS px at 1.5×, and
+35 records at 797 CSS px at 1.5× and 320 CSS px, with real scrollbars.
+At Fit, one zoom step and restored Fit, the two mounts share a page so the
+comparison uses identical viewport and scrollbar geometry. Their map dimensions,
+scene transforms and saved camera state match exactly.
+It checks each visible caption block for clipping, overlap and ownership at
+all four corners, and checks for one exact-ID key entry and visible connector
+when no in-map placement fits. It also includes a deliberately long band
+label to exercise the wrapping fallback.
+
+At desktop Fit, 5 names fit nearest their own marks and 380 moved intact to
+the key; after one zoom step, 5 fit and 326 moved to the key. At 797 CSS px,
+11 fit on the map, 24 moved to the key, and one band pill fit on its ring.
+At 320 CSS px, 2 fit on the map, 33 moved to the key, and all band pills
+moved to the key. The denser key costs vertical space, but does not steal
+space from the map. Quieter leaders keep the graph's relationships distinct;
+hovering the 12-member group in the side-panel capture makes one association
+easy to trace. This is browser evidence, not physical phone or assistive-
+technology validation. On the same local Windows setup, the legacy NET-M
+320 px key assertion fails identically on the unchanged `6d19df1` base;
+that separate legacy behavior was not modified.
+
 ## 2D network date-slider motion (M10)
 
 The largest network gallery fixture, Recency across sixty relays, has 61
