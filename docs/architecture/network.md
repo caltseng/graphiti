@@ -223,6 +223,24 @@ be deterministic for the record and observation; updates refresh decoration
 and period scrubbing may reuse marks. No host HTML or event handlers are used
 as decoration.
 
+#### Focused center edges
+
+Set `centerEdges: "focused"` on `mountNetwork` (including the offline classic
+mount) to hide center-incident relationships at rest. They have no relationship
+picker entry, inspector relationship shortcut, arrow, or hit target, and cannot
+be selected by ID. The default keeps all relationships available. The option
+does not affect the spatial mount, static SVG, or layout model.
+
+The map draws at most one muted, non-interactive line along the first existing
+center route for the active non-center node. A selection takes precedence over
+keyboard focus in the group navigator or preview, which takes precedence over
+pointer hover. Leaving or blurring ends that transient state; clearing a
+selection removes the hint until fresh input. Camera movement clears transient
+hover, and keyboard focus follows the group currently named by the navigator.
+Nodes without a center route get no line. At Fit and at other zoom levels,
+on desktop and phone, the node positions, camera, group fans, and non-center
+relationships are unchanged.
+
 #### Readable names, cover portraits, and compound members
 
 ```ts
