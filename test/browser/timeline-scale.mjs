@@ -346,7 +346,6 @@ async function measurePan(page, plot, orientation, level) {
   return { panFrameP95Ms: frames[Math.ceil(frames.length * .95) - 1], panFrames: frames.length, panSettleMs: settleMs };
 }
 
-// Quarantined: P0-11 10,000-record vertical only; see .github/quarantine.json (6e06d2b0).
 for (const records of recordsByTier) {
   for (const orientation of ["horizontal", "vertical"]) {
     test(`P0-11: ${records} records, ${orientation}, all four zoom levels`, async (t) => {
