@@ -46,9 +46,11 @@ centered checks but failed at the between-lane position: one Harbor leader
 ran 95.5 CSS px and the other dot was unnamed. The revised placement passes
 all 32 checks; matched captures are attached to the implementation PR.
 In phone detail, the two merger destinations are also tested at lane scroll
-offsets 136 and 432, with their sources offscreen. Each incoming tip keeps a
-fully visible button with its full title and a keyboard tab stop, even when
-the compact button cannot sit as close as an on-screen source name.
+offsets 136 and 432, with their sources offscreen, at default and increased
+card line heights. Each incoming tip keeps a fully visible button with its
+full title and a keyboard tab stop. A 128 px search measured to the button
+center missed West under taller cards; measuring to its nearest edge leaves
+the source-dot leader limit unchanged.
 
 A scroll regression expands the fixture to 1,125 relationships and steps
 through twelve 1px lane scrolls at 320×640 Fit. In the same local Chromium

@@ -253,7 +253,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
   const onPathBlocked = (rect: Rect) => blocker(rect, 2) !== undefined;
   // A leader can move a label, never its junction. Prefer the nearest clear space.
   const nearest = (p: Point, box: LabelSize, radius: number, step = 16, region = bounds, gap = 3,
-    shortLeader = false, ignoreFixed = false) => {
+    maxLeader?: number, ignoreFixed = false) => {
     const candidate = { ...box, x: 0, y: 0 };
     const maxX = region.x + region.width - box.width, maxY = region.y + region.height - box.height;
     const recent: Rect[] = [];
@@ -264,8 +264,8 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
         for (const dy of upper ? [upper, -upper] : [0]) {
           candidate.x = x;
           candidate.y = Math.max(region.y, Math.min(maxY, p.y + dy - box.height / 2));
-          if (shortLeader && Math.hypot(Math.max(x - p.x, 0, p.x - x - box.width),
-            Math.max(candidate.y - p.y, 0, p.y - candidate.y - box.height)) > predecessorReach) continue;
+          if (maxLeader !== undefined && Math.hypot(Math.max(x - p.x, 0, p.x - x - box.width),
+            Math.max(candidate.y - p.y, 0, p.y - candidate.y - box.height)) > maxLeader) continue;
           if (recent.some(other => routeLabelOverlaps(candidate, other, gap))) continue;
           const hit = blocker(candidate, gap, ignoreFixed);
           if (!hit) return { ...candidate };
@@ -289,7 +289,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
     compactOnly = false, ignoreFixed = true): PredecessorCaption | undefined => {
     const origin = endpoint === "origin";
     const place = (box: LabelSize, radius: number, step: number, gap = 3) =>
-      nearest(at, box, radius, step, region, gap, origin, ignoreFixed);
+      nearest(at, box, radius, step, region, gap, origin ? predecessorReach : undefined, ignoreFixed);
     const compact = short || text;
     if (!compactOnly) {
       const full = measure(text, endpoint);
@@ -318,10 +318,12 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
       if (rect) return { rect, text: compact, compact: true };
     }
     const box = measure(compact, endpoint, minimum);
-    // An origin probe moves the box center, but its nearest edge must stay close to the dot.
-    // A continuation's reveal control can use a farther slot: its source dot is not in view.
-    const radius = origin ? Math.ceil((Math.SQRT2 * predecessorReach + (box.width + box.height) / 2) / 2) * 2 : 128;
-    const rect = place(box, radius, origin ? 2 : 4, 1);
+    // Search by box center, but bound the actual leader to its nearest edge.
+    // A continuation can reach farther than a source name because its source dot is offscreen.
+    const reach = origin ? predecessorReach : 128;
+    const step = origin ? 2 : 4;
+    const radius = Math.ceil((Math.SQRT2 * reach + (box.width + box.height) / 2) / step) * step;
+    const rect = nearest(at, box, radius, step, region, 1, reach, ignoreFixed);
     if (rect) return { rect, text: compact, compact: true };
     return undefined;
   };

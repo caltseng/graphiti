@@ -429,10 +429,11 @@ with compact names before giving up the nearby slot. Leaders stay anchored to
 their marks and span at most 64 plot CSS px for names at dated source dots.
 The relationship's accessible name and the relationship list retain the full
 name. If both lanes cannot fit, the visible end names the offscreen endpoint.
-An incoming continuation can place its compact reveal button farther from the
-tip when the actual source dot is offscreen. At a visible time boundary, both
-names and continuation tips stay inside the plot while their anchors stay at
-their dates. A tip that no longer fits leaves the tab order until
+When the actual source dot is offscreen, an incoming continuation's compact
+fallback can use a leader up to 128 plot CSS px from the stub tip to the
+button's edge. At a visible time boundary, both names and continuation tips
+stay inside the plot while their anchors stay at their dates. A tip that no
+longer fits leaves the tab order until
 it fits again; a focused tip hands focus to the viewport without scrolling
 the chart. Quiet routes in a selected story
 retain the source treatment in the quiet color; unrelated route captions
