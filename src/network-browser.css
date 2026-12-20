@@ -177,6 +177,17 @@
   color: var(--gn-ink); font: 700 9px/1 system-ui, sans-serif; white-space: nowrap;
 }
 .gn-icon-badge > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.gn-count-pill {
+  position: absolute; transform: translate(-50%, -50%); box-sizing: border-box;
+  display: inline-flex; width: max-content; height: 18px; align-items: center; gap: 3px; padding: 0 5px;
+  border: 1px solid var(--gn-line); border-radius: 9px; background: var(--gn-paper);
+  color: var(--gn-ink); font: 700 11px/1 system-ui, sans-serif; white-space: nowrap;
+}
+.gn-count-pill > svg {
+  width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.gn-count-pills-gliding > .gn-count-pill { visibility: hidden; }
 .gn-preview {
   position: absolute; transform: translateX(-50%); width: max-content; max-width: min(248px, 100% - 16px);
   max-height: 30%; box-sizing: border-box; overflow: auto; padding: 5px 9px; display: grid; gap: 2px;
