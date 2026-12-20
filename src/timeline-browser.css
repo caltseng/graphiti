@@ -1440,7 +1440,6 @@
 .graphiti-timeline[data-story] g[data-story="quiet"] .gt-route { stroke-width: 1; }
 .graphiti-timeline[data-story] g[data-story="member"] .gt-route { stroke-width: 2.2; }
 .graphiti-timeline .gt-calendar-route[data-branch-route]:not([data-active], [data-preview]) .gt-route {
-  stroke: var(--gt-line);
   stroke-width: 2.5;
 }
 .graphiti-timeline[data-story] .gt-calendar-route[data-branch-route]:is([data-active], [data-preview]) .gt-route {
@@ -1455,15 +1454,14 @@
   stroke: var(--gt-panel);
   stroke-width: 1.5;
 }
-.graphiti-timeline[data-story] .gt-calendar-route[data-branch-route][data-story="quiet"]:not([data-active]) .gt-route-source {
-  fill: var(--gt-line);
-}
 .graphiti-timeline .gt-route-origin-window {
   fill: var(--gt-panel);
   stroke: var(--gt-line);
   stroke-width: 1.5;
   stroke-dasharray: 3 2;
 }
+.graphiti-timeline[data-story] .gt-calendar-route[data-branch-route][data-story="quiet"]:not([data-active], [data-preview])
+  :is(.gt-route-origin-window, .gt-route-origin-rail) { stroke: var(--gt-leader); }
 .graphiti-timeline .gt-route-origin-leader { stroke: var(--gt-line); }
 .graphiti-timeline .gt-route-origin-name {
   position: absolute;

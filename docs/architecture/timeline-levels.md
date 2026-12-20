@@ -416,13 +416,16 @@ bundles, curves and named wire tips; month axes remain D4.
 Structural `split`, `merge` and `merger` relationships name the predecessor at
 the source end of the wire. A short, heavier segment leads into the junction
 only where the predecessor really has a lifespan. A split leaves the rest of
-the rail intact; merger inputs take separate curves to the new record. The
+the rail intact; merger inputs take separate curves to the new record even
+when grouped predecessors share a rail and date. The
 junction does not turn an imprecise or missing date into an exact one.
 Names wrap on narrow plots and use a short leader when an adjacent label or
-rail occupies their first slot. If both lanes cannot fit, the existing named
-wire tips identify the offscreen endpoint. The source treatment also applies to
-quiet routes in a selected story; unrelated route captions still move to the
-relationship list.
+rail occupies their first slot. Near the time boundary, names move within the
+visible window while the junction stays at its date. If both lanes cannot fit,
+the visible end names the offscreen endpoint. A tip that leaves the chart
+returns keyboard focus to the viewport. Quiet routes in a selected story
+retain the source treatment in the quiet color; unrelated route captions
+still move to the relationship list.
 
 ### Theme and evidence
 

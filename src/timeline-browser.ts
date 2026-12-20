@@ -2017,8 +2017,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         width: title.offsetWidth + 2,
         height: title.offsetHeight + 2,
       }));
-      plot.paintLaneContinuations(scroll, near, far);
-      paintLifespanWindow(committedOffset + panOffset);
+      const offset = committedOffset + panOffset;
+      plot.paintLaneContinuations(scroll, near, far, [lifespanClip[0] - offset, lifespanClip[1] - offset]);
+      paintLifespanWindow(offset);
       if (fromScroll) {
         syncCalendarTabStops();
         playback.refreshTargets();
@@ -2027,6 +2028,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         focus.focus({ preventScroll: true });
       }
       endpoints(restoringListKey);
+      const currentFocus = active();
+      if (focus?.matches(".gt-wire-stub") && !focus.isConnected && (!currentFocus || currentFocus === doc.body)) {
+        viewport.focus({ preventScroll: true });
+      }
       restoringListKey = undefined;
       markOnScreen();
       // The initial paint positions details after focus and reveal have been restored.
@@ -2848,7 +2853,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       notify();
     } else showRange(view.domain);
     clearPan();
-    paintLifespanPan?.(committedOffset);
+    if (moved && paintLaneContinuations) paintLaneContinuations(viewport[scrollAxis()]);
+    else paintLifespanPan?.(committedOffset);
     syncCalendarTabStops();
     if (lists.isOpen()) updateEndpointVisibility?.();
     markOnScreen();

@@ -36,6 +36,7 @@ test("A: split and merger origins stay named and joined at Fit and detail on des
       });
     }, orientation);
     const root = page.locator("#branch-probe");
+    const regularColors = new Map();
     for (const detail of [false, true]) {
       if (detail) {
         if (orientation === "horizontal") {
@@ -86,7 +87,8 @@ test("A: split and merger origins stay named and joined at Fit and detail on des
               const p = route.getPointAtLength(0), q = route.getPointAtLength(length), mid = route.getPointAtLength(length / 2);
               return { attached: Math.abs(p[time] - at) < .1 && Math.abs(p[cross] - num(dot, `c${cross}`)) < .1,
                 sourceCross: p[cross], end: [q.x, q.y], bow: mid[time] - (p[time] + q[time]) / 2,
-                stroke: parseFloat(getComputedStyle(route).strokeWidth) };
+                stroke: parseFloat(getComputedStyle(route).strokeWidth), color: getComputedStyle(route).stroke,
+                dotColor: getComputedStyle(dot).fill, railColor: getComputedStyle(emphasis).stroke };
             })()) };
         });
         const collisions = names.flatMap(name => cards.filter(card => overlaps(name.getBoundingClientRect(),
@@ -112,7 +114,15 @@ test("A: split and merger origins stay named and joined at Fit and detail on des
           assert.ok(await to.count(), `${branch.id} names the continuation when both lanes cannot fit`);
         }
         if (branch.id.endsWith("-split")) assert.ok(branch.continues, branch.id);
-        if (detail && orientation === "horizontal") assert.ok(branch.quiet, "exercise a quiet route outside the selected story");
+        if (orientation === "horizontal") {
+          if (!detail) regularColors.set(branch.id, branch.color);
+          else {
+            assert.ok(branch.quiet, "exercise a quiet route outside the selected story");
+            assert.notEqual(branch.color, regularColors.get(branch.id), "a quiet branch stays distinct from other routes");
+            assert.equal(branch.dotColor, branch.color, "the junction uses the same quiet color");
+            assert.equal(branch.railColor, branch.color, "the emphasized rail uses the same quiet color");
+          }
+        }
       }
       const [east, west] = result.geometry.slice(2);
       if (east.end && west.end) {
@@ -131,6 +141,8 @@ test("A: split and merger origins stay named and joined at Fit and detail on des
           if (path.end) continue;
           const from = root.locator(`.gt-wire-stub[data-gt-action*="${path.id}"]`).filter({ hasText: `From ${name}` });
           assert.ok(await from.isVisible(), `${name} is named at the merger while its lane is offscreen`);
+          assert.equal(await root.locator(`.gt-labels .gt-wire-stub[data-gt-action*="${path.id}"]`)
+            .filter({ hasText: /^To Atlas Field Program$/ }).count(), 0, "never nudge the hidden source tip onto the merger");
           assert.ok(await from.evaluate(el => {
             const b = el.getBoundingClientRect(), v = el.closest(".gt-viewport").getBoundingClientRect();
             const axis = el.closest(".graphiti-timeline").querySelector(".gt-axis").getBoundingClientRect();
@@ -144,6 +156,23 @@ test("A: split and merger origins stay named and joined at Fit and detail on des
             return clear && b.left >= axis.right - .5 && b.right <= v.right && b.top >= v.top && b.bottom <= v.bottom;
           }), `${name} remains legible beyond the sticky time axis without covering other labels`);
         }
+        if (detail) {
+          const from = root.locator('.gt-labels .gt-wire-stub[data-gt-action*="east-merge"]').filter({ hasText: /^From / });
+          const viewport = root.locator(".gt-viewport");
+          await from.evaluate(button => button.focus({ preventScroll: true }));
+          await viewport.evaluate(v => v.scrollLeft = 0);
+          await nextFrame(page);
+          assert.ok(await viewport.evaluate(v => document.activeElement === v && v.scrollLeft === 0),
+            "a clipped focused tip hands focus to the chart without undoing the scroll");
+        }
+      }
+      if (detail && orientation === "horizontal") {
+        await page.evaluate(() => window.probe.setView({ ...window.probe.getView(), domain: {
+          start: Date.parse("1910-02-09") / 86400000, end: Date.parse("1961-01-01") / 86400000,
+        } }));
+        await nextFrame(page);
+        const clipped = (await inspect()).geometry[0];
+        assert.ok(clipped.namedNear && clipped.sourceRail, `a split at the leading time edge stays named: ${JSON.stringify(clipped)}`);
       }
     }
   }
@@ -211,10 +240,27 @@ test("L: grouped sources connect from the shared lifespan band in both orientati
     const band = page.locator('.gt-lifespan[data-gt-mark*="zone-uk"][data-gt-mark*="zone-us"] .gt-lifespan-band');
     assert.equal(await band.count(), 1);
     const track = await band.getAttribute(`${cross}1`);
+    const paths = [];
     for (const zone of ["zone-uk", "zone-us"]) {
       const dot = page.locator(`.gt-calendar-route[data-route-ids*="${zone}>bizone"] .gt-route-source`);
       assert.equal(await dot.getAttribute(`c${cross}`), track);
+      const path = await page.locator(`.gt-calendar-route[data-route-ids*="${zone}>bizone"] path.gt-route[d*=" C "]`)
+        .evaluate(p => {
+          const length = p.getTotalLength();
+          const at = (offset) => {
+            const { x, y } = p.getPointAtLength(offset);
+            return [x, y];
+          };
+          return { start: at(0), middle: at(length / 2), end: at(length) };
+        });
+      paths.push(path);
     }
+    const [british, american] = paths;
+    assert.deepEqual(british.start, american.start, "both same-date junctions remain on the shared rail");
+    assert.ok(Math.hypot(british.end[0] - american.end[0], british.end[1] - american.end[1]) < .1,
+      "both inputs reach the same port");
+    assert.ok(Math.hypot(british.middle[0] - american.middle[0], british.middle[1] - american.middle[1]) > 6,
+      "the grouped inputs visibly fan apart beyond the paint gap");
   }
 });
 
@@ -382,7 +428,7 @@ function inspectWirePaint(path) {
   return { sourceOnTop: origin[0]?.matches(".gt-route-source"), crossingOnTop: null };
 }
 
-test("L: page scrolling swaps an adjacent-lane curve for named tips and restores it", async (t) => {
+test("L: page scrolling swaps an adjacent-lane curve for the visible endpoint's named tip and restores it", async (t) => {
   const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
   // Force one conditional tip off the plot regardless of platform font metrics; Key and lists keeps it reachable.
   await page.addStyleTag({ content: '#states .gt-measure [aria-label="To Second Austrian Republic"] { min-width: 100000px; }' });
@@ -412,7 +458,7 @@ test("L: page scrolling swaps an adjacent-lane curve for named tips and restores
       assert.ok(crossings.includes(true), "at least one visible curve crosses a lifespan");
       assert.ok(!crossings.includes(false), "a lifespan must not cover the crossing gap");
     }
-    assert.deepEqual(await tips.allTextContents(), clipped ? ["From Nazi Germany"] : [], position);
+    assert.deepEqual(await tips.allTextContents(), position === "onlyTarget" ? ["From Nazi Germany"] : [], position);
   }
   await page.evaluate((y) => window.scrollTo(0, y), positions.onlyTarget);
   await nextFrame(page);

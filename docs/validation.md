@@ -1604,10 +1604,12 @@ the continuation, not a relocated junction or a new event.
 Scenario A checks both zooms at 1440 and 320 CSS px. As each source lane comes
 into view, its name is within 56 CSS px of the junction, the emphasized segment
 touches its actual rail, and the split parent continues. The test also checks
-that quiet story routes retain their names and strokes and that the phone
-merger tips do not overlap other labels. Fit may still group records on shared
-rails; this change does not ungroup the chart. The evidence is browser geometry
-and screenshots, not a touch-device or reader comprehension study.
+that a junction at the time boundary remains named and quiet story routes
+keep their muted color. At 320 CSS px only the visible end draws a named
+merger tip without overlap, and scrolling that focused tip away returns focus
+to the chart. Same-date merger wires on a shared rail stay apart without
+changing the group. The evidence is browser geometry and screenshots, not a
+touch-device or reader comprehension study.
 
 ### WWII name density and relationships
 

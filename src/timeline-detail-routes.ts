@@ -275,15 +275,14 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
     space.add(rect);
     return leader;
   };
-  type ClipState = "both-visible" | "one-visible" | "neither-visible";
-  const scrolling: { a: number; b?: number; paint: (state: ClipState) => void }[] = [];
+  const scrolling: { a: number; b?: number; paint: (aVisible: boolean, bVisible: boolean) => void }[] = [];
   let tipBounds = bounds, placedBranchTip = false;
   const captions: (() => void)[] = [];
   const branchCaptions: (() => void)[] = [];
   const permanentTips: (() => void)[] = [];
   type Origin = { at: Point; text: string; label?: HTMLSpanElement; leader?: SVGLineElement };
   const origins = new Map<string, Origin>();
-  const movingOrigins = vertical && detail.narrowPlot;
+  const branchPaths = new Map<string, number>();
   const badgeTexts = new Set<string>(), endpointTexts = new Set<string>(), originTexts = new Set<string>();
   const batchSize = 12;
   let processed = 0;
@@ -352,8 +351,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
       let button = fixed;
       let leader: SVGLineElement | undefined;
       let neededOverflow = false;
-      const paint = (state: ClipState) => {
-        const show = state === "one-visible";
+      const paint = (show: boolean, neitherVisible: boolean) => {
         if (!button) {
           if (!show) return;
           if (!eagerStroke) drawTip();
@@ -365,7 +363,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
           if (branch) placedBranchTip = true;
           leader = put(button, text, tip, wire, undefined, false, branch ? tipBounds : bounds);
           neededOverflow ||= overflow.includes(button);
-        } else if (state === "neither-visible" && neededOverflow) {
+        } else if (neitherVisible && neededOverflow) {
           // Keep the fallback reachable as the reader scrolls down to its disclosure.
           visibility?.forget(button);
           button.classList.remove("gt-edge-label", "gt-edge-label-text");
@@ -376,7 +374,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
           button.remove();
         }
       };
-      if (permanent && branch) scrolling.push({ a: at[cross], paint });
+      if (permanent && branch) scrolling.push({ a: at[cross], paint: visible => paint(visible, !visible) });
       return paint;
     };
     let labelAt: Point | undefined, labelCurve: { path: PathGeometry; length: number } | undefined;
@@ -440,12 +438,23 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
         const curve = element("g", {}, wire);
         const tips = element("g", {}, ends);
         const gap = tb[cross] - sa[cross];
-        // Vary the bow with the cross-axis distance so same-date merger inputs do not share one stroke.
+        let fan = 0;
+        if (branch) {
+          const endpoints = `${coords(sa)} | ${coords(tb)}`;
+          const index = branchPaths.get(endpoints) ?? 0;
+          branchPaths.set(endpoints, index + 1);
+          // Grouped predecessors can share both ports. Spread their curves, not their dated endpoints.
+          fan = 24 * Math.ceil(index / 2) * (index % 2 ? 1 : -1);
+        }
         const bow = (vertical ? 1 : -1) * Math.min(48, Math.abs(gap) / 4);
-        const [c1, c2] = branch && gap
+        let [c1, c2] = branch && gap
           ? [point(within(sa[along] + bow), sa[cross] + gap / 3),
             point(within(tb[along] + bow), tb[cross] - gap / 3)]
           : port?.controls ?? [point(sa[along], bend), point(tb[along], bend)];
+        if (fan) {
+          c1 = point(within(c1[along] + fan), c1[cross]);
+          c2 = point(within(c2[along] + fan), c2[cross]);
+        }
         include(sa, c1, c2, tb);
         stroke(`M ${coords(sa)} C ${coords(c1)} ${coords(c2)} ${coords(tb)}`, curve);
         // Geometry comes entirely from the curve; keep reads off the SVG tree.
@@ -463,9 +472,11 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
         }
         if (sa[cross] !== tb[cross]) {
           const to = stub(sa, target, "To", 1, edge.record.id, false), from = stub(tb, source, "From", -1, edge.record.id, false);
-          scrolling.push({ a: sa[cross], b: tb[cross], paint(state) {
-            curve.style.display = tips.style.display = state === "one-visible" ? "none" : "";
-            to(state); from(state);
+          scrolling.push({ a: sa[cross], b: tb[cross], paint(aVisible, bVisible) {
+            const oneVisible = aVisible !== bVisible, neitherVisible = !aVisible && !bVisible;
+            curve.style.display = tips.style.display = oneVisible ? "none" : "";
+            to(oneVisible && (!branch || aVisible), neitherVisible);
+            from(oneVisible && (!branch || bVisible), neitherVisible);
           } });
         }
       }
@@ -482,7 +493,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
           badge.textContent = overflow.at(-1) === badge ? title : caption;
           return leader;
         };
-        if (movingOrigins && branch) {
+        if (branch) {
           let leader: SVGLineElement | undefined;
           branchCaptions.push(() => { leader?.remove(); leader = place(); });
         } else captions.push(place);
@@ -501,7 +512,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
   const reads = [...Array.from(badgeTexts, text => () => measure(text)),
     ...Array.from(endpointTexts, text => () => measure(text, true)),
     ...Array.from(originTexts, text => () => measure(text, "origin")),
-    ...(movingOrigins ? Array.from(originTexts, text => () => measure(text, "origin", true)) : [])];
+    ...(detail.narrowPlot ? Array.from(originTexts, text => () => measure(text, "origin", true)) : [])];
   if (measureBatch && batchCaptionProbes) {
     for (let i = 0; i < reads.length; i += 64) {
       if (i) yield;
@@ -545,32 +556,37 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
       height: Math.max(at.y, rect.y + rect.height) - Math.min(at.y, rect.y) }, () => false);
     space.add(rect);
   };
-  if (!movingOrigins) for (const origin of origins.values()) {
-    if (chunked && processed++ % batchSize === 0 && processed > 1) yield;
-    paintOrigin(origin);
-  }
   if (view.focusedLane !== undefined) yield* placeCaptions(permanentTips);
   yield* placeCaptions(captions);
   if (view.focusedLane === undefined) yield* placeCaptions(permanentTips);
   const fixedRects = space.length, fixedOverflow = overflow.length;
-  let prior = "", lastNear = NaN, lastFar = NaN;
-  return { terminals, overflow, paintLaneContinuations: (scroll: number, near = scroll + axisCross, far = scroll + detail.viewportCross) => {
+  let prior: string | undefined, lastNear = NaN, lastFar = NaN, lastTimeNear = NaN, lastTimeFar = NaN;
+  return { terminals, overflow, paintLaneContinuations: (scroll: number, near = scroll + axisCross, far = scroll + detail.viewportCross,
+    [timeNear, timeFar]: readonly [number, number] = [0, frame.length]) => {
     const outside = (x: number) => x < near || x > far;
-    const mask = scrolling.map(({ a, b }) => Number(outside(a)) + Number(b === undefined || outside(b))).join("");
-    if (mask === prior && (!(placedBranchTip || movingOrigins && origins.size) || near === lastNear && far === lastFar)) return;
+    const mask = scrolling.map(({ a, b }) => Number(!outside(a)) + 2 * Number(b !== undefined && !outside(b))).join("");
+    if (mask === prior && (!(placedBranchTip || origins.size) ||
+      near === lastNear && far === lastFar && timeNear === lastTimeNear && timeFar === lastTimeFar)) return;
     prior = mask;
     lastNear = near; lastFar = far;
+    lastTimeNear = timeNear; lastTimeFar = timeFar;
     // The sticky axis covers the scrolled lanes before near; keep named tips out of it.
     tipBounds = vertical ? { ...bounds, x: near, width: far - near } : { ...bounds, y: near, height: far - near };
     placedBranchTip = false;
     space.reset(fixedRects);
     overflow.length = fixedOverflow;
-    if (movingOrigins) for (const origin of origins.values()) {
+    const visibleBounds = vertical ? { ...tipBounds, y: timeNear, height: timeFar - timeNear } :
+      { ...tipBounds, x: timeNear, width: timeFar - timeNear };
+    const overscan: Origin[] = [];
+    for (const origin of origins.values()) {
       if (outside(origin.at[cross])) clearOrigin(origin);
-      else paintOrigin(origin, tipBounds);
+      else if (origin.at[along] < timeNear || origin.at[along] > timeFar) overscan.push(origin);
+      else paintOrigin(origin, visibleBounds);
     }
-    scrolling.forEach(({ paint }, i) => paint(mask[i] === "1" ? "one-visible" : mask[i] === "2" ? "neither-visible" : "both-visible"));
-    // On narrow panes, the named junction and continuation take priority over the event badge.
+    // Keep names ready for panning, without letting offscreen names displace visible ones.
+    for (const origin of overscan) paintOrigin(origin, tipBounds);
+    scrolling.forEach(({ paint }, i) => paint(mask[i] === "1" || mask[i] === "3", mask[i] === "2" || mask[i] === "3"));
+    // The named junction and continuation take priority over the event badge.
     for (const place of branchCaptions) place();
   } };
 }
