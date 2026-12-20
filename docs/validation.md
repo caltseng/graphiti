@@ -50,14 +50,22 @@ taller, wider and alternate card typography. The test adjusts lane offsets 136, 
 as needed to clip the source dots and show the corresponding destination
 stubs. For each edge it checks the visible name prefix, full accessible
 name, tab stop, no overlap and a leader within 128 CSS px of its own stub
-tip, then reveals Harbor with Enter. The later merger needs both incoming
-buttons packed into the same gap: side by side with taller cards, or
-stacked with reduced side padding when wider cards leave a vertical gap.
-At narrower gaps, `d24814b` drops Harbor with alternate card typography and
-both inputs with wider cards at offset 440. Wrapping `From` above the name
-fits both buttons without shrinking the text or covering a card.
-Hosted Ubuntu has no Verdana, so the wider-card variant is skipped on Linux;
-Windows still runs it.
+tip, then reveals Harbor with Enter. Packing compact buttons side by side
+or stacking them with `From` above the name can fit both without shrinking
+the text or covering a card. Before those changes, `d24814b` dropped Harbor
+with alternate card typography and both inputs with wider cards at offset 440.
+
+The original wider-card variant used Verdana. At scroll 432 in a 320×640
+Chromium 145.0.7632.6 viewport, Windows rendered both names and put Harbor's
+stub tip at (257.39, 502.56) CSS px. The [matched Ubuntu run](https://github.com/caltseng/graphiti/actions/runs/50668348512/job/156346479068)
+lacked Verdana and put the tip at (226.39, 502.56), with no visible Harbor name.
+Changing only the card font to Arial on Windows reproduced the Ubuntu tip
+coordinates; Harbor had a caption but no keyboard-reveal button. The wider
+variant now uses Arial or its metric-compatible Liberation Sans with explicit
+letter spacing. On Windows this puts the tip at (259.39, 502.56), close to the
+original Verdana geometry. Both platforms gate the same names and geometry
+at the original lane offsets, followed by the same keyboard reveal.
+
 At lane offset 432 with Arial 14px/1.4 card text, `f0f6a27` drops Harbor
 because the two controls do not fit in a single rectangle. Trying the wrapped
 control in a separate gap keeps both inputs named.
