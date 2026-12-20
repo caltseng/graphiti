@@ -1,0 +1,122 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { useBrowser } from "./harness.mjs";
+
+const open = useBrowser({
+  beforeNavigate: (page) => page.route("**/", (route) => route.fulfill({
+    contentType: "text/html",
+    body: '<!doctype html><title>Selection benchmark</title><link rel="stylesheet" href="/src/network-browser.css">',
+  })),
+});
+
+test("NET-N: owner-scale person clicks stay under 100 ms without redrawing the map", async (t) => {
+  const page = await open(t, { viewport: { width: 1280, height: 900 } });
+  await page.evaluate(async () => {
+    const { mountNetwork } = await import("/dist/network-browser.js");
+    const host = document.createElement("main");
+    document.body.replaceChildren(host);
+    const bands = Array.from({ length: 5 }, (_, i) => ({ id: `band-${i}`, label: `Period ${i + 1}` }));
+    const peers = Array.from({ length: 150 }, (_, i) => ({
+      id: `person-${i}`, kind: "person", role: "peer", label: `Synthetic Person ${i + 1}`,
+      bandId: bands[i % bands.length].id,
+    }));
+    const chats = Array.from({ length: 550 }, (_, i) => ({
+      id: `chat-${i}`, kind: "chat", role: "thread", label: `Synthetic Chat ${i + 1}`,
+      bandId: bands[i % bands.length].id,
+    }));
+    const nodes = [{ id: "owner", kind: "person", role: "center", label: "Synthetic Owner" }, ...peers, ...chats];
+    const edges = nodes.slice(1).map(({ id, role }) => ({
+      id: `edge-${id}`, label: "Messages", kind: "messages", role: role === "peer" ? "direct" : "activity",
+      source: "owner", target: id,
+    }));
+    const events = [], views = [];
+    const mounted = mountNetwork(host, { nodes, edges, bands, observation: { id: "synthetic" } }, {
+      name: "Synthetic connections", layout: { nodeRadius: 9, gap: 18 },
+      nodeShape: "circle", showDetails: false, showPicker: false, readableLabels: true,
+      memberFan: "focus", motion: { level: "off" },
+      presentRing: (ring) => ring.kind === "band" ? { label: ring.band.label } : undefined,
+      presentNode: ({ role }) => role === "thread" ? {
+        group: { members: peers.slice(0, 3), countText: "3 listed", showCountCaption: true },
+      } : undefined,
+      onSelectionChange: ({ selection }) => events.push(selection?.record.id),
+      onViewChange: ({ state }) => views.push(state.selection?.id),
+    });
+    if (!mounted.ok) throw new Error(JSON.stringify(mounted.diagnostics));
+    const map = host.querySelector(".gn-map");
+    const scene = map.querySelector("svg > g > g");
+    const overlay = map.querySelector(".gn-captions");
+    const preview = map.querySelector(".gn-preview");
+    let start, click;
+    const mutations = new MutationObserver((records) => { click.mutations += records.length; });
+    const tasks = [];
+    const longTasks = new PerformanceObserver((list) => tasks.push(...list.getEntries()));
+    longTasks.observe({ type: "longtask" });
+    map.addEventListener("pointerdown", () => { start = performance.now(); }, { capture: true });
+    map.addEventListener("click", () => {
+      mutations.observe(scene, { attributes: true, attributeFilter: ["transform"] });
+      mutations.observe(overlay, { attributes: true, subtree: true });
+      click = { start, dispatch: performance.now(), mutations: 0 };
+    }, { capture: true });
+    map.addEventListener("click", () => {
+      click.duration = performance.now() - click.dispatch;
+      click.end = performance.now();
+      click.mutations += mutations.takeRecords().length;
+      mutations.disconnect();
+    });
+    window.selectionBenchmark = {
+      handle: mounted.value,
+      read: () => ({
+        duration: click.duration,
+        longestTask: Math.max(0, ...tasks.concat(longTasks.takeRecords())
+          .filter(({ startTime, duration }) => startTime < click.end && startTime + duration > click.start)
+          .map(({ duration }) => duration)),
+        mutations: click.mutations,
+        selected: events.at(-1), view: views.at(-1), focused: document.activeElement === map,
+        preview: !preview.hidden && preview.querySelector("strong").textContent ===
+          nodes.find(({ id }) => id === events.at(-1))?.label,
+      }),
+    };
+  });
+  const mark = (id) => page.locator(`[data-network-node="${id}"] .gn-node-shape`);
+  const settle = () => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await mark("person-0").click();
+  const camera = await page.evaluate(() => window.selectionBenchmark.handle.getState());
+  const samples = [];
+  for (const id of ["person-1", "person-2", "person-3", "person-4", "person-5", "person-6"]) {
+    await mark(id).hover();
+    await settle();
+    await page.mouse.down();
+    await page.mouse.up();
+    await settle();
+    const sample = await page.evaluate(() => window.selectionBenchmark.read());
+    assert.equal(sample.selected, id);
+    assert.equal(sample.view, id);
+    assert.ok(sample.focused && sample.preview);
+    samples.push(sample);
+  }
+  const after = await page.evaluate(() => window.selectionBenchmark.handle.getState());
+  assert.deepEqual(after.center, camera.center);
+  assert.equal(after.zoom, camera.zoom);
+  t.diagnostic(`701 nodes / 550 chats; click dispatch ms: ${samples.map(({ duration }) => duration.toFixed(1)).join(", ")}; `
+    + `longest overlapping tasks ms: ${samples.map(({ longestTask }) => longestTask || "<50").join(", ")}; `
+    + `transform/caption mutations: ${samples.map(({ mutations }) => mutations).join(", ")}`);
+  assert.ok(samples.every(({ duration, longestTask }) => Math.max(duration, longestTask) <= 100), "each click task must stay under 100 ms");
+  assert.deepEqual(samples.map(({ mutations }) => mutations), samples.map(() => 0), "selection must not rewrite the scene or captions");
+});
+
+test("NET-N: without a built-in picker, clearing a host selection focuses the map", async (t) => {
+  const page = await open(t);
+  await page.evaluate(async () => {
+    const { mountNetwork } = await import("/dist/network-browser.js");
+    const result = mountNetwork(document.body, {
+      observation: { id: "synthetic" }, bands: [], edges: [],
+      nodes: [{ id: "owner", label: "Synthetic Owner", kind: "person", role: "center" }],
+    }, { name: "Synthetic connections", layout: { nodeRadius: 9, gap: 18 }, showPicker: false });
+    if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+    result.value.select({ kind: "node", id: "owner" });
+  });
+  assert.equal(await page.getByLabel("Find a node or relationship").count(), 0);
+  await page.getByRole("button", { name: "Clear selection" }).press("Enter");
+  assert.equal(await page.getByRole("status").textContent(), "Selection cleared.");
+  assert.equal(await page.locator(".gn-map").evaluate((map) => map === document.activeElement), true);
+});

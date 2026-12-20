@@ -498,7 +498,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     }
     paintBadges(radius * display.scale);
   }
-  function draw(rosterChanged = false, cameraChanged = false) {
+  function draw(rosterChanged = false, cameraChanged = false, keepCaptions = false) {
     if (!camera || root.hidden) return;
     const { width, height } = camera;
     const unproject = (point: NetworkPoint) =>
@@ -641,8 +641,8 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     const active = interactionId !== undefined && (readableLabels || group) ? records.get(interactionId) : undefined;
     const point = active && visible.get(active.node.id);
     const wasHidden = preview.hidden;
-    const needsCaptions = compoundCaptions || rosterChanged || cameraChanged ||
-      (fallbackCaptions.length > 0 && (point !== undefined || !wasHidden));
+    const needsCaptions = !keepCaptions && (compoundCaptions || rosterChanged || cameraChanged ||
+      (fallbackCaptions.length > 0 && (point !== undefined || !wasHidden)));
     previewFor = point ? interactionId : undefined;
     previewMember = point ? member?.id : undefined;
     const reading = activeIn(surface) === preview;
@@ -937,6 +937,14 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       badgeLayer.replaceChildren(...nodeBadges.map(({ chips }) => chips));
       badgeBoxes = [];
       updateCompoundLabels();
+    },
+    canKeepCaptions(id: string) {
+      return paintedGroup === undefined && focusing === undefined && pointedMember === undefined &&
+        (chosen === undefined || !records.get(chosen)?.style?.group) && !records.get(id)?.style?.group;
+    },
+    drawSelection() {
+      // A mouse usually previews the same person before the click.
+      if (previewFor !== chosen) draw(false, false, true);
     },
     select(id: string | undefined, reveal = false) {
       if (id !== chosen || reveal) {
