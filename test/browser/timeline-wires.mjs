@@ -311,23 +311,57 @@ test("A: both incoming merger tips stay named and reachable in clipped phone det
     for (const [scroll, inputs] of [[136, ["north-merge", "west-merge"]], [432, ["harbor-merge", "bay-merge"]]]) {
       await plot.evaluate((viewport, left) => { viewport.scrollLeft = left; }, scroll);
       await nextFrame(page);
-      const missing = await plot.evaluate((viewport, expected) => {
+      const failures = await plot.evaluate((viewport, expected) => {
         const bounds = viewport.getBoundingClientRect();
         const axis = viewport.closest(".graphiti-timeline").querySelector(".gt-axis").getBoundingClientRect();
         const top = bounds.top + viewport.clientTop;
         const right = Math.min(innerWidth, bounds.left + viewport.clientLeft + viewport.clientWidth);
         const bottom = Math.min(innerHeight, top + viewport.clientHeight);
         const tips = [...viewport.querySelectorAll(".gt-wire-stub")];
-        return expected.filter(name => !tips.some(tip => {
-          if (tip.title !== `From ${name}` || !tip.textContent.startsWith("From ") || tip.tabIndex !== 0) return false;
+        const obstacles = [...viewport.querySelectorAll(".gt-labels :is(.gt-label, .gt-lane-title, .gt-lifespan-name, " +
+          ".gt-route-origin-name, .gt-edge-label)")];
+        const point = (line, x, y) => new DOMPoint(line[x].baseVal.value, line[y].baseVal.value)
+          .matrixTransform(line.getScreenCTM());
+        return expected.flatMap(({ id, name }) => {
+          const tip = tips.find(tip => tip.dataset.gtAction === JSON.stringify(["stub", [id, "From"]]));
+          if (!tip || tip.title !== `From ${name}` || !tip.textContent.startsWith("From ") ||
+            !tip.getAttribute("aria-label")?.startsWith(`Reveal ${name}.`) || tip.tabIndex !== 0) return [{ id, name }];
           const rect = tip.getBoundingClientRect();
-          return rect.width > 0 && rect.height > 0 && rect.left >= axis.right - .5 && rect.top >= top - .5 &&
+          const inPlot = rect.width > 0 && rect.height > 0 && rect.left >= axis.right - .5 && rect.top >= top - .5 &&
             rect.right <= right + .5 && rect.bottom <= bottom + .5;
-        }));
-      }, inputs.map(id => names[id]));
-      assert.deepEqual(missing, [], `${variant} at lane scroll ${scroll}`);
+          const collision = obstacles.find(other => {
+            if (other === tip) return false;
+            const b = other.getBoundingClientRect();
+            return b.width && b.height && rect.left + .5 < b.right && b.left + .5 < rect.right &&
+              rect.top + .5 < b.bottom && b.top + .5 < rect.bottom;
+          });
+          const wire = viewport.querySelector(`.gt-calendar-wires [data-route-ids='["${id}"]']`);
+          const stub = [...wire.querySelectorAll('.gt-route[d*=" L "]')].find(path => {
+            const b = path.getBoundingClientRect();
+            return b.width > 0 && path.getPointAtLength(0).x > path.getPointAtLength(path.getTotalLength()).x;
+          });
+          const end = stub?.getPointAtLength(stub.getTotalLength()).matrixTransform(stub.getScreenCTM());
+          const linked = end && [...wire.querySelectorAll("line.gt-leader")].some(line => {
+            const a = point(line, "x1", "y1"), b = point(line, "x2", "y2");
+            return Math.hypot(a.x - end.x, a.y - end.y) <= 1 && Math.hypot(b.x - a.x, b.y - a.y) <= 128.5 &&
+              b.x >= rect.left - 1 && b.x <= rect.right + 1 && b.y >= rect.top - 1 && b.y <= rect.bottom + 1;
+          });
+          return inPlot && !collision && linked ? [] : [{ id, inPlot, collision: collision?.textContent, linked }];
+        });
+      }, inputs.map(id => ({ id, name: names[id] })));
+      assert.deepEqual(failures, [], `${variant} at lane scroll ${scroll}`);
+      if (variant === "taller cards" && scroll === 432 && process.env.GRAPHITI_TIMELINE_SCREENSHOTS) {
+        await page.screenshot({ path: join(process.env.GRAPHITI_TIMELINE_SCREENSHOTS, "junctions-320-merger-detail.png") });
+      }
     }
   }
+  const harbor = plot.locator(`.gt-wire-stub[data-gt-action='["stub",["harbor-merge","From"]]']`);
+  await harbor.evaluate(button => button.focus({ preventScroll: true }));
+  await page.keyboard.press("Enter");
+  await nextFrame(page);
+  const [kind, target] = JSON.parse(await focusedMark(page, "main"));
+  assert.ok(kind === "node" && target === "harbor" || kind === "group" && target.includes("harbor"),
+    "Enter reveals Harbor's card or the group that contains it");
 });
 
 for (const [width, height, orientation, deviceScaleFactor] of

@@ -12,8 +12,12 @@ import type { NormalizedPlacement } from "./temporal.js";
 import type { PlotVisibility } from "./timeline-visibility.js";
 
 type Rect = Point & LabelSize;
+type Predecessor = { at: Point; text: string; short: string | undefined };
 type PredecessorCaption = { rect: Rect; text: string; compact: boolean };
 const predecessorReach = 64;
+const continuationReach = 128;
+const distanceToRect = (p: Point, { x, y, width, height }: Rect) =>
+  Math.hypot(Math.max(x - p.x, 0, p.x - x - width), Math.max(y - p.y, 0, p.y - y - height));
 const isBranch = ({ record, structural }: TimelineEdge<GraphEdge>) =>
   structural && (record.kind === "split" || record.kind === "merge" || record.kind === "merger");
 
@@ -253,7 +257,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
   const onPathBlocked = (rect: Rect) => blocker(rect, 2) !== undefined;
   // A leader can move a label, never its junction. Prefer the nearest clear space.
   const nearest = (p: Point, box: LabelSize, radius: number, step = 16, region = bounds, gap = 3,
-    maxLeader?: number, ignoreFixed = false) => {
+    maxLeader?: number, ignoreFixed = false, accept?: (rect: Rect) => boolean) => {
     const candidate = { ...box, x: 0, y: 0 };
     const maxX = region.x + region.width - box.width, maxY = region.y + region.height - box.height;
     const recent: Rect[] = [];
@@ -264,11 +268,13 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
         for (const dy of upper ? [upper, -upper] : [0]) {
           candidate.x = x;
           candidate.y = Math.max(region.y, Math.min(maxY, p.y + dy - box.height / 2));
-          if (maxLeader !== undefined && Math.hypot(Math.max(x - p.x, 0, p.x - x - box.width),
-            Math.max(candidate.y - p.y, 0, p.y - candidate.y - box.height)) > maxLeader) continue;
+          if (maxLeader !== undefined && distanceToRect(p, candidate) > maxLeader) continue;
           if (recent.some(other => routeLabelOverlaps(candidate, other, gap))) continue;
           const hit = blocker(candidate, gap, ignoreFixed);
-          if (!hit) return { ...candidate };
+          if (!hit) {
+            if (!accept || accept(candidate)) return { ...candidate };
+            continue;
+          }
           if (recent.unshift(hit) > 4) recent.pop();
         }
       }
@@ -285,6 +291,8 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
     button.removeAttribute("style");
     overflow.push(button);
   };
+  const searchRadius = (box: LabelSize, reach: number, step: number) =>
+    Math.ceil((Math.SQRT2 * reach + (box.width + box.height) / 2) / step) * step;
   const fitPredecessor = (text: string, short: string | undefined, at: Point, endpoint: true | "origin", region: Rect,
     compactOnly = false, ignoreFixed = true): PredecessorCaption | undefined => {
     const origin = endpoint === "origin";
@@ -317,21 +325,79 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
       const rect = place(measure(compact, endpoint, width), 64, 2, 1);
       if (rect) return { rect, text: compact, compact: true };
     }
-    const box = measure(compact, endpoint, minimum);
     // Search by box center, but bound the actual leader to its nearest edge.
     // A continuation can reach farther than a source name because its source dot is offscreen.
-    const reach = origin ? predecessorReach : 128;
+    const box = measure(compact, endpoint, minimum);
+    const reach = origin ? predecessorReach : continuationReach;
     const step = origin ? 2 : 4;
-    const radius = Math.ceil((Math.SQRT2 * reach + (box.width + box.height) / 2) / step) * step;
-    const rect = nearest(at, box, radius, step, region, 1, reach, ignoreFixed);
-    if (rect) return { rect, text: compact, compact: true };
-    return undefined;
+    const rect = nearest(at, box, searchRadius(box, reach, step), step, region, 1, reach, ignoreFixed);
+    return rect ? { rect, text: compact, compact: true } : undefined;
+  };
+  const packIncoming = <T extends Predecessor>(items: readonly T[], region: Rect, placements: Map<T, PredecessorCaption>,
+    missing: ReadonlySet<T>) => {
+    const groups = new Map<string, T[]>();
+    for (const item of items) {
+      const key = coords(item.at);
+      const group = groups.get(key);
+      if (group) group.push(item);
+      else groups.set(key, [item]);
+    }
+    for (const group of groups.values()) {
+      if (group.length < 2 || !group.some(item => missing.has(item))) continue;
+      // Inputs sharing a tip can fill a narrow row together that greedy placement would divide.
+      const gap = 3;
+      let width = 0, height = 0;
+      const parts = group.map(item => {
+        const text = item.short ?? item.text;
+        const prefix = Array.from(text.slice("From ".length)).slice(0, 2).join("");
+        const box = measure(text, true, measure(`From ${prefix}\u2026`, true).width);
+        const offset = width;
+        width += box.width + gap;
+        height = Math.max(height, box.height);
+        return { item, text, box, offset };
+      });
+      const size = { width: width - gap, height };
+      const at = group[0]!.at;
+      const partRect = ({ box, offset }: typeof parts[number], row: Rect) => ({ ...box, x: row.x + offset, y: row.y });
+      const row = nearest(at, size, searchRadius(size, continuationReach, 2), 2, region, 1, continuationReach, true,
+        rect => parts.every(part => distanceToRect(at, partRect(part, rect)) <= continuationReach));
+      if (!row) continue;
+      for (const part of parts) {
+        const rect = partRect(part, row);
+        placements.set(part.item, { rect, text: part.text, compact: true });
+        space.add(rect);
+      }
+    }
+  };
+  const planNames = <T extends Predecessor>(items: readonly T[], endpoint: true | "origin", region: Rect) => {
+    const reserved = space.length;
+    const plan = (order: readonly T[], missing?: ReadonlySet<T>) => {
+      const placements = new Map<T, PredecessorCaption>();
+      if (missing && endpoint === true) packIncoming(items, region, placements, missing);
+      for (const item of order) {
+        if (placements.has(item)) continue;
+        const named = fitPredecessor(item.text, item.short, item.at, endpoint, region, Boolean(missing));
+        if (named) { placements.set(item, named); space.add(named.rect); }
+      }
+      space.reset(reserved);
+      return placements;
+    };
+    const placements = plan(items);
+    if (placements.size === items.length || items.length < 2) return placements;
+    // A wider name can use the only slot a neighbor can reach.
+    const missing = items.filter(item => !placements.has(item));
+    const compact = plan([...missing, ...placements.keys()], new Set(missing));
+    if (compact.size <= placements.size) return placements;
+    for (const [item, original] of placements) {
+      if (compact.has(item) && !Array.from(compact).some(([other, named]) =>
+        other !== item && routeLabelOverlaps(original.rect, named.rect, 3))) compact.set(item, original);
+    }
+    return compact;
   };
   const put = (button: HTMLButtonElement, text: string, p: Point, parent: SVGGElement,
     curve?: { path: PathGeometry; length: number }, retained = false, region = bounds,
-    predecessor?: { short: string | undefined }, fixed = false) => {
+    named?: PredecessorCaption, fixed = false) => {
     const endpoint = button.classList.contains("gt-wire-stub");
-    const named = predecessor && fitPredecessor(text, predecessor.short, p, true, region);
     if (endpoint && button.textContent !== (named?.text ?? text)) button.textContent = named?.text ?? text;
     button.classList.toggle("gt-junction-compact", Boolean(named?.compact));
     const box = named?.rect ?? measure(text, endpoint);
@@ -373,9 +439,9 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
   const captions: (() => void)[] = [];
   const branchCaptions: (() => void)[] = [];
   const permanentTips: (() => void)[] = [];
-  const predecessorTips: (() => void)[] = [];
+  const predecessorTips: (Predecessor & { place(named?: PredecessorCaption): void })[] = [];
   const continuationTips: (() => void)[] = [];
-  type Origin = { at: Point; text: string; short: string | undefined; exact: boolean; label?: HTMLSpanElement; leader?: SVGLineElement };
+  type Origin = Predecessor & { exact: boolean; label?: HTMLSpanElement; leader?: SVGLineElement };
   const origins = new Map<string, Origin>();
   const branchPaths = new Map<string, number>();
   const badgeTexts = new Set<string>(), endpointTexts = new Set<string>(), originTexts = new Set<string>();
@@ -461,12 +527,13 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
           if (branch) placedBranchTip = true;
           const region = !branch ? bounds : timeVisible(at) ? visibleBounds : laneBounds;
           const control = button;
-          const predecessor = exact && prefix === "From" && timeVisible(at);
-          (predecessor ? predecessorTips : continuationTips).push(() => {
-            leader = put(control, text, tip, wire, undefined, false, region,
-              predecessor ? { short: short ? `From ${short}` : undefined } : undefined);
+          const place = (named?: PredecessorCaption) => {
+            leader = put(control, text, tip, wire, undefined, false, region, named);
             neededOverflow ||= overflow.includes(control);
-          });
+          };
+          if (exact && prefix === "From" && timeVisible(at)) {
+            predecessorTips.push({ at: tip, text, short: short ? `From ${short}` : undefined, place });
+          } else continuationTips.push(place);
         } else if (neitherVisible && neededOverflow) {
           // Keep the fallback reachable as the reader scrolls down to its disclosure.
           overflowLabel(button);
@@ -694,28 +761,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
       else if (origin.exact) required.push(origin);
       else secondary.push(origin);
     }
-    const planNames = (order: readonly Origin[], compactOnly: boolean) => {
-      const placements = new Map<Origin, PredecessorCaption>();
-      for (const origin of order) {
-        const named = fitPredecessor(origin.text, origin.short, origin.at, "origin", visibleBounds, compactOnly);
-        if (named) { placements.set(origin, named); space.add(named.rect); }
-      }
-      space.reset(fixedRects);
-      return placements;
-    };
-    let placements = planNames(required, false);
-    if (placements.size < required.length && required.length > 1) {
-      // A wider name can use the only slot a neighbor can reach.
-      const missing = required.filter(origin => !placements.has(origin));
-      const compact = planNames([...missing, ...placements.keys()], true);
-      if (compact.size > placements.size) {
-        for (const [origin, original] of placements) {
-          if (compact.has(origin) && !Array.from(compact).some(([other, named]) =>
-            other !== origin && routeLabelOverlaps(original.rect, named.rect, 3))) compact.set(origin, original);
-        }
-        placements = compact;
-      }
-    }
+    const placements = planNames(required, "origin", visibleBounds);
     for (const origin of required) {
       const named = placements.get(origin);
       if (named) displace(named.rect);
@@ -723,7 +769,9 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
     }
     predecessorTips.length = continuationTips.length = 0;
     scrolling.forEach(({ paint }, i) => paint(mask[i] === "1" || mask[i] === "3", mask[i] === "2" || mask[i] === "3"));
-    for (const place of predecessorTips) place();
+    const tipNames = planNames(predecessorTips, true, visibleBounds);
+    for (const [tip, named] of tipNames) tip.place(named);
+    for (const tip of predecessorTips) if (!tipNames.has(tip)) tip.place();
     // Keep fixed captions and leaders in place unless a new predecessor name needs their slot.
     for (const rect of displaced) if (!previousDisplaced.has(rect)) fixedLabels.get(rect)!.hide();
     for (const rect of previousDisplaced) if (!displaced.has(rect)) fixedLabels.get(rect)!.show();

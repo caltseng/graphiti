@@ -47,10 +47,12 @@ ran 95.5 CSS px and the other dot was unnamed. The revised placement passes
 all 32 checks; matched captures are attached to the implementation PR.
 In phone detail, the two merger destinations are also tested at lane scroll
 offsets 136 and 432, with their sources offscreen, at default and increased
-card line heights. Each incoming tip keeps a fully visible button with its
-full title and a keyboard tab stop. A 128 px search measured to the button
-center missed West under taller cards; measuring to its nearest edge leaves
-the source-dot leader limit unchanged.
+card line heights. The test identifies each input by its edge action, checks
+its full accessible name, tab stop, no overlap, and a leader of at most
+128 CSS px from its own stub tip, then reveals Harbor with Enter. Measuring
+to the button's nearest edge recovered West under taller cards. The later
+merger needed both incoming buttons packed side by side in the same gap;
+placing the Bay button on its own left no space for Harbor.
 
 A scroll regression expands the fixture to 1,125 relationships and steps
 through twelve 1px lane scrolls at 320×640 Fit. In the same local Chromium
