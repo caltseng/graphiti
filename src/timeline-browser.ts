@@ -1752,12 +1752,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         reveal({ kind: "node", id }, true);
       },
     };
-    const measureRoute = (text: string, endpoint: boolean | "origin" = false, narrow: boolean | number = false) => {
+    const measureRoute = (text: string, endpoint: boolean | "origin" = false, narrow: boolean | number = false,
+      wrapPrefix = false) => {
       const originWrap = width < 600 ? 80 : 200;
       const compact = typeof narrow === "number";
       const max = compact ? narrow : narrow ? (endpoint === "origin" ? originWrap : 96) : endpoint === true && vertical && width < 600
         ? Math.max(96, width * .36) : undefined;
-      return measureNode(JSON.stringify(["route", text, endpoint, max, narrow]), () => {
+      return measureNode(JSON.stringify(["route", text, endpoint, max, narrow, wrapPrefix]), () => {
         if (endpoint === "origin") {
           const name = el(doc, "span", "gt-route-origin-name", text);
           if (compact) name.classList.add("gt-junction-compact");
@@ -1769,6 +1770,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         node.className = "gt-edge-label gt-edge-label-text";
         if (endpoint) node.classList.add("gt-wire-stub");
         if (compact) node.classList.add("gt-junction-compact");
+        if (wrapPrefix) node.classList.add("gt-junction-prefix-wrap");
         if (max !== undefined) styleMeasurement(node, max, true);
         if (narrow === true) node.classList.add("gt-narrow-measure");
         if (narrow && !endpoint) node.classList.add("gt-edge-label-wrap");

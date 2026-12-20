@@ -304,6 +304,7 @@ test("A: both incoming merger tips stay named and reachable in clipped phone det
     ["default cards", ""],
     ["taller cards", "line-height: 1.45"],
     ["wider card text", "line-height: 1.45; font-family: Verdana, sans-serif; font-size: .83rem"],
+    ["narrow gaps", "font-family: Arial, sans-serif; line-height: 1.36"],
   ]) {
     const style = typography && await page.addStyleTag({
       content: `.graphiti-timeline[data-density="compact"] .gt-label { ${typography} }`,
@@ -312,7 +313,9 @@ test("A: both incoming merger tips stay named and reachable in clipped phone det
     await page.evaluate(() => window.probe.setView({ ...window.probe.getView(), domain: {
       start: Date.parse("1954-01-01") / 86400000, end: Date.parse("1990-01-01") / 86400000,
     } }));
-    for (const [scroll, inputs] of [[136, ["north-merge", "west-merge"]], [432, ["harbor-merge", "bay-merge"]]]) {
+    const offsets = variant === "wider card text" ? [432, 440] : [432];
+    for (const [scroll, inputs] of [[136, ["north-merge", "west-merge"]],
+      ...offsets.map(left => [left, ["harbor-merge", "bay-merge"]])]) {
       await plot.evaluate((viewport, left) => { viewport.scrollLeft = left; }, scroll);
       await nextFrame(page);
       // Card metrics shift lane boundaries. Keep both destinations in view but clip both source dots.
@@ -362,14 +365,21 @@ test("A: both incoming merger tips stay named and reachable in clipped phone det
               plot: { left: axis.right, right, top, bottom } }];
           }
           const tip = tips.find(tip => tip.dataset.gtAction === JSON.stringify(["stub", [id, "From"]]));
-          if (!tip || tip.title !== `From ${name}` || !tip.textContent.startsWith("From ") ||
-            !tip.getAttribute("aria-label")?.startsWith(`Reveal ${name}.`) || tip.tabIndex !== 0) return [{ id, name }];
+          if (!tip || tip.title !== `From ${name}` || !/^From[ \n]/.test(tip.textContent) ||
+            !tip.getAttribute("aria-label")?.startsWith(`Reveal ${name}.`) || tip.tabIndex !== 0) {
+            return [{ id, name, tip: tip?.outerHTML, start: { x: start.x, y: start.y }, end: { x: end.x, y: end.y } }];
+          }
           const style = getComputedStyle(tip);
           text.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
           const contentWidth = tip.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-          const minimumText = tip.textContent.slice(0, 7) + "\u2026";
+          const lines = tip.textContent.split("\n");
+          const nameLine = lines.at(-1);
+          const minimumText = nameLine.slice(0, lines.length === 1 ? 7 : 2) + "\u2026";
+          const contentHeight = tip.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
           const nameFits = !tip.classList.contains("gt-junction-compact") ||
-            Math.min(text.measureText(minimumText).width, text.measureText(tip.textContent).width) <= contentWidth + 1;
+            (Math.max(...lines.slice(0, -1).map(line => text.measureText(line).width),
+              Math.min(text.measureText(minimumText).width, text.measureText(nameLine).width)) <= contentWidth + 1 &&
+             lines.length * parseFloat(style.lineHeight) <= contentHeight + 1);
           const rect = tip.getBoundingClientRect();
           const buttonInPlot = rect.width > 0 && rect.height > 0 && rect.left >= axis.right - .5 && rect.top >= top - .5 &&
             rect.right <= right + .5 && rect.bottom <= bottom + .5;
@@ -389,8 +399,10 @@ test("A: both incoming merger tips stay named and reachable in clipped phone det
         });
       }, inputs.map(id => ({ id, name: names[id] })));
       assert.deepEqual(failures, [], `${variant} at lane scroll ${scroll + shift}`);
-      if (variant !== "default cards" && scroll === 432 && process.env.GRAPHITI_TIMELINE_SCREENSHOTS) {
-        const filename = variant === "wider card text" ? "junctions-320-merger-detail-wide-cards.png" : "junctions-320-merger-detail.png";
+      if (process.env.GRAPHITI_TIMELINE_SCREENSHOTS && scroll >= 432 &&
+        (variant === "taller cards" || variant === "wider card text")) {
+        const filename = scroll === 440 ? "junctions-320-merger-detail-wrapped.png" :
+          variant === "wider card text" ? "junctions-320-merger-detail-wide-cards.png" : "junctions-320-merger-detail.png";
         await page.screenshot({ path: join(process.env.GRAPHITI_TIMELINE_SCREENSHOTS, filename) });
       }
     }

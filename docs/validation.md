@@ -46,13 +46,16 @@ centered checks but failed at the between-lane position: one Harbor leader
 ran 95.5 CSS px and the other dot was unnamed. The revised placement passes
 all 32 checks; matched captures are attached to the implementation PR.
 In phone detail, the two merger destinations are also tested with default,
-taller and wider card text. The test adjusts lane offsets 136 and 432 only
+taller, wider and alternate card typography. The test adjusts lane offsets 136, 432 and 440 only
 as needed to clip the source dots and show the corresponding destination
 stubs. For each edge it checks the visible name prefix, full accessible
 name, tab stop, no overlap and a leader within 128 CSS px of its own stub
 tip, then reveals Harbor with Enter. The later merger needs both incoming
 buttons packed into the same gap: side by side with taller cards, or
 stacked with reduced side padding when wider cards leave a vertical gap.
+At narrower gaps, `d24814b` drops Harbor with alternate card typography and
+both inputs with wider cards at offset 440. Wrapping `From` above the name
+fits both buttons without shrinking the text or covering a card.
 
 A scroll regression expands the fixture to 1,125 relationships and steps
 through twelve 1px lane scrolls at 320×640 Fit. In the same local Chromium

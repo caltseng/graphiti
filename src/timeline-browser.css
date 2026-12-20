@@ -1481,6 +1481,7 @@
   white-space: nowrap;
 }
 .graphiti-timeline .gt-wire-stub.gt-junction-compact { padding-inline: .2em; }
+.graphiti-timeline .gt-wire-stub.gt-junction-compact.gt-junction-prefix-wrap { white-space: pre; }
 .graphiti-timeline .gt-calendar-help .gt-key-branch-source::before {
   content: "\2501\25cf";
   display: inline-block;

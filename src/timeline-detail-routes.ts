@@ -13,7 +13,7 @@ import type { PlotVisibility } from "./timeline-visibility.js";
 
 type Rect = Point & LabelSize;
 type Predecessor = { at: Point; text: string; short: string | undefined };
-type PredecessorCaption = { rect: Rect; text: string; compact: boolean };
+type PredecessorCaption = { rect: Rect; text: string; compact: boolean; wrapPrefix?: boolean };
 const predecessorReach = 64;
 const continuationReach = 128;
 const distanceToRect = (p: Point, { x, y, width, height }: Rect) =>
@@ -214,7 +214,8 @@ export function detailCaptionTexts<N extends GraphNode, E extends GraphEdge>(
   return { badges, endpoints, origins };
 }
 
-export type MeasureDetailCaption = (text: string, endpoint?: boolean | "origin", narrow?: boolean | number) => LabelSize;
+export type MeasureDetailCaption = (text: string, endpoint?: boolean | "origin", narrow?: boolean | number,
+  wrapPrefix?: boolean) => LabelSize;
 
 export function* renderDetailRelationships<N extends GraphNode, E extends GraphEdge>(
   frame: PlotMarks, view: TimelineView, size: LabelSize, layout: ReturnType<typeof layoutTimeline<N, E>>,
@@ -287,17 +288,19 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
   const overflowLabel = (button: HTMLButtonElement) => {
     visibility?.forget(button);
     button.remove();
-    button.classList.remove("gt-edge-label", "gt-edge-label-text", "gt-junction-compact");
+    button.classList.remove("gt-edge-label", "gt-edge-label-text", "gt-junction-compact", "gt-junction-prefix-wrap");
     button.removeAttribute("style");
     overflow.push(button);
   };
   const searchRadius = (box: LabelSize, reach: number, step: number) =>
     Math.ceil((Math.SQRT2 * reach + (box.width + box.height) / 2) / step) * step;
-  const compactTip = (text: string) => {
-    const prefix = Array.from(text.slice("From ".length)).slice(0, 2).join("");
-    const sample = `From ${prefix}\u2026`;
-    const width = measure(sample, true, measure(sample, true).width).width;
-    return measure(text, true, width);
+  const compactTip = (text: string, wrapPrefix = false) => {
+    const name = text.slice("From ".length);
+    const prefix = wrapPrefix ? "From\n" : "From ";
+    const sample = `${prefix}${Array.from(name).slice(0, 2).join("")}\u2026`;
+    const label = wrapPrefix ? prefix + name.replace(/\s+/g, " ") : text;
+    const width = measure(sample, true, measure(sample, true).width, wrapPrefix).width;
+    return { text: label, box: measure(label, true, width, wrapPrefix), wrapPrefix };
   };
   const fitPredecessor = (text: string, short: string | undefined, at: Point, endpoint: true | "origin", region: Rect,
     compactOnly = false, ignoreFixed = true): PredecessorCaption | undefined => {
@@ -326,7 +329,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
     }
     // Keep more of the name by giving up the decorative gap before shrinking the text box again.
     const smallest = origin ? measure(compact, endpoint,
-      Math.max(32, measure(`${Array.from(compact).slice(0, 2).join("")}\u2026`, endpoint).width)) : compactTip(compact);
+      Math.max(32, measure(`${Array.from(compact).slice(0, 2).join("")}\u2026`, endpoint).width)) : compactTip(compact).box;
     const minimum = smallest.width;
     const tight = compactOnly ? [minimum] : origin ? [40, 36, minimum] : [72, minimum];
     for (const width of tight) {
@@ -354,12 +357,8 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
       if (group.length < 2 || !group.some(item => missing.has(item))) continue;
       // Pack inputs sharing a tip before one caption takes the gap the others need.
       const gap = 3;
-      const parts = group.map(item => {
-        const text = item.short ?? item.text;
-        return { item, text, box: compactTip(text) };
-      });
       const at = group[0]!.at;
-      for (const stacked of [false, true]) {
+      const pack = (parts: ReturnType<typeof compactTip>[], stacked: boolean) => {
         const axis = stacked ? "height" : "width";
         let offset = 0;
         const boxes = parts.map(({ box }) => {
@@ -372,13 +371,17 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
         const translate = (box: Rect, at: Point) => ({ ...box, x: box.x + at.x, y: box.y + at.y });
         const slot = nearest(at, size, searchRadius(size, continuationReach, 2), 2, region, 1, continuationReach, true,
           rect => boxes.every(box => distanceToRect(at, translate(box, rect)) <= continuationReach));
-        if (!slot) continue;
-        for (const [i, { item, text }] of parts.entries()) {
+        if (!slot) return false;
+        for (const [i, { text, wrapPrefix }] of parts.entries()) {
           const rect = translate(boxes[i]!, slot);
-          placements.set(item, { rect, text, compact: true });
+          placements.set(group[i]!, { rect, text, compact: true, wrapPrefix });
           space.add(rect);
         }
-        break;
+        return true;
+      };
+      for (const wrapPrefix of [false, true]) {
+        const parts = group.map(item => compactTip(item.short ?? item.text, wrapPrefix));
+        if (pack(parts, false) || pack(parts, true)) break;
       }
     }
   };
@@ -413,6 +416,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
     const endpoint = button.classList.contains("gt-wire-stub");
     if (endpoint && button.textContent !== (named?.text ?? text)) button.textContent = named?.text ?? text;
     button.classList.toggle("gt-junction-compact", Boolean(named?.compact));
+    if (endpoint) button.classList.toggle("gt-junction-prefix-wrap", Boolean(named?.wrapPrefix));
     const box = named?.rect ?? measure(text, endpoint);
     const onPath = !named && curve && placeRouteLabel(curve.path, box, bounds, onPathBlocked,
       { width: bounds.x + bounds.width, height: bounds.y + bounds.height }, curve.length);
