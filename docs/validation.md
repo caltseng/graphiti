@@ -27,6 +27,61 @@ Before the fix it moves the leading edge about 185 days; the regression requires
 it to hold until the final lift, then settle normally unless the last steering
 contact was canceled.
 
+### Dense split and merger names (A)
+
+The [wire browser regression](../test/browser/timeline-wires.mjs) surrounds
+two two-input mergers and a split with 49 dated cards and survey relationships
+across seven lanes. It checks five exact-dated source dots at Fit and at
+1954–1990 detail in desktop Chromium at 1440×900 and 1227×870 at 1.5× device
+scale, and in vertical time at 320×640. On the phone it checks each centered
+source and both Harbor dots at the same partially scrolled Fit position
+(`scrollLeft = 224`). A passing name stays inside the visible plot, has a
+leader from its own source dot, is within 64 CSS px, leaves the full name
+available, and does not cover a card or visible caption.
+
+With the same fixture, viewports, scrollbars, and browser on Windows,
+`d9899b4` missed 30 of 32 leader-linked names, including both Harbor names
+in the between-lane view. The first PR revision (`9cdb337`) met the 30
+centered checks but failed at the between-lane position: one Harbor leader
+ran 95.5 CSS px and the other dot was unnamed. The revised placement passes
+all 32 checks; matched captures are attached to the implementation PR.
+In phone detail, the two merger destinations are also tested with default,
+taller, wider and alternate card typography. The test adjusts lane offsets 136, 432 and 440 only
+as needed to clip the source dots and show the corresponding destination
+stubs. For each edge it checks the visible name prefix, full accessible
+name, tab stop, no overlap and a leader within 128 CSS px of its own stub
+tip, then reveals Harbor with Enter. The later merger needs both incoming
+buttons packed into the same gap: side by side with taller cards, or
+stacked with reduced side padding when wider cards leave a vertical gap.
+At narrower gaps, `d24814b` drops Harbor with alternate card typography and
+both inputs with wider cards at offset 440. Wrapping `From` above the name
+fits both buttons without shrinking the text or covering a card.
+Hosted Ubuntu has no Verdana, so the wider-card variant is skipped on Linux;
+Windows still runs it.
+At lane offset 432 with Arial 14px/1.4 card text, `f0f6a27` drops Harbor
+because the two controls do not fit in a single rectangle. Trying the wrapped
+control in a separate gap keeps both inputs named.
+
+With coarse-pointer emulation at 320×640 and Arial/1.36 card text, both
+full-name actions in Key and lists have a hit area of at least 44×44 CSS px
+and bring their respective predecessor into the plot when tapped. At lane
+offsets 428, 432 and 436 no 44×44 button fits within 128 CSS px of either
+wire (the nearest card-clear target is 141 px away), so before the
+owner-approved caption fallback neither predecessor was named beside its
+wire. With the fallback, each wire shows a plain short or truncated name
+whose leader starts at its own stub tip and which covers no card, caption or
+rail; the same check now also accepts such a caption, at the same distance,
+when a mouse layout has no room for a button.
+
+A scroll regression expands the fixture to 1,125 relationships and steps
+through twelve 1px lane scrolls at 320×640 Fit. In the same local Chromium
+setup, the synchronous scroll handler took 2.6–8.8 ms on `d9899b4`,
+332.8–456.7 ms on `9cdb337`, and 4.7–9.3 ms with fixed-caption reuse. The first
+PR revision rebuilt 104–107 non-branch leaders each time; the revised
+renderer kept 103–104 leaders in place and restored one on one step.
+The regression asserts DOM reuse, not a timing cutoff. These are synthetic
+observations, not a cross-engine or ChurchTree integration result.
+
 ## Release blockers
 
 Before a public release, establish an API and compatibility policy, complete

@@ -307,8 +307,9 @@ export function bindTimelinePreview<N extends GraphNode, E extends GraphEdge>(
           target === suppressed || element.contains(options.active())) return;
       if (e instanceof PointerEvent) {
         if (selected || !options.previewOnHover(target)) return;
-        // A card swept under a resting cursor must not replace the focused card's preview until the pointer moves.
-        if (pointer?.x === e.clientX && pointer.y === e.clientY && trigger && options.active() === trigger) {
+        // Relayout under a resting cursor must not replace a focused or explicitly dismissed preview.
+        const focused = trigger ?? suppressed;
+        if (pointer?.x === e.clientX && pointer.y === e.clientY && focused && options.active() === focused) {
           swept = target;
           return;
         }

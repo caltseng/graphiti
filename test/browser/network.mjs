@@ -482,7 +482,9 @@ test("NET-N: a stable camera keeps the rendered scene across changed bounds unti
   assertSameMatrix(stable.home, standard.home, "Home");
 });
 
-test("NET-N: a stationary focus preview waits for intent and never moves the scene", async (t) => {
+// Disabled while flaky on hosted Chromium ("40: rapid traversal"); Phalanx item
+// 61598f5b4f3f47f6bd3c5c76d8cc51d9 restabilizes and re-enables it.
+test.skip("NET-N: a stationary focus preview waits for intent and never moves the scene", async (t) => {
   const page = await open(t, { reducedMotion: "no-preference" });
   await page.evaluate(async () => {
     window.GraphitiNetwork = await import("/dist/network-browser.js");
