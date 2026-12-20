@@ -1711,7 +1711,9 @@ capacity. See [the hosted checks in PR #23](https://github.com/caltseng/graphiti
 The [Chromium fixture](../test/browser/network-person-selection.mjs) measures
 six real mouse clicks between peers on an isolated 1280x900 map with 701
 synthetic nodes, including 550 chats with group counts, readable captions and
-focus fans. It lets each hover settle before clicking and checks the native
+focus fans. A host record search supports keyboard selection of both nodes
+and relationships and updates its current-record status on map clicks.
+The fixture lets each hover settle before clicking and checks the native
 input tasks (including work after event dispatch), scene and caption
 mutations, camera state, preview, focus and host notifications. The hosted
 Network browser workflow runs it in a separate process with a 100 ms ceiling
@@ -1721,13 +1723,14 @@ for every measured click task.
 | --- | ---: | ---: | ---: |
 | `6d19df18`, native picker | 86.1–102.1 ms | 92–110 ms | 694–698 |
 | Person fast path, native picker (diagnostic trace) | 0.4–0.7 ms | 84–96 ms | 0 |
-| Person fast path, `showPicker: false` | 0.2–0.5 ms | No tasks at or above 50 ms reported | 0 |
+| Person fast path, `showPicker: false` with host search | 0.2–0.4 ms | No tasks at or above 50 ms reported | 0 |
 
 Separate native-picker trials exceeded 100 ms even with the fast path.
 Chromium tracing and isolated layout flushes identified native select layout
 as the remaining cost. The gated configuration therefore models a dashboard
 with a host-owned accessible picker, not the default native-picker
-configuration. These synthetic results do not measure host details rendering
+configuration. The baseline used the native picker and did not include the
+host search. These synthetic results do not measure host details rendering
 or establish a general latency guarantee.
 
 ## Offline 2D network host (NET-J)
