@@ -296,6 +296,33 @@ test("A: scrolling dense junctions keeps unrelated caption leaders in place", as
     `small lane scrolls must not recreate most unrelated leaders: ${JSON.stringify(samples)}`);
 });
 
+test("A: both incoming merger tips stay named and reachable in clipped phone detail", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 320, height: 640 } },
+    { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+  const names = await mountDenseJunctions(page, "vertical");
+  await page.evaluate(() => window.probe.setView({ ...window.probe.getView(), domain: {
+    start: Date.parse("1954-01-01") / 86400000, end: Date.parse("1990-01-01") / 86400000,
+  } }));
+  const plot = page.locator(".gt-viewport");
+  const missing = [];
+  for (const [scroll, inputs] of [[136, ["north-merge", "west-merge"]], [432, ["harbor-merge", "bay-merge"]]]) {
+    await plot.evaluate((viewport, left) => { viewport.scrollLeft = left; }, scroll);
+    await nextFrame(page);
+    missing.push(...await plot.evaluate((viewport, expected) => {
+      const bounds = viewport.getBoundingClientRect();
+      const axis = viewport.closest(".graphiti-timeline").querySelector(".gt-axis").getBoundingClientRect();
+      const tips = [...viewport.querySelectorAll(".gt-wire-stub")];
+      return expected.filter(name => !tips.some(tip => {
+        if (tip.title !== `From ${name}` || !tip.textContent.startsWith("From ") || tip.tabIndex !== 0) return false;
+        const rect = tip.getBoundingClientRect();
+        return rect.width > 0 && rect.height > 0 && rect.left >= axis.right - .5 && rect.top >= bounds.top - .5 &&
+          rect.right <= bounds.left + viewport.clientWidth + .5 && rect.bottom <= Math.min(innerHeight, bounds.bottom) + .5;
+      }));
+    }, inputs.map(id => names[id])));
+  }
+  assert.deepEqual(missing, []);
+});
+
 for (const [width, height, orientation, deviceScaleFactor] of
   [[1440, 900, "horizontal", 1], [1227, 870, "horizontal", 1.5], [320, 640, "vertical", 1]]) {
   test(`A: dense Fit and detail keep all visible dated junctions named at ${width}px`, async (t) => {

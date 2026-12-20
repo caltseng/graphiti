@@ -253,7 +253,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
   const onPathBlocked = (rect: Rect) => blocker(rect, 2) !== undefined;
   // A leader can move a label, never its junction. Prefer the nearest clear space.
   const nearest = (p: Point, box: LabelSize, radius: number, step = 16, region = bounds, gap = 3,
-    predecessor = false, ignoreFixed = false) => {
+    shortLeader = false, ignoreFixed = false) => {
     const candidate = { ...box, x: 0, y: 0 };
     const maxX = region.x + region.width - box.width, maxY = region.y + region.height - box.height;
     const recent: Rect[] = [];
@@ -264,7 +264,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
         for (const dy of upper ? [upper, -upper] : [0]) {
           candidate.x = x;
           candidate.y = Math.max(region.y, Math.min(maxY, p.y + dy - box.height / 2));
-          if (predecessor && Math.hypot(Math.max(x - p.x, 0, p.x - x - box.width),
+          if (shortLeader && Math.hypot(Math.max(x - p.x, 0, p.x - x - box.width),
             Math.max(candidate.y - p.y, 0, p.y - candidate.y - box.height)) > predecessorReach) continue;
           if (recent.some(other => routeLabelOverlaps(candidate, other, gap))) continue;
           const hit = blocker(candidate, gap, ignoreFixed);
@@ -287,37 +287,41 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
   };
   const fitPredecessor = (text: string, short: string | undefined, at: Point, endpoint: true | "origin", region: Rect,
     compactOnly = false, ignoreFixed = true): PredecessorCaption | undefined => {
+    const origin = endpoint === "origin";
+    const place = (box: LabelSize, radius: number, step: number, gap = 3) =>
+      nearest(at, box, radius, step, region, gap, origin, ignoreFixed);
     const compact = short || text;
     if (!compactOnly) {
       const full = measure(text, endpoint);
-      const near = nearest(at, full, 48, 8, region, 3, true, ignoreFixed);
+      const near = place(full, 48, 8);
       if (near) return { rect: near, text, compact: false };
       const wrap = measure(text, endpoint, true);
       if (wrap.width < full.width) {
-        const rect = nearest(at, wrap, 64, 8, region, 3, true, ignoreFixed);
+        const rect = place(wrap, 64, 8);
         if (rect) return { rect, text, compact: false };
       }
       if (short && short !== text) {
-        const rect = nearest(at, measure(short, endpoint), 64, 8, region, 3, true, ignoreFixed);
+        const rect = place(measure(short, endpoint), 64, 8);
         if (rect) return { rect, text: short, compact: false };
       }
-      const widths = endpoint === "origin" ? [96, 72, 48] : [112, 88];
+      const widths = origin ? [96, 72, 48] : [112, 88];
       for (const width of widths) {
-        const rect = nearest(at, measure(compact, endpoint, width), 64, 4, region, 3, true, ignoreFixed);
+        const rect = place(measure(compact, endpoint, width), 64, 4);
         if (rect) return { rect, text: compact, compact: true };
       }
     }
     // Keep more of the name by giving up the decorative gap before shrinking the text box again.
-    const minimum = endpoint === "origin" ? Math.max(32, measure(`${Array.from(compact).slice(0, 2).join("")}\u2026`, endpoint).width) : 64;
-    const tight = compactOnly ? [minimum] : endpoint === "origin" ? [40, 36, minimum] : [72, minimum];
+    const minimum = origin ? Math.max(32, measure(`${Array.from(compact).slice(0, 2).join("")}\u2026`, endpoint).width) : 64;
+    const tight = compactOnly ? [minimum] : origin ? [40, 36, minimum] : [72, minimum];
     for (const width of tight) {
-      const rect = nearest(at, measure(compact, endpoint, width), 64, 2, region, 1, true, ignoreFixed);
+      const rect = place(measure(compact, endpoint, width), 64, 2, 1);
       if (rect) return { rect, text: compact, compact: true };
     }
-    // The probe moves the box center; its nearest edge can still make a short leader.
     const box = measure(compact, endpoint, minimum);
-    const radius = Math.ceil((Math.SQRT2 * predecessorReach + (box.width + box.height) / 2) / 2) * 2;
-    const rect = nearest(at, box, radius, 2, region, 1, true, ignoreFixed);
+    // An origin probe moves the box center, but its nearest edge must stay close to the dot.
+    // A continuation's reveal control can use a farther slot: its source dot is not in view.
+    const radius = origin ? Math.ceil((Math.SQRT2 * predecessorReach + (box.width + box.height) / 2) / 2) * 2 : 128;
+    const rect = place(box, radius, origin ? 2 : 4, 1);
     if (rect) return { rect, text: compact, compact: true };
     return undefined;
   };
