@@ -139,6 +139,31 @@ that coverage; 32 runs is not a general requirement. Report misses and missing
 samples rather than retrying until green. Keep the existing samplers and
 thresholds.
 
+### Ubuntu-only layout advisories
+
+Hosted Ubuntu browser results are lower priority than primary-platform
+results (Windows Chromium for the timeline and network suites). A confirmed
+Ubuntu-only layout or font-metric difference must not block a PR whose
+primary-platform checks pass. Compare the same assertion, fixture and PR head
+on both platforms before treating a failure as Ubuntu-only.
+
+Wrap just the affected synchronous assertion in `assertUbuntuLayout(t, item,
+() => assert...)` from [layout-advisory.mjs](../test/browser/layout-advisory.mjs).
+Pass the full Phalanx ID of an open follow-up for that assertion, and link the
+Ubuntu failure and primary-platform pass in the PR and follow-up. The hosted
+Ubuntu timeline and network browser gates set `GRAPHITI_HOSTED_UBUNTU_LAYOUT=1`.
+There, the helper reports assertion failures in the test log with the tracking
+ID and continues the test. Everywhere else, including the normal local
+commands, the same assertion still fails the test. Don't wrap a whole test,
+browser operations, correctness regressions, setup failures, or performance
+budgets. Leave neighboring assertions unchanged.
+
+The follow-up must fix the difference, verify the original assertion unwrapped
+on the primary platform and hosted Ubuntu, and remove the advisory. Keep
+hosted check names stable. Do not bypass a red required check; describe any
+required-check or ruleset change in the PR and obtain owner authorization
+before making it.
+
 ### Dense vertical Decades visibility
 
 The 10,000-record Observatory baseline
