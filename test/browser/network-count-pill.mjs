@@ -10,8 +10,8 @@ const open = useBrowser({
   })),
 });
 
-async function mount(page, { pills = true, readableLabels = true, dense = false } = {}) {
-  await page.evaluate(async ({ pills, readableLabels, dense }) => {
+async function mount(page, { pills = true, readableLabels = true, dense = false, square = false, motion = "off" } = {}) {
+  await page.evaluate(async ({ pills, readableLabels, dense, square, motion }) => {
     const { mountNetwork } = await import("/dist/network-browser.js");
     const host = document.querySelector("main");
     window.network?.destroy();
@@ -32,9 +32,12 @@ async function mount(page, { pills = true, readableLabels = true, dense = false 
       source: hub.id, target: id,
     }));
     const result = mountNetwork(host, { nodes, edges, bands, observation: { id: "synthetic" } }, {
-      name: "Synthetic connections", nodeShape: "circle", layout: { nodeRadius: 9, gap: 18 },
-      showDetails: false, readableLabels, memberFan: "focus", motion: { level: "off" },
+      name: "Synthetic connections", nodeShape: square ? "role" : "circle", layout: { nodeRadius: 9, gap: 18 },
+      showDetails: false, readableLabels, memberFan: "focus", motion: { level: motion },
       presentNode(node) {
+        if (square && node.id === "hub") return { avatarFit: "inset", group: {
+          members: [], countPill: { text: "11", accessibleLabel: "11 listed members" },
+        } };
         if (node.role !== "thread") return undefined;
         const optIn = pills && node.id !== "group-1";
         return {
@@ -50,7 +53,7 @@ async function mount(page, { pills = true, readableLabels = true, dense = false 
     });
     if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
     window.network = result.value;
-  }, { pills, readableLabels, dense });
+  }, { pills, readableLabels, dense, square, motion });
 }
 
 test("NET-09: group pill follows the rim at fixed size and preserves names for keyboard navigation", async (t) => {
@@ -100,6 +103,50 @@ test("NET-09: group pill follows the rim at fixed size and preserves names for k
 
   await mount(page, { readableLabels: false });
   assert.equal(await map.locator('[data-network-node="group-0"] .gn-mark-text:not(.gn-portrait-initials)').count(), 0);
+});
+
+test("NET-09: square group pill uses the actual vertical rim and size", async (t) => {
+  const page = await open(t, { viewport: { width: 1440, height: 900 } });
+  await mount(page, { square: true });
+  const map = page.locator(".gn-map");
+  const shape = map.locator('[data-network-node="hub"] .gn-node-shape');
+  const pill = map.locator('.gn-count-pill[data-network-count-pill="hub"]');
+  assert.equal(await shape.evaluate((element) => element.localName), "rect");
+  await map.press("+");
+  const square = await shape.boundingBox();
+  const count = await pill.boundingBox();
+  assert.ok(count && Math.abs(count.y + count.height / 2 - square.y - square.height) < 1);
+  for (let i = 0; i < 12 && (await shape.boundingBox()).height >= 24; i++) await map.press("-");
+  assert.ok((await shape.boundingBox()).height < 24);
+  assert.equal(await pill.isVisible(), false);
+});
+
+test("NET-09: focus glide never paints a detached count and preserves its keyboard description", async (t) => {
+  const page = await open(t, { viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" });
+  await mount(page, { motion: "full" });
+  const map = page.locator(".gn-map");
+  const pill = map.locator('.gn-count-pill[data-network-count-pill="group-0"]');
+  const gateway = map.locator(".gn-group-focus");
+  await map.press("+");
+  await map.press("+");
+  await pill.waitFor({ state: "visible" });
+  const during = await gateway.evaluate((button) => {
+    button.focus();
+    const map = button.closest(".gn-map");
+    const animation = map.querySelector(".gn-display-glide").getAnimations()[0];
+    if (!animation) throw new Error("Expected the focus transform to glide");
+    animation.pause();
+    animation.currentTime = 120;
+    const pill = map.querySelector('.gn-count-pill[data-network-count-pill="group-0"]');
+    const result = [getComputedStyle(pill).visibility, button.getAttribute("aria-description")];
+    animation.finish();
+    return result;
+  });
+  assert.deepEqual(during, ["hidden", "11 listed members"]);
+  await pill.waitFor({ state: "visible" });
+  const shape = await map.locator('[data-network-node="group-0"] .gn-node-shape').boundingBox();
+  const count = await pill.boundingBox();
+  assert.ok(Math.abs(count.y + count.height / 2 - shape.y - shape.height) < 1);
 });
 
 for (const [name, viewport, deviceScaleFactor] of [

@@ -129,6 +129,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
   let records = new Map<string, RecordMark<N>>();
   let nodeBadges: { id: string; chips: HTMLElement }[] = [];
   let countPills: { id: string; pill: HTMLElement; size?: { width: number; height: number }; rim: number }[] = [];
+  let pillGlide = 0;
   let badgeBoxes: Box[] = [];
   let captions: (Caption & { id: string })[] = [];
   let bandCaptions: BandCaption[] = [];
@@ -484,12 +485,23 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       chips.hidden = !point;
       if (!point) continue;
       position(chips, point);
-      const clearsPills = pillBoxes.length ? ({ x, y }: NetworkPoint) =>
+      const blockedByPills = pillBoxes.length ? ({ x, y }: NetworkPoint) =>
         pillBoxes.some((box) => intersects(box, around({ x: point.x + x, y: point.y + y }, size / 2 + 1))) : undefined;
-      for (const { x, y } of placeNetworkIconBadges(chips, radius, size, clearsPills)) {
+      for (const { x, y } of placeNetworkIconBadges(chips, radius, size, blockedByPills)) {
         badgeBoxes.push(around({ x: point.x + x, y: point.y + y }, size / 2 + 1));
       }
     }
+  }
+  function hideGlidingPills() {
+    const revision = ++pillGlide;
+    const motion = countPills.length ? offsetLayer.getAnimations() : [];
+    badgeLayer.classList.toggle("gn-count-pills-gliding", motion.length > 0);
+    if (!motion.length) return;
+    // The rest of the overlay uses destination coordinates. Keep the reserved footprints, but don't
+    // paint pills at those coordinates while their marks are still moving through the scene.
+    void Promise.allSettled(motion.map((animation) => animation.finished)).then(() => {
+      if (revision === pillGlide) badgeLayer.classList.remove("gn-count-pills-gliding");
+    });
   }
   function applyFocus(groupId: string | undefined) {
     for (const mark of focusMarks) mark.removeAttribute("data-network-focus");
@@ -618,6 +630,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
             // The scene glides to and from the fitted ring; the overlay is placed at its destination at once.
             offsetLayer.classList.toggle("gn-display-glide", glide());
             offsetLayer.style.transform = `translate(${display.x}px, ${display.y}px) scale(${display.scale})`;
+            hideGlidingPills();
           } else offsetLayer.setAttribute("transform", `translate(${display.x} ${display.y}) scale(${display.scale})`);
           project();
           cameraChanged = true;
@@ -1045,7 +1058,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
         pill.append(people, el(doc, "span", "", text.trim()));
         pill.hidden = true;
         pill.dataset.networkCountPill = node.id;
-        return [{ id: node.id, pill, rim: mark.firstElementChild?.localName === "rect" ? Math.SQRT1_2 : 1 }];
+        return [{ id: node.id, pill, rim: mark.querySelector(".gn-node-shape")?.localName === "rect" ? Math.SQRT1_2 : 1 }];
       });
       badgeLayer.replaceChildren(...nodeBadges.map(({ chips }) => chips), ...countPills.map(({ pill }) => pill));
       badgeBoxes = [];
