@@ -1970,6 +1970,14 @@ job conclusions. NET-N is blocking again in **Graphiti network Chromium**.
 | [50634547409](https://github.com/caltseng/graphiti/actions/runs/50634547409/job/156240730501) | 14:01:14 | AMD EPYC 7763 |
 | [50634554950](https://github.com/caltseng/graphiti/actions/runs/50634554950/job/156240779576) | 14:01:24 | Intel Xeon 6973P-C |
 
+A [later failure on PR #184](https://github.com/caltseng/graphiti/actions/runs/50644527727/job/156271996826)
+occurred before the near-edge cases: the 40-member rapid traversal compared
+the fitted scene scale (0.84732747) against the provisional 1-by-1 camera
+(0.00211832). Deferring the first map resize locally reproduced both values
+without a hover. The test now waits for the initial map layout on each
+12- and 40-member mount before sampling the scene matrix or pointer targets.
+The traversal, roster and camera assertions are unchanged.
+
 ## 2D network date-slider motion (M10)
 
 The largest network gallery fixture, Recency across sixty relays, has 61
