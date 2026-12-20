@@ -95,6 +95,18 @@ source names retain their 64 CSS px bound. Key and lists retains full names
 and touch reveal for offscreen predecessors; a predecessor already visible
 on the chart need not show a redundant reveal button.
 
+Two additional desktop cases use Arial across the chart. They reproduce
+the Bay false negatives from the [first Ubuntu run](https://github.com/caltseng/graphiti/actions/runs/50678778741/job/156379374305):
+the caption sits at the client area's right edge and uses the existing incoming
+fallback's `gt-leader` and `From <full name>` title. The dense assertion had
+omitted the viewport's 1px border offset and accepted only source-origin
+leaders and titles. It now checks the actual client area, including scrollbar
+exclusion, and either caption form's own junction leader and full title.
+Both Arial cases fail before this assertion correction and pass afterward;
+all 26 wire tests pass in Windows Chromium. Readability, collision checks
+and the 128px year / 64px day bounds are unchanged; no renderer change or
+Ubuntu advisory is needed for these failures.
+
 A scroll regression expands the fixture to 1,125 relationships and steps
 through twelve 1px lane scrolls at 320×640 Fit. In the same local Chromium
 setup, the synchronous scroll handler took 2.6–8.8 ms on `d9899b4`,

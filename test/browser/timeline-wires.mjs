@@ -491,13 +491,15 @@ for (const detail of [false, true]) {
   });
 }
 
-for (const [width, height, orientation, deviceScaleFactor, yearPrecision] of [
+for (const [width, height, orientation, deviceScaleFactor, yearPrecision, font] of [
   [1440, 900, "horizontal", 1, false], [1227, 870, "horizontal", 1.5, false], [320, 640, "vertical", 1, false],
   [1440, 900, "horizontal", 1, true], [1227, 870, "horizontal", 1.5, true], [320, 844, "vertical", 1, true],
+  [1440, 900, "horizontal", 1, true, "Arial"], [1227, 870, "horizontal", 1.5, true, "Arial"],
 ]) {
-  test(`A: dense ${yearPrecision ? "year-precision " : ""}Fit and detail keep all visible dated junctions named at ${width}px`, async (t) => {
+  test(`A: dense ${yearPrecision ? "year-precision " : ""}Fit and detail keep all visible dated junctions named at ${width}px${font ? ` with ${font}` : ""}`, async (t) => {
     const page = await pageFor(t, { viewport: { width, height }, deviceScaleFactor },
       { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+    if (font) await page.addStyleTag({ content: `.graphiti-timeline, .graphiti-timeline * { font-family: ${font}, sans-serif !important; }` });
     const screenshots = process.env.GRAPHITI_TIMELINE_SCREENSHOTS;
     const failures = [];
     const predecessorNames = await mountDenseJunctions(page, orientation, undefined, yearPrecision);
@@ -529,9 +531,12 @@ for (const [width, height, orientation, deviceScaleFactor, yearPrecision] of [
         const result = await viewport.evaluate((plot, { prefix, short, id, name, vertical, junctionSelector, reach }) => {
           const bounds = plot.getBoundingClientRect();
           const axis = plot.closest(".graphiti-timeline").querySelector(".gt-axis").getBoundingClientRect();
-          const left = vertical ? axis.right : bounds.left, top = vertical ? bounds.top : axis.bottom;
+          const left = vertical ? axis.right : bounds.left + plot.clientLeft;
+          const top = vertical ? bounds.top + plot.clientTop : axis.bottom;
+          const right = Math.min(innerWidth, bounds.left + plot.clientLeft + plot.clientWidth);
+          const bottom = Math.min(innerHeight, bounds.top + plot.clientTop + plot.clientHeight);
           const inPlot = box => box.width && box.height && box.left >= left - .5 && box.top >= top - .5 &&
-            box.right <= bounds.left + plot.clientWidth + .5 && box.bottom <= Math.min(innerHeight, bounds.bottom) + .5;
+            box.right <= right + .5 && box.bottom <= bottom + .5;
           const junction = plot.querySelector(`.gt-detail-terminals [data-route-ids='["${id}"]'] ${junctionSelector}`)
             .getBoundingClientRect();
           const x = junction.left + junction.width / 2, y = junction.top + junction.height / 2;
@@ -543,7 +548,7 @@ for (const [width, height, orientation, deviceScaleFactor, yearPrecision] of [
           const distance = (b, x, y) =>
             Math.hypot(Math.max(b.left - x, 0, x - b.right), Math.max(b.top - y, 0, y - b.bottom));
           const visible = names.filter(name => inPlot(name.getBoundingClientRect()));
-          const leaders = [...plot.querySelectorAll(".gt-route-origin-leader")].flatMap(line => {
+          const leaders = [...plot.querySelectorAll(".gt-route-origin-leader, .gt-leader")].flatMap(line => {
             const transform = line.getScreenCTM();
             const start = new DOMPoint(line.x1.baseVal.value, line.y1.baseVal.value).matrixTransform(transform);
             return Math.hypot(start.x - x, start.y - y) <= 1
@@ -555,7 +560,7 @@ for (const [width, height, orientation, deviceScaleFactor, yearPrecision] of [
             return (text.startsWith(prefix) || text === short) && distance(b, x, y) <= reach &&
               leaders.some(end => distance(b, end.x, end.y) <= 1);
           });
-          const fullName = byJunction?.title === name &&
+          const fullName = (byJunction?.title === name || byJunction?.title === `From ${name}`) &&
             (byJunction.textContent === name || byJunction.textContent === short);
           let readable = Boolean(byJunction);
           if (byJunction?.classList.contains("gt-junction-compact")) {
@@ -567,6 +572,8 @@ for (const [width, height, orientation, deviceScaleFactor, yearPrecision] of [
           }
           return { visible: visible.map(n => n.textContent), named: !!byJunction, fullName, readable,
             junctionVisible: !!inPlot(junction),
+            ...(!byJunction ? { junction: junction.toJSON(), bounds: bounds.toJSON(),
+              names: names.map(n => ({ text: n.textContent, title: n.title, box: n.getBoundingClientRect().toJSON() })) } : {}),
             collisions: byJunction ? obstacles.filter(other => other !== byJunction &&
               overlaps(other.getBoundingClientRect(), byJunction.getBoundingClientRect())).map(el => el.textContent) : [] };
         }, { prefix, short, id, name: predecessorNames[id], vertical: orientation === "vertical",
@@ -575,7 +582,7 @@ for (const [width, height, orientation, deviceScaleFactor, yearPrecision] of [
           failures.push({ width, detail, id, scroll, ...result });
       }
       if (screenshots) await page.screenshot({
-        path: join(screenshots, `junctions-${yearPrecision ? "year-" : ""}${width}-${detail ? "detail" : "fit"}.png`),
+        path: join(screenshots, `junctions-${yearPrecision ? "year-" : ""}${width}${font ? `-${font}` : ""}-${detail ? "detail" : "fit"}.png`),
       });
     }
     assert.deepEqual(failures, []);
