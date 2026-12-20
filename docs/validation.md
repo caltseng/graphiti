@@ -1735,6 +1735,14 @@ or establish a general latency guarantee.
 
 ## Offline 2D network host (NET-J)
 
+The focused center-edge case (NET-N) exercises the packed, hash-pinned Chromium
+mount at 1227x870: no center relationship targets at rest, one passive line on
+hover, keyboard group focus or selection, and no change to the zoomed transform.
+Separate Chromium captures with 333 synthetic nodes and visible scrollbars at
+1440x900, 1227x870 (1.5x) and 320x824 compared the 480 default relationship
+marks with 160 non-center marks in the opt-in view and one passive line on
+selection. These are rendering checks, not a supported-scale or latency claim.
+
 The [packed file fixture](../test/browser/network-offline.mjs) installs the
 tarball offline with scripts disabled, then uses CommonJS to write the file.
 Chromium 145 on Windows opened it with networking disabled and matched exact

@@ -94,7 +94,8 @@ function fanPoints(anchor: NetworkPoint, count: number, width: number, height: n
 export function networkCompound<N extends NetworkNode>(surface: HTMLElement, signal: AbortSignal, readableLabels: boolean,
   commit: (id: string) => void, activate: ((group: N, member: NetworkMemberPresentation) => void) | undefined,
   mapLabel: SVGTextElement, ringFan: boolean, offsetLayer: SVGGElement, paintBandLabels: boolean,
-  focusView = false, glide: () => boolean = () => false, bandOverflow?: HTMLUListElement) {
+  focusView = false, glide: () => boolean = () => false, bandOverflow?: HTMLUListElement,
+  onNodeFocus?: (id: string | undefined) => void) {
   const doc = surface.ownerDocument;
   const win = doc.defaultView!;
   const root = el(doc, "div", "gn-overlay");
@@ -147,6 +148,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
   let navigation: string | undefined;
   let pointedMember: string | undefined;
   let focusedMember: string | undefined;
+  let reportedFocus: string | undefined;
   let suppressed: string | undefined;
   let selectionDismissed = false;
   let bridge: Box | undefined;
@@ -498,6 +500,15 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     }
     paintBadges(radius * display.scale);
   }
+  function reportNodeFocus() {
+    if (!onNodeFocus) return;
+    const target = activeIn(surface);
+    const member = target === preview ? previewMember : focusedMember;
+    const id = target === gateway ? navigation : !root.contains(target) ? undefined
+      : member !== undefined && records.has(member) ? member
+      : target === preview ? previewFor : focusing;
+    if (id !== reportedFocus) onNodeFocus(reportedFocus = id);
+  }
   function draw(rosterChanged = false, cameraChanged = false, keepCaptions = false) {
     if (!camera || root.hidden) return;
     const { width, height } = camera;
@@ -650,6 +661,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     if (preview.hidden || !point || !active) {
       if (needsCaptions) paintCaptions(radius, fanPositions);
       if (reading) surface.focus({ preventScroll: true });
+      reportNodeFocus();
       return;
     }
     const headline = member?.label ?? active.node.label;
@@ -699,6 +711,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     position(preview, { x: clamp(point.x, 8 + previewWidth / 2, width - 8 - previewWidth / 2), y });
     if (needsCaptions) paintCaptions(radius, fanPositions);
     if (!overflow && reading) surface.focus({ preventScroll: true });
+    reportNodeFocus();
   }
   function renderMembers() {
     // Chromium fires focusout synchronously when a focused button is removed.
@@ -840,6 +853,8 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     event.preventDefault();
     event.stopPropagation();
     focusing = available[(i + available.length + (event.key === "ArrowLeft" ? -1 : 1)) % available.length];
+    // An arrow press is fresh input even when the navigator stays on the same group.
+    reportedFocus = undefined;
     draw();
   }, { signal });
   fan.addEventListener("click", (event) => {
