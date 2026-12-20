@@ -1719,24 +1719,27 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         const packedPorts = horizontalRoutePorts(packed, dayRoutes);
         const within = (y: number) => y >= near && y <= far;
         const routes = [...regularPorts].map(([id, regular]) => ({
-          regular, packed: packedPorts.get(id) ?? regular, keep: regular.every(within),
+          regular, packed: packedPorts.get(id)!, visible: regular.map(within),
         }));
-        let pitch = yearSourcePitch, best = -1;
+        let pitch = yearSourcePitch, bestCurves = -1, bestPorts = -1;
         // Only gutter depth changes with pitch. Interpolate the ports without packing the cards for every trial.
         for (let trial = minimum; trial <= yearSourcePitch; trial++) {
           const fraction = (yearSourcePitch - trial) / (yearSourcePitch - minimum);
-          let count = 0, preserves = true;
+          let curves = 0, ports = 0, preserves = true;
           for (const route of routes) {
-            const fits = route.regular.every((y, i) => within(y + (route.packed[i]! - y) * fraction));
-            if (!fits && route.keep) {
+            const visible = route.regular.map((y, i) => within(y + (route.packed[i]! - y) * fraction));
+            if (route.visible.some((kept, i) => kept && !visible[i])) {
               preserves = false;
               break;
             }
-            if (fits) count++;
+            if (visible.every(Boolean)) curves++;
+            ports += Number(visible[0]) + Number(visible[1]);
           }
-          if (preserves && (count > best || count === best && Math.abs(trial - preferred) <= Math.abs(pitch - preferred))) {
+          if (preserves && (curves > bestCurves || curves === bestCurves && (ports > bestPorts ||
+              ports === bestPorts && Math.abs(trial - preferred) <= Math.abs(pitch - preferred)))) {
             pitch = trial;
-            best = count;
+            bestCurves = curves;
+            bestPorts = ports;
           }
         }
         if (pitch !== yearSourcePitch) plotLayout = pitch === minimum ? packed : layoutCards(pitch);

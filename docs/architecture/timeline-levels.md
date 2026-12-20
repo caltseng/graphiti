@@ -437,7 +437,8 @@ When these supplemental rails make a mixed-precision landscape overview
 overflow, their pitch can shrink from 24 to 16 CSS px to leave more room for
 the curated day endpoints. Fit against both bounds of the window and ancestor
 clips shared with the continuation renderer, without moving an already-visible
-day port outside them. Refit on a window resize even if the plot box is unchanged.
+day port outside them, including a port showing a one-ended continuation.
+Refit on a window resize even if the plot box is unchanged.
 Lanes still scroll if the available space is insufficient.
 For visible day- and year-precision junctions, predecessor names and incoming `From`
 continuations take priority over optional relationship captions and outgoing

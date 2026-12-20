@@ -149,9 +149,11 @@ the respective clips. Budgeting against the visible clip keeps both routes
 continuous before scrolling and preserves all five names.
 The fixture also clips an embed from both sides, where compressing by height
 alone can move a visible day source above the top edge. The route stays
-continuous by retaining a pitch that fits both ports. Shrinking the window
-from 844x485 to 844x390 with a fixed plot box refits the route and keeps the
-five year names without requiring a host `resize()` call.
+continuous by retaining a pitch that fits both ports. With a 140 CSS px
+clip, only the source can fit and its outgoing continuation remains visible.
+Shrinking the window from 844x485 to 844x390 with a fixed plot box refits
+the route and keeps the five year names without requiring a host `resize()`
+call.
 
 Matched Windows Chromium renders of the public ChurchTree PR #386 snapshot
 (`db2a61c`) with classic scrollbars confirm the five Presbyterian junctions
