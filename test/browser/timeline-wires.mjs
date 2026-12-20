@@ -496,13 +496,14 @@ for (const curated of [false, true]) test(`A: dense phone year junctions keep on
     { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
   const failures = [];
   const layouts = [[320, 844, "vertical"], [390, 844, "vertical"], [844, 390, "horizontal"]];
-  if (curated) layouts.push([844, 390, "horizontal", "split"], [844, 390, "horizontal", "succession"]);
-  for (const [width, height, orientation, dayKind] of layouts) {
+  if (curated) layouts.push([844, 390, "horizontal", "split"], [844, 390, "horizontal", "succession"],
+    [844, 390, "horizontal", "split", "window"], [844, 390, "horizontal", "succession", "ancestor"]);
+  for (const [width, height, orientation, dayKind, clipSource] of layouts) {
     const dayAtFit = Boolean(dayKind);
     await page.setViewportSize({ width, height });
     for (const ancestry of dayAtFit ? [null] : curated ? [null, "reunion", "split"] : [null, "lane"]) {
       const wideHeading = curated && width === 320 && ancestry === "split";
-      const expected = await page.evaluate(async ({ orientation, ancestry, curated, wideHeading, dayKind }) => {
+      const expected = await page.evaluate(async ({ orientation, ancestry, curated, wideHeading, dayKind, clipSource }) => {
         window.probe?.destroy();
         document.querySelector("#wide-lane-heading")?.remove();
         if (wideHeading) {
@@ -561,6 +562,15 @@ for (const curated of [false, true]) test(`A: dense phone year junctions keep on
         if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
         const host = document.createElement("main");
         document.body.replaceChildren(host);
+        if (clipSource === "window") {
+          const header = document.createElement("header");
+          header.style.height = "32px";
+          host.before(header);
+        } else if (clipSource === "ancestor") {
+          host.style.height = "364px";
+          host.style.overflow = "hidden";
+          host.dataset.clipFixture = "";
+        }
         const fit = resetTimelineView(model.value);
         const domain = ancestry && !curated
           ? { start: Date.UTC(1945, 0, 1) / 86400000, end: Date.UTC(2006, 0, 1) / 86400000 } : fit.domain;
@@ -574,20 +584,21 @@ for (const curated of [false, true]) test(`A: dense phone year junctions keep on
         });
         if (dayKind) {
           const viewport = host.querySelector(".gt-viewport");
-          viewport.style.height = viewport.style.minHeight = viewport.style.maxHeight = "312px";
+          viewport.style.height = viewport.style.minHeight = viewport.style.maxHeight = clipSource ? "366px" : "312px";
         }
         return edges.map(({ id, source }) => ({ id, source, short: shortNames[source],
           name: nodes.find(n => n.id === source).label }));
-      }, { orientation, ancestry, curated, wideHeading, dayKind });
+      }, { orientation, ancestry, curated, wideHeading, dayKind, clipSource });
       await nextFrame(page);
       const plot = page.locator(".gt-viewport");
       const result = await plot.evaluate((viewport, { expected, vertical, dayAtFit }) => {
         const scroller = viewport.getBoundingClientRect();
         const axis = viewport.closest(".graphiti-timeline").querySelector(".gt-axis").getBoundingClientRect();
+        const ancestorBottom = viewport.closest("[data-clip-fixture]")?.getBoundingClientRect().bottom ?? innerHeight;
         const clip = { left: vertical ? axis.right : scroller.left + viewport.clientLeft,
           right: Math.min(innerWidth, scroller.left + viewport.clientLeft + viewport.clientWidth),
           top: vertical ? scroller.top + viewport.clientTop : axis.bottom,
-          bottom: Math.min(innerHeight, scroller.top + viewport.clientTop + viewport.clientHeight) };
+          bottom: Math.min(ancestorBottom, innerHeight, scroller.top + viewport.clientTop + viewport.clientHeight) };
         const within = box => box.width && box.height && box.left >= clip.left - .5 && box.right <= clip.right + .5 &&
           box.top >= clip.top - .5 && box.bottom <= clip.bottom + .5;
         const bounds = node => node.getBoundingClientRect();
@@ -651,7 +662,7 @@ for (const curated of [false, true]) test(`A: dense phone year junctions keep on
         result.unlisted.length || (dayAtFit && !result.day.visible) ||
         result.routes.some(r => !r.rail || !r.junctionVisible || (curated && !r.connected) ||
           !r.named || !(r.reach <= 64) || r.collisions.length)) {
-        failures.push({ width, ancestry, dayKind, result });
+        failures.push({ width, ancestry, dayKind, clipSource, result });
       }
       const screenshots = process.env.GRAPHITI_DENSE_PHONE_SCREENSHOTS;
       if (screenshots && !dayAtFit) await page.screenshot({

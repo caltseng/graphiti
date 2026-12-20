@@ -435,8 +435,8 @@ lists without adding headline badges. The filter is unchanged on desktop and
 does not add day-precision relationships.
 When these supplemental rails make a mixed-precision landscape overview
 overflow, their pitch can shrink from 24 to 16 CSS px to leave more room for
-the curated day endpoints. Lanes still scroll if the available space is
-insufficient.
+the curated day endpoints. Use the same window and ancestor clips as the
+continuation renderer. Lanes still scroll if the available space is insufficient.
 For visible day- and year-precision junctions, predecessor names and incoming `From`
 continuations take priority over optional relationship captions and outgoing
 tips, but never displace cards. Fixed captions are placed once per plot;

@@ -143,6 +143,10 @@ and succession routes at initial Fit in a 312 CSS px plot. With the regular
 24 CSS px pitch, the target port was 14 px below the clip. Reducing the pitch
 to 16 CSS px moved the port 18 px inside the clip without a scroll and kept
 all five year junctions visible, named and on their own source rails.
+With a 366 CSS px plot clipped by the browser window or a host container,
+budgeting only from the plot's height left the ports 16 px and 10 px outside
+the respective clips. Budgeting against the visible clip keeps both routes
+continuous before scrolling and preserves all five names.
 
 Matched Windows Chromium renders of the public ChurchTree PR #386 snapshot
 (`db2a61c`) with classic scrollbars confirm the five Presbyterian junctions

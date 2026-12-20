@@ -1588,9 +1588,27 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     return { axisCross, measureNode, measureBatch, measureTitle, arrangeAnnotations };
   }
 
+  function laneClip(win: Window, vertical: boolean, axisCross: number) {
+    const rect = viewport.getBoundingClientRect();
+    const cross = vertical ? "x" : "y";
+    const start = vertical ? rect.left + viewport.clientLeft : rect.top + viewport.clientTop;
+    let near = Math.max(axisCross, -start);
+    let far = Math.min(vertical ? viewport.clientWidth : viewport.clientHeight,
+      (vertical ? win.innerWidth : win.innerHeight) - start);
+    for (const clip of ancestorClips) {
+      if (!clip[cross]) continue;
+      const { node } = clip;
+      const box = node.getBoundingClientRect();
+      const edge = (vertical ? box.left + node.clientLeft : box.top + node.clientTop) - start;
+      near = Math.max(near, edge);
+      far = Math.min(far, edge + (vertical ? node.clientWidth : node.clientHeight));
+    }
+    return { near, far };
+  }
+
   const denseRouteBranchCount = 64;
   function layoutPaint(frame: PaintFrame, prepareLevel = false) {
-    const { shownLevel, vertical, columns, visibleContext, width, height, headlines, routeEdges } = frame;
+    const { win, shownLevel, vertical, columns, visibleContext, width, height, headlines, routeEdges } = frame;
     const coarse = coarsePointer.matches;
     const { axisCross, measureNode, measureBatch, measureTitle, arrangeAnnotations } =
       measurePaint(frame, coarse);
@@ -1686,13 +1704,16 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       vertical && focusedLane !== undefined ? laneBudget : Infinity, vertical && width < 600 ? 16 : Infinity,
       vertical && width < 600 ? laneBudget : 0, vertical && focusedLane === undefined && width >= 600, sourceTracks, sourcePitch);
     let plotLayout = layoutCards();
-    if (!vertical && sourceTracks?.size && headlines && plotLayout.crossExtent > height &&
+    if (!vertical && sourceTracks?.size && headlines &&
         routeEdges.some(edge => !headlines.has(edge.record.id)) && routeEdges.some(isDayRoute)) {
       // Spend the extra spacing between year rails before pushing curated day endpoints out of view.
-      const minimumPitch = 16;
-      const slots = Array.from(sourceTracks.values()).reduce((sum, track) => sum + track.count, 0);
-      const pitch = Math.max(minimumPitch, yearSourcePitch - Math.ceil((plotLayout.crossExtent - height) / slots));
-      plotLayout = layoutCards(pitch);
+      const { near, far } = laneClip(win, false, axisCross);
+      const overflow = plotLayout.crossExtent - (far > near ? far : height);
+      if (overflow > 0) {
+        const slots = Array.from(sourceTracks.values()).reduce((sum, track) => sum + track.count, 0);
+        const pitch = Math.max(16, yearSourcePitch - Math.ceil(overflow / slots));
+        plotLayout = layoutCards(pitch);
+      }
     }
     if (vertical && focusedLane !== undefined && plotLayout.crossExtent > width && inline > minCard) {
       inline = Math.max(minCard, inline - Math.ceil(plotLayout.crossExtent - width));
@@ -1994,7 +2015,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       syncCalendarTabStops();
       playback.refreshTargets();
     } : undefined;
-    const clips = ancestorClips.filter((clip) => vertical ? clip.x : clip.y).map(({ node }) => node);
     const lifespanTitles = labels.querySelectorAll<HTMLElement>(".gt-lane-title");
     let lifespanTitleBoxes: { x: number; y: number; width: number; height: number }[] | undefined;
     let lifespanClip: readonly [number, number, number, number] = [0, 0, 0, 0];
@@ -2010,16 +2030,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const focus = active();
       const focusedRoute = focus?.matches(".gt-wire-stub, .gt-edge-label") ? focus : undefined;
       refreshVisible(committedOffset, false, true);
-      const rect = viewport.getBoundingClientRect();
-      const start = vertical ? rect.left + viewport.clientLeft : rect.top + viewport.clientTop;
-      let near = scroll + Math.max(axisCross, -start);
-      let far = scroll + Math.min(vertical ? viewport.clientWidth : viewport.clientHeight, (vertical ? win.innerWidth : win.innerHeight) - start);
-      for (const clip of clips) {
-        const box = clip.getBoundingClientRect();
-        const edge = scroll - start + (vertical ? box.left + clip.clientLeft : box.top + clip.clientTop);
-        near = Math.max(near, edge);
-        far = Math.min(far, edge + (vertical ? clip.clientWidth : clip.clientHeight));
-      }
+      const { near, far } = laneClip(win, vertical, axisCross);
       const box = visualClientBox(viewport);
       const plotBounds = visiblePlotBounds(box);
       const clip = clippedBounds(viewport, plotBounds);
@@ -2043,7 +2054,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         height: title.offsetHeight + 2,
       }));
       const offset = committedOffset + panOffset;
-      plot.paintLaneContinuations(scroll, near, far, [lifespanClip[0] - offset, lifespanClip[1] - offset], offset);
+      plot.paintLaneContinuations(scroll, scroll + near, scroll + far, [lifespanClip[0] - offset, lifespanClip[1] - offset], offset);
       paintLifespanWindow(offset);
       if (fromScroll) {
         syncCalendarTabStops();
