@@ -44,7 +44,10 @@ test("NET-N: owner-scale person clicks stay under 100 ms without redrawing the m
     if (!mounted.ok) throw new Error(JSON.stringify(mounted.diagnostics));
     const map = host.querySelector(".gn-map");
     const scene = map.querySelector("svg > g > g");
-    const overlay = map.querySelector(".gn-captions");
+    const captionLayers = [...map.querySelectorAll(".gn-captions")];
+    if (captionLayers.length !== 2 || captionLayers.some((layer) => !layer.childElementCount)) {
+      throw new Error("Expected both populated caption layers");
+    }
     const preview = map.querySelector(".gn-preview");
     let start, click;
     const mutations = new MutationObserver((records) => { click.mutations += records.length; });
@@ -54,7 +57,9 @@ test("NET-N: owner-scale person clicks stay under 100 ms without redrawing the m
     map.addEventListener("pointerdown", () => { start = performance.now(); }, { capture: true });
     map.addEventListener("click", () => {
       mutations.observe(scene, { attributes: true, attributeFilter: ["transform"] });
-      mutations.observe(overlay, { attributes: true, subtree: true });
+      for (const layer of captionLayers) {
+        mutations.observe(layer, { attributes: true, childList: true, characterData: true, subtree: true });
+      }
       click = { start, dispatch: performance.now(), mutations: 0 };
     }, { capture: true });
     map.addEventListener("click", () => {
@@ -114,6 +119,27 @@ test("NET-N: without a built-in picker, clearing a host selection focuses the ma
     }, { name: "Synthetic connections", layout: { nodeRadius: 9, gap: 18 }, showPicker: false });
     if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
     result.value.select({ kind: "node", id: "owner" });
+  });
+
+  test("NET-N: pickerless 3D does not direct users to the omitted picker", async (t) => {
+    const page = await open(t);
+    const { label, help, warning } = await page.evaluate(async () => {
+      const { mountNetwork3D } = await import("/dist/network-3d.js");
+      const result = mountNetwork3D(document.body, {
+        observation: { id: "synthetic" }, bands: [], edges: [],
+        nodes: [{ id: "owner", label: "Synthetic Owner", kind: "person", role: "center" }],
+      }, { name: "Synthetic connections", layout: { nodeRadius: 9, gap: 18 }, showPicker: false, initialMode: "2d" });
+      if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+      const stage = document.querySelector(".gn-spatial-stage");
+      const [help, warning] = document.querySelectorAll(".gn-spatial-help");
+      stage.querySelector("canvas").getContext = () => null;
+      result.value.setMode("3d");
+      return { label: stage.getAttribute("aria-label"), help: help.textContent, warning: warning.textContent };
+    });
+    assert.match(label, /Home resets/);
+    assert.match(help, /Ring order is unchanged/);
+    assert.match(warning, /3D unavailable: .*Use the 2D map\.$/);
+    assert.doesNotMatch(`${label} ${help} ${warning}`, /picker/i);
   });
   assert.equal(await page.getByLabel("Find a node or relationship").count(), 0);
   await page.getByRole("button", { name: "Clear selection" }).press("Enter");
