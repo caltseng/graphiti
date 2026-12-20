@@ -2,6 +2,7 @@ import { button as createButton } from "./dom.js";
 import type { GraphEdge, GraphNode } from "./index.js";
 import { memberActionKey } from "./timeline-action.js";
 import { describePlacement, spokenPlacement } from "./timeline-annotations.js";
+import { glyphFor } from "./timeline-glyph.js";
 import type { PlotAction, PlotLabel, PlotMarks } from "./timeline-plot-contract.js";
 import { cubicCurve, placeRouteLabel, routeLabelOverlaps, type PathGeometry } from "./timeline-route-plot.js";
 import { columnCurve } from "./timeline-vertical.js";
@@ -11,6 +12,9 @@ import type { NormalizedPlacement } from "./temporal.js";
 import type { PlotVisibility } from "./timeline-visibility.js";
 
 type Rect = Point & LabelSize;
+const isBranch = ({ record, structural }: TimelineEdge<GraphEdge>) =>
+  structural && (record.kind === "split" || record.kind === "merge" || record.kind === "merger");
+
 export interface DetailRelationships<N extends GraphNode, E extends GraphEdge> {
   traceContinuations: boolean;
   timeline: Timeline<N, E>;
@@ -180,21 +184,24 @@ export function planDetailRelationships<N extends GraphNode, E extends GraphEdge
 export function detailCaptionTexts<N extends GraphNode, E extends GraphEdge>(
   plan: ReturnType<typeof planDetailRelationships<N, E>>, detail: DetailRelationships<N, E>,
 ) {
-  const badges = new Set<string>(), endpoints = new Set<string>();
+  const badges = new Set<string>(), endpoints = new Set<string>(), origins = new Set<string>();
   const { marks, starts, branches } = plan;
   for (const { caption, edges, emphasis, putInOverflow } of branches) {
-    if (emphasis === "quiet") continue;
-    if (!putInOverflow) badges.add(caption);
+    if (emphasis !== "quiet" && !putInOverflow) badges.add(caption);
     // A continuation can change between a curve and a stub as the reader scrolls.
-    for (const { record: { source, target } } of edges) {
+    for (const edge of edges) {
+      const { source, target } = edge.record;
+      const branch = isBranch(edge);
+      if (branch && marks.has(source)) origins.add(detail.label(source));
+      if (emphasis === "quiet" && !branch) continue;
       if (marks.has(source) || starts.has(source)) endpoints.add(`To ${detail.label(target)}`);
       if (marks.has(target) || starts.has(target)) endpoints.add(`From ${detail.label(source)}`);
     }
   }
-  return { badges, endpoints };
+  return { badges, endpoints, origins };
 }
 
-export type MeasureDetailCaption = (text: string, endpoint?: boolean, narrow?: boolean) => LabelSize;
+export type MeasureDetailCaption = (text: string, endpoint?: boolean | "origin", narrow?: boolean) => LabelSize;
 
 export function* renderDetailRelationships<N extends GraphNode, E extends GraphEdge>(
   frame: PlotMarks, view: TimelineView, size: LabelSize, layout: ReturnType<typeof layoutTimeline<N, E>>,
@@ -214,67 +221,81 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
     { x: start, y: axisCross, width: end - start, height: layout.crossExtent - axisCross };
   const overflow: HTMLButtonElement[] = [];
   const terminals = element("g", { class: "gt-detail-terminals" }, frame.group);
+  const originLeaders = element("g", {}, terminals);
   const coords = (p: Point) => `${p.x} ${p.y}`;
   const space = captionSpace(occupied, cross);
   const onPathBlocked = (rect: Rect) => space.blocked(rect, 2);
+  // A leader can move a label, never its junction. Prefer the nearest clear space.
+  const nearest = (p: Point, box: LabelSize, radius: number, step = 16, region = bounds) => {
+    const candidate = { ...box, x: 0, y: 0 };
+    const maxX = region.x + region.width - box.width, maxY = region.y + region.height - box.height;
+    const recent: Rect[] = [];
+    for (let r = 0; r <= radius && box.width <= region.width && box.height <= region.height; r += step) {
+      for (let dx = -r; dx <= r; dx += step) {
+        const x = Math.max(region.x, Math.min(maxX, p.x + dx - box.width / 2));
+        const upper = r - Math.abs(dx);
+        for (const dy of upper ? [upper, -upper] : [0]) {
+          candidate.x = x;
+          candidate.y = Math.max(region.y, Math.min(maxY, p.y + dy - box.height / 2));
+          if (recent.some(other => routeLabelOverlaps(candidate, other, 3))) continue;
+          const hit = space.blocker(candidate, 3);
+          if (!hit) return { ...candidate };
+          if (recent.unshift(hit) > 4) recent.pop();
+        }
+      }
+    }
+    return undefined;
+  };
+  const labelLeader = (p: Point, rect: Rect, parent: SVGGElement, name = "gt-leader") =>
+    frame.line(p, { x: Math.max(rect.x, Math.min(p.x, rect.x + rect.width)),
+      y: Math.max(rect.y, Math.min(p.y, rect.y + rect.height)) }, name, parent);
+  const overflowLabel = (button: HTMLButtonElement) => {
+    visibility?.forget(button);
+    button.remove();
+    button.classList.remove("gt-edge-label", "gt-edge-label-text");
+    button.removeAttribute("style");
+    overflow.push(button);
+  };
   const put = (button: HTMLButtonElement, text: string, p: Point, parent: SVGGElement,
-    curve?: { path: PathGeometry; length: number }, retained = false) => {
+    curve?: { path: PathGeometry; length: number }, retained = false, region = bounds) => {
     const endpoint = button.classList.contains("gt-wire-stub");
     const box = measure(text, endpoint);
     const onPath = curve && placeRouteLabel(curve.path, box, bounds, onPathBlocked,
       { width: bounds.x + bounds.width, height: bounds.y + bounds.height }, curve.length);
-    // A leader can move the sentence, never the date. Try nearest clear space first.
-    const nearest = (box: LabelSize) => {
-      const candidate = { ...box, x: 0, y: 0 };
-      const maxX = bounds.x + bounds.width - box.width, maxY = bounds.y + bounds.height - box.height;
-      // Neighbouring positions are usually blocked by the same rects; test those before the spatial index.
-      const recent: Rect[] = [];
-      for (let r = 0; r <= 240 && box.width <= bounds.width && box.height <= bounds.height; r += 16) {
-        for (let dx = -r; dx <= r; dx += 16) {
-          const x = Math.max(bounds.x, Math.min(maxX, p.x + dx - box.width / 2));
-          const upper = r - Math.abs(dx);
-          for (const dy of upper ? [upper, -upper] : [0]) {
-            candidate.x = x;
-            candidate.y = Math.max(bounds.y, Math.min(maxY, p.y + dy - box.height / 2));
-            if (recent.some(other => routeLabelOverlaps(candidate, other, 3))) continue;
-            const hit = space.blocker(candidate, 3);
-            if (!hit) return { ...candidate };
-            if (recent.unshift(hit) > 4) recent.pop();
-          }
-        }
-      }
-      return undefined;
-    };
     // A caption wraps narrower before it gives up its place beside the plot.
-    const near = onPath ? undefined : nearest(box);
-    const narrow = onPath || near || !detail.narrowPlot ? undefined : nearest(measure(text, endpoint, true));
+    const near = onPath ? undefined : nearest(p, box, 240, 16, region);
+    const narrow = onPath || near || !detail.narrowPlot ? undefined :
+      nearest(p, measure(text, endpoint, true), 240, 16, region);
     const rect = onPath ?? near ?? narrow;
     button.classList.toggle("gt-edge-label-wrap", !endpoint && !!narrow);
     if (!rect) {
-      visibility?.forget(button);
-      button.classList.remove("gt-edge-label", "gt-edge-label-text");
-      button.removeAttribute("style");
-      overflow.push(button);
+      overflowLabel(button);
       return;
     }
-    const leader = !onPath ? frame.line(p, { x: Math.max(rect.x, Math.min(p.x, rect.x + rect.width)),
-      y: Math.max(rect.y, Math.min(p.y, rect.y + rect.height)) }, "gt-leader", parent) : undefined;
+    const leader = !onPath ? labelLeader(p, rect, parent) : undefined;
     button.classList.add("gt-edge-label", "gt-edge-label-text");
     fit(button, rect.x, rect.y, rect, labels);
     visibility?.layer(button, rect, () => retained || Boolean(retainControl?.(button)));
     space.add(rect);
     return leader;
   };
-  type ClipState = "both-visible" | "one-visible" | "neither-visible";
-  const scrolling: { a: number; b: number; paint: (state: ClipState) => void }[] = [];
+  const scrolling: { a: number; b?: number; paint: (aVisible: boolean, bVisible: boolean) => void }[] = [];
+  let laneBounds = bounds, visibleBounds = bounds, placedBranchTip = false;
+  let timeNear = 0, timeFar = frame.length;
+  const timeVisible = (p: Point) => p[along] >= timeNear && p[along] <= timeFar;
   const captions: (() => void)[] = [];
+  const branchCaptions: (() => void)[] = [];
   const permanentTips: (() => void)[] = [];
-  const badgeTexts = new Set<string>(), endpointTexts = new Set<string>();
+  type Origin = { at: Point; text: string; label?: HTMLSpanElement; leader?: SVGLineElement };
+  const origins = new Map<string, Origin>();
+  const branchPaths = new Map<string, number>();
+  const badgeTexts = new Set<string>(), endpointTexts = new Set<string>(), originTexts = new Set<string>();
   const batchSize = 12;
   let processed = 0;
   for (const { edges, title, caption, spoken, ids, emphasis, putInOverflow } of branches) {
     if (chunked && processed++ % batchSize === 0 && processed > 1) yield;
     const first = edges[0]!, { record, placement } = first;
+    const branch = isBranch(first);
     const key = JSON.stringify(ids);
     detail.register(key, edges, title);
     const badge = action(ids.length > 1 ? "route" : "edge", ids.length > 1 ? key : record.id,
@@ -283,6 +304,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
     const wire = element("g", { class: "gt-calendar-route" }, wires);
     const ends = element("g", { class: "gt-calendar-route" }, terminals);
     wire.dataset.routeIds = ends.dataset.routeIds = key;
+    if (branch) wire.dataset.branchRoute = ends.dataset.branchRoute = "";
     if (emphasis) wire.dataset.story = ends.dataset.story = emphasis;
     const selected = view.selection?.kind === "edge" && ids.includes(view.selection.id);
     const retained = selected || Boolean(visibility && retainAction?.(badge.dataset.gtAction!));
@@ -310,7 +332,8 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
       const segment = element("g", {}, wire);
       const name = detail.label(other);
       const text = `${prefix} ${name}`;
-      if (emphasis !== "quiet") endpointTexts.add(text);
+      const nameTip = emphasis !== "quiet" || branch;
+      if (nameTip) endpointTexts.add(text);
       const drawTip = () => stroke(`M ${coords(at)} L ${coords(tip)}`, segment);
       // A node trace snapshots every stroke, including continuations revealed by later scrolling.
       const eagerStroke = permanent || detail.traceContinuations;
@@ -327,15 +350,14 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
         activeTips?.push(button);
         return button;
       };
-      const fixed = permanent ? createTip() : undefined;
-      if (fixed && emphasis !== "quiet") permanentTips.push(() => {
+      const fixed = permanent && !branch ? createTip() : undefined;
+      if (fixed && nameTip) permanentTips.push(() => {
         put(fixed, text, tip, wire, undefined, retained || Boolean(retainAction?.(fixed.dataset.gtAction!)));
       });
       let button = fixed;
       let leader: SVGLineElement | undefined;
       let neededOverflow = false;
-      return (state: ClipState) => {
-        const show = state === "one-visible";
+      const paint = (show: boolean, neitherVisible: boolean) => {
         if (!button) {
           if (!show) return;
           if (!eagerStroke) drawTip();
@@ -343,20 +365,21 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
         }
         segment.style.display = show ? "" : "none";
         leader?.remove();
-        if (show && emphasis !== "quiet") {
-          leader = put(button, text, tip, wire);
+        if (show && nameTip) {
+          if (branch) placedBranchTip = true;
+          const region = !branch ? bounds : timeVisible(at) ? visibleBounds : laneBounds;
+          leader = put(button, text, tip, wire, undefined, false, region);
           neededOverflow ||= overflow.includes(button);
-        } else if (state === "neither-visible" && neededOverflow) {
+        } else if (neitherVisible && neededOverflow) {
           // Keep the fallback reachable as the reader scrolls down to its disclosure.
-          visibility?.forget(button);
-          button.classList.remove("gt-edge-label", "gt-edge-label-text");
-          button.removeAttribute("style");
-          overflow.push(button);
+          overflowLabel(button);
         } else {
           visibility?.forget(button);
           button.remove();
         }
       };
+      if (permanent && branch) scrolling.push({ a: at[cross], paint: visible => paint(visible, !visible) });
+      return paint;
     };
     let labelAt: Point | undefined, labelCurve: { path: PathGeometry; length: number } | undefined;
     for (const edge of edges) {
@@ -382,7 +405,28 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
       const tb = b && (port ? port.target : targetOnPlot ? point(Math.max(card[along], Math.min(b[along], card[along] +
         (vertical ? card.height : card.width))), card[cross] + (vertical ? card.width : card.height)) :
         b);
-      const remote = (emphasis !== "member" &&
+      if (branch && sa && sm && a && frame.visible(datesAt ?? a[along])) {
+        const id = JSON.stringify([source, sa.x, sa.y]);
+        if (!origins.has(id)) {
+          const text = detail.label(source);
+          origins.set(id, { at: sa, text });
+          originTexts.add(text);
+          space.add({ x: sa.x - 5, y: sa.y - 5, width: 10, height: 10 });
+        }
+        const member = sm.entry.kind === "group" ? sm.entry.members.find(node => node.record.id === source) : undefined;
+        const glyph = member ? glyphFor({ kind: "node", node: member }, scale.project) : sm.glyph;
+        const railStart = glyph.startPrecision?.[1] ?? glyph.start;
+        const railEnd = glyph.ending === "ongoing" ? scale.project(detail.timeline.extent?.end ?? view.domain.end) :
+          glyph.end ?? glyph.endPrecision?.[0] ?? railStart;
+        // Only emphasize a real lifespan segment; a gap or uncertain span is not a lifespan.
+        if (glyph.kind !== "uncertain" && sa[along] > railStart && sa[along] <= railEnd) {
+          frame.line(point(Math.max(railStart, sa[along] - 18), sa[cross]), sa, "gt-route-origin-rail", ends);
+        }
+        element("circle", { cx: sa.x, cy: sa.y, r: 4.5,
+          class: start?.anchorDay != null && placement.kind !== "uncertain" ? "gt-route-source" : "gt-route-origin-window" }, ends);
+        include(sa);
+      }
+      const remote = (!branch && emphasis !== "member" &&
         (detail.narrowOverview && fromLane !== toLane && sm && tm &&
           sm.glyph.kind !== "point" && tm.glyph.kind !== "point" ||
           Math.abs(detail.timeline.lanes.indexOf(fromLane) - detail.timeline.lanes.indexOf(toLane)) > 1)) ||
@@ -397,13 +441,29 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
         const bend = Math.max(sa[cross], tb[cross]) + 22;
         const curve = element("g", {}, wire);
         const tips = element("g", {}, ends);
-        const [c1, c2] = port?.controls ?? [point(sa[along], bend), point(tb[along], bend)];
+        const gap = tb[cross] - sa[cross];
+        let fan = 0;
+        if (branch) {
+          const endpoints = `${coords(sa)} | ${coords(tb)}`;
+          const index = branchPaths.get(endpoints) ?? 0;
+          branchPaths.set(endpoints, index + 1);
+          // Grouped predecessors can share both ports. Spread their curves, not their dated endpoints.
+          fan = 24 * Math.ceil(index / 2) * (index % 2 ? 1 : -1);
+        }
+        const bow = (vertical ? 1 : -1) * Math.min(48, Math.abs(gap) / 4);
+        let [c1, c2] = branch && gap
+          ? [point(within(sa[along] + bow), sa[cross] + gap / 3),
+            point(within(tb[along] + bow), tb[cross] - gap / 3)]
+          : port?.controls ?? [point(sa[along], bend), point(tb[along], bend)];
+        if (fan) {
+          c1 = point(within(c1[along] + fan), c1[cross]);
+          c2 = point(within(c2[along] + fan), c2[cross]);
+        }
         include(sa, c1, c2, tb);
-        const d = port?.d ?? `M ${coords(sa)} C ${coords(c1)} ${coords(c2)} ${coords(tb)}`;
-        stroke(d, curve);
+        stroke(`M ${coords(sa)} C ${coords(c1)} ${coords(c2)} ${coords(tb)}`, curve);
         // Geometry comes entirely from the curve; keep reads off the SVG tree.
         const path = cubicCurve(sa, c1, c2, tb);
-        if (start?.anchorDay != null && placement.kind !== "uncertain") {
+        if (!branch && start?.anchorDay != null && placement.kind !== "uncertain") {
           element("circle", { cx: sa.x, cy: sa.y, r: 2.5, class: "gt-route-source" }, tips);
         }
         const pathLength = path.getTotalLength();
@@ -416,9 +476,11 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
         }
         if (sa[cross] !== tb[cross]) {
           const to = stub(sa, target, "To", 1, edge.record.id, false), from = stub(tb, source, "From", -1, edge.record.id, false);
-          scrolling.push({ a: sa[cross], b: tb[cross], paint(state) {
-            curve.style.display = tips.style.display = state === "one-visible" ? "none" : "";
-            to(state); from(state);
+          scrolling.push({ a: sa[cross], b: tb[cross], paint(aVisible, bVisible) {
+            const oneVisible = aVisible !== bVisible, neitherVisible = !aVisible && !bVisible;
+            curve.style.display = tips.style.display = oneVisible ? "none" : "";
+            to(oneVisible && (!branch || aVisible), neitherVisible);
+            from(oneVisible && (!branch || bVisible), neitherVisible);
           } });
         }
       }
@@ -430,10 +492,15 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
         overflow.push(badge);
       } else {
         badgeTexts.add(caption);
-        captions.push(() => {
-          put(badge, caption, anchor, wire, labelCurve, retained);
-          if (overflow.at(-1) === badge) badge.textContent = title;
-        });
+        const place = () => {
+          const leader = put(badge, caption, anchor, wire, labelCurve, retained);
+          badge.textContent = overflow.at(-1) === badge ? title : caption;
+          return leader;
+        };
+        if (branch) {
+          let leader: SVGLineElement | undefined;
+          branchCaptions.push(() => { leader?.remove(); leader = place(); });
+        } else captions.push(place);
       }
     }
     if (visibility && left !== Infinity) {
@@ -447,7 +514,9 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
   }
   if (chunked) yield;
   const reads = [...Array.from(badgeTexts, text => () => measure(text)),
-    ...Array.from(endpointTexts, text => () => measure(text, true))];
+    ...Array.from(endpointTexts, text => () => measure(text, true)),
+    ...Array.from(originTexts, text => () => measure(text, "origin")),
+    ...Array.from(originTexts, text => () => measure(text, "origin", true))];
   if (measureBatch && batchCaptionProbes) {
     for (let i = 0; i < reads.length; i += 64) {
       if (i) yield;
@@ -463,18 +532,67 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
   };
   if (chunked) yield;
   processed = 0;
+  if (origins.size) frame.noteEncoding({ id: "branch-source", label: "Named junction: split or merger source" });
+  const clearOrigin = ({ label, leader }: Origin) => {
+    if (label) { visibility?.forget(label); label.remove(); }
+    if (leader) { visibility?.forget(leader); leader.remove(); }
+  };
+  const paintOrigin = (origin: Origin, region = bounds) => {
+    const { at, text } = origin;
+    const box = measure(text, "origin");
+    const near = nearest(at, box, 48, 16, region);
+    const wrapped = near ? undefined : measure(text, "origin", true);
+    const rect = near ??
+      (wrapped && (detail.narrowPlot || wrapped.width < box.width) ? nearest(at, wrapped, 64, 8, region) : undefined) ??
+      nearest(at, box, 128, 16, region);
+    if (!rect) {
+      clearOrigin(origin);
+      return;
+    }
+    if (origin.leader) { visibility?.forget(origin.leader); origin.leader.remove(); }
+    const label = origin.label ??= labels.ownerDocument.createElement("span");
+    label.className = "gt-route-origin-name";
+    if (label.textContent !== text) label.textContent = text;
+    label.setAttribute("aria-hidden", "true");
+    const leader = origin.leader = labelLeader(at, rect, originLeaders, "gt-route-origin-leader");
+    fit(label, rect.x, rect.y, rect, labels);
+    visibility?.layer(label, rect, () => false);
+    visibility?.layer(leader, { x: Math.min(at.x, rect.x), y: Math.min(at.y, rect.y),
+      width: Math.max(at.x, rect.x + rect.width) - Math.min(at.x, rect.x),
+      height: Math.max(at.y, rect.y + rect.height) - Math.min(at.y, rect.y) }, () => false);
+    space.add(rect);
+  };
   if (view.focusedLane !== undefined) yield* placeCaptions(permanentTips);
   yield* placeCaptions(captions);
   if (view.focusedLane === undefined) yield* placeCaptions(permanentTips);
   const fixedRects = space.length, fixedOverflow = overflow.length;
-  let prior = "";
-  return { terminals, overflow, paintLaneContinuations: (scroll: number, near = scroll + axisCross, far = scroll + detail.viewportCross) => {
+  let prior: string | undefined, lastNear = NaN, lastFar = NaN;
+  return { terminals, overflow, paintLaneContinuations: (scroll: number, near = scroll + axisCross, far = scroll + detail.viewportCross,
+    [startTime, endTime]: readonly [number, number] = [0, frame.length]) => {
     const outside = (x: number) => x < near || x > far;
-    const mask = scrolling.map(({ a, b }) => Number(outside(a)) + Number(outside(b))).join("");
-    if (mask === prior) return;
+    const mask = scrolling.map(({ a, b }) => Number(!outside(a)) + 2 * Number(b !== undefined && !outside(b))).join("");
+    if (mask === prior && (!(placedBranchTip || origins.size) ||
+      near === lastNear && far === lastFar && startTime === timeNear && endTime === timeFar)) return;
     prior = mask;
+    lastNear = near; lastFar = far;
+    timeNear = startTime; timeFar = endTime;
+    // The sticky axis covers the scrolled lanes before near; keep named tips out of it.
+    laneBounds = vertical ? { ...bounds, x: near, width: far - near } : { ...bounds, y: near, height: far - near };
+    visibleBounds = vertical ? { ...laneBounds, y: timeNear, height: timeFar - timeNear } :
+      { ...laneBounds, x: timeNear, width: timeFar - timeNear };
+    placedBranchTip = false;
     space.reset(fixedRects);
     overflow.length = fixedOverflow;
-    scrolling.forEach(({ paint }, i) => paint(mask[i] === "1" ? "one-visible" : mask[i] === "2" ? "neither-visible" : "both-visible"));
+    const overscan: Origin[] = [];
+    for (const origin of origins.values()) {
+      if (outside(origin.at[cross])) clearOrigin(origin);
+      else if (!timeVisible(origin.at)) overscan.push(origin);
+      else paintOrigin(origin, visibleBounds);
+    }
+    // Keep names ready for panning, without letting offscreen names displace visible ones.
+    for (const origin of overscan) paintOrigin(origin, laneBounds);
+    scrolling.forEach(({ paint }, i) => paint(mask[i] === "1" || mask[i] === "3", mask[i] === "2" || mask[i] === "3"));
+    // The named junction and continuation take priority over the event badge.
+    for (const place of branchCaptions) place();
   } };
 }

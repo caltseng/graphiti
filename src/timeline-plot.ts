@@ -36,6 +36,8 @@ interface LifespanLayer {
   highlightLifespan(preview?: string, selected?: string): void;
 }
 
+type PaintLaneContinuations = (scroll: number, near?: number, far?: number, time?: readonly [number, number]) => void;
+
 /** A relationship-only repaint of a mounted plot; undefined when the plot is no longer mounted as drawn. */
 export type RelationshipRedraw<N extends GraphNode, E extends GraphEdge> = (next: {
   view: TimelineView;
@@ -46,7 +48,7 @@ export type RelationshipRedraw<N extends GraphNode, E extends GraphEdge> = (next
   measureBatch?: <T>(reads: readonly (() => T)[]) => T[];
 }) => {
   overflow: HTMLButtonElement[];
-  paintLaneContinuations(scroll: number, near?: number, far?: number): void;
+  paintLaneContinuations: PaintLaneContinuations;
   key: TimelineKeyContribution[];
   marks: SVGGElement | undefined;
   redrawRelationships: RelationshipRedraw<N, E>;
@@ -328,7 +330,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   }
   let captionBoxes = new Map<HTMLElement, Box>();
   const collectCaption = (boxes: typeof captionBoxes): typeof fitLabel => (button, x, y, size, parent) => {
-    if (button.classList.contains("gt-edge-label-text")) boxes.set(button, { x, y, ...size });
+    if (button.matches(".gt-edge-label-text, .gt-route-origin-name")) boxes.set(button, { x, y, ...size });
     fitLabel(button, x, y, size, parent);
   };
   let lifespanCutoff: number | undefined;
@@ -383,7 +385,9 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     }
     const nameSizes = new Map(captions.measureBatch?.(measureNames) ?? measureNames.map(read => read()));
     const visibleCaptions: Box[] = [];
-    for (const [button, rect] of captionBoxes) if (inWindow(rect) && button.isConnected) visibleCaptions.push(rect);
+    for (const [button, rect] of captionBoxes) {
+      if (inWindow(rect) && button.parentElement?.classList.contains("gt-route-labels")) visibleCaptions.push(rect);
+    }
     const visibleObstacles = new Map<HTMLElement, { cards: Box[]; rails: RailBounds[] }>();
     const laneRanges = layout.laneBands.filter(({ cross }) => cross[0] < crossFar + 5 && cross[1] > crossNear - 5);
     const names: Box[] = [];
@@ -640,7 +644,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     return { ...result.value, key: nextKey, marks, redrawRelationships: redraw,
       paintLifespans, highlightLifespan, setLifespanCutoff };
   } : undefined;
-  let drawn: { paintLaneContinuations(scroll: number, near?: number, far?: number): void } | undefined;
+  let drawn: { paintLaneContinuations: PaintLaneContinuations } | undefined;
   const deferred = drawRelationships && captions.deferRelationships;
   const drawImmediately = () => {
     const result = drawRelationships!(false).next();
@@ -648,8 +652,8 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     return result.value;
   };
   const routes = drawRelationships
-    ? deferred ? { overflow: [] as HTMLButtonElement[], paintLaneContinuations: (scroll: number, near?: number,
-      far?: number) => drawn?.paintLaneContinuations(scroll, near, far) } : drawImmediately()
+    ? deferred ? { overflow: [] as HTMLButtonElement[],
+      paintLaneContinuations: (...args: Parameters<PaintLaneContinuations>) => drawn?.paintLaneContinuations(...args) } : drawImmediately()
     : renderTimelineRoutes(frame, view, size, layout.crossExtent, layout.overviewBands ? [] : layout.routes,
       wires, occupied, hits, action, fitLabel, captions);
   for (const lane of lanes.values()) if (visibility || lane.hasChildNodes()) buttons.appendChild(lane);

@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="992" height="784" viewBox="0 0 992 784" role="img" aria-labelledby="title desc">
+  <title id="title">Timeline route source design proposal</title>
+  <desc id="desc">Fictional records show a parent rail continuing through a split, and two ending rails converging at a merger. Desktop and 320-pixel phone examples show the same sized junctions at Fit and at detail zoom. A named edge stub identifies an out-of-view predecessor.</desc>
+  <style>
+    text { font: 13px system-ui, sans-serif; fill: #202830 }
+    .title { font-size: 22px; font-weight: 650 }
+    .heading { font-size: 15px; font-weight: 650 }
+    .name { font-size: 12px; font-weight: 650 }
+    .small { font-size: 11px; fill: #525e69 }
+    .panel { fill: #fff; stroke: #ced5dd }
+    .card { fill: #fff; stroke: #bbc6d1 }
+    .tick { stroke: #d9dfe6; stroke-dasharray: 3 4 }
+    .rail { fill: none; stroke: #a8b4c0; stroke-width: 3; stroke-linecap: round }
+    .route { fill: none; stroke: #245a76; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round }
+    .source { fill: none; stroke: #245a76; stroke-width: 4; stroke-linecap: round }
+    .junction { fill: #245a76; stroke: #fff; stroke-width: 1.5 }
+  </style>
+  <defs>
+    <g id="split-h">
+      <path class="rail" d="M0 0h198 M94 61h104"/>
+      <path class="source" d="M76 0h18"/>
+      <path class="route" d="M94 0c0 23-24 39 0 61 M87 56l7 5-9 2"/>
+      <circle class="junction" cx="94" r="4.5"/>
+      <text class="name" x="94" y="-10" text-anchor="end">Bay Station</text>
+      <rect class="card" x="111" y="37" width="84" height="21" rx="4"/>
+      <text class="name" x="119" y="52">Harbor Lab</text>
+    </g>
+    <g id="merge-h">
+      <path class="rail" d="M0 0h94 M0 36h94 M94 74h132"/>
+      <path class="source" d="M76 0h18 M76 36h18"/>
+      <path class="route" d="M94 0c20 24 18 54 0 74 M94 36c-18 12-18 26 0 38 M94 65v9l-9-2"/>
+      <circle class="junction" cx="94" r="4.5"/>
+      <circle class="junction" cx="94" cy="36" r="4.5"/>
+      <text class="name" x="94" y="-10" text-anchor="end">North Station</text>
+      <text class="name" x="94" y="26" text-anchor="end">West Station</text>
+      <rect class="card" x="121" y="49" width="98" height="21" rx="4"/>
+      <text class="name" x="129" y="64">Sound Survey</text>
+    </g>
+    <g id="split-v">
+      <path class="rail" d="M0 0v113 M60 52v61"/>
+      <path class="source" d="M0 34v18"/>
+      <path class="route" d="M0 52c22 0 40-25 60 0 M54 48l6 4-7 2"/>
+      <circle class="junction" cy="52" r="4.5"/>
+      <text class="name" x="7" y="34">Bay</text>
+      <rect class="card" x="29" y="75" width="67" height="34" rx="4"/>
+      <text class="name" x="35" y="89">Harbor<tspan x="35" dy="14">Lab</tspan></text>
+    </g>
+    <g id="merge-v">
+      <path class="rail" d="M0 0v52 M42 0v52 M96 52v61"/>
+      <path class="source" d="M0 34v18 M42 34v18"/>
+      <path class="route" d="M0 52c34-29 62-29 96 0 M42 52c16 18 37 18 54 0 M88 52h8l-3 7"/>
+      <circle class="junction" cy="52" r="4.5"/>
+      <circle class="junction" cx="42" cy="52" r="4.5"/>
+      <text class="name" x="6" y="24">North</text>
+      <text class="name" x="48" y="24">West</text>
+      <rect class="card" x="64" y="75" width="65" height="34" rx="4"/>
+      <text class="name" x="70" y="89">Sound<tspan x="70" dy="14">Survey</tspan></text>
+    </g>
+  </defs>
+  <rect width="992" height="784" fill="#f5f7fa"/>
+  <text class="title" x="24" y="39">Timeline routes: show where each branch comes from</text>
+  <text x="24" y="64">Fictional station records. Static proposal; no hover or selection is needed to read the junction.</text>
+  <text class="heading" x="24" y="99">Desktop / horizontal time</text>
+  <text class="heading" x="648" y="99">320 px phone / vertical time</text>
+  <rect class="panel" x="24" y="111" width="608" height="239" rx="8"/>
+  <rect class="panel" x="648" y="111" width="320" height="239" rx="8"/>
+  <text class="heading" x="40" y="140">Fit / overview</text>
+  <text class="small" x="40" y="163">The split leaves a continuing rail; the merger takes two separate inputs.</text>
+  <text class="small" x="56" y="322">Split</text>
+  <text class="small" x="326" y="322">Merger</text>
+  <path class="tick" d="M150 203v101 M420 203v101"/>
+  <use href="#split-h" x="56" y="216"/>
+  <use href="#merge-h" x="326" y="216"/>
+  <text class="heading" x="664" y="140">Fit / overview</text>
+  <path class="tick" d="M668 232h285"/>
+  <use href="#split-v" x="684" y="180"/>
+  <use href="#merge-v" x="814" y="180"/>
+  <text class="small" x="672" y="322">Split</text>
+  <text class="small" x="802" y="322">Merger</text>
+  <rect class="panel" x="24" y="366" width="608" height="249" rx="8"/>
+  <rect class="panel" x="648" y="366" width="320" height="249" rx="8"/>
+  <text class="heading" x="40" y="395">Zoomed / decades, years, months</text>
+  <text class="small" x="40" y="418">Dates spread out; the source stroke and junction keep their screen size.</text>
+  <path class="tick" d="M196 433v146 M466 433v146"/>
+  <text class="small" x="181" y="448">1974</text>
+  <text class="small" x="451" y="448">1984</text>
+  <path class="rail" d="M56 485h46 M326 485h46 M326 521h46"/>
+  <use href="#split-h" x="102" y="485"/>
+  <use href="#merge-h" x="372" y="485"/>
+  <text class="heading" x="664" y="395">Zoomed / narrow layout</text>
+  <text class="small" x="664" y="418">Same junctions when time runs down.</text>
+  <path class="tick" d="M668 518h285"/>
+  <path class="rail" d="M684 451v15 M814 451v15 M856 451v15"/>
+  <use href="#split-v" x="684" y="466"/>
+  <use href="#merge-v" x="814" y="466"/>
+  <rect class="panel" x="24" y="631" width="944" height="130" rx="8"/>
+  <text class="heading" x="40" y="662">When a predecessor is outside the visible lanes</text>
+  <text x="40" y="688">Keep its existing named continuation in view rather than drawing an ungrounded source dot.</text>
+  <path class="route" d="M40 722h238"/>
+  <path class="route" d="M47 717l-7 5 7 5m5-10-7 5 7 5"/>
+  <rect class="card" x="54" y="710" width="120" height="24" rx="4"/>
+  <text class="name" x="62" y="727">From West Station</text>
+  <rect class="card" x="270" y="710" width="103" height="24" rx="4"/>
+  <text class="name" x="279" y="727">Sound Survey</text>
+  <text class="small" x="411" y="726">Labels and cards stay above the route layer.</text>
+</svg>

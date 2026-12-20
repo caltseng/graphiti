@@ -37,6 +37,10 @@ and the phone cluster preview. [Regional church history](mocks/timeline/true-his
 shows the same rules against synthetic church-history-shaped data. These are
 design captures, not runtime or performance evidence.
 
+The [named split and merger mock](mocks/timeline/branch-junctions.svg) shows
+the continuing parent rail, separately named merger inputs and offscreen
+continuations at Fit and detail on desktop and 320px phone layouts.
+
 | View | Horizontal | Vertical |
 | --- | --- | --- |
 | Overview | [Desktop](mocks/timeline/true-overview.png) | [Desktop](mocks/timeline/true-vertical-overview.png) · [Phone](mocks/timeline/true-phone-overview.png) |

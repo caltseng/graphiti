@@ -411,6 +411,26 @@ separate measured `containers` rather than collapsing node marks and routes.
 The [detail relationship layer](README.md#browser-timeline) owns captions,
 bundles, curves and named wire tips; month axes remain D4.
 
+### Split and merger junctions
+
+Structural `split`, `merge` and `merger` relationships name the predecessor at
+the source end of the wire. A short, heavier segment leads into the junction
+only where the predecessor really has a lifespan. A split leaves the rest of
+the rail intact; merger inputs take separate curves to the new record even
+when grouped predecessors share a rail and date. The
+junction does not turn an imprecise or missing date into an exact one.
+Names wrap if needed at either plot width and use a short leader when an
+adjacent label or rail occupies their first slot. If both lanes cannot fit,
+the visible end names the offscreen endpoint. At a visible time boundary,
+both names and continuation tips stay inside the plot while their anchors
+stay at their dates. A tip that no longer fits leaves the tab order until
+it fits again; a focused tip hands focus to the viewport without scrolling
+the chart. Quiet routes in a selected story
+retain the source treatment in the quiet color; unrelated route captions
+still move to the relationship list.
+
+### Theme and evidence
+
 `timeline-browser.css` contains the light and dark tokens. Body teal,
 relationship blue and time ochre are distinct from ink focus and leader lines.
 Group outlines are solid; dotted relationship lines distinguish non-structural
