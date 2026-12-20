@@ -35,6 +35,11 @@ const contains = (box: Box, { x, y }: NetworkPoint) =>
 const intersects = (a: Box, b: Box) =>
   a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
+function screenMatrix(svg: SVGSVGElement | null) {
+  const matrix = svg?.getScreenCTM();
+  return matrix && matrix.a * matrix.d - matrix.b * matrix.c ? matrix : undefined;
+}
+
 function findCaptionPosition(point: NetworkPoint, radius: number, width: number, height: number,
   labelWidth: number, labelHeight: number, placement: CaptionPlacement,
   accept: (x: number, y: number, side?: number) => boolean, outward?: NetworkPoint) {
@@ -253,6 +258,22 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       for (const { label, width, heights } of pending) heights.set(width, label.offsetHeight);
     }
   }
+  function mapElementBounds(): (element: Element) => Box {
+    const inverse = anchored || onRing ? screenMatrix(mapLabel.ownerSVGElement)?.inverse() : undefined;
+    if (inverse) return (element) => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      const center = new win.DOMPoint(x + width / 2, y + height / 2).matrixTransform(inverse);
+      const halfWidth = (Math.abs(inverse.a) * width + Math.abs(inverse.c) * height) / 2;
+      const halfHeight = (Math.abs(inverse.b) * width + Math.abs(inverse.d) * height) / 2;
+      return { left: center.x - halfWidth, right: center.x + halfWidth, top: center.y - halfHeight, bottom: center.y + halfHeight };
+    };
+    const origin = surface.getBoundingClientRect();
+    const x = origin.left + surface.clientLeft, y = origin.top + surface.clientTop;
+    return (element) => {
+      const { left, right, top, bottom } = element.getBoundingClientRect();
+      return { left: left - x, right: right - x, top: top - y, bottom: bottom - y };
+    };
+  }
   function paintCaptions(radius: number, fanPositions: readonly NetworkPoint[] = []) {
     if (!camera || (!captions.length && !recordCaptions.length && !compoundCaptions && !bandCaptions.length)) return;
     const { width, height } = camera;
@@ -297,12 +318,8 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     function reserveDetails() {
       if (preview.hidden && !mapLabel.textContent && !scalarText.length && !edgeText.length && !fanPositions.length) return;
       for (const point of fanPositions) reserveVisible(around(point, halfTarget + 2));
-      const origin = surface.getBoundingClientRect();
-      const x = origin.left + surface.clientLeft, y = origin.top + surface.clientTop;
-      const reserveElement = (element: Element) => {
-        const rect = element.getBoundingClientRect();
-        reserveVisible({ left: rect.left - x, right: rect.right - x, top: rect.top - y, bottom: rect.bottom - y });
-      };
+      const bounds = mapElementBounds();
+      const reserveElement = (element: Element) => reserveVisible(bounds(element));
       if (!preview.hidden) reserveElement(preview);
       if (overflowCount && !fan.hidden) reserveElement(overflowCount);
       if (mapLabel.textContent && mapLabel.style.visibility !== "hidden") reserveElement(mapLabel);
@@ -435,11 +452,9 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       !displacedRecords.length;
     if (overflowLeaders && displacedRecords.length) {
       // Projected nodes are in map units; key entries are measured in the viewport.
-      const mapToScreen = offsetLayer.ownerSVGElement?.getScreenCTM();
-      const leadersToScreen = overflowLeaders.getScreenCTM();
-      if (!mapToScreen || !leadersToScreen ||
-        !(mapToScreen.a * mapToScreen.d - mapToScreen.b * mapToScreen.c) ||
-        !(leadersToScreen.a * leadersToScreen.d - leadersToScreen.b * leadersToScreen.c)) {
+      const mapToScreen = screenMatrix(mapLabel.ownerSVGElement);
+      const leadersToScreen = screenMatrix(overflowLeaders);
+      if (!mapToScreen || !leadersToScreen) {
         for (const { connector } of displacedRecords) connector.setAttribute("visibility", "hidden");
         return;
       }
@@ -543,11 +558,9 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       }
     }
     function reserveMemberNames() {
-      const origin = surface.getBoundingClientRect();
-      const x = origin.left + surface.clientLeft, y = origin.top + surface.clientTop;
+      const bounds = mapElementBounds();
       for (const name of fan.querySelectorAll(".gn-member-name:not([hidden])")) {
-        const rect = name.getBoundingClientRect();
-        reserveVisible({ left: rect.left - x, right: rect.right - x, top: rect.top - y, bottom: rect.bottom - y });
+        reserveVisible(bounds(name));
       }
     }
     function turn(angle: number) {

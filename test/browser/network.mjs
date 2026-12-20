@@ -206,12 +206,14 @@ test("NET-Q: band pills and atomic name/count blocks fit or retain their mark in
         await capture("focus");
         await page.evaluate(() => window.focusDashboard.handle.destroy());
         await page.evaluate(focusDashboard, { ...fixture, crowded: false, anchoredLabels: true });
+        await waitForMapLayout(map);
         const mixed = await assertGeometry();
         assert.ok(mixed.pills > 0 && mixed.pills < mixed.expectedBands.length, "Both band placements are exercised");
         await capture("mixed-bands");
         await page.evaluate(() => window.focusDashboard.handle.destroy());
         await page.evaluate(focusDashboard, { ...fixture, crowded: false, anchoredLabels: true,
           bandPills: false, countPillContracts: true });
+        await waitForMapLayout(map);
         const record = (id) => host.locator(`[data-network-label-node="${id}"]:not([hidden])`);
         assert.equal(await record("book").textContent(), "Book club3 members");
         assert.equal(await map.locator('.gn-count-pill[data-network-count-pill="book"]').count(), 0);
@@ -238,41 +240,50 @@ test("NET-Q: band pills and atomic name/count blocks fit or retain their mark in
   }
 });
 
-test("NET-Q: standalone band pills clear the default selected name and relationship text", async (t) => {
+test("NET-Q: standalone labels clear SVG text and connect displaced records without a member fan", async (t) => {
   const page = await open(t, { viewport: { width: 1000, height: 824 } });
   const host = page.locator("#pill-case");
   const map = host.locator(".gn-map");
   const band = map.locator('[data-network-band-label="inner"]:not([hidden])');
   const overlap = (a, b) => a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
-  for (const edgeLabel of [false, true]) {
-    await page.evaluate(async (edgeLabel) => {
+  for (const [edgeLabel, scaled] of [[false, false], [true, false], [true, true]]) {
+    if (scaled) await page.setViewportSize({ width: 797, height: 824 });
+    await page.evaluate(async ({ edgeLabel, scaled }) => {
       window.pillMount?.destroy();
       const root = document.createElement("main");
       root.id = "pill-case";
+      if (scaled) {
+        root.style.transformOrigin = "top left";
+        root.style.transform = "scale(.9)";
+      }
       document.body.replaceChildren(root);
       const { mountNetwork } = await import("/dist/network-browser.js");
       const result = mountNetwork(root, {
         nodes: [
           { id: "hub", role: "center", kind: "person", label: "Hub" },
-          { id: "outer", role: "peer", kind: "person", label: "Synthetic outer network contact with a long display name", bandId: "outer" },
+          { id: "outer", role: "peer", kind: "person", bandId: "outer",
+            label: scaled ? "Synthetic outer contact ".repeat(48).trim() : "Synthetic outer network contact with a long display name" },
         ],
         edges: [{ id: "route", source: "hub", target: "outer", role: "direct", kind: "signal", label: "Signal" }],
         bands: [{ id: "inner", label: "First interval" },
           { id: "outer", label: "Second interval", rotationOffset: edgeLabel ? Math.PI / 6 : .94 }],
         observation: { id: "synthetic" },
       }, {
-        bandLabels: "on-ring", motion: { level: "off" }, layout: { nodeRadius: 9, gap: 18 },
+        bandLabels: "on-ring", nodeLabels: scaled ? "anchored" : undefined,
+        motion: { level: "off" }, layout: { nodeRadius: 9, gap: 18 },
         presentRing: (ring) => ring.kind === "band" && ring.band.id === "inner" ? { label: ring.band.label } : undefined,
         presentEdge: () => edgeLabel ? { label: "Signal" } : undefined,
       });
       if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
       window.pillMount = result.value;
-    }, edgeLabel);
+    }, { edgeLabel, scaled });
     await waitForMapLayout(map);
     const preferred = await band.count() ? await band.boundingBox() : null;
     if (edgeLabel) {
       const label = await map.locator('[data-network-edge="route"] .gn-mark-text').boundingBox();
-      assert.ok(label && (!preferred || !overlap(preferred, label)), "ring pill clears the relationship text");
+      assert.ok(label && (!preferred || !overlap(preferred, label)),
+        `ring pill clears the relationship text at host scale ${scaled ? .9 : 1}`);
+      assert.equal(await host.locator('[data-network-band-label="inner"]:not([hidden])').count(), 1);
     } else {
       assert.ok(preferred, "the resting ring pill fits on the map");
       const before = await transform(host);
@@ -282,6 +293,19 @@ test("NET-Q: standalone band pills clear the default selected name and relations
       assert.ok(overlap(preferred, label), "the selected name conflicts with the old slot");
       assert.ok(!placed || !overlap(placed, label), "the pill moves clear of the selected name");
       assert.equal(await transform(host), before);
+    }
+    if (scaled) {
+      const entry = host.locator('.gn-band-overflow [data-network-label-node="outer"]:not([hidden])');
+      const line = host.locator('[data-network-label-for="outer"]:not([visibility])');
+      const target = await entry.boundingBox();
+      assert.ok(target, "the long standalone label moves to the key");
+      assert.equal(await line.count(), 1, "the standalone label retains a visible association");
+      const end = await line.evaluate((line) => {
+        const point = new DOMPoint(line.x2.baseVal.value, line.y2.baseVal.value).matrixTransform(line.getScreenCTM());
+        return { x: point.x, y: point.y };
+      });
+      assert.ok(end.x >= target.x && end.x <= target.x + target.width && Math.abs(end.y - target.y) <= .5,
+        "the standalone leader reaches the rendered key entry");
     }
   }
 });

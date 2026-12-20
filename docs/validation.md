@@ -1987,10 +1987,13 @@ all four corners, and checks for one exact-ID key entry and visible connector
 when no in-map placement fits. It measures both connector endpoints in
 rendered coordinates at Fit and with the roster open, also in a fractionally
 offset host scaled to 90%. A deliberately long band label exercises the
-wrapping fallback. Separate probes cover standalone
-band pills clearing a newly selected SVG name and relationship text, compact
-count and label visibility options composing with anchored blocks, and
-mark-bound labels and leaders being hidden during a full-motion glide.
+wrapping fallback. The probe waits for the new map's layout after remounts,
+so it measures fitted marks rather than the initial provisional camera.
+Separate probes cover standalone band pills clearing a newly selected SVG
+name and relationship text, including in a scaled host with a keyed label
+and no member fan. They also cover compact count and label visibility options
+composing with anchored blocks, and hiding mark-bound labels and leaders
+during a full-motion glide.
 
 At desktop Fit, 5 names fit nearest their own marks and 380 moved intact to
 the key; after one zoom step, 5 fit and 326 moved to the key. At 797 CSS px,
