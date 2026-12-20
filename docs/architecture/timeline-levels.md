@@ -423,8 +423,9 @@ Names wrap if needed at either plot width and use a short leader when an
 adjacent label or rail occupies their first slot. If both lanes cannot fit,
 the visible end names the offscreen endpoint. At a visible time boundary,
 both names and continuation tips stay inside the plot while their anchors
-stay at their dates. A tip that leaves the chart
-returns keyboard focus to the viewport. Quiet routes in a selected story
+stay at their dates. A tip that no longer fits leaves the tab order until
+it fits again; a focused tip hands focus to the viewport without scrolling
+the chart. Quiet routes in a selected story
 retain the source treatment in the quiet color; unrelated route captions
 still move to the relationship list.
 

@@ -1986,6 +1986,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     };
     paintLaneContinuations = (scroll, fromScroll) => {
       const focus = active();
+      const focusedRoute = focus?.matches(".gt-wire-stub, .gt-edge-label") ? focus : undefined;
       refreshVisible(committedOffset, false, true);
       const rect = viewport.getBoundingClientRect();
       const start = vertical ? rect.left + viewport.clientLeft : rect.top + viewport.clientTop;
@@ -2031,7 +2032,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }
       endpoints(restoringListKey);
       const currentFocus = active();
-      if (focus?.matches(".gt-wire-stub") && !focus.isConnected && (!currentFocus || currentFocus === doc.body)) {
+      if (focusedRoute && !focusedRoute.isConnected && (!currentFocus || currentFocus === doc.body)) {
         viewport.focus({ preventScroll: true });
       }
       restoringListKey = undefined;

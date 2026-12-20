@@ -1607,7 +1607,9 @@ touches its actual rail, and the split parent continues. The test also checks
 that a junction at the time boundary remains named and quiet story routes
 keep their muted color. At 320 CSS px only the visible end draws a named
 merger tip without overlap, including when the window starts one day before
-the merger. Scrolling a focused tip away returns focus to the chart. At
+the merger. Scrolling a focused tip away returns focus to the chart without
+changing lanes, including when a short visible plot can no longer fit
+the tip. The tip returns when it fits again. At
 768 CSS px, a long predecessor name wraps and stays inside the plot near
 the dated source. Same-date merger wires on a shared rail stay apart without
 changing the group. The evidence is browser geometry and screenshots, not a

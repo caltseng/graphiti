@@ -176,6 +176,30 @@ test("A: split and merger origins stay named and joined at Fit and detail on des
           await scrollToMerger();
           await nextFrame(page);
           await assertMergerTips("detail with the merger at the leading time edge");
+          const westTip = root.locator('.gt-labels .gt-wire-stub[data-gt-action*="west-merge"]').filter({ hasText: /^From / });
+          const revealHeight = height => viewport.evaluate((v, height) => {
+            let spacer = document.querySelector("#branch-spacer");
+            if (!spacer) {
+              spacer = document.createElement("div");
+              spacer.id = "branch-spacer";
+              spacer.style.height = `${innerHeight}px`;
+              document.body.style.overflowAnchor = "none";
+              v.closest("#branch-probe").before(spacer);
+            }
+            window.scrollTo(0, scrollY + v.getBoundingClientRect().top - (innerHeight - height));
+          }, height);
+          const laneScroll = await viewport.evaluate(v => v.scrollLeft);
+          await revealHeight(650);
+          await nextFrame(page);
+          await westTip.evaluate(button => button.focus({ preventScroll: true }));
+          await revealHeight(130);
+          await nextFrame(page);
+          assert.equal(await westTip.count(), 0, "an unfitted continuation leaves the plot and its tab order");
+          assert.ok(await viewport.evaluate((v, left) => document.activeElement === v && v.scrollLeft === left, laneScroll),
+            "clipping the focused continuation hands focus to the chart without jumping lanes");
+          await revealHeight(650);
+          await nextFrame(page);
+          assert.ok(await westTip.isVisible(), "the same merger continuation returns when it fits");
         }
       }
       if (detail && orientation === "horizontal") {

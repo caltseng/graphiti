@@ -249,6 +249,13 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
   const labelLeader = (p: Point, rect: Rect, parent: SVGGElement, name = "gt-leader") =>
     frame.line(p, { x: Math.max(rect.x, Math.min(p.x, rect.x + rect.width)),
       y: Math.max(rect.y, Math.min(p.y, rect.y + rect.height)) }, name, parent);
+  const overflowLabel = (button: HTMLButtonElement) => {
+    visibility?.forget(button);
+    button.remove();
+    button.classList.remove("gt-edge-label", "gt-edge-label-text");
+    button.removeAttribute("style");
+    overflow.push(button);
+  };
   const put = (button: HTMLButtonElement, text: string, p: Point, parent: SVGGElement,
     curve?: { path: PathGeometry; length: number }, retained = false, region = bounds) => {
     const endpoint = button.classList.contains("gt-wire-stub");
@@ -262,10 +269,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
     const rect = onPath ?? near ?? narrow;
     button.classList.toggle("gt-edge-label-wrap", !endpoint && !!narrow);
     if (!rect) {
-      visibility?.forget(button);
-      button.classList.remove("gt-edge-label", "gt-edge-label-text");
-      button.removeAttribute("style");
-      overflow.push(button);
+      overflowLabel(button);
       return;
     }
     const leader = !onPath ? labelLeader(p, rect, parent) : undefined;
@@ -368,10 +372,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
           neededOverflow ||= overflow.includes(button);
         } else if (neitherVisible && neededOverflow) {
           // Keep the fallback reachable as the reader scrolls down to its disclosure.
-          visibility?.forget(button);
-          button.classList.remove("gt-edge-label", "gt-edge-label-text");
-          button.removeAttribute("style");
-          overflow.push(button);
+          overflowLabel(button);
         } else {
           visibility?.forget(button);
           button.remove();
