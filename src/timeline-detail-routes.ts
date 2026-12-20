@@ -290,7 +290,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
   frame: PlotMarks, view: TimelineView, size: LabelSize, layout: ReturnType<typeof layoutTimeline<N, E>> & BranchRailLayout,
   wires: SVGGElement, labels: HTMLElement, occupied: Rect[], action: PlotAction, fit: PlotLabel, measure: MeasureDetailCaption,
   detail: DetailRelationships<N, E>, axisCross: number,
-  memberOrigins: ReadonlyMap<string, Point>,
+  memberOrigins: ReadonlyMap<string, Point>, headingStrips: ReadonlyMap<Rect, Rect>,
   measureBatch?: <T>(reads: readonly (() => T)[]) => T[],
   plan = planDetailRelationships(view, frame.length, layout, detail), chunked = false, batchCaptionProbes = false,
   visibility?: PlotVisibility, retainAction?: (key: string) => boolean, retainControl?: (node: Element) => boolean,
@@ -322,12 +322,16 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
   const fixedLabels = new Map<Rect, { hide(): void; show(): void }>();
   let displaced = new Set<Rect>();
   const displace = (rect: Rect) => fixedSpace?.forEachOverlap(rect, 3, other => displaced.add(other));
-  const blocker = (rect: Rect, gap: number, ignoreFixed = false) =>
-    space.blocker(rect, gap) ?? (!ignoreFixed ? fixedSpace?.blocker(rect, gap, other => !displaced.has(other)) : undefined);
+  const headings = [...headingStrips.values()];
+  let shiftedHeadings = headings;
+  const blocker = (rect: Rect, gap: number, ignoreFixed = false, useHeadingBoxes = false) =>
+    space.blocker(rect, gap, useHeadingBoxes ? other => !headingStrips.has(other) : undefined) ??
+    (useHeadingBoxes ? shiftedHeadings.find(heading => routeLabelOverlaps(rect, heading, gap)) : undefined) ??
+    (!ignoreFixed ? fixedSpace?.blocker(rect, gap, other => !displaced.has(other)) : undefined);
   const onPathBlocked = (rect: Rect) => blocker(rect, 2) !== undefined;
   // A leader can move a label, never its junction. Prefer the nearest clear space.
   const nearest = (p: Point, box: LabelSize, radius: number, step = 16, region = bounds, gap = 3,
-    maxLeader?: number, ignoreFixed = false, accept?: (rect: Rect) => boolean) => {
+    maxLeader?: number, ignoreFixed = false, accept?: (rect: Rect) => boolean, useHeadingBoxes = false) => {
     const candidate = { ...box, x: 0, y: 0 };
     const maxX = region.x + region.width - box.width, maxY = region.y + region.height - box.height;
     const recent: Rect[] = [];
@@ -340,7 +344,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
           candidate.y = Math.max(region.y, Math.min(maxY, p.y + dy - box.height / 2));
           if (maxLeader !== undefined && distanceToRect(p, candidate) > maxLeader) continue;
           if (recent.some(other => routeLabelOverlaps(candidate, other, gap))) continue;
-          const hit = blocker(candidate, gap, ignoreFixed);
+          const hit = blocker(candidate, gap, ignoreFixed, useHeadingBoxes);
           if (!hit) {
             if (!accept || accept(candidate)) return { ...candidate };
             continue;
@@ -806,6 +810,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
   if (chunked) yield;
   processed = 0;
   if (origins.size) frame.noteEncoding({ id: "branch-source", label: "Named junction: split or merger source" });
+  const headingFallbacks = new Map<Origin, Rect>();
   const clearOrigin = ({ label, leader }: Origin) => {
     if (label) { visibility?.forget(label); label.remove(); }
     if (leader) { visibility?.forget(leader); leader.remove(); }
@@ -828,6 +833,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
     if (origin.leader) { visibility?.forget(origin.leader); origin.leader.remove(); }
     const label = origin.label ??= labels.ownerDocument.createElement("span");
     label.className = "gt-route-origin-name";
+    if (label.style.visibility) label.style.visibility = "";
     label.classList.toggle("gt-junction-compact", Boolean(named?.compact));
     if (label.textContent !== (named?.text ?? text)) label.textContent = named?.text ?? text;
     label.title = text;
@@ -843,9 +849,9 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
   const fixedCaptions = view.focusedLane !== undefined ? [...permanentTips, ...captions] : [...captions, ...permanentTips];
   // Where no control fits, a plain caption still names the predecessor; Key and lists keeps its reveal action.
   const fitPlainCaption = ({ at, text: name, short: shortName }: Predecessor, region: Rect,
-    reach = continuationReach): PredecessorCaption | undefined => {
+    reach = continuationReach, useHeadingBoxes = false): PredecessorCaption | undefined => {
     const place = (box: LabelSize, step = 4) =>
-      nearest(at, box, searchRadius(box, reach, step), step, region, 1, reach, true);
+      nearest(at, box, searchRadius(box, reach, step), step, region, 1, reach, true, undefined, useHeadingBoxes);
     const full = measure(name, "origin");
     let rect = place(full);
     if (rect) return { rect, text: name, compact: false };
@@ -883,8 +889,16 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
   yield* placeCaptions(fixedCaptions);
   const fixedRects = space.length, fixedOverflow = overflow.length;
   let prior: string | undefined, lastNear = NaN, lastFar = NaN;
-  return { terminals, overflow, paintLaneContinuations: (scroll: number, near = scroll + axisCross, far = scroll + detail.viewportCross,
-    [startTime, endTime]: readonly [number, number] = [0, frame.length]) => {
+  return { terminals, overflow, keepOriginNamesClear: (offset: number) => {
+    for (const [{ label, leader }, rect] of headingFallbacks) {
+      // Headings stay fixed while the fallback captions travel with the plot during a pan.
+      const screenRect = { ...rect, [along]: rect[along] + offset };
+      const value = headings.some(heading => routeLabelOverlaps(screenRect, heading, 1)) ? "hidden" : "";
+      if (label && label.style.visibility !== value) label.style.visibility = value;
+      if (leader && leader.style.visibility !== value) leader.style.visibility = value;
+    }
+  }, paintLaneContinuations: (scroll: number, near = scroll + axisCross, far = scroll + detail.viewportCross,
+    [startTime, endTime]: readonly [number, number] = [0, frame.length], offset = 0) => {
     const outside = (x: number) => x < near || x > far;
     const mask = scrolling.map(({ a, b }) => Number(!outside(a)) + 2 * Number(b !== undefined && !outside(b))).join("");
     if (mask === prior && (!(placedBranchTip || origins.size) ||
@@ -892,6 +906,7 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
     prior = mask;
     lastNear = near; lastFar = far;
     timeNear = startTime; timeFar = endTime;
+    headingFallbacks.clear();
     // The sticky axis covers the scrolled lanes before near; keep named tips out of it.
     laneBounds = vertical ? { ...bounds, x: near, width: far - near } : { ...bounds, y: near, height: far - near };
     visibleBounds = vertical ? { ...laneBounds, y: timeNear, height: timeFar - timeNear } :
@@ -922,6 +937,18 @@ export function* renderDetailRelationships<N extends GraphNode, E extends GraphE
       const named = fitPlainCaption(origin, visibleBounds, origin.captionReach);
       if (named) displace(named.rect);
       paintOrigin(origin, visibleBounds, named);
+    }
+    // On tight phone year rails only, reuse the empty part of the heading strip as a last resort.
+    if (headings.length && required.some(origin => origin.preferShort && !placements.has(origin))) {
+      shiftedHeadings = offset ? headings.map(heading => ({ ...heading, [along]: heading[along] - offset })) : headings;
+      for (const origin of required) {
+        if (!origin.preferShort || placements.has(origin)) continue;
+        const named = fitPlainCaption(origin, visibleBounds, predecessorReach, true);
+        if (!named) continue;
+        displace(named.rect);
+        paintOrigin(origin, visibleBounds, named);
+        headingFallbacks.set(origin, named.rect);
+      }
     }
     for (const { label, leader } of tipCaptions) {
       visibility?.forget(label); label.remove();

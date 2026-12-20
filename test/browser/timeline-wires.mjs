@@ -498,8 +498,17 @@ for (const curated of [false, true]) test(`A: dense phone year junctions keep on
   for (const [width, height, orientation] of [[320, 844, "vertical"], [390, 844, "vertical"], [844, 390, "horizontal"]]) {
     await page.setViewportSize({ width, height });
     for (const ancestry of curated ? [null, "reunion", "split"] : [null, "lane"]) {
-      const expected = await page.evaluate(async ({ orientation, ancestry, curated }) => {
+      const wideHeading = curated && width === 320 && ancestry === "split";
+      const expected = await page.evaluate(async ({ orientation, ancestry, curated, wideHeading }) => {
         window.probe?.destroy();
+        document.querySelector("#wide-lane-heading")?.remove();
+        if (wideHeading) {
+          const style = document.head.appendChild(document.createElement("style"));
+          style.id = "wide-lane-heading";
+          // Reproduce the wider host font metrics without depending on installed fonts.
+          style.textContent = ".gt-lane-title { min-inline-size: 135px !important; } " +
+            ".graphiti-timeline .gt-route-origin-name { font-size: 15px; }";
+        }
         const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
         const { mountTimeline } = await import("/dist/timeline-browser.js");
         const date = year => ({ value: String(year) });
@@ -560,7 +569,7 @@ for (const curated of [false, true]) test(`A: dense phone year junctions keep on
         });
         return edges.map(({ id, source }) => ({ id, source, short: shortNames[source],
           name: nodes.find(n => n.id === source).label }));
-      }, { orientation, ancestry, curated });
+      }, { orientation, ancestry, curated, wideHeading });
       await nextFrame(page);
       const plot = page.locator(".gt-viewport");
       const result = await plot.evaluate((viewport, { expected, vertical }) => {
@@ -600,7 +609,8 @@ for (const curated of [false, true]) test(`A: dense phone year junctions keep on
             return Math.hypot(start.x - junction.x, start.y - junction.y) < 1;
           });
           const end = leader && point(leader, "x2", "y2");
-          const caption = end && names.find(node => node.title === name && within(bounds(node)) && distance(end, bounds(node)) < 1);
+          const caption = end && names.find(node => node.title === name && getComputedStyle(node).visibility === "visible" &&
+            within(bounds(node)) && distance(end, bounds(node)) < 1);
           const collisions = caption ? obstacles.filter(node => node !== caption && overlaps(bounds(node), bounds(caption)))
             .map(node => node.textContent) : [];
           const reach = end && Math.hypot(end.x - junction.x, end.y - junction.y);

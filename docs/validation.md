@@ -131,6 +131,13 @@ non-headline routes. With the shared filter, visible source terminals stay
 clear of cards, start continuous curves and get non-overlapping names within
 64 CSS px. Unlisted day splits and ordinary successions stay out of the plot.
 
+The [hosted 320px split-ancestry failure](https://github.com/caltseng/graphiti/actions/runs/50689161762/job/156412126813)
+had a visible PCUS rail and curve but no caption. The browser fixture now
+reproduces the tight heading and caption metrics without relying on installed
+fonts. Disabling the heading-space fallback in Windows Chromium drops just
+that caption; enabling it restores the name within the same 64 CSS px bound
+without overlapping the visible heading or the other captions.
+
 Matched Windows Chromium renders of the public ChurchTree PR #386 snapshot
 (`db2a61c`) with classic scrollbars confirm the five Presbyterian junctions
 with that lane in view at 320x844, 390x844 and horizontal 844x390. The

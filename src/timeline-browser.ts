@@ -1994,6 +1994,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       // Titles counter-translate with pan; convert their fixed boxes back to rail coordinates.
       const titles = lifespanTitleBoxes?.map(box => vertical ? { ...box, y: box.y - offset } :
         { ...box, x: box.x - offset });
+      plot.keepOriginNamesClear?.(offset);
       plot.paintLifespans(near - offset, far - offset, crossNear, crossFar, titles);
     };
     paintLaneContinuations = (scroll, fromScroll) => {
@@ -2033,7 +2034,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         height: title.offsetHeight + 2,
       }));
       const offset = committedOffset + panOffset;
-      plot.paintLaneContinuations(scroll, near, far, [lifespanClip[0] - offset, lifespanClip[1] - offset]);
+      plot.paintLaneContinuations(scroll, near, far, [lifespanClip[0] - offset, lifespanClip[1] - offset], offset);
       paintLifespanWindow(offset);
       if (fromScroll) {
         syncCalendarTabStops();

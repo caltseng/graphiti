@@ -37,7 +37,7 @@ interface LifespanLayer {
   highlightLifespan(preview?: string, selected?: string): void;
 }
 
-type PaintLaneContinuations = (scroll: number, near?: number, far?: number, time?: readonly [number, number]) => void;
+type PaintLaneContinuations = (scroll: number, near?: number, far?: number, time?: readonly [number, number], offset?: number) => void;
 
 /** A relationship-only repaint of a mounted plot; undefined when the plot is no longer mounted as drawn. */
 export type RelationshipRedraw<N extends GraphNode, E extends GraphEdge> = (next: {
@@ -50,6 +50,7 @@ export type RelationshipRedraw<N extends GraphNode, E extends GraphEdge> = (next
 }) => {
   overflow: HTMLButtonElement[];
   paintLaneContinuations: PaintLaneContinuations;
+  keepOriginNamesClear?: (offset: number) => void;
   key: TimelineKeyContribution[];
   marks: SVGGElement | undefined;
   redrawRelationships: RelationshipRedraw<N, E>;
@@ -138,6 +139,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   const axisLabels = renderTimeAxis(frame, inset, view.domain, ticks, layout.crossExtent);
   const lanes = new Map<string, HTMLElement>();
   const occupied: (Point & LabelSize)[] = [...annotationRects];
+  const headingStrips = new Map<Box, Box>();
   const hits: (Point & LabelSize)[] = [];
   for (const lane of layout.laneBands) {
     line(point(-length * 5, lane.cross[1]), point(length * 6, lane.cross[1]), "gt-grid", group);
@@ -156,8 +158,11 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
         heading.style.width = `${inset - 8}px`;
       }
       // Headings stay fixed while badges pan through the entire lane.
-      occupied.push(vertical ? { ...lane.title, y: Number.MIN_SAFE_INTEGER, height: 2 * Number.MAX_SAFE_INTEGER } :
-        { ...lane.title, x: Number.MIN_SAFE_INTEGER, width: 2 * Number.MAX_SAFE_INTEGER });
+      const strip = vertical ? { ...lane.title, y: Number.MIN_SAFE_INTEGER, height: 2 * Number.MAX_SAFE_INTEGER } :
+        { ...lane.title, x: Number.MIN_SAFE_INTEGER, width: 2 * Number.MAX_SAFE_INTEGER };
+      occupied.push(strip);
+      if (layout.branchRails?.size) headingStrips.set(strip,
+        inset > axisInset && !vertical ? { ...lane.title, x: -inset, width: inset - 8 } : lane.title);
     }
     lanes.set(lane.id, wrapper);
   }
@@ -646,8 +651,8 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     const boxes: typeof captionBoxes = new Map();
     const result = yield* renderDetailRelationships({ ...frame, group: stagedGroup }, view, size, layout, stagedWires,
       stagedLabels, [...blocked], action, collectCaption(boxes), captions.measureRoute, detail, captions.axisCross,
-      memberOrigins, captions.measureBatch, captions.relationshipPlan, chunked, chunked && Boolean(captions.relationshipPlan),
-      visibility, captions.retainAction, captions.retainControl);
+      memberOrigins, headingStrips, captions.measureBatch, captions.relationshipPlan, chunked,
+      chunked && Boolean(captions.relationshipPlan), visibility, captions.retainAction, captions.retainControl);
     if (chunked) {
       wires.replaceWith(stagedWires);
       routeLabels.replaceWith(stagedLabels);
@@ -673,7 +678,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     const boxes: typeof captionBoxes = new Map();
     const result = renderDetailRelationships({ ...frame, group: stagedGroup, noteEncoding: (entry) => { nextKey.push(entry); } },
       next.view, size, next.layout, stagedWires, stagedLabels, [...blocked], action, collectCaption(boxes), next.measureRoute,
-      next.relationships, captions.axisCross, memberOrigins, next.measureBatch, next.relationshipPlan).next();
+      next.relationships, captions.axisCross, memberOrigins, headingStrips, next.measureBatch, next.relationshipPlan).next();
     if (!result.done) throw new Error("Immediate timeline relationship paint yielded");
     routeTerminals?.remove();
     layer.wires.replaceWith(stagedWires);
@@ -685,7 +690,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     return { ...result.value, key: nextKey, marks, redrawRelationships: redraw,
       paintLifespans, highlightLifespan, setLifespanCutoff };
   } : undefined;
-  let drawn: { paintLaneContinuations: PaintLaneContinuations } | undefined;
+  let drawn: ReturnType<typeof drawImmediately> | undefined;
   const deferred = drawRelationships && captions.deferRelationships;
   const drawImmediately = () => {
     const result = drawRelationships!(false).next();
@@ -694,7 +699,8 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   };
   const routes = drawRelationships
     ? deferred ? { overflow: [] as HTMLButtonElement[],
-      paintLaneContinuations: (...args: Parameters<PaintLaneContinuations>) => drawn?.paintLaneContinuations(...args) } : drawImmediately()
+      paintLaneContinuations: (...args: Parameters<PaintLaneContinuations>) => drawn?.paintLaneContinuations(...args),
+      keepOriginNamesClear: (offset: number) => drawn?.keepOriginNamesClear(offset) } : drawImmediately()
     : renderTimelineRoutes(frame, view, size, layout.crossExtent, layout.overviewBands ? [] : layout.routes,
       wires, occupied, hits, action, fitLabel, captions);
   for (const lane of lanes.values()) if (visibility || lane.hasChildNodes()) buttons.appendChild(lane);
@@ -709,5 +715,6 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   // The caller trims the end tick with its other layout reads.
   mountAxisLabels(axis, axisLabels, false);
   return { ...routes, key, marks, redrawRelationships, paintLifespans, highlightLifespan, setLifespanCutoff,
+    keepOriginNamesClear: "keepOriginNamesClear" in routes ? routes.keepOriginNamesClear : undefined,
     ...(deferred ? { *renderRelationships() { drawn ??= yield* drawRelationships(Boolean(captions.chunkRelationships)); } } : {}) };
 }
