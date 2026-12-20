@@ -125,6 +125,11 @@ For timeline [splits and mergers](mocks/timeline/branch-junctions.svg), put the
 originating record's name by the junction at Fit and detail. Keep the parent rail
 intact through a split, label each merger input, and use named wire tips for
 offscreen endpoints. Wrap or lead the name around cards instead of covering them.
+At exact-dated junctions let optional captions yield first. If the full wrapped
+name does not fit, use a host short name or an ellipsis without losing access to
+the full name. Where no `From` button fits within reach of an incoming wire,
+show a plain short or truncated name with a short leader instead, and keep
+the full-name reveal action in Key and lists.
 
 For an embedded 2D network, use one details panel. A host-owned panel can
 replace the default inspector without removing the network's accessible
@@ -150,12 +155,17 @@ hover or focus shows the complete visible roster on one or more rings;
 click or tap pins it. Use a compact portrait and short caption on dense
 rings rather than adding a pager. Paint optional band names beside their
 rings, not on top of records. If a focus-mode label cannot fit in the gutter,
-wrap it in a ring-numbered key directly below the map, without adding a
-toolbar, overlay, or an empty strip when all labels fit. A [focus view](mocks/network/focus.svg) fades
+wrap the full label within the ring-numbered key directly below the map,
+without adding a toolbar, overlay, or an empty strip when all labels fit.
+A [focus view](mocks/network/focus.svg) fades
 the rest of the map, joins each portrait to the group and keeps names on the
 outer side of the ring; closing it restores the map exactly.
 An opt-in resting group count is secondary to its group and keeps its exact
-qualifier, including unknown. Keep captions visually tied to their marks without
+qualifier, including unknown. A [rim pill](mocks/network/count-pill.svg) can
+show the short count with a people icon; it stays one line at a readable
+size, and can be wider than the mark when unclipped and clear of other labels
+and badges. Hide it on tiny marks and keep the full qualifier available through
+keyboard group navigation. Keep captions visually tied to their marks without
 enlarging hit targets. Keep member portraits local, individually actionable at 44 px, and
 separate from graph relationships and committed selection. Do not add a
 second details panel or chart toolbar row to host them.

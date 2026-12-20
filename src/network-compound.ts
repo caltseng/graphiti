@@ -128,6 +128,8 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
   let measure: CanvasRenderingContext2D | null | undefined;
   let records = new Map<string, RecordMark<N>>();
   let nodeBadges: { id: string; chips: HTMLElement }[] = [];
+  let countPills: { id: string; pill: HTMLElement; size?: { width: number; height: number }; rim: number }[] = [];
+  let pillGlide = 0;
   let badgeBoxes: Box[] = [];
   let captions: (Caption & { id: string })[] = [];
   let bandCaptions: BandCaption[] = [];
@@ -458,16 +460,67 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
   function paintBadges(radius: number) {
     badgeBoxes = [];
     if (!camera) return;
+    const { width, height } = camera;
+    let captionBoxes: Box[] | undefined;
+    const gliding = badgeLayer.classList.contains("gn-count-pills-gliding");
+    const svgCaptionBoxes = () => {
+      const elements = mapLabel.textContent && mapLabel.style.visibility !== "hidden"
+        ? [...scalarText, mapLabel] : scalarText;
+      if (gliding || !elements.length) return [];
+      const origin = surface.getBoundingClientRect();
+      const x = origin.left + surface.clientLeft, y = origin.top + surface.clientTop;
+      return elements.flatMap((element) => {
+        const rect = element.getBoundingClientRect();
+        if (!rect.width || !rect.height || rect.right < x || rect.left > x + width ||
+            rect.bottom < y || rect.top > y + height) return [];
+        return [{ left: rect.left - x - 2, right: rect.right - x + 2,
+          top: rect.top - y - 2, bottom: rect.bottom - y + 2 }];
+      });
+    };
+    for (const entry of countPills) {
+      const { id, pill, rim } = entry;
+      const point = visible.get(id);
+      const r = radius * rim;
+      pill.hidden = !point || r < 12;
+      if (pill.hidden || !point) continue;
+      const size = entry.size ??= { width: pill.offsetWidth, height: pill.offsetHeight };
+      const center = { x: point.x, y: point.y + r };
+      const halfWidth = size.width / 2 + 1, halfHeight = size.height / 2 + 1;
+      const box = { left: center.x - halfWidth, right: center.x + halfWidth,
+        top: center.y - halfHeight, bottom: center.y + halfHeight };
+      pill.hidden = box.left < 0 || box.right > width || box.top < 0 || box.bottom > height ||
+        badgeBoxes.some((other) => intersects(box, other)) ||
+        (captionBoxes ??= svgCaptionBoxes()).some((caption) => intersects(box, caption));
+      if (pill.hidden) continue;
+      position(pill, center);
+      badgeBoxes.push(box);
+    }
+    const pillBoxes = badgeBoxes.slice();
     const size = Math.round(clamp(radius * 0.9, 14, 20));
     for (const { id, chips } of nodeBadges) {
       const point = visible.get(id);
       chips.hidden = !point;
       if (!point) continue;
       position(chips, point);
-      for (const { x, y } of placeNetworkIconBadges(chips, radius, size)) {
+      const blockedByPills = pillBoxes.length ? ({ x, y }: NetworkPoint) =>
+        pillBoxes.some((box) => intersects(box, around({ x: point.x + x, y: point.y + y }, size / 2 + 1))) : undefined;
+      for (const { x, y } of placeNetworkIconBadges(chips, radius, size, blockedByPills)) {
         badgeBoxes.push(around({ x: point.x + x, y: point.y + y }, size / 2 + 1));
       }
     }
+  }
+  function hideGlidingPills() {
+    const revision = ++pillGlide;
+    const motion = countPills.length ? offsetLayer.getAnimations() : [];
+    badgeLayer.classList.toggle("gn-count-pills-gliding", motion.length > 0);
+    if (!motion.length) return;
+    // The rest of the overlay uses destination coordinates. Keep the reserved footprints, but don't
+    // paint pills at those coordinates while their marks are still moving through the scene.
+    void Promise.allSettled(motion.map((animation) => animation.finished)).then(() => {
+      if (revision !== pillGlide) return;
+      badgeLayer.classList.remove("gn-count-pills-gliding");
+      if (scalarText.length || mapLabel.textContent) draw(false, true);
+    });
   }
   function applyFocus(groupId: string | undefined) {
     for (const mark of focusMarks) mark.removeAttribute("data-network-focus");
@@ -494,6 +547,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       else if (members.has(source) || members.has(target)) keep(mark, "muted");
     }
     for (const { id, chips } of nodeBadges) if (kept.has(id)) keep(chips, id === groupId ? "group" : "muted");
+    for (const { id, pill } of countPills) if (kept.has(id)) keep(pill, id === groupId ? "group" : "muted");
   }
   function projectPoint({ x, y }: NetworkPoint) {
     const { width, height, scale, x: cx, y: cy } = camera!;
@@ -501,7 +555,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       y: (height / 2 + (y - cy) * scale) * display.scale + display.y };
   }
   function project() {
-    const { width, height, radius } = camera!;
+    const { width, height } = camera!;
     projected = new Map();
     visible = new Map();
     for (const { node, x, y } of records.values()) {
@@ -509,7 +563,6 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       projected.set(node.id, point);
       if (point.x >= 0 && point.x <= width && point.y >= 0 && point.y <= height) visible.set(node.id, point);
     }
-    paintBadges(radius * display.scale);
   }
   function reportNodeFocus() {
     if (!onNodeFocus) return;
@@ -595,6 +648,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
             // The scene glides to and from the fitted ring; the overlay is placed at its destination at once.
             offsetLayer.classList.toggle("gn-display-glide", glide());
             offsetLayer.style.transform = `translate(${display.x}px, ${display.y}px) scale(${display.scale})`;
+            hideGlidingPills();
           } else offsetLayer.setAttribute("transform", `translate(${display.x} ${display.y}) scale(${display.scale})`);
           project();
           cameraChanged = true;
@@ -609,7 +663,8 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     if (navigation) {
       const { node, style, accessibleLabel } = records.get(navigation)!;
       gateway.setAttribute("aria-label", `Preview group: ${accessibleLabel ?? `${node.label} [${node.id}]`}. Left and right arrows choose a group.`);
-      const countDescription = style?.group?.showCountCaption && style.group.countText;
+      const countDescription = style?.group?.countPill?.accessibleLabel ||
+        (style?.group?.showCountCaption && style.group.countText);
       if (countDescription) gateway.setAttribute("aria-description", countDescription);
       else gateway.removeAttribute("aria-description");
       gateway.setAttribute("aria-expanded", String(groupId === navigation && Boolean(group?.members.length)));
@@ -630,7 +685,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       if (paintedGroup !== groupId) rosterIndex = 0;
       paintedGroup = groupId;
       roster = group?.members ?? [];
-      groupCaption = ringFan && roster.length && record
+      groupCaption = ringFan && roster.length && record && record.style?.showLabel !== false
         ? makeCaption(record.style?.label || record.node.label, "nearby-node") : undefined;
       groupCaption?.label.classList.add("gn-caption-group");
       rosterIndex = Math.min(rosterIndex, Math.max(0, rosterSize() - 1));
@@ -686,7 +741,9 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     const active = interactionId !== undefined && (readableLabels || group) ? records.get(interactionId) : undefined;
     const point = active && visible.get(active.node.id);
     const wasHidden = preview.hidden;
-    const needsCaptions = !keepCaptions && (compoundCaptions || rosterChanged || cameraChanged ||
+    const scalarPills = !readableLabels && countPills.length > 0;
+    if (rosterChanged || cameraChanged || scalarPills) paintBadges(radius);
+    const needsCaptions = (!keepCaptions || scalarPills) && (compoundCaptions || rosterChanged || cameraChanged || scalarPills ||
       (fallbackCaptions.length > 0 && (point !== undefined || !wasHidden)));
     previewFor = point ? interactionId : undefined;
     previewMember = point ? member?.id : undefined;
@@ -993,12 +1050,11 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
         ? [{ id: node.id, ...makeCaption(style.group.countText, "count") }] : []);
       compoundCaptions = ringFan || countCaptions.length > 0 ||
         next.some(({ style }) => style?.group?.members.some(({ caption }) => hasCaption(caption)));
-      captions = readableLabels ? [...next].sort((a, b) => roles[a.node.role] - roles[b.node.role])
+      captions = readableLabels ? next.filter(({ style }) => style?.showLabel !== false)
+        .sort((a, b) => roles[a.node.role] - roles[b.node.role])
         .map(({ node, style }) => ({ id: node.id, ...makeCaption(style?.label || node.label,
           node.role === "thread" || style?.group ? "nearby-node" : undefined) })) : [];
       fallbackCaptions = captions.filter(({ leader }) => leader !== undefined);
-      scalarText = compoundCaptions || fallbackCaptions.length ? next.flatMap(({ mark, style }) => style
-        ? [...mark.querySelectorAll<SVGElement>(".gn-mark-text:not(.gn-portrait-initials)")] : []) : [];
       labels.replaceChildren(...[...bandCaptions, ...captions].map(({ label }) => label));
       nodeBadges = next.flatMap(({ node, style }) => {
         const badges = networkIconBadges(style?.badges);
@@ -1008,7 +1064,23 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
         chips.dataset.networkBadges = node.id;
         return [{ id: node.id, chips }];
       });
-      badgeLayer.replaceChildren(...nodeBadges.map(({ chips }) => chips));
+      countPills = next.flatMap(({ node, style, mark }) => {
+        const text = style?.group?.countPill?.text;
+        if (!hasCaption(text)) return [];
+        const pill = el(doc, "span", "gn-count-pill");
+        const people = svgEl(doc, "svg", { viewBox: "0 0 24 24" });
+        people.append(
+          svgEl(doc, "circle", { cx: 9, cy: 7, r: 3 }),
+          svgEl(doc, "path", { d: "M2 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2M16 4a3 3 0 0 1 0 6m2 4a4 4 0 0 1 4 4v2" }),
+        );
+        pill.append(people, el(doc, "span", "", text.trim()));
+        pill.hidden = true;
+        pill.dataset.networkCountPill = node.id;
+        return [{ id: node.id, pill, rim: mark.querySelector(".gn-node-shape")?.localName === "rect" ? Math.SQRT1_2 : 1 }];
+      });
+      scalarText = compoundCaptions || fallbackCaptions.length || countPills.length ? next.flatMap(({ mark, style }) => style
+        ? [...mark.querySelectorAll<SVGElement>(".gn-mark-text:not(.gn-portrait-initials)")] : []) : [];
+      badgeLayer.replaceChildren(...nodeBadges.map(({ chips }) => chips), ...countPills.map(({ pill }) => pill));
       badgeBoxes = [];
       updateCompoundLabels();
     },

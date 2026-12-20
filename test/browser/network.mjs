@@ -508,6 +508,8 @@ test("NET-N: a stationary focus preview waits for intent and never moves the sce
   });
   for (const size of [12, 40]) {
     await page.evaluate(focusDashboard, { hostId: "stationary-test", motion: "full", focusPreview: "stationary", size });
+    // Each remount starts with a provisional camera until its first resize.
+    await waitForMapLayout(map);
     const fan = map.getByRole("group", { name: "Members of Greece trip" });
     const members = fan.getByRole("button");
     const still = await sceneMatrix(map);

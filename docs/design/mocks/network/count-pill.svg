@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 164" role="img" aria-labelledby="title desc">
+  <title id="title">Group count pill at Fit, Detail and phone Detail</title>
+  <desc id="desc">Tiny marks hide the count. At Fit, a clear count pill can extend past the sides of a small mark while staying centered on its bottom rim. At Detail the pill stays the same size, platform badges clear it, and an enabled name caption can appear above.</desc>
+  <defs>
+    <g id="pill">
+      <rect x="-20" y="-9" width="40" height="18" rx="9" fill="#fff" stroke="#687681"/>
+      <g transform="translate(-14 -6) scale(.5)" fill="none" stroke="#223443" stroke-width="2" stroke-linecap="round">
+        <circle cx="9" cy="7" r="3"/>
+        <path d="M2 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2M16 4a3 3 0 0 1 0 6m2 4a4 4 0 0 1 4 4v2"/>
+      </g>
+      <text x="9" y="4" font-size="11" font-weight="700">11</text>
+    </g>
+  </defs>
+  <g fill="#223443" font-family="system-ui, sans-serif" font-size="12" text-anchor="middle">
+    <text x="80" y="22">Dense Fit</text>
+    <text x="240" y="22">Desktop Detail</text>
+    <text x="400" y="22">Phone Detail</text>
+    <path d="M20 114q60-62 120 0M170 126q70-109 140 0M352 126q48-91 96 0" fill="none" stroke="#bfc8ce"/>
+    <circle cx="44" cy="95" r="6"/><circle cx="80" cy="83" r="8"/><circle cx="116" cy="95" r="6"/>
+    <text x="240" y="52">Synthetic group</text>
+    <circle cx="240" cy="85" r="23"/>
+    <circle cx="260" cy="69" r="8" fill="#fff" stroke="#687681"/>
+    <text x="260" y="72" font-size="9">A</text>
+    <use href="#pill" x="240" y="108"/>
+    <circle cx="400" cy="79" r="18"/>
+    <circle cx="417" cy="65" r="7" fill="#fff" stroke="#687681"/>
+    <text x="417" y="68" font-size="9">A</text>
+    <use href="#pill" x="400" y="97"/>
+    <text x="560" y="22">Clear Fit</text>
+    <path d="M508 117q52-68 104 0" fill="none" stroke="#bfc8ce"/>
+    <circle cx="560" cy="83" r="14"/>
+    <use href="#pill" x="560" y="97"/>
+  </g>
+</svg>

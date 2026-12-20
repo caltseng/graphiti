@@ -59,6 +59,16 @@ Existing evidence keys remain available.
 | NET-K: Host-banded threads | NET-01, NET-02, NET-04, NET-06, NET-10 | A synthetic Today peer and Today group share a rendered radius. Older, groups-only and unknown-date bands contain their assigned groups; Fit contains every mark. Group selection and member activation retain their identities; shared activity and membership do not create direct evidence. A failed band change retains the last valid layout, camera and selection. Unbanded threads still use the separate outer ring. |
 | NET-N: Focused center edges | NET-06, NET-09, NET-11 | In packed file HTML, center relationships are absent at rest. Hover, keyboard group focus, and selection each show one passive line. Leave, blur, and deselect clear their hints. Selection wins over transient focus. The group fan, non-center route and zoomed camera transform remain intact. |
 
+**NET-09 group count pill.** Opt-in hosts can suppress each node's resting
+and focus name captions without removing its name or changing retention,
+selection, previews or the camera. A group can display its short count and
+people icon on its bottom rim, at fixed screen size where it fits without
+wrapping, clipping, or colliding with other pills, platform badges or captions.
+At Fit and Detail, including on phones, allow clear pills wider than their
+marks; hide them on marks with a screen-space rim radius below 12 CSS px.
+The keyboard navigator still exposes the full count description independently
+of the resting count caption.
+
 **NET-L (NET-09, NET-10): whole-roster rings.** Opt-in 2D hover/focus shows a
 3-, 12-, 20- or 40-member roster without paging; click/tap pins it. Keep
 individual circular portraits, 44 CSS px targets, simultaneous collision-aware
@@ -73,7 +83,8 @@ unchanged default paging, and packed offline hash-CSP/ESM behavior.
 without leaders or collisions. At rest and with a group open, keep band labels
 in their collision-free gutter slots where they fit in full; paint only the
 remaining labels in a dedicated, ring-numbered key outside the marks and
-captions. The key uses no space when empty and does not shrink or reposition
+captions. Wrap the full labels, including preserved whitespace, within the
+key. The key uses no space when empty and does not shrink or reposition
 the map. Exercise both widths with at least 300 peers and 50 groups. Opening a
 12-member group shows the whole roster with one connector per member;
 portraits clear the owner, group, members' map marks and each other; member

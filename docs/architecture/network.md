@@ -296,6 +296,19 @@ explicit unknown; it is never inferred from the rendered roster. Set
 without changing the active preview or pager. Leaving `countText` absent does
 not display a count, even when the flag is set.
 
+Use `group.countPill: { text: "11", accessibleLabel: "11 listed members" }`
+for a compact, single-line count on the bottom rim of the group mark. Keep
+`text` short; the pill stays the same screen size as the camera zooms and may
+be wider than its mark. It is hidden if the rim radius is below 12 CSS px, the
+pill would clip at the map edge, or it would overlap another pill or a scalar
+SVG caption. It reserves space before platform badges and readable
+captions and is briefly hidden while the focus
+view glides, so it never appears detached from its group. The keyboard group navigator reads
+`accessibleLabel` even when the pill is hidden and `showCountCaption` is off.
+This does not replace `countText` in previews. Set `showLabel: false` on the
+node presentation to hide just its map and focus name captions; the full
+name remains available in previews, keyboard navigation and selection.
+
 Supply `member.caption` to name portraits together as soon as their page opens.
 Use short names that distinguish members; `label` remains the complete name
 for the active preview, keyboard and assistive technology. Both caption options
@@ -369,7 +382,9 @@ angle, then nearby angles on each ring. A label that cannot fit in full appears
 once in a wrapping key immediately below the map, outside its drawing area.
 The key uses actual ring numbers from the center outward, including gaps for
 unlabeled rings, and names the separate unbanded threads ring explicitly.
-It takes no space when all labels fit and does not move or shrink the map.
+Entries preserve host whitespace and wrap it within the key rather than letting
+spaces hang past its edge. The key takes no space when all labels fit and does
+not move or shrink the map.
 
 Set `memberFan: "focus"` to open the same whole-roster rings as a
 [focus view](../design/mocks/network/focus.svg). Opening a group keeps the
