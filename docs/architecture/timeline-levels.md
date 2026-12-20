@@ -141,8 +141,9 @@ one card track, so other hosts see no change. Milestones apply to the 2D
 calendar at every level; 3D and static exports cluster as before.
 `role(node)` and `headlineRelationships`
 are read by their owning layers. Each headline pairs an original `edgeId`
-with a landmark `name`; the overview layers below draw or list only dated
-headline edges and keep the edge's own identity, endpoints and date. In the detail cards, a nonblank
+with a landmark `name`; the overview layers below draw or list dated headline
+edges and keep the edge's own identity, endpoints and date. The phone calendar
+also draws same-lane year junctions as described below. In the detail cards, a nonblank
 role names a parallel body (such as a government in exile) and gives an interval
 a hollow lifespan instead of a filled one.
 `start`/`end` use the same `CalendarDate` shape as the graph, preserving
@@ -427,6 +428,11 @@ members keep their card and its actions, but each source wire uses that
 member's own rail with its lifespan endpoints and uncertainty. Prefer the
 host's short caption on these rails to leave room for adjacent names. The
 landscape height breakpoint updates an already mounted plot.
+At phone Fit, the route planner and gutter use the same edge set: curated
+headlines plus same-lane structural year splits and mergers in the current
+graph. Non-headline junctions keep their named rails and appear in Key and
+lists without adding headline badges. The filter is unchanged on desktop and
+does not add day-precision relationships.
 For visible day- and year-precision junctions, predecessor names and incoming `From`
 continuations take priority over optional relationship captions and outgoing
 tips, but never displace cards. Fixed captions are placed once per plot;

@@ -124,6 +124,22 @@ the 1973 split. The gutter does not change the separate desktop layout or
 day-only junctions. These captures are not physical-touch or downstream
 ChurchTree validation.
 
+With one curated headline and the host's longer short names, the regression
+checks 30 additional junctions at phone Fit across the full calendar and two
+separate ancestry graphs. On `8d2a91d` the curated overview excluded all four
+non-headline routes. With the shared filter, visible source terminals stay
+clear of cards, start continuous curves and get non-overlapping names within
+64 CSS px. Unlisted day splits and ordinary successions stay out of the plot.
+
+Matched Windows Chromium renders of the public ChurchTree PR #386 snapshot
+(`db2a61c`) with classic scrollbars confirm the five Presbyterian junctions
+with that lane in view at 320x844, 390x844 and horizontal 844x390. The
+`?ancestry=pcusa` view contains both mergers; `?ancestry=pca` contains the
+PCUS split. All 30 in-scope curves and named terminals are visible across
+these nine layouts, with leaders at most 58 CSS px. Long names can truncate
+at Fit. Matched desktop calendar and ancestry captures at 1440x900 and
+1227x870 at 1.5x are pixel-identical to the pinned baseline.
+
 A fixed-height landscape plot resized between 844x520 and 844x390 toggles
 the gutter without remounting. In its mixed-precision fixture, two year
 junctions less than 9 CSS px apart on the Fit time axis use distinct rails.

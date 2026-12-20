@@ -84,7 +84,7 @@ Group and combined-route previews still let readers select an individual member.
 name day- and year-precision predecessors beside the route without requiring hover, even when
 optional captions have to yield in dense views. In dense phone layouts, overlapping year-precision
 sources keep [separate rails](docs/architecture/timeline-levels.md#split-and-merger-junctions)
-even when their cards are grouped.
+even when their cards are grouped or only one input is listed as a headline.
 
 The timeline must preserve proportional elapsed time, variable actual durations,
 ongoing/unknown end distinctions and accessible short items without fake dates.

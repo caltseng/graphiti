@@ -491,14 +491,14 @@ for (const detail of [false, true]) {
   });
 }
 
-test("A: dense phone year junctions keep one named rail per source in calendar and ancestry", async (t) => {
+for (const curated of [false, true]) test(`A: dense phone year junctions keep one named rail per source in calendar and ancestry${curated ? " with curated headlines" : ""}`, async (t) => {
   const page = await pageFor(t, { hasTouch: true, isMobile: true },
     { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
   const failures = [];
   for (const [width, height, orientation] of [[320, 844, "vertical"], [390, 844, "vertical"], [844, 390, "horizontal"]]) {
     await page.setViewportSize({ width, height });
-    for (const ancestry of [false, true]) {
-      const expected = await page.evaluate(async ({ orientation, ancestry }) => {
+    for (const ancestry of curated ? [null, "reunion", "split"] : [null, "lane"]) {
+      const expected = await page.evaluate(async ({ orientation, ancestry, curated }) => {
         window.probe?.destroy();
         const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
         const { mountTimeline } = await import("/dist/timeline-browser.js");
@@ -508,15 +508,18 @@ test("A: dense phone year junctions keep one named rail per source in calendar a
           at: { kind: "interval", start: date(start),
             end: end ? { kind: "known", date: date(end) } : { kind: "ongoing" } } });
         const nodes = [
-          body("pcusa", "Presbyterian Church in the United States of America", 1814, 1958),
+          body("pcusa", "Presbyterian Church in the United States of America", 1789, 1958),
           body("upcna", "United Presbyterian Church of North America", 1858, 1958),
           body("pcus", "Presbyterian Church in the United States", 1861, 1983),
           body("upcusa", "United Presbyterian Church in the United States of America", 1958, 1983),
           body("pca", "Presbyterian Church in America", 1973),
           body("pc-usa", "Presbyterian Church (USA)", 1983),
         ];
-        const shortNames = { pcusa: "PCUSA", upcna: "UPCNA", pcus: "PCUS", upcusa: "UPCUSA" };
-        const edges = [
+        const shortNames = curated ? {
+          pcusa: "Presbyterian Church (1789)", upcna: "United Presbyterian Church (1858)",
+          pcus: "Southern Presbyterian Church", upcusa: "United Presbyterian Church (1958)",
+        } : { pcusa: "PCUSA", upcna: "UPCNA", pcus: "PCUS", upcusa: "UPCUSA" };
+        const branches = [
           ["pcusa", "upcusa", "merge", 1958], ["upcna", "upcusa", "merge", 1958],
           ["pcus", "pca", "split", 1973],
           ["pcus", "pc-usa", "merge", 1983], ["upcusa", "pc-usa", "merge", 1983],
@@ -525,11 +528,20 @@ test("A: dense phone year junctions keep one named rail per source in calendar a
           nodes.push({ id: `ledger-${year}`, label: `Regional assembly records ${year}`, kind: "event",
             lane: "presbyterian", at: point(year) });
         }
+        if (curated) nodes.push({ id: "archive", label: "Early church records", kind: "event",
+          lane: "presbyterian", at: point(1054) });
         for (const [id, year] of [["earlier", 1717], ["later", 2026]]) {
           nodes.push({ id, label: `${id} assembly`, kind: "event", lane: "other", at: point(year) });
         }
-        // The host's ancestry view includes both successor branches but no other calendar lane.
-        const model = createTimeline({ nodes: ancestry ? nodes.filter(n => n.lane === "presbyterian") : nodes, edges }, {
+        // The reunited church and the split target have distinct ancestor subgraphs.
+        const excluded = ancestry === "reunion" ? ["pca"] :
+          ancestry === "split" ? ["pcusa", "upcna", "upcusa", "pc-usa"] : [];
+        const scopedNodes = ancestry ? nodes.filter(n => n.lane === "presbyterian" && !excluded.includes(n.id)) : nodes;
+        const edges = branches.filter(e => !excluded.includes(e.source) && !excluded.includes(e.target));
+        const day = { id: "exact-day", source: "pcus", target: "pc-usa", kind: "split", at: point("1983-06-01") };
+        const succession = { id: "ordinary", source: "pcusa", target: "upcusa", kind: "succession", at: point(1958) };
+        const model = createTimeline({ nodes: scopedNodes, edges: curated && ancestry !== "split"
+          ? [...edges, day, succession] : edges }, {
           placementOf: n => n.at, edgePlacementOf: e => e.at, isStructural: () => true,
           lanes: { order: ["presbyterian", "other"], of: n => n.lane },
         });
@@ -537,15 +549,18 @@ test("A: dense phone year junctions keep one named rail per source in calendar a
         const host = document.createElement("main");
         document.body.replaceChildren(host);
         const fit = resetTimelineView(model.value);
-        const domain = ancestry ? { start: Date.UTC(1945, 0, 1) / 86400000, end: Date.UTC(2006, 0, 1) / 86400000 } : fit.domain;
+        const domain = ancestry && !curated
+          ? { start: Date.UTC(1945, 0, 1) / 86400000, end: Date.UTC(2006, 0, 1) / 86400000 } : fit.domain;
         window.probe = mountTimeline(host, model.value, {
           initialView: { ...fit, orientation, domain },
           nodeLabel: n => n.label, laneTitle: lane => lane === "presbyterian" ? "Presbyterian" : "Other",
-          inspector: false, presentationData: { shortLabel: n => shortNames[n.id] }, density: "compact", motion: { level: "off" },
+          inspector: false, presentationData: { shortLabel: n => shortNames[n.id],
+            ...(curated ? { headlineRelationships: [{ edgeId: "pcus-1983", name: "Reunion" }] } : {}),
+          }, density: "compact", motion: { level: "off" },
         });
         return edges.map(({ id, source }) => ({ id, source, short: shortNames[source],
           name: nodes.find(n => n.id === source).label }));
-      }, { orientation, ancestry });
+      }, { orientation, ancestry, curated });
       await nextFrame(page);
       const plot = page.locator(".gt-viewport");
       const result = await plot.evaluate((viewport, { expected, vertical }) => {
@@ -568,11 +583,16 @@ test("A: dense phone year junctions keep one named rail per source in calendar a
           ".gt-edge-label, .gt-route-origin-name, .gt-lifespan-name:not(.gt-lifespan-hit))")].filter(el => bounds(el).width);
         const names = obstacles.filter(node => node.matches(".gt-route-origin-name"));
         const leaders = [...viewport.querySelectorAll(".gt-route-origin-leader")];
-        return expected.map(({ id, source, short, name }) => {
+        const routes = expected.map(({ id, source, short, name }) => {
           const terminal = viewport.querySelector(`.gt-detail-terminals [data-route-ids='["${id}"]'] .gt-route-origin-window`);
           if (!terminal) return { id, source, missingJunction: true };
           const box = bounds(terminal), junction = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
           const coord = vertical ? "x" : "y";
+          const path = viewport.querySelector(`.gt-calendar-wires [data-route-ids='["${id}"]'] path.gt-structural[d*=" C "]`);
+          const start = path?.getPointAtLength(0).matrixTransform(path.getScreenCTM());
+          const connected = start && getComputedStyle(path.parentElement).display !== "none" &&
+            Math.hypot(start.x - junction.x, start.y - junction.y) < 1;
+          const covered = obstacles.some(node => node.matches(".gt-label") && overlaps(box, bounds(node)));
           const rail = [...viewport.querySelectorAll(`.gt-lifespan-layer line[data-member="${source}"]`)]
             .some(line => Math.abs(point(line, "x1", "y1")[coord] - junction[coord]) < 1);
           const leader = leaders.find(line => {
@@ -586,19 +606,28 @@ test("A: dense phone year junctions keep one named rail per source in calendar a
           const reach = end && Math.hypot(end.x - junction.x, end.y - junction.y);
           const range = document.createRange();
           if (caption) range.selectNodeContents(caption);
-          const textFits = caption && [...range.getClientRects()].every(rect => rect.right <= bounds(caption).right + .5);
-          return { id, source, rail, track: junction[coord], junctionVisible: !!within(box), reach,
-            named: !!textFits && [short, name].includes(caption.textContent), collisions };
+          const compact = caption?.matches(".gt-junction-compact");
+          if (compact) {
+            range.setEnd(caption.firstChild, 2);
+          }
+          const textFits = caption && [...range.getClientRects()].every(rect =>
+            rect.right + (compact ? parseFloat(getComputedStyle(caption).fontSize) : 0) <= bounds(caption).right + .5);
+          return { id, source, rail, track: junction[coord], junctionVisible: !!within(box) && !covered, reach,
+            connected: !!connected, named: !!textFits && [short, name].includes(caption.textContent), collisions };
         });
+        return { routes, unlisted: [...viewport.querySelectorAll(".gt-calendar-wires [data-route-ids]")]
+          .flatMap(node => JSON.parse(node.dataset.routeIds)).filter(id => id === "exact-day" || id === "ordinary") };
       }, { expected, vertical: orientation === "vertical" });
-      const tracks = [...new Map(result.map(r => [r.source, r.track])).values()].sort((a, b) => a - b);
+      const tracks = [...new Map(result.routes.map(r => [r.source, r.track])).values()].sort((a, b) => a - b);
       if (tracks.slice(1).some((track, i) => !(track - tracks[i] >= 16)) ||
-        result.some(r => !r.rail || !r.junctionVisible || !r.named || !(r.reach <= 64) || r.collisions.length)) {
+        result.unlisted.length ||
+        result.routes.some(r => !r.rail || !r.junctionVisible || (curated && !r.connected) ||
+          !r.named || !(r.reach <= 64) || r.collisions.length)) {
         failures.push({ width, ancestry, result });
       }
       const screenshots = process.env.GRAPHITI_DENSE_PHONE_SCREENSHOTS;
       if (screenshots) await page.screenshot({
-        path: join(screenshots, `year-gutter-${width}-${ancestry ? "ancestry" : "calendar"}.png`),
+        path: join(screenshots, `year-gutter-${curated ? "headlines-" : ""}${width}-${ancestry ?? "calendar"}.png`),
       });
     }
   }

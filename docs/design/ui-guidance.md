@@ -134,6 +134,8 @@ the full-name reveal action in Key and lists.
 On dense phone calendars and ancestry views, separate overlapping year source
 rails from the grouped cards and favor distinct short names close to the
 junctions. Allow the lane to scroll rather than compressing the rails together.
+At phone Fit, curating headline badges must not remove same-lane year junctions
+or their source names from the current graph.
 
 For an embedded 2D network, use one details panel. A host-owned panel can
 replace the default inspector without removing the network's accessible

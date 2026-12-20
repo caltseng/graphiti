@@ -37,7 +37,7 @@ import { bindStory, type StoryHandle, type StoryStep } from "./story.js";
 import { detailCardLabel } from "./timeline-detail-cards.js";
 import { annotationBounds, decorateEventLabel, layoutTimeAnnotations, timeAnnotations, timelineAxis } from "./timeline-months.js";
 import type { TimeAnnotations } from "./timeline-months.js";
-import { detailCaptionTexts, planDetailRelationships, yearSourceTracks, type DetailRelationships } from "./timeline-detail-routes.js";
+import { detailCaptionTexts, planDetailRelationships, selectDetailEdges, yearSourceTracks, type DetailRelationships } from "./timeline-detail-routes.js";
 import {
   anchoredLaneChrome, anchoredLaneGutter, anchoredLayout, anchoredTrackGap, clusterSpan, dressCard, laneZoomFactor,
   preferredVerticalCard, verticalCardGrowth,
@@ -1449,7 +1449,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       shownLevel === "months" ? describePlacement(placement, describeMonthDate) : describePlacement(placement);
     const headlines = shownLevel === "overview" && view.focusedLane === undefined && options.presentationData?.headlineRelationships
       ? new Map(options.presentationData.headlineRelationships.map(h => [h.edgeId, h.name])) : undefined;
-    const showDetailRoutes = timeline.edges.length > 0 && (!headlines || headlines.size > 0);
     const limit = plotLimit();
     if (vertical && flowing) viewport.style.height = `${Math.min(limit, Math.max(160, win.innerHeight - 130))}px`;
     else if (!flowing) viewport.style.removeProperty("height");
@@ -1465,6 +1464,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       crossGutter = undefined;
     }
     const { width, height } = viewportSize();
+    const phone = width < 600 || width <= 900 && shortViewport.matches;
+    const routeEdges = selectDetailEdges(timeline, headlines, phone);
+    const showDetailRoutes = routeEdges.length > 0;
     headingInset = headingInsetFor(level, width, flowing, vertical);
     const sized = width > headingInset + axisInset && (!vertical || height > axisInset * 2);
     const nextSize = vertical
@@ -1488,7 +1490,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     size = nextSize;
     return { win, flowing, shownLevel, storyPlot, vertical, columns, plotAction, anchoredDetail, visibleContext,
-      showDetailRoutes, headlines, limit, width, height, outer, trialGutter, axisLength, ticks, focusedAction, priorGroup,
+      showDetailRoutes, headlines, phone, routeEdges, limit, width, height, outer, trialGutter, axisLength, ticks, focusedAction, priorGroup,
       carry: { previewState, key, remembered, rebaseGesture, source } };
   }
   type PaintFrame = NonNullable<ReturnType<typeof preparePaint>>;
@@ -1618,9 +1620,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     shownLanes = columns && focusedLane === undefined && chosenLanes.length
       ? timeline.lanes.filter(lane => chosenLanes.includes(lane)) : scoped.lanes;
-    const phone = width < 600 || width <= 900 && shortViewport.matches;
-    const sourceTracks = phone && frame.showDetailRoutes
-      ? yearSourceTracks(timeline, shownLanes, view.domain, frame.axisLength, frame.headlines) : undefined;
+    const sourceTracks = frame.phone && frame.showDetailRoutes
+      ? yearSourceTracks({ ...timeline, edges: frame.routeEdges }, shownLanes, view.domain, frame.axisLength) : undefined;
     let titles = measureBatch(shownLanes.map(lane => () => measureTitle(lane)));
     const laneBudget = width - annotationLayout.crossStart - 6;
     const lanesShown = Math.max(1, shownLanes.length);
@@ -1735,7 +1736,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const source = columns ? { ...timeline, lanes: shownLanes } : scoped;
     const { headlines } = frame;
     const relationships: DetailRelationships<N, E> = {
-      timeline: headlines ? { ...source, edges: source.edges.filter(e => headlines.has(e.record.id)) } : source,
+      timeline: { ...source, edges: frame.routeEdges },
       phrase, title: edgeTitle, type: edgeType, label: labelOf,
       ...(options.presentationData?.shortLabel ? { shortLabel: options.presentationData.shortLabel } : {}),
       ...(headlines ? { headlines } : {}),

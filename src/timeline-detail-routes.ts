@@ -26,6 +26,7 @@ const isBranch = ({ record, structural }: TimelineEdge<GraphEdge>) =>
 
 const datedStart = (placement: NormalizedPlacement) =>
   placement.kind === "point" ? placement.date : placement.kind === "interval" ? placement.start : undefined;
+const isYearBranch = (edge: TimelineEdge<GraphEdge>) => isBranch(edge) && datedStart(edge.placement)?.precision === "year";
 const routeStart = (placement: NormalizedPlacement) =>
   placement.kind === "uncertain" ? placement.earliest : datedStart(placement);
 const namedStart = (placement: NormalizedPlacement) => {
@@ -33,17 +34,30 @@ const namedStart = (placement: NormalizedPlacement) => {
   return start !== undefined && (start.anchorDay !== null || start.precision === "year");
 };
 
+export function selectDetailEdges<N extends GraphNode, E extends GraphEdge>(
+  timeline: Timeline<N, E>, headlines: ReadonlyMap<string, string> | undefined, phone: boolean,
+) {
+  if (!headlines) return timeline.edges;
+  if (!phone) return timeline.edges.filter(edge => headlines.has(edge.record.id));
+  // A headline names a landmark, not every input that makes up its junction.
+  const lanes = new Map(timeline.nodes.filter(node => node.bounds).map(node => [node.record.id, node.lane]));
+  return timeline.edges.filter(edge => {
+    const { id, source, target } = edge.record;
+    const lane = lanes.get(source);
+    return headlines.has(id) || isYearBranch(edge) && lane !== undefined && lane === lanes.get(target);
+  });
+}
+
 /** Required year sources sharing a lane need separate rails even when their cards cluster. */
 export function yearSourceTracks<N extends GraphNode, E extends GraphEdge>(
   timeline: Timeline<N, E>, lanes: readonly string[], domain: TimelineView["domain"], length: number,
-  headlines?: ReadonlyMap<string, string>,
 ) {
   const visible = new Set(lanes);
   const nodes = new Map(timeline.nodes.filter(node => node.bounds)
     .map(node => [node.record.id, node]));
   const sources = new Map<string, Map<string, { start: number; end: number }>>();
   const sameLane = new Set<string>();
-  const branches = timeline.edges.filter(edge => isBranch(edge) && (!headlines || headlines.has(edge.record.id)));
+  const branches = timeline.edges.filter(isBranch);
   for (const edge of branches) {
     const { source, target } = edge.record;
     const date = datedStart(edge.placement), from = nodes.get(source), to = nodes.get(target);
@@ -210,7 +224,7 @@ export function planDetailRelationships<N extends GraphNode, E extends GraphEdge
     if ((!s && !t && (placement.kind !== "point" || !starts.has(record.source) && !starts.has(record.target))) ||
         !lanes.has(record.source) || !lanes.has(record.target) ||
         (s && s === t && s.entry.kind === "group" && detail.story?.([record.id]) !== "member" &&
-          !(isBranch(edge) && datedStart(placement)?.precision === "year" && layout.branchRails?.has(record.source)))) continue;
+          !(isYearBranch(edge) && layout.branchRails?.has(record.source)))) continue;
     const phrase = detail.phrase(record);
     const key = !detail.headlines && (phrase || detail.overview) && placement.kind === "point" ? JSON.stringify([record.source, record.kind, detail.type(record), edge.structural,
       phrase, placement.date.original.value, !!placement.date.original.approximate,
@@ -242,7 +256,7 @@ export function planDetailRelationships<N extends GraphNode, E extends GraphEdge
         ? `${edges.length} ${type} relationships: ${detail.label(record.source)} \u2192 ${destination.title}` : sentence;
       const ids = edges.map((e) => e.record.id);
       const emphasis = detail.story?.(ids);
-      const putInOverflow = emphasis === "quiet" ||
+      const putInOverflow = emphasis === "quiet" || (detail.headlines !== undefined && !detail.headlines.has(record.id)) ||
         detail.decades && edges.length === 1 && record.kind === "succession" && phrase === "became";
       return { edges, title, caption, spoken, ids, emphasis, putInOverflow };
     });
