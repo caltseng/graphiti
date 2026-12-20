@@ -157,7 +157,16 @@ Version 1 state stores the logical layout center, zoom relative to the fit scale
 the logical center and relative zoom, not the exact screen projection. Reordered
 or reclassified nodes may move. Reveal centers the selected node or edge,
 scrolling only when the map center is offscreen or clipped by its host. Fit resets the camera against
-the actual layout bounds, independent of the chosen layout units. The SVG has
+the actual layout bounds, independent of the chosen layout units.
+
+Set `stableCamera: true` to keep the exact rendered scale and world center
+across successful updates and period changes whose layout bounds differ, for
+example after a host edit such as reclassifying a person. The zoom is then
+measured against the bounds at mount or at the last explicit fit: Fit map,
+`Home` and `fit()` rescale against the current bounds. `getState().zoom` and
+a restored `state` use that reference, so a remount with different bounds
+renders the same relative zoom, not the same pixels. Resizing the map still
+rescales the view. Omitting the option keeps the default behavior above. The SVG has
 no tab stops: a labeled map region accepts arrow
 keys, `+`, `-` and `Home`, and the separately labeled picker exposes every node
 and original directed edge with its role and ID. This is the overflow strategy:
@@ -214,6 +223,24 @@ be deterministic for the record and observation; updates refresh decoration
 and period scrubbing may reuse marks. No host HTML or event handlers are used
 as decoration.
 
+#### Focused center edges
+
+Set `centerEdges: "focused"` on `mountNetwork` (including the offline classic
+mount) to hide center-incident relationships at rest. They have no relationship
+picker entry, inspector relationship shortcut, arrow, or hit target, and cannot
+be selected by ID. The default keeps all relationships available. The option
+does not affect the spatial mount, static SVG, or layout model.
+
+The map draws at most one muted, non-interactive line along the first existing
+center route for the active non-center node. A selection takes precedence over
+keyboard focus in the group navigator or preview, which takes precedence over
+pointer hover. Leaving or blurring ends that transient state; clearing a
+selection removes the hint until fresh input. Camera movement clears transient
+hover, and keyboard focus follows the group currently named by the navigator.
+Nodes without a center route get no line. At Fit and at other zoom levels,
+on desktop and phone, the node positions, camera, group fans, and non-center
+relationships are unchanged.
+
 #### Readable names, cover portraits, and compound members
 
 ```ts
@@ -268,6 +295,18 @@ explicit unknown; it is never inferred from the rendered roster. Set
 `group.showCountCaption: true` to also show that text near the resting group,
 without changing the active preview or pager. Leaving `countText` absent does
 not display a count, even when the flag is set.
+
+Use `group.countPill: { text: "11", accessibleLabel: "11 listed members" }`
+for a compact, single-line count on the bottom rim of the group mark. Keep
+`text` short; the pill stays the same screen size as the camera zooms and is
+hidden if the mark is too small, the pill cannot fit, or it would cover a
+scalar SVG caption. It reserves space before platform badges and readable
+captions and is briefly hidden while the focus
+view glides, so it never appears detached from its group. The keyboard group navigator reads
+`accessibleLabel` even when the pill is hidden and `showCountCaption` is off.
+This does not replace `countText` in previews. Set `showLabel: false` on the
+node presentation to hide just its map and focus name captions; the full
+name remains available in previews, keyboard navigation and selection.
 
 Supply `member.caption` to name portraits together as soon as their page opens.
 Use short names that distinguish members; `label` remains the complete name
@@ -347,8 +386,11 @@ Independently, set `nodeLabels: "anchored"` to show each visible node's name
 (`presentNode.label` or its canonical label) in one block with optional
 `presentNode.caption` or `group.countText`. The group count takes precedence
 unless `group.showCountCaption` is explicitly `false`; the count is not inferred
-from the roster. This mode replaces the separate `readableLabels` and resting
-count captions, not the canonical-name preview or full-cohort picker.
+from the roster. If neither line is supplied, `group.countPill` provides the
+second line and its accessible label supplies the expanded description. An
+anchored block replaces the separate name, count caption and rim pill;
+`showLabel: false` suppresses the block and leaves independent counts as
+configured. The canonical-name preview and full-cohort picker remain.
 
 The block prefers the space below its own mark, then flips or moves beside it.
 Every part of an in-map block must be closer to its own mark center than
@@ -361,6 +403,8 @@ that same ID. Pills and their key entries expose `data-network-band-label`
 with the band ID (empty for the implicit threads ring). The key takes no space
 when empty and does not resize the map or change the camera. Labels are plain
 text, and neither option changes targets, roster controls, or selection.
+During a full-motion group focus glide, in-map blocks and pills and keyed
+connectors are hidden until their marks and rings settle.
 See the [Fit, detail and phone mock](../design/mocks/network/anchored-labels.svg).
 
 #### Group focus view
@@ -388,6 +432,35 @@ class and attribute and restores the display camera. At full motion the
 display glides for 240 ms; reduced motion (the host setting or
 `prefers-reduced-motion`) jumps directly. The interaction, caps and labels are
 otherwise those of `"rings"`.
+
+Add `focusPreview: "stationary"` to keep the scene still instead. Hover,
+keyboard focus and click never move or scale the map; only the explicit
+camera controls and reveal do. The group, its relationships and badges keep
+the same emphasis and fades, and up to 40 members sit on rings centered on the
+group, moved inward only as far as needed to stay inside the map, with a
+connector from the group to each portrait. A pointer must rest on a group for
+about 200 ms before its roster opens, so sweeping across the map opens
+nothing; leaving the group or moving to another one closes it at once. Keyboard focus
+and click open the roster immediately. At full motion the roster fades in
+over 160 ms; reduced motion (the host setting or `prefers-reduced-motion`)
+shows it at once. The default, `"fit"`, keeps the fitted display above.
+
+#### Person selection
+
+An ordinary 2D pointer click from no selection or another non-group person
+updates the selected mark and preview without rewriting the scene transform
+or moving placed captions. The preview can overlay a resting caption instead
+of repositioning labels across the map. Group interactions, keyboard/picker
+selection, transitions that finish in-flight geometry changes and explicit
+camera changes keep the full layout path. Host selection and view callbacks
+keep their existing order and state.
+
+`showPicker: false` omits the built-in native picker in both browser bundles.
+It is independent of `showDetails`. Use it only when the host provides an
+accessible way to find and select both nodes and relationships; call the
+mount's typed `select` method for those choices. Without a picker, clearing
+through the built-in details or map keyboard controls focuses the active map.
+The public `clearSelection()` method still leaves focus with the caller.
 
 #### Icon badges
 

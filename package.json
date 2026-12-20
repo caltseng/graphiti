@@ -53,7 +53,7 @@
     "test:browser": "npm run build && node --test test/browser/timeline.mjs test/browser/timeline-3d.mjs",
     "test:browser:pie": "npm run build && node --test test/browser/pie.mjs test/browser/pie-3d.mjs",
     "test:browser:bars": "npm run build && node --test test/browser/bars.mjs",
-    "test:browser:network": "npm run build && node --test test/browser/network.mjs test/browser/static-report.mjs && npm run test:browser:network-offline",
+    "test:browser:network": "npm run build && node --test test/browser/network.mjs test/browser/static-report.mjs && node --test test/browser/network-person-selection.mjs && node --test test/browser/network-count-pill.mjs && npm run test:browser:network-offline",
     "test:browser:network-offline": "node --test test/browser/network-offline.mjs test/browser/network-badges.mjs",
     "test:browser:lineage": "npm run build && node --test test/browser/lineage.mjs",
     "test:browser:spatial": "npm run build && node --test test/browser/spatial.mjs",

@@ -128,9 +128,15 @@ from topology-driven branch lanes. Produce deterministic layout for identical
 inputs/options and minimize unnecessary movement during zoom/filtering.
 
 **Accept when:** edges retain inspectable identities and route around labels;
-influence is distinguishable from continuation without color alone. Hiding an
-intermediate ancestor either omits its path explicitly or shows labeled collapsed
-context retaining original relationships, never a falsely direct relationship.
+influence is distinguishable from continuation without color alone. At Fit and
+detail, including 320px phone layouts, each split and merger identifies the
+originating record by name close to its junction without covering cards or
+requiring hover, including at a visible time boundary. Long names wrap if
+needed. Merger inputs stay distinct even if they share a grouped rail. When
+a lane is clipped, the visible endpoint names the hidden one within the
+visible window. Hiding an intermediate ancestor either
+omits its path explicitly or shows labeled collapsed context retaining original
+relationships, never a falsely direct relationship.
 Evidence: `branchLanes`, `timelineLanes` and GRAPH-02; routing/filtering guarantees
 are generalization requirements.
 
@@ -441,7 +447,10 @@ and when zoomed in, in both orientations. This adds obligations; it does not rel
    a group, keep the full route in world space and expose its named From/To reveal action
    in the fixed relationship list. For another scrolled lane use a labeled continuation stub
    (`from French Third Republic`). Keyboard activation reveals the endpoint. Crossings and true
-   junctions are visually distinct.
+   junctions are visually distinct. At every visible exact-dated split or merger, name each
+   predecessor beside its junction or on a short leader. In dense views keep the name ahead of
+   optional captions and tips without covering cards or other labels; wrap, use a host short name,
+   or truncate only when necessary, keeping the full name accessible.
 7. **A visible key.** Every encoding in use (line styles, bar styles/colors, arrowheads,
    group styling, uncertainty bands) appears in a compact key attached to the plot.
    Use no encoding that is not in the key; minimize the number of encodings.
@@ -489,7 +498,7 @@ Run graph scenarios in both orientations unless inherently nonvisual.
 
 | Scenario | Required outcome | Requirement IDs |
 | --- | --- | --- |
-| A: Split and merge | Parent splits into two and continues; multi-predecessor merger loses no parent or invents an ending. | P0-01, 03 |
+| A: Split and merge | At Fit and detail, name the source beside each junction. Parent splits into two and continues; multi-predecessor merger shows separate named inputs and invents no ending. | P0-01, 03 |
 | B: Thirty same-date entries | All remain inspectable; no fabricated offsets to temporal anchors. | P0-02, 04, 07 |
 | C: Sparse centuries, dense recent period | Named clusters split only at true dates when footprints fit. Preserve member identity, search and selection through zoom. | P0-02, 04, 11 |
 | D: Zoom, rotate, resize, toggle details | Actual visible domain and selection persist within documented limits; pointer zoom retains its anchor. | P0-05, 08 |

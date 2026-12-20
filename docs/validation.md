@@ -9,7 +9,7 @@ evaluation.
 | --- | --- | --- |
 | [Timeline](spec/timeline-library-requirements.md) | Model and Chromium fixtures cover truthful dates and spans, ancestry, compact lanes, grouping and route details, input, resize and teardown. See [production-scale evidence](#production-scale-timeline) and [stress measurements](#timeline-scale-benchmark). | No physical-touch or screen-reader evaluation or cross-engine capacity claim. Rotated vertical labels have no reader-comprehension evaluation. See also [P0-12](#calendar-readability-results). |
 | [Pie/donut](spec/pie-component-requirements.md) | PIE-01 through PIE-07 / PIE-A through PIE-J cover geometry, missing values, drill and focus, label/list access, [drill motion](#pie-drill-motion), and mount isolation. | No physical-touch or assistive-technology evaluation, cross-engine results or supported scale. |
-| [Network](spec/network-component-requirements.md) | NET-01 through NET-08 / NET-A through NET-I cover identity, typed edge evidence, bands and uncertainty, full cohort access, atomic replacement, input, and dated 2D observations. The package and Chromium checks also cover static SVG and strict CSP. | Live sources, access/ingest and recency/frequency computation are out of scope. No physical-touch or assistive-technology evaluation, cross-engine results or supported scale. |
+| [Network](spec/network-component-requirements.md) | NET-01 through NET-08 / NET-A through NET-I cover identity, typed edge evidence, bands and uncertainty, full cohort access, atomic replacement, input, and dated 2D observations. The package and Chromium checks also cover static SVG, strict CSP and the [group count pill](#network-group-count-pill). | Live sources, access/ingest and recency/frequency computation are out of scope. No physical-touch or assistive-technology evaluation, cross-engine results or supported scale. |
 | [Globe (G1-G8)](architecture/globe.md#globe-contract-g1-g8) | G1-G4 and G6 cover projection, clipping, holes, hit testing and view bounds; the [globe Chromium fixture](../README.md#globe-browser-check) covers pointer, list and keyboard access, emulated pinch, labels and reduced motion. See [M6 journey motion](#m6-globe-journey-motion). | No physical-touch, assistive-technology, cross-engine, scale or real boundary-data evidence. Host token overrides are not measured. |
 | [Ordinal lineage](architecture/lineage.md) | LIN-A through LIN-G cover ordinal lanes, card-clear routing, hidden hops, scoped drill and focus, atomic updates and narrow layout. | No physical-touch, screen-reader, cross-engine or supported-capacity claim. Side channels may cross other edges and grow with edge count. Hosts compute scope/context, not the library. |
 | [Fixed bars](spec/bars-component-requirements.md) | BAR-A through BAR-H cover fixed scales, unplotted values, exact strings and reasons, both orientations at 360/768/1280px, table access and forced colors. | No screen-reader, physical-device, WCAG-conformance, cross-engine, supported category-count or latency claim. |
@@ -26,6 +26,61 @@ down, covering both a pinch participant and an extra touch that did not steer.
 Before the fix it moves the leading edge about 185 days; the regression requires
 it to hold until the final lift, then settle normally unless the last steering
 contact was canceled.
+
+### Dense split and merger names (A)
+
+The [wire browser regression](../test/browser/timeline-wires.mjs) surrounds
+two two-input mergers and a split with 49 dated cards and survey relationships
+across seven lanes. It checks five exact-dated source dots at Fit and at
+1954–1990 detail in desktop Chromium at 1440×900 and 1227×870 at 1.5× device
+scale, and in vertical time at 320×640. On the phone it checks each centered
+source and both Harbor dots at the same partially scrolled Fit position
+(`scrollLeft = 224`). A passing name stays inside the visible plot, has a
+leader from its own source dot, is within 64 CSS px, leaves the full name
+available, and does not cover a card or visible caption.
+
+With the same fixture, viewports, scrollbars, and browser on Windows,
+`d9899b4` missed 30 of 32 leader-linked names, including both Harbor names
+in the between-lane view. The first PR revision (`9cdb337`) met the 30
+centered checks but failed at the between-lane position: one Harbor leader
+ran 95.5 CSS px and the other dot was unnamed. The revised placement passes
+all 32 checks; matched captures are attached to the implementation PR.
+In phone detail, the two merger destinations are also tested with default,
+taller, wider and alternate card typography. The test adjusts lane offsets 136, 432 and 440 only
+as needed to clip the source dots and show the corresponding destination
+stubs. For each edge it checks the visible name prefix, full accessible
+name, tab stop, no overlap and a leader within 128 CSS px of its own stub
+tip, then reveals Harbor with Enter. The later merger needs both incoming
+buttons packed into the same gap: side by side with taller cards, or
+stacked with reduced side padding when wider cards leave a vertical gap.
+At narrower gaps, `d24814b` drops Harbor with alternate card typography and
+both inputs with wider cards at offset 440. Wrapping `From` above the name
+fits both buttons without shrinking the text or covering a card.
+Hosted Ubuntu has no Verdana, so the wider-card variant is skipped on Linux;
+Windows still runs it.
+At lane offset 432 with Arial 14px/1.4 card text, `f0f6a27` drops Harbor
+because the two controls do not fit in a single rectangle. Trying the wrapped
+control in a separate gap keeps both inputs named.
+
+With coarse-pointer emulation at 320×640 and Arial/1.36 card text, both
+full-name actions in Key and lists have a hit area of at least 44×44 CSS px
+and bring their respective predecessor into the plot when tapped. At lane
+offsets 428, 432 and 436 no 44×44 button fits within 128 CSS px of either
+wire (the nearest card-clear target is 141 px away), so before the
+owner-approved caption fallback neither predecessor was named beside its
+wire. With the fallback, each wire shows a plain short or truncated name
+whose leader starts at its own stub tip and which covers no card, caption or
+rail; the same check now also accepts such a caption, at the same distance,
+when a mouse layout has no room for a button.
+
+A scroll regression expands the fixture to 1,125 relationships and steps
+through twelve 1px lane scrolls at 320×640 Fit. In the same local Chromium
+setup, the synchronous scroll handler took 2.6–8.8 ms on `d9899b4`,
+332.8–456.7 ms on `9cdb337`, and 4.7–9.3 ms with fixed-caption reuse. The first
+PR revision rebuilt 104–107 non-branch leaders each time; the revised
+renderer kept 103–104 leaders in place and restored one on one step.
+The regression asserts DOM reuse, not a timing cutoff. These are synthetic
+observations, not a cross-engine or ChurchTree integration result.
 
 ## Release blockers
 
@@ -1587,6 +1642,36 @@ matched and there was still one plot. The wheel-to-frame results varied
 
 ## Calendar readability results
 
+### Named split and merger sources (P0-03, A)
+
+Matched Windows Chromium 145 captures compare `bfa51f0` and the named-junction
+renderer on the same synthetic graph (109 records, 95 relationships, 18 lanes).
+At 1440x900 and 1227x870 (1.5 device scale), Fit and the 1906-1961 detail window
+each show all four named sources and separate inputs to the merger, with no
+source label overlapping a card or another caption. The drawable scrollport
+heights stayed at 750 and 740 CSS px, respectively, with 15 px scrollbars.
+At 320x844, the scrollport stayed 697 CSS px high. Fit at lane scroll zero
+shows both split source names; detail at 340 CSS px of lane scroll shows both
+named predecessor tips on the visible side of the sticky time axis. A
+predecessor outside the scrollport cannot show its full rail; the named tip is
+the continuation, not a relocated junction or a new event.
+
+Scenario A checks both zooms at 1440 and 320 CSS px. As each source lane comes
+into view, its name is within 56 CSS px of the junction, the emphasized segment
+touches its actual rail, and the split parent continues. The test also checks
+that a junction at the time boundary remains named and quiet story routes
+keep their muted color. At 320 CSS px only the visible end draws a named
+merger tip without overlap, including when the window starts one day before
+the merger. Scrolling a focused tip away returns focus to the chart without
+changing lanes, including when a short visible plot can no longer fit
+the tip. The tip returns when it fits again. At
+768 CSS px, a long predecessor name wraps and stays inside the plot near
+the dated source. Same-date merger wires on a shared rail stay apart without
+changing the group. The evidence is browser geometry and screenshots, not a
+touch-device or reader comprehension study.
+
+### WWII name density and relationships
+
 **P0-12 remains open.** The [WWII readability requirements](spec/timeline-library-requirements.md)
 target 25 individual names at desktop fit in Exhibit I and 80% in the
 1936-1950 window, plus 20 individual names at fit in Exhibit J. The
@@ -1706,7 +1791,42 @@ geometry and values, depth picking, shared drill/focus and fallback to 2D or
 the list. The 4,096-segment limit is a geometry bound, not demonstrated
 capacity. See [the hosted checks in PR #23](https://github.com/caltseng/graphiti/pull/23).
 
+## Owner-scale person selection (NET-P)
+
+The [Chromium fixture](../test/browser/network-person-selection.mjs) measures
+six real mouse clicks between peers on an isolated 1280x900 map with 701
+synthetic nodes, including 550 chats with group counts, readable captions and
+focus fans. A host record search supports keyboard selection of both nodes
+and relationships and updates its current-record status on map clicks.
+The fixture lets each hover settle before clicking and checks the native
+input tasks (including work after event dispatch), scene and caption
+mutations, camera state, preview, focus and host notifications. The hosted
+Network browser workflow runs it in a separate process with a 100 ms ceiling
+for every measured click task.
+
+| Local Windows Chromium | Click dispatch | Longest overlapping tasks | Transform/caption mutations per click |
+| --- | ---: | ---: | ---: |
+| `6d19df18`, native picker | 86.1–102.1 ms | 92–110 ms | 694–698 |
+| Person fast path, native picker (diagnostic trace) | 0.4–0.7 ms | 84–96 ms | 0 |
+| Person fast path, `showPicker: false` with host search | 0.2–0.4 ms | No tasks at or above 50 ms reported | 0 |
+
+Separate native-picker trials exceeded 100 ms even with the fast path.
+Chromium tracing and isolated layout flushes identified native select layout
+as the remaining cost. The gated configuration therefore models a dashboard
+with a host-owned accessible picker, not the default native-picker
+configuration. The baseline used the native picker and did not include the
+host search. These synthetic results do not measure host details rendering
+or establish a general latency guarantee.
+
 ## Offline 2D network host (NET-J)
+
+The focused center-edge case (NET-N) exercises the packed, hash-pinned Chromium
+mount at 1227x870: no center relationship targets at rest, one passive line on
+hover, keyboard group focus or selection, and no change to the zoomed transform.
+Separate Chromium captures with 333 synthetic nodes and visible scrollbars at
+1440x900, 1227x870 (1.5x) and 320x824 compared the 480 default relationship
+marks with 160 non-center marks in the opt-in view and one passive line on
+selection. These are rendering checks, not a supported-scale or latency claim.
 
 The [packed file fixture](../test/browser/network-offline.mjs) installs the
 tarball offline with scripts disabled, then uses CommonJS to write the file.
@@ -1853,7 +1973,7 @@ transform transitioned only at full motion; with the date slider on, the same
 muting and fading applied over its inline mark opacity. The browser bundle grew from
 65,082 to 68,509 bytes. These are synthetic Chromium results.
 
-### On-ring pills and anchored record labels (NET-N)
+### On-ring pills and anchored record labels (NET-Q)
 
 The [Fit, detail and phone mock](design/mocks/network/anchored-labels.svg)
 covers both in-map and keyed placements. The Chromium probe uses synthetic
@@ -1865,7 +1985,10 @@ scene transforms and saved camera state match exactly.
 It checks each visible caption block for clipping, overlap and ownership at
 all four corners, and checks for one exact-ID key entry and visible connector
 when no in-map placement fits. It also includes a deliberately long band
-label to exercise the wrapping fallback.
+label to exercise the wrapping fallback. Separate probes cover standalone
+band pills clearing a newly selected SVG name and relationship text, compact
+count and label visibility options composing with anchored blocks, and
+mark-bound labels and leaders being hidden during a full-motion glide.
 
 At desktop Fit, 5 names fit nearest their own marks and 380 moved intact to
 the key; after one zoom step, 5 fit and 326 moved to the key. At 797 CSS px,
@@ -1878,6 +2001,58 @@ easy to trace. This is browser evidence, not physical phone or assistive-
 technology validation. On the same local Windows setup, the legacy NET-M
 320 px key assertion fails identically on the unchanged `6d19df1` base;
 that separate legacy behavior was not modified.
+
+### Stationary focus preview quarantine (NET-N)
+
+The size-6 mark was outside the required left-edge band before hover on
+[`ubuntu-24.04` image `20261129.29.1`](https://github.com/caltseng/graphiti/actions/runs/50629967607/job/156226298377).
+A [same-head rerun](https://github.com/caltseng/graphiti/actions/runs/50629967607/job/156229745381) passed.
+On local Chromium, delaying the first map resize made the setup see the
+mark at 1.55 CSS px and skip panning; after resize it was 368.37 CSS px from
+the left edge. Waiting for layout before panning put it at 48.37 CSS px
+with the same fixture and 0-70 CSS px bounds.
+
+The test ran in **Graphiti network Chromium quarantine (non-blocking)**
+under the [same re-enable policy as timeline](#timeline-browser-quarantine).
+For a fresh hosted sample of a quarantined network test on a merged fix, use
+`gh workflow run network-browser.yml --ref main -f commit=<full-main-sha> -f quarantine_only=true`.
+Read the exact scenario's result in the quarantine report and confirm the
+checked-out SHA and runner image in the job log. A green job alone is not
+a passing sample. Dispatches without `quarantine_only` still pack the
+requested commit.
+
+**Hosted qualification.** After [#182](https://github.com/caltseng/graphiti/pull/182)
+landed, the unchanged test passed 20 consecutive fresh `quarantine_only`
+dispatches on `26fcd6a8f3ea4fb699bd8ce98acf9d9e186d663e`, all attempt 1 with
+no failures in between. Each job log checked out that SHA on hosted
+`ubuntu-24.04` image `20261129.29.1`, the image of the original failure, and
+the quarantine report listed the exact NET-N title as **Passed**. The runs
+covered Xeon 6975P-C, Xeon 6973P-C, EPYC 7763, EPYC 9V45 and EPYC 9V74
+runners. These are test verdicts from the quarantine report, not workflow or
+job conclusions. NET-N is blocking again in **Graphiti network Chromium**.
+
+| First attempt | Test pass (UTC, Dec 20) | CPU |
+| --- | --- | --- |
+| [50634296153](https://github.com/caltseng/graphiti/actions/runs/50634296153/job/156239953203) | 13:58:58 | Intel Xeon 6975P-C |
+| [50634426132](https://github.com/caltseng/graphiti/actions/runs/50634426132/job/156240368326) | 14:00:06 | AMD EPYC 9V74 |
+| [50634431457](https://github.com/caltseng/graphiti/actions/runs/50634431457/job/156240384699) | 14:00:11 | AMD EPYC 7763 |
+| [50634437746](https://github.com/caltseng/graphiti/actions/runs/50634437746/job/156240401692) | 14:00:04 | AMD EPYC 9V45 |
+| [50634443428](https://github.com/caltseng/graphiti/actions/runs/50634443428/job/156240420538) | 14:00:13 | AMD EPYC 9V74 |
+| [50634448920](https://github.com/caltseng/graphiti/actions/runs/50634448920/job/156240438882) | 14:00:17 | AMD EPYC 9V74 |
+| [50634456690](https://github.com/caltseng/graphiti/actions/runs/50634456690/job/156240463146) | 14:00:27 | AMD EPYC 9V74 |
+| [50634462601](https://github.com/caltseng/graphiti/actions/runs/50634462601/job/156240482477) | 14:00:31 | AMD EPYC 7763 |
+| [50634471960](https://github.com/caltseng/graphiti/actions/runs/50634471960/job/156240514397) | 14:01:04 | Intel Xeon 6975P-C |
+| [50634478709](https://github.com/caltseng/graphiti/actions/runs/50634478709/job/156240534676) | 14:00:41 | AMD EPYC 7763 |
+| [50634486269](https://github.com/caltseng/graphiti/actions/runs/50634486269/job/156240560273) | 14:01:05 | Intel Xeon 6975P-C |
+| [50634495121](https://github.com/caltseng/graphiti/actions/runs/50634495121/job/156240592796) | 14:00:44 | AMD EPYC 9V45 |
+| [50634503373](https://github.com/caltseng/graphiti/actions/runs/50634503373/job/156240605811) | 14:01:08 | Intel Xeon 6975P-C |
+| [50634510894](https://github.com/caltseng/graphiti/actions/runs/50634510894/job/156240627661) | 14:00:51 | AMD EPYC 9V45 |
+| [50634518184](https://github.com/caltseng/graphiti/actions/runs/50634518184/job/156240642989) | 14:01:07 | Intel Xeon 6975P-C |
+| [50634525877](https://github.com/caltseng/graphiti/actions/runs/50634525877/job/156240665887) | 14:00:55 | AMD EPYC 9V45 |
+| [50634532729](https://github.com/caltseng/graphiti/actions/runs/50634532729/job/156240698760) | 14:01:12 | AMD EPYC 9V74 |
+| [50634539736](https://github.com/caltseng/graphiti/actions/runs/50634539736/job/156240714653) | 14:01:10 | AMD EPYC 7763 |
+| [50634547409](https://github.com/caltseng/graphiti/actions/runs/50634547409/job/156240730501) | 14:01:14 | AMD EPYC 7763 |
+| [50634554950](https://github.com/caltseng/graphiti/actions/runs/50634554950/job/156240779576) | 14:01:24 | Intel Xeon 6973P-C |
 
 ## 2D network date-slider motion (M10)
 
@@ -3285,3 +3460,18 @@ frame intervals are not compositor presentation, high-refresh smoothness or
 input-to-visible-pixel latency. No physical-device visual review or larger
 workload was measured; the largest fixtures were a 61-node/48-edge network,
 a 14-entry timeline and a 16-category root pie.
+
+## Network group count pill
+
+Chromium checked a 701-record synthetic network at 1440x900, 1227x870
+at 1.5 device scale, and 390x844. Fit hid pills on small marks; Detail
+showed the count at the same readable size. Geometry checks covered rim
+placement and clearance from captions and platform badges. Keyboard checks
+covered the full description even when the pill was visually hidden.
+See the [mock](design/mocks/network/count-pill.svg) and desktop comparisons:
+[Fit before](design/mocks/network/count-pill-before-fit.png) /
+[after](design/mocks/network/count-pill-fit.png);
+[Detail before](design/mocks/network/count-pill-before-detail.png) /
+[after](design/mocks/network/count-pill-detail.png).
+These are emulated viewports and DOM accessibility checks, not physical
+device or screen-reader measurements.

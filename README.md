@@ -80,6 +80,9 @@ Selection stays on the chart; press `F2` to enter its details and `Escape` to re
 Use `inspector: false` when rendering host-owned details from `onViewChange`.
 Calendar list activation reports the settled range before either chart or host details open.
 Group and combined-route previews still let readers select an individual member.
+[Split and merger junctions](docs/architecture/timeline-levels.md#split-and-merger-junctions)
+name their predecessors beside the route without requiring hover, even when
+optional captions have to yield in dense views.
 
 The timeline must preserve proportional elapsed time, variable actual durations,
 ongoing/unknown end distinctions and accessible short items without fake dates.
@@ -182,12 +185,18 @@ For host-owned details, readable names, cover portraits, and group members, see 
 In dense views, [readable thread and group titles](docs/architecture/network.md#readable-names-cover-portraits-and-compound-members)
 can use nearby space with a leader rather than disappear when the usual slots are blocked.
 Hosts can also supply [literal cover-portrait fallback initials](docs/architecture/network.md#readable-names-cover-portraits-and-compound-members).
+The same presentation hook can hide individual map name captions or add a
+[compact group count pill](docs/architecture/network.md#readable-names-cover-portraits-and-compound-members).
 For an interactive file HTML dashboard, inline `graphiti/network-browser-classic.js`
 and `graphiti/network-inline.css` using the
 [offline mount recipe](docs/architecture/network.md#offline-classic-mount).
+Use [`centerEdges: "focused"`](docs/architecture/network.md#focused-center-edges)
+to show center connections only as a subtle hint for the active node.
 2D hosts can opt in to [expanded member captions and resting group counts](docs/architecture/network.md#readable-names-cover-portraits-and-compound-members).
 They can also [show a whole roster in rings and supply reader-facing labels](docs/architecture/network.md#whole-roster-rings),
-or open a group as a [focus view with a fallback key for displaced ring labels](docs/architecture/network.md#group-focus-view).
+or open a group as a [focus view with a fallback key for displaced ring labels](docs/architecture/network.md#group-focus-view),
+optionally as a stationary preview that never moves the map. A [stable camera](docs/architecture/network.md#browser-component)
+keeps the rendered zoom and center when host edits change the layout bounds.
 For crowded maps, [show unnumbered band pills and keep each name and count together](docs/architecture/network.md#on-ring-pills-and-anchored-record-labels).
 The 2D map supports a host-configured [observation date slider](docs/architecture/network.md#network-over-time).
 `graphiti/network-3d` adds the [optional spatial mount and mode switch](docs/architecture/network.md#3d-browser-component)
@@ -275,6 +284,13 @@ The **Network browser** workflow uploads `graphiti-npm-pack` for pushes to
 and `provenance.json`; the manifest records the source commit, run, tool versions,
 size, and SHA-512 (hex and npm integrity format). Verify the downloaded tarball
 against that manifest before installing it. Nothing is published to npm.
+
+The [network person-selection fast path](docs/architecture/network.md#person-selection)
+needs no host option. A large dashboard with its own accessible node and
+relationship picker can set `showPicker: false` to avoid laying out the native
+picker on selection. To adopt offline, upgrade to the pack for the intended
+commit, regenerate the HTML with the packed classic script and CSS, and
+recompute the CSP hashes from the exact emitted script and style text.
 
 After `npm run build`, run `npm pack` and install the resulting
 `graphiti-0.0.0.tgz` in a separate local host with

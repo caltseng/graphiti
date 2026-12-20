@@ -411,6 +411,46 @@ separate measured `containers` rather than collapsing node marks and routes.
 The [detail relationship layer](README.md#browser-timeline) owns captions,
 bundles, curves and named wire tips; month axes remain D4.
 
+### Split and merger junctions
+
+Structural `split`, `merge` and `merger` relationships name the predecessor at
+the source end of the wire. A short, heavier segment leads into the junction
+only where the predecessor really has a lifespan. A split leaves the rest of
+the rail intact; merger inputs take separate curves to the new record even
+when grouped predecessors share a rail and date. The
+junction does not turn an imprecise or missing date into an exact one.
+For visible exact-dated junctions, predecessor names and incoming `From`
+continuations take priority over optional relationship captions and outgoing
+tips, but never displace cards. Fixed captions are placed once per plot;
+scrolling hides and restores only the fixed captions that intersect the
+required name placements. Names try the full text, a wrap, the host's
+`shortLabel`, then an ellipsis. If names compete for a slot, placement retries
+with compact names before giving up the nearby slot. Leaders stay anchored to
+their marks and span at most 64 plot CSS px for names at dated source dots.
+The relationship's accessible name and the relationship list retain the full
+name. If both lanes cannot fit, the visible end names the offscreen endpoint.
+When the actual source dot is offscreen, an incoming continuation's compact
+fallback can use a leader up to 128 plot CSS px from the stub tip to the
+button's edge. Inputs at the same tip can share a row or stack of separate
+compact buttons when placing them individually would divide the only clear
+slot. Compact buttons reduce side padding before they shorten the name. When
+single-line buttons do not fit, `From` can wrap above each name, including
+when the only available gaps are separate. If no button fits within that
+reach, as on a dense 320 px phone, the tip shows a plain caption
+(`gt-route-origin-name`) with a short leader instead: the full name, a wrap,
+the host `shortLabel`, then a truncated name. Its title gives the full name,
+and the Key and lists relationship action still reveals the predecessor.
+Buttons are unchanged wherever they fit.
+At a visible time boundary, both names and continuation tips
+stay inside the plot while their anchors stay at their dates. A tip that no
+longer fits leaves the tab order until
+it fits again; a focused tip hands focus to the viewport without scrolling
+the chart. Quiet routes in a selected story
+retain the source treatment in the quiet color; unrelated route captions
+still move to the relationship list.
+
+### Theme and evidence
+
 `timeline-browser.css` contains the light and dark tokens. Body teal,
 relationship blue and time ochre are distinct from ink focus and leader lines.
 Group outlines are solid; dotted relationship lines distinguish non-structural

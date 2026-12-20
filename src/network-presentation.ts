@@ -29,6 +29,8 @@ export interface NetworkGroupPresentation {
   readonly members: readonly NetworkMemberPresentation[];
   readonly countText?: string;
   readonly showCountCaption?: boolean;
+  /** Compact visual count and its full keyboard description. */
+  readonly countPill?: { readonly text: string; readonly accessibleLabel: string };
   readonly relatedNodeIds?: readonly string[];
 }
 
@@ -36,6 +38,8 @@ export interface NetworkNodePresentation extends NetworkStroke {
   readonly label?: string;
   /** Optional second line when the browser uses anchored node labels. */
   readonly caption?: string;
+  /** Set false to hide map name captions without removing the node's name from previews. */
+  readonly showLabel?: boolean;
   readonly avatar?: string;
   readonly avatarFit?: "inset" | "cover" | "circle-cover";
   /** Literal cover-portrait fallback text; defaults to initials from the canonical node label. */
@@ -55,10 +59,12 @@ export interface NetworkRingPresentation extends NetworkStroke {
 
 export type NetworkRing = { readonly kind: "band"; readonly band: NetworkBand } | { readonly kind: "threads" };
 
-export function networkNodeCaption(style: NetworkNodePresentation | undefined) {
+export function networkNodeCaption(style: NetworkNodePresentation | undefined, accessible = false) {
   const count = style?.group?.countText;
   if (style?.group?.showCountCaption !== false && count?.trim()) return count;
-  return style?.caption?.trim() ? style.caption : undefined;
+  if (style?.caption?.trim()) return style.caption;
+  const pill = style?.group?.countPill;
+  if (pill?.text.trim()) return accessible ? pill.accessibleLabel || pill.text : pill.text;
 }
 
 export function applyNetworkStroke(mark: SVGElement, style: NetworkStroke | undefined) {
@@ -135,23 +141,29 @@ export function networkIconBadgeChips(doc: Document, badges: readonly NetworkIco
  * wrap past a full turn are hidden; their names remain in the accessible label.
  * Returns the painted chip offsets from the mark center so callers can reserve their area.
  */
-export function placeNetworkIconBadges(container: HTMLElement, rim: number, size: number) {
+export function placeNetworkIconBadges(container: HTMLElement, rim: number, size: number,
+  blocked?: (offset: NetworkPoint) => boolean) {
   const orbit = Math.max(rim + size * 0.15, size + 1);
   const step = 2 * Math.asin(Math.min(1, (size / 2 + 1) / orbit));
   const capacity = Math.floor(2 * Math.PI / step);
   const start = -Math.PI / 2 + step * 0.55;
   const offsets: NetworkPoint[] = [];
-  [...container.children].forEach((chip, i) => {
+  let slot = 0;
+  [...container.children].forEach((chip) => {
     const element = chip as HTMLElement;
-    element.hidden = i >= capacity;
-    if (element.hidden) return;
-    const angle = start + i * step;
-    const x = orbit * Math.cos(angle);
-    const y = orbit * Math.sin(angle);
+    let offset: NetworkPoint | undefined;
+    while (slot < capacity) {
+      const angle = start + slot++ * step;
+      offset = { x: orbit * Math.cos(angle), y: orbit * Math.sin(angle) };
+      if (!blocked?.(offset)) break;
+      offset = undefined;
+    }
+    element.hidden = !offset;
+    if (!offset) return;
     element.style.width = element.style.height = `${size}px`;
-    element.style.left = `${x}px`;
-    element.style.top = `${y}px`;
-    offsets.push({ x, y });
+    element.style.left = `${offset.x}px`;
+    element.style.top = `${offset.y}px`;
+    offsets.push(offset);
   });
   return offsets;
 }
@@ -184,7 +196,9 @@ export function decorateNetworkNode(mark: SVGGElement, style: NetworkNodePresent
     }
     mark.append(image);
   }
-  if (label && paintLabel) mark.append(networkMarkText(doc, label, 0, radius * 1.8, radius * 0.8));
+  if (label && paintLabel && style.showLabel !== false) {
+    mark.append(networkMarkText(doc, label, 0, radius * (style.group?.countPill?.text.trim() ? -1.2 : 1.8), radius * 0.8));
+  }
   // Icon badges are painted by the overlay; the scalar badge then stays out of their space.
   if (badge && !networkIconBadges(style.badges).length) mark.append(networkMarkText(doc, badge, radius, -radius * 0.65, radius * 0.75));
 }

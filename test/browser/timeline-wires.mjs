@@ -1,7 +1,607 @@
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { test } from "node:test";
 import { assertCitations } from "./citations-helpers.mjs";
 import { dayAt, focusedMark, geometry, labelOverlaps, nextFrame, pageFor, span, viewOf } from "./timeline-helpers.mjs";
+
+test("A: split and merger origins stay named and joined at Fit and detail on desktop and phone", async (t) => {
+  const page = await pageFor(t, {}, { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+  for (const [width, height, orientation] of [[1440, 900, "horizontal"], [320, 844, "vertical"]]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(async (orientation) => {
+      window.probe?.destroy();
+      document.querySelector("#branch-probe")?.remove();
+      const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
+      const { mountTimeline } = await import("/dist/timeline-browser.js");
+      const { stationLog, timelineOptions } = await import("/demo/fixtures.mjs");
+      const ids = new Set(["shoal", "east", "west", "atlas", "last"]);
+      const nodes = stationLog.nodes.filter(n => ids.has(n.id));
+      const model = createTimeline({
+        nodes: [...nodes, { id: "archive", label: "Archive catalogued", kind: "event",
+          at: { kind: "point", date: { value: "1990-02-12" } } }],
+        edges: [...stationLog.edges.filter(e => ids.has(e.source) && ids.has(e.target)),
+          { id: "archive-story", source: "archive", target: "last", kind: "succession" }],
+      }, {
+        ...timelineOptions,
+        isStructural: () => true,
+        lanes: { order: [...ids], of: node => node.id === "archive" ? "last" : node.id },
+      });
+      if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+      const host = document.createElement("div");
+      host.id = "branch-probe";
+      document.body.replaceChildren(host);
+      const initialView = { ...resetTimelineView(model.value), orientation };
+      window.probe = mountTimeline(host, model.value, {
+        nodeLabel: n => n.label, initialView, presentationData: {}, density: "compact",
+        maxPlotHeight: 800, motion: { level: "off" },
+      });
+    }, orientation);
+    const root = page.locator("#branch-probe");
+    const regularColors = new Map();
+    for (const detail of [false, true]) {
+      if (detail) {
+        if (orientation === "horizontal") {
+          await root.locator('.gt-node-label[data-gt-action=\'["node","last"]\']').click();
+        }
+        await page.evaluate(orientation => window.probe.setView({
+          ...window.probe.getView(), orientation,
+          domain: { start: Date.UTC(1906, 0, 1) / 86400000, end: Date.UTC(1961, 0, 1) / 86400000 },
+        }), orientation);
+      }
+      await nextFrame(page);
+      const inspect = () => root.evaluate((host, orientation) => {
+        const vertical = orientation === "vertical", time = vertical ? "y" : "x", cross = vertical ? "x" : "y";
+        const scroller = host.querySelector(".gt-viewport");
+        const viewport = scroller.getBoundingClientRect();
+        const axis = host.querySelector(".gt-axis").getBoundingClientRect();
+        const names = [...host.querySelectorAll(".gt-labels .gt-route-origin-name")];
+        const cards = [...host.querySelectorAll(".gt-labels :is(.gt-label, .gt-lifespan-name, .gt-lane-title, .gt-edge-label)")];
+        const relations = [["east-split", "shoal", "Shoal Observatory"], ["west-split", "shoal", "Shoal Observatory"],
+          ["east-merge", "east", "East Beacon Lab"], ["west-merge", "west", "West Tide Station"]];
+        const overlaps = (a, b) => a.left + .5 < b.right && b.left + .5 < a.right &&
+          a.top + .5 < b.bottom && b.top + .5 < a.bottom;
+        const num = (el, attribute) => Number(el?.getAttribute(attribute));
+        const geometry = relations.map(([id, source, text]) => {
+          const mark = host.querySelector(`.gt-detail-terminals [data-route-ids='["${id}"]']`);
+          const dot = mark?.querySelector(".gt-route-source");
+          const emphasis = mark?.querySelector(".gt-route-origin-rail");
+          const route = host.querySelector(`.gt-calendar-wires [data-route-ids='["${id}"]'] path.gt-structural[d*=" C "]`);
+          const lifespan = host.querySelector(`.gt-lifespan line[data-member="${source}"]`);
+          if (!dot || !lifespan || !emphasis) return { id };
+          const at = num(dot, `c${time}`);
+          const markBox = dot.getBoundingClientRect();
+          const x = markBox.x + markBox.width / 2, y = markBox.y + markBox.height / 2;
+          const label = names.find(n => {
+            const b = n.getBoundingClientRect();
+            return n.textContent === text && b.left >= (vertical ? axis.right : viewport.left) - .5 &&
+              b.top >= (vertical ? viewport.top : axis.bottom) - .5 && b.right <= viewport.right + .5 &&
+              b.bottom <= viewport.bottom + .5 &&
+              Math.hypot(Math.max(b.left - x, 0, x - b.right), Math.max(b.top - y, 0, y - b.bottom)) <= 56;
+          });
+          return { id, namedNear: !!label, sourceRail: num(dot, `c${cross}`) === num(lifespan, `${cross}1`),
+            before: num(emphasis, `${time}1`) < at && num(emphasis, `${time}2`) === at,
+            ...(label ? {} : { dot: [x, y], names: names.filter(n => n.textContent === text)
+              .map(n => n.getBoundingClientRect().toJSON()), viewport: viewport.toJSON(), axis: axis.toJSON() }),
+            continues: num(lifespan, `${time}2`) > at, scrollTo: scroller.scrollLeft + x - (viewport.left + viewport.width / 2),
+            quiet: mark.dataset.story === "quiet", ...(route && (() => {
+              const length = route.getTotalLength();
+              const p = route.getPointAtLength(0), q = route.getPointAtLength(length), mid = route.getPointAtLength(length / 2);
+              return { attached: Math.abs(p[time] - at) < .1 && Math.abs(p[cross] - num(dot, `c${cross}`)) < .1,
+                sourceCross: p[cross], end: [q.x, q.y], bow: mid[time] - (p[time] + q[time]) / 2,
+                stroke: parseFloat(getComputedStyle(route).strokeWidth), color: getComputedStyle(route).stroke,
+                dotColor: getComputedStyle(dot).fill, railColor: getComputedStyle(emphasis).stroke };
+            })()) };
+        });
+        const collisions = names.flatMap(name => cards.filter(card => overlaps(name.getBoundingClientRect(),
+          card.getBoundingClientRect())).map(card => [name.textContent, card.textContent]));
+        return { geometry, collisions };
+      }, orientation);
+      const result = await inspect();
+      assert.deepEqual(result.collisions, [], `${width}px, detail=${detail}`);
+      for (let [i, branch] of result.geometry.entries()) {
+        if (orientation === "vertical" && !branch.namedNear && branch.scrollTo !== undefined) {
+          await root.locator(".gt-viewport").evaluate((v, left) => v.scrollLeft = left, branch.scrollTo);
+          await nextFrame(page);
+          const scrolled = await inspect();
+          assert.deepEqual(scrolled.collisions, [], `${width}px, detail=${detail}, scrolled to ${branch.id}`);
+          branch = scrolled.geometry[i];
+        }
+        assert.ok(branch.namedNear && branch.sourceRail && branch.before,
+          `${width}px, detail=${detail}: ${JSON.stringify(branch)}`);
+        if (branch.stroke !== undefined || orientation === "horizontal") {
+          assert.ok(branch.attached && branch.stroke >= 2.5, branch.id);
+        } else {
+          const to = root.locator(`.gt-wire-stub[data-gt-action*="${branch.id}"]`).filter({ hasText: /^To / });
+          assert.ok(await to.count(), `${branch.id} names the continuation when both lanes cannot fit`);
+        }
+        if (branch.id.endsWith("-split")) assert.ok(branch.continues, branch.id);
+        if (orientation === "horizontal") {
+          if (!detail) regularColors.set(branch.id, branch.color);
+          else {
+            assert.ok(branch.quiet, "exercise a quiet route outside the selected story");
+            assert.notEqual(branch.color, regularColors.get(branch.id), "a quiet branch stays distinct from other routes");
+            assert.equal(branch.dotColor, branch.color, "the junction uses the same quiet color");
+            assert.equal(branch.railColor, branch.color, "the emphasized rail uses the same quiet color");
+          }
+        }
+      }
+      const [east, west] = result.geometry.slice(2);
+      if (east.end && west.end) {
+        assert.notEqual(east.sourceCross, west.sourceCross, "distinct merger inputs");
+        assert.deepEqual(east.end, west.end, "both predecessor routes reach the same record");
+        assert.ok(Math.abs(east.bow - west.bow) > 2, "merger paths fan in without sharing a stroke");
+      } else {
+        assert.equal(orientation, "vertical");
+        const scrollToMerger = () => root.locator('.gt-node-label[data-gt-action=\'["node","atlas"]\']').evaluate(card => {
+          const v = card.closest(".gt-viewport");
+          const b = card.getBoundingClientRect(), clip = v.getBoundingClientRect();
+          v.scrollLeft += b.left + b.width / 2 - clip.left - clip.width / 2;
+        });
+        const assertMergerTips = async (context) => {
+          for (const [path, name] of [[east, "East Beacon Lab"], [west, "West Tide Station"]]) {
+            if (path.end) continue;
+            const tips = root.locator(`.gt-labels .gt-wire-stub[data-gt-action*="${path.id}"]`);
+            const from = tips.filter({ hasText: `From ${name}` });
+            assert.ok(await from.isVisible(), `${context}: ${name} is named at the merger while its lane is offscreen`);
+            assert.equal(await tips.filter({ hasText: /^To Atlas Field Program$/ }).count(), 0,
+              "never nudge the hidden source tip onto the merger");
+            assert.ok(await from.evaluate(el => {
+              const b = el.getBoundingClientRect(), v = el.closest(".gt-viewport").getBoundingClientRect();
+              const axis = el.closest(".graphiti-timeline").querySelector(".gt-axis").getBoundingClientRect();
+              const clear = [...el.closest(".gt-labels").querySelectorAll(
+                ":is(.gt-label, .gt-lifespan-name, .gt-route-origin-name, .gt-edge-label)")].every(other => {
+                if (other === el) return true;
+                const a = other.getBoundingClientRect();
+                return !a.width || !a.height || a.left + .5 >= b.right || b.left + .5 >= a.right ||
+                  a.top + .5 >= b.bottom || b.top + .5 >= a.bottom;
+              });
+              return clear && b.left >= axis.right - .5 && b.right <= v.right && b.top >= v.top && b.bottom <= v.bottom;
+            }), `${context}: ${name} stays inside both visible axes without covering other labels`);
+          }
+        };
+        await scrollToMerger();
+        await nextFrame(page);
+        await assertMergerTips(detail ? "detail" : "Fit");
+        if (detail) {
+          const from = root.locator('.gt-labels .gt-wire-stub[data-gt-action*="east-merge"]').filter({ hasText: /^From / });
+          const viewport = root.locator(".gt-viewport");
+          await from.evaluate(button => button.focus({ preventScroll: true }));
+          await viewport.evaluate(v => v.scrollLeft = 0);
+          await nextFrame(page);
+          assert.ok(await viewport.evaluate(v => document.activeElement === v && v.scrollLeft === 0),
+            "a clipped focused tip hands focus to the chart without undoing the scroll");
+          await page.evaluate(() => window.probe.setView({ ...window.probe.getView(), domain: {
+            start: Date.parse("1952-08-29") / 86400000, end: Date.parse("1961-01-01") / 86400000,
+          } }));
+          await nextFrame(page);
+          await scrollToMerger();
+          await nextFrame(page);
+          await assertMergerTips("detail with the merger at the leading time edge");
+          const westTip = root.locator('.gt-labels .gt-wire-stub[data-gt-action*="west-merge"]').filter({ hasText: /^From / });
+          const revealHeight = height => viewport.evaluate((v, height) => {
+            let spacer = document.querySelector("#branch-spacer");
+            if (!spacer) {
+              spacer = document.createElement("div");
+              spacer.id = "branch-spacer";
+              spacer.style.height = `${innerHeight}px`;
+              document.body.style.overflowAnchor = "none";
+              v.closest("#branch-probe").before(spacer);
+            }
+            window.scrollTo(0, scrollY + v.getBoundingClientRect().top - (innerHeight - height));
+          }, height);
+          const laneScroll = await viewport.evaluate(v => v.scrollLeft);
+          await revealHeight(650);
+          await nextFrame(page);
+          await westTip.evaluate(button => button.focus({ preventScroll: true }));
+          await revealHeight(8);
+          await nextFrame(page);
+          assert.equal(await westTip.evaluateAll(tips => tips.filter(tip => tip.tabIndex >= 0).length), 0,
+            "a continuation that cannot fit even after shortening leaves the tab order");
+          assert.ok(await viewport.evaluate((v, left) => document.activeElement === v && v.scrollLeft === left, laneScroll),
+            "clipping the focused continuation hands focus to the chart without jumping lanes");
+          await revealHeight(650);
+          await nextFrame(page);
+          assert.ok(await westTip.isVisible(), "the same merger continuation returns when it fits");
+        }
+      }
+      if (detail && orientation === "horizontal") {
+        await page.evaluate(() => window.probe.setView({ ...window.probe.getView(), domain: {
+          start: Date.parse("1910-02-09") / 86400000, end: Date.parse("1961-01-01") / 86400000,
+        } }));
+        await nextFrame(page);
+        const clipped = (await inspect()).geometry[0];
+        assert.ok(clipped.namedNear && clipped.sourceRail, `a split at the leading time edge stays named: ${JSON.stringify(clipped)}`);
+      }
+    }
+  }
+});
+
+async function mountDenseJunctions(page, orientation, surveyCount) {
+  return page.evaluate(async ({ orientation, surveyCount }) => {
+    window.probe?.destroy();
+    const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const exact = value => ({ kind: "point", date: { value } });
+    const station = (id, label, lane, start, end, short) => ({
+      id, label, lane, short, kind: "station", at: { kind: "interval", start: { value: start },
+        end: end ? { kind: "known", date: { value: end } } : { kind: "ongoing" } },
+    });
+    const edge = (id, source, target, kind, at) => ({ id, source, target, kind, at: exact(at) });
+    const first = "1958-05-28", split = "1973-12-04", later = "1983-06-10";
+    const lanes = ["north", "west", "harbor", "bay", "sound", "coast", "archive"];
+    const nodes = [
+      station("north", "Northern Federation of Independent Coastal Observatories and Survey Stations", "north", "1910", first, "North Federation"),
+      station("west", "Western Association of Historical Marine Monitoring and Research Laboratories", "west", "1922", first, "West Association"),
+      station("harbor", "Harbor Observatory Network", "harbor", first, later),
+      station("bay", "Bay Interregional Federation for Ocean Safety and Tidal Survey Coordination", "bay", "1940", later, "Bay Federation"),
+      station("annex", "Harbor Annex", "sound", split),
+      station("union", "Union of Sound Stations", "coast", later),
+    ];
+    const edges = [
+      edge("north-merge", "north", "harbor", "merge", first),
+      edge("west-merge", "west", "harbor", "merge", first),
+      edge("harbor-split", "harbor", "annex", "split", split),
+      edge("harbor-merge", "harbor", "union", "merge", later),
+      edge("bay-merge", "bay", "union", "merge", later),
+    ];
+    const surveyDates = surveyCount === undefined ? ["1956-01-01", "1959-02-12", "1971-02-12", "1974-02-12",
+      "1981-02-12", "1984-02-12", "2000-02-12"] : Array.from({ length: surveyCount }, (_, i) =>
+      new Date(Date.UTC(1954, 0, 1 + i * 78)).toISOString().slice(0, 10));
+    for (const [laneIndex, lane] of lanes.entries()) {
+      for (const [i, at] of surveyDates.entries()) {
+        const id = `${lane}-${i}`;
+        const next = `${lanes[(laneIndex + 1) % lanes.length]}-${i}`;
+        nodes.push({ id, lane, label: `Station ${lane} ledger ${i + 1}`, kind: "event", at: exact(at) });
+        edges.push(edge(`survey-${id}`, id, next, "survey", at));
+      }
+    }
+    const model = createTimeline({ nodes, edges }, {
+      placementOf: n => n.at, edgePlacementOf: e => e.at, isStructural: e => e.kind !== "survey",
+      lanes: { order: lanes, of: n => n.lane },
+    });
+    if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+    const host = document.createElement("main");
+    document.body.replaceChildren(host);
+    window.probe = mountTimeline(host, model.value, {
+      initialView: { ...resetTimelineView(model.value), orientation }, nodeLabel: n => n.label,
+      presentationData: { shortLabel: n => n.short }, density: "compact", motion: { level: "off" },
+    });
+    return Object.fromEntries(edges.filter(e => e.kind !== "survey").map(e =>
+      [e.id, nodes.find(n => n.id === e.source).label]));
+  }, { orientation, surveyCount });
+}
+
+test("A: scrolling dense junctions keeps unrelated caption leaders in place", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 320, height: 640 } },
+    { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+  await mountDenseJunctions(page, "vertical", 160);
+  const plot = page.locator(".gt-viewport");
+  await plot.locator(".gt-detail-terminals [data-branch-route] .gt-route-source").first().waitFor({ state: "attached" });
+  const samples = await plot.evaluate(viewport => {
+    const leaders = () => [...viewport.querySelectorAll(".gt-calendar-wires .gt-calendar-route:not([data-branch-route]) .gt-leader")];
+    viewport.scrollLeft = 213;
+    viewport.dispatchEvent(new Event("scroll"));
+    return Array.from({ length: 12 }, (_, i) => {
+      const before = new Set(leaders());
+      viewport.scrollLeft = 214 + i;
+      const start = performance.now();
+      viewport.dispatchEvent(new Event("scroll"));
+      const ms = performance.now() - start;
+      const after = leaders();
+      return { ms, added: after.filter(node => !before.has(node)).length, retained: after.filter(node => before.has(node)).length };
+    });
+  });
+  if (process.env.GRAPHITI_JUNCTION_SCROLL_TIMINGS) t.diagnostic(JSON.stringify(samples));
+  assert.ok(samples.every(({ retained, added }) => retained > 10 && added < retained),
+    `small lane scrolls must not recreate most unrelated leaders: ${JSON.stringify(samples)}`);
+});
+
+async function expectNamedIncomingMergerTips(t, hasTouch) {
+  const page = await pageFor(t, { viewport: { width: 320, height: 640 }, hasTouch, isMobile: hasTouch },
+    { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+  if (hasTouch) assert.ok(await page.evaluate(() => matchMedia("(pointer: coarse)").matches));
+  const plot = page.locator(".gt-viewport");
+  for (const [variant, typography] of [
+    ["default cards", ""],
+    ["taller cards", "line-height: 1.45"],
+    ["wider card text", "line-height: 1.45; font-family: Verdana, sans-serif; font-size: .83rem"],
+    ["separate gaps", "font-family: Arial, sans-serif; font-size: 14px; line-height: 1.4"],
+    ["narrow gaps", "font-family: Arial, sans-serif; line-height: 1.36"],
+  ]) {
+    if (hasTouch && variant !== "narrow gaps") continue;
+    // Ubuntu has no Verdana, so this variant measures fallback metrics there. Linux font
+    // coverage is non-blocking under Phalanx item b17b8798b7ab42a8b9703ae5758f3b8c.
+    if (variant === "wider card text" && process.platform === "linux") continue;
+    const style = typography && await page.addStyleTag({
+      content: `.graphiti-timeline[data-density="compact"] .gt-label { ${typography} }`,
+    });
+    const names = await mountDenseJunctions(page, "vertical");
+    await page.evaluate(() => window.probe.setView({ ...window.probe.getView(), domain: {
+      start: Date.parse("1954-01-01") / 86400000, end: Date.parse("1990-01-01") / 86400000,
+    } }));
+    const offsets = hasTouch ? [428, 432, 436] : variant === "wider card text" ? [432, 440] : [432];
+    for (const [scroll, inputs] of [[136, ["north-merge", "west-merge"]],
+      ...offsets.map(left => [left, ["harbor-merge", "bay-merge"]])]) {
+      await plot.evaluate((viewport, left) => { viewport.scrollLeft = left; }, scroll);
+      await nextFrame(page);
+      // Card metrics shift lane boundaries. Keep both destinations in view but clip both source dots.
+      const shift = await plot.evaluate((viewport, ids) => {
+        const axis = viewport.closest(".graphiti-timeline").querySelector(".gt-axis").getBoundingClientRect();
+        const right = Math.min(innerWidth, viewport.getBoundingClientRect().left + viewport.clientLeft + viewport.clientWidth);
+        return Math.max(0, ...ids.map(id => {
+          const dot = viewport.querySelector(`.gt-detail-terminals [data-route-ids='["${id}"]'] .gt-route-source`);
+          const wire = viewport.querySelector(`.gt-calendar-wires [data-route-ids='["${id}"]']`);
+          const curve = wire?.querySelector('.gt-route[d*=" C "]');
+          const incoming = [...wire?.querySelectorAll('.gt-route[d*=" L "]') ?? []].find(path =>
+            path.getPointAtLength(0).x > path.getPointAtLength(path.getTotalLength()).x);
+          if (!dot || !curve && !incoming) throw new Error(`Missing exact route geometry: ${id}`);
+          const target = curve ? curve.getPointAtLength(curve.getTotalLength()) : incoming.getPointAtLength(0);
+          const targetX = target.matrixTransform(wire.getScreenCTM()).x;
+          return Math.ceil(Math.max(dot.getBoundingClientRect().right - axis.right + 1, targetX - right + 2));
+        }));
+      }, inputs);
+      if (shift) {
+        await plot.evaluate((viewport, amount) => { viewport.scrollLeft += amount; }, shift);
+        await nextFrame(page);
+      }
+      const failures = await plot.evaluate((viewport, { expected, hasTouch }) => {
+        const bounds = viewport.getBoundingClientRect();
+        const axis = viewport.closest(".graphiti-timeline").querySelector(".gt-axis").getBoundingClientRect();
+        const top = bounds.top + viewport.clientTop;
+        const right = Math.min(innerWidth, bounds.left + viewport.clientLeft + viewport.clientWidth);
+        const bottom = Math.min(innerHeight, top + viewport.clientHeight);
+        const tips = [...viewport.querySelectorAll(".gt-wire-stub")];
+        const obstacles = [...viewport.querySelectorAll(".gt-labels :is(.gt-label, .gt-lane-title, " +
+          ".gt-lifespan-name:not(.gt-lifespan-hit), .gt-route-origin-name, .gt-edge-label)")];
+        const point = (line, x, y) => new DOMPoint(line[x].baseVal.value, line[y].baseVal.value)
+          .matrixTransform(line.getScreenCTM());
+        const inPlot = ({ x, y }) => x >= axis.right && y >= top && x <= right && y <= bottom;
+        const text = document.createElement("canvas").getContext("2d");
+        return expected.flatMap(({ id, name }) => {
+          const dot = viewport.querySelector(`.gt-detail-terminals [data-route-ids='["${id}"]'] .gt-route-source`);
+          const wire = viewport.querySelector(`.gt-calendar-wires [data-route-ids='["${id}"]']`);
+          const stub = [...wire.querySelectorAll('.gt-route[d*=" L "]')].find(path =>
+            path.getBoundingClientRect().width > 0 &&
+            path.getPointAtLength(0).x > path.getPointAtLength(path.getTotalLength()).x);
+          const source = dot?.getBoundingClientRect();
+          const start = stub?.getPointAtLength(0).matrixTransform(stub.getScreenCTM());
+          const end = stub?.getPointAtLength(stub.getTotalLength()).matrixTransform(stub.getScreenCTM());
+          if (!source || source.right >= axis.right || !start || !end || !inPlot(start) || !inPlot(end)) {
+            return [{ id, setup: "Expected a clipped source and a visible incoming stub", start, end, source,
+              plot: { left: axis.right, right, top, bottom } }];
+          }
+          const tip = tips.find(tip => tip.dataset.gtAction === JSON.stringify(["stub", [id, "From"]]));
+          const caption = !tip && obstacles.find(other =>
+            other.matches(".gt-route-origin-name") && other.title === `From ${name}`);
+          const label = tip || caption;
+          if (!label || tip && (tip.title !== `From ${name}` || !/^From[ \n]/.test(tip.textContent) ||
+            !tip.getAttribute("aria-label")?.startsWith(`Reveal ${name}.`) || tip.tabIndex !== 0) ||
+            caption && !caption.textContent.startsWith(name.slice(0, 2))) {
+            return [{ id, name, tip: tip?.outerHTML, start: { x: start.x, y: start.y }, end: { x: end.x, y: end.y } }];
+          }
+          const style = getComputedStyle(label);
+          text.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+          const contentWidth = label.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+          const lines = label.textContent.split("\n");
+          const nameLine = lines.at(-1);
+          const minimumText = nameLine.slice(0, tip && lines.length === 1 ? 7 : 2) + "\u2026";
+          const contentHeight = label.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+          const nameFits = !label.classList.contains("gt-junction-compact") ||
+            (Math.max(...lines.slice(0, -1).map(line => text.measureText(line).width),
+              Math.min(text.measureText(minimumText).width, text.measureText(nameLine).width)) <= contentWidth + 1 &&
+             lines.length * parseFloat(style.lineHeight) <= contentHeight + 1);
+          const rect = label.getBoundingClientRect();
+          const touchTargetFits = !hasTouch || !tip || rect.width >= 44 && rect.height >= 44;
+          const labelInPlot = rect.width > 0 && rect.height > 0 && rect.left >= axis.right - .5 && rect.top >= top - .5 &&
+            rect.right <= right + .5 && rect.bottom <= bottom + .5;
+          const collision = obstacles.find(other => {
+            if (other === label) return false;
+            const b = other.getBoundingClientRect();
+            return b.width && b.height && rect.left + .5 < b.right && b.left + .5 < rect.right &&
+              rect.top + .5 < b.bottom && b.top + .5 < rect.bottom;
+          });
+          const linked = [...wire.querySelectorAll("line.gt-leader")].some(line => {
+            const a = point(line, "x1", "y1"), b = point(line, "x2", "y2");
+            return Math.hypot(a.x - end.x, a.y - end.y) <= 1 && Math.hypot(b.x - a.x, b.y - a.y) <= 128.5 &&
+              b.x >= rect.left - 1 && b.x <= rect.right + 1 && b.y >= rect.top - 1 && b.y <= rect.bottom + 1;
+          });
+          return labelInPlot && touchTargetFits && nameFits && !collision && linked ? [] :
+            [{ id, labelInPlot, touchTargetFits, nameFits, collision: collision?.textContent, linked }];
+        });
+      }, { expected: inputs.map(id => ({ id, name: names[id] })), hasTouch });
+      if (hasTouch && scroll === offsets[0]) {
+        const view = await viewOf(page);
+        const toggle = page.getByRole("button", { name: "Key and lists", exact: true });
+        const lists = page.getByRole("dialog", { name: "Key and lists" });
+        for (const source of ["harbor", "bay"]) {
+          const id = `${source}-merge`;
+          await toggle.tap();
+          const reveal = lists.locator(`.gt-transition:has([data-gt-action='["edge","${id}"]'])`)
+            .getByRole("button", { name: `Show ${names[id]} on chart`, exact: true });
+          const rect = await reveal.boundingBox({ timeout: 5000 });
+          assert.ok(rect?.width >= 44 && rect.height >= 44, `Touch reveal stays reachable for ${names[id]}`);
+          await reveal.tap();
+          await nextFrame(page);
+          assert.deepEqual((await viewOf(page)).selection, { kind: "node", id: source });
+          const shown = await plot.evaluate((viewport, source) => {
+            const axis = viewport.closest(".graphiti-timeline").querySelector(".gt-axis").getBoundingClientRect();
+            const bounds = viewport.getBoundingClientRect();
+            const far = Math.min(innerWidth, bounds.left + viewport.clientLeft + viewport.clientWidth);
+            return [...viewport.querySelectorAll(".gt-labels [data-gt-action]")].some(label => {
+              const [kind, target] = JSON.parse(label.dataset.gtAction);
+              if (!(kind === "node" && target === source || kind === "group" && target.includes(source))) return false;
+              const { left, top, right, bottom } = label.getBoundingClientRect();
+              return right > axis.right && left < far && bottom > bounds.top && top < Math.min(innerHeight, bounds.bottom);
+            });
+          }, source);
+          assert.ok(shown, `Tapping the list action brings ${names[id]} into the plot`);
+          if (await lists.isVisible()) await lists.getByRole("button", { name: "Close key and lists" }).tap();
+          await page.evaluate(view => window.probe.setView(view), view);
+          await nextFrame(page);
+          await plot.evaluate((viewport, left) => { viewport.scrollLeft = left; }, scroll + shift);
+          await nextFrame(page);
+        }
+      }
+      assert.deepEqual(failures, [], `${variant} at lane scroll ${scroll + shift}`);
+      if (process.env.GRAPHITI_TIMELINE_SCREENSHOTS && scroll >= 432 &&
+        (variant === "taller cards" || variant === "wider card text")) {
+        const filename = scroll === 440 ? "junctions-320-merger-detail-wrapped.png" :
+          variant === "wider card text" ? "junctions-320-merger-detail-wide-cards.png" : "junctions-320-merger-detail.png";
+        await page.screenshot({ path: join(process.env.GRAPHITI_TIMELINE_SCREENSHOTS, filename) });
+      }
+    }
+    if (variant === "wider card text") {
+      const harbor = plot.locator(`.gt-wire-stub[data-gt-action='["stub",["harbor-merge","From"]]']`);
+      await harbor.evaluate(button => button.focus({ preventScroll: true }));
+      await page.keyboard.press("Enter");
+      await nextFrame(page);
+      const [kind, target] = JSON.parse(await focusedMark(page, "main"));
+      assert.ok(kind === "node" && target === "harbor" || kind === "group" && target.includes("harbor"),
+        "Enter reveals Harbor's card or the group that contains it");
+    }
+    if (style) await style.evaluate(node => node.remove());
+  }
+}
+
+test("A: both incoming merger tips stay named and reachable in clipped phone detail", async (t) => {
+  await expectNamedIncomingMergerTips(t, false);
+});
+
+test("A: both incoming merger tips stay named and reachable on a touch phone", async (t) => {
+  await expectNamedIncomingMergerTips(t, true);
+});
+
+for (const [width, height, orientation, deviceScaleFactor] of
+  [[1440, 900, "horizontal", 1], [1227, 870, "horizontal", 1.5], [320, 640, "vertical", 1]]) {
+  test(`A: dense Fit and detail keep all visible dated junctions named at ${width}px`, async (t) => {
+    const page = await pageFor(t, { viewport: { width, height }, deviceScaleFactor },
+      { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+    const screenshots = process.env.GRAPHITI_TIMELINE_SCREENSHOTS;
+    const failures = [];
+    const predecessorNames = await mountDenseJunctions(page, orientation);
+    for (const detail of [false, true]) {
+      if (detail) await page.evaluate(() => window.probe.setView({ ...window.probe.getView(), domain: {
+        start: Date.parse("1954-01-01") / 86400000, end: Date.parse("1990-01-01") / 86400000,
+      } }));
+      await nextFrame(page);
+      const viewport = page.locator(".gt-viewport");
+      const junctions = [
+        ["north-merge", "Northern", "North Federation"], ["west-merge", "Western", "West Association"],
+        ["harbor-split", "Harbor Observatory"], ["harbor-merge", "Harbor Observatory"],
+        ["bay-merge", "Bay Interregional", "Bay Federation"],
+      ];
+      const probes = junctions.map(([id, prefix, short]) => ({ id, prefix, short, scroll: undefined }));
+      if (orientation === "vertical" && !detail) {
+        for (const [id, prefix, short] of junctions.slice(2, 4)) probes.push({ id, prefix, short, scroll: 224 });
+      }
+      for (const { id, prefix, short, scroll } of probes) {
+        const dot = page.locator(`.gt-detail-terminals [data-route-ids='["${id}"]'] .gt-route-source`);
+        await dot.evaluate((node, { vertical, scroll }) => {
+          if (!vertical) return;
+          const clip = node.closest(".gt-viewport");
+          const box = clip.getBoundingClientRect(), junction = node.getBoundingClientRect();
+          clip.scrollLeft = scroll ?? clip.scrollLeft + junction.left + junction.width / 2 - box.left - box.width / 2;
+        }, { vertical: orientation === "vertical", scroll });
+        await nextFrame(page);
+        const result = await viewport.evaluate((plot, { prefix, short, id, name, vertical }) => {
+          const bounds = plot.getBoundingClientRect();
+          const axis = plot.closest(".graphiti-timeline").querySelector(".gt-axis").getBoundingClientRect();
+          const left = vertical ? axis.right : bounds.left, top = vertical ? bounds.top : axis.bottom;
+          const inPlot = box => box.width && box.height && box.left >= left - .5 && box.top >= top - .5 &&
+            box.right <= bounds.left + plot.clientWidth + .5 && box.bottom <= Math.min(innerHeight, bounds.bottom) + .5;
+          const junction = plot.querySelector(`.gt-detail-terminals [data-route-ids='["${id}"]'] .gt-route-source`)
+            .getBoundingClientRect();
+          const x = junction.left + junction.width / 2, y = junction.top + junction.height / 2;
+          const names = [...plot.querySelectorAll(".gt-route-origin-name")];
+          const obstacles = [...plot.querySelectorAll(".gt-labels :is(.gt-label, .gt-lifespan-name:not(.gt-lifespan-hit), " +
+            ".gt-lane-title, .gt-edge-label, .gt-route-origin-name)")];
+          const overlaps = (a, b) => a.left + .5 < b.right && b.left + .5 < a.right &&
+            a.top + .5 < b.bottom && b.top + .5 < a.bottom;
+          const distance = (b, x, y) =>
+            Math.hypot(Math.max(b.left - x, 0, x - b.right), Math.max(b.top - y, 0, y - b.bottom));
+          const visible = names.filter(name => inPlot(name.getBoundingClientRect()));
+          const leaders = [...plot.querySelectorAll(".gt-route-origin-leader")].flatMap(line => {
+            const transform = line.getScreenCTM();
+            const start = new DOMPoint(line.x1.baseVal.value, line.y1.baseVal.value).matrixTransform(transform);
+            return Math.hypot(start.x - x, start.y - y) <= 1
+              ? [new DOMPoint(line.x2.baseVal.value, line.y2.baseVal.value).matrixTransform(transform)] : [];
+          });
+          const byJunction = visible.find(name => {
+            const b = name.getBoundingClientRect();
+            const text = name.textContent;
+            return (text.startsWith(prefix) || text === short) && distance(b, x, y) <= 64 &&
+              leaders.some(end => distance(b, end.x, end.y) <= 1);
+          });
+          const fullName = byJunction?.title === name &&
+            (byJunction.textContent === name || byJunction.textContent === short);
+          let readable = Boolean(byJunction);
+          if (byJunction?.classList.contains("gt-junction-compact")) {
+            const range = document.createRange();
+            range.setStart(byJunction.firstChild, 0);
+            range.setEnd(byJunction.firstChild, 2);
+            const padding = parseFloat(getComputedStyle(byJunction).paddingRight);
+            readable = range.getBoundingClientRect().right + padding + 8 <= byJunction.getBoundingClientRect().right;
+          }
+          return { visible: visible.map(n => n.textContent), named: !!byJunction, fullName, readable,
+            junctionVisible: !!inPlot(junction),
+            collisions: byJunction ? obstacles.filter(other => other !== byJunction &&
+              overlaps(other.getBoundingClientRect(), byJunction.getBoundingClientRect())).map(el => el.textContent) : [] };
+        }, { prefix, short, id, name: predecessorNames[id], vertical: orientation === "vertical" });
+        if (!result.fullName || !result.readable || !result.junctionVisible || result.collisions.length)
+          failures.push({ width, detail, id, scroll, ...result });
+      }
+      if (screenshots) await page.screenshot({
+        path: join(screenshots, `junctions-${width}-${detail ? "detail" : "fit"}.png`),
+      });
+    }
+    assert.deepEqual(failures, []);
+  });
+}
+
+test("A: a long split predecessor wraps into the available plot even above the phone breakpoint", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 768, height: 900 } });
+  const name = "Regional Federation of Independent Observatories, Marine Archives, Field Research Stations, and Tidal Monitoring Laboratories";
+  await page.evaluate(async name => {
+    const { createTimeline, resetTimelineView } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const { stationLog, timelineOptions } = await import("/demo/fixtures.mjs");
+    const model = createTimeline({
+      nodes: stationLog.nodes.filter(n => n.id === "shoal" || n.id === "east"),
+      edges: stationLog.edges.filter(e => e.id === "east-split"),
+    }, { ...timelineOptions, lanes: { order: ["shoal", "east"], of: node => node.id } });
+    if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+    const host = document.createElement("main");
+    document.body.replaceChildren(host);
+    mountTimeline(host, model.value, {
+      nodeLabel: n => n.id === "shoal" ? name : n.label,
+      initialView: { ...resetTimelineView(model.value), orientation: "horizontal" },
+      presentationData: {}, motion: { level: "off" },
+    });
+  }, name);
+  await nextFrame(page);
+  const label = page.locator(".gt-labels .gt-route-origin-name");
+  assert.equal(await label.textContent({ timeout: 2000 }), name);
+  assert.ok(await label.evaluate(el => {
+    const plot = el.closest(".gt-viewport");
+    const viewport = plot.getBoundingClientRect();
+    const axis = el.closest(".graphiti-timeline").querySelector(".gt-axis").getBoundingClientRect();
+    const dot = plot.querySelector(".gt-detail-terminals .gt-route-source").getBoundingClientRect();
+    const x = dot.x + dot.width / 2, y = dot.y + dot.height / 2;
+    const bounds = el.getBoundingClientRect();
+    const text = document.createRange();
+    text.selectNodeContents(el);
+    const lines = Array.from(text.getClientRects());
+    const coversCard = [...plot.querySelectorAll(".gt-labels .gt-label")].some(card => {
+      const b = card.getBoundingClientRect();
+      return b.width && b.height && b.left + .5 < bounds.right && bounds.left + .5 < b.right &&
+        b.top + .5 < bounds.bottom && bounds.top + .5 < b.bottom;
+    });
+    return lines.length > 1 && lines.every(line => line.right <= bounds.right + .5 && line.bottom <= bounds.bottom + .5) &&
+      bounds.left >= viewport.left && bounds.right <= viewport.right && bounds.top >= axis.bottom &&
+      bounds.bottom <= viewport.bottom && !coversCard &&
+      Math.hypot(Math.max(bounds.left - x, 0, x - bounds.right), Math.max(bounds.top - y, 0, y - bounds.bottom)) <= 56;
+  }), "the full name fits near the dated source without covering a card");
+});
 
 test("L: detail wires retain dated fan-outs and name both tips of a distant connection", async (t) => {
   const page = await pageFor(t, { viewport: { width: 1440, height: 900 },
@@ -65,10 +665,27 @@ test("L: grouped sources connect from the shared lifespan band in both orientati
     const band = page.locator('.gt-lifespan[data-gt-mark*="zone-uk"][data-gt-mark*="zone-us"] .gt-lifespan-band');
     assert.equal(await band.count(), 1);
     const track = await band.getAttribute(`${cross}1`);
+    const paths = [];
     for (const zone of ["zone-uk", "zone-us"]) {
       const dot = page.locator(`.gt-calendar-route[data-route-ids*="${zone}>bizone"] .gt-route-source`);
       assert.equal(await dot.getAttribute(`c${cross}`), track);
+      const path = await page.locator(`.gt-calendar-route[data-route-ids*="${zone}>bizone"] path.gt-route[d*=" C "]`)
+        .evaluate(p => {
+          const length = p.getTotalLength();
+          const at = (offset) => {
+            const { x, y } = p.getPointAtLength(offset);
+            return [x, y];
+          };
+          return { start: at(0), middle: at(length / 2), end: at(length) };
+        });
+      paths.push(path);
     }
+    const [british, american] = paths;
+    assert.deepEqual(british.start, american.start, "both same-date junctions remain on the shared rail");
+    assert.ok(Math.hypot(british.end[0] - american.end[0], british.end[1] - american.end[1]) < .1,
+      "both inputs reach the same port");
+    assert.ok(Math.hypot(british.middle[0] - american.middle[0], british.middle[1] - american.middle[1]) > 6,
+      "the grouped inputs visibly fan apart beyond the paint gap");
   }
 });
 
@@ -236,7 +853,7 @@ function inspectWirePaint(path) {
   return { sourceOnTop: origin[0]?.matches(".gt-route-source"), crossingOnTop: null };
 }
 
-test("L: page scrolling swaps an adjacent-lane curve for named tips and restores it", async (t) => {
+test("L: page scrolling swaps an adjacent-lane curve for the visible endpoint's named tip and restores it", async (t) => {
   const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
   // Force one conditional tip off the plot regardless of platform font metrics; Key and lists keeps it reachable.
   await page.addStyleTag({ content: '#states .gt-measure [aria-label="To Second Austrian Republic"] { min-width: 100000px; }' });
@@ -266,7 +883,7 @@ test("L: page scrolling swaps an adjacent-lane curve for named tips and restores
       assert.ok(crossings.includes(true), "at least one visible curve crosses a lifespan");
       assert.ok(!crossings.includes(false), "a lifespan must not cover the crossing gap");
     }
-    assert.deepEqual(await tips.allTextContents(), clipped ? ["From Nazi Germany"] : [], position);
+    assert.deepEqual(await tips.allTextContents(), position === "onlyTarget" ? ["From Nazi Germany"] : [], position);
   }
   await page.evaluate((y) => window.scrollTo(0, y), positions.onlyTarget);
   await nextFrame(page);

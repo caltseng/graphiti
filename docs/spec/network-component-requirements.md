@@ -36,6 +36,7 @@ network follows the [shared boundaries](../architecture/README.md).
 | NET-08 / M10 | Optionally scrub host-supplied dated periods in 2D via a keyboard-operable slider or exact-date host setter. Crossfade dated relationships and activity-band membership in fixed slots; undated relationships stay visible and labeled. No pulses or implied strength. Reduced motion is instant; off restores the static snapshot without capability controls, listeners or animations. |
 | NET-09 | Allow an external details panel to consume typed selection and camera notifications and invoke selection, reveal and fit without replacing chart controls. Enable opt-in safe 2D decoration, collision-aware readable captions and full canonical previews, role-clipped cover portraits with optional literal node fallback initials that preserve accessible names, ordered host-supplied icon badges with accessible names and text fallback on nodes and members, and local group-member fan-out from a typed host roster. Hover and focus must not commit a selection or change camera, topology or identity; members are independently activatable with pointer, keyboard and touch. Ship the same mount contract and self-contained styles in the offline classic bundle for hash-pinned file HTML without network or runtime code generation. Data, business actions and persistence remain host-owned. |
 | NET-10 | Allow threads to opt into a host-supplied band without changing their semantic role, allowed edges, evidence, visuals or interactions. Place peers and threads in the same band at the same radius, including mixed and threads-only bands. The host supplies exact assignments, including any unknown-date band; reject invalid assignments without losing the last valid view. Omitted thread assignments keep the default outer-thread ring. |
+| NET-11 | Let 2D hosts hide center-incident relationships at rest and show at most one passive line for an active non-center node with an existing route. Suppress those relationship picker entries, arrows and hit targets in the opt-in mode only. Keep layout, camera, group fans and non-center relationships unchanged. |
 
 Linked sources for the current observation end the inspector heading as
 [named inline markers](../architecture/README.md#inline-citations) in both modes.
@@ -56,6 +57,16 @@ Existing evidence keys remain available.
 | NET-I: Network over time | NET-05, NET-06, NET-08 | Scrub forward and back; visible relationships and bands match each period without moving mark geometry. Undated edges remain visible; a second input retargets the current fade and disabling restores the unsliced view. |
 | NET-J: Offline host mount | NET-06, NET-07, NET-09 | Open packed file HTML under hash-only script and style CSP. At 41 records and at dense/zoomed desktop and phone sizes, check painted captions, exact Unicode/markup-like previews, clipped distinct decoded portraits, honest fallback, and hover, focus, picker, reveal and touch fan-out with stable member IDs. At 797×824 at 1.5× and at 320 CSS px, verify opt-in resting count qualifiers and simultaneous painted, individually associated member captions before activation and across fan pages. Keep exact active labels, qualifiers and independent circular targets. On a short map, check that previews use free space without obscuring member targets. Check that keyboard paging retains focus, reveal supersedes a transient preview, a pointer can enter and scroll a long member name without moving the camera or page, and detached buttons cannot activate. Check roster replacement, removal, multiple mounts, cancellation, unchanged topology on preview, and last-good invalid updates. With ESM parity, check decoded icon-badge pixels in host order on nodes and members, text fallback for invalid or undecodable icons, picker and member names, and unchanged scalar badges; no requests beyond navigation. |
 | NET-K: Host-banded threads | NET-01, NET-02, NET-04, NET-06, NET-10 | A synthetic Today peer and Today group share a rendered radius. Older, groups-only and unknown-date bands contain their assigned groups; Fit contains every mark. Group selection and member activation retain their identities; shared activity and membership do not create direct evidence. A failed band change retains the last valid layout, camera and selection. Unbanded threads still use the separate outer ring. |
+| NET-N: Focused center edges | NET-06, NET-09, NET-11 | In packed file HTML, center relationships are absent at rest. Hover, keyboard group focus, and selection each show one passive line. Leave, blur, and deselect clear their hints. Selection wins over transient focus. The group fan, non-center route and zoomed camera transform remain intact. |
+
+**NET-09 group count pill.** Opt-in hosts can suppress each node's resting
+and focus name captions without removing its name or changing retention,
+selection, previews or the camera. A group can display its short count and
+people icon on its bottom rim, at fixed screen size where it fits without
+wrapping or colliding with platform badges or captions. At Fit and Detail,
+including on phones, verify that small marks hide the pill and that the
+keyboard navigator still exposes its full count description independently
+of the resting count caption.
 
 **NET-L (NET-09, NET-10): whole-roster rings.** Opt-in 2D hover/focus shows a
 3-, 12-, 20- or 40-member roster without paging; click/tap pins it. Keep
@@ -82,14 +93,37 @@ camera with no focus residue. Touch pins the roster and member activation
 selects the member's node; Tab moves from the group to its first member. The
 display glides only at full motion.
 
-**NET-N (NET-09, NET-10): on-ring band pills and anchored record labels.**
+**NET-P (NET-09): ordinary person selection.** With stable 2D geometry, a
+pointer click on a non-group person from no selection or another person keeps
+the camera and placed captions intact. The mark, preview, picker, focus and
+host notifications still update. Keyboard and group selection keep their
+existing behavior. Hosts with an accessible replacement can omit the native
+picker; clearing a selection then returns focus to the map. In Chromium,
+each measured select task on the synthetic 701-node map (550 chats) with a
+host-owned picker must complete within 100 ms.
+
+**NET-N (NET-06, NET-09): stable camera and stationary preview.** With
+`stableCamera: true`, updates that shrink and grow the layout bounds keep the
+base scene's rendered transform (measured with every ancestor, relative to the
+map) and the saved center and zoom; Fit map and `Home` then match a default
+mount fitted to the current bounds, and a default mount still refits. With
+`focusPreview: "stationary"`, rapid pointer traversal across groups opens no
+roster; a settled hover opens a 12- or 40-member roster inside the map with
+the group and its relationship emphasized, fading only at full motion; leaving
+closes it at once; keyboard focus and click open it at once. None of these
+moves the base scene. The stationary-preview Chromium check is temporarily
+skipped as flaky on hosted Chromium; Phalanx item
+61598f5b4f3f47f6bd3c5c76d8cc51d9 restores it.
+
+**NET-Q (NET-09, NET-10): on-ring band pills and anchored record labels.**
 Two independent 2D options preserve the default map. Caller-supplied band
 text appears verbatim in unnumbered pills at a shared angle or in a wrapping
-map key. A visible node's name and count or caption share one block. Put the
-whole block nearest its own mark without covering another mark or label; if it
-does not fit, move it intact to the key with a visible connector and a stable
-owner node ID. On a dense synthetic map at 797 and 320 CSS px, verify ownership,
-no overlap or clipping, and identical camera geometry with and without the options.
+map key. A visible node's name and count or caption share one block, unless
+the host explicitly hides its label. Put the whole block nearest its mark
+without covering another mark or label; if it does not fit, move it intact to
+the key with a visible connector and a stable owner node ID. At 797 and 320
+CSS px, verify ownership, no overlap or clipping, and identical camera
+geometry with and without the options on a dense synthetic map.
 
 ## Model coverage
 

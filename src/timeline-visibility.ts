@@ -41,7 +41,7 @@ export function plotVisibility(initial: PlotBounds) {
       layers.set(node, layer);
       syncLayer(node, layer);
     },
-    forget(node: HTMLElement) {
+    forget(node: HTMLElement | SVGElement) {
       if (layers.delete(node)) node.style.removeProperty("display");
     },
     update(box: PlotBounds, moving: boolean, force = false) {
