@@ -381,7 +381,9 @@ angle, then nearby angles on each ring. A label that cannot fit in full appears
 once in a wrapping key immediately below the map, outside its drawing area.
 The key uses actual ring numbers from the center outward, including gaps for
 unlabeled rings, and names the separate unbanded threads ring explicitly.
-It takes no space when all labels fit and does not move or shrink the map.
+Entries preserve host whitespace and wrap it within the key rather than letting
+spaces hang past its edge. The key takes no space when all labels fit and does
+not move or shrink the map.
 
 Set `memberFan: "focus"` to open the same whole-roster rings as a
 [focus view](../design/mocks/network/focus.svg). Opening a group keeps the
