@@ -482,9 +482,7 @@ test("NET-N: a stable camera keeps the rendered scene across changed bounds unti
   assertSameMatrix(stable.home, standard.home, "Home");
 });
 
-// Disabled while flaky on hosted Chromium ("40: rapid traversal"); Phalanx item
-// 61598f5b4f3f47f6bd3c5c76d8cc51d9 restabilizes and re-enables it.
-test.skip("NET-N: a stationary focus preview waits for intent and never moves the scene", async (t) => {
+test("NET-N: a stationary focus preview waits for intent and never moves the scene", async (t) => {
   const page = await open(t, { reducedMotion: "no-preference" });
   await page.evaluate(async () => {
     window.GraphitiNetwork = await import("/dist/network-browser.js");
@@ -510,6 +508,8 @@ test.skip("NET-N: a stationary focus preview waits for intent and never moves th
   });
   for (const size of [12, 40]) {
     await page.evaluate(focusDashboard, { hostId: "stationary-test", motion: "full", focusPreview: "stationary", size });
+    // Each remount starts with a provisional camera until its first resize.
+    await waitForMapLayout(map);
     const fan = map.getByRole("group", { name: "Members of Greece trip" });
     const members = fan.getByRole("button");
     const still = await sceneMatrix(map);
