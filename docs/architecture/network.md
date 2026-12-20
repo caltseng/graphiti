@@ -399,6 +399,23 @@ and click open the roster immediately. At full motion the roster fades in
 over 160 ms; reduced motion (the host setting or `prefers-reduced-motion`)
 shows it at once. The default, `"fit"`, keeps the fitted display above.
 
+#### Person selection
+
+An ordinary 2D pointer click from no selection or another non-group person
+updates the selected mark and preview without rewriting the scene transform
+or moving placed captions. The preview can overlay a resting caption instead
+of repositioning labels across the map. Group interactions, keyboard/picker
+selection, transitions that finish in-flight geometry changes and explicit
+camera changes keep the full layout path. Host selection and view callbacks
+keep their existing order and state.
+
+`showPicker: false` omits the built-in native picker in both browser bundles.
+It is independent of `showDetails`. Use it only when the host provides an
+accessible way to find and select both nodes and relationships; call the
+mount's typed `select` method for those choices. Without a picker, clearing
+through the built-in details or map keyboard controls focuses the active map.
+The public `clearSelection()` method still leaves focus with the caller.
+
 #### Icon badges
 
 ```ts

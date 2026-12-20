@@ -59,6 +59,8 @@ export interface NetworkBrowserOptions<N extends NetworkNode, E extends NetworkE
   readonly citations?: (selection: NetworkSelection<N, E>, observation: O) => readonly ChartCitation[] | undefined;
   readonly renderDetails?: (container: HTMLElement, selection: NetworkSelection<N, E>, observation: O) => void;
   readonly showDetails?: boolean;
+  /** Omit the built-in picker when the host supplies an accessible equivalent. Defaults to true. */
+  readonly showPicker?: boolean;
   readonly onSelectionChange?: (change: NetworkSelectionChange<N, E, O>) => void;
   readonly onViewChange?: (change: NetworkViewChange) => void;
   readonly onMemberActivate?: (activation: NetworkMemberActivation<N, O>) => void;
@@ -205,10 +207,8 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   const empty = el(doc, "p", "gn-empty", "No records for this observation.");
   map.append(svg, empty);
   const info = el(doc, "div", "gn-info");
-  const chooser = el(doc, "label", "gn-chooser", "Find a node or relationship");
-  const picker = el(doc, "select");
+  const picker = options.showPicker === false ? undefined : el(doc, "select");
   const entrance = chartEntrance(root, motion);
-  chooser.append(picker);
   const inspector = el(doc, "div", "gn-inspector");
   const details = el(doc, "div", "gn-details");
   const status = el(doc, "p", "gn-status");
@@ -216,7 +216,11 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   const clear = button(doc, "Clear selection", clearSelection, signal);
   const reveal = button(doc, "Reveal selection", revealSelection, signal);
   inspector.append(clear, reveal, details);
-  info.append(chooser);
+  if (picker) {
+    const chooser = el(doc, "label", "gn-chooser", "Find a node or relationship");
+    chooser.append(picker);
+    info.append(chooser);
+  }
   if (options.showDetails !== false) info.append(inspector);
   const bandOverflow = options.memberFan === "focus" && options.presentRing
     ? el(doc, "ul", "gn-band-overflow") : undefined;
@@ -482,7 +486,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   function presentSelection(scene?: NetworkScene) {
     presentSpatial(scene);
     const entry = entries.get(selected);
-    picker.value = selected;
+    if (picker) picker.value = selected;
     if (options.showDetails === false) return;
     inspector.hidden = !entry;
     details.replaceChildren();
@@ -520,11 +524,16 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
       options.renderDetails(custom, entry, layout.observation);
     }
   }
-  function select(key: string, from?: HTMLElement, focus?: HTMLElement) {
+  function select(key: string, from?: HTMLElement, focus?: HTMLElement, pointer = false) {
     if (!active) return false;
     const entry = entries.get(key);
     if (!entry) return false;
     const changed = key !== selected;
+    const prior = entries.get(selected);
+    const keepCaptions = pointer && mode === "2d" && entry.kind === "node" && entry.record.role !== "thread" &&
+      (!prior || (prior.kind === "node" && prior.record.role !== "thread")) &&
+      !changes.running() && !scene.hasAttribute("data-network-fading") &&
+      (!compound || compound.canKeepCaptions(entry.record.id));
     changes.stop();
     fades.finish();
     marks.get(selected)?.classList.remove("gn-selected");
@@ -534,7 +543,11 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     drawCenterHint();
     marks.get(key)?.classList.add("gn-selected");
     presentSelection();
-    drawCamera();
+    if (keepCaptions) {
+      notifyView();
+      drawMapLabel(scale(), entry);
+      compound?.drawSelection();
+    } else drawCamera();
     status.textContent = `Selected ${selectionText(entry)}.`;
     focus?.focus({ preventScroll: true });
     if (changed) notifySelection("select");
@@ -552,7 +565,8 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     drawCamera();
     const activeMap = spatial?.mode === "3d" ? spatial.map : map;
     if (restoreFocus) {
-      (origin?.isConnected && (origin === picker || origin === activeMap) ? origin : picker).focus({ preventScroll: true });
+      if (origin?.isConnected && (origin === picker || origin === activeMap)) origin.focus({ preventScroll: true });
+      else focusList();
     }
     origin = undefined;
     status.textContent = "Selection cleared.";
@@ -615,10 +629,12 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     entries = new Map();
     marks = new Map();
     placements = new Map(layout.nodes.map((point) => [point.node.id, point]));
-    const placeholder = el(doc, "option", "", "No selection");
-    placeholder.value = "";
-    picker.replaceChildren(placeholder);
-    picker.disabled = !layout.nodes.length;
+    if (picker) {
+      const placeholder = el(doc, "option", "", "No selection");
+      placeholder.value = "";
+      picker.replaceChildren(placeholder);
+      picker.disabled = !layout.nodes.length;
+    }
     const bandCaptions: { radius: number; label: string; key: string }[] = [];
     const ring = (identity: NetworkRing, radius: number, className: string, key: string) => {
       const style = options.presentRing?.(identity, layout.observation);
@@ -633,6 +649,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     if (layout.threads) ring({ kind: "threads" }, layout.threads.radius, "gn-ring gn-thread-ring", "Threads ring");
     if (!layersAttached && temporal) scene.append(temporal.edges, temporal.nodes);
     const group = (name: string) => {
+      if (!picker) return undefined;
       const result = el(doc, "optgroup");
       result.label = name;
       picker.append(result);
@@ -641,7 +658,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     const nodes = group("Nodes");
     const edges = group("Relationships");
     const nextMarks = new Set<SVGElement>();
-    function register(entry: NetworkSelection<N, E>, group: HTMLOptGroupElement, label: string,
+    function register(entry: NetworkSelection<N, E>, group: HTMLOptGroupElement | undefined, label: string,
       geometry: string, draw: () => SVGElement) {
       const key = keyOf({ kind: entry.kind, id: entry.record.id });
       const variant = temporal ? JSON.stringify([key, geometry]) : "";
@@ -658,9 +675,11 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
       marks.set(key, mark);
       hits.set(mark, key);
       mark.classList.toggle("gn-selected", key === selected);
-      const option = el(doc, "option", "", label);
-      option.value = key;
-      group.append(option);
+      if (group) {
+        const option = el(doc, "option", "", label);
+        option.value = key;
+        group.append(option);
+      }
       if (!mark.parentNode) (temporal?.[entry.kind === "node" ? "nodes" : "edges"] ?? scene).append(mark);
       if (temporal) nextMarks.add(mark);
       return mark;
@@ -879,7 +898,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   map.addEventListener("click", (event) => {
     for (const target of event.composedPath()) {
       const key = hits.get(target);
-      if (key && marks.get(key) === target && select(key, map, map)) break;
+      if (key && marks.get(key) === target && select(key, map, map, event.detail > 0)) break;
     }
   }, { signal });
   if (compound) {
@@ -903,7 +922,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     map.addEventListener("pointerleave", () => pointCenterHint(), { signal });
     map.addEventListener("pointercancel", () => pointCenterHint(), { signal });
   }
-  picker.addEventListener("change", () => {
+  picker?.addEventListener("change", () => {
     if (!picker.value) clearSelection();
     else select(picker.value, picker);
   }, { signal });
@@ -936,7 +955,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     drawCamera();
   });
   const feedback = edgeFeedback(root, motion, (target) => {
-    if (target === picker) return picker.value || undefined;
+    if (picker && target === picker) return picker.value || undefined;
     const mark = target instanceof win.Element && target.closest(".gn-node, .gn-edge");
     return mark instanceof win.SVGElement && scene.contains(mark) ? hits.get(mark) : undefined;
   }, (key) => {
@@ -962,7 +981,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   host.append(root);
   resize.observe(map);
   function focusList() {
-    (picker.disabled ? spatial?.mode === "3d" ? spatial.map : map : picker).focus({ preventScroll: true });
+    (picker && !picker.disabled ? picker : spatial?.mode === "3d" ? spatial.map : map).focus({ preventScroll: true });
   }
   if (adapter && initialScene?.ok) {
     spatial = adapter.mount({ map, controls, signal }, initialScene.value, {
@@ -1037,7 +1056,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
         else focusList();
       }
       if (!retained) origin = undefined;
-      if (focused === picker && picker.disabled) focusList();
+      if (picker?.disabled && focused === picker) focusList();
       if (previous) changes.play(previous);
       else appear();
       status.textContent = hadSelection && !retained ? "Selection cleared: record is not in the new observation." : "Observation updated.";

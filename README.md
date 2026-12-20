@@ -279,6 +279,13 @@ and `provenance.json`; the manifest records the source commit, run, tool version
 size, and SHA-512 (hex and npm integrity format). Verify the downloaded tarball
 against that manifest before installing it. Nothing is published to npm.
 
+The [network person-selection fast path](docs/architecture/network.md#person-selection)
+needs no host option. A large dashboard with its own accessible node and
+relationship picker can set `showPicker: false` to avoid laying out the native
+picker on selection. To adopt offline, upgrade to the pack for the intended
+commit, regenerate the HTML with the packed classic script and CSS, and
+recompute the CSP hashes from the exact emitted script and style text.
+
 After `npm run build`, run `npm pack` and install the resulting
 `graphiti-0.0.0.tgz` in a separate local host with
 `npm install --offline --ignore-scripts <path-to-tarball>`. The tarball contains

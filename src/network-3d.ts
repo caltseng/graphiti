@@ -49,7 +49,8 @@ export function mountNetwork3D<N extends NetworkNode, E extends NetworkEdge, O e
       toolbar.setAttribute("aria-label", "3D network camera");
       const help = el(doc, "p", "gn-spatial-help", "Drag to orbit, Shift+drag to pan, and scroll to zoom. "
         + "One finger orbits; two fingers pan and pinch. Ring order is unchanged. Height is decorative, not frequency, "
-        + "recency or closeness. Use the picker for exact values and hidden records.");
+        + "recency or closeness."
+        + (options.showPicker === false ? "" : " Use the picker for exact values and hidden records."));
       const warning = createSpatialStatus(doc, "gn-spatial-help", true);
       controls.before(modes);
       controls.after(toolbar, help, warning.element);
@@ -57,7 +58,8 @@ export function mountNetwork3D<N extends NetworkNode, E extends NetworkEdge, O e
       stage.tabIndex = 0;
       stage.setAttribute("role", "region");
       stage.setAttribute("aria-label", `${options.name} 3D map; arrows orbit, Shift plus arrows pan, `
-        + "plus and minus zoom, Home resets. The picker contains all records.");
+        + "plus and minus zoom, Home resets."
+        + (options.showPicker === false ? "" : " The picker contains all records."));
       const canvas = el(doc, "canvas");
       canvas.setAttribute("aria-hidden", "true");
       const label = el(doc, "p", "gn-spatial-label");
@@ -91,7 +93,8 @@ export function mountNetwork3D<N extends NetworkNode, E extends NetworkEdge, O e
         const moveFocus = focus === depth || stage.contains(focus) || toolbar.contains(focus);
         canEnter = false;
         mode = "2d";
-        warning.show(`3D unavailable: ${error.message.replace(/[.!?]+$/, "")}. Use the 2D map or record picker.`);
+        warning.show(`3D unavailable: ${error.message.replace(/[.!?]+$/, "")}. Use the 2D map`
+          + (options.showPicker === false ? "." : " or record picker."));
         display();
         if (signal.aborted) return;
         if (moveFocus) events.focusList();
