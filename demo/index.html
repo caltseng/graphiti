@@ -20,6 +20,7 @@
     <script type="module" src="/demo/dense-gallery.mjs"></script>
     <script type="module" src="/demo/ww2-gallery.mjs"></script>
     <script type="module" src="/demo/production-timeline.mjs"></script>
+    <script type="module" src="/demo/named-timeline.mjs"></script>
   </head>
   <body>
     <header class="mast">
@@ -208,6 +209,23 @@
           <button type="button" id="observatory-filter" aria-pressed="false">Show alternate districts</button>
         </div>
         <div id="production-timeline"></div>
+      </section>
+      <section aria-labelledby="named-timeline-title" class="feature" id="named-timeline-exhibit">
+        <h2 id="named-timeline-title">Named timeline lineage</h2>
+        <p>A fictional church-history-shaped fixture. Select a tradition to open it, then zoom in or select an era to see individual churches.</p>
+        <form class="mode-bar" id="named-timeline-options">
+          <label>Reveal <select name="reveal"><option value="eras-first">Eras first</option><option value="churches-by-era">Churches grouped by era</option></select></label>
+          <label>Minimum row height <input type="number" name="minRowHeight" min="1" value="62"></label>
+          <label>Minimum column width <input type="number" name="minColumnWidth" min="1" value="148"></label>
+          <label>Row header width <input type="number" name="rowHeaderWidth" min="1" value="260"></label>
+          <label>Column header width <input type="number" name="columnHeaderWidth" min="1" value="156"></label>
+          <label><input type="checkbox" name="showLineageNote" checked> Lineage notes</label>
+          <label>Landmarks <select name="landmarks"><option value="on">On</option><option value="off">Off</option><option value="custom">Custom list</option></select></label>
+          <label>Era names <select name="eraNames"><option value="shorten">Shorten to fit</option><option value="full">Full names only</option></select></label>
+          <label>Default orientation <select name="defaultOrientation"><option value="horizontal">Horizontal</option><option value="vertical">Vertical</option></select></label>
+        </form>
+        <div id="named-timeline"></div>
+        <p id="named-timeline-details" aria-live="polite">Select a church to see its details.</p>
       </section>
       <p class="footnote">Only the World War II exhibits use public historical facts. See the <a href="/demo/ww2-fixtures.mjs">source notes and alternative dates</a>. Other records are fictional. The gallery loads only local assets.</p>
       <p><a href="/globe">Explore the standalone signal routes globe</a></p>

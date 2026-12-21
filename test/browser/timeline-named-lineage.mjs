@@ -1,0 +1,377 @@
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { test } from "node:test";
+import { nextFrame, pageFor } from "./timeline-helpers.mjs";
+
+async function gallery(t, width = 1440) {
+  const page = await pageFor(t, {
+    viewport: { width, height: 900 },
+    ...(process.env.GRAPHITI_LINEAGE_VIDEO && width === 1440
+      ? { recordVideo: { dir: process.env.GRAPHITI_LINEAGE_VIDEO, size: { width, height: 900 } } } : {}),
+  });
+  page.setDefaultTimeout(5000);
+  const host = page.locator("#named-timeline");
+  await page.waitForFunction(() => {
+    const host = document.getElementById("named-timeline");
+    if (host.querySelector("[data-gt-reveal]")) return true;
+    host.scrollIntoView({ block: "center" });
+    return false;
+  });
+  await host.locator('[data-gt-reveal="overview"]').waitFor();
+  return { page, host, plot: host.locator(".gt-viewport"), form: page.locator("#named-timeline-options") };
+}
+
+async function capture(host, orientation, level) {
+  const dir = process.env.GRAPHITI_LINEAGE_CAPTURES;
+  if (!dir) return;
+  await host.page().mouse.move(0, 0);
+  await host.scrollIntoViewIfNeeded();
+  await host.screenshot({ path: join(dir, `${orientation}-${level}.png`) });
+}
+
+async function checkCaptionClearance(host) {
+  const intersections = await host.locator(".gt-named-plot").evaluate(plot => {
+    const vertical = plot.closest(".gt-viewport").dataset.orientation === "vertical";
+    return [...plot.querySelectorAll(".gt-named-era")].flatMap(text => {
+      const { x, y, width, height } = text.getBBox();
+      return [...plot.querySelectorAll(".gt-named-wire")].flatMap(path => {
+        const { x: a, y: b, width: w, height: h } = path.getBBox();
+        const overlap = vertical ? b > y && b < y + height && a < x + width && a + w > x :
+          a > x && a < x + width && b < y + height && b + h > y;
+        return overlap ? [text.textContent] : [];
+      });
+    });
+  });
+  assert.deepEqual(intersections, []);
+}
+
+async function paintTime(host, action, match) {
+  await host.evaluate(el => { el.dataset.testStart = performance.now(); });
+  await action();
+  if (match) await match.waitFor();
+  await nextFrame(host.page());
+  return host.evaluate(el => Math.round(performance.now() - Number(el.dataset.testStart)));
+}
+
+async function checkHeaders(host) {
+  const defects = await host.locator(".gt-named-header > *").evaluateAll(labels => labels.flatMap(label => {
+    const text = label.getBoundingClientRect(), cell = label.parentNode.getBoundingClientRect();
+    const clipped = !label.classList.contains("gt-named-note") && label.scrollWidth > label.clientWidth + 1;
+    return text.height === 0 || clipped || text.bottom > cell.bottom ||
+      text.top < cell.top ? [label.textContent] : [];
+  }));
+  assert.deepEqual(defects, []);
+}
+
+for (const orientation of ["horizontal", "vertical"]) {
+  test(`Named lineage progression, dated merger, and host selection (${orientation})`, async t => {
+    const { page, host, plot, form } = await gallery(t);
+    if (orientation === "vertical") {
+      await form.getByLabel("Default orientation").selectOption(orientation);
+      await host.locator('.gt-viewport[data-orientation="vertical"]').waitFor();
+    }
+    const headers = host.locator(".gt-named-header");
+    assert.equal(await host.locator(".gt-named-header[data-gt-lineage-node]").count(), 0);
+    assert.ok(await host.locator(".gt-named-wire").count());
+    await checkCaptionClearance(host);
+    await capture(host, orientation, "overview");
+    for (const key of ["lane:Eastern", "lane:United"]) {
+      await plot.evaluate((element, key) => {
+        const end = key === "lane:United" ? 1e6 : 0;
+        element.scrollTo(end, end);
+      }, key);
+      await host.locator(`[data-gt-track="${key}"]`).waitFor();
+      await checkHeaders(host);
+    }
+    await plot.evaluate(el => el.scrollTo(0, 0));
+    await nextFrame(page);
+    const erasMs = await paintTime(host, () => host.getByRole("button", { name: "Lutheran", exact: true }).click(),
+      host.locator('[data-gt-reveal="eras"]'));
+    assert.equal(await headers.count(), 3);
+    await checkHeaders(host);
+    await capture(host, orientation, "eras");
+    const churchesMs = await paintTime(host, () => host.getByRole("button", { name: "Synod mergers and realignment", exact: true }).click(),
+      host.locator('[data-gt-reveal="churches"]'));
+    assert.equal(await host.locator('.gt-named-header[data-gt-lineage-node="reformation"]').count(), 1);
+    await checkHeaders(host);
+    await capture(host, orientation, "churches");
+    const successor = host.locator('[data-gt-lineage-node="evangelical"]');
+    if (!await successor.count()) {
+      await plot.evaluate(el => el.scrollTo(1e6, 1e6));
+      await nextFrame(page);
+    }
+    await successor.scrollIntoViewIfNeeded();
+    await successor.focus();
+    const geometry = await (await page.waitForFunction(() => {
+      const plot = document.querySelector("#named-timeline .gt-named-plot");
+      const path = plot?.querySelector('[data-gt-lineage-edge="american-evangelical"]');
+      const receiver = plot?.querySelector('[data-gt-lineage-bar="evangelical"]');
+      if (!path || !receiver) return false;
+      const d = path.getAttribute("d").match(/-?[\d.]+/g).map(Number);
+      const index = plot.closest(".gt-viewport").dataset.orientation === "vertical" ? 1 : 0;
+      return { actual: d.at(-2 + index), expected: Number(receiver.getAttribute(index ? "y1" : "x1")),
+        cross: d.at(-1 - index), track: Number(receiver.getAttribute(index ? "x1" : "y1")) };
+    })).jsonValue();
+    assert.ok(Math.abs(geometry.actual - geometry.expected) <= 2, JSON.stringify(geometry));
+    assert.equal(geometry.cross, geometry.track);
+    await successor.hover();
+    assert.equal(await host.locator('[data-gt-lineage-node="american"]').evaluate(el => el.classList.contains("gt-named-dim")), false);
+    assert.equal(await host.locator('[data-gt-lineage-node="northern"]').evaluate(el => el.classList.contains("gt-named-dim")), true);
+    const before = await host.locator(".gt-range").textContent();
+    await successor.click();
+    assert.equal(await host.locator(".gt-range").textContent(), before);
+    assert.match(await page.locator("#named-timeline-details").textContent(), /American Lutheran Fellowship merged into/);
+    assert.ok(await host.locator(".gt-named-header.gt-named-dim").count());
+    await plot.scrollIntoViewIfNeeded();
+    const box = await plot.boundingBox();
+    const x = box.x + box.width * .55, y = box.y + box.height * .55;
+    const panMs = await paintTime(host, async () => {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + (orientation === "horizontal" ? 62 : 0),
+        y + (orientation === "vertical" ? 62 : 0), { steps: 3 });
+      await page.mouse.up();
+    });
+    assert.notEqual(await host.locator(".gt-range").textContent(), before);
+    assert.ok(erasMs < 450 && churchesMs < 450 && panMs < 450, JSON.stringify({ erasMs, churchesMs, panMs }));
+    t.diagnostic(JSON.stringify({ orientation, erasMs, churchesMs, panMs }));
+  });
+}
+
+test("A wide era opens churches by keyboard without leaving focus or dimming hidden selections", async t => {
+  const { page, host, plot } = await gallery(t);
+  await host.getByRole("button", { name: "Zoom in", exact: true }).click();
+  await host.locator('[data-gt-reveal="eras"]').waitFor();
+  await host.getByRole("button", { name: "Reformation and European expansion", exact: true }).press("Enter");
+  await host.locator('[data-gt-reveal="churches"]').waitFor();
+  assert.ok(await plot.evaluate(el => document.activeElement === el));
+  await host.locator('[data-gt-lineage-node="reformation"]').press("Enter");
+  assert.match(await page.locator("#named-timeline-details").textContent(), /Lutheran Reformation/);
+  await host.getByRole("button", { name: "Zoom out", exact: true }).click();
+  await host.locator('[data-gt-reveal="eras"]').waitFor();
+  assert.equal(await host.locator(".gt-named-header.gt-named-dim").count(), 0);
+  assert.match(await page.locator("#named-timeline-details").textContent(), /Lutheran Reformation/);
+});
+
+const longName = "Northern Lutheran Congregations National Association for Independent Reformation Churches and Regional Mission Fellowships in the Continental Synod";
+
+async function narrowVertical(t, maxPlotHeight) {
+  const page = await pageFor(t, { viewport: { width: 390, height: 900 } });
+  await page.evaluate(async ({ name, maxPlotHeight }) => {
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const { lineageFixture } = await import("/demo/named-timeline.mjs");
+    const { timeline, eras } = lineageFixture(40);
+    const host = document.createElement("div");
+    host.id = "named-probe";
+    document.querySelector("main").prepend(host);
+    const mounted = mountTimeline(host, timeline, {
+      name: "Named probe", inspector: false, maxPlotHeight,
+      namedLineage: { defaultOrientation: "vertical", minColumnWidth: 68, columnHeaderWidth: 68 },
+      nodeLabel: node => node.id === "northern" ? name : node.label,
+      presentationData: { eras },
+      onViewChange: view => { host.dataset.selected = view.selection?.id ?? ""; },
+    });
+    host.timeline = mounted;
+  }, { name: longName, maxPlotHeight });
+  const host = page.locator("#named-probe");
+  await host.getByRole("button", { name: "Lutheran", exact: true }).click();
+  return { page, host };
+}
+
+async function verticalGeometry(plot, x) {
+  return plot.evaluate((el, x) => {
+    const line = [...el.querySelectorAll(".gt-named-grid")].find(line => line.y1.baseVal.value !== line.y2.baseVal.value);
+    const box = el.getBoundingClientRect();
+    x ??= box.left + el.clientLeft + 150;
+    const tracks = [...el.querySelectorAll(".gt-named-header[data-gt-lineage-node]")];
+    const header = tracks.find(header => {
+      const { left, right } = header.getBoundingClientRect();
+      return left <= x && x < right;
+    });
+    const track = header?.getBoundingClientRect();
+    return { domain: el.closest("#named-probe").timeline.getView().domain, level: el.dataset.gtReveal, x,
+      top: box.top + el.clientTop, inset: line.y1.baseVal.value, end: line.y2.baseVal.value,
+      height: el.clientHeight, width: el.clientWidth, scrollTop: el.scrollTop,
+      track: track && { id: header.dataset.gtLineageNode, left: track.left, width: track.width } };
+  }, x);
+}
+
+for (const input of ["wheel", "pinch"]) test(`Vertical ${input} zoom keeps its date anchor when church headers grow (P0-05)`, async t => {
+  const { page, host } = await narrowVertical(t, 360);
+  const plot = host.locator(".gt-viewport");
+  await plot.scrollIntoViewIfNeeded();
+  const before = await verticalGeometry(plot);
+  assert.equal(before.level, "eras");
+  const y = Math.round(before.top + before.inset + (before.end - before.inset) * .65);
+  const pointer = y - before.top;
+  const date = before.domain.start + (pointer - before.inset) / (before.end - before.inset) *
+    (before.domain.end - before.domain.start);
+  const targetY = input === "pinch" ? y + 8 : y;
+  if (input === "pinch") {
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type, radius, center) => cdp.send("Input.dispatchTouchEvent", { type,
+      touchPoints: radius ? [-1, 1].map((side, id) => ({ x: Math.round(before.x + side * radius), y: center, id })) : [] });
+    await touch("touchStart", 22, y);
+    await touch("touchMove", 60, targetY);
+    await touch("touchEnd");
+  } else {
+    await page.mouse.move(before.x, y);
+    await page.keyboard.down("Control");
+    await page.mouse.wheel(0, -240);
+    await page.keyboard.up("Control");
+  }
+  await host.locator('[data-gt-reveal="churches"]').waitFor();
+  const after = await verticalGeometry(plot);
+  const target = targetY - after.top;
+  assert.ok(after.inset > before.inset && target > after.inset && target < after.end, JSON.stringify({ before, after, target }));
+  assert.ok(after.domain.start > before.domain.start && after.domain.end < before.domain.end, JSON.stringify({ before, after }));
+  const actual = after.inset + (date - after.domain.start) / (after.domain.end - after.domain.start) * (after.end - after.inset);
+  assert.ok(Math.abs(actual - target) <= 2, `Date drift: ${actual - target} CSS px`);
+  t.diagnostic(`Date drift: ${actual - target} CSS px`);
+});
+
+test("Vertical wheel zoom keeps the same church and date under the pointer after scrolling (P0-05)", async t => {
+  const { page, host } = await narrowVertical(t, 360);
+  const plot = host.locator(".gt-viewport");
+  await plot.scrollIntoViewIfNeeded();
+  await host.evaluate(el => {
+    const view = el.timeline.getView();
+    const middle = (view.domain.start + view.domain.end) / 2;
+    const half = (view.domain.end - view.domain.start) / 50;
+    el.timeline.setView({ ...view, domain: { start: middle - half, end: middle + half } });
+  });
+  await host.locator('[data-gt-reveal="churches"]').waitFor();
+  await plot.evaluate(el => { el.scrollLeft = 430; });
+  await nextFrame(page);
+  const before = await verticalGeometry(plot);
+  assert.ok(before.track, JSON.stringify(before));
+  const fraction = (before.x - before.track.left) / before.track.width;
+  const y = Math.round(before.top + (before.inset + before.end) / 2);
+  const date = before.domain.start + (y - before.top - before.inset) / (before.end - before.inset) *
+    (before.domain.end - before.domain.start);
+  await plot.evaluate(el => {
+    el.addEventListener("wheel", event => {
+      const { top } = el.getBoundingClientRect();
+      el.dataset.testWheelGeometry = JSON.stringify({ y: event.clientY, top: top + el.clientTop,
+        height: el.clientHeight, width: el.clientWidth, scrollTop: el.scrollTop });
+    }, { capture: true, once: true });
+  });
+  await page.mouse.move(before.x, y);
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, -240);
+  await page.keyboard.up("Control");
+  await nextFrame(page);
+  const after = await verticalGeometry(plot, before.x);
+  assert.equal(after.track?.id, before.track.id, JSON.stringify({ before, after }));
+  assert.ok(after.track.width > before.track.width + 2, JSON.stringify({ before, after }));
+  assert.ok(after.inset <= before.inset, `Date plot shrank while its columns grew: ${JSON.stringify({ before, after })}`);
+  const drift = after.track.left + fraction * after.track.width - before.x;
+  assert.ok(Math.abs(drift) <= 2, `Track drift: ${drift} CSS px`);
+  const dateY = after.top + after.inset + (date - after.domain.start) / (after.domain.end - after.domain.start) * (after.end - after.inset);
+  if (Math.abs(dateY - y) > 2) {
+    assert.fail(`Date drift: ${dateY - y} CSS px; ${JSON.stringify({ before, after, y })}; ` +
+      `wheel: ${await plot.getAttribute("data-test-wheel-geometry")}`);
+  }
+  t.diagnostic(`Track drift: ${drift} CSS px; date drift: ${dateY - y} CSS px`);
+});
+
+for (const maxPlotHeight of [64, 160]) test(`Long names and dated list activation in a ${maxPlotHeight}px vertical plot`, async t => {
+  const { page, host } = await narrowVertical(t, maxPlotHeight);
+  await host.getByRole("button", { name: "Reformation and European expansion", exact: true }).press("Enter");
+  await host.locator('[data-gt-reveal="churches"]').waitFor();
+  const header = host.locator('[data-gt-lineage-node="northern"]');
+  assert.equal(await header.locator("strong").textContent(), longName);
+  await checkHeaders(host);
+  const clearance = await header.evaluate(el => {
+    const viewport = el.closest(".gt-viewport");
+    const top = viewport.getBoundingClientRect().top + viewport.clientTop;
+    const rail = viewport.querySelector(".gt-named-rail");
+    const headerEnd = el.getBoundingClientRect().bottom - top;
+    return { headerEnd, plotStart: Number(rail.getAttribute("y1")), height: viewport.clientHeight,
+      available: viewport.clientHeight - headerEnd };
+  });
+  assert.ok(Math.abs(clearance.height - (maxPlotHeight - 2)) <= 1, JSON.stringify(clearance));
+  assert.ok(clearance.plotStart > clearance.headerEnd && clearance.available >= (maxPlotHeight === 64 ? 25 : 60),
+    JSON.stringify(clearance));
+  await host.getByRole("button", { name: "Key and lists", exact: true }).click();
+  await host.locator(".gt-entry button").filter({ hasText: "Evangelical Lutheran Communion" }).click();
+  await host.and(page.locator('[data-selected="evangelical"]')).waitFor();
+});
+
+test("Compact vertical eras can reveal dense short-range churches at maximum zoom", async t => {
+  const page = await pageFor(t, { viewport: { width: 390, height: 900 } });
+  await page.evaluate(async () => {
+    const { createTimeline } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const date = { value: "1988" };
+    const result = createTimeline({
+      nodes: Array.from({ length: 60 }, (_, i) => ({ id: `church-${i}`, kind: "church" })), edges: [],
+    }, {
+      placementOf: () => ({ kind: "point", date }), isStructural: () => false,
+      lanes: { order: ["Dense"], of: () => "Dense" },
+    });
+    if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+    const host = document.createElement("div");
+    host.id = "dense-probe";
+    document.querySelector("main").prepend(host);
+    mountTimeline(host, result.value, {
+      name: "Dense probe", nodeLabel: node => node.id,
+      namedLineage: { defaultOrientation: "vertical" },
+      presentationData: { eras: [{ lane: "Dense", title: "One-year era", start: date, end: date }] },
+    });
+  });
+  const host = page.locator("#dense-probe");
+  await host.getByRole("button", { name: "Dense", exact: true }).click();
+  await host.getByRole("button", { name: "One-year era", exact: true }).press("Enter");
+  const plot = host.locator('[data-gt-reveal="churches"]');
+  await plot.waitFor();
+  await plot.evaluate(el => { el.scrollLeft = el.scrollWidth; });
+  await host.locator('[data-gt-lineage-node="church-59"]').waitFor();
+});
+
+test("Named lineage options update the same gallery mount", async t => {
+  const { page, host, form } = await gallery(t, 390);
+  const plot = host.locator(".gt-viewport");
+  const wires = host.locator(".gt-named-wire");
+  const original = await host.locator('[data-gt-track="lane:Eastern"]').boundingBox();
+  await form.getByLabel("Landmarks").selectOption("off");
+  await nextFrame(page);
+  assert.equal(await wires.count(), 0);
+  await form.getByLabel("Landmarks").selectOption("custom");
+  await nextFrame(page);
+  assert.equal(await wires.count(), 1);
+  await form.getByLabel("Row header width").fill("100");
+  await form.getByLabel("Row header width").press("Tab");
+  await nextFrame(page);
+  assert.ok((await host.locator('[data-gt-track="lane:Eastern"]').boundingBox()).width < original.width);
+  await form.getByLabel("Era names").selectOption("full");
+  await nextFrame(page);
+  assert.ok(!(await host.locator(".gt-named-era").allTextContents()).some(text => text.endsWith("\u2026")));
+  await form.getByLabel("Reveal").selectOption("churches-by-era");
+  await host.getByRole("button", { name: "Lutheran", exact: true }).click();
+  await host.locator('[data-gt-reveal="churches"]').waitFor();
+  assert.ok(await host.locator('[data-gt-track^="era:"]').count());
+  await form.getByLabel("Lineage notes").uncheck();
+  await nextFrame(page);
+  assert.equal(await host.locator(".gt-named-note").count(), 0);
+  await form.getByLabel("Minimum row height").fill("900");
+  await form.getByLabel("Minimum row height").press("Tab");
+  await plot.and(host.locator('[data-gt-reveal="overview"]')).waitFor();
+});
+
+test("Column width and reveal minimum are independent", async t => {
+  const { page, host, form } = await gallery(t);
+  await form.getByLabel("Default orientation").selectOption("vertical");
+  await form.getByLabel("Reveal").selectOption("churches-by-era");
+  await host.getByRole("button", { name: "Lutheran", exact: true }).click();
+  await host.locator('[data-gt-reveal="churches"]').waitFor();
+  const parent = host.locator('[data-gt-lineage-node="reformation"]');
+  const initial = (await parent.boundingBox()).width;
+  await form.getByLabel("Column header width").fill("195");
+  await form.getByLabel("Column header width").press("Tab");
+  await nextFrame(page);
+  assert.ok((await parent.boundingBox()).width > initial);
+  await form.getByLabel("Minimum column width").fill("800");
+  await form.getByLabel("Minimum column width").press("Tab");
+  await host.locator('[data-gt-reveal="overview"]').waitFor();
+});

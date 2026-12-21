@@ -5,13 +5,14 @@ import type { TraceMark } from "./lineage-trace.js";
 import type { GraphEdge, GraphNode } from "./index.js";
 import { actionKey, memberActionKey, parseActionKey } from "./timeline-action.js";
 import {
-  clampDomain, formatCalendarRange, layoutTimeline, panDomain, parseTimelineView, resetTimelineView,
-  revealDomain, revealTimelineSelection, updateTimelineView,
+  calendarTicks, clampDomain, formatCalendarRange, layoutTimeline, panDomain, parseTimelineView, resetTimelineView,
+  revealDomain, revealTimelineSelection, updateTimelineView, zoomDomain,
 } from "./timeline.js";
 import type {
   CalendarTicks, LabelSize, TimeDomain, Timeline, TimelineDensity, TimelineMark, TimelineNode, TimelineOrientation, TimelineRoute, TimelineView,
 } from "./timeline.js";
 import { bindTimelineGestures } from "./timeline-gestures.js";
+import { bindNamedLineage, type TimelineNamedLineageOptions } from "./timeline-named-lineage.js";
 import { bindTimelineMotion, type MotionFrame, type ZoomInput } from "./timeline-motion.js";
 import { bindTimelinePlayback, type TimelinePlaybackHandle } from "./timeline-playback.js";
 import { bindListsPanel } from "./timeline-lists.js";
@@ -76,6 +77,7 @@ function styleMeasurement(node: HTMLElement, maxInline: number, maxContent = fal
 }
 
 export type TimelinePresentation = "relationships" | "calendar";
+export type { TimelineNamedLineageOptions } from "./timeline-named-lineage.js";
 
 export interface TimelineBrowserOptions<N, E extends GraphEdge = GraphEdge> extends TimelineSelectionOptions<N, E>, MotionOption {
   readonly name?: string;
@@ -125,6 +127,8 @@ export interface TimelineBrowserOptions<N, E extends GraphEdge = GraphEdge> exte
   readonly lanePickerLabel?: string;
   /** Set false to disable lane title controls and ignore focusedLane in restored views. */
   readonly laneFocus?: boolean;
+  /** Use named tradition, era and record tracks in the calendar plot. */
+  readonly namedLineage?: TimelineNamedLineageOptions;
 }
 
 export interface TimelineBrowser extends MotionHandle {
@@ -136,6 +140,7 @@ export interface TimelineBrowser extends MotionHandle {
   getLevel(): TimelineLevel;
   setView(view: TimelineView): void;
   setOrientation(orientation: TimelineOrientation): void;
+  setNamedLineage(options: TimelineNamedLineageOptions): void;
   /** Lanes currently shown as vertical columns (all lanes in other presentations), in model order. */
   getVisibleLanes(): readonly string[];
   /** Choose the vertical columns. The plot keeps as many as fit; unknown IDs are ignored. */
@@ -169,7 +174,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let restoreDomain = initial?.domain;
   let view = initial
     ? normalizeLaneFocus(updateTimelineView(initial, timeline).view)
-    : resetTimelineView(timeline, emptyDomain);
+    : resetTimelineView(timeline, emptyDomain, options.namedLineage?.defaultOrientation);
   let level = timelineLevel(view.domain);
   // A host or reader orientation choice; otherwise narrow detail levels read top to bottom.
   let explicitOrientation = options.initialView?.orientation === "vertical";
@@ -301,6 +306,43 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   // The axis overlays the scrolling plot without scrolling with it, so dates stay visible across lanes.
   const axis = el(doc, "div", "gt-axis");
   axis.setAttribute("aria-hidden", "true");
+  if (options.maxPlotHeight !== undefined) viewport.style.setProperty("--gt-named-max-height", `${options.maxPlotHeight}px`);
+  let namedOptions = options.namedLineage;
+  const named = bindNamedLineage<N, E>(viewport, surface, axis, signal, {
+    read: () => view,
+    visibleLanes: () => chosenLanes.length ? chosenLanes : timeline.lanes,
+    focus: (lane, domain) => {
+      if (options.laneFocus === false) return;
+      returnLaneFocus = lane;
+      const next = { ...view, focusedLane: lane, domain };
+      named.reset();
+      apply(next);
+      viewport.scrollTo(0, 0);
+    },
+    zoomEra: (domain, spanLimit) => {
+      const bounds = namedExtent();
+      const width = Math.max(1, Math.min(spanLimit, span(), Math.max(domain.end - domain.start, (bounds.end - bounds.start) * .5)));
+      const middle = (domain.start + domain.end) / 2;
+      apply({ ...view, domain: clampDomain({ start: middle - width / 2, end: middle + width / 2 }, bounds).domain });
+    },
+    select: (id, control) => {
+      const selection = { kind: "node" as const, id };
+      setOrigin(control, actionKey("node", id));
+      if (!sameSelection(view.selection, selection)) apply({ ...view, selection });
+      else showSelection(false);
+    },
+    label: options.nodeLabel,
+    laneTitle: lane => laneTitle(lane),
+    phrase: edge => options.presentationData?.relationshipPhrase?.(edge),
+    edgeName: edge => options.edgeLabel?.(edge),
+    eras: options.presentationData?.eras,
+    landmarks: options.presentationData?.headlineRelationships,
+  });
+  if (namedOptions && presentation === "calendar") {
+    named.configure(namedOptions);
+    named.index(timeline);
+  }
+  const namedExtent = () => (view.focusedLane === undefined ? undefined : named.extent(view.focusedLane)) ?? extent();
   const relationshipMarker = el(doc, "span", "gt-relationship-marker");
   relationshipMarker.setAttribute("aria-hidden", "true");
   relationshipMarker.hidden = true;
@@ -657,6 +699,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let paintedLaneFocus: string | undefined;
   // A button step or a discrete Ctrl+wheel notch; a pinch keeps painting in its frame.
   const verticalStepZoom = () => presentation === "calendar" && view.orientation === "vertical" &&
+    !namedOptions &&
     zoomInput !== "pinch" && paintedFrame !== undefined && !view.selection &&
     paintedFrame.orientation === view.orientation && view.focusedLane === paintedLaneFocus &&
     Math.abs(span() - (paintedFrame.domain.end - paintedFrame.domain.start)) > 0.01;
@@ -683,7 +726,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       return;
     }
     frame = win.requestAnimationFrame(paintFrame);
-    postEarly();
+    if (!namedOptions || presentation !== "calendar") postEarly();
   };
   const settleListActivation = () => {
     // Let newer input in the same dispatch win, without making hosts wait for an animation frame.
@@ -777,6 +820,16 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const toggleLaneFocus = (lane: string) => {
     const { focusedLane, ...rest } = view;
     returnLaneFocus = lane;
+    if (namedOptions && presentation === "calendar") {
+      if (focusedLane === lane) {
+        named.reset();
+        apply({ ...rest, domain: extent() });
+      } else {
+        named.reset();
+        apply({ ...rest, focusedLane: lane, domain: named.extent(lane) ?? extent() });
+      }
+      return;
+    }
     apply(focusedLane === lane ? rest : { ...rest, focusedLane: lane });
   };
   const exitLaneFocus = () => {
@@ -920,6 +973,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   }) : [];
   const fit = () => {
     cancelCameraInput();
+    if (namedOptions) {
+      named.reset();
+      apply({ ...view, domain: namedExtent() });
+      queue();
+      return;
+    }
     apply({ ...view, domain: resetTimelineView(timeline, emptyDomain, view.orientation).domain });
   };
   const reveal = (selection: Selection, focus = false, preferDate = false, activateFromList = false) => {
@@ -958,12 +1017,20 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   };
   // Relative steps start from where a running glide is now, not from where it began.
   const zoom = (factor: number) => {
+    if (namedOptions && presentation === "calendar") {
+      zoomNamed(view.domain, .5, factor);
+      return;
+    }
     haltGlide();
     const along = length() / 2;
     const cross = (view.orientation === "vertical" ? viewport.clientWidth : viewport.clientHeight) / 2;
     moveDomain(view.domain, along, along, factor, length(), "step", laneAnchorAt(cross), cross);
   };
   const pan = (fraction: number) => {
+    if (namedOptions && presentation === "calendar") {
+      apply({ ...view, domain: panDomain(view.domain, span() * fraction, namedExtent()).domain });
+      return;
+    }
     haltGlide();
     apply({ ...view, domain: panDomain(view.domain, span() * fraction, panExtent()).domain });
   };
@@ -2561,6 +2628,44 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       !motionSettings.enabled("playback") && !carry.key && !carry.previewState.key && !carry.previewState.focused;
   }
   function paint() {
+    const showNamed = !!namedOptions && presentation === "calendar";
+    named.show(showNamed);
+    if (showNamed) {
+      selectionChanged = renderPending = false;
+      prepared = undefined;
+      clearPan();
+      root.dataset.orientation = viewport.dataset.orientation = axis.dataset.orientation = view.orientation;
+      viewport.style.removeProperty("height");
+      if (orientationButton) orientationButton.textContent = view.orientation === "vertical" ? "Horizontal" : "Vertical";
+      svg.style.display = labels.style.display = "none";
+      for (const property of ["top", "left", "width", "height"]) axis.style.removeProperty(property);
+      viewport.style.removeProperty("scroll-padding-top");
+      viewport.style.removeProperty("scroll-padding-left");
+      viewport.removeAttribute("data-gt-cross-gutter");
+      root.removeAttribute("data-graphiti-entrance-pending");
+      const along = view.orientation === "vertical" ? viewport.clientHeight : viewport.clientWidth;
+      paintedUnit = calendarTicks(view.domain, Math.max(1, along)).unit;
+      showRange(view.domain);
+      named.index(timeline);
+      named.render();
+      if (restoreLaneScroll) {
+        if (laneScroll) viewport.scrollTo(laneScroll.left, laneScroll.top);
+        restoreLaneScroll = false;
+        laneScroll = undefined;
+      }
+      if (returnLaneFocus !== undefined) {
+        const control = [...surface.querySelectorAll<HTMLButtonElement>(".gt-named-header")]
+          .find(button => button.dataset.gtTrack === `lane:${returnLaneFocus}`);
+        focusControl(view.focusedLane !== undefined ? laneChip : control ?? viewport);
+        returnLaneFocus = undefined;
+      }
+      paintedViewport = viewportSize();
+      const reveal = pendingReveal;
+      pendingReveal = undefined;
+      finishListActivation(reveal);
+      return;
+    }
+    svg.style.display = labels.style.display = "";
     const selectionPaint = selectionChanged;
     selectionChanged = renderPending = false;
     const early = prepared;
@@ -2702,7 +2807,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }, true);
     }
     panned = false;
-    if (!resized && reveal?.activation && sameSelection(view.selection, reveal.selection)) {
+    if (!resized) finishListActivation(reveal);
+  }
+
+  function finishListActivation(reveal: RevealIntent | undefined) {
+    if (reveal?.activation && sameSelection(view.selection, reveal.selection)) {
       // The DOM range and measured card are now committed; a host may open a modal synchronously.
       if (!reveal.activation.suppressDetails) showSelection(reveal.activation.focusDetails);
       else syncListSelection();
@@ -3057,9 +3166,34 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   if (listTree instanceof ShadowRoot && listTree !== tree) {
     listTree.addEventListener("scroll", outerScroll, { signal, passive: true, capture: true });
   }
+  const zoomNamed = (domain: TimeDomain, from: number, factor: number, toPixel?: number,
+    anchorCross?: (next: TimelineView) => void) => {
+    const bounds = namedExtent();
+    let next = zoomDomain(domain, factor, from, bounds).domain;
+    if (toPixel !== undefined) {
+      const { inset, length } = named.nextGeometry({ ...view, domain: next });
+      // A larger destination header can cover the pointer; anchor to the nearest plot edge then.
+      const fraction = Math.max(0, Math.min(1, (toPixel - inset) / length));
+      const anchor = domain.start + from * (domain.end - domain.start);
+      const width = next.end - next.start;
+      const start = anchor - fraction * width;
+      next = clampDomain({ start, end: start + width }, bounds).domain;
+    }
+    named.clearHighlight();
+    const nextView = { ...view, domain: next };
+    anchorCross?.(nextView);
+    if (anchorCross && view.domain.start === next.start && view.domain.end === next.end) queue();
+    apply(nextView, false, "wheel");
+  };
+  let namedDrag: TimeDomain | undefined;
   const gestures = bindTimelineGestures(surface, {
     position(event) {
       const bounds = viewport.getBoundingClientRect();
+      if (namedOptions && presentation === "calendar") {
+        return view.orientation === "vertical"
+          ? { along: event.clientY - bounds.top - viewport.clientTop, cross: event.clientX - bounds.left - viewport.clientLeft }
+          : { along: event.clientX - bounds.left - viewport.clientLeft, cross: event.clientY - bounds.top - viewport.clientTop };
+      }
       return view.orientation === "vertical"
         ? { along: event.clientY - bounds.top - viewport.clientTop - axisInset,
           cross: event.clientX - bounds.left - viewport.clientLeft }
@@ -3067,6 +3201,14 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           cross: event.clientY - bounds.top - viewport.clientTop };
     },
     move(from, to, cross) {
+      if (namedOptions && presentation === "calendar") {
+        namedDrag ??= view.domain;
+        named.clearHighlight();
+        if (cross) viewport[scrollAxis()] -= cross;
+        apply({ ...view, domain: panDomain(view.domain, (from - to) / named.geometry().length * span(), namedExtent()).domain },
+          false, "wheel");
+        return;
+      }
       revealStartLanes = false;
       previewController.setPanning(true);
       // Reading the scroll offset would force a restyle of the whole plot just after the drag class changes it.
@@ -3089,6 +3231,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       setPan((view.domain.start - dragDomain.start) / span() * length());
     },
     endDrag(commit) {
+      if (namedOptions && presentation === "calendar") {
+        if (!commit && namedDrag) apply({ ...view, domain: namedDrag });
+        namedDrag = undefined;
+        return;
+      }
       // A cancelled drag that began by catching a glide still springs back inside the extent.
       if ((commit || caught) && dragDomain && gliding() && startGlide()) return;
       previewController.setPanning(false);
@@ -3098,11 +3245,24 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       });
     },
     zoom(at, factor) {
+      if (namedOptions && presentation === "calendar") {
+        const { inset, length } = named.nextGeometry(view);
+        const fraction = Math.max(0, Math.min(1, (at.along - inset) / length));
+        const anchor = named.crossAnchor(at.cross);
+        zoomNamed(view.domain, fraction, factor, at.along, next => anchor(next, at.cross));
+        return;
+      }
       haltGlide();
       settleDrag(true);
       moveDomain(view.domain, at.along, at.along, factor, length(), "wheel", laneAnchorAt(at.cross), at.cross);
     },
     startPinch(at) {
+      if (namedOptions && presentation === "calendar") {
+        const domain = view.domain, { inset, length } = named.nextGeometry(view);
+        const from = Math.max(0, Math.min(1, (at.along - inset) / length));
+        const anchor = named.crossAnchor(at.cross);
+        return (to, factor) => zoomNamed(domain, from, factor, to.along, next => anchor(next, to.cross));
+      }
       previewController.setPanning(true);
       haltGlide();
       settleDrag(true);
@@ -3571,8 +3731,19 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       explicitOrientation = true;
       apply(parseTimelineView({ ...view, orientation }));
     },
+    setNamedLineage: (next) => {
+      named.configure(next);
+      named.index(timeline);
+      const defaultChanged = next.defaultOrientation !== namedOptions?.defaultOrientation;
+      namedOptions = next;
+      if (defaultChanged && next.defaultOrientation) {
+        apply(parseTimelineView({ ...view, orientation: next.defaultOrientation }));
+      }
+      queue();
+    },
     getVisibleLanes: () => view.focusedLane === undefined
-      ? [...(showingColumns ? shownLanes : timeline.lanes)] : [view.focusedLane],
+      ? [...(namedOptions && presentation === "calendar" && chosenLanes.length
+        ? chosenLanes : showingColumns ? shownLanes : timeline.lanes)] : [view.focusedLane],
     setVisibleLanes: (lanes) => {
       playback.handle.pause();
       markDataChange();
@@ -3586,7 +3757,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const resumeFocus = inspector.contains(active());
       pendingReveal = undefined;
       explicitOrientation = false;
-      apply(resetTimelineView(timeline, emptyDomain));
+      named.reset();
+      apply(resetTimelineView(timeline, emptyDomain, namedOptions?.defaultOrientation));
       closeDetails(resumeFocus);
       viewport.scrollTo(0, 0);
     },

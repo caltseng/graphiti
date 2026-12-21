@@ -193,6 +193,110 @@
   scrollbar-gutter: auto;
 }
 
+.graphiti-timeline .gt-named-stage {
+  position: relative;
+  isolation: isolate;
+}
+
+.graphiti-timeline .gt-named-stage[hidden],
+.graphiti-timeline .gt-named-ticks[hidden] { display: none; }
+
+.graphiti-timeline :is(.gt-named-plot, .gt-named-headers, .gt-named-ticks) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.graphiti-timeline .gt-named-headers,
+.graphiti-timeline .gt-named-ticks { pointer-events: none; }
+
+.graphiti-timeline .gt-named-headers { z-index: 1; }
+
+.graphiti-timeline button.gt-named-header {
+  position: absolute;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  box-sizing: border-box;
+  padding: 5px 9px;
+  border: 0;
+  border-radius: 0;
+  border-inline-start: 3px solid var(--gt-named-ink);
+  border-block-end: 1px solid var(--gt-border);
+  background: var(--gt-panel);
+  color: var(--gt-ink);
+  text-align: start;
+  white-space: normal;
+  font: 11px/1.25 system-ui, sans-serif;
+}
+
+.graphiti-timeline .gt-named-header strong { font-size: 13px; overflow-wrap: anywhere; }
+.graphiti-timeline .gt-named-header span { overflow-wrap: anywhere; }
+.graphiti-timeline .gt-named-header .gt-named-note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.graphiti-timeline [data-orientation="vertical"] button.gt-named-header {
+  border-inline-start: 0;
+  border-inline-end: 1px solid var(--gt-border);
+  border-block-start: 3px solid var(--gt-named-ink);
+}
+.graphiti-timeline [data-gt-inline-headers] button.gt-named-header {
+  flex-direction: row;
+  justify-content: flex-start;
+  align-items: center;
+  white-space: nowrap;
+}
+.graphiti-timeline button.gt-named-header.gt-named-active {
+  background: color-mix(in srgb, var(--gt-panel), var(--gt-named-ink) 22%);
+}
+
+.graphiti-timeline .gt-named-dim { opacity: .25; }
+.graphiti-timeline .gt-named-grid { stroke: var(--gt-border); opacity: .65; }
+.graphiti-timeline .gt-named-band { fill: var(--gt-named-ink); fill-opacity: .27; cursor: pointer; }
+.graphiti-timeline .gt-named-era {
+  font: 600 12px system-ui, sans-serif;
+  fill: var(--gt-ink);
+  stroke: var(--gt-panel);
+  stroke-width: 5px;
+  stroke-linejoin: round;
+  paint-order: stroke fill;
+  pointer-events: none;
+}
+.graphiti-timeline :is(.gt-named-rail, .gt-named-cap, .gt-named-unknown, .gt-named-start) {
+  stroke: var(--gt-named-ink);
+  stroke-width: 2px;
+}
+.graphiti-timeline .gt-named-rail { stroke-width: 5px; stroke-linecap: round; }
+.graphiti-timeline .gt-named-start { fill: var(--gt-panel); }
+.graphiti-timeline .gt-named-tip { fill: var(--gt-named-ink); }
+.graphiti-timeline .gt-named-unknown { stroke-dasharray: 3 3; }
+.graphiti-timeline .gt-named-wire { fill: none; stroke: var(--gt-muted, currentColor); stroke-width: 1.75px; }
+.graphiti-timeline .gt-named-influence { stroke-dasharray: 5 4; }
+.graphiti-timeline :is(.gt-named-hit, .gt-named-wire-hit) { fill: none; stroke: transparent; stroke-width: 12px; pointer-events: stroke; }
+.graphiti-timeline .gt-named-hit { cursor: pointer; }
+
+.graphiti-timeline .gt-axis[data-gt-named-axis] > :not(.gt-named-ticks) { display: none; }
+.graphiti-timeline .gt-named-ticks span { position: absolute; font: 11px/1 system-ui, sans-serif; white-space: nowrap; }
+.graphiti-timeline [data-orientation="horizontal"] > .gt-named-ticks span { top: 4px; transform: translateX(-50%); }
+.graphiti-timeline [data-orientation="vertical"] > .gt-named-ticks span { right: 5px; transform: translateY(-50%); }
+.graphiti-timeline .gt-axis[data-gt-named-axis] { top: 1px; left: 1px; }
+.graphiti-timeline .gt-axis[data-gt-named-axis][data-orientation="horizontal"] { right: 1px; height: 22px; }
+.graphiti-timeline .gt-axis[data-gt-named-axis][data-orientation="vertical"] { bottom: 1px; width: 50px; }
+/* A reveal can add overflow; keep the time-axis size stable on classic scrollbars. */
+.graphiti-timeline .gt-viewport[data-gt-named-lineage][data-orientation="horizontal"] {
+  overflow-y: scroll;
+  scroll-padding-top: 22px;
+}
+.graphiti-timeline .gt-viewport[data-gt-named-lineage][data-orientation="vertical"] {
+  overflow-x: scroll;
+  scroll-padding-left: 50px;
+}
+.graphiti-timeline .gt-viewport[data-gt-named-lineage] {
+  max-height: var(--gt-named-max-height, none);
+  overflow-anchor: none;
+}
+
 .graphiti-timeline .gt-viewport[data-orientation="vertical"][data-gt-cross-gutter=""] {
   overflow-x: scroll;
 }

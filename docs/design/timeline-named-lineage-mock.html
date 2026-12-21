@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Church History | Timeline lineage mock</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; color: #242d2b; background: #fcfbf7; font: 14px/1.3 system-ui, sans-serif }
+  nav, header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid #dbddd3 }
+  nav { background: #f0eee6 }
+  nav span { color: #526059; margin-right: 8px }
+  button { font: inherit; color: inherit; cursor: pointer; border: 1px solid #b8c5bb; border-radius: 6px; background: #fcfbf7; min-height: 32px; padding: 4px 10px }
+  button[aria-pressed=true] { color: white; background: #315e50; border-color: #315e50 }
+  button:focus-visible { outline: 2px solid #136a93; outline-offset: -2px }
+  h1 { font: 600 21px Georgia, serif; margin: 0 }
+  #range { margin-left: auto; font-variant-numeric: tabular-nums; color: #526059 }
+  #viewport { height: calc(100dvh - var(--chrome)); background: #fcfbf7 }
+  #viewport.h { overflow: hidden auto; scrollbar-gutter: stable }
+  #viewport.v { overflow: auto hidden }
+  #chart { position: relative; isolation: isolate }
+  svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden }
+  svg text { fill: #46564e; font: 12px system-ui, sans-serif }
+  .tick { stroke: #e4e6de }
+  .rule { stroke: #eaece4 }
+  .track { stroke-linecap: round; pointer-events: stroke }
+  .link { fill: none; pointer-events: stroke }
+  .eras { fill: #294239; font-weight: 600; pointer-events: none }
+  .header { position: absolute; z-index: 1; background: #f3f1e9; border: 0; border-radius: 0; text-align: left; padding: 7px 10px; white-space: normal; display: flex; flex-direction: column; justify-content: center; gap: 3px; border-left: 3px solid var(--ink); border-bottom: 1px solid #e0e1d7 }
+  .v .header { border-left: 0; border-top: 3px solid var(--ink); border-right: 1px solid #e0e1d7 }
+  .header strong { font-size: 13px }
+  .header small { color: #44594e; font-size: 11px; white-space: nowrap }
+  .header.active { background: #dcebe1 }
+  .dim { opacity: .24 }
+  #tooltip { position: fixed; z-index: 3; background: #233d33; color: white; border-radius: 4px; padding: 5px 8px; max-width: 260px; pointer-events: none }
+  @media (max-width: 520px) { button { min-height: 44px } }
+</style>
+<nav aria-label="Mock view controls">
+  <span>Design mock</span>
+  <button data-orientation="h">Horizontal</button><button data-orientation="v">Vertical</button>
+  <button data-level="overview">Overview</button><button data-level="eras">Lutheran eras</button><button data-level="churches">Lutheran churches</button>
+</nav>
+<header><h1>Church History</h1><button id="exit" hidden>Lutheran only &times;</button><span id="range"></span></header>
+<main id="viewport"><div id="chart"></div></main>
+<div id="tooltip" role="tooltip" hidden></div>
+<script>
+const now = 2025;
+const eras = [
+  ['Reformation and territorial churches', 1517, 1847, 'Reformation and territorial churches'],
+  ['American synod formation', 1847, 1960, 'American synods'],
+  ['Synod mergers and realignment', 1960, now, 'Mergers']
+];
+const traditions = [
+  ['Catholic', 1054, [['Western church', 1054, 1545], ['Trent and beyond', 1545, now]]],
+  ['Orthodox', 1054, [['East-West Schism', 1054, 1922], ['Diaspora', 1922, now]]],
+  ['Lutheran', 1517, eras],
+  ['Reformed', 1520, [['Swiss Reformation', 1520, 1628], ['Dutch and Reformed churches', 1628, now]]],
+  ['Anglican', 1534, [['English Reformation', 1534, 1785], ['North American churches', 1785, now]]],
+  ['Presbyterian', 1560, [['Scottish kirk', 1560, 1789], ['Assemblies and reunions', 1789, now]]],
+  ['Baptist', 1606, [['Separatist beginnings', 1606, 1814], ['Mission conventions', 1814, now]]],
+  ['Schwarzenau Brethren', 1723, [['Pennsylvania settlement', 1723, now]]],
+  ['Methodist', 1738, [['Wesleyan revival', 1738, 1939], ['Reunions', 1939, now]]],
+  ['Revivalist', 1790, [['Revival and camp meetings', 1790, now]]],
+  ['Restorationist', 1804, [['Stone-Campbell movement', 1804, now]]],
+  ['Adventist', 1831, [['Millerism', 1831, 1863], ['Adventist churches', 1863, now]]],
+  ['Holiness', 1850, [['Revival and reform', 1850, now]]],
+  ['Evangelical', 1885, [['Immigrant networks', 1885, now]]],
+  ['Pentecostal', 1886, [['Holiness revivals', 1886, 1914], ['New assemblies', 1914, now]]],
+  ['Oriental Orthodox', 1898, [['Diaspora parishes', 1898, now]]]
+];
+const churches = [
+  ['scan', 'Scandinavian Lutheran churches', 1536, now, 'Reformation roots'],
+  ['ger', 'German Lutheran churches', 1555, now, 'Reformation roots'],
+  ['lcms', 'Lutheran Church\u2013Missouri Synod', 1847, now, 'German immigrant roots'],
+  ['wels', 'Wisconsin Synod', 1850, now, 'German immigrant roots'],
+  ['alc', 'American Lutheran Church', 1960, 1988, 'Joined the ELCA'],
+  ['lca', 'Lutheran Church in America', 1962, 1988, 'Joined the ELCA'],
+  ['aelc', 'Association of Evangelical Lutheran Churches', 1976, 1988, 'Left the Missouri Synod'],
+  ['elca', 'Evangelical Lutheran Church in America', 1988, now, 'Merger of three churches'],
+  ['lcmc', 'Lutheran Congregations in Mission for Christ', 2001, now, 'Left the ELCA']
+];
+const detailedLinks = [
+  ['ger', 'lcms', 1847, 'Influence', 'German Lutheran traditions shaped the Missouri Synod.'],
+  ['ger', 'wels', 1850, 'Influence', 'German Lutheran traditions shaped the Wisconsin Synod.'],
+  ['lcms', 'aelc', 1976, 'Split', 'The Association of Evangelical Lutheran Churches left the Missouri Synod.'],
+  ...['alc', 'lca', 'aelc'].map(id => [id, 'elca', 1988, 'Merger', `${churches.find(c => c[0] === id)[1]} joined the Evangelical Lutheran Church in America.`]),
+  ['elca', 'lcmc', 2001, 'Split', 'Lutheran Congregations in Mission for Christ left the ELCA.']
+];
+const landmarks = [
+  ['Anglican', 'Methodist', 1738, 'Start', 'Methodism began within the Church of England.'],
+  ['Methodist', 'Holiness', 1850, 'Influence', 'Wesleyan Methodism shaped the Holiness movement.'],
+  ['Holiness', 'Pentecostal', 1900, 'Influence', 'Holiness revivals helped shape Pentecostalism.']
+];
+const palette = ['#367865', '#426b8a', '#72588f', '#906236', '#526d36', '#8e526b'];
+const viewport = document.querySelector('#viewport');
+const chart = document.querySelector('#chart');
+const tooltip = document.querySelector('#tooltip');
+const params = new URLSearchParams(location.search);
+let orientation = params.get('orientation') === 'v' ? 'v' : 'h';
+let level = ['eras', 'churches'].includes(params.get('level')) ? params.get('level') : 'overview';
+const dates = (a, b) => `${a}\u2013${b === now ? 'now' : b}`;
+function setLevel(next, reset = true) {
+  level = next;
+  if (reset) viewport.scrollTo(0, 0);
+  draw();
+}
+function draw() {
+  tooltip.hidden = true;
+  chart.replaceChildren();
+  const horizontal = orientation === 'h', overview = level === 'overview', detail = level === 'churches';
+  document.querySelector('#exit').hidden = overview;
+  const top = document.querySelector('header').getBoundingClientRect().bottom;
+  viewport.style.setProperty('--chrome', `${top}px`);
+  viewport.className = orientation;
+  const items = overview ? traditions.map(([id, a, bands]) => ({ id, name: id, a, b: now, bands })) :
+    detail ? churches.map(([id, name, a, b, note]) => ({ id, name, a, b, note })) :
+      eras.map(([name, a, b]) => ({ id: name, name, a, b }));
+  const links = overview ? landmarks : detail ? detailedLinks : [];
+  const from = overview ? 1054 : 1517;
+  document.querySelector('#range').textContent = dates(from, now);
+  const narrow = viewport.clientWidth < 540;
+  const nameWidth = narrow ? 157 : detail ? 282 : 220;
+  const headHeight = detail ? 118 : overview ? 64 : 90;
+  const axis = 45;
+  const availableCross = horizontal ? viewport.clientHeight - 22 : viewport.clientWidth - axis;
+  const minimum = horizontal ? (overview ? (narrow ? 53 : 39) : detail ? (narrow ? 112 : 56) : 64) : (overview ? 108 : detail ? 146 : 162);
+  const slot = Math.max(minimum, availableCross / items.length);
+  const width = horizontal ? viewport.clientWidth : Math.ceil(axis + slot * items.length);
+  const height = horizontal ? Math.ceil(22 + slot * items.length) : viewport.clientHeight;
+  const t0 = horizontal ? nameWidth + 8 : headHeight + 15;
+  const t1 = Math.max(t0 + 1, horizontal ? width - 18 : height - 23);
+  const time = year => t0 + (year - from) / (now - from) * (t1 - t0);
+  const crossStart = horizontal ? 22 : axis;
+  const center = i => crossStart + (i + .5) * slot;
+  const point = (t, c) => horizontal ? [t, c] : [c, t];
+  chart.style.width = `${width}px`;
+  chart.style.height = `${height}px`;
+  const paint = (tag, attrs, content, parent = svg) => {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    if (content) node.textContent = content;
+    parent.append(node);
+    return node;
+  };
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('aria-label', 'Timeline plot');
+  chart.append(svg);
+  const line = (a, b, attrs, parent) => paint('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], ...attrs }, null, parent);
+  const step = overview && narrow && horizontal ? 250 : 100;
+  for (let year = Math.ceil(from / step) * step; year <= now; year += step) {
+    const p = time(year);
+    line(point(p, crossStart), point(p, crossStart + slot * items.length), { class: 'tick' });
+    const [x, y] = horizontal ? [p, 15] : [axis - 7, p + 4];
+    paint('text', { x, y, 'text-anchor': horizontal ? 'middle' : 'end' }, year);
+  }
+  const nodes = new Map(), wires = [];
+  const activate = id => {
+    const related = new Set(id ? [id] : []);
+    for (const [a, b] of links) {
+      if (a === id) related.add(b);
+      if (b === id) related.add(a);
+    }
+    for (const [key, [head, mark]] of nodes) {
+      head.classList.toggle('active', key === id);
+      for (const node of [head, mark]) node.classList.toggle('dim', Boolean(id) && !related.has(key));
+    }
+    for (const [wire, a, b] of wires) wire.classList.toggle('dim', Boolean(id) && a !== id && b !== id);
+  };
+  items.forEach((item, i) => {
+    const { id, name, a, b, note, bands } = item;
+    const ink = detail && i >= 4 && i <= 7 ? '#367865' : palette[i % palette.length];
+    const c = center(i);
+    line(point(t0, c + slot / 2), point(t1, c + slot / 2), { class: 'rule' });
+    const head = document.createElement('button');
+    head.className = 'header';
+    head.dataset.id = id;
+    head.style.cssText = horizontal ?
+      `left:0;top:${c - slot / 2}px;width:${nameWidth}px;height:${slot}px;--ink:${ink}` :
+      `top:0;left:${c - slot / 2}px;width:${slot}px;height:${headHeight}px;--ink:${ink}`;
+    const label = document.createElement('strong');
+    label.textContent = name;
+    head.append(label);
+    for (const text of [dates(a, b), note].filter(Boolean)) {
+      const meta = document.createElement('small');
+      meta.textContent = text;
+      head.append(meta);
+    }
+    chart.append(head);
+    const mark = paint('g', { 'data-track': id });
+    nodes.set(id, [head, mark]);
+    for (const node of [head, mark]) {
+      node.addEventListener('pointerenter', () => activate(id));
+      node.addEventListener('pointerleave', () => activate(document.activeElement.dataset.id));
+      node.addEventListener('click', () => {
+        if (overview && id === 'Lutheran') setLevel('eras');
+        else if (level === 'eras') setLevel('churches');
+        else activate(id);
+      });
+    }
+    head.addEventListener('focus', () => activate(id));
+    head.addEventListener('blur', () => activate());
+    if (b < from) return;
+    if (!bands) line(point(time(Math.max(from, a)), c), point(time(b), c), { class: 'track', stroke: ink, 'stroke-width': detail ? 5 : 3, opacity: detail ? 1 : .45 }, mark);
+    for (const [k, [title, s, e, short = title]] of (bands ?? []).entries()) {
+      const begin = time(s), extent = time(e) - begin;
+      const [x, y] = point(begin, c - 13);
+      const band = paint('rect', { x, y, width: horizontal ? extent : 26, height: horizontal ? 26 : extent, rx: 3, fill: ink, opacity: k % 2 ? .16 : .25 }, null, mark);
+      paint('title', {}, title, band);
+      const [lx, ly] = point(begin + 5, horizontal ? c + 4 : c);
+      const full = horizontal ? extent > title.length * 6.2 + 9 : extent > 23;
+      if (horizontal && (full || extent > short.length * 6.2 + 9)) paint('text', { x: lx, y: ly, class: 'eras' }, full ? title : short, mark);
+      if (!horizontal && full) {
+        const words = short.split(' '), lines = [''];
+        for (const word of words) {
+          if ((lines.at(-1) + ' ' + word).length > 15 && lines.at(-1)) lines.push(word);
+          else lines[lines.length - 1] = (lines.at(-1) + ' ' + word).trim();
+        }
+        if (extent >= lines.length * 13 + 4) lines.forEach((text, n) =>
+          paint('text', { x: lx, y: ly + 11 + n * 13, class: 'eras', 'text-anchor': 'middle', 'paint-order': 'stroke', stroke: '#fcfbf7', 'stroke-width': 3 }, text, mark));
+      }
+    }
+    if (detail && a >= from) {
+      const [cx, cy] = point(time(a), c);
+      paint('circle', { cx, cy, r: 4, fill: '#fcfbf7', stroke: ink, 'stroke-width': 2 }, null, mark);
+    }
+    if (detail && b === now) {
+      const coords = [point(time(b) - 4, c - 5), point(time(b) + 5, c), point(time(b) - 4, c + 5)];
+      paint('polygon', { points: coords.join(' '), fill: ink }, null, mark);
+    }
+  });
+  for (const [a, b, year, kind, sentence] of links) {
+    if (year < from) continue;
+    const at = time(year);
+    const p = point(at, center(items.findIndex(i => i.id === a)));
+    const q = point(at, center(items.findIndex(i => i.id === b)));
+    const wire = line(p, q, { class: 'link', stroke: '#275c52', 'stroke-width': overview ? 1.4 : 2, 'stroke-dasharray': kind === 'Influence' ? '4 3' : '' });
+    const hit = line(p, q, { class: 'link', stroke: 'transparent', 'stroke-width': 12 });
+    hit.addEventListener('pointermove', e => {
+      tooltip.textContent = `${year} \u00b7 ${sentence}`;
+      tooltip.style.left = `${Math.max(4, Math.min(e.clientX + 10, innerWidth - 265))}px`;
+      tooltip.style.top = `${Math.max(4, e.clientY - 55)}px`;
+      tooltip.hidden = false;
+    });
+    hit.addEventListener('pointerleave', () => { tooltip.hidden = true });
+    wires.push([wire, a, b]);
+  }
+  for (const control of document.querySelectorAll('nav button')) {
+    control.setAttribute('aria-pressed', control.dataset.level === level || control.dataset.orientation === orientation);
+  }
+  if (params.get('highlight') && detail) activate('elca');
+}
+document.querySelector('nav').addEventListener('click', e => {
+  const { orientation: next, level: target } = e.target.dataset;
+  if (target) setLevel(target);
+  if (next) { orientation = next; viewport.scrollTo(0, 0); draw() }
+});
+document.querySelector('#exit').addEventListener('click', () => setLevel('overview'));
+window.addEventListener('resize', draw);
+draw();
+</script>
+</html>
