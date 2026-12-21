@@ -55,11 +55,16 @@ export interface NetworkEdgePresentation extends NetworkStroke {
 
 export interface NetworkRingPresentation extends NetworkStroke {
   readonly label?: string;
+  /** Optional decorative annulus: a hex color and a maximum opacity from 0 to 1. */
+  readonly fill?: { readonly color: string; readonly opacity: number };
 }
 
 export type NetworkRing<N extends NetworkNode = NetworkNode> = (
   { readonly kind: "band"; readonly band: NetworkBand } | { readonly kind: "threads" }
 ) & { readonly packed?: { readonly radius: number; readonly members: readonly NetworkPlacement<N>[] } };
+
+export const isNetworkPaint = (color: unknown): color is string =>
+  typeof color === "string" && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(color);
 
 export function networkNodeCaption(style: NetworkNodePresentation | undefined, accessible = false) {
   const count = style?.group?.countText;
@@ -71,7 +76,7 @@ export function networkNodeCaption(style: NetworkNodePresentation | undefined, a
 
 export function applyNetworkStroke(mark: SVGElement, style: NetworkStroke | undefined) {
   const { stroke, strokeWidth } = style ?? {};
-  if (typeof stroke === "string" && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(stroke)) {
+  if (isNetworkPaint(stroke)) {
     mark.setAttribute("stroke", stroke);
   }
   if (typeof strokeWidth === "number" && Number.isFinite(strokeWidth) && strokeWidth >= 0.5 && strokeWidth <= 6) {

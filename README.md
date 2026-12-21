@@ -181,7 +181,8 @@ styled by the same stylesheet.
 `graphiti/network` exposes the pure network model; `graphiti/network-browser`
 and `graphiti/network.css` provide its native browser mount and styles.
 The pure model and native and offline 2D mounts support
-[opt-in packed rings](docs/architecture/network.md#packed-rings-contract) for dense bands.
+[opt-in packed rings](docs/architecture/network.md#packed-rings-contract) for dense bands
+and [optional band shading](docs/architecture/network.md#band-shading) in both 2D layouts.
 Radar remains the default and the only mode for static SVG and 3D.
 Hosts can [assign a thread to a named band](docs/architecture/network.md#host-bands)
 without changing its role; unassigned threads remain in the outer ring.

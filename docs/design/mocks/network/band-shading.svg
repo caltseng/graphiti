@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 290" role="img" aria-labelledby="title desc">
+  <title id="title">Optional band shading at Fit, Detail and phone width</title>
+  <desc id="desc">Green, tan and grey annuli group the lanes. The center stays clear, band names remain readable, and an active link runs above the tint.</desc>
+  <defs>
+    <g id="map">
+      <circle r="91" fill="#cdd1d1"/><circle r="68" fill="#ded5bc"/>
+      <circle r="46" fill="#abc4ad"/><circle r="17" fill="#dcebe5"/>
+      <g fill="none">
+        <circle r="25" stroke="#849f89"/><circle r="39" stroke="#516d68"/>
+        <circle r="61" stroke="#516d68"/><circle r="83" stroke="#516d68"/>
+      </g>
+      <path d="M0-6 6 0 0 6-6 0Z" fill="#122b34"/>
+      <g fill="#f7f2e8" stroke="#122b34" stroke-width="1.5">
+        <circle cx="-25" cy="0" r="4"/><circle cx="0" cy="-25" r="4"/><circle cx="0" cy="39" r="4"/>
+        <circle cx="-61" cy="0" r="4"/><circle cx="0" cy="61" r="4"/><circle cx="83" cy="0" r="4"/>
+      </g>
+    </g>
+  </defs>
+  <g fill="#dcebe5" stroke="#aabbb6">
+    <rect x="8" y="37" width="300" height="216" rx="10"/>
+    <rect x="322" y="37" width="300" height="216" rx="10"/>
+    <rect x="639" y="37" width="190" height="216" rx="10"/>
+  </g>
+  <g font-family="system-ui,sans-serif" font-size="13" fill="#122b34">
+    <text x="9" y="23">Fit</text><text x="323" y="23">Detail</text><text x="640" y="23">Phone</text>
+    <use href="#map" x="157" y="145"/>
+    <text x="172" y="117">Harbor</text><text x="172" y="84">Offshore</text>
+    <use href="#map" transform="translate(472 145) scale(1.1)"/>
+    <path d="M478 145H558" stroke="#365460" stroke-width="1.5"/>
+    <circle cx="563" cy="145" r="5" fill="#f7f2e8" stroke="#00645a" stroke-width="2"/>
+    <text x="538" y="166" paint-order="stroke" stroke="#dcebe5" stroke-width="4">Relay 41</text>
+    <use href="#map" transform="translate(734 145) scale(.82)"/>
+    <text x="747" y="123" paint-order="stroke" stroke="#dcebe5" stroke-width="4">Harbor</text>
+    <text x="648" y="273">Offshore | Reserve</text>
+  </g>
+</svg>

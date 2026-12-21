@@ -1971,8 +1971,9 @@ The Chromium 145.0.7632.6 captures use 1440x900 CSS px at DPR 1 for
 1227x870 at DPR 1.5 for [scaled Fit](gallery/network-packed-midscale.png), and
 320x844 at DPR 1 for [phone Fit](gallery/network-packed-mobile.png).
 The capture script clips the whole exhibit in document coordinates without
-changing the viewport. The desktop Fit and phone Fit clips measure 1165x905
-and 305x1004 CSS px respectively, including the heading, controls and key.
+changing the viewport or hiding the page scrollbar. The desktop Fit and
+phone Fit clips measure 1165x924 and 305x1067 CSS px respectively, including
+the heading, shading control, map controls and key.
 
 Visual review: Fit contains all six bands; their labels fall back to the key
 without crowding the map. Detail shows the selected group's fan and passive
@@ -1984,6 +1985,20 @@ refreshes when a peer changes bands and that the standard label can return to
 the key without moving the map. The installed classic bundle also mounts under
 hash-only CSP with no external requests. Touch was emulated; physical-device,
 manual screen-reader and end-to-end latency checks are not claimed here.
+
+With **Shade bands** enabled (NET-S), the same fixture shows distinct green,
+tan and grey bands with a clear center. The [shaded Fit](gallery/network-packed-shaded-fit.png),
+[scaled Fit](gallery/network-packed-shaded-midscale.png) and
+[phone Fit](gallery/network-packed-shaded-mobile.png) clips measure 1165x945,
+1144x947 and 305x1088 CSS px, respectively. The update status accounts for
+the extra row below the key. [Shaded Detail](gallery/network-packed-shaded-detail.png)
+selects a relay to show its active outline and passive center line; unshaded
+Detail selects a group to show its fan and roster instead. The NET-S browser
+cases measure the effective tints against actual theme colors in both 2D
+layouts and verify the 4.5:1 text and 3:1 outline and active line thresholds.
+They switch the host palette without resizing, verify the tint is hidden
+while group context is dimmed, and check tint recovery when a date fade
+finishes naturally or is shortened by reduced motion.
 
 The recency glide probe on Chromium 145.0.7632.6 (Windows, Ryzen 9 5900HS,
 1440x900) found that scrolling to the radar map also mounted the packed

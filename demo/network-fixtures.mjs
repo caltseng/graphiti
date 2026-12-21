@@ -2,6 +2,8 @@ export const networkOptions = { nodeRadius: 9, gap: 18 };
 
 const packedBands = ["Harbor", "Coastal", "Regional", "Offshore", "Long range", "Reserve"]
   .map((label, index) => ({ id: `band-${index}`, label }));
+export const packedBandColors = new Map(packedBands.map(({ id }, index) =>
+  [id, ["#296745", "#5d8b5f", "#8da66c", "#b3bb75", "#c69b61", "#8c9397"][index]]));
 const packedRecords = [14, 97, 80, 110, 470, 41].flatMap((count, band) =>
   Array.from({ length: count }, (_, index) => {
     const group = band === 0 && index < 2;

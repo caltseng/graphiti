@@ -118,6 +118,8 @@ requesting pills; that combination uses the focus gutter. If it cannot fit whole
 key outside the drawing area. Number only logical bands where numbering is
 already used. Preserve verbatim text and band ID, and keep guides out of hit
 testing and the accessibility tree. (`NET-PR-04`, `NET-PR-D`)
+Optional [band shading](#band-shading) spans the whole logical band rather
+than treating each lane as a separate band.
 
 **Interaction.** A compact lane neither changes the current selection nor
 creates new edges. Focus-only center lines and fan connectors start from
@@ -303,6 +305,30 @@ not set on the DOM. Supply compact, locally authorized images. Hooks should
 be deterministic for the record and observation; updates refresh decoration
 and period scrubbing may reuse marks. No host HTML or event handlers are used
 as decoration.
+
+#### Band shading
+
+Return `fill: { color: "#5d8b5f", opacity: 0.45 }` from `presentRing` for each
+logical band to tint. This works in the radar and packed 2D browser layouts
+and their offline mounts, including for unbanded threads. The annulus starts
+halfway from the preceding band's last lane (or the center) to its first lane
+and extends halfway to the next band. The last annulus extends just beyond
+its outer marks, within Fit bounds. Paths never intercept input, replace guide
+strokes or add semantic information; missing fills leave the map unchanged.
+Colors accept only `#rgb` or `#rrggbb`; opacity is a finite maximum between 0
+and 1, where 0 is off. Invalid input is ignored like other decoration.
+
+The mount resolves the opaque sRGB map palette and reduces or suppresses
+the tint to protect text, theme accent and host node outline colors. On a
+shaded map the passive center line uses the existing muted color at full
+opacity to stay readable. Host themes and custom CSS must still make
+unshaded content readable. If the palette cannot be verified, the tint does
+not paint. The mount rechecks the palette on ancestor attribute changes,
+system theme changes and map resize. Forced colors, group views that dim
+context, and dated transitions hide the tint. Once a transition ends, the
+mount rechecks the tint against the remaining marks. The style can change
+with the observation without affecting the camera.
+See [NET-12 and NET-S](../spec/network-component-requirements.md).
 
 #### Focused center edges
 
