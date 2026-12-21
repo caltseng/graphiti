@@ -306,6 +306,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   // The axis overlays the scrolling plot without scrolling with it, so dates stay visible across lanes.
   const axis = el(doc, "div", "gt-axis");
   axis.setAttribute("aria-hidden", "true");
+  if (options.maxPlotHeight !== undefined) viewport.style.setProperty("--gt-named-max-height", `${options.maxPlotHeight}px`);
   let namedOptions = options.namedLineage;
   const named = bindNamedLineage<N, E>(viewport, surface, axis, signal, {
     read: () => view,
@@ -2629,7 +2630,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   function paint() {
     const showNamed = !!namedOptions && presentation === "calendar";
     named.show(showNamed);
-    viewport.style.maxHeight = showNamed && options.maxPlotHeight !== undefined ? `${options.maxPlotHeight}px` : "";
     if (showNamed) {
       selectionChanged = renderPending = false;
       prepared = undefined;
