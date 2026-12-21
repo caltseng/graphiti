@@ -24,7 +24,8 @@ type Track<N> = {
   id: string; lane: string; name: string; range: TimeDomain | undefined; node?: TimelineNode<N>;
   era?: Era; bands?: readonly Era[]; heading?: boolean;
 };
-type CrossTrack<N> = Track<N> & { at: number; size: number; dates: string; note: string; wordWidth: number };
+type CrossTrack<N> = Track<N> & { at: number; size: number; dates: string; note: string; wordWidth: number;
+  nameWord: number; inlineWidth: number };
 type Edge<E> = { edge: TimelineEdge<E>; day: number; name: string };
 type Box = { start: number; end: number; from: number; to: number };
 const intersects = (a: Box, b: Box) => a.start < b.end && b.start < a.end && a.from < b.to && b.from < a.to;
@@ -266,9 +267,9 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     const view = host.read();
     const margin = (era.range.end - era.range.start) * .05;
     const domain = { start: era.range.start - margin, end: era.range.end + margin };
-    const repeated = openedEra?.lane === era.lane && openedEra.domain.start === domain.start &&
+    const repeated = openedEra?.domain.start === domain.start &&
       openedEra.domain.end === domain.end && view.domain.start === domain.start && view.domain.end === domain.end;
-    if (!repeated) openedEra = { lane: era.lane, domain, previous: view.domain };
+    openedEra = { lane: era.lane, domain, previous: repeated && openedEra ? openedEra.previous : view.domain };
     pendingCross = { view: { ...view, domain }, pixel: 0,
       position: next => next.find(track => track.lane === era.lane)?.at, fallback: 0 };
     layoutKey = "";
@@ -322,7 +323,8 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
       const nameWidth = textWidth(item.name);
       const nameWord = longestWord(item.name);
       if (measure) measure.font = "400 11px system-ui";
-      return { item, dates, note, nameWidth, wordWidth: Math.max(nameWord, longestWord(dates), longestWord(note)) };
+      return { item, dates, note, nameWord, wordWidth: Math.max(nameWord, longestWord(dates), longestWord(note)),
+        inlineWidth: Math.ceil(nameWidth + textWidth(dates) + textWidth(note) + 28) };
     });
     const rowWidth = Math.min(Math.max(28, width - 72), Math.max(
       Math.min(pixel(config.rowHeaderWidth, 260), Math.max(90, width * .44)),
@@ -335,13 +337,12 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     let at = 0;
     const headerBudget = Math.min(time - 72, Math.max(110, Math.floor(time * .50)));
     let columnHeaderHeight = inlineHeaders ? 32 : Math.min(110, headerBudget);
-    const tracks = items.map(({ item, dates, note, nameWidth, wordWidth }) => {
+    const tracks = items.map(({ item, dates, note, nameWord, wordWidth, inlineWidth }) => {
       let size = vertical ? Math.max(item.node ? measuredWidth : item.era ? 116 : 60, wordWidth + 24, natural) :
         Math.max(item.node ? min * growth : item.era ? 45 : 38, headerHeight(item.name, dates, note, rowWidth), natural);
       const zoomWidth = item.node ? measuredWidth * growth : 0;
       if (inlineHeaders) {
-        if (measure) measure.font = "400 11px system-ui";
-        size = Math.max(size, zoomWidth, Math.ceil(nameWidth + textWidth(dates) + textWidth(note) + 28));
+        size = Math.max(size, zoomWidth, Math.min(cross, inlineWidth));
       } else if (vertical) {
         // Solve wrapping from the unzoomed width so a later zoom cannot shrink a widened column.
         let needed = headerHeight(item.name, dates, note, size);
@@ -355,7 +356,7 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
         }
         columnHeaderHeight = Math.max(columnHeaderHeight, needed);
       }
-      const track = { ...item, at, size, dates, note, wordWidth };
+      const track = { ...item, at, size, dates, note, wordWidth, nameWord, inlineWidth };
       at += size;
       return track;
     });
@@ -499,13 +500,20 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
       const trailing = Math.max(0, track.at + track.size - offset - cross);
       const clipped = leading + trailing;
       const partial = clipped > 1 && clipped < track.size;
-      if (partial) {
-        const visibleSize = track.size - clipped;
-        const fits = vertical ? !layout.inlineHeaders && visibleSize >= track.wordWidth + 24 &&
+      const visibleSize = track.size - clipped;
+      const compactHeader = layout.inlineHeaders && visibleSize < track.inlineWidth;
+      if (measure && compactHeader) measure.font = "700 13px system-ui";
+      const nameFits = compactHeader && visibleSize >= track.nameWord + 24 && headerLines(name, visibleSize - 24) <= 2;
+      const detailsFit = compactHeader && !nameFits && !!track.node && visibleSize >= 70;
+      control.toggleAttribute("data-gt-header-name-only", nameFits);
+      control.toggleAttribute("data-gt-header-details", detailsFit);
+      if (layout.inlineHeaders || partial) {
+        const fits = layout.inlineHeaders ? !compactHeader || nameFits :
+          vertical ? visibleSize >= track.wordWidth + 24 &&
           headerHeight(name, dates, note, visibleSize) <= header :
           headerHeight(name, dates, note, header) <= visibleSize;
         control.toggleAttribute("data-gt-header-text-hidden", !fits);
-        if (fits && vertical) {
+        if ((fits || detailsFit) && vertical) {
           control.style.paddingLeft = `${leading + 9}px`;
           control.style.paddingRight = `${trailing + 9}px`;
         } else if (fits) {

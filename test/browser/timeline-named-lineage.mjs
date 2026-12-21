@@ -59,6 +59,7 @@ async function checkHeaders(host) {
   const defects = await host.locator(".gt-named-header > *").evaluateAll(labels => labels.flatMap(label => {
     const text = label.getBoundingClientRect(), cell = label.parentNode.getBoundingClientRect();
     const style = getComputedStyle(label);
+    if (style.display === "none") return [];
     const viewport = label.closest(".gt-viewport");
     const bounds = viewport.getBoundingClientRect();
     const vertical = viewport.dataset.orientation === "vertical";
@@ -242,9 +243,17 @@ for (const orientation of ["horizontal", "vertical"]) {
     await host.locator('[data-gt-reveal="overview"]').waitFor();
     await checkLabels(host);
     await capture(host, orientation, "production-overview");
+    const overview = await host.locator(".gt-range").textContent();
     await host.getByRole("button", { name: "Key and lists", exact: true }).click();
     assert.ok(await host.getByRole("button", { name: /Observatory district 1: The final accessions/ }).isVisible());
+    for (const district of [1, 2]) {
+      await host.getByRole("button", { name: `Observatory district ${district}: Regional station transfers and new archives` }).press("Enter");
+      await nextFrame(page);
+    }
     await page.keyboard.press("Escape");
+    await host.getByRole("button", { name: "Zoom out", exact: true }).click();
+    await nextFrame(page);
+    assert.equal(await host.locator(".gt-range").textContent(), overview);
     const traditionMs = await paintTime(host, () => host.getByRole("button", { name: "Observatory district 1", exact: true }).click(),
       host.locator('[data-gt-reveal="eras"]'));
     await checkLabels(host);
@@ -416,6 +425,12 @@ for (const maxPlotHeight of [64, 160]) test(`Long names and dated list activatio
   const header = host.locator('[data-gt-lineage-node="northern"]');
   assert.equal(await header.locator("strong").textContent(), longName);
   await checkHeaders(host);
+  if (maxPlotHeight === 64) {
+    const ordinary = host.locator('[data-gt-lineage-node="reformation"] strong');
+    await ordinary.waitFor({ state: "visible" });
+    assert.equal(await ordinary.textContent(), "Lutheran Reformation");
+    assert.match(await header.getAttribute("aria-label"), /Association/);
+  }
   const clearance = await header.evaluate(el => {
     const viewport = el.closest(".gt-viewport");
     const top = viewport.getBoundingClientRect().top + viewport.clientTop;
@@ -427,6 +442,12 @@ for (const maxPlotHeight of [64, 160]) test(`Long names and dated list activatio
   assert.ok(Math.abs(clearance.height - (maxPlotHeight - 2)) <= 1, JSON.stringify(clearance));
   assert.ok(clearance.plotStart > clearance.headerEnd && clearance.available >= (maxPlotHeight === 64 ? 25 : 60),
     JSON.stringify(clearance));
+  if (maxPlotHeight === 64) {
+    await header.evaluate(el => { el.closest(".gt-viewport").scrollLeft = el.offsetLeft; });
+    const details = host.locator('[data-gt-lineage-node="northern"][data-gt-header-details]');
+    await details.click();
+    await host.and(page.locator('[data-selected="northern"]')).waitFor();
+  }
   await host.getByRole("button", { name: "Key and lists", exact: true }).click();
   await host.locator(".gt-entry button").filter({ hasText: "Evangelical Lutheran Communion" }).click();
   await host.and(page.locator('[data-selected="evangelical"]')).waitFor();
