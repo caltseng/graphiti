@@ -264,6 +264,7 @@ test("Vertical wheel zoom keeps the same church and date under the pointer after
   const after = await verticalGeometry(plot, before.x);
   assert.equal(after.track?.id, before.track.id, JSON.stringify({ before, after }));
   assert.ok(after.track.width > before.track.width + 2, JSON.stringify({ before, after }));
+  assert.ok(after.inset <= before.inset, `Date plot shrank while its columns grew: ${JSON.stringify({ before, after })}`);
   const drift = after.track.left + fraction * after.track.width - before.x;
   assert.ok(Math.abs(drift) <= 2, `Track drift: ${drift} CSS px`);
   const dateY = after.top + after.inset + (date - after.domain.start) / (after.domain.end - after.domain.start) * (after.end - after.inset);

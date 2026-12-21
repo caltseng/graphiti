@@ -306,20 +306,26 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
       const longest = Math.max(0, ...text.map(textWidth));
       const labelWidth = Math.max(28, rowWidth - 25);
       const lines = vertical ? 0 : headerLines(item.name, labelWidth);
-      let size = vertical ? Math.max(item.node ? measuredWidth * growth : item.era ? 116 : 60, longest + 24, natural) :
+      let size = vertical ? Math.max(item.node ? measuredWidth : item.era ? 116 : 60, longest + 24, natural) :
         Math.max(item.node ? Math.max(min * growth, 28 + 17 * lines + (config.showLineageNote !== false ? 15 : 0)) :
           (item.era ? 28 : 21) + 17 * lines, natural);
+      const zoomWidth = item.node ? measuredWidth * growth : 0;
       if (inlineHeaders) {
         const nameWidth = textWidth(item.name);
         if (measure) measure.font = "400 11px system-ui";
         const note = item.node && config.showLineageNote !== false ? noteFor(item.node) : undefined;
-        size = Math.max(size, Math.ceil(nameWidth + textWidth(datesFor(item)) + textWidth(note ?? "") + 28));
+        size = Math.max(size, zoomWidth, Math.ceil(nameWidth + textWidth(datesFor(item)) + textWidth(note ?? "") + 28));
       } else if (vertical) {
         const dates = datesFor(item);
         const hasNote = !!(item.node && config.showLineageNote !== false && noteFor(item.node));
+        // Solve wrapping from the unzoomed width so a later zoom cannot shrink a widened column.
         let needed = columnHeight(item.name, dates, hasNote, size);
         while (needed > headerBudget) {
           size = Math.ceil(size * 1.25);
+          needed = columnHeight(item.name, dates, hasNote, size);
+        }
+        if (zoomWidth > size) {
+          size = zoomWidth;
           needed = columnHeight(item.name, dates, hasNote, size);
         }
         columnHeaderHeight = Math.max(columnHeaderHeight, needed);
