@@ -35,6 +35,7 @@ const intersects = (a: Box, b: Box) => a.start < b.end && b.start < a.end && a.f
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 const captionLine = 16, captionGap = 4, wirePadding = 2;
 const isMerger = (kind: string) => /merg|unif/i.test(kind);
+const isReference = (edge: TimelineEdge<GraphEdge>) => !edge.structural || /influenc|tentative/i.test(edge.record.kind);
 
 export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
   viewport: HTMLElement, surface: HTMLElement, axis: HTMLElement, signal: AbortSignal,
@@ -178,29 +179,42 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
   };
   const noteFor = (node: TimelineNode<N>) => {
     const list = edgesByNode.get(node.record.id) ?? [];
-    const predecessors = new Map<string, string>();
-    for (const { edge: { record } } of list) {
-      if (record.target !== node.record.id || record.source === record.target || !isMerger(record.kind)) continue;
-      const source = nodeById.get(record.source);
-      const name = source && label(source).trim();
-      if (name) predecessors.set(record.source, name);
-    }
-    if (predecessors.size > 1) return `Merged from ${new Intl.ListFormat("en").format([...predecessors.values()])}`;
+    const predecessorsByPhrase = new Map<string, Map<string, string>>();
     const named = list.flatMap(({ edge }) => {
       const { record } = edge;
       const incoming = record.target === node.record.id;
       const counterpart = nodeById.get(incoming ? record.source : record.target);
       if (!counterpart || counterpart === node) return [];
       const merger = isMerger(record.kind);
-      const phrase = host.phrase(record)?.trim() || (merger ? "merged into" : "");
-      if (!phrase || /(?:\.{3}|\u2026|[.!?])$/.test(phrase)) return [];
+      const supplied = host.phrase(record)?.trim() ?? "";
+      const complete = supplied && !/(?:\.{3}|\u2026|[.!?])$/.test(supplied);
       const name = label(counterpart);
       if (!name.trim()) return [];
+      if (incoming && merger) {
+        const phrase = complete && supplied !== "merged into" ? supplied :
+          isReference(edge) ? "may have merged into" : "merged into";
+        const predecessors = predecessorsByPhrase.get(phrase) ?? new Map<string, string>();
+        predecessors.set(record.source, name.trim());
+        predecessorsByPhrase.set(phrase, predecessors);
+        return [];
+      }
+      const phrase = supplied ? complete ? supplied : "" : merger ? "merged into" : "";
+      if (!phrase) return [];
       const text = incoming && phrase === "merged into" ? `Merged from ${name}` :
         incoming ? `${name} ${phrase} ${label(node)}` :
         `${phrase.charAt(0).toUpperCase()}${phrase.slice(1)} ${name}`;
-      return [{ text, priority: merger ? incoming ? 0 : 1 : incoming ? edge.structural ? 2 : 3 : 4 }];
+      return [{ text, priority: merger ? 1 : incoming ? edge.structural ? 2 : 3 : 4 }];
     });
+    if (predecessorsByPhrase.size) {
+      const format = new Intl.ListFormat("en");
+      const successor = label(node);
+      return [...predecessorsByPhrase].flatMap(([phrase, sources]) => {
+        const names = [...sources.values()];
+        if (phrase === "merged into") return [`Merged from ${format.format(names)}`];
+        if (phrase === "may have merged into") return [`${format.format(names)} ${phrase} ${successor}`];
+        return names.map(name => `${name} ${phrase} ${successor}`);
+      }).join("; ");
+    }
     return named.sort((a, b) => a.priority - b.priority)[0]?.text;
   };
   const nodeKey = (id: string) => `node:${id}`;
@@ -682,7 +696,7 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
       const fromEnd = a.node?.placement.kind === "interval" && a.node.placement.end.kind === "known" ?
         a.node.placement.end.date.firstDay : undefined;
       const toStart = b.node?.bounds?.start;
-      const dashed = /influenc|tentative/i.test(kind) || !edge.structural;
+      const dashed = isReference(edge);
       const tailAt = !dashed && fromEnd !== undefined && fromEnd < day && isMerger(kind) ?
         Math.max(inset, at(fromEnd)) : p;
       const headAt = !dashed && toStart !== undefined && toStart > day ? Math.min(inset + length, at(toStart)) : p;

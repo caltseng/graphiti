@@ -60,8 +60,9 @@ mark without collapsing the time axis. Only shorten after both placement
 attempts fail and the host allows shortening. With no safe placement in the
 visible part of its track, the full title remains in its band tooltip and in the
 keyboard-accessible Eras list behind Key and lists. Dates read `1831–now` for
-ongoing traditions and churches. A merger successor's note joins all named
-predecessors in one phrase; a predecessor still names its successor.
+ongoing traditions and churches. A merger successor's note names all recorded
+predecessors together, keeping qualified links distinct from confirmed ones.
+A predecessor still names its successor.
 Hover and keyboard focus emphasize the member and its displayed neighbors.
 Activation from a header, bar, or list reports the selected member to the
 existing details consumer. A selection hidden at a coarser level stays in

@@ -359,6 +359,48 @@ test("A narrow timeline fits a wide caption beside a trailing wire", async t => 
   }
 });
 
+test("A merger note keeps qualified predecessors distinct from confirmed ones", async t => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  await page.evaluate(async () => {
+    const { createTimeline } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const date = year => ({ value: String(year) });
+    const sources = [
+      ["Western", "merged into"], ["Central", "may have merged into"], ["Eastern", ""],
+      ["Coastal", "is reported to have joined"],
+    ];
+    const lane = "Networks", target = "Union";
+    const timeline = createTimeline({
+      nodes: [...sources.map(([id]) => id), target].map(id => ({ id, kind: "church" })),
+      edges: sources.map(([source, phrase]) => ({ id: `${source}-union`, source, target, kind: "merge", phrase })),
+    }, {
+      lanes: { order: [lane], of: () => lane },
+      placementOf: node => ({ kind: "interval", start: date(node.id === target ? 2000 : 1980),
+        end: { kind: "known", date: date(node.id === target ? 2009 : 1999) } }),
+      edgePlacementOf: () => ({ kind: "point", date: date(2000) }),
+      isStructural: edge => edge.source === "Western",
+    });
+    if (!timeline.ok) throw new Error(JSON.stringify(timeline.diagnostics));
+    const host = document.createElement("div");
+    host.id = "qualified-mergers";
+    document.querySelector("main").prepend(host);
+    mountTimeline(host, timeline.value, {
+      nodeLabel: node => node.id, inspector: false, namedLineage: { defaultOrientation: "horizontal" },
+      presentationData: {
+        eras: [{ lane, title: "Union era", start: date(1980), end: date(2009) }],
+        relationshipPhrase: edge => edge.phrase,
+      },
+    });
+  });
+  const host = page.locator("#qualified-mergers");
+  await host.getByRole("button", { name: "Networks", exact: true }).press("Enter");
+  await host.getByRole("button", { name: "Union era", exact: true }).press("Enter");
+  const note = host.locator('[data-gt-lineage-node="Union"] .gt-named-note');
+  await note.waitFor({ state: "attached" });
+  assert.equal(await note.textContent(),
+    "Merged from Western; Central and Eastern may have merged into Union; Coastal is reported to have joined Union");
+});
+
 for (const orientation of ["horizontal", "vertical"]) for (const [width, height] of [[1440, 900], [1227, 870], [390, 844], [844, 390]]) {
   test(`Church History keeps full era captions and all merger predecessors (${orientation}, ${width}px)`, async t => {
     const phone = Math.min(width, height) < 500;
