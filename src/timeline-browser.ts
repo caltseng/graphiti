@@ -1017,7 +1017,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   // Relative steps start from where a running glide is now, not from where it began.
   const zoom = (factor: number) => {
     if (namedOptions && presentation === "calendar") {
-      zoomNamed(view.domain, .5, .5, factor);
+      zoomNamed(view.domain, .5, factor);
       return;
     }
     haltGlide();
@@ -3166,22 +3166,29 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   if (listTree instanceof ShadowRoot && listTree !== tree) {
     listTree.addEventListener("scroll", outerScroll, { signal, passive: true, capture: true });
   }
-  const zoomNamed = (domain: TimeDomain, from: number, to: number, factor: number) => {
+  const zoomNamed = (domain: TimeDomain, from: number, factor: number, toPixel?: number) => {
     const bounds = namedExtent();
-    const next = zoomDomain(domain, factor, Math.max(0, Math.min(1, from)), bounds).domain;
-    const delta = (from - to) * (next.end - next.start);
+    let next = zoomDomain(domain, factor, from, bounds).domain;
+    if (toPixel !== undefined) {
+      const { inset, length } = named.nextGeometry({ ...view, domain: next });
+      // A larger destination header can cover the pointer; anchor to the nearest plot edge then.
+      const fraction = Math.max(0, Math.min(1, (toPixel - inset) / length));
+      const anchor = domain.start + from * (domain.end - domain.start);
+      const width = next.end - next.start;
+      const start = anchor - fraction * width;
+      next = clampDomain({ start, end: start + width }, bounds).domain;
+    }
     named.clearHighlight();
-    apply({ ...view, domain: panDomain(next, delta, bounds).domain }, false, "wheel");
+    apply({ ...view, domain: next }, false, "wheel");
   };
   let namedDrag: TimeDomain | undefined;
   const gestures = bindTimelineGestures(surface, {
     position(event) {
       const bounds = viewport.getBoundingClientRect();
       if (namedOptions && presentation === "calendar") {
-        const { inset } = named.geometry();
         return view.orientation === "vertical"
-          ? { along: event.clientY - bounds.top - viewport.clientTop - inset, cross: event.clientX - bounds.left - viewport.clientLeft }
-          : { along: event.clientX - bounds.left - viewport.clientLeft - inset, cross: event.clientY - bounds.top - viewport.clientTop };
+          ? { along: event.clientY - bounds.top - viewport.clientTop, cross: event.clientX - bounds.left - viewport.clientLeft }
+          : { along: event.clientX - bounds.left - viewport.clientLeft, cross: event.clientY - bounds.top - viewport.clientTop };
       }
       return view.orientation === "vertical"
         ? { along: event.clientY - bounds.top - viewport.clientTop - axisInset,
@@ -3235,8 +3242,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     },
     zoom(at, factor) {
       if (namedOptions && presentation === "calendar") {
-        const fraction = Math.max(0, Math.min(1, at.along / named.geometry().length));
-        zoomNamed(view.domain, fraction, fraction, factor);
+        const { inset, length } = named.nextGeometry(view);
+        const fraction = Math.max(0, Math.min(1, (at.along - inset) / length));
+        zoomNamed(view.domain, fraction, factor, at.along);
         return;
       }
       haltGlide();
@@ -3245,12 +3253,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     },
     startPinch(at) {
       if (namedOptions && presentation === "calendar") {
-        const domain = view.domain, { length } = named.geometry();
-        const from = Math.max(0, Math.min(1, at.along / length));
+        const domain = view.domain, { inset, length } = named.nextGeometry(view);
+        const from = Math.max(0, Math.min(1, (at.along - inset) / length));
         const axis = scrollAxis(), offset = viewport[axis];
         return (to, factor) => {
           viewport[axis] = offset + at.cross - to.cross;
-          zoomNamed(domain, from, to.along / length, factor);
+          zoomNamed(domain, from, factor, to.along);
         };
       }
       previewController.setPanning(true);

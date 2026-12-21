@@ -153,9 +153,10 @@ test("A wide era opens churches by keyboard without leaving focus or dimming hid
   assert.match(await page.locator("#named-timeline-details").textContent(), /Lutheran Reformation/);
 });
 
-for (const maxPlotHeight of [64, 160]) test(`Long names and dated list activation in a ${maxPlotHeight}px vertical plot`, async t => {
+const longName = "Northern Lutheran Congregations National Association for Independent Reformation Churches and Regional Mission Fellowships in the Continental Synod";
+
+async function narrowVertical(t, maxPlotHeight) {
   const page = await pageFor(t, { viewport: { width: 390, height: 900 } });
-  const longName = "Northern Lutheran Congregations National Association for Independent Reformation Churches and Regional Mission Fellowships in the Continental Synod";
   await page.evaluate(async ({ name, maxPlotHeight }) => {
     const { mountTimeline } = await import("/dist/timeline-browser.js");
     const { lineageFixture } = await import("/demo/named-timeline.mjs");
@@ -163,16 +164,62 @@ for (const maxPlotHeight of [64, 160]) test(`Long names and dated list activatio
     const host = document.createElement("div");
     host.id = "named-probe";
     document.querySelector("main").prepend(host);
-    mountTimeline(host, timeline, {
+    const mounted = mountTimeline(host, timeline, {
       name: "Named probe", inspector: false, maxPlotHeight,
       namedLineage: { defaultOrientation: "vertical", minColumnWidth: 68, columnHeaderWidth: 68 },
       nodeLabel: node => node.id === "northern" ? name : node.label,
       presentationData: { eras },
       onViewChange: view => { host.dataset.selected = view.selection?.id ?? ""; },
     });
+    host.readDomain = () => mounted.getView().domain;
   }, { name: longName, maxPlotHeight });
   const host = page.locator("#named-probe");
   await host.getByRole("button", { name: "Lutheran", exact: true }).click();
+  return { page, host };
+}
+
+for (const input of ["wheel", "pinch"]) test(`Vertical ${input} zoom keeps its date anchor when church headers grow (P0-05)`, async t => {
+  const { page, host } = await narrowVertical(t, 360);
+  const plot = host.locator(".gt-viewport");
+  await plot.scrollIntoViewIfNeeded();
+  const geometry = () => plot.evaluate(el => {
+    const line = [...el.querySelectorAll(".gt-named-grid")].find(line => line.y1.baseVal.value !== line.y2.baseVal.value);
+    return { domain: el.closest("#named-probe").readDomain(), level: el.dataset.gtReveal,
+      x: el.getBoundingClientRect().left + el.clientLeft + 100,
+      top: el.getBoundingClientRect().top + el.clientTop, inset: line.y1.baseVal.value, end: line.y2.baseVal.value };
+  });
+  const before = await geometry();
+  assert.equal(before.level, "eras");
+  const y = Math.round(before.top + before.inset + (before.end - before.inset) * .65);
+  const pointer = y - before.top;
+  const date = before.domain.start + (pointer - before.inset) / (before.end - before.inset) *
+    (before.domain.end - before.domain.start);
+  const targetY = input === "pinch" ? y + 8 : y;
+  if (input === "pinch") {
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type, radius, center) => cdp.send("Input.dispatchTouchEvent", { type,
+      touchPoints: radius ? [-1, 1].map((side, id) => ({ x: Math.round(before.x + side * radius), y: center, id })) : [] });
+    await touch("touchStart", 22, y);
+    await touch("touchMove", 60, targetY);
+    await touch("touchEnd");
+  } else {
+    await page.mouse.move(before.x, y);
+    await page.keyboard.down("Control");
+    await page.mouse.wheel(0, -240);
+    await page.keyboard.up("Control");
+  }
+  await host.locator('[data-gt-reveal="churches"]').waitFor();
+  const after = await geometry();
+  const target = targetY - after.top;
+  assert.ok(after.inset > before.inset && target > after.inset && target < after.end, JSON.stringify({ before, after, target }));
+  assert.ok(after.domain.start > before.domain.start && after.domain.end < before.domain.end, JSON.stringify({ before, after }));
+  const actual = after.inset + (date - after.domain.start) / (after.domain.end - after.domain.start) * (after.end - after.inset);
+  assert.ok(Math.abs(actual - target) <= 2, `Date drift: ${actual - target} CSS px`);
+  t.diagnostic(`Date drift: ${actual - target} CSS px`);
+});
+
+for (const maxPlotHeight of [64, 160]) test(`Long names and dated list activation in a ${maxPlotHeight}px vertical plot`, async t => {
+  const { page, host } = await narrowVertical(t, maxPlotHeight);
   await host.getByRole("button", { name: "Reformation and European expansion", exact: true }).press("Enter");
   await host.locator('[data-gt-reveal="churches"]').waitFor();
   const header = host.locator('[data-gt-lineage-node="northern"]');

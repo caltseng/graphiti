@@ -283,8 +283,15 @@
 .graphiti-timeline .gt-axis[data-gt-named-axis] { top: 1px; left: 1px; }
 .graphiti-timeline .gt-axis[data-gt-named-axis][data-orientation="horizontal"] { right: 1px; height: 22px; }
 .graphiti-timeline .gt-axis[data-gt-named-axis][data-orientation="vertical"] { bottom: 1px; width: 50px; }
-.graphiti-timeline .gt-viewport[data-gt-named-lineage][data-orientation="horizontal"] { scroll-padding-top: 22px; }
-.graphiti-timeline .gt-viewport[data-gt-named-lineage][data-orientation="vertical"] { scroll-padding-left: 50px; }
+/* A reveal can add overflow; keep the time-axis size stable on classic scrollbars. */
+.graphiti-timeline .gt-viewport[data-gt-named-lineage][data-orientation="horizontal"] {
+  overflow-y: scroll;
+  scroll-padding-top: 22px;
+}
+.graphiti-timeline .gt-viewport[data-gt-named-lineage][data-orientation="vertical"] {
+  overflow-x: scroll;
+  scroll-padding-left: 50px;
+}
 .graphiti-timeline .gt-viewport[data-gt-named-lineage] { overflow-anchor: none; }
 
 .graphiti-timeline .gt-viewport[data-orientation="vertical"][data-gt-cross-gutter=""] {

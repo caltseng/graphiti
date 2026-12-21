@@ -71,8 +71,7 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
   let layoutKey = "";
   let paintedOrientation: TimelineOrientation | undefined;
   let paintedWidth = -1, paintedHeight = -1;
-  let currentLevel = "";
-  let columnHeaderHeight = 110;
+  let measuredLayout: ReturnType<typeof measureLayout> | undefined;
 
   const pixel = (value: number | undefined, fallback: number) => {
     if (value === undefined) return fallback;
@@ -282,10 +281,8 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     return "";
   }
 
-  function draw() {
-    const view = host.read(), vertical = view.orientation === "vertical";
-    const width = viewport.clientWidth, height = viewport.clientHeight;
-    if (width < 1 || height < 1) return;
+  function measureLayout(view: TimelineView, width: number, height: number) {
+    const vertical = view.orientation === "vertical";
     const cross = vertical ? width : height;
     const time = vertical ? height : width;
     const inlineHeaders = vertical && time < 136;
@@ -293,53 +290,73 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     const rowWidth = Math.min(pixel(config.rowHeaderWidth, 260), Math.max(90, width * .44));
     const min = trackMinimum(vertical);
     const measuredWidth = Math.max(min, pixel(config.columnHeaderWidth, 156));
-    const domainKey = JSON.stringify([view.orientation, view.focusedLane, host.visibleLanes(),
-      view.domain.end - view.domain.start, width, height]);
-    const previousTrack = tracks.find(track => track.at + track.size > (vertical ? viewport.scrollLeft : viewport.scrollTop) + crossInset);
-    if (layoutKey !== domainKey) {
-      const items = rows(view, min, Math.max(0, cross - crossInset));
-      const natural = Math.max(0, cross - crossInset) / Math.max(1, items.length);
-      const extent = view.focusedLane === undefined ? model.extent : extents.get(view.focusedLane);
-      const growth = extent ? Math.min(2, Math.max(1, Math.sqrt((extent.end - extent.start) /
-        (view.domain.end - view.domain.start)) / 4)) : 1;
-      let at = crossInset;
-      const headerBudget = time - 72;
-      columnHeaderHeight = inlineHeaders ? 32 : Math.min(110, headerBudget);
-      stage.toggleAttribute("data-gt-inline-headers", inlineHeaders);
-      tracks = items.map(item => {
-        const text = item.name.split(/\s+/);
-        if (measure) measure.font = "700 13px system-ui";
-        const longest = Math.max(0, ...text.map(textWidth));
-        const labelWidth = Math.max(28, rowWidth - 25);
-        const lines = vertical ? 0 : headerLines(item.name, labelWidth);
-        let size = vertical ? Math.max(item.node ? measuredWidth * growth : item.era ? 116 : 60, longest + 24, natural) :
-          Math.max(item.node ? Math.max(min * growth, 28 + 17 * lines + (config.showLineageNote !== false ? 15 : 0)) :
-            (item.era ? 28 : 21) + 17 * lines, natural);
-        if (inlineHeaders) {
-          if (measure) measure.font = "700 13px system-ui";
-          const nameWidth = textWidth(item.name);
-          if (measure) measure.font = "400 11px system-ui";
-          const note = item.node && config.showLineageNote !== false ? noteFor(item.node) : undefined;
-          size = Math.max(size, Math.ceil(nameWidth + textWidth(datesFor(item)) + textWidth(note ?? "") + 28));
-        } else if (vertical) {
-          const dates = datesFor(item);
-          const hasNote = !!(item.node && config.showLineageNote !== false && noteFor(item.node));
-          let needed = columnHeight(item.name, dates, hasNote, size);
-          while (needed > headerBudget) {
-            size = Math.ceil(size * 1.25);
-            needed = columnHeight(item.name, dates, hasNote, size);
-          }
-          columnHeaderHeight = Math.max(columnHeaderHeight, needed);
+    const items = rows(view, min, Math.max(0, cross - crossInset));
+    const natural = Math.max(0, cross - crossInset) / Math.max(1, items.length);
+    const extent = view.focusedLane === undefined ? model.extent : extents.get(view.focusedLane);
+    const growth = extent ? Math.min(2, Math.max(1, Math.sqrt((extent.end - extent.start) /
+      (view.domain.end - view.domain.start)) / 4)) : 1;
+    let at = crossInset;
+    const headerBudget = time - 72;
+    let columnHeaderHeight = inlineHeaders ? 32 : Math.min(110, headerBudget);
+    const tracks = items.map(item => {
+      const text = item.name.split(/\s+/);
+      if (measure) measure.font = "700 13px system-ui";
+      const longest = Math.max(0, ...text.map(textWidth));
+      const labelWidth = Math.max(28, rowWidth - 25);
+      const lines = vertical ? 0 : headerLines(item.name, labelWidth);
+      let size = vertical ? Math.max(item.node ? measuredWidth * growth : item.era ? 116 : 60, longest + 24, natural) :
+        Math.max(item.node ? Math.max(min * growth, 28 + 17 * lines + (config.showLineageNote !== false ? 15 : 0)) :
+          (item.era ? 28 : 21) + 17 * lines, natural);
+      if (inlineHeaders) {
+        const nameWidth = textWidth(item.name);
+        if (measure) measure.font = "400 11px system-ui";
+        const note = item.node && config.showLineageNote !== false ? noteFor(item.node) : undefined;
+        size = Math.max(size, Math.ceil(nameWidth + textWidth(datesFor(item)) + textWidth(note ?? "") + 28));
+      } else if (vertical) {
+        const dates = datesFor(item);
+        const hasNote = !!(item.node && config.showLineageNote !== false && noteFor(item.node));
+        let needed = columnHeight(item.name, dates, hasNote, size);
+        while (needed > headerBudget) {
+          size = Math.ceil(size * 1.25);
+          needed = columnHeight(item.name, dates, hasNote, size);
         }
-        const track = { ...item, at, size };
-        at += size;
-        return track;
-      });
-      layoutKey = domainKey;
-      currentLevel = items.some(item => item.node) ? "churches" : items.some(item => item.era) ? "eras" : "overview";
-      viewport.dataset.gtReveal = currentLevel;
-      stage.style.width = `${vertical ? Math.max(width, Math.ceil(at)) : width}px`;
-      stage.style.height = `${vertical ? height : Math.max(height, Math.ceil(at))}px`;
+        columnHeaderHeight = Math.max(columnHeaderHeight, needed);
+      }
+      const track = { ...item, at, size };
+      at += size;
+      return track;
+    });
+    const level = items.some(item => item.node) ? "churches" : items.some(item => item.era) ? "eras" : "overview";
+    const header = vertical ? columnHeaderHeight : rowWidth;
+    const inset = Math.max(0, Math.min(time - 2, header + (inlineHeaders ? 4 : 8)));
+    const length = Math.max(1, time - inset - (inlineHeaders ? 4 : 14));
+    return { tracks, cross, crossInset, inlineHeaders, header, inset, length, level, end: Math.ceil(at) };
+  }
+
+  function layoutFor(view: TimelineView, width: number, height: number) {
+    const key = JSON.stringify([view.orientation, view.focusedLane, host.visibleLanes(),
+      view.domain.end - view.domain.start, width, height]);
+    if (key !== layoutKey || !measuredLayout) {
+      measuredLayout = measureLayout(view, width, height);
+      layoutKey = key;
+    }
+    return measuredLayout;
+  }
+
+  function draw() {
+    const view = host.read(), vertical = view.orientation === "vertical";
+    const width = viewport.clientWidth, height = viewport.clientHeight;
+    if (width < 1 || height < 1) return;
+    const layout = layoutFor(view, width, height);
+    const { cross, crossInset, header, inset, length } = layout;
+    if (tracks !== layout.tracks) {
+      const previousTrack = tracks.find(track => track.at + track.size >
+        (vertical ? viewport.scrollLeft : viewport.scrollTop) + crossInset);
+      tracks = layout.tracks;
+      stage.toggleAttribute("data-gt-inline-headers", layout.inlineHeaders);
+      viewport.dataset.gtReveal = layout.level;
+      stage.style.width = `${vertical ? Math.max(width, layout.end) : width}px`;
+      stage.style.height = `${vertical ? height : Math.max(height, layout.end)}px`;
       if (previousTrack && paintedOrientation === view.orientation && paintedWidth === width && paintedHeight === height &&
           !view.focusedLane) {
         const equivalent = tracks.find(track => track.id === previousTrack.id) ?? tracks.find(track => track.lane === previousTrack.lane);
@@ -352,9 +369,6 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     paintedWidth = width;
     paintedHeight = height;
     paintedOrientation = view.orientation;
-    const header = vertical ? columnHeaderHeight : rowWidth;
-    const inset = Math.min(time - 2, header + (inlineHeaders ? 4 : 8));
-    const length = Math.max(1, time - inset - (inlineHeaders ? 4 : 14));
     geometry = { inset, length, cross: crossInset };
     const offset = vertical ? viewport.scrollLeft : viewport.scrollTop;
     const scale = timeScale(view.domain, length);
@@ -592,7 +606,8 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     },
     render: draw,
     geometry: () => geometry,
-    reset() { currentLevel = ""; layoutKey = ""; },
+    nextGeometry: (view: TimelineView) => layoutFor(view, viewport.clientWidth, viewport.clientHeight),
+    reset() { layoutKey = ""; },
     clearHighlight() { active = undefined; updateHighlight(); },
   };
 }
