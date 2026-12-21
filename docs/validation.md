@@ -893,6 +893,45 @@ node/edge selection samples per orientation per run:
 
 The main misses are runs [50054759999], [50054666226] and [50054633134].
 
+### Horizontal story selections skipped the retained redraw
+
+The 33 most recent completed first-attempt Timeline Chromium runs (32 pull
+request runs and the main schedule at `36d136ad`) measured 858 selection
+windows. One window was over 50 ms: 52 ms on the second horizontal
+relationship selection in [50906649796](https://github.com/caltseng/graphiti/actions/runs/50906649796)
+(AMD EPYC 7763). Every other window reported no long task. The miss is
+intermittent, but it was not random noise.
+
+**Root cause.** In the horizontal calendar at 1440 px, a selection produces a
+selected story: members stay emphasised and other marks go quiet. The paint
+path only used the retained relationship-only redraw when no story was
+plotted, and story presence was part of the plot signature. So every
+horizontal node or relationship selection rebuilt the whole plot, while
+vertical selections, which never plot a story, kept the cheap retained path.
+The rebuild usually fits the budget on hosted runners and occasionally does
+not.
+
+**Fix.** The retained redraw now re-tags story emphasis on the cards, rails,
+lifespan names and lane headings it keeps, and adds or removes the quiet-story
+key note exactly as a full paint would. Story presence is no longer part of
+the plot signature. Controls created after a retained redraw follow the
+painted story. Story moves that relocate cards still use a full paint. A
+browser regression test walks no story → story → another story → no story
+and checks that each retained state matches a forced full repaint. The 50 ms
+gate, fixture, inputs and sampler are unchanged.
+
+Matched locally on Windows / Ryzen 9 5900HS / headless Chromium 145.0.7632.6
+with the P0-11 sampler:
+
+| Orientation | Baseline `92116ab` | With the fix |
+| --- | --- | --- |
+| Horizontal | full rebuild on 12/12 selections; 9/12 over 50 ms (55–79 ms) | retained redraw on 12/12 selections |
+| Vertical | retained redraw; 0/12 over 50 ms | unchanged |
+
+With the fix, clean local runs reported no selection long task in either
+orientation. Under heavy background load on the same machine, isolated
+51–73 ms tasks still appeared on the retained path in both orientations.
+
 ## M6 globe journey motion
 
 The required [Graphiti globe Chromium workflow](../.github/workflows/globe-browser.yml)

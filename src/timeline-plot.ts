@@ -47,6 +47,9 @@ export type RelationshipRedraw<N extends GraphNode, E extends GraphEdge> = (next
   relationshipPlan?: ReturnType<typeof planDetailRelationships<N, E>>;
   measureRoute: MeasureDetailCaption;
   measureBatch?: <T>(reads: readonly (() => T)[]) => T[];
+  /** The new selected story, if any; retained marks, lane titles and the key follow it. */
+  story?: { readonly emphasis: (kind: "node" | "group", id: string) => "member" | "quiet";
+    readonly lane: (lane: string) => boolean };
 }) => {
   overflow: HTMLButtonElement[];
   paintLaneContinuations: PaintLaneContinuations;
@@ -141,6 +144,9 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   const occupied: (Point & LabelSize)[] = [...annotationRects];
   const headingStrips = new Map<Box, Box>();
   const hits: (Point & LabelSize)[] = [];
+  const laneHeadings: [string, HTMLElement][] = [];
+  const storyMarks: { kind: "node" | "group"; id: string; key: string;
+    card: () => HTMLButtonElement | undefined; rail: () => SVGGElement | undefined }[] = [];
   for (const lane of layout.laneBands) {
     line(point(-length * 5, lane.cross[1]), point(length * 6, lane.cross[1]), "gt-grid", group);
     const wrapper = doc.createElement("div");
@@ -151,6 +157,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
       const heading = laneHeading(lane.id, title);
       heading.dataset.gtMotionLane = lane.id;
       heading.title = title;
+      laneHeadings.push([lane.id, heading]);
       if (captions.story && !captions.story.lane(lane.id)) heading.dataset.story = "quiet";
       fitLabel(heading, lane.title.x, lane.title.y, lane.title, wrapper);
       if (inset > axisInset && !vertical) {
@@ -362,6 +369,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
       visibility.mount(trackLayer, { ...railBox, width: vertical ? 16 : high - low + 16,
         height: vertical ? high - low + 16 : 16 }, makeTarget, selectedRail);
     } else makeTarget();
+    storyMarks.push({ kind: entry.kind, id, key, card: () => card, rail: () => target });
     if (last > glyph.start) {
       const railBounds = occupyRail(parent, cross, glyph.start, last, isGroup ? 10 : 3);
       const makeControl = () => {
@@ -620,9 +628,9 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     }
     trackLayer.toggleAttribute("data-emphasis", tracks.has(preview ?? "") || tracks.has(selected ?? ""));
   };
-  if (captions.story && (quietStory || group.querySelector('[data-story="quiet"]'))) {
-    frame.noteEncoding({ id: "story-quiet", label: "Grey line: outside the selected story" });
-  }
+  const storyKeyAt = key.length;
+  const quietStoryKey = { id: "story-quiet", label: "Grey line: outside the selected story" } as const;
+  if (captions.story && (quietStory || group.querySelector('[data-story="quiet"]'))) frame.noteEncoding(quietStoryKey);
   const routeLabelLayer = () => {
     const layer = doc.createElement("div");
     layer.className = "gt-route-labels";
@@ -664,6 +672,26 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     layer = { wires: stagedWires, labels: stagedLabels, complete: true };
     return result;
   };
+  /** Re-tags the retained marks, lane titles and key note for another selected story (or none) over the same plot. */
+  const restyleStory = (story: typeof captions.story, nextKey: TimelineKeyContribution[]) => {
+    let quiet = false;
+    const tag = (node: HTMLElement | SVGElement | undefined, emphasis: "member" | "quiet" | undefined) => {
+      if (!node || node.dataset.story === emphasis) return;
+      if (emphasis) node.dataset.story = emphasis;
+      else delete node.dataset.story;
+    };
+    for (const { kind, id, key: markKey, card, rail } of storyMarks) {
+      const emphasis = story?.emphasis(kind, id);
+      if (emphasis === "quiet") quiet = true;
+      tag(card(), emphasis);
+      tag(rail(), emphasis);
+      tag(tracks.get(markKey)?.name, emphasis);
+    }
+    for (const [lane, heading] of laneHeadings) tag(heading, story && !story.lane(lane) ? "quiet" : undefined);
+    if (nextKey[storyKeyAt] === quietStoryKey) nextKey.splice(storyKeyAt, 1);
+    // Before relationships draw, only the mark rails in the group can be quiet.
+    if (story && quiet) nextKey.splice(storyKeyAt, 0, quietStoryKey);
+  };
   /**
    * Redraws only the relationship layer over the mounted marks, for a repaint whose marks, lanes, axis and
    * annotations are unchanged (a selection).
@@ -684,6 +712,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
     layer.wires.replaceWith(stagedWires);
     layer.labels.replaceWith(stagedLabels);
     group.append(...stagedGroup.childNodes);
+    restyleStory(next.story, nextKey);
     routeTerminals = result.value.terminals;
     captionBoxes = boxes;
     layer = { wires: stagedWires, labels: stagedLabels, complete: true };
