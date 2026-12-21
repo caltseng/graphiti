@@ -182,6 +182,17 @@ displaced record block to its mark without changing the map's size or camera.
 Make connectors quieter as the key fills, and emphasize the matching connector
 on hover or selection so readers can trace one record at a time.
 
+For [straight person focus and priority group names](mocks/network/person-focus.svg),
+use solid straight segments to visible related group marks and a muted
+segment to You only when a direct relationship is present. Hide map-to-key
+leaders during person focus; leave the roster, camera and hit targets in place.
+Give visible groups the first label slots after controls and roster portraits,
+move their labels beside the marks with leaders, and shorten names before
+using a wrapping continuation of the map surface at saturation. That
+continuation must not cover the plot or add a nested scrollbar. Do not send
+those names only to the external key, shorten counts, or take away access to
+full names.
+
 ## Delivery
 
 Use this guidance and the task requirements to resolve routine visual details.

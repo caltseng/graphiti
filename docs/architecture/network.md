@@ -319,6 +319,25 @@ Nodes without a center route get no line. At Fit and at other zoom levels,
 on desktop and phone, the node positions, camera, group fans, and non-center
 relationships are unchanged.
 
+#### Straight person focus connectors
+
+Set `personFocusConnectors: "straight"` on the 2D-only mount. A hovered,
+keyboard-focused or selected person (a peer without group presentation) gets
+solid, non-interactive segments to visible endpoints only: the center if a
+direct edge connects it to the person, and related groups. A group is related
+if it shares a graph edge with the person, includes their node ID as a roster
+member, or lists it in `group.relatedNodeIds`. A group gets just one line even
+when several sources describe the relationship. Omitting the direct edge
+removes only the muted center segment.
+
+Pointing or focusing takes precedence over a previously selected person.
+While a person is active, their ordinary routes and the map-to-key leaders
+are hidden; unrelated ordinary routes and roster controls remain. The
+`centerEdges` option still controls ordinary center routes and group hints.
+The segments are SVG `line` elements exposing `data-network-focus-source`
+and `data-network-focus-target` with exact node IDs, including in the classic
+mount. No camera or model changes are needed.
+
 #### Readable names, cover portraits, and compound members
 
 ```ts
@@ -485,6 +504,19 @@ text, and neither option changes targets, roster controls, or selection.
 During a full-motion group focus glide, in-map blocks and pills and keyed
 connectors are hidden until their marks and rings settle.
 See the [Fit, detail and phone mock](../design/mocks/network/anchored-labels.svg).
+
+Use `nodeLabels: "anchored-priority-groups"` instead of `"anchored"` to keep
+visible thread and group names on the map ahead of band and person captions.
+The option respects `showLabel: false`. When a group's usual space is taken,
+move its name/count block nearby with a short leader; if necessary, shorten
+the name visually with an ellipsis and search farther for space. The second
+line is unchanged, and the full name is still available from the preview and
+picker. In a saturated plot, the last compact names may sit over passive peer
+marks, but keep clear of group marks, the active record, and roster controls.
+Any names that still do not fit remain in a wrapping extension of the map
+surface, separate from the external label key. It uses the page's scrollbar,
+does not cover marks or controls, and does not resize or reframe the camera.
+See the [person focus and priority labels mock](../design/mocks/network/person-focus.svg).
 
 #### Group focus view
 

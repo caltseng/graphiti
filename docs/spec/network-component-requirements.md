@@ -126,6 +126,18 @@ the key with a visible connector and a stable owner node ID. At 797 and 320
 CSS px, verify ownership, no overlap or clipping, and identical camera
 geometry with and without the options on a dense synthetic map.
 
+**NET-R (NET-06, NET-09, NET-10): straight person focus and priority group names.**
+With the two independent 2D opt-ins, hovering or focusing a person shows
+only solid, straight focus segments to visible related groups and to the
+visible center if the snapshot supplies a direct relationship to it. Do not
+draw a focus line to the label key. Every named, visible group keeps its name
+and exact count or caption in the map: prefer normal placement, then
+repositioning and shortening, with a wrapping extension of the map only at
+saturation. The extension adds no nested scrollbar.
+Verify pointer and keyboard paths, omitting only the direct edge, and stable
+camera and roster behavior in dense synthetic Chromium desktop and phone
+views. Default and ordinary anchored mounts retain their existing behavior.
+
 ## Model coverage
 
 The [radial layout contract](../architecture/network.md) and

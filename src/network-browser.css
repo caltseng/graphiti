@@ -163,6 +163,15 @@
 .gn-band-overflow :is(.gn-band-pill, .gn-record-overflow) { position: relative; z-index: 1; max-width: 100%; }
 .gn-caption-record { line-height: 17px; }
 .gn-caption-record > span { display: block; overflow: visible; overflow-wrap: anywhere; }
+.gn-caption-group-compact > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gn-map:has(+ .gn-priority-group-rail:not([hidden])) { border-radius: .7rem .7rem 0 0; }
+.gn-priority-group-rail:not([hidden]) {
+  position: relative; z-index: 1;
+  display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 4px;
+  border: 1px solid var(--gn-line); border-top: 0; border-radius: 0 0 .7rem .7rem;
+  list-style: none; background: var(--gn-panel);
+}
+.gn-priority-group-rail > li { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .gn-record-overflow {
   box-sizing: border-box; padding: 2px 6px; border: 1px solid var(--gn-line); border-radius: 4px;
   background: var(--gn-panel); color: var(--gn-ink); font: 650 12px/15px system-ui, sans-serif;
@@ -178,9 +187,15 @@
 .gn-overflow-leaders .gn-leader-emphasized { stroke: var(--gn-accent); stroke-opacity: 1; stroke-width: 2; }
 .gn-captions.gn-labels-gliding :is(.gn-caption-record, .gn-band-pill) { visibility: hidden; }
 .gn-overflow-leaders.gn-labels-gliding { opacity: 0; }
+.gn-person-focus-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.gn-person-focus-lines .gn-edge-line { stroke: var(--gn-accent); stroke-width: 1.5; }
+.gn-person-focus-lines .gn-person-center-line { stroke: var(--gn-muted); stroke-opacity: .45; }
+.gn-person-focus-lines.gn-labels-gliding, .gn-person-focus-active :is(.gn-center-hint, [data-network-focus-suppressed]),
+.gn-overflow-leaders.gn-person-focus-active { visibility: hidden; }
+.gn-person-focus-active [data-network-focus-suppressed] .gn-edge-hit { pointer-events: none; }
 /* Important: settles over the date slider's inline mark opacity; exiting marks keep their fade-out. */
 .gn-focus-view :is(.gn-node, .gn-edge, .gn-ring, .gn-node-badges > *):not([data-network-focus], [data-network-exiting]),
-.gn-focus-view .gn-caption:not(.gn-caption-member, .gn-caption-group),
+.gn-focus-view .gn-caption:not(.gn-caption-member, .gn-caption-group, .gn-caption-priority-group),
 .gn-focus-view .gn-caption-leaders > :not(.gn-leader-member) { opacity: .15 !important; }
 .gn-focus-view [data-network-focus="muted"]:not([data-network-exiting]) { opacity: .45 !important; }
 .gn-member-connector { stroke: var(--gn-accent); stroke-width: 1; }

@@ -2137,6 +2137,38 @@ hovering the 12-member group in the side-panel capture makes one association
 easy to trace. This is browser evidence, not physical phone or assistive-
 technology validation.
 
+### Straight person focus and priority group names (NET-R)
+
+The [mock](design/mocks/network/person-focus.svg) and Chromium captures compare
+the same 385 synthetic records with and without the two opt-ins, with real
+scrollbars. Detail is one keyboard zoom step from Fit.
+
+| Viewport | Fit | Detail | Named groups on the plot (Fit / Detail) |
+|---|---|---|---|
+| 1440 × 900 | [Before](design/mocks/network/person-focus-captures/before-fit-1440.png) / [After](design/mocks/network/person-focus-captures/after-fit-1440.png) | [Before](design/mocks/network/person-focus-captures/before-detail-1440.png) / [After](design/mocks/network/person-focus-captures/after-detail-1440.png) | 54/54 · 42/42 |
+| 1227 × 870, 1.5× | [Before](design/mocks/network/person-focus-captures/before-fit-1227.png) / [After](design/mocks/network/person-focus-captures/after-fit-1227.png) | [Before](design/mocks/network/person-focus-captures/before-detail-1227.png) / [After](design/mocks/network/person-focus-captures/after-detail-1227.png) | 54/54 · 42/42 |
+| 320 × 824 | [Before](design/mocks/network/person-focus-captures/before-fit-320.png) / [After](design/mocks/network/person-focus-captures/after-fit-320.png) | [Before](design/mocks/network/person-focus-captures/before-detail-320.png) / [After](design/mocks/network/person-focus-captures/after-detail-320.png) | 37/54 · 30/53 |
+
+At 320 CSS px, the remaining 17 Fit and 23 Detail names stay attached to
+the map in a wrapping continuation; none goes to the ordinary key. The
+phone captures scroll to the plot to show that continuation. The plot size
+and camera transform match the baseline exactly. Captions clear one
+another and the plot edges; the narrow rendition uses ellipses and longer
+leaders than the sparse mock. With the phone's 12-member roster open, 17
+names fit on the plot and 37 continue below it without covering the roster.
+The group count qualifier remains exact. In the integrated mount, switching
+to 3D hides the continuation and returning to 2D restores it.
+
+The selected synthetic peer has four passive straight connectors, to the
+center and three groups related by a roster ID, a graph edge, and an
+explicit related-node ID. The center is muted, no connector reaches the
+key, and omitting the direct edge leaves the three group connectors. Hidden
+incident routes are not hit targets. On the phone fixture, a peer hovered
+inside an open roster still draws its links, including while a roster-only
+member has keyboard focus. Priority names clear the navigator's focus outline.
+This is browser geometry and interaction evidence, not physical phone or
+assistive-technology validation.
+
 ### Stationary focus preview quarantine (NET-N)
 
 The size-6 mark was outside the required left-edge band before hover on

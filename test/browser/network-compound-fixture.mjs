@@ -162,7 +162,8 @@ export function compoundDashboard({ api = window.compoundAPI, size = 41, motion 
 // A 12-member group on the innermost band beside dense neighbors, as in the owner's 797px side panel.
 export function focusDashboard({ api = window.GraphitiNetwork, hostId, motion = "off", size = 12, periods,
   dense = false, longBand = dense, crowded = false, anchoredLabels = false,
-  focusPreview, stableCamera, countPillContracts = false, bandPills = anchoredLabels } = {}) {
+  focusPreview, stableCamera, countPillContracts = false, bandPills = anchoredLabels,
+  personFocusCase = false, personFocusConnectors, priorityGroups = false } = {}) {
   const root = hostId ? document.getElementById(hostId) : document.querySelector("main");
   const bands = [
     { id: "day", label: "Snapshot day" }, { id: "week", label: "1–6 days before" },
@@ -187,8 +188,11 @@ export function focusDashboard({ api = window.GraphitiNetwork, hostId, motion = 
   ];
   if (longBand) bands[4].label = "Undated records from synthetic stations without a recorded observation or reporting interval";
   if (dense) {
+    const topics = ["Orchard", "Bridge", "Studio", "Cycling", "Kitchen", "Sketch", "Harbor", "Market", "Trail", "Workshop"];
     groups.push(...Array.from({ length: 50 }, (_, i) => ({
-      id: `team-${i}`, role: "thread", kind: "group", label: `Synthetic group ${i}`, bandId: bands[i % bands.length].id,
+      id: `team-${i}`, role: "thread", kind: "group",
+      label: personFocusCase ? `${topics[i % topics.length]} ${1 + Math.floor(i / topics.length)} group` : `Synthetic group ${i}`,
+      bandId: bands[i % bands.length].id,
     })));
   }
   const nodes = [{ id: "me", role: "center", kind: "person", label: "Owner" }, ...peers, ...groups];
@@ -196,6 +200,11 @@ export function focusDashboard({ api = window.GraphitiNetwork, hostId, motion = 
     ...peers.map(({ id }) => ({ id: `e-${id}`, role: "direct", kind: "message", source: "me", target: id, label: "Messages" })),
     ...groups.map(({ id }) => ({ id: `e-${id}`, role: "activity", kind: "chat", source: "me", target: id, label: "Chat" })),
   ];
+  if (personFocusCase) {
+    groups[3].label = "Regional team with a deliberately long group name";
+    edges.push({ id: "p0-choir", role: "membership", kind: "chat", source: "p0", target: "choir", label: "Choir member" },
+      { id: "p0-p2", role: "direct", kind: "message", source: "p0", target: "p2", label: "Messages" });
+  }
   const members = Array.from({ length: size }, (_, i) => {
     const peer = i < 4 && peers[i * 2];
     return peer ? { id: peer.id, label: peer.label } : { id: `m${i}`, label: `Member ${first[i % 12]}` };
@@ -209,13 +218,16 @@ export function focusDashboard({ api = window.GraphitiNetwork, hostId, motion = 
   const result = api.mountNetwork(root, data, {
     name: "Connections", showDetails: false, layout: { nodeRadius: 9, gap: 18 }, motion: { level: motion, ...(periods && { networkTime: true }) },
     readableLabels: true, memberFan: "focus", ...(focusPreview && { focusPreview }), ...(stableCamera && { stableCamera }),
-    ...(anchoredLabels && { nodeLabels: "anchored" }), ...(bandPills && { bandLabels: "on-ring" }),
+    ...(anchoredLabels && { nodeLabels: priorityGroups ? "anchored-priority-groups" : "anchored" }),
+    ...(personFocusCase && { centerEdges: "focused" }), ...(personFocusConnectors && { personFocusConnectors }),
+    ...(bandPills && { bandLabels: "on-ring" }),
     presentRing: (ring) => ring.kind === "band" ? { label: ring.band.label } : undefined,
     presentNode: ({ id, role }) => role === "thread" ? {
       ...(anchoredLabels && id === "greece" && { caption: "Group caption" }),
       ...(anchoredLabels && id === "team" && { caption: counts.team }),
       ...(countPillContracts && id === "choir" && { showLabel: false }),
-      group: { members: id === "greece" ? members : members.slice(0, 2),
+      group: { members: id === "greece" ? members : personFocusCase ? members.slice(1, 3) : members.slice(0, 2),
+        ...(personFocusCase && id === "team" && { relatedNodeIds: ["p0"] }),
         countText: countPillContracts && (id === "book" || id === "choir") ? undefined :
           anchoredLabels && id === "team" ? "Hidden count" : counts[id],
         ...(countPillContracts && id === "book" && { countPill: { text: "3 members", accessibleLabel: "3 listed members" } }),

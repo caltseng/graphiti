@@ -65,12 +65,14 @@ export interface NetworkBrowserOptions<N extends NetworkNode, E extends NetworkE
   readonly onViewChange?: (change: NetworkViewChange) => void;
   readonly onMemberActivate?: (activation: NetworkMemberActivation<N, O>) => void;
   readonly readableLabels?: boolean;
-  /** Keep each record's name and caption together, with a keyed fallback when they do not fit. */
-  readonly nodeLabels?: "anchored";
+  /** Keep record name and caption together; the priority variant keeps visible group names on the map. */
+  readonly nodeLabels?: "anchored" | "anchored-priority-groups";
   /** Show labels from presentRing as unnumbered pills on a shared radial line. */
   readonly bandLabels?: "on-ring";
   /** In the 2D-only mount, show center relationships only as a passive hint for the active node. */
   readonly centerEdges?: "focused";
+  /** In the 2D-only mount, draw straight hints for the active person's direct center link and visible related groups. */
+  readonly personFocusConnectors?: "straight";
   /** Defaults to the three-per-page fan. Rings show up to forty members together. */
   readonly memberFan?: "paged" | "rings" | "focus";
   /**
@@ -226,7 +228,8 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     info.append(chooser);
   }
   if (options.showDetails !== false) info.append(inspector);
-  const anchored = options.nodeLabels === "anchored";
+  const priorityGroups = options.nodeLabels === "anchored-priority-groups";
+  const anchored = options.nodeLabels === "anchored" || priorityGroups;
   const onRing = options.bandLabels === "on-ring" && Boolean(options.presentRing);
   const readableLabels = anchored || Boolean(options.readableLabels);
   const bandOverflow = (options.memberFan === "focus" && options.presentRing) || onRing || anchored
@@ -257,16 +260,19 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
 
   const keyOf = ({ kind, id }: NetworkIdentity) => JSON.stringify([kind, id]);
   const focusedCenterEdges = !adapter && options.centerEdges === "focused";
+  const straightPersonFocus = !adapter && options.personFocusConnectors === "straight";
   const centerHint = focusedCenterEdges ? svgEl(doc, "path", { class: "gn-center-hint gn-edge-line" }) : undefined;
   let pointedNode: string | undefined;
   let focusedNode: string | undefined;
-  const compound = readableLabels || options.presentNode || options.presentRing ? networkCompound<N>(map, signal, readableLabels,
+  const compound = readableLabels || options.presentNode || options.presentRing || straightPersonFocus ? networkCompound<N>(map, signal, readableLabels,
     (id) => select(keyOf({ kind: "node", id }), map),
     (group, member) => {
       if (options.onMemberActivate) options.onMemberActivate({ group, member, observation: layout.observation });
       else select(keyOf({ kind: "node", id: member.id }), map, map);
     }, mapLabel, rings, offsetLayer, Boolean(options.presentRing), options.memberFan === "focus",
-    () => motion.level() === "full", { bandOverflow, overflowLeaders, onRing, anchored }, centerHint ? (id) => {
+    () => motion.level() === "full", { bandOverflow, overflowLeaders, onRing, anchored, priorityGroups,
+      directCenter: straightPersonFocus ? (id) => layout.incidentEdges(id).some(({ edge }) => edge.role === "direct" && touchesCenter(edge))
+        ? layout.center?.node.id : undefined : undefined }, centerHint ? (id) => {
       focusedNode = id;
       drawCenterHint();
     } : undefined, options.memberFan === "focus" && options.focusPreview === "stationary") : undefined;
