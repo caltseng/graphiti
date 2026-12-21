@@ -191,6 +191,7 @@ async function verticalGeometry(plot, x) {
     const track = header?.getBoundingClientRect();
     return { domain: el.closest("#named-probe").timeline.getView().domain, level: el.dataset.gtReveal, x,
       top: box.top + el.clientTop, inset: line.y1.baseVal.value, end: line.y2.baseVal.value,
+      height: el.clientHeight, width: el.clientWidth, scrollTop: el.scrollTop,
       track: track && { id: header.dataset.gtLineageNode, left: track.left, width: track.width } };
   }, x);
 }
@@ -248,6 +249,13 @@ test("Vertical wheel zoom keeps the same church and date under the pointer after
   const y = Math.round(before.top + (before.inset + before.end) / 2);
   const date = before.domain.start + (y - before.top - before.inset) / (before.end - before.inset) *
     (before.domain.end - before.domain.start);
+  await plot.evaluate(el => {
+    el.addEventListener("wheel", event => {
+      const { top } = el.getBoundingClientRect();
+      el.dataset.testWheelGeometry = JSON.stringify({ y: event.clientY, top: top + el.clientTop,
+        height: el.clientHeight, width: el.clientWidth, scrollTop: el.scrollTop });
+    }, { capture: true, once: true });
+  });
   await page.mouse.move(before.x, y);
   await page.keyboard.down("Control");
   await page.mouse.wheel(0, -240);
@@ -259,7 +267,10 @@ test("Vertical wheel zoom keeps the same church and date under the pointer after
   const drift = after.track.left + fraction * after.track.width - before.x;
   assert.ok(Math.abs(drift) <= 2, `Track drift: ${drift} CSS px`);
   const dateY = after.top + after.inset + (date - after.domain.start) / (after.domain.end - after.domain.start) * (after.end - after.inset);
-  assert.ok(Math.abs(dateY - y) <= 2, `Date drift: ${dateY - y} CSS px`);
+  if (Math.abs(dateY - y) > 2) {
+    assert.fail(`Date drift: ${dateY - y} CSS px; ${JSON.stringify({ before, after, y })}; ` +
+      `wheel: ${await plot.getAttribute("data-test-wheel-geometry")}`);
+  }
   t.diagnostic(`Track drift: ${drift} CSS px; date drift: ${dateY - y} CSS px`);
 });
 
