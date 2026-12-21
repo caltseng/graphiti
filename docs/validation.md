@@ -49,8 +49,10 @@ Church History era titles and representative relationships. The historical
 fixture checks full text by band ID, including repeated titles, and ensures
 captions and their leaders stay clear of wires. A compact vertical fixture also
 checks the visible date on a wrapped header and painted clearance where a
-connector sits beside a band in the leading plot margin. The historical matrix
-covers both orientations at
+connector sits beside a band in the leading plot margin. A narrow horizontal
+fixture checks that a wide caption stays visible beside a trailing wire, even
+when the time axis is too short to reserve the full caption margin. The
+historical matrix covers both orientations at
 1440×900, 1227×870 at 1.5× scale, 390×844, and 844×390. In Windows Chromium
 all eight layouts show all 33 overview captions and all three opened Lutheran
 era captions without ellipses or split words. Opening a tradition took
@@ -64,9 +66,10 @@ Chromium reproduced seven omissions at the same width, including cases where
 a wire covered the end of the band. With the measured trailing room for a word
 and leaders that clear the wire at their start, the same proxy showed all 33
 captions. The trailing room is not reserved on narrow plots where a whole word
-already fits beside a centered connector.
-The hosted fixture still uses the platform font and checks header fit after
-the opened-era scroll paint.
+already fits beside a centered connector. The wide-font landscape case also
+checks that a leader may resume at the edge of a wire's clearance when the
+gap is small, but that no painted segment crosses a wire. The hosted fixture
+uses the platform font and checks header fit after the opened-era scroll paint.
 
 The [ChurchTree gate on Graphiti #201](https://github.com/caltseng/churchtree/actions/runs/50892029856)
 reported 17 omitted names at 1440×900 in horizontal time, including “Synod

@@ -33,7 +33,7 @@ type Leader = [along: number, across: number, toAlong: number, toAcross: number]
 type CaptionPlacement = { lines: string[]; box: Box; leader?: Leader[] };
 const intersects = (a: Box, b: Box) => a.start < b.end && b.start < a.end && a.from < b.to && b.from < a.to;
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
-const captionLine = 16, captionGap = 4;
+const captionLine = 16, captionGap = 4, wirePadding = 2;
 const isMerger = (kind: string) => /merg|unif/i.test(kind);
 
 export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
@@ -378,7 +378,12 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
           const lines = Math.max(...eraNames.map(name => headerLines(name, wrapWidth)));
           const tiers = captionWidth < 440 ? eraNames.length : Math.ceil(eraNames.length / 2);
           size = Math.max(size, Math.min(cross, 20 + 2 * (lines * tiers * captionLine + 2 * captionGap)));
-          if (narrowRows || captionWidth >= 350) captionTail = Math.max(captionTail, Math.ceil(word) + 3 * captionGap);
+          if (narrowRows) {
+            // Text box padding, plot edge, and clearance from the wire at the last date.
+            captionTail = Math.max(captionTail, Math.ceil(word) + 4 * captionGap + wirePadding);
+          } else if (captionWidth >= 350) {
+            captionTail = Math.max(captionTail, Math.ceil(word) + 3 * captionGap);
+          }
         }
       }
       const zoomWidth = item.node ? measuredWidth * growth : 0;
@@ -408,11 +413,13 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     const level = tracks.some(item => item.node) ? "churches" : tracks.some(item => item.era) ? "eras" : "overview";
     const header = vertical ? columnHeaderHeight : rowWidth;
     const inset = Math.max(0, Math.min(time - 2, header + (inlineHeaders ? 4 : 8)));
-    // A wide word may not fit on either side of a centered connector in a narrow plot.
-    const needsWordShelf = narrowRows && 2 * captionTail > time - inset;
-    if (narrowRows && !needsWordShelf) captionTail = 0;
-    const tailBudget = needsWordShelf ? Math.max(0, time - inset - 72) : Math.floor((time - inset) * .46);
-    const tail = Math.max(inlineHeaders ? 4 : 14, Math.min(captionTail, tailBudget));
+    const available = time - inset;
+    let reservedTail = Math.min(captionTail, Math.floor(available * .46));
+    if (narrowRows) {
+      // Do not shrink the axis for a word that would still not fit after the last date.
+      reservedTail = 2 * captionTail > available && captionTail <= available - 64 ? captionTail : 0;
+    }
+    const tail = Math.max(inlineHeaders ? 4 : 14, reservedTail);
     const length = Math.max(1, time - inset - tail);
     const captionEnd = fullNames ? time - captionGap : inset + length - captionGap;
     return { tracks, cross, inlineHeaders, header, inset, length, captionEnd, level, end: Math.ceil(at) };
@@ -669,7 +676,8 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
       if (!visibleIds.has(from) && !visibleIds.has(to) &&
           (Math.max(a.at, b.at) < offset || Math.min(a.at, b.at) > offset + cross)) continue;
       const p = at(day), y1 = a.at + a.size / 2, y2 = b.at + b.size / 2;
-      crossings.push({ start: p - 2, end: p + 2, from: Math.min(y1, y2) - 2, to: Math.max(y1, y2) + 2 });
+      crossings.push({ start: p - wirePadding, end: p + wirePadding,
+        from: Math.min(y1, y2) - wirePadding, to: Math.max(y1, y2) + wirePadding });
       const start = axisPoint(vertical, p, y1), end = axisPoint(vertical, p, y2);
       const fromEnd = a.node?.placement.kind === "interval" && a.node.placement.end.kind === "known" ?
         a.node.placement.end.date.firstDay : undefined;
@@ -678,8 +686,10 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
       const tailAt = !dashed && fromEnd !== undefined && fromEnd < day && isMerger(kind) ?
         Math.max(inset, at(fromEnd)) : p;
       const headAt = !dashed && toStart !== undefined && toStart > day ? Math.min(inset + length, at(toStart)) : p;
-      if (tailAt !== p) crossings.push({ start: tailAt - 2, end: p + 2, from: y1 - 2, to: y1 + 2 });
-      if (headAt !== p) crossings.push({ start: p - 2, end: headAt + 2, from: y2 - 2, to: y2 + 2 });
+      if (tailAt !== p) crossings.push({ start: tailAt - wirePadding, end: p + wirePadding,
+        from: y1 - wirePadding, to: y1 + wirePadding });
+      if (headAt !== p) crossings.push({ start: p - wirePadding, end: headAt + wirePadding,
+        from: y2 - wirePadding, to: y2 + wirePadding });
       const tail = tailAt !== p ? `M${axisPoint(vertical, tailAt, y1)} L${start} ` : `M${start} `;
       const head = headAt !== p ? ` L${axisPoint(vertical, headAt, y2)}` : "";
       const d = `${tail}L${end}${head}`;

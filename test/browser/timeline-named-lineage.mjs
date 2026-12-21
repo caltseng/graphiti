@@ -205,8 +205,17 @@ async function scanEraCaptions(plot) {
           const x = Number(lead.getAttribute("x1")), y = Number(lead.getAttribute("y1"));
           const b = band.getBBox();
           const dx = Math.max(b.x - x, x - b.x - b.width, 0), dy = Math.max(b.y - y, y - b.y - b.height, 0);
-          const separatedByWire = Math.hypot(dx, dy) <= 8 && wires.some(wire =>
-            crosses([dx ? b.x + b.width / 2 : x, dy ? b.y + b.height / 2 : y, x, y], wire));
+          // A wire can cover the whole gap from the band to the clipped start.
+          const separatedByWire = Math.hypot(dx, dy) <= 8 && wires.some(wire => {
+            const [a, u, c, v] = wire;
+            const clearance = 2.01;
+            const inClearance = (px, py) => px >= Math.min(a, c) - clearance && px <= Math.max(a, c) + clearance &&
+              py >= Math.min(u, v) - clearance && py <= Math.max(u, v) + clearance;
+            const nearX = Math.max(b.x, Math.min(x, b.x + b.width));
+            const nearY = Math.max(b.y, Math.min(y, b.y + b.height));
+            return (inClearance(x, y) && inClearance(nearX, nearY)) ||
+              crosses([dx ? b.x + b.width / 2 : x, dy ? b.y + b.height / 2 : y, x, y], wire);
+          });
           if ((dx <= 1 && dy <= 1) || separatedByWire) anchored.add(caption.dataset.gtEra);
           else invalid.add(caption.dataset.gtEra);
         } else if (text.some(line => {
@@ -303,6 +312,51 @@ test("An era caption leader clears a wire in the leading plot margin", async t =
   });
   assert.ok(Math.abs(result.bandEnd - result.wireY) < 1, JSON.stringify(result));
   assert.ok(result.segments > 0 && !result.overlaps, JSON.stringify(result));
+});
+
+test("A narrow timeline fits a wide caption beside a trailing wire", async t => {
+  const page = await pageFor(t, { viewport: { width: 390, height: 844 } });
+  const title = "Congregationalists";
+  await page.evaluate(async title => {
+    const { createTimeline } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const date = year => ({ value: String(year) });
+    const lanes = ["Western", "Central", "Eastern"];
+    const timeline = createTimeline({
+      nodes: lanes.map(lane => ({ id: lane, lane, kind: "church" })),
+      edges: [{ id: "trailing-wire", source: "Western", target: "Eastern", kind: "split" }],
+    }, {
+      lanes: { order: lanes, of: node => node.lane },
+      placementOf: () => ({ kind: "interval", start: date(1800), end: { kind: "known", date: date(2000) } }),
+      edgePlacementOf: () => ({ kind: "point", date: date(2000) }),
+      isStructural: () => true,
+    });
+    if (!timeline.ok) throw new Error(JSON.stringify(timeline.diagnostics));
+    const host = document.createElement("div");
+    host.id = "trailing-lineage";
+    host.style.width = "340px";
+    host.style.setProperty("--gt-height", "280px");
+    document.querySelector("main").prepend(host);
+    const chart = mountTimeline(host, timeline.value, {
+      nodeLabel: node => node.lane, inspector: false,
+      namedLineage: { defaultOrientation: "horizontal", eraNames: "full", rowHeaderWidth: 90 },
+      presentationData: {
+        eras: [{ lane: "Central", title, start: date(1980), end: date(1980) }],
+        headlineRelationships: [{ edgeId: "trailing-wire", name: "Last split" }],
+      },
+    });
+    chart.setView({ ...chart.getView(), domain: { start: Date.UTC(1800, 0, 1) / 86400000, end: Date.UTC(2000, 0, 1) / 86400000 } });
+  }, title);
+  const host = page.locator("#trailing-lineage"), plot = host.locator(".gt-viewport");
+  await host.locator('[data-gt-reveal="overview"]').waitFor();
+  for (const width of [340, 275]) {
+    await host.evaluate((el, width) => { el.style.width = `${width}px`; }, width);
+    await nextFrame(page);
+    const captions = await scanEraCaptions(plot);
+    assert.deepEqual(captions.missing, [], `${width}px plot hides the wide caption`);
+    assert.deepEqual(captions.invalid, []);
+    assert.deepEqual(captions.named.filter(caption => caption.expected === title), [{ actual: title, expected: title }]);
+  }
 });
 
 for (const orientation of ["horizontal", "vertical"]) for (const [width, height] of [[1440, 900], [1227, 870], [390, 844], [844, 390]]) {
