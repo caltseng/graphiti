@@ -349,13 +349,19 @@ test("A narrow timeline fits a wide caption beside a trailing wire", async t => 
   }, title);
   const host = page.locator("#trailing-lineage"), plot = host.locator(".gt-viewport");
   await host.locator('[data-gt-reveal="overview"]').waitFor();
-  for (const width of [340, 275]) {
+  for (const [width, side] of [[340, "after"], [295, "before"], [235, "hidden"]]) {
     await host.evaluate((el, width) => { el.style.width = `${width}px`; }, width);
     await nextFrame(page);
     const captions = await scanEraCaptions(plot);
-    assert.deepEqual(captions.missing, [], `${width}px plot hides the wide caption`);
+    assert.deepEqual(captions.missing, side === "hidden" ? [["era:0", title]] : [], `${width}px plot`);
     assert.deepEqual(captions.invalid, []);
+    if (side === "hidden") continue;
     assert.deepEqual(captions.named.filter(caption => caption.expected === title), [{ actual: title, expected: title }]);
+    assert.ok(await plot.evaluate((el, side) => {
+      const wire = el.querySelector('[data-gt-lineage-edge="trailing-wire"]').getBBox().x;
+      const text = el.querySelector('.gt-named-caption[data-gt-era="era:0"] text').getBBox();
+      return side === "after" ? text.x > wire : text.x + text.width < wire;
+    }, side), `${width}px plot places the entire caption ${side} the wire`);
   }
 });
 

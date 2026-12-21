@@ -50,8 +50,9 @@ fixture checks full text by band ID, including repeated titles, and ensures
 captions and their leaders stay clear of wires. A compact vertical fixture also
 checks the visible date on a wrapped header and painted clearance where a
 connector sits beside a band in the leading plot margin. A narrow horizontal
-fixture checks that a wide caption stays visible beside a trailing wire, even
-when the time axis is too short to reserve the full caption margin. The
+fixture checks that a wide caption fits after the trailing wire when there is
+room to reserve a margin, before the wire when only that side fits, and remains
+available in the band's tooltip when neither side can fit the full word. The
 historical matrix covers both orientations at
 1440×900, 1227×870 at 1.5× scale, 390×844, and 844×390. In Windows Chromium
 all eight layouts show all 33 overview captions and all three opened Lutheran
