@@ -87,16 +87,20 @@ tracks in the calendar presentation, or omit it to keep the existing layout.
 | `reveal` | `"eras-first"` | `"churches-by-era"` skips the era-only level and groups records below era headings. Unassigned records remain visible. |
 | `minRowHeight`, `minColumnWidth` | `62`, `148` | Minimum cross-axis pixels used to decide when to reveal records and size their tracks. Extra tracks use the single cross-axis scrollbar. |
 | `rowHeaderWidth`, `columnHeaderWidth` | `260`, `156` | Horizontal header width (clamped to the viewport) and preferred minimum width of vertical record columns. Names wrap. |
-| `showLineageNote` | `true` | Shows a compact lineage note in each record header. |
+| `showLineageNote` | `true` | Wraps a complete relationship phrase beside the record dates when the named counterpart is available. Otherwise the note is omitted. |
 | `landmarks` | `true` | Uses `presentationData.headlineRelationships`; pass `false` or a replacement list of `{ edgeId, name }` entries. |
-| `eraNames` | `"shorten"` | Use the entire supplied name when it fits; `"full"` hides any caption that will not fit. Full text remains in the band tooltip. |
+| `eraNames` | `"shorten"` | Try full names with word wrapping in the band and in clear space next to it. If neither fits, try dropping only the standalone words “a”, “an”, “and”, “for”, “in”, “of”, “the” and “to”, preserving order and at least two words. `"full"` skips that abbreviation. The band tooltip and the Eras section of Key and lists always retain the full curated title. |
 | `defaultOrientation` | `"horizontal"` | Initial orientation if no initial view is provided; used again on reset. A changed explicit runtime value also switches the current view. |
 
 Supply dated era bands in `presentationData.eras`, a `relationshipPhrase`
-for sentence tooltips, and `nodeLabel` for full names. Use `inspector: false`
+as a verb phrase that connects source to target (for example `merged into`),
+and `nodeLabel` for full names. Use `inspector: false`
 with `onViewChange` to render selection in a host sidebar. In named mode, the
 fixed headers and dated connections replace the in-plot label and split/merger
-glyph guidance below. See [named-lineage design](../design/timeline-named-lineage.md).
+glyph guidance below. An explicit era drill opens record tracks and adds 5%
+padding per end of the supplied era range, independently of ordinary zoom-reveal
+thresholds. Earlier continuing records keep their full names and dates. See
+[named-lineage design](../design/timeline-named-lineage.md).
 
 Import `TimelinePresentationData<N, E>` from `graphiti/timeline-browser`; the
 canonical typed contract is [`src/timeline-presentation.ts`](../../src/timeline-presentation.ts).

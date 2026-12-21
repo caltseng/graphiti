@@ -319,11 +319,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       apply(next);
       viewport.scrollTo(0, 0);
     },
-    zoomEra: (domain, spanLimit) => {
-      const bounds = namedExtent();
-      const width = Math.max(1, Math.min(spanLimit, span(), Math.max(domain.end - domain.start, (bounds.end - bounds.start) * .5)));
-      const middle = (domain.start + domain.end) / 2;
-      apply({ ...view, domain: clampDomain({ start: middle - width / 2, end: middle + width / 2 }, bounds).domain });
+    zoomEra: domain => {
+      apply({ ...view, domain });
+      queue();
+      viewport.scrollTo(0, 0);
     },
     select: (id, control) => {
       const selection = { kind: "node" as const, id };
@@ -342,7 +341,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     named.configure(namedOptions);
     named.index(timeline);
   }
-  const namedExtent = () => (view.focusedLane === undefined ? undefined : named.extent(view.focusedLane)) ?? extent();
+  const namedExtent = () => named.navigationExtent(
+    (view.focusedLane === undefined ? undefined : named.extent(view.focusedLane)) ?? extent());
   const relationshipMarker = el(doc, "span", "gt-relationship-marker");
   relationshipMarker.setAttribute("aria-hidden", "true");
   relationshipMarker.hidden = true;
@@ -392,7 +392,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       markOnScreen();
     },
   });
-  lists.key.append(calendarHelp);
+  lists.key.append(calendarHelp, named.eraList);
   lists.index.append(stubs);
   const measure = el(doc, "div", "gt-measure");
   measure.setAttribute("aria-hidden", "true");
@@ -1018,6 +1018,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   // Relative steps start from where a running glide is now, not from where it began.
   const zoom = (factor: number) => {
     if (namedOptions && presentation === "calendar") {
+      const previous = factor < 1 ? named.returnFromEra(view.domain) : undefined;
+      if (previous) {
+        apply({ ...view, domain: previous });
+        queue();
+        return;
+      }
       zoomNamed(view.domain, .5, factor);
       return;
     }

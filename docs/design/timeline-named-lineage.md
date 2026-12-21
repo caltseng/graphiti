@@ -14,7 +14,10 @@ tracks through one cross-axis scrollbar. Header text wraps instead of
 colliding with adjacent tracks. Vertical headers share a height that grows
 to fit wrapped names, dates, and optional notes above the plot. In short
 embeds, columns widen to reserve time-axis space. At the shortest heights,
-names, dates, and notes sit side by side in the fixed header instead. The renderer
+names, dates, and notes sit side by side in the fixed header instead. The time-axis
+gutter borders the scrollport rather than covering its leading edge. Partially
+visible tracks keep their text in the visible portion if it fits; otherwise
+scroll farther to read the full header rather than showing half a word. The renderer
 mounts nearby tracks as readers scroll; membership and time positions do not
 depend on which tracks are mounted.
 Focused readers may zoom back out or use the existing exit chip.
@@ -27,13 +30,20 @@ that cross-axis space, scaled by the square root of the fit magnification,
 covers the configured minimum track sizes. The grouped option considers records
 at focus or twice fit and puts them under era headings. Larger names or more
 tracks can still require the cross-axis scrollbar, and dense groups can
-reveal at the one-day zoom limit. Activating an era uses the
-same thresholds to open churches and keeps keyboard focus in the chart.
+reveal through the zoom controls. Activating an era instead opens churches
+directly and fits that era's own range with 5% margin on each end. Earlier
+lifespans that still intersect the range enter at the plot edge, without a
+false start marker. Their original dates remain in their headers. The Zoom out
+button from the opened era restores the previous time window.
 
 Connect the date on the source track to the same date on the destination.
 Join a predecessor's end to its merger and a successor's start when needed;
-use a dashed stroke for influence. Lay out era captions in the gaps between
-dated connections. Keep headers and connectors out of each other's geometry.
+use a dashed stroke for influence. Try the entire era caption in the band first,
+then wrap it in clear space beside the band. Only shorten after both attempts
+fail. A title that has no safe placement remains in its band tooltip and in the
+keyboard-accessible Eras list behind Key and lists. Never cross a connector or
+another caption. Dates read `1831–now` for ongoing traditions and churches;
+lineage notes end with a named counterpart or are omitted.
 Hover and keyboard focus emphasize the member and its displayed neighbors.
 Activation from a header, bar, or list reports the selected member to the
 existing details consumer. A selection hidden at a coarser level stays in
