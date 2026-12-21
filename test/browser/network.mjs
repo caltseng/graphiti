@@ -189,6 +189,8 @@ test("NET-PR-E/F: stationary packed roster, focus hints, camera updates and Fit"
     await t.test(`${width}px`, async (t) => {
       const page = await open(t, { viewport: { width, height: 824 }, hasTouch: true });
       const root = page.locator("#packed-network-map");
+      assert.equal(await root.locator(".gn-map").count(), 0);
+      await page.locator("#packed-network-exhibit > h3").scrollIntoViewIfNeeded();
       const map = root.getByRole("region", { name: /^Relay registry map/ });
       const picker = pickerFor(root);
       const hint = map.locator(".gn-center-hint");

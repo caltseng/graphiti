@@ -105,6 +105,9 @@ try {
       await page.goto(`${origin}${path}`);
       if (!packed) currentRoute = path;
     }
+    if (packed) await page.addStyleTag({
+      content: `html { overflow-y: scroll; } .mast, main > :not(:has(${target})), main > :has(${target}) > :not(${target}) { display: none !important; }`,
+    });
     if (target === observatory) await page.locator(target).scrollIntoViewIfNeeded();
     if (name.startsWith("timeline-3d")) {
       await page.getByRole("group", { name: "Station log timeline view" }).getByRole("button", { name: "3D" }).click();
@@ -232,9 +235,6 @@ try {
       await page.locator("#lifespan-registry").getByRole("button", { name: "Switch timeline orientation" }).click();
       await page.locator("#lifespan-registry .gt-viewport[data-orientation='vertical']").waitFor();
     }
-    if (packed) await page.addStyleTag({
-      content: `html { overflow-y: scroll; } .mast, main > :not(:has(${target})), main > :has(${target}) > :not(${target}) { display: none !important; }`,
-    });
     await page.evaluate(async () => {
       await document.fonts.ready;
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));

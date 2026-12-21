@@ -1963,7 +1963,8 @@ interaction, mount-to-painted-Fit, selection-to-paint or accessibility.
 ### Packed rings browser exhibit (NET-PR-D through NET-PR-F)
 
 The gallery renders 813 synthetic records (one center and 812 banded
-records) in the native 2D mount. Its 12- and 40-member groups use the same
+records) in the native 2D mount when the exhibit first enters the viewport.
+Its 12- and 40-member groups use the same
 fixture in the matched [radar](gallery/network-packed-radar.png) view.
 The Chromium 145.0.7632.6 captures use 1440x900 CSS px at DPR 1 for
 [Fit](gallery/network-packed-fit.png) and [Detail](gallery/network-packed-detail.png),
@@ -1983,6 +1984,10 @@ refreshes when a peer changes bands and that the standard label can return to
 the key without moving the map. The installed classic bundle also mounts under
 hash-only CSP with no external requests. Touch was emulated; physical-device,
 manual screen-reader and end-to-end latency checks are not claimed here.
+The neighboring radar recency glide still measured 33.3 ms p95 against its
+existing 20 ms frame budget in one Windows Chromium run after deferring the
+packed exhibit. This is not a matched baseline comparison or a passing
+motion-budget result.
 
 ## Offline 2D network host (NET-J)
 

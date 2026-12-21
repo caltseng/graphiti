@@ -30,8 +30,17 @@ for (const [id, name, data] of [
   watchDemoMotion(result.value);
 }
 const packedHost = document.getElementById("packed-network-map");
-const packed = mountNetwork(packedHost, packedNetwork, { ...packedNetworkOptions, motion: demoMotion });
-if (!packed.ok) throw new Error(packed.diagnostics.map(({ message }) => message).join(" "));
-watchDemoMotion(packed.value);
-window.graphitiPackedNetwork = packed.value;
+let packedView;
+watchDemoMotion(() => packedView);
+const packedObserver = new IntersectionObserver(([entry]) => {
+  if (!entry.isIntersecting) return;
+  packedObserver.disconnect();
+  const packed = mountNetwork(packedHost, packedNetwork, { ...packedNetworkOptions, motion: demoMotion });
+  if (!packed.ok) {
+    packedHost.textContent = packed.diagnostics.map(({ message }) => message).join(" ");
+    throw new Error("Invalid fixture: packed-network-map");
+  }
+  window.graphitiPackedNetwork = packedView = packed.value;
+});
+packedObserver.observe(document.getElementById("packed-network-exhibit"));
 window.graphitiNetworks = networks;
