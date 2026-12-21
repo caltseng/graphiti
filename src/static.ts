@@ -89,7 +89,7 @@ function networkNodeShape(role: NetworkNode["role"], r: number, attributes = "")
 export function renderNetworkSvg<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation>(
   layout: NetworkLayout<N, E, O>, title: string, options: StaticNetworkOptions<N, E> = {},
 ): string {
-  if (layout.mode === "packed-rings") throw new TypeError("Static network SVG supports only radar layouts.");
+  if ("mode" in layout && layout.mode === "packed-rings") throw new TypeError("Static network SVG supports only radar layouts.");
   const { interactive } = options;
   const hrefFor = (kind: "node" | "edge", id: string): string | undefined => {
     if (!interactive) return undefined;

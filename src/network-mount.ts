@@ -159,14 +159,20 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
 ): Result<Network3D<N, E, O>, NetworkDiagnostic | GraphDiagnostic | MotionDiagnostic> {
   const config = validateMotion(options.motion);
   if (!config.ok) return config;
-  if (options.layout.mode === "packed-rings") {
+  const { mode: layoutMode = "radar" } = options.layout;
+  if (layoutMode === "packed-rings") {
     return { ok: false, diagnostics: [{
       code: "invalid-layout-mode", id: null, field: "mode", message: "Network mounts do not yet support packed-rings.",
     }] };
   }
-  const initial = layoutNetwork(data, options.layout);
+  const layoutOptions = (): NetworkOptions => {
+    const { nodeRadius, gap } = options.layout;
+    return { nodeRadius, gap, mode: layoutMode };
+  };
+  const initialSettings = layoutOptions();
+  const initial = layoutNetwork(data, initialSettings);
   if (!initial.ok) return initial;
-  const prepared = data.periods?.length ? prepareNetworkTime(data, options.layout) : undefined;
+  const prepared = data.periods?.length ? prepareNetworkTime(data, initialSettings) : undefined;
   if (prepared && !prepared.ok) return prepared;
   const initialScene = adapter?.prepare(initial.value);
   if (initialScene && !initialScene.ok) return initialScene;
@@ -1046,14 +1052,15 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     getState,
     update(next) {
       if (!active) throw new Error("Cannot update a destroyed network.");
-      const result = layoutNetwork(next, options.layout);
+      const settings = layoutOptions();
+      const result = layoutNetwork(next, settings);
       function reject<T extends NetworkDiagnostic | GraphDiagnostic>(diagnostics: readonly T[]) {
         status.textContent = `Network update rejected: ${diagnostics.map(({ id, message }) =>
           id ? `${id}: ${message}` : message).join(" ")}`;
         return { ok: false as const, diagnostics };
       }
       if (!result.ok) return reject(result.diagnostics);
-      const nextTime = next.periods?.length ? prepareNetworkTime(next, options.layout) : undefined;
+      const nextTime = next.periods?.length ? prepareNetworkTime(next, settings) : undefined;
       if (nextTime && !nextTime.ok) return reject(nextTime.diagnostics);
       const nextScene = adapter?.prepare(result.value);
       if (nextScene && !nextScene.ok) return reject(nextScene.diagnostics);

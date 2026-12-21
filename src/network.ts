@@ -64,9 +64,12 @@ interface PackedNetworkRing<N extends NetworkNode> extends NetworkRing<N> {
   readonly lanes: readonly NetworkLane<N>[];
 }
 
-interface NetworkLayoutBase<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation> {
+export interface NetworkLayout<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation> {
   readonly observation: O;
   readonly center: NetworkPlacement<N> | null;
+  readonly bands: readonly (NetworkBand & NetworkRing<N>)[];
+  /** The default outer ring contains only threads without an explicit band. */
+  readonly threads: NetworkRing<N> | null;
   readonly nodes: readonly NetworkPlacement<N>[];
   readonly edges: readonly NetworkRoute<N, E>[];
   readonly nodeRadius: number;
@@ -74,11 +77,9 @@ interface NetworkLayoutBase<N extends NetworkNode, E extends NetworkEdge, O exte
   readonly incidentEdges: (id: string) => readonly NetworkRoute<N, E>[];
 }
 
-export type NetworkLayout<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation> =
-  NetworkLayoutBase<N, E, O> & ({
+export type NetworkLayoutResult<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation> =
+  NetworkLayout<N, E, O> & ({
     readonly mode?: never;
-    readonly bands: readonly (NetworkBand & NetworkRing<N>)[];
-    readonly threads: NetworkRing<N> | null;
   } | {
     readonly mode: "packed-rings";
     readonly bands: readonly (NetworkBand & PackedNetworkRing<N>)[];
@@ -108,7 +109,7 @@ function laneCapacity(radius: number, spacing: number): number {
 export function layoutNetwork<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation>(
   data: GraphData<N, E> & { readonly observation: O; readonly bands: readonly NetworkBand[] },
   options: NetworkOptions,
-): Result<NetworkLayout<N, E, O>, GraphDiagnostic | NetworkDiagnostic> {
+): Result<NetworkLayoutResult<N, E, O>, GraphDiagnostic | NetworkDiagnostic> {
   return layoutNetworkInSlots(data, options);
 }
 
@@ -117,7 +118,7 @@ export function layoutNetworkInSlots<N extends NetworkNode, E extends NetworkEdg
   data: GraphData<N, E> & { readonly observation: O; readonly bands: readonly NetworkBand[] },
   { nodeRadius, gap, mode }: NetworkOptions,
   slots?: ReadonlyMap<string, readonly string[]>,
-): Result<NetworkLayout<N, E, O>, GraphDiagnostic | NetworkDiagnostic> {
+): Result<NetworkLayoutResult<N, E, O>, GraphDiagnostic | NetworkDiagnostic> {
   const graph = createGraph(data);
   if (!graph.ok) return graph;
   const diagnostics: NetworkDiagnostic[] = [];

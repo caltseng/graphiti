@@ -26,6 +26,36 @@ const waitForMapLayout = (map) => map.evaluate((element) => new Promise((resolve
   observer.observe(element);
 }));
 
+test("NET-PR-A: changing caller options does not switch a mounted radar layout", async (t) => {
+  const page = await open(t);
+  const placements = await page.evaluate(async () => {
+    const { mountNetwork } = await import("/dist/network-browser.js");
+    const host = document.createElement("main");
+    document.body.append(host);
+    const snapshot = {
+      observation: { id: "snapshot" }, bands: [{ id: "band", label: "Band" }], edges: [],
+      nodes: [{ id: "center", role: "center", kind: "person", label: "Center" },
+        ...Array.from({ length: 7 }, (_, i) => ({
+          id: `peer-${i}`, role: "peer", kind: "person", label: `Peer ${i}`, bandId: "band",
+        }))],
+    };
+    const layout = { nodeRadius: 28, gap: 40 };
+    const mounted = mountNetwork(host, snapshot, { name: "Radar", layout });
+    if (!mounted.ok) throw new Error(JSON.stringify(mounted.diagnostics));
+    const coordinates = () => [...host.querySelectorAll(".gn-node")].map((node) => node.getAttribute("transform"));
+    const before = coordinates();
+    layout.mode = "packed-rings";
+    const updated = mounted.value.update(snapshot);
+    if (!updated.ok) throw new Error(JSON.stringify(updated.diagnostics));
+    const after = coordinates();
+    mounted.value.destroy();
+    return { before, after };
+  });
+  assert.equal(placements.before.length, 8);
+  assert.equal(new Set(placements.before).size, 8);
+  assert.deepEqual(placements.after, placements.before);
+});
+
 test("NET-Q: band pills and atomic name/count blocks fit or retain their mark in the key", async (t) => {
   const captures = process.env.GRAPHITI_LABEL_CAPTURES;
   for (const [width, height, deviceScaleFactor] of [[1440, 900, 1], [1227, 870, 1.5], [797, 824, 1.5], [320, 824, 1]]) {
