@@ -202,9 +202,12 @@ async function scanEraCaptions(plot) {
             const points = ["x1", "y1", "x2", "y2"].map(attr => Number(segment.getAttribute(attr)));
             if (wires.some(wire => crosses(points, wire))) invalid.add(caption.dataset.gtEra);
           }
-          const x = Number(lead.getAttribute("x1")) + left - viewport.scrollLeft;
-          const y = Number(lead.getAttribute("y1")) + top - viewport.scrollTop;
-          if (x >= box.left - 1 && x <= box.right + 1 && y >= box.top - 1 && y <= box.bottom + 1) anchored.add(caption.dataset.gtEra);
+          const x = Number(lead.getAttribute("x1")), y = Number(lead.getAttribute("y1"));
+          const b = band.getBBox();
+          const dx = Math.max(b.x - x, x - b.x - b.width, 0), dy = Math.max(b.y - y, y - b.y - b.height, 0);
+          const separatedByWire = Math.hypot(dx, dy) <= 8 && wires.some(wire =>
+            crosses([dx ? b.x + b.width / 2 : x, dy ? b.y + b.height / 2 : y, x, y], wire));
+          if ((dx <= 1 && dy <= 1) || separatedByWire) anchored.add(caption.dataset.gtEra);
           else invalid.add(caption.dataset.gtEra);
         } else if (text.some(line => {
           const rect = line.getBoundingClientRect();
@@ -374,6 +377,7 @@ for (const orientation of ["horizontal", "vertical"]) for (const [width, height]
     await checkEraSpan(host, 1960, 2001);
     const successor = host.locator('.gt-named-header[data-gt-lineage-node="elca"]');
     await plot.evaluate(el => el.scrollTo(el.scrollWidth, el.scrollHeight));
+    await nextFrame(page);
     await successor.waitFor({ state: "attached" });
     assert.match(await successor.textContent(), /1988\u2013now/);
     assert.equal(await successor.locator(".gt-named-note").textContent(),

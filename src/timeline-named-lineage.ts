@@ -378,7 +378,7 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
           const lines = Math.max(...eraNames.map(name => headerLines(name, wrapWidth)));
           const tiers = captionWidth < 440 ? eraNames.length : Math.ceil(eraNames.length / 2);
           size = Math.max(size, Math.min(cross, 20 + 2 * (lines * tiers * captionLine + 2 * captionGap)));
-          if (captionWidth >= 350) captionTail = Math.max(captionTail, Math.ceil(word) + 3 * captionGap);
+          if (narrowRows || captionWidth >= 350) captionTail = Math.max(captionTail, Math.ceil(word) + 3 * captionGap);
         }
       }
       const zoomWidth = item.node ? measuredWidth * growth : 0;
@@ -408,8 +408,11 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     const level = tracks.some(item => item.node) ? "churches" : tracks.some(item => item.era) ? "eras" : "overview";
     const header = vertical ? columnHeaderHeight : rowWidth;
     const inset = Math.max(0, Math.min(time - 2, header + (inlineHeaders ? 4 : 8)));
-    // Keep an open end for captions on the far side of the last dated connector.
-    const tail = Math.max(inlineHeaders ? 4 : 14, Math.min(captionTail, Math.floor((time - inset) * .46)));
+    // A wide word may not fit on either side of a centered connector in a narrow plot.
+    const needsWordShelf = narrowRows && 2 * captionTail > time - inset;
+    if (narrowRows && !needsWordShelf) captionTail = 0;
+    const tailBudget = needsWordShelf ? Math.max(0, time - inset - 72) : Math.floor((time - inset) * .46);
+    const tail = Math.max(inlineHeaders ? 4 : 14, Math.min(captionTail, tailBudget));
     const length = Math.max(1, time - inset - tail);
     const captionEnd = fullNames ? time - captionGap : inset + length - captionGap;
     return { tracks, cross, inlineHeaders, header, inset, length, captionEnd, level, end: Math.ceil(at) };
@@ -806,7 +809,10 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
           for (const anchor of new Set([p, bandAlong, band.start, band.end])) {
             const finish = clamp(anchor, box.start, box.end);
             if (anchor !== p) routes.push([[anchor, q, finish, y]]);
-            if (q !== y && finish !== anchor) routes.push([[anchor, q, anchor, y], [anchor, y, finish, y]]);
+            if (q !== y && finish !== anchor) {
+              routes.push([[anchor, q, anchor, y], [anchor, y, finish, y]],
+                [[anchor, q, finish, q], [finish, q, finish, y]]);
+            }
           }
           leader = routes.find(route => !route.some(blocked));
           if (!leader) {
@@ -870,7 +876,7 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     const segments: Leader[] = [];
     for (const [i, leader] of route.entries()) {
       const cuts = wires.flatMap(wire => leaderSpan(leader, wire) ?? []).sort((a, b) => a.start - b.start);
-      if ((i === 0 && cuts[0]?.start === 0) || (i === route.length - 1 && cuts.some(cut => cut.end === 1))) return;
+      if (i === route.length - 1 && cuts.some(cut => cut.end === 1)) return;
       const [a, b, x, y] = leader;
       const part = (from: number, to: number): Leader =>
         [a + (x - a) * from, b + (y - b) * from, a + (x - a) * to, b + (y - b) * to];
@@ -881,6 +887,10 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
       }
       if (start < 1) segments.push(part(start, 1));
     }
+    const first = segments[0];
+    const origin = route[0];
+    // A wire can cover the entire tip of a point band. Start just past its stroke, not on it.
+    if (!first || !origin || Math.hypot(first[0] - origin[0], first[1] - origin[1]) > 2 * captionGap) return;
     return segments;
   }
   viewport.addEventListener("scroll", () => {

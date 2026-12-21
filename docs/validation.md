@@ -54,15 +54,25 @@ covers both orientations at
 1440×900, 1227×870 at 1.5× scale, 390×844, and 844×390. In Windows Chromium
 all eight layouts show all 33 overview captions and all three opened Lutheran
 era captions without ellipses or split words. Opening a tradition took
-81–131 ms; opening an era took 81–133 ms (450 ms ceiling). The opened
+65–84 ms; opening an era took 52–98 ms (450 ms ceiling). The opened
 1960–2001 era retains its own date window, shows `1988–now` for ELCA, and
 names all three recorded predecessor bodies in one note.
+
+The [hosted Ubuntu phone case](https://github.com/caltseng/graphiti/actions/runs/50901986927/job/157124517003)
+omitted eight horizontal captions before the wide-font fix. Verdana in local
+Chromium reproduced seven omissions at the same width, including cases where
+a wire covered the end of the band. With the measured trailing room for a word
+and leaders that clear the wire at their start, the same proxy showed all 33
+captions. The trailing room is not reserved on narrow plots where a whole word
+already fits beside a centered connector.
+The hosted fixture still uses the platform font and checks header fit after
+the opened-era scroll paint.
 
 The [ChurchTree gate on Graphiti #201](https://github.com/caltseng/churchtree/actions/runs/50892029856)
 reported 17 omitted names at 1440×900 in horizontal time, including “Synod
 mergers and realignment.” The same ChurchTree revision and Graphiti pin
 omitted 16 in Windows Chromium at that size. With only the renderer and
-stylesheet substituted, the unchanged ChurchTree gate reported zero
+stylesheet substituted, the unchanged named-layout assertions reported zero
 omissions, ellipses, or split words. Lutheran, Baptist, and Methodist
 passed the tradition and era drill at the same four sizes in both
 orientations. This is a local substitution, not a downstream deployment.
