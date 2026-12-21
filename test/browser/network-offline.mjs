@@ -86,7 +86,7 @@ function writeDashboard(consumer, name, script) {
   return file;
 }
 
-function focusedEdgesDashboard() {
+function focusedEdgesDashboard(mode) {
   const result = GraphitiNetwork.mountNetwork(document.querySelector("main"), {
     observation: { id: "synthetic" },
     bands: [{ id: "near", label: "Near" }],
@@ -103,12 +103,32 @@ function focusedEdgesDashboard() {
       { id: "membership", role: "membership", kind: "signal", label: "Membership", source: "peer", target: "team" },
     ],
   }, {
-    name: "Focused edges", layout: { nodeRadius: 9, gap: 18 }, centerEdges: "focused", motion: { level: "off" },
+    name: "Focused edges", layout: { nodeRadius: 9, gap: 18, mode }, centerEdges: "focused", motion: { level: "off" },
+    presentRing: mode === "packed-rings" ? (ring) => ({ label: ring.band?.label ?? "Threads" }) : undefined,
     presentNode: ({ role }) => role === "thread" ? { group: { members: [{ id: "peer", label: "Peer" }] } } : undefined,
   });
   if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
   window.network = result.value;
 }
+
+test("NET-PR-D: installed classic mount renders packed bands in offline hash-CSP HTML", async (t) => {
+  const { consumer, cleanup } = packedConsumer(process.env.GRAPHITI_SMOKE_TARBALL);
+  t.after(cleanup);
+  const file = writeDashboard(consumer, "packed-rings.html", `(${focusedEdgesDashboard.toString()})("packed-rings");`);
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 320, height: 640 }, offline: true });
+  const requests = [];
+  page.on("request", (request) => requests.push(request.url()));
+  await page.goto(pathToFileURL(file).href);
+  assert.equal(await page.locator(".gn-packed-boundary").count(), 2);
+  assert.equal(await page.locator(".gn-packed-boundary.gn-thread-ring").count(), 1);
+  assert.equal(await page.locator("[data-network-band-label]:visible").count(), 2);
+  const picker = page.getByLabel("Find a node or relationship");
+  await picker.selectOption(JSON.stringify(["node", "team"]));
+  assert.equal(await page.locator(".gn-center-hint").count(), 1);
+  assert.deepEqual(requests, [pathToFileURL(file).href]);
+});
 
 test("NET-N: focused center edges are passive and leave the camera alone", async (t) => {
   const { consumer, cleanup } = packedConsumer(process.env.GRAPHITI_SMOKE_TARBALL);

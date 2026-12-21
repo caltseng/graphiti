@@ -51,12 +51,12 @@ endpoint clipping, markers, label treatment, and hit targeting. Layout does
 not implement camera/state persistence or accessible controls. See the
 [coverage breakdown](../spec/network-component-requirements.md#model-coverage).
 
-## Packed-rings contract (planned)
+## Packed-rings contract
 
-See [NET-PR-01 through NET-PR-07](../spec/network-component-requirements.md#packed-rings-requirements-planned).
-Pass `{ nodeRadius: 28, gap: 40, mode: "packed-rings" }` to the pure model.
-The browser mount will accept the same object as its `layout` in the next
-stage; its packed rendering, guides and interactions below are still planned.
+See [NET-PR-01 through NET-PR-07](../spec/network-component-requirements.md#packed-rings-requirements).
+Pass `{ nodeRadius: 28, gap: 40, mode: "packed-rings" }` to the pure model,
+or use the same object as `layout` when mounting the native or offline classic
+2D network. The mode is fixed for the lifetime of a mount.
 The packed result adds a
 `mode: "packed-rings"` discriminator and `lanes` on each band and on `threads`
 when present. A lane exposes its `radius`, `slotCount` (allocated IDs including
@@ -113,7 +113,8 @@ their meanings; radar callback payloads stay unchanged and omit `packed`.
 Standard band text (or `Threads`)
 remains in the key/legend when no map label is requested. Place a requested
 map label on the outer lane using the existing shared-angle and collision
-rules for the chosen label option. If it cannot fit whole, use the wrapping
+rules. Packed mode uses band pills unless the host uses a focus fan without
+requesting pills; that combination uses the focus gutter. If it cannot fit whole, use the wrapping
 key outside the drawing area. Number only logical bands where numbering is
 already used. Preserve verbatim text and band ID, and keep guides out of hit
 testing and the accessibility tree. (`NET-PR-04`, `NET-PR-D`)

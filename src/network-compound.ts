@@ -11,6 +11,7 @@ type Caption = { label: HTMLElement; width: number; height: number; leader: SVGL
 type BandCaption = Caption & { radius: number; overflow: HTMLLIElement | undefined; clipped?: boolean };
 type RecordCaption = Caption & { id: string; overflow: HTMLLIElement; connector: SVGLineElement; priority: boolean };
 type LabelOptions = {
+  packed: boolean;
   bandOverflow: HTMLUListElement | undefined;
   overflowLeaders: SVGSVGElement | undefined;
   onRing: boolean;
@@ -111,13 +112,13 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
   commit: (id: string) => void, activate: ((group: N, member: NetworkMemberPresentation) => void) | undefined,
   mapLabel: SVGTextElement, ringFan: boolean, offsetLayer: SVGGElement, paintBandLabels: boolean,
   focusView: boolean, glide: () => boolean,
-  { bandOverflow, overflowLeaders, onRing, anchored, priorityGroups, directCenter }: LabelOptions,
+  { packed, bandOverflow, overflowLeaders, onRing, anchored, priorityGroups, directCenter }: LabelOptions,
   onNodeFocus: ((id: string | undefined) => void) | undefined, stationary: boolean) {
   const doc = surface.ownerDocument;
   const win = doc.defaultView!;
   const root = el(doc, "div", "gn-overlay");
   const labels = el(doc, "div", "gn-captions");
-  labels.setAttribute("aria-hidden", "true");
+  if (!packed) labels.setAttribute("aria-hidden", "true");
   // Names reach assistive technology through the node picker and member buttons.
   const badgeLayer = el(doc, "div", "gn-node-badges");
   badgeLayer.setAttribute("aria-hidden", "true");
@@ -1333,10 +1334,12 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
         const overflow = bandOverflow && (onRing || focusView)
           ? el(doc, "li", onRing ? "gn-band-pill" : "", onRing ? label : `${key}: ${label}`) : undefined;
         if (overflow) overflow.hidden = true;
-        if (onRing) {
-          caption.label.classList.add("gn-band-pill");
+        if (onRing || packed) {
           caption.label.dataset.networkBandLabel = id;
           if (overflow) overflow.dataset.networkBandLabel = id;
+        }
+        if (onRing) {
+          caption.label.classList.add("gn-band-pill");
           const width = textWidth(label) + 14;
           caption.label.style.width = `${width}px`;
           return { ...caption, width, height: 21, radius, overflow };
@@ -1382,6 +1385,9 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       captions = anchored ? [] : ordered.map(({ node, style }) => ({ id: node.id, ...makeCaption(style?.label || node.label,
         node.role === "thread" || style?.group ? "nearby-node" : undefined) }));
       fallbackCaptions = captions.filter(({ leader }) => leader !== undefined);
+      if (packed) {
+        for (const { label } of [...captions, ...recordCaptions]) label.setAttribute("aria-hidden", "true");
+      }
       labels.replaceChildren(...[...bandCaptions, ...captions, ...recordCaptions].map(({ label }) => label));
       nodeBadges = next.flatMap(({ node, style }) => {
         const badges = networkIconBadges(style?.badges);

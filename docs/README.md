@@ -127,6 +127,14 @@ Enable `networkTime` in **Motion settings** to scrub the recency example in 2D.
 
 ![The 2D recency network with an observation date slider and only the recorded relationships for the displayed period.](gallery/network-time.png)
 
+The **packed relay registry** shows the same chart with dense bands wrapped
+into lanes, using 813 synthetic records. Compare the
+[matched radar view](gallery/network-packed-radar.png), [Detail with a crew
+roster](gallery/network-packed-detail.png), [scaled desktop Fit](gallery/network-packed-midscale.png),
+and [phone Fit](gallery/network-packed-mobile.png).
+
+![Six packed evidence bands fill the relay registry map, with group name and count captions and a conditional band key.](gallery/network-packed-fit.png)
+
 **[Globe](architecture/globe.md):** Signal routes is a standalone exhibit at
 `http://127.0.0.1:4173/globe` with fictional areas, relay paths and beacons.
 

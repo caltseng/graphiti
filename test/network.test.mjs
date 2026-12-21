@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { layoutNetwork } from "graphiti/network";
 import { renderNetworkSvg } from "graphiti/static";
-import { mountNetwork } from "graphiti/network-browser";
+import { mountNetwork3D } from "../dist/network-3d.js";
 import { buildNetworkScene } from "../dist/network-scene.js";
 import { prepareNetworkTime } from "../dist/network-time.js";
 import { prepareMeshes } from "../dist/spatial-renderer.js";
@@ -57,7 +57,7 @@ test("NET-PR-A: radar opt-in is byte-identical to omission; invalid and unsuppor
   }
   const packed = layout(data, packedOptions);
   assert.throws(() => renderNetworkSvg(packed, "Packed"), /only radar/);
-  for (const result of [buildNetworkScene(packed), mountNetwork(null, data, { layout: packedOptions })]) {
+  for (const result of [buildNetworkScene(packed), mountNetwork3D(null, data, { layout: packedOptions })]) {
     assert.equal(result.ok, false);
     assert.equal(result.diagnostics[0].code, "invalid-layout-mode");
   }

@@ -1,5 +1,6 @@
 import { mountNetwork3D } from "/dist/network-3d.js";
-import { frequency, networkOptions, recency } from "./network-fixtures.mjs";
+import { mountNetwork } from "/dist/network-browser.js";
+import { frequency, networkOptions, packedNetwork, packedNetworkOptions, recency } from "./network-fixtures.mjs";
 import { demoMotion, watchDemoMotion } from "./motion-panel.mjs";
 
 const networks = [];
@@ -28,4 +29,20 @@ for (const [id, name, data] of [
   networks.push({ id, view: result.value });
   watchDemoMotion(result.value);
 }
+const packedHost = document.getElementById("packed-network-map");
+const packedTrigger = packedHost.querySelector(".packed-map-trigger");
+let packedView;
+watchDemoMotion(() => packedView);
+const packedObserver = new IntersectionObserver(([entry]) => {
+  if (!entry.isIntersecting) return;
+  packedObserver.disconnect();
+  packedTrigger.remove();
+  const packed = mountNetwork(packedHost, packedNetwork, { ...packedNetworkOptions, motion: demoMotion });
+  if (!packed.ok) {
+    packedHost.textContent = packed.diagnostics.map(({ message }) => message).join(" ");
+    throw new Error("Invalid fixture: packed-network-map");
+  }
+  window.graphitiPackedNetwork = packedView = packed.value;
+});
+packedObserver.observe(packedTrigger);
 window.graphitiNetworks = networks;

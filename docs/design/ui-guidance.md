@@ -193,6 +193,11 @@ continuation must not cover the plot or add a nested scrollbar. Do not send
 those names only to the external key, shorten counts, or take away access to
 full names.
 
+For [packed rings](mocks/network/packed-rings.svg), make internal lanes quieter
+than the band boundaries, and keep the unbanded thread boundary dashed. Show
+one whole name per logical band; use the wrapping map key when the boundary
+has no collision-free label slot. A stationary roster leaves the map in place.
+
 ## Delivery
 
 Use this guidance and the task requirements to resolve routine visual details.

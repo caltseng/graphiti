@@ -45,6 +45,8 @@ const captures = [
   ["network-frequency-3d", "#frequency-exhibit", "#frequency-map .gn-spatial-stage canvas"],
   ["network-time", "#recency-exhibit", "#recency-map .gn-map svg"],
   ["network-recency-3d", "#recency-exhibit", "#recency-map .gn-spatial-stage canvas"],
+  ...["radar", "fit", "detail", "midscale", "mobile"].map((stage) =>
+    [`network-packed-${stage}`, "#packed-network-exhibit", "#packed-network-map .gn-packed-boundary"]),
   ["bars", "#bars-exhibit", "#observation-bars .gb-track"],
   ["lineage", "#lineage-exhibit", "#program-lineage [data-lineage-node]"],
   ["explore-3d", ".explore-3d", ".explore-3d dl"],
@@ -63,40 +65,49 @@ let browser;
 try {
   await once(server, "listening");
   const origin = `http://127.0.0.1:${server.address().port}`;
-  browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
-  const page = await browser.newPage({
+  browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader"], ignoreDefaultArgs: ["--hide-scrollbars"] });
+  const pageOptions = {
     viewport: { width: 1280, height: 900 },
     deviceScaleFactor: 1,
     colorScheme: "light",
     reducedMotion: "reduce",
-  });
+  };
   const errors = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  // Reloading for a new viewport cancels in-flight asset loads; those aborts are not gallery errors.
-  page.on("requestfailed", (request) => {
-    if (request.failure().errorText !== "net::ERR_ABORTED") errors.push(`${request.url()}: ${request.failure().errorText}`);
-  });
-  page.on("response", (response) => {
-    if (!response.ok()) errors.push(`${response.status()} ${response.url()}`);
-  });
-  await page.route("**/*", (route) => {
-    if (new URL(route.request().url()).origin === origin) return route.continue();
-    return route.abort();
-  });
+  async function newPage(options) {
+    const page = await browser.newPage({ ...pageOptions, ...options });
+    page.on("pageerror", (error) => errors.push(error.message));
+    // Reloading for a new viewport cancels in-flight asset loads; those aborts are not gallery errors.
+    page.on("requestfailed", (request) => {
+      if (request.failure().errorText !== "net::ERR_ABORTED") errors.push(`${request.url()}: ${request.failure().errorText}`);
+    });
+    page.on("response", (response) => {
+      if (!response.ok()) errors.push(`${response.status()} ${response.url()}`);
+    });
+    await page.route("**/*", (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+    return page;
+  }
+  const defaultPage = await newPage();
   await mkdir(output, { recursive: true });
   let currentRoute;
   let count = 0;
   for (const [name, target, ready, path = "/"] of captures) {
+    const packed = name.startsWith("network-packed-");
     const phoneDetail = name.startsWith("ww2-phone-horizontal-");
+    const mobile = name.endsWith("-mobile") || name.startsWith("ww2-phone");
+    const midscale = name === "network-packed-midscale";
+    const viewport = midscale ? { width: 1227, height: 870 } : mobile ? { width: packed ? 320 : 390, height: 844 } :
+      { width: windows.has(name) || packed ? 1440 : 1280, height: 900 };
+    const page = packed ? await newPage({ viewport, deviceScaleFactor: midscale ? 1.5 : 1 }) : defaultPage;
     const touch = phoneDetail ? await page.context().newCDPSession(page) : null;
     await touch?.send("Emulation.setTouchEmulationEnabled", { enabled: true });
-    const mobile = name.endsWith("-mobile") || name.startsWith("ww2-phone");
-    const viewport = mobile ? { width: 390, height: 844 } : { width: windows.has(name) ? 1440 : 1280, height: 900 };
-    if (path !== currentRoute || mobile || windows.has(name) || page.viewportSize().width !== viewport.width) {
-      await page.setViewportSize(viewport);
+    if (path !== currentRoute || mobile || packed || windows.has(name) || page.viewportSize().width !== viewport.width) {
+      if (!packed) await page.setViewportSize(viewport);
       await page.goto(`${origin}${path}`);
-      currentRoute = path;
+      if (!packed) currentRoute = path;
     }
+    if (packed) await page.addStyleTag({
+      content: `html { overflow-y: scroll; } .mast, main > :not(:has(${target})), main > :has(${target}) > :not(${target}) { display: none !important; }`,
+    });
     if (target === observatory) await page.locator(target).scrollIntoViewIfNeeded();
     if (name.startsWith("timeline-3d")) {
       await page.getByRole("group", { name: "Station log timeline view" }).getByRole("button", { name: "3D" }).click();
@@ -198,6 +209,23 @@ try {
         input.closest("details").open = false;
       });
     }
+    if (name === "network-packed-radar") {
+      await page.evaluate(async () => {
+        const { mountNetwork } = await import("/dist/network-browser.js");
+        const { packedNetwork, packedNetworkOptions } = await import("/demo/network-fixtures.mjs");
+        const host = document.getElementById("packed-network-map");
+        window.graphitiPackedNetwork.destroy();
+        const result = mountNetwork(host, packedNetwork, {
+          ...packedNetworkOptions, layout: { ...packedNetworkOptions.layout, mode: "radar" },
+        });
+        if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+      });
+    } else if (name === "network-packed-detail") {
+      const map = page.locator("#packed-network-map .gn-map");
+      await map.press("+");
+      await map.press("+");
+      await page.evaluate(() => window.graphitiPackedNetwork.select({ kind: "node", id: "relay-0-000" }));
+    }
     if (name === "lineage") {
       await page.locator("#program-lineage").getByRole("button", { name: "Fit lineage", exact: true }).click();
     }
@@ -211,10 +239,26 @@ try {
       await document.fonts.ready;
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     });
-    const png = await (phoneDetail || name.includes("preview") ? page : page.locator(target)).screenshot({ animations: "disabled" });
+    let png;
+    if (packed) {
+      const clip = await page.locator(target).evaluate((section) => {
+        const rect = section.getBoundingClientRect();
+        const x = Math.max(0, Math.floor(rect.left + scrollX) - 12);
+        const y = Math.max(0, Math.floor(rect.top + scrollY) - 12);
+        const right = Math.min(document.documentElement.clientWidth, Math.ceil(rect.right + scrollX) + 16);
+        return { x, y, width: right - x, height: Math.ceil(rect.bottom + scrollY) + 12 - y, scale: devicePixelRatio };
+      });
+      const session = await page.context().newCDPSession(page);
+      const { data } = await session.send("Page.captureScreenshot", { format: "png", clip, captureBeyondViewport: true });
+      png = Buffer.from(data, "base64");
+      console.log(`${name}: ${clip.width}x${clip.height} CSS px at DPR ${midscale ? 1.5 : 1}`);
+    } else {
+      png = await (phoneDetail || name.includes("preview") ? page : page.locator(target)).screenshot({ animations: "disabled" });
+    }
     assert.deepEqual(errors, [], "Gallery must load without errors");
     await writeFile(new URL(`${name}.png`, output), png);
     count++;
+    if (packed) await page.context().close();
     if (name === "network-time") {
       await page.locator("#motion-panel summary").click();
       await page.getByLabel("networkTime", { exact: true }).uncheck();

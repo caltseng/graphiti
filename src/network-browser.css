@@ -62,6 +62,8 @@
 .gn-ring { fill: none; pointer-events: none; }
 .gn-ring:where(:not([stroke])) { stroke: var(--gn-line); }
 .gn-thread-ring { stroke-dasharray: 4 4; }
+.gn-packed-lane { stroke-opacity: .35; }
+.gn-packed-boundary:where(:not([stroke-width])) { stroke-width: 1.5; }
 .gn-node { cursor: pointer; }
 .gn-node-shape { fill: var(--gn-paper); }
 .gn-node-shape:where(:not([stroke])) { stroke: var(--gn-ink); }

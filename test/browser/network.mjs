@@ -56,6 +56,207 @@ test("NET-PR-A: changing caller options does not switch a mounted radar layout",
   assert.deepEqual(placements.after, placements.before);
 });
 
+test("NET-PR-D/F: packed boundaries, whole labels and ordered picker", async (t) => {
+  for (const width of [797, 320]) {
+    await t.test(`${width}px`, async (t) => {
+      const page = await open(t, { viewport: { width, height: 824 } });
+      const model = await page.evaluate(async () => {
+        const { layoutNetwork, mountNetwork } = await import("/dist/network-browser.js");
+        const { packedNetwork: fixture, packedNetworkOptions: options } = await import("/demo/network-fixtures.mjs");
+        const nodes = fixture.nodes.toReversed().map((node) =>
+          ["relay-0-002", "relay-0-003"].includes(node.id) ? { ...node, label: "Twin relay" } : node);
+        nodes.push(...Array.from({ length: 120 }, (_, i) =>
+          ({ id: `unbanded-${i}`, role: "thread", kind: "crew", label: `Crew ${i}` })));
+        const data = { ...fixture, nodes,
+          edges: [...fixture.edges.toReversed(), { ...fixture.edges.at(-1), id: "reverse", source: "relay-0-000", target: "relay-0-002" }],
+          bands: [...fixture.bands.slice(0, 2), { id: "empty", label: "Empty" }, ...fixture.bands.slice(2)],
+        };
+        const layout = layoutNetwork(data, options.layout).value;
+        const host = document.createElement("main");
+        host.id = "packed-test";
+        document.body.replaceChildren(host);
+        const callbacks = [];
+        const long = "A deliberately long band name that must stay whole in the wrapping key ".repeat(7).trim();
+        const mounted = mountNetwork(host, data, {
+          ...options, showDetails: false, bandLabels: "on-ring",
+          presentRing(ring, observation) {
+            callbacks.push([ring.kind, ring.band?.id ?? "", ring.packed.radius,
+              ring.packed.members.map(({ node }) => node.id), observation.id]);
+            return { label: ring.band?.id === "empty" ? long : ring.band?.label ?? "Threads" };
+          },
+        });
+        if (!mounted.ok) throw new Error(JSON.stringify(mounted.diagnostics));
+        return {
+          callbacks, expected: [...layout.bands, layout.threads].map(({ id, radius, members }) =>
+            [id ? "band" : "threads", id ?? "", radius, members.map(({ node }) => node.id), data.observation.id]),
+          guides: [...layout.bands, layout.threads].flatMap(({ lanes }, i, all) => lanes.map(({ radius }, j) =>
+            [radius, j === lanes.length - 1, i === all.length - 1 && j === lanes.length - 1])),
+          picker: [...layout.nodes.map(({ node }) => ["node", node.id]), ["edge", "reverse"], ["edge", "watch-relay"]],
+          labels: [...data.bands.map(({ id, label }) => [id, id === "empty" ? long : label]), ["", "Threads"]],
+        };
+      });
+      const root = page.locator("#packed-test");
+      const map = root.getByRole("region", { name: /^Relay registry map/ });
+      await waitForMapLayout(map);
+      assert.deepEqual(model.callbacks, model.expected);
+      const guides = map.locator(".gn-ring");
+      assert.deepEqual(await guides.evaluateAll((rings) => rings.map((ring) => [
+        Number(ring.getAttribute("r")), ring.matches(".gn-packed-boundary"), ring.matches(".gn-thread-ring"),
+      ])), model.guides);
+      assert.ok(await guides.evaluateAll((rings) => rings.every((ring) =>
+        ring.getAttribute("aria-hidden") === "true" && ring.tabIndex === -1 && getComputedStyle(ring).pointerEvents === "none")));
+      const picker = pickerFor(root);
+      assert.deepEqual(await picker.locator("optgroup option").evaluateAll((options) =>
+        options.map(({ value }) => JSON.parse(value))), model.picker);
+      assert.match(await picker.locator("option").filter({ hasText: "reverse" }).textContent(), /Harbor watch .* to Twin relay/);
+      assert.equal(await picker.locator("option").filter({ hasText: /^Twin relay \[relay-0-00[23]\]/ }).count(), 2);
+      const size = await map.evaluate(({ clientWidth, clientHeight }) => [clientWidth, clientHeight]);
+      for (const detail of [false, true]) {
+        if (detail) await map.press("+");
+        const visible = await root.locator("[data-network-band-label]:visible").evaluateAll((labels) => {
+          const bounds = document.querySelector(".gn-map").getBoundingClientRect();
+          const placed = [];
+          return labels.map((label) => {
+            if (label.closest(".gn-map")) {
+              const box = label.getBoundingClientRect();
+              const clear = placed.every((other) => box.right <= other.left || box.left >= other.right ||
+                box.bottom <= other.top || box.top >= other.bottom);
+              placed.push(box);
+              if (!clear || box.left < bounds.left || box.right > bounds.right ||
+                box.top < bounds.top || box.bottom > bounds.bottom) throw new Error("Band label collides or clips");
+            }
+            return [label.dataset.networkBandLabel, label.textContent];
+          });
+        });
+        assert.deepEqual(visible.sort(), model.labels.toSorted());
+        assert.ok(await root.locator('.gn-band-overflow [data-network-band-label="empty"]').isVisible());
+        assert.deepEqual(await map.evaluate(({ clientWidth, clientHeight }) => [clientWidth, clientHeight]), size);
+      }
+    });
+  }
+});
+
+test("NET-PR-D: dated packed boundaries refresh without moving the map", async (t) => {
+  const page = await open(t, { viewport: { width: 320, height: 824 }, reducedMotion: "reduce" });
+  const result = await page.evaluate(async () => {
+    const { mountNetwork } = await import("/dist/network-browser.js");
+    const { frequency, networkOptions } = await import("/demo/network-fixtures.mjs");
+    const peer = frequency.nodes.find(({ role }) => role === "peer");
+    const [from, to] = frequency.bands;
+    const periods = [
+      { date: "2042-06-02", observedEdgeIds: [], peerBands: { [peer.id]: from.id } },
+      { date: "2042-06-06", observedEdgeIds: [], peerBands: { [peer.id]: to.id } },
+    ];
+    const host = document.createElement("main");
+    document.body.replaceChildren(host);
+    const mounted = mountNetwork(host, { ...frequency, periods }, {
+      layout: { ...networkOptions, mode: "packed-rings" }, stableCamera: true,
+      motion: { networkTime: true },
+      presentRing(ring) {
+        if (ring.band?.id === from.id && ring.packed.members.some(({ node }) => node.id === peer.id)) {
+          return { label: "Custom inner band", stroke: "#123456", strokeWidth: 3 };
+        }
+      },
+    });
+    if (!mounted.ok) throw new Error(JSON.stringify(mounted.diagnostics));
+    const map = host.querySelector(".gn-map");
+    const boundary = map.querySelector(".gn-packed-boundary");
+    const defaultKey = host.querySelector(".gn-band-key");
+    const snapshot = () => {
+      const { x, y, width, height } = map.getBoundingClientRect();
+      return { bounds: [x, y, width, height], stroke: boundary.getAttribute("stroke"),
+        width: boundary.getAttribute("stroke-width"), key: defaultKey.textContent };
+    };
+    const first = mounted.value.setDate(periods[0].date);
+    const before = snapshot();
+    const second = mounted.value.setDate(periods[1].date);
+    return { first, second, before, after: snapshot(), from: from.label,
+      reused: boundary === map.querySelector(".gn-packed-boundary"),
+      keyFollowsMap: map.nextElementSibling?.nextElementSibling === defaultKey };
+  });
+  assert.ok(result.first && result.second && result.reused && result.keyFollowsMap);
+  assert.equal(result.before.stroke, "#123456");
+  assert.equal(result.before.width, "3");
+  assert.ok(!result.before.key.startsWith("Ring 1:"));
+  assert.equal(result.after.stroke, null);
+  assert.equal(result.after.width, null);
+  assert.ok(result.after.key.startsWith(`Ring 1: ${result.from}`));
+  assert.deepEqual(result.after.bounds, result.before.bounds);
+});
+
+test("NET-PR-E/F: stationary packed roster, focus hints, camera updates and Fit", async (t) => {
+  for (const width of [797, 320]) {
+    await t.test(`${width}px`, async (t) => {
+      const page = await open(t, { viewport: { width, height: 824 }, hasTouch: true });
+      const root = page.locator("#packed-network-map");
+      await page.locator("#recency-map .gn-map").scrollIntoViewIfNeeded();
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.equal(await root.locator(".gn-map").count(), 0);
+      await root.locator(".packed-map-trigger").evaluate((trigger) => trigger.scrollIntoView({ block: "center" }));
+      const map = root.getByRole("region", { name: /^Relay registry map/ });
+      const picker = pickerFor(root);
+      const hint = map.locator(".gn-center-hint");
+      const group = map.locator('[data-network-node="relay-0-000"] .gn-node-shape');
+      const capture = () => map.evaluate((element) => ({
+        state: window.graphitiPackedNetwork.getState(),
+        scene: element.querySelector(":scope > svg > g > g").getAttribute("transform"),
+        offset: element.querySelector(":scope > svg > g").getAttribute("transform"),
+      }));
+      await map.scrollIntoViewIfNeeded();
+      await waitForMapLayout(map);
+      const base = await capture();
+      assert.equal(await root.locator("[data-network-node]").count(), 813);
+      assert.equal(await hint.count(), 0);
+      await group.hover();
+      const watch = map.getByRole("group", { name: "Members of Harbor watch" });
+      await watch.waitFor();
+      assert.equal(await watch.locator("button.gn-member").count(), 12);
+      assert.match(await hint.getAttribute("d"), / Q /);
+      assert.deepEqual(await capture(), base);
+      await page.mouse.move(0, 0);
+      await watch.waitFor({ state: "hidden" });
+      assert.equal(await hint.count(), 0);
+      await group.tap();
+      await watch.waitFor();
+      const selected = await capture();
+      assert.deepEqual({ ...selected.state, selection: null }, base.state);
+      assert.equal(selected.scene, base.scene);
+      assert.equal(selected.offset, base.offset);
+      assert.match(await status(root), /Selected Harbor watch/);
+      await picker.selectOption(key("node", "relay-0-001"));
+      const crews = map.getByRole("group", { name: "Members of Relay crews" });
+      const members = crews.locator("button.gn-member");
+      await crews.waitFor();
+      assert.deepEqual(await members.evaluateAll((buttons) => buttons.map((button) => button.dataset.networkMember)),
+        Array.from({ length: 40 }, (_, i) => `relay-1-${String(i).padStart(3, "0")}`));
+      assert.ok(await members.evaluateAll((buttons) => buttons.every((button) =>
+        button.getBoundingClientRect().width >= 44 && button.getAttribute("aria-label"))));
+      await members.first().focus();
+      await page.keyboard.press("ArrowRight");
+      assert.ok(await members.nth(1).evaluate((button) => document.activeElement === button));
+      await members.first().press("Escape");
+      await crews.waitFor({ state: "hidden" });
+      await map.press("Escape");
+      assert.equal(await hint.count(), 0);
+      assert.ok(await picker.evaluate((select) => document.activeElement === select));
+      assert.deepEqual(await capture(), base);
+      await map.press("+");
+      const zoomed = await capture();
+      assert.notEqual(zoomed.scene, base.scene);
+      const updated = await page.evaluate(async () => {
+        const { packedNetwork: data } = await import("/demo/network-fixtures.mjs");
+        const handle = window.graphitiPackedNetwork;
+        const smaller = { ...data, nodes: data.nodes.slice(0, 100), edges: data.edges.slice(0, 99) };
+        return [handle.update(smaller).ok, handle.update(data).ok];
+      });
+      assert.deepEqual(updated, [true, true]);
+      assert.deepEqual(await capture(), zoomed);
+      await map.press("Home");
+      assert.deepEqual(await capture(), base);
+    });
+  }
+});
+
 test("NET-Q: band pills and atomic name/count blocks fit or retain their mark in the key", async (t) => {
   const captures = process.env.GRAPHITI_LABEL_CAPTURES;
   for (const [width, height, deviceScaleFactor] of [[1440, 900, 1], [1227, 870, 1.5], [797, 824, 1.5], [320, 824, 1]]) {
