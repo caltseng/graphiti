@@ -447,6 +447,11 @@ for (const maxPlotHeight of [64, 160]) test(`Long names and dated list activatio
     const details = host.locator('[data-gt-lineage-node="northern"][data-gt-header-details]');
     await details.click();
     await host.and(page.locator('[data-selected="northern"]')).waitFor();
+    const listed = host.locator(".gt-entry-name").filter({ hasText: longName });
+    await listed.waitFor();
+    assert.equal(await listed.textContent(), longName);
+    assert.equal(await listed.evaluate(el => el.closest("button") === document.activeElement), true);
+    await page.keyboard.press("Escape");
   }
   await host.getByRole("button", { name: "Key and lists", exact: true }).click();
   await host.locator(".gt-entry button").filter({ hasText: "Evangelical Lutheran Communion" }).click();

@@ -325,9 +325,16 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     },
     select: (id, control) => {
       const selection = { kind: "node" as const, id };
-      setOrigin(control, actionKey("node", id));
+      const key = actionKey("node", id);
+      setOrigin(control, key);
       if (!sameSelection(view.selection, selection)) apply({ ...view, selection });
       else showSelection(false);
+      if (!detailsEnabled && control.hasAttribute("data-gt-header-details")) {
+        lists.open();
+        const entry = listControls.get(key);
+        entry?.focus({ preventScroll: true });
+        entry?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      }
     },
     label: options.nodeLabel,
     laneTitle: lane => laneTitle(lane),
