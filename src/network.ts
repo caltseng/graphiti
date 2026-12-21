@@ -77,14 +77,20 @@ export interface NetworkLayout<N extends NetworkNode, E extends NetworkEdge, O e
   readonly incidentEdges: (id: string) => readonly NetworkRoute<N, E>[];
 }
 
+interface RadarNetworkLayout<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation>
+  extends NetworkLayout<N, E, O> {
+  readonly mode?: never;
+}
+
+interface PackedNetworkLayout<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation>
+  extends NetworkLayout<N, E, O> {
+  readonly mode: "packed-rings";
+  readonly bands: readonly (NetworkBand & PackedNetworkRing<N>)[];
+  readonly threads: PackedNetworkRing<N> | null;
+}
+
 export type NetworkLayoutResult<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation> =
-  NetworkLayout<N, E, O> & ({
-    readonly mode?: never;
-  } | {
-    readonly mode: "packed-rings";
-    readonly bands: readonly (NetworkBand & PackedNetworkRing<N>)[];
-    readonly threads: PackedNetworkRing<N> | null;
-  });
+  RadarNetworkLayout<N, E, O> | PackedNetworkLayout<N, E, O>;
 
 export interface NetworkDiagnostic {
   readonly code: "invalid-observation" | "stale-observation" | "invalid-band" | "invalid-center"

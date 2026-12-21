@@ -51,7 +51,9 @@ renderNetworkSvg(annotatedNetwork, annotatedNetwork.caption);
 const packedNetwork = layoutNetwork({ observation: { id: "sample" }, bands: [], nodes: [], edges: [] },
   { nodeRadius: 8, gap: 20, mode: "packed-rings" });
 if (packedNetwork.ok && packedNetwork.value.mode === "packed-rings") {
-  const slotCount: number | undefined = packedNetwork.value.bands[0]?.lanes[0]?.slotCount;
+  const slotCounts: number[][] = packedNetwork.value.bands.map(
+    band => band.lanes.map(lane => lane.slotCount),
+  );
 }
 
 declare const host: HTMLElement;
