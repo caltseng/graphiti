@@ -263,9 +263,14 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     for (const { path, from, to } of wires) path.classList.toggle("gt-named-dim", !!key && key !== from && key !== to);
   }
   const openEra = (era: Era) => {
+    const view = host.read();
     const margin = (era.range.end - era.range.start) * .05;
     const domain = { start: era.range.start - margin, end: era.range.end + margin };
-    openedEra = { lane: era.lane, domain, previous: host.read().domain };
+    const repeated = openedEra?.lane === era.lane && openedEra.domain.start === domain.start &&
+      openedEra.domain.end === domain.end && view.domain.start === domain.start && view.domain.end === domain.end;
+    if (!repeated) openedEra = { lane: era.lane, domain, previous: view.domain };
+    pendingCross = { view: { ...view, domain }, pixel: 0,
+      position: next => next.find(track => track.lane === era.lane)?.at, fallback: 0 };
     layoutKey = "";
     host.zoomEra(domain);
   };
@@ -493,7 +498,7 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
       const leading = Math.max(0, offset - track.at);
       const trailing = Math.max(0, track.at + track.size - offset - cross);
       const clipped = leading + trailing;
-      const partial = clipped > 1 && clipped < track.size && track.size <= cross;
+      const partial = clipped > 1 && clipped < track.size;
       if (partial) {
         const visibleSize = track.size - clipped;
         const fits = vertical ? !layout.inlineHeaders && visibleSize >= track.wordWidth + 24 &&
@@ -626,28 +631,29 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
       wires.push({ path, from, to });
     }
     chart.append(wireLayer);
-    drawCaptions(chart, captions, crossings, vertical, inset, length);
+    drawCaptions(chart, captions, crossings, vertical, inset, length, offset, cross);
     plot.replaceChildren(chart);
     updateHighlight();
   }
   function drawCaptions(
     chart: DocumentFragment, captions: { text: string; box: Box; track: CrossTrack<N> }[],
-    crossings: Box[], vertical: boolean, inset: number, length: number,
+    crossings: Box[], vertical: boolean, inset: number, length: number, offset: number, cross: number,
   ) {
     if (measure) measure.font = "600 12px system-ui";
     const placed: Box[] = [];
     const gap = 4, lineHeight = 15;
     for (const { text, box, track } of captions) {
       const middle = (box.from + box.to) / 2;
-      const left = track.at + gap, right = track.at + track.size - gap;
+      const left = Math.max(track.at, offset) + gap, right = Math.min(track.at + track.size, offset + cross) - gap;
+      if (right <= left) continue;
       const bandStart = Math.max(inset + gap, box.start), bandEnd = Math.min(inset + length - gap, box.end);
       const neighbors = captions.filter(other => other.track === track && other.box !== box).map(other => other.box);
       const before = neighbors.reduce((edge, other) => other.end <= box.start ? Math.max(edge, other.end + gap) : edge, inset + gap);
       const after = neighbors.reduce((edge, other) => other.start >= box.end ? Math.min(edge, other.start - gap) : edge, inset + length - gap);
       const areas: Box[] = [
-        { start: bandStart, end: bandEnd, from: vertical ? left : box.from, to: vertical ? right : box.to },
-        { start: bandStart, end: bandEnd, from: left, to: box.from - gap },
-        { start: bandStart, end: bandEnd, from: box.to + gap, to: right },
+        { start: bandStart, end: bandEnd, from: vertical ? left : Math.max(left, box.from), to: vertical ? right : Math.min(right, box.to) },
+        { start: bandStart, end: bandEnd, from: left, to: Math.min(right, box.from - gap) },
+        { start: bandStart, end: bandEnd, from: Math.max(left, box.to + gap), to: right },
         { start: box.end + gap, end: after, from: left, to: right },
         { start: before, end: box.start - gap, from: left, to: right },
       ];

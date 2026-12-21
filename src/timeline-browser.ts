@@ -322,7 +322,6 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     zoomEra: domain => {
       apply({ ...view, domain });
       queue();
-      viewport.scrollTo(0, 0);
     },
     select: (id, control) => {
       const selection = { kind: "node" as const, id };

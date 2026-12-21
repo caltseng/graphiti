@@ -68,7 +68,7 @@ async function checkHeaders(host) {
     const textRange = document.createRange();
     textRange.selectNodeContents(label);
     const rects = [...textRange.getClientRects()];
-    const outside = start < from + available && end > from && end - start <= available &&
+    const outside = start < from + available && end > from &&
       rects.some(rect => (vertical ? rect.left : rect.top) < from - 1 ||
         (vertical ? rect.right : rect.bottom) > from + available + 1);
     const gutter = viewport.parentNode.querySelector(".gt-axis").getBoundingClientRect();
@@ -95,6 +95,41 @@ async function checkEraSpan(host, start, end) {
 }
 
 for (const orientation of ["horizontal", "vertical"]) {
+  test(`Era list reveals a distant tradition and repeated activation preserves Zoom out (${orientation})`, async t => {
+    const { page, host, plot, form } = await gallery(t, 390);
+    if (orientation === "vertical") await form.getByLabel("Default orientation").selectOption(orientation);
+    const range = host.locator(".gt-range");
+    const overview = await range.textContent();
+    await plot.evaluate((el, value) => el.scrollTo(value, value), orientation === "vertical" ? 1 : 11);
+    await nextFrame(page);
+    const clippedCaptions = await host.locator(".gt-named-era").evaluateAll(labels => labels.filter(label => {
+      const viewport = label.closest(".gt-viewport");
+      const bounds = viewport.getBoundingClientRect();
+      const text = label.getBoundingClientRect();
+      return viewport.dataset.orientation === "vertical" ?
+        text.left < bounds.left || text.right > bounds.left + viewport.clientLeft + viewport.clientWidth :
+        text.top < bounds.top || text.bottom > bounds.top + viewport.clientTop + viewport.clientHeight;
+    }).map(label => label.textContent));
+    assert.deepEqual(clippedCaptions, []);
+    await host.getByRole("button", { name: "Key and lists", exact: true }).click();
+    const era = host.locator(".gt-named-era-list").getByRole("button", { name: /United networks and regional assemblies/ });
+    await era.press("Enter");
+    const united = host.locator('[data-gt-lineage-node="seed-15"]');
+    await united.waitFor();
+    assert.ok(await united.evaluate(el => {
+      const viewport = el.closest(".gt-viewport");
+      const cell = el.getBoundingClientRect(), bounds = viewport.getBoundingClientRect();
+      return viewport.dataset.orientation === "vertical" ?
+        cell.right > bounds.left && cell.left < bounds.right : cell.bottom > bounds.top && cell.top < bounds.bottom;
+    }));
+    await era.press("Enter");
+    await checkEraSpan(host, 1998, 2025);
+    await page.keyboard.press("Escape");
+    await host.getByRole("button", { name: "Zoom out", exact: true }).click();
+    await nextFrame(page);
+    assert.equal(await range.textContent(), overview);
+  });
+
   test(`Named lineage progression, dated merger, and host selection (${orientation})`, async t => {
     const { page, host, plot, form } = await gallery(t);
     if (orientation === "vertical") {
