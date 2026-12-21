@@ -136,6 +136,54 @@ test("NET-PR-D/F: packed boundaries, whole labels and ordered picker", async (t)
   }
 });
 
+test("NET-PR-D: dated packed boundaries refresh without moving the map", async (t) => {
+  const page = await open(t, { viewport: { width: 320, height: 824 }, reducedMotion: "reduce" });
+  const result = await page.evaluate(async () => {
+    const { mountNetwork } = await import("/dist/network-browser.js");
+    const { frequency, networkOptions } = await import("/demo/network-fixtures.mjs");
+    const peer = frequency.nodes.find(({ role }) => role === "peer");
+    const [from, to] = frequency.bands;
+    const periods = [
+      { date: "2042-06-02", observedEdgeIds: [], peerBands: { [peer.id]: from.id } },
+      { date: "2042-06-06", observedEdgeIds: [], peerBands: { [peer.id]: to.id } },
+    ];
+    const host = document.createElement("main");
+    document.body.replaceChildren(host);
+    const mounted = mountNetwork(host, { ...frequency, periods }, {
+      layout: { ...networkOptions, mode: "packed-rings" }, stableCamera: true,
+      motion: { networkTime: true },
+      presentRing(ring) {
+        if (ring.band?.id === from.id && ring.packed.members.some(({ node }) => node.id === peer.id)) {
+          return { label: "Custom inner band", stroke: "#123456", strokeWidth: 3 };
+        }
+      },
+    });
+    if (!mounted.ok) throw new Error(JSON.stringify(mounted.diagnostics));
+    const map = host.querySelector(".gn-map");
+    const boundary = map.querySelector(".gn-packed-boundary");
+    const defaultKey = host.querySelector(".gn-band-key");
+    const snapshot = () => {
+      const { x, y, width, height } = map.getBoundingClientRect();
+      return { bounds: [x, y, width, height], stroke: boundary.getAttribute("stroke"),
+        width: boundary.getAttribute("stroke-width"), key: defaultKey.textContent };
+    };
+    const first = mounted.value.setDate(periods[0].date);
+    const before = snapshot();
+    const second = mounted.value.setDate(periods[1].date);
+    return { first, second, before, after: snapshot(), from: from.label,
+      reused: boundary === map.querySelector(".gn-packed-boundary"),
+      keyFollowsMap: map.nextElementSibling?.nextElementSibling === defaultKey };
+  });
+  assert.ok(result.first && result.second && result.reused && result.keyFollowsMap);
+  assert.equal(result.before.stroke, "#123456");
+  assert.equal(result.before.width, "3");
+  assert.ok(!result.before.key.startsWith("Ring 1:"));
+  assert.equal(result.after.stroke, null);
+  assert.equal(result.after.width, null);
+  assert.ok(result.after.key.startsWith(`Ring 1: ${result.from}`));
+  assert.deepEqual(result.after.bounds, result.before.bounds);
+});
+
 test("NET-PR-E/F: stationary packed roster, focus hints, camera updates and Fit", async (t) => {
   for (const width of [797, 320]) {
     await t.test(`${width}px`, async (t) => {

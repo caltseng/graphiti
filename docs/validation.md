@@ -1978,7 +1978,9 @@ without crowding the map. Detail shows the selected group's fan and passive
 center line. Phone Fit wraps the legend and key and shortens group captions
 while retaining full names in the picker. Chromium interaction checks at
 797 and 320 CSS px cover group activation, whole-label fallback, stable
-framing and picker order; the installed classic bundle also mounts under
+framing and picker order. A dated 320 px case confirms that boundary styling
+refreshes when a peer changes bands and that the standard label can return to
+the key without moving the map. The installed classic bundle also mounts under
 hash-only CSP with no external requests. Touch was emulated; physical-device,
 manual screen-reader and end-to-end latency checks are not claimed here.
 

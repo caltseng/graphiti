@@ -248,15 +248,21 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   const bandOverflow = (options.memberFan === "focus" && options.presentRing) || onRing || anchored
     ? el(doc, "ul", "gn-band-overflow") : undefined;
   const overflowLeaders = anchored ? svgEl(doc, "svg", { class: "gn-overflow-leaders", "aria-hidden": "true" }) : undefined;
-  if (bandOverflow) {
-    bandOverflow.hidden = true;
-    bandOverflow.setAttribute("aria-label", anchored ? "Map label key" : "Band labels");
+  if (bandOverflow || packed) {
     const mapColumn = el(doc, "div", anchored ? "gn-map-column" : "");
-    mapColumn.append(map, bandOverflow);
+    mapColumn.append(map);
+    if (bandOverflow) {
+      bandOverflow.hidden = true;
+      bandOverflow.setAttribute("aria-label", anchored ? "Map label key" : "Band labels");
+      mapColumn.append(bandOverflow);
+    }
+    if (packed) mapColumn.append(bandKey);
     if (overflowLeaders) mapColumn.append(overflowLeaders);
     grid.append(mapColumn, info);
   } else grid.append(map, info);
-  root.append(observation, legend, bandKey, controls, grid, status);
+  root.append(observation, legend);
+  if (!packed) root.append(bandKey);
+  root.append(controls, grid, status);
   const circles = options.nodeShape === "circle";
   for (const [symbol, label] of [
     ["center", circles ? "Center" : "Center (square)"], ["peer", circles ? "Peer" : "Peer (circle)"],
@@ -639,6 +645,8 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     surface.focus({ preventScroll: true });
   }
 
+  const packedBoundaries = new Map<string | undefined, SVGCircleElement>();
+
   function render(spatialScene?: NetworkScene, animate = false) {
     const focused = activeIn(root);
     const hadDetailsFocus = focused !== null && inspector.contains(focused);
@@ -655,7 +663,10 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     const layersAttached = temporal?.edges.parentNode === scene;
     pointedNode = focusedNode = undefined;
     centerHint?.remove();
-    if (!layersAttached) scene.replaceChildren();
+    if (!layersAttached) {
+      scene.replaceChildren();
+      packedBoundaries.clear();
+    }
     entries = new Map();
     marks = new Map();
     placements = new Map(layout.nodes.map((point) => [point.node.id, point]));
@@ -668,15 +679,20 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     const bandCaptions: { radius: number; label: string; key: string; id: string }[] = [];
     const ring = (identity: NetworkRing<N>, radius: number, className: string, key: string) => {
       const style = options.presentRing?.(identity, layout.observation);
-      if (style?.label?.trim()) bandCaptions.push({
-        radius, label: style.label, key, id: identity.kind === "band" ? identity.band.id : "",
-      });
-      if (!layersAttached) {
+      const bandId = identity.kind === "band" ? identity.band.id : undefined;
+      if (style?.label?.trim()) bandCaptions.push({ radius, label: style.label, key, id: bandId ?? "" });
+      const existing = identity.packed ? packedBoundaries.get(bandId) : undefined;
+      if (existing) {
+        existing.removeAttribute("stroke");
+        existing.removeAttribute("stroke-width");
+        applyNetworkStroke(existing, style);
+      } else if (!layersAttached) {
         const mark = svgEl(doc, "circle", {
           r: radius, class: className, ...(identity.packed && { "aria-hidden": "true" }),
         });
         applyNetworkStroke(mark, style);
         scene.append(mark);
+        if (identity.packed) packedBoundaries.set(bandId, mark);
       }
     };
     if (layout.mode === "packed-rings") {
@@ -692,11 +708,11 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
         const previous = bandCaptions.length;
         ring({ ...identity, packed: { radius, members } }, radius,
           `gn-ring gn-packed-boundary${identity.kind === "threads" ? " gn-thread-ring" : ""}`, key);
-        if (previous === bandCaptions.length) keyLabels.push(fallback);
+        if (previous === bandCaptions.length) keyLabels.push(`${key}: ${fallback}`);
       };
       layout.bands.forEach((band, i) => packedRing({ kind: "band", band }, band, `Ring ${i + 1}`, band.label));
       if (layout.threads) packedRing({ kind: "threads" }, layout.threads, "Threads ring", "Threads");
-      bandKey.textContent = keyLabels.length ? `Bands from center outward: ${keyLabels.join(" / ")}.` : "";
+      bandKey.textContent = keyLabels.join(" / ");
       bandKey.hidden = !keyLabels.length;
     } else {
       layout.bands.forEach((band, i) => ring({ kind: "band", band }, band.radius, "gn-ring", `Ring ${i + 1}`));
