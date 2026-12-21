@@ -1,0 +1,77 @@
+name: Named lineage candidate evidence
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Compare narrow caption layouts on Ubuntu
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Build the candidate
+        id: build
+        run: |
+          npm install --ignore-scripts --no-package-lock
+          npx playwright install chromium
+          npm run build
+          cp dist/timeline-named-lineage.js "$RUNNER_TEMP/timeline-named-lineage.js"
+      - name: Compare Graphiti regression before and after
+        run: |
+          node --test --test-name-pattern='adjacent full captions' test/browser/timeline-named-lineage.mjs
+          git show f3415a7974d1815292381534a49f3724fb1eea40:src/timeline-named-lineage.ts |
+            node -e 'const fs = require("node:fs"), ts = require("typescript"); process.stdout.write(ts.transpileModule(fs.readFileSync(0, "utf8"), {compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022}}).outputText)' \
+            > dist/timeline-named-lineage.js
+          if node --test --test-name-pattern='adjacent full captions' test/browser/timeline-named-lineage.mjs > "$RUNNER_TEMP/baseline.log" 2>&1; then
+            cat "$RUNNER_TEMP/baseline.log"
+            echo 'Expected the baseline to omit a caption'
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/baseline.log"
+          grep -F 'Assemblies and Apostolic organization' "$RUNNER_TEMP/baseline.log"
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        with:
+          repository: caltseng/churchtree
+          ref: ea4f4214ca42a200074fd46b2bc73bba0666aafe
+          path: pinned-site
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        with:
+          go-version-file: pinned-site/go.mod
+          cache: false
+      - name: Test unchanged ChurchTree Site assertions with the candidate
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: pinned-site
+        env:
+          PLAYWRIGHT_CHANNEL: chromium
+          CHURCHTREE_TEST_ROOT: dist
+          CHURCHTREE_TEST_QUARANTINE: skip
+          CALENDAR_SCREENSHOTS: .tmp/browser-check
+        run: |
+          npm ci
+          npx playwright install chromium
+          npm run build:server
+          npm run build -- --deploy
+          pin="$(node -p 'require("./app/scripts/build-graphiti.cjs").graphitiDirectory')"
+          cp "$RUNNER_TEMP/timeline-named-lineage.js" "dist/$pin/timeline-named-lineage.js"
+          mkdir -p "$CALENDAR_SCREENSHOTS"
+          node app/church-history/test-calendar-scale.cjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ !cancelled() }}
+        with:
+          name: pinned-site-calendar
+          path: pinned-site/.tmp/browser-check/*.png
+          if-no-files-found: warn
