@@ -391,13 +391,15 @@ columns vertically. At fit it shows one track per tradition with dated era
 bands and curated cross-tradition landmarks. Focusing or zooming reveals eras
 and then members, without omitting members of the open tradition. A host may
 instead reveal members grouped by era. Names wrap in fixed header chrome
-alongside compact dates and an optional lineage note naming its counterpart.
+alongside compact dates and an optional lineage note naming its counterpart
+or, for a merger successor, every named predecessor in one complete phrase.
 Ongoing traditions and members use `1831–now`, not the current domain's end.
 Neither orientation splits words or truncates names or notes. An era caption
-tries the full name in or beside its band without crossing a connector;
-the full era name remains available from the band and the header's Key and
-lists control. Opening a tradition fits its own extent; opening an era fits
-its own dates with no more than 15% added span. Earlier lifespans still active
+shows the full name in the band when it fits, or wraps it in nearby free space
+with a leader to that band, without crossing a connector. In full-name mode,
+only eras with no safe visible placement fall back to the band tooltip and
+the header's Key and lists control. Opening a tradition fits its own extent;
+opening an era fits its own dates with no more than 15% added span. Earlier lifespans still active
 in that view enter from its edge and retain their header names. The time gutter
 is outside the lane scrollport, so it cannot obscure pinned headers. True-date
 connectors, not in-plot captions or glyphs, explain starts, splits and mergers;

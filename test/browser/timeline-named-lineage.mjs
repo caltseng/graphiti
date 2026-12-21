@@ -95,6 +95,205 @@ async function checkEraSpan(host, start, end) {
   assert.ok(ratio >= 1 && ratio <= 1.15, `Era uses ${ratio} times its dated span`);
 }
 
+// Public era titles and spans from ChurchTree's Church History presentation at 0360327.
+// Only the Lutheran merger records and representative junctions are needed to reproduce this layout.
+const churchHistoryEras = {
+  Catholic: [[1054, 1054, "The East\u2013West Schism"]],
+  Orthodox: [[1054, 1921, "The East\u2013West Schism"], [1922, 1970, "North American jurisdictions"]],
+  Lutheran: [[1517, 1846, "Reformation and territorial churches"], [1847, 1959, "American synod formation"],
+    [1960, 2001, "Synod mergers and realignment"]],
+  Reformed: [[1520, 1627, "Swiss and Genevan Reformation"], [1628, 1956, "Dutch churches in North America"],
+    [1957, 1957, "Congregational and Reformed union"]],
+  Anglican: [[1534, 1784, "The English Reformation"], [1785, 2009, "North American church organization"]],
+  Presbyterian: [[1560, 1682, "Scottish Reformation and kirk polity"], [1683, 1788, "Colonial migration and early presbyteries"],
+    [1789, 1935, "American assemblies and sectional division"], [1936, 1983, "Confessional departures and reunions"]],
+  Baptist: [[1606, 1813, "English Separatist beginnings"], [1814, 1894, "American mission conventions"],
+    [1895, 1994, "National conventions and new fellowships"]],
+  "Schwarzenau Brethren": [[1723, 1723, "Schwarzenau roots and Pennsylvania settlement"]],
+  Methodist: [[1738, 1815, "Wesleyan revival and American organization"], [1816, 1938, "Separate churches and church governance"],
+    [1939, 1968, "Reunions and United Methodism"]],
+  Revivalist: [[1790, 1790, "Early American revival and camp meetings"]],
+  Restorationist: [[1804, 1905, "Stone\u2013Campbell beginnings and union"],
+    [1906, 1926, "Distinct Stone\u2013Campbell fellowships"]],
+  Adventist: [[1831, 1863, "Millerism and Adventist beginnings"]],
+  Holiness: [[1850, 1967, "Revival, reform and new churches"], [1968, 1974, "Wesleyan union and Alliance reorganization"]],
+  Evangelical: [[1885, 1950, "Scandinavian immigrant church networks"]],
+  Pentecostal: [[1886, 1913, "Holiness revivals and Azusa Street"], [1914, 1973, "Assemblies and Apostolic organization"],
+    [1974, 1983, "New charismatic networks"]],
+  "Oriental Orthodox": [[1898, 1968, "Diaspora parish foundations"]],
+};
+
+async function scanEraCaptions(plot) {
+  return plot.evaluate(async viewport => {
+    const vertical = viewport.dataset.orientation === "vertical";
+    const cross = vertical ? viewport.clientWidth : viewport.clientHeight;
+    const axis = vertical ? "scrollLeft" : "scrollTop";
+    const limit = (vertical ? viewport.scrollWidth : viewport.scrollHeight) - cross;
+    const bands = new Map(), named = new Map(), anchored = new Set(), invalid = new Set();
+    const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const origin = viewport[axis];
+    for (let offset = 0; ; offset = Math.min(limit, offset + cross / 2)) {
+      viewport[axis] = offset;
+      await frame();
+      const bounds = viewport.getBoundingClientRect();
+      const left = bounds.left + viewport.clientLeft, top = bounds.top + viewport.clientTop;
+      const inside = el => {
+        const box = el.getBoundingClientRect();
+        return box.width > 0 && box.height > 0 && box.left >= left - 1 && box.top >= top - 1 &&
+          box.right <= left + viewport.clientWidth + 1 && box.bottom <= top + viewport.clientHeight + 1;
+      };
+      for (const band of viewport.querySelectorAll(".gt-named-band")) {
+        bands.set(band.dataset.gtEra, band.querySelector("title").textContent.replace(/ \([^()]+?\)$/, ""));
+      }
+      const wires = [...viewport.querySelectorAll(".gt-named-wire")].flatMap(wire => {
+        const points = [...wire.getAttribute("d").matchAll(/[ML](-?[\d.]+),(-?[\d.]+)/g)]
+          .map(([, x, y]) => [Number(x), Number(y)]);
+        return points.slice(1).map(([x, y], i) => [...points[i], x, y]);
+      });
+      const crosses = ([x1, y1, x2, y2], [a, b, c, d]) => {
+        const [start, end, at, lo, hi] = a === c
+          ? [x1, x2, a, Math.min(b, d), Math.max(b, d)]
+          : [y1, y2, b, Math.min(a, c), Math.max(a, c)];
+        const [from, to] = a === c ? [y1, y2] : [x1, x2];
+        if (start === end) return start === at && Math.min(from, to) <= hi && Math.max(from, to) >= lo;
+        const t = (at - start) / (end - start);
+        const along = from + (to - from) * t;
+        return t >= 0 && t <= 1 && along >= lo && along <= hi;
+      };
+      for (const caption of viewport.querySelectorAll(".gt-named-caption")) {
+        const text = [...caption.querySelectorAll(".gt-named-era")];
+        if (!text.length || !text.every(inside)) continue;
+        const band = viewport.querySelector(`.gt-named-band[data-gt-era="${caption.dataset.gtEra}"]`);
+        if (!band) { invalid.add(caption.dataset.gtEra); continue; }
+        named.set(caption.dataset.gtEra, {
+          actual: text.map(line => line.textContent).join(" "),
+          expected: bands.get(caption.dataset.gtEra),
+        });
+        for (const line of text) {
+          const { x, y, width, height } = line.getBBox();
+          if (wires.some(([a, b, c, d]) => Math.max(a, c) > x && Math.min(a, c) < x + width &&
+            Math.max(b, d) > y && Math.min(b, d) < y + height)) invalid.add(caption.dataset.gtEra);
+        }
+        const box = band.getBoundingClientRect();
+        const [lead, ...segments] = caption.querySelectorAll(".gt-named-era-leader");
+        if (lead) {
+          for (const segment of [lead, ...segments]) {
+            const points = ["x1", "y1", "x2", "y2"].map(attr => Number(segment.getAttribute(attr)));
+            if (wires.some(wire => crosses(points, wire))) invalid.add(caption.dataset.gtEra);
+          }
+          const x = Number(lead.getAttribute("x1")) + left - viewport.scrollLeft;
+          const y = Number(lead.getAttribute("y1")) + top - viewport.scrollTop;
+          if (x >= box.left - 1 && x <= box.right + 1 && y >= box.top - 1 && y <= box.bottom + 1) anchored.add(caption.dataset.gtEra);
+          else invalid.add(caption.dataset.gtEra);
+        } else if (text.some(line => {
+          const rect = line.getBoundingClientRect();
+          return rect.left < box.left - 1 || rect.top < box.top - 1 ||
+            rect.right > box.right + 1 || rect.bottom > box.bottom + 1;
+        })) invalid.add(caption.dataset.gtEra);
+      }
+      if (offset >= limit) break;
+    }
+    viewport[axis] = origin;
+    await frame();
+    return { missing: [...bands].filter(([id]) => !named.has(id)),
+      named: [...named.values()], invalid: [...invalid], anchored: anchored.size };
+  });
+}
+
+for (const orientation of ["horizontal", "vertical"]) for (const [width, height] of [[1440, 900], [1227, 870], [390, 844], [844, 390]]) {
+  test(`Church History keeps full era captions and all merger predecessors (${orientation}, ${width}px)`, async t => {
+    const phone = Math.min(width, height) < 500;
+    const page = await pageFor(t, { viewport: { width, height }, hasTouch: phone, isMobile: phone,
+      deviceScaleFactor: width === 1227 ? 1.5 : 1 });
+    await page.evaluate(async ({ orientation, spans }) => {
+      const { createTimeline } = await import("/dist/timeline.js");
+      const { mountTimeline } = await import("/dist/timeline-browser.js");
+      const date = year => ({ value: String(year) });
+      const interval = (start, end) => ({ kind: "interval", start: date(start),
+        end: end ? { kind: "known", date: date(end) } : { kind: "ongoing" } });
+      const lanes = Object.keys(spans);
+      const nodes = lanes.map(lane => ({ id: lane, lane, name: lane, placement: interval(spans[lane][0][0]) }));
+      nodes.push(
+        { id: "reformation", lane: "Lutheran", name: "Lutheran Reformation", placement: interval(1517) },
+        { id: "alc", lane: "Lutheran", name: "American Lutheran Church", placement: interval(1960, 1988) },
+        { id: "lca", lane: "Lutheran", name: "Lutheran Church in America", placement: interval(1962, 1988) },
+        { id: "aelc", lane: "Lutheran", name: "Association of Evangelical Lutheran Churches", placement: interval(1976, 1988) },
+        { id: "elca", lane: "Lutheran", name: "Evangelical Lutheran Church in America", placement: interval(1988) },
+        { id: "register", lane: "Lutheran", name: "Recent events", placement: interval(2025, 2025) },
+      );
+      const edge = (source, target, year, kind = "split") => ({
+        id: `${source}-${target}`, source, target, kind, placement: { kind: "point", date: date(year) },
+      });
+      const landmarks = [edge("Catholic", "Orthodox", 1054), edge("Catholic", "reformation", 1517),
+        edge("Catholic", "Anglican", 1534), edge("Catholic", "Presbyterian", 1560),
+        edge("Anglican", "Methodist", 1738), edge("Methodist", "Holiness", 1850), edge("Holiness", "Pentecostal", 1900)];
+      const edges = [...landmarks, edge("reformation", "alc", 1960), edge("reformation", "lca", 1962),
+        ...["alc", "lca", "aelc"].map(id => edge(id, "elca", 1988, "merge"))];
+      const eras = Object.entries(spans).flatMap(([lane, rows]) => rows.map(([start, end, title]) =>
+        ({ lane, title, start: date(start), end: date(end) })));
+      const timeline = createTimeline({ nodes: nodes.map(node => ({ ...node, kind: "church" })), edges }, {
+        lanes: { order: lanes, of: node => node.lane },
+        placementOf: node => node.placement, edgePlacementOf: edge => edge.placement,
+        isStructural: () => true,
+      });
+      if (!timeline.ok) throw new Error(JSON.stringify(timeline.diagnostics));
+      const host = document.createElement("div");
+      host.id = "church-history-probe";
+      host.style.setProperty("--gt-height", "calc(100dvh - 120px)");
+      document.querySelector("main").prepend(host);
+      mountTimeline(host, timeline.value, {
+        maxPlotHeight: 650, nodeLabel: node => node.name, inspector: false,
+        namedLineage: { defaultOrientation: orientation, eraNames: "full" },
+        presentationData: { eras, headlineRelationships: landmarks.map(({ id }) => ({ edgeId: id, name: id })),
+          relationshipPhrase: ({ kind }) => kind === "merge" ? "merged into" : "gave rise to" },
+      });
+    }, { orientation, spans: churchHistoryEras });
+    const host = page.locator("#church-history-probe"), plot = host.locator(".gt-viewport");
+    const captions = async count => {
+      await checkLabels(host);
+      const result = await scanEraCaptions(plot);
+      assert.deepEqual(result.missing, [], `Omitted captions in plot ${JSON.stringify(await plot.boundingBox())}`);
+      assert.equal(result.named.length, count);
+      assert.deepEqual(result.invalid, []);
+      assert.ok(result.anchored > 0);
+      for (const { actual, expected } of result.named) assert.equal(actual, expected);
+    };
+    await host.locator('[data-gt-reveal="overview"]').waitFor();
+    await capture(host, orientation, `church-history-${width}-overview`);
+    await captions(Object.values(churchHistoryEras).flat().length);
+    const revealTrack = async name => {
+      await plot.evaluate(async (el, { name, vertical }) => {
+        const axis = vertical ? "scrollLeft" : "scrollTop", size = vertical ? el.clientWidth : el.clientHeight;
+        const limit = (vertical ? el.scrollWidth : el.scrollHeight) - size;
+        for (let offset = 0; ; offset = Math.min(limit, offset + size / 2)) {
+          el[axis] = offset;
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          if ([...el.querySelectorAll("[data-gt-track]")].some(header => header.getAttribute("aria-label") === name)) return;
+          if (offset >= limit) throw new Error(`Track ${name} was not mounted`);
+        }
+      }, { name, vertical: orientation === "vertical" });
+      return () => host.getByRole("button", { name, exact: true }).press("Enter");
+    };
+    const traditionMs = await paintTime(host, await revealTrack("Lutheran"),
+      host.locator('[data-gt-reveal="eras"]'));
+    await captions(churchHistoryEras.Lutheran.length);
+    await capture(host, orientation, `church-history-${width}-eras`);
+    const eraMs = await paintTime(host, await revealTrack("Synod mergers and realignment"),
+      host.locator('[data-gt-reveal="churches"]'));
+    await checkEraSpan(host, 1960, 2001);
+    const successor = host.locator('.gt-named-header[data-gt-lineage-node="elca"]');
+    await plot.evaluate(el => el.scrollTo(el.scrollWidth, el.scrollHeight));
+    await successor.waitFor({ state: "attached" });
+    assert.match(await successor.textContent(), /1988\u2013now/);
+    assert.equal(await successor.locator(".gt-named-note").textContent(),
+      "Merged from American Lutheran Church, Lutheran Church in America, and Association of Evangelical Lutheran Churches");
+    await checkLabels(host);
+    await capture(host, orientation, `church-history-${width}-churches`);
+    assert.ok(traditionMs < 450 && eraMs < 450, JSON.stringify({ traditionMs, eraMs }));
+    t.diagnostic(JSON.stringify({ orientation, width, traditionMs, eraMs }));
+  });
+}
+
 for (const orientation of ["horizontal", "vertical"]) {
   test(`Era list reveals a distant tradition and repeated activation preserves Zoom out (${orientation})`, async t => {
     const { page, host, plot, form } = await gallery(t, 390);

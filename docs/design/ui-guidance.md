@@ -76,7 +76,9 @@ For the named-lineage calendar, keep each member's full name, compact dates and
 optional note in a fixed row or column header, never along the time axis.
 Show only traditions at fit and reveal smaller units progressively. Put
 relationship wording in notes, hover text and details; draw starts, splits and
-mergers at their dates without crossing text. Reserve the other scroll axis
+mergers at their dates without crossing text. Name all recorded predecessors
+in a merger successor's note. Put full era names in their bands when they fit
+or wrap them beside the bands with short, clear leaders. Reserve the other scroll axis
 for the host page; selecting a record must not reposition the plot.
 
 9. **One continuous chart.** Never split into stacked panels or repeated axes. "it got split

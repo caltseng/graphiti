@@ -28,7 +28,13 @@ type CrossTrack<N> = Track<N> & { at: number; size: number; dates: string; note:
   nameWord: number; inlineWidth: number };
 type Edge<E> = { edge: TimelineEdge<E>; day: number; name: string };
 type Box = { start: number; end: number; from: number; to: number };
+type Caption = { id: string; text: string; box: Box };
+type Leader = [along: number, across: number, toAlong: number, toAcross: number];
+type CaptionPlacement = { lines: string[]; box: Box; leader?: Leader[] };
 const intersects = (a: Box, b: Box) => a.start < b.end && b.start < a.end && a.from < b.to && b.from < a.to;
+const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
+const captionLine = 16, captionGap = 4;
+const isMerger = (kind: string) => /merg|unif/i.test(kind);
 
 export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
   viewport: HTMLElement, surface: HTMLElement, axis: HTMLElement, signal: AbortSignal,
@@ -172,12 +178,20 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
   };
   const noteFor = (node: TimelineNode<N>) => {
     const list = edgesByNode.get(node.record.id) ?? [];
+    const predecessors = new Map<string, string>();
+    for (const { edge: { record } } of list) {
+      if (record.target !== node.record.id || record.source === record.target || !isMerger(record.kind)) continue;
+      const source = nodeById.get(record.source);
+      const name = source && label(source).trim();
+      if (name) predecessors.set(record.source, name);
+    }
+    if (predecessors.size > 1) return `Merged from ${new Intl.ListFormat("en").format([...predecessors.values()])}`;
     const named = list.flatMap(({ edge }) => {
       const { record } = edge;
       const incoming = record.target === node.record.id;
       const counterpart = nodeById.get(incoming ? record.source : record.target);
       if (!counterpart || counterpart === node) return [];
-      const merger = /merg|unif/i.test(record.kind);
+      const merger = isMerger(record.kind);
       const phrase = host.phrase(record)?.trim() || (merger ? "merged into" : "");
       if (!phrase || /(?:\.{3}|\u2026|[.!?])$/.test(phrase)) return [];
       const name = label(counterpart);
@@ -265,7 +279,7 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
   }
   const openEra = (era: Era) => {
     const view = host.read();
-    const margin = (era.range.end - era.range.start) * .05;
+    const margin = (era.range.end - era.range.start) * .045;
     const domain = { start: era.range.start - margin, end: era.range.end + margin };
     const repeated = openedEra?.domain.start === domain.start &&
       openedEra.domain.end === domain.end && view.domain.start === domain.start && view.domain.end === domain.end;
@@ -313,7 +327,6 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     const vertical = view.orientation === "vertical";
     const cross = vertical ? width : height;
     const time = vertical ? height : width;
-    const inlineHeaders = vertical && time < 136;
     const min = trackMinimum(vertical);
     const measuredWidth = Math.max(min, pixel(config.columnHeaderWidth, 156));
     const items = rows(view, min, cross).map(item => {
@@ -326,20 +339,46 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
       return { item, dates, note, nameWord, wordWidth: Math.max(nameWord, longestWord(dates), longestWord(note)),
         inlineWidth: Math.ceil(nameWidth + textWidth(dates) + textWidth(note) + 28) };
     });
+    const fullNames = config.eraNames === "full";
+    const shortTimeline = time < 350;
+    const inlineHeaders = vertical && (time < 136 || fullNames && shortTimeline && items.every(({ item }) => !item.node));
+    const rowShare = fullNames && width < 500 ? .33 : .44;
     const rowWidth = Math.min(Math.max(28, width - 72), Math.max(
-      Math.min(pixel(config.rowHeaderWidth, 260), Math.max(90, width * .44)),
+      Math.min(pixel(config.rowHeaderWidth, 260), Math.max(90, width * rowShare)),
       items.reduce((size, item) => Math.max(size, Math.ceil(item.wordWidth + 24)), 0),
     ));
     const natural = cross / Math.max(1, items.length);
+    const captionWidth = width - rowWidth - 22;
+    const portraitEras = fullNames && vertical && cross < 500 && !shortTimeline;
     const extent = view.focusedLane === undefined ? model.extent : extents.get(view.focusedLane);
     const growth = extent ? Math.min(2, Math.max(1, Math.sqrt((extent.end - extent.start) /
       (view.domain.end - view.domain.start)) / 4)) : 1;
     let at = 0;
     const headerBudget = Math.min(time - 72, Math.max(110, Math.floor(time * .50)));
     let columnHeaderHeight = inlineHeaders ? 32 : Math.min(110, headerBudget);
+    let captionTail = 0;
     const tracks = items.map(({ item, dates, note, nameWord, wordWidth, inlineWidth }) => {
       let size = vertical ? Math.max(item.node ? measuredWidth : item.era ? 116 : 60, wordWidth + 24, natural) :
         Math.max(item.node ? min * growth : item.era ? 45 : 38, headerHeight(item.name, dates, note, rowWidth), natural);
+      if (portraitEras && !item.node) size = Math.max(size, cross);
+      const eraNames = item.bands?.length ? item.bands.map(era => era.name) : item.era ? [item.era.name] : [];
+      if (fullNames && eraNames.length) {
+        if (measure) measure.font = "600 12px system-ui";
+        const word = Math.max(...eraNames.map(longestWord));
+        if (vertical) {
+          if (!portraitEras) {
+            const shelf = shortTimeline ? Math.max(156, word * 2.2) : Math.max(76, word * (eraNames.length > 1 ? 1.65 : 1.4));
+            size = Math.max(size, Math.min(cross, 20 + 2 * (shelf + 3 * captionGap)));
+            if (shortTimeline) captionTail = 3 * captionLine + 2 * captionGap;
+          }
+        } else {
+          const wrapWidth = Math.max(word, Math.min(140, captionWidth / 3));
+          const lines = Math.max(...eraNames.map(name => headerLines(name, wrapWidth)));
+          const tiers = captionWidth < 440 ? eraNames.length : Math.ceil(eraNames.length / 2);
+          size = Math.max(size, Math.min(cross, 20 + 2 * (lines * tiers * captionLine + 2 * captionGap)));
+          if (captionWidth >= 350) captionTail = Math.max(captionTail, Math.ceil(word) + 3 * captionGap);
+        }
+      }
       const zoomWidth = item.node ? measuredWidth * growth : 0;
       if (inlineHeaders) {
         size = Math.max(size, zoomWidth, Math.min(cross, inlineWidth));
@@ -356,6 +395,10 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
         }
         columnHeaderHeight = Math.max(columnHeaderHeight, needed);
       }
+      if (fullNames && !item.node && (vertical ? shortTimeline : cross < 350) && size <= cross) {
+        // Use half- or full-screen tracks so complete captions and headers can scroll into view together.
+        size = size <= cross / 2 ? cross / 2 : cross;
+      }
       const track = { ...item, at, size, dates, note, wordWidth, nameWord, inlineWidth };
       at += size;
       return track;
@@ -363,8 +406,11 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     const level = tracks.some(item => item.node) ? "churches" : tracks.some(item => item.era) ? "eras" : "overview";
     const header = vertical ? columnHeaderHeight : rowWidth;
     const inset = Math.max(0, Math.min(time - 2, header + (inlineHeaders ? 4 : 8)));
-    const length = Math.max(1, time - inset - (inlineHeaders ? 4 : 14));
-    return { tracks, cross, inlineHeaders, header, inset, length, level, end: Math.ceil(at) };
+    // Keep an open end for captions on the far side of the last dated connector.
+    const tail = Math.max(inlineHeaders ? 4 : 14, Math.min(captionTail, Math.floor((time - inset) * .46)));
+    const length = Math.max(1, time - inset - tail);
+    const captionEnd = fullNames ? time - captionGap : inset + length - captionGap;
+    return { tracks, cross, inlineHeaders, header, inset, length, captionEnd, level, end: Math.ceil(at) };
   }
 
   function layoutFor(view: TimelineView, width: number, height: number) {
@@ -442,7 +488,7 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     const alive = new Set<string>();
     const chart = doc.createDocumentFragment();
     const wireLayer = svgEl(doc, "g", { class: "gt-named-wires" });
-    const captions: { text: string; box: Box; track: CrossTrack<N> }[] = [];
+    const captions = new Map<CrossTrack<N>, Caption[]>();
     const crossings: Box[] = [];
     markGroups = new Map();
     wires = [];
@@ -540,22 +586,25 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
       group.addEventListener("pointerenter", () => { active = track.id; updateHighlight(); });
       group.addEventListener("pointerleave", () => { if (active === track.id) active = undefined; updateHighlight(); });
       group.addEventListener("click", () => activate(track, headerControl));
-      const band = (range: TimeDomain, text = name, bandDates = dates) => {
-        if (range.end < view.domain.start || range.start > view.domain.end) return;
+      const band = (id: string, range: TimeDomain, text = name, bandDates = dates) => {
+        if (range.end <= view.domain.start || range.start >= view.domain.end) return;
         const a = Math.max(inset, at(range.start)), b = Math.min(inset + length, at(range.end));
         const [x, y] = axisPoint(vertical, a, c - 10);
         const size = Math.max(2, b - a);
         const rect = svgEl(doc, "rect", {
           x, y, width: vertical ? 20 : size, height: vertical ? size : 20, rx: 3, class: "gt-named-band",
+          "data-gt-era": id,
         });
         group.append(rect);
         tooltip(rect, `${text} (${bandDates})`);
-        captions.push({ text, box: { start: a, end: a + size, from: c - 10, to: c + 10 }, track });
+        const items = captions.get(track) ?? [];
+        items.push({ id, text, box: { start: a, end: a + size, from: c - 10, to: c + 10 } });
+        captions.set(track, items);
       };
       if (track.bands?.length) {
-        for (const era of track.bands) band(era.range, era.name, compact(era.range));
+        for (const era of track.bands) band(era.id, era.range, era.name, compact(era.range));
       } else if (!track.node) {
-        band(track.range);
+        band(track.id, track.range);
       } else {
         const placement = track.node.placement;
         const ongoing = placement.kind === "interval" && placement.end.kind === "ongoing";
@@ -573,7 +622,7 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
           group.append(svgEl(doc, "circle", { cx, cy, r: 4, class: "gt-named-start" }));
         }
         const merger = (edgesByNode.get(track.node.record.id) ?? [])
-          .some(({ edge, day }) => edge.record.source === track.node?.record.id && /merg|unif/i.test(edge.record.kind) &&
+          .some(({ edge, day }) => edge.record.source === track.node?.record.id && isMerger(edge.record.kind) &&
             day >= end && day <= track.range!.end + 1);
         if (ongoing || end <= view.domain.end && (unknown || !merger && placement.kind !== "point")) {
           if (ongoing) {
@@ -621,7 +670,7 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
         a.node.placement.end.date.firstDay : undefined;
       const toStart = b.node?.bounds?.start;
       const dashed = /influenc|tentative/i.test(kind) || !edge.structural;
-      const tailAt = !dashed && fromEnd !== undefined && fromEnd < day && /merg|unif/i.test(kind) ?
+      const tailAt = !dashed && fromEnd !== undefined && fromEnd < day && isMerger(kind) ?
         Math.max(inset, at(fromEnd)) : p;
       const headAt = !dashed && toStart !== undefined && toStart > day ? Math.min(inset + length, at(toStart)) : p;
       if (tailAt !== p) crossings.push({ start: tailAt - 2, end: p + 2, from: y1 - 2, to: y1 + 2 });
@@ -638,79 +687,197 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
       wireLayer.append(path, hit);
       wires.push({ path, from, to });
     }
+    if (measure) measure.font = "600 12px system-ui";
+    for (const [track, items] of captions) {
+      const bounds = { start: inset + captionGap, end: layout.captionEnd,
+        from: Math.max(track.at, offset) + captionGap,
+        to: Math.min(track.at + track.size, offset + cross) - captionGap };
+      drawCaptions(markGroups.get(track.id)!, items, crossings.filter(wire => intersects(wire, bounds)), vertical, bounds);
+    }
     chart.append(wireLayer);
-    drawCaptions(chart, captions, crossings, vertical, inset, length, offset, cross);
     plot.replaceChildren(chart);
     updateHighlight();
   }
   function drawCaptions(
-    chart: DocumentFragment, captions: { text: string; box: Box; track: CrossTrack<N> }[],
-    crossings: Box[], vertical: boolean, inset: number, length: number, offset: number, cross: number,
+    track: SVGGElement, captions: Caption[], crossings: Box[], vertical: boolean, bounds: Box,
   ) {
-    if (measure) measure.font = "600 12px system-ui";
-    const placed: Box[] = [];
-    const gap = 4, lineHeight = 15;
-    for (const { text, box, track } of captions) {
-      const middle = (box.from + box.to) / 2;
-      const left = Math.max(track.at, offset) + gap, right = Math.min(track.at + track.size, offset + cross) - gap;
-      if (right <= left) continue;
-      const bandStart = Math.max(inset + gap, box.start), bandEnd = Math.min(inset + length - gap, box.end);
-      const neighbors = captions.filter(other => other.track === track && other.box !== box).map(other => other.box);
-      const before = neighbors.reduce((edge, other) => other.end <= box.start ? Math.max(edge, other.end + gap) : edge, inset + gap);
-      const after = neighbors.reduce((edge, other) => other.start >= box.end ? Math.min(edge, other.start - gap) : edge, inset + length - gap);
-      const areas: Box[] = [
-        { start: bandStart, end: bandEnd, from: vertical ? left : Math.max(left, box.from), to: vertical ? right : Math.min(right, box.to) },
-        { start: bandStart, end: bandEnd, from: left, to: Math.min(right, box.from - gap) },
-        { start: bandStart, end: bandEnd, from: Math.max(left, box.to + gap), to: right },
-        { start: box.end + gap, end: after, from: left, to: right },
-        { start: before, end: box.start - gap, from: left, to: right },
-      ];
-      const obstacles = [...crossings, ...placed, ...neighbors]
-        .filter(other => other.from < right && other.to > left);
-      const words = text.trim().split(/\s+/);
-      const variants = [text];
-      if (config.eraNames !== "full" && words.length > 2) {
-        const significant = words.filter(word => !/^(?:a|an|and|for|in|of|the|to)$/i.test(word));
-        if (significant.length >= 2 && significant.length < words.length) variants.push(significant.join(" "));
+    if (bounds.from >= bounds.to || bounds.start >= bounds.end) return;
+    let placements = new Map<Caption, CaptionPlacement>();
+    const occupied = () => [...placements.values()].map(({ box }) => box);
+    const place = (caption: Caption, text: string, inside: boolean) => {
+      const { box: band } = caption;
+      if (band.to <= bounds.from || band.from >= bounds.to) return;
+      const area = inside ? { start: Math.max(bounds.start, band.start), end: Math.min(bounds.end, band.end),
+        from: Math.max(bounds.from, band.from), to: Math.min(bounds.to, band.to) } : bounds;
+      const obstacles = [...occupied(), ...captions
+        .filter(other => !inside || other !== caption).map(({ box }) => box)];
+      const leaders = [...placements.values()].flatMap(({ leader }) => leader ?? []);
+      const placement = fitCaption(text, band, area, obstacles, crossings, leaders, vertical, inside);
+      if (placement) placements.set(caption, placement);
+    };
+    // Reserve in-band fits before any caption can use its neighbors' free space.
+    for (const caption of captions) place(caption, caption.text, true);
+    const inline = new Map(placements);
+    const remaining = captions.filter(caption => !inline.has(caption));
+    const span = ({ box }: Caption) => box.end - box.start;
+    for (const caption of [...remaining].sort((a, b) => span(a) - span(b))) place(caption, caption.text, false);
+    if (placements.size < captions.length && remaining.length > 1 && config.eraNames === "full") {
+      const first = placements;
+      placements = inline;
+      for (const caption of remaining.sort((a, b) => longestWord(b.text) - longestWord(a.text))) {
+        place(caption, caption.text, false);
       }
-      let placement: { lines: string[]; box: Box } | undefined;
-      for (const variant of variants) {
-        for (const area of areas) {
-          if (area.end <= area.start || area.to <= area.from) continue;
-          const cuts = obstacles.filter(other => intersects(area, other)).sort((a, b) => a.start - b.start);
-          let start = area.start;
-          for (const cut of [...cuts, { start: area.end + gap, end: area.end }]) {
-            const available = Math.min(area.end, cut.start - gap) - start;
-            const width = (vertical ? area.to - area.from : available) - 2 * gap;
-            if (width > 0) {
-              const lines = wrap(variant, width);
-              const textSize = Math.ceil(Math.max(...lines.map(textWidth))) + 2 * gap;
-              const lineSize = lines.length * lineHeight;
-              const along = vertical ? lineSize : textSize, across = vertical ? textSize : lineSize;
-              if (along <= available && across <= area.to - area.from) {
-                const from = Math.max(area.from, Math.min(area.to - across, middle - across / 2));
-                const at = area.end < box.start ? start + available - along : start;
-                placement = { lines, box: { start: at, end: at + along, from, to: from + across } };
+      if (first.size >= placements.size) placements = first;
+    }
+    if (config.eraNames !== "full") for (const caption of captions) {
+      if (placements.has(caption)) continue;
+      const words = caption.text.trim().split(/\s+/);
+      const significant = words.filter(word => !/^(?:a|an|and|for|in|of|the|to)$/i.test(word));
+      if (significant.length < 2 || significant.length === words.length) continue;
+      const shorter = significant.join(" ");
+      place(caption, shorter, true);
+      if (!placements.has(caption)) place(caption, shorter, false);
+    }
+    for (const caption of captions) {
+      const placement = placements.get(caption);
+      if (!placement) continue;
+      const { lines, box: { start, from, to }, leader } = placement;
+      const group = svgEl(doc, "g", { class: "gt-named-caption", "data-gt-era": caption.id });
+      for (const [a, b, x, y] of leader ?? []) {
+        const [x1, y1] = axisPoint(vertical, a, b);
+        const [x2, y2] = axisPoint(vertical, x, y);
+        group.append(svgEl(doc, "line", { x1, y1, x2, y2, class: "gt-named-era-leader" }));
+      }
+      for (const [i, text] of lines.entries()) {
+        const baseline = 12 + i * captionLine;
+        const [x, y] = axisPoint(vertical, vertical ? start + baseline : start + captionGap,
+          vertical ? (from + to) / 2 : from + baseline);
+        const line = svgEl(doc, "text", { x, y, "text-anchor": vertical ? "middle" : "start", class: "gt-named-era" });
+        line.textContent = text;
+        group.append(line);
+      }
+      track.append(group);
+    }
+  }
+  function fitCaption(
+    text: string, band: Box, area: Box, obstacles: Box[], wires: Box[], leaders: Leader[], vertical: boolean, inside: boolean,
+  ) {
+    if (area.start >= area.end || area.from >= area.to) return;
+    const blockers = [...wires, ...obstacles];
+    const cuts = blockers.filter(other => intersects(area, other)).sort((a, b) => a.start - b.start);
+    const sides = [...new Set([area.from, area.to, ...cuts.flatMap(box => [
+      clamp(box.from - captionGap, area.from, area.to), clamp(box.to + captionGap, area.from, area.to),
+    ])])].sort((a, b) => a - b);
+    const bandAlong = (band.start + band.end) / 2, bandAcross = (band.from + band.to) / 2;
+    const layouts = new Map<number, { lines: string[]; width: number }>();
+    const minWidth = Math.ceil(longestWord(text));
+    let best: CaptionPlacement | undefined, score = Infinity;
+    let interrupted: CaptionPlacement | undefined, interruptedScore = Infinity;
+    const fit = (width: number, start: number, end: number, from: number, to: number) => {
+      let layout = layouts.get(width);
+      if (!layout) {
+        const lines = wrap(text, width);
+        layout = { lines, width: Math.ceil(Math.max(...lines.map(textWidth))) + 2 * captionGap };
+        layouts.set(width, layout);
+      }
+      const height = layout.lines.length * captionLine;
+      const along = vertical ? height : layout.width, across = vertical ? layout.width : height;
+      if (end - start < along || to - from < across) return;
+      const center = clamp(bandAlong - along / 2, start, end - along);
+      const near = clamp(bandAcross - across / 2, from, to - across);
+      const alongStarts = new Set(inside ? [center] : [center, start, end - along]);
+      const crossStarts = new Set(inside ? [near] : [near, from, to - across]);
+      for (const a of alongStarts) for (const b of crossStarts) {
+        const box = { start: a, end: a + along, from: b, to: b + across };
+        if (leaders.some(leader => leaderHits(leader, box))) continue;
+        const x = clamp(bandAlong, box.start, box.end), y = clamp(bandAcross, box.from, box.to);
+        const p = clamp(x, band.start, band.end), q = clamp(y, band.from, band.to);
+        const distance = Math.hypot(x - p, y - q);
+        const cost = distance + .35 * Math.hypot(a + along / 2 - bandAlong, b + across / 2 - bandAcross) + height * .1;
+        if (cost >= score) continue;
+        const blocked = (leader: Leader) => blockers.some(other => other !== band && leaderHits(leader, other));
+        let leader: Leader[] | undefined;
+        if (!inside) {
+          const routes: Leader[][] = [[[p, q, x, y]]];
+          for (const anchor of new Set([p, bandAlong, band.start, band.end])) {
+            const finish = clamp(anchor, box.start, box.end);
+            if (anchor !== p) routes.push([[anchor, q, finish, y]]);
+            if (q !== y && finish !== anchor) routes.push([[anchor, q, anchor, y], [anchor, y, finish, y]]);
+          }
+          leader = routes.find(route => !route.some(blocked));
+          if (!leader) {
+            if (!best && config.eraNames === "full" && cost < interruptedScore) {
+              for (const route of routes) {
+                if (route.some(segment => obstacles.some(other => other !== band && leaderHits(segment, other)))) continue;
+                const segments = splitLeader(route, wires);
+                if (!segments) continue;
+                interrupted = { lines: layout.lines, box, leader: segments };
+                interruptedScore = cost;
                 break;
               }
             }
-            start = Math.max(start, cut.end + gap);
+            continue;
           }
-          if (placement) break;
         }
-        if (placement) break;
+        best = { lines: layout.lines, box, ...(leader ? { leader } : {}) };
+        score = cost;
       }
-      if (!placement) continue;
-      placed.push(placement.box);
-      const { start, from, to } = placement.box;
-      for (const [i, textLine] of placement.lines.entries()) {
-        const [x, y] = axisPoint(vertical, vertical ? start + 11 + i * lineHeight : start + gap,
-          vertical ? (from + to) / 2 : from + 11 + i * lineHeight);
-        const caption = svgEl(doc, "text", { x, y, "text-anchor": vertical ? "middle" : "start", class: "gt-named-era" });
-        caption.textContent = textLine;
-        chart.append(caption);
+    };
+    const consider = (start: number, end: number, from: number, to: number) => {
+      const width = Math.floor((vertical ? to - from : end - start) - 2 * captionGap);
+      if (width < minWidth) return;
+      fit(width, start, end, from, to);
+      if (!inside) {
+        for (const narrower of new Set([Math.max(minWidth, Math.floor(width * .65)), minWidth])) {
+          if (narrower < width) fit(narrower, start, end, from, to);
+        }
+      }
+    };
+    // Each pair of cross-axis edges gives a strip; dated obstacles cut it into free intervals.
+    for (const [i, from] of sides.entries()) for (const to of sides.slice(i + 1)) {
+      if (to - from < (vertical ? captionGap * 2 : captionLine)) continue;
+      let start = area.start;
+      for (const cut of cuts) {
+        if (cut.from - captionGap >= to || cut.to + captionGap <= from || cut.end + captionGap <= start) continue;
+        consider(start, Math.min(area.end, cut.start - captionGap), from, to);
+        start = Math.max(start, cut.end + captionGap);
+        if (start >= area.end) break;
+      }
+      consider(start, area.end, from, to);
+    }
+    return best ?? interrupted;
+  }
+  function leaderSpan([a, b, x, y]: Leader, other: Box) {
+    let start = 0, end = 1;
+    for (const [p, q, lo, hi] of [[a, x, other.start, other.end], [b, y, other.from, other.to]] as const) {
+      if (q === p) {
+        if (p <= lo || p >= hi) return;
+      } else {
+        const near = (lo - p) / (q - p), far = (hi - p) / (q - p);
+        start = Math.max(start, Math.min(near, far));
+        end = Math.min(end, Math.max(near, far));
       }
     }
+    return start < end ? { start, end } : undefined;
+  }
+  const leaderHits = (leader: Leader, other: Box) => leaderSpan(leader, other) !== undefined;
+  function splitLeader(route: Leader[], wires: Box[]) {
+    // Break the faint leader at dated lines; never cover or move them.
+    const segments: Leader[] = [];
+    for (const [i, leader] of route.entries()) {
+      const cuts = wires.flatMap(wire => leaderSpan(leader, wire) ?? []).sort((a, b) => a.start - b.start);
+      if ((i === 0 && cuts[0]?.start === 0) || (i === route.length - 1 && cuts.some(cut => cut.end === 1))) return;
+      const [a, b, x, y] = leader;
+      const part = (from: number, to: number): Leader =>
+        [a + (x - a) * from, b + (y - b) * from, a + (x - a) * to, b + (y - b) * to];
+      let start = 0;
+      for (const cut of cuts) {
+        if (start < cut.start) segments.push(part(start, cut.start));
+        start = Math.max(start, cut.end);
+      }
+      if (start < 1) segments.push(part(start, 1));
+    }
+    return segments;
   }
   viewport.addEventListener("scroll", () => {
     if (stage.hidden || !cachedModel || paintFrame) return;
