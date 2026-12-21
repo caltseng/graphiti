@@ -75,6 +75,11 @@ h2 { font-size: clamp(1.7rem, 3vw, 2.65rem); margin: .2rem 0 .5rem; }
 .explore-3d .explore-note { color: var(--muted); font-size: .85rem; margin: 0; }
 .section-header { display: flex; flex-wrap: wrap; align-items: end; gap: .25rem 2rem; justify-content: space-between; }
 .section-header > p { max-width: 55ch; margin: 0 0 .55rem; color: var(--muted); }
+#packed-network-map .gn-map { height: clamp(18rem, 72vh, 47rem); }
+@media (max-width: 600px) {
+  #packed-network-map .gn-map { height: 27rem; }
+  #packed-network-map .gn-controls button { min-height: 44px; }
+}
 .section-header .eyebrow::before {
   content: "";
   display: inline-block;

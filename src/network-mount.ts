@@ -7,7 +7,7 @@ import { bindDataFlip } from "./data-motion.js";
 import { layoutNetwork } from "./network.js";
 import type { GraphData, GraphDiagnostic, Result } from "./index.js";
 import type {
-  NetworkBand, NetworkDiagnostic, NetworkEdge, NetworkLayout, NetworkNode,
+  NetworkBand, NetworkDiagnostic, NetworkEdge, NetworkLane, NetworkLayout, NetworkNode,
   NetworkObservation, NetworkOptions, NetworkPoint,
 } from "./network.js";
 import { bindNetworkGestures } from "./network-gestures.js";
@@ -90,7 +90,7 @@ export interface NetworkBrowserOptions<N extends NetworkNode, E extends NetworkE
   readonly nodeShape?: "role" | "circle";
   readonly presentNode?: (node: N, observation: O) => NetworkNodePresentation | undefined;
   readonly presentEdge?: (edge: E, observation: O) => NetworkEdgePresentation | undefined;
-  readonly presentRing?: (ring: NetworkRing, observation: O) => NetworkRingPresentation | undefined;
+  readonly presentRing?: (ring: NetworkRing<N>, observation: O) => NetworkRingPresentation | undefined;
 }
 
 export interface NetworkBrowser<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation> extends MotionHandle {
@@ -162,9 +162,10 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   const config = validateMotion(options.motion);
   if (!config.ok) return config;
   const { mode: layoutMode = "radar" } = options.layout;
-  if (layoutMode === "packed-rings") {
+  const packed = layoutMode === "packed-rings";
+  if (adapter && packed) {
     return { ok: false, diagnostics: [{
-      code: "invalid-layout-mode", id: null, field: "mode", message: "Network mounts do not yet support packed-rings.",
+      code: "invalid-layout-mode", id: null, field: "mode", message: "The spatial network mount supports only radar.",
     }] };
   }
   const layoutOptions = (): NetworkOptions => {
@@ -241,7 +242,8 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   if (options.showDetails !== false) info.append(inspector);
   const priorityGroups = options.nodeLabels === "anchored-priority-groups";
   const anchored = options.nodeLabels === "anchored" || priorityGroups;
-  const onRing = options.bandLabels === "on-ring" && Boolean(options.presentRing);
+  const onRing = Boolean(options.presentRing) &&
+    (options.bandLabels === "on-ring" || (packed && options.memberFan !== "focus"));
   const readableLabels = anchored || Boolean(options.readableLabels);
   const bandOverflow = (options.memberFan === "focus" && options.presentRing) || onRing || anchored
     ? el(doc, "ul", "gn-band-overflow") : undefined;
@@ -281,7 +283,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
       if (options.onMemberActivate) options.onMemberActivate({ group, member, observation: layout.observation });
       else select(keyOf({ kind: "node", id: member.id }), map, map);
     }, mapLabel, rings, offsetLayer, Boolean(options.presentRing), options.memberFan === "focus",
-    () => motion.level() === "full", { bandOverflow, overflowLeaders, onRing, anchored, priorityGroups,
+    () => motion.level() === "full", { packed, bandOverflow, overflowLeaders, onRing, anchored, priorityGroups,
       directCenter: straightPersonFocus ? (id) => layout.incidentEdges(id).some(({ edge }) => edge.role === "direct" && touchesCenter(edge))
         ? layout.center?.node.id : undefined : undefined }, centerHint ? (id) => {
       focusedNode = id;
@@ -664,19 +666,42 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
       picker.disabled = !layout.nodes.length;
     }
     const bandCaptions: { radius: number; label: string; key: string; id: string }[] = [];
-    const ring = (identity: NetworkRing, radius: number, className: string, key: string) => {
+    const ring = (identity: NetworkRing<N>, radius: number, className: string, key: string) => {
       const style = options.presentRing?.(identity, layout.observation);
       if (style?.label?.trim()) bandCaptions.push({
         radius, label: style.label, key, id: identity.kind === "band" ? identity.band.id : "",
       });
       if (!layersAttached) {
-        const mark = svgEl(doc, "circle", { r: radius, class: className });
+        const mark = svgEl(doc, "circle", {
+          r: radius, class: className, ...(identity.packed && { "aria-hidden": "true" }),
+        });
         applyNetworkStroke(mark, style);
         scene.append(mark);
       }
     };
-    layout.bands.forEach((band, i) => ring({ kind: "band", band }, band.radius, "gn-ring", `Ring ${i + 1}`));
-    if (layout.threads) ring({ kind: "threads" }, layout.threads.radius, "gn-ring gn-thread-ring", "Threads ring");
+    if (layout.mode === "packed-rings") {
+      const keyLabels: string[] = [];
+      const packedRing = (identity: NetworkRing<N>, { radius, members, lanes }:
+        NonNullable<NetworkRing<N>["packed"]> & { lanes: readonly NetworkLane<N>[] },
+        key: string, fallback: string) => {
+        if (!layersAttached) {
+          for (const lane of lanes.slice(0, -1)) {
+            scene.append(svgEl(doc, "circle", { r: lane.radius, class: "gn-ring gn-packed-lane", "aria-hidden": "true" }));
+          }
+        }
+        const previous = bandCaptions.length;
+        ring({ ...identity, packed: { radius, members } }, radius,
+          `gn-ring gn-packed-boundary${identity.kind === "threads" ? " gn-thread-ring" : ""}`, key);
+        if (previous === bandCaptions.length) keyLabels.push(fallback);
+      };
+      layout.bands.forEach((band, i) => packedRing({ kind: "band", band }, band, `Ring ${i + 1}`, band.label));
+      if (layout.threads) packedRing({ kind: "threads" }, layout.threads, "Threads ring", "Threads");
+      bandKey.textContent = keyLabels.length ? `Bands from center outward: ${keyLabels.join(" / ")}.` : "";
+      bandKey.hidden = !keyLabels.length;
+    } else {
+      layout.bands.forEach((band, i) => ring({ kind: "band", band }, band.radius, "gn-ring", `Ring ${i + 1}`));
+      if (layout.threads) ring({ kind: "threads" }, layout.threads.radius, "gn-ring gn-thread-ring", "Threads ring");
+    }
     if (!layersAttached && temporal) scene.append(temporal.edges, temporal.nodes);
     const group = (name: string) => {
       if (!picker) return undefined;

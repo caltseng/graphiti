@@ -180,8 +180,9 @@ and `graphiti/temporal` expose the [core contracts](docs/architecture/README.md#
 styled by the same stylesheet.
 `graphiti/network` exposes the pure network model; `graphiti/network-browser`
 and `graphiti/network.css` provide its native browser mount and styles.
-The pure model supports [opt-in packed rings](docs/architecture/network.md#packed-rings-contract-planned)
-for dense bands. Radar remains the default and is currently the only renderer mode.
+The pure model and native and offline 2D mounts support
+[opt-in packed rings](docs/architecture/network.md#packed-rings-contract) for dense bands.
+Radar remains the default and the only mode for static SVG and 3D.
 Hosts can [assign a thread to a named band](docs/architecture/network.md#host-bands)
 without changing its role; unassigned threads remain in the outer ring.
 For host-owned details, readable names, cover portraits, and group members, see the

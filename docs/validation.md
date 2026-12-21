@@ -1960,6 +1960,28 @@ of 3.3 ms packed / 4.0 ms radar at 797x824 and 3.4 ms packed / 3.4 ms radar at
 320x640 CSS px. These measurements cover pure layout only, not roster
 interaction, mount-to-painted-Fit, selection-to-paint or accessibility.
 
+### Packed rings browser exhibit (NET-PR-D through NET-PR-F)
+
+The gallery renders 813 synthetic records (one center and 812 banded
+records) in the native 2D mount. Its 12- and 40-member groups use the same
+fixture in the matched [radar](gallery/network-packed-radar.png) view.
+The Chromium 145.0.7632.6 captures use 1440x900 CSS px at DPR 1 for
+[Fit](gallery/network-packed-fit.png) and [Detail](gallery/network-packed-detail.png),
+1227x870 at DPR 1.5 for [scaled Fit](gallery/network-packed-midscale.png), and
+320x844 at DPR 1 for [phone Fit](gallery/network-packed-mobile.png).
+The capture script clips the whole exhibit in document coordinates without
+changing the viewport. The desktop Fit and phone Fit clips measure 1165x905
+and 305x1004 CSS px respectively, including the heading, controls and key.
+
+Visual review: Fit contains all six bands; their labels fall back to the key
+without crowding the map. Detail shows the selected group's fan and passive
+center line. Phone Fit wraps the legend and key and shortens group captions
+while retaining full names in the picker. Chromium interaction checks at
+797 and 320 CSS px cover group activation, whole-label fallback, stable
+framing and picker order; the installed classic bundle also mounts under
+hash-only CSP with no external requests. Touch was emulated; physical-device,
+manual screen-reader and end-to-end latency checks are not claimed here.
+
 ## Offline 2D network host (NET-J)
 
 The focused center-edge case (NET-N) exercises the packed, hash-pinned Chromium

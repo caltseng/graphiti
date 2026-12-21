@@ -4,7 +4,7 @@
 The experimental [3D presentation](../architecture/network.md#3d-browser-component)
 uses the same observation contract; see [3D-N](interactive-3d-requirements.md#chart-specific-acceptance).
 `NET` requirements describe the baseline and separately identified opt-ins.
-Packed rings are available in the pure model; browser rendering is planned
+Packed rings are available in the pure model and the native and offline 2D mounts
 below. Graph analytics and live collection are out of scope.
 
 ## Provenance and boundaries
@@ -183,12 +183,13 @@ picker access for both frequency and dense recency. Switching mode retains the
 typed ID and exact source qualifications; nonmetric height and orbit change
 neither the band's definition nor the edge set.
 
-## Packed-rings requirements (planned)
+## Packed-rings requirements
 
 Packed rings are a 2D placement option for a host-classified network. A lane
 is a circle of slots within one logical band, not a new data category. The
 option does not change observation, roles, edge evidence or host ownership.
-See the [geometry and mount contract](../architecture/network.md#packed-rings-contract-planned).
+See the [geometry and mount contract](../architecture/network.md#packed-rings-contract)
+and [Fit, Detail and phone mock](../design/mocks/network/packed-rings.svg).
 These targets are acceptance criteria, not measured release guarantees.
 
 | Requirement | Contract | Scenario |

@@ -1,5 +1,5 @@
 import { svgEl } from "./dom.js";
-import type { NetworkBand, NetworkPoint } from "./network.js";
+import type { NetworkBand, NetworkNode, NetworkPlacement, NetworkPoint } from "./network.js";
 
 export interface NetworkStroke {
   readonly stroke?: string;
@@ -57,7 +57,9 @@ export interface NetworkRingPresentation extends NetworkStroke {
   readonly label?: string;
 }
 
-export type NetworkRing = { readonly kind: "band"; readonly band: NetworkBand } | { readonly kind: "threads" };
+export type NetworkRing<N extends NetworkNode = NetworkNode> = (
+  { readonly kind: "band"; readonly band: NetworkBand } | { readonly kind: "threads" }
+) & { readonly packed?: { readonly radius: number; readonly members: readonly NetworkPlacement<N>[] } };
 
 export function networkNodeCaption(style: NetworkNodePresentation | undefined, accessible = false) {
   const count = style?.group?.countText;

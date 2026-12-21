@@ -1,5 +1,50 @@
 export const networkOptions = { nodeRadius: 9, gap: 18 };
 
+const packedBands = ["Harbor", "Coastal", "Regional", "Offshore", "Long range", "Reserve"]
+  .map((label, index) => ({ id: `band-${index}`, label }));
+const packedRecords = [14, 97, 80, 110, 470, 41].flatMap((count, band) =>
+  Array.from({ length: count }, (_, index) => {
+    const group = band === 0 && index < 2;
+    return {
+      id: `relay-${band}-${String(index).padStart(3, "0")}`, bandId: packedBands[band].id,
+      label: group ? ["Harbor watch", "Relay crews"][index] : `Relay ${band + 1}-${index + 1}`,
+      role: group ? "thread" : "peer", kind: group ? "crew" : "relay",
+    };
+  }));
+const packedCenter = { id: "desk", label: "Signal desk", role: "center", kind: "station" };
+export const packedNetwork = {
+  observation: { id: "packed-relay-registry" },
+  bands: packedBands,
+  nodes: [packedCenter, ...packedRecords],
+  edges: [
+    ...packedRecords.map(({ id, role }) => ({
+      id: `dispatch-${id}`, label: "Dispatch", role: role === "peer" ? "direct" : "activity",
+      kind: "signal-record", source: packedCenter.id, target: id,
+    })),
+    { id: "watch-relay", label: "Watch dispatch", role: "activity", kind: "signal-record",
+      source: packedRecords[2].id, target: packedRecords[0].id },
+  ],
+};
+
+const crewSizes = [12, 40];
+const crews = new Map(packedRecords.slice(0, 2).map(({ id }, index) =>
+  [id, packedRecords.slice(14, 14 + crewSizes[index]).map(({ id, label }) => ({ id, label }))]));
+export const packedNetworkOptions = {
+  name: "Relay registry",
+  layout: { nodeRadius: 28, gap: 40, mode: "packed-rings" },
+  describeObservation: () => "813 records across six evidence bands",
+  centerEdges: "focused",
+  memberFan: "focus",
+  focusPreview: "stationary",
+  stableCamera: true,
+  nodeLabels: "anchored-priority-groups",
+  presentRing: (ring) => ({ label: ring.kind === "band" ? ring.band.label : "Threads" }),
+  presentNode: ({ id }) => {
+    const members = crews.get(id);
+    return members ? { group: { members, countText: `${members.length} listed` } } : { showLabel: false };
+  },
+};
+
 const center = { id: "station", label: "Harbor Signal Desk", kind: "station", role: "center" };
 const thread = { id: "logbook", label: "Evening logbook", kind: "logbook", role: "thread" };
 const peer = (id, label, bandId, note) =>
