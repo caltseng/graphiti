@@ -1963,9 +1963,9 @@ interaction, mount-to-painted-Fit, selection-to-paint or accessibility.
 ### Packed rings browser exhibit (NET-PR-D through NET-PR-F)
 
 The gallery renders 813 synthetic records (one center and 812 banded
-records) in the native 2D mount when the exhibit first enters the viewport.
-Its 12- and 40-member groups use the same
-fixture in the matched [radar](gallery/network-packed-radar.png) view.
+records) in the native 2D mount when the midpoint of its reserved map area
+enters the viewport. Its 12- and 40-member groups use the same fixture in the
+matched [radar](gallery/network-packed-radar.png) view.
 The Chromium 145.0.7632.6 captures use 1440x900 CSS px at DPR 1 for
 [Fit](gallery/network-packed-fit.png) and [Detail](gallery/network-packed-detail.png),
 1227x870 at DPR 1.5 for [scaled Fit](gallery/network-packed-midscale.png), and
@@ -1984,10 +1984,16 @@ refreshes when a peer changes bands and that the standard label can return to
 the key without moving the map. The installed classic bundle also mounts under
 hash-only CSP with no external requests. Touch was emulated; physical-device,
 manual screen-reader and end-to-end latency checks are not claimed here.
-The neighboring radar recency glide still measured 33.3 ms p95 against its
-existing 20 ms frame budget in one Windows Chromium run after deferring the
-packed exhibit. This is not a matched baseline comparison or a passing
-motion-budget result.
+
+The recency glide probe on Chromium 145.0.7632.6 (Windows, Ryzen 9 5900HS,
+1440x900) found that scrolling to the radar map also mounted the packed
+exhibit when only its top was visible. Instrumented frame p95 was 16.7 ms
+on base `36d136a` and 33.3 ms on `4f2ddbd`; these samples are diagnostic,
+not release evidence. After moving the trigger to the map midpoint, the
+unchanged recency glide and network data-motion probes each measured
+16.8 ms frame p95 and no long tasks in one uninstrumented local run.
+The exhibit interaction checks at both widths also verify that scrolling
+to the recency map does not mount the packed map.
 
 ## Offline 2D network host (NET-J)
 

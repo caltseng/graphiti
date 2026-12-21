@@ -30,11 +30,13 @@ for (const [id, name, data] of [
   watchDemoMotion(result.value);
 }
 const packedHost = document.getElementById("packed-network-map");
+const packedTrigger = packedHost.querySelector(".packed-map-trigger");
 let packedView;
 watchDemoMotion(() => packedView);
 const packedObserver = new IntersectionObserver(([entry]) => {
   if (!entry.isIntersecting) return;
   packedObserver.disconnect();
+  packedTrigger.remove();
   const packed = mountNetwork(packedHost, packedNetwork, { ...packedNetworkOptions, motion: demoMotion });
   if (!packed.ok) {
     packedHost.textContent = packed.diagnostics.map(({ message }) => message).join(" ");
@@ -42,5 +44,5 @@ const packedObserver = new IntersectionObserver(([entry]) => {
   }
   window.graphitiPackedNetwork = packedView = packed.value;
 });
-packedObserver.observe(document.getElementById("packed-network-exhibit"));
+packedObserver.observe(packedTrigger);
 window.graphitiNetworks = networks;
