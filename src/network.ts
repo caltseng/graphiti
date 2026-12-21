@@ -32,6 +32,7 @@ export interface NetworkBand {
 export interface NetworkOptions {
   readonly nodeRadius: number;
   readonly gap: number;
+  readonly mode?: "radar" | "packed-rings";
 }
 
 export interface NetworkPoint {
@@ -50,12 +51,25 @@ export interface NetworkRoute<N extends NetworkNode, E extends NetworkEdge> {
   readonly control: NetworkPoint;
 }
 
+interface NetworkRing<N extends NetworkNode> {
+  readonly radius: number;
+  readonly members: readonly NetworkPlacement<N>[];
+}
+
+export interface NetworkLane<N extends NetworkNode> extends NetworkRing<N> {
+  readonly slotCount: number;
+}
+
+interface PackedNetworkRing<N extends NetworkNode> extends NetworkRing<N> {
+  readonly lanes: readonly NetworkLane<N>[];
+}
+
 export interface NetworkLayout<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation> {
   readonly observation: O;
   readonly center: NetworkPlacement<N> | null;
-  readonly bands: readonly (NetworkBand & { readonly radius: number; readonly members: readonly NetworkPlacement<N>[] })[];
+  readonly bands: readonly (NetworkBand & NetworkRing<N>)[];
   /** The default outer ring contains only threads without an explicit band. */
-  readonly threads: { readonly radius: number; readonly members: readonly NetworkPlacement<N>[] } | null;
+  readonly threads: NetworkRing<N> | null;
   readonly nodes: readonly NetworkPlacement<N>[];
   readonly edges: readonly NetworkRoute<N, E>[];
   readonly nodeRadius: number;
@@ -63,9 +77,25 @@ export interface NetworkLayout<N extends NetworkNode, E extends NetworkEdge, O e
   readonly incidentEdges: (id: string) => readonly NetworkRoute<N, E>[];
 }
 
+interface RadarNetworkLayout<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation>
+  extends NetworkLayout<N, E, O> {
+  readonly mode?: never;
+}
+
+interface PackedNetworkLayout<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation>
+  extends NetworkLayout<N, E, O> {
+  readonly mode: "packed-rings";
+  readonly bands: readonly (NetworkBand & PackedNetworkRing<N>)[];
+  readonly threads: PackedNetworkRing<N> | null;
+}
+
+export type NetworkLayoutResult<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation> =
+  RadarNetworkLayout<N, E, O> | PackedNetworkLayout<N, E, O>;
+
 export interface NetworkDiagnostic {
   readonly code: "invalid-observation" | "stale-observation" | "invalid-band" | "invalid-center"
-    | "invalid-role" | "invalid-endpoints" | "invalid-radius" | "invalid-gap" | "invalid-bounds" | "invalid-network-time";
+    | "invalid-role" | "invalid-endpoints" | "invalid-radius" | "invalid-gap" | "invalid-bounds"
+    | "invalid-layout-mode" | "invalid-network-time";
   readonly id: string | null;
   readonly field: string;
   readonly message: string;
@@ -74,20 +104,27 @@ export interface NetworkDiagnostic {
 const byId = (a: { readonly id: string }, b: { readonly id: string }) =>
   a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 
+function laneCapacity(radius: number, spacing: number): number {
+  const ratio = spacing / radius / 2;
+  const capacity = Math.floor(Math.PI / Math.asin(ratio));
+  const fits = (count: number) => Math.sin(Math.PI / count) >= ratio;
+  return !fits(capacity) ? capacity - 1 : fits(capacity + 1) ? capacity + 1 : capacity;
+}
+
 /** Lay out one host-classified observation. Directed cycles are allowed; self-edges are not. */
 export function layoutNetwork<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation>(
   data: GraphData<N, E> & { readonly observation: O; readonly bands: readonly NetworkBand[] },
   options: NetworkOptions,
-): Result<NetworkLayout<N, E, O>, GraphDiagnostic | NetworkDiagnostic> {
+): Result<NetworkLayoutResult<N, E, O>, GraphDiagnostic | NetworkDiagnostic> {
   return layoutNetworkInSlots(data, options);
 }
 
 /** @internal The time view reserves the same slots in all its periods. */
 export function layoutNetworkInSlots<N extends NetworkNode, E extends NetworkEdge, O extends NetworkObservation>(
   data: GraphData<N, E> & { readonly observation: O; readonly bands: readonly NetworkBand[] },
-  { nodeRadius, gap }: NetworkOptions,
+  { nodeRadius, gap, mode }: NetworkOptions,
   slots?: ReadonlyMap<string, readonly string[]>,
-): Result<NetworkLayout<N, E, O>, GraphDiagnostic | NetworkDiagnostic> {
+): Result<NetworkLayoutResult<N, E, O>, GraphDiagnostic | NetworkDiagnostic> {
   const graph = createGraph(data);
   if (!graph.ok) return graph;
   const diagnostics: NetworkDiagnostic[] = [];
@@ -100,6 +137,9 @@ export function layoutNetworkInSlots<N extends NetworkNode, E extends NetworkEdg
   }
   if (!Number.isFinite(gap) || gap <= 0) {
     issue("invalid-gap", null, "gap", "Expected a finite positive gap.");
+  }
+  if (mode !== undefined && mode !== "radar" && mode !== "packed-rings") {
+    issue("invalid-layout-mode", null, "mode", "Expected radar or packed-rings.");
   }
   const observationId = data.observation?.id;
   const hasObservation = nonblank(observationId);
@@ -198,18 +238,58 @@ export function layoutNetworkInSlots<N extends NetworkNode, E extends NetworkEdg
     });
     return { radius, members: Object.freeze(members) };
   }
-  const bands = data.bands.map(({ id, label, rotationOffset }) => Object.freeze({
-    id, label, ...(rotationOffset === undefined ? {} : { rotationOffset }), ...ring(bandMembers.get(id)!, rotationOffset, slots?.get(id)),
-  }));
-  const threadRing = threads.length ? Object.freeze(ring(threads)) : null;
-  const extent = radius + pitch + nodeRadius;
-  if (!Number.isFinite(2 * extent) || spacing < Number.MIN_VALUE / Number.EPSILON) {
-    return { ok: false, diagnostics: [{
-      code: "invalid-bounds", id: null, field: "bounds",
-      message: "Network dimensions are outside the supported finite geometry range.",
-    }] };
+  const padding = gap / 4;
+  const withinBand = pitch - padding;
+  let invalidPackedBounds = false;
+  function packedRing(cohort: readonly N[], rotationOffset = 0, reserved?: readonly string[]): PackedNetworkRing<N> {
+    const nextRadius = radius === 0 ? pitch : radius + (pitch + padding);
+    if (radius !== 0 && nextRadius <= radius + withinBand) invalidPackedBounds = true;
+    radius = nextRadius;
+    const bySlot = reserved && new Map(cohort.map((node) => [node.id, node]));
+    const count = reserved?.length ?? cohort.length;
+    const lanes: NetworkLane<N>[] = [];
+    const startAngle = rotationOffset % (2 * Math.PI);
+    let start = 0;
+    do {
+      if (!Number.isFinite(radius) || invalidPackedBounds) break;
+      const slotCount = Math.min(count - start, laneCapacity(radius, spacing));
+      const phase = (lanes.length % 2) / 2;
+      const members: NetworkPlacement<N>[] = [];
+      for (let i = 0; i < slotCount; i++) {
+        const node = reserved ? bySlot!.get(reserved[start + i]!) : cohort[start + i];
+        if (!node) continue;
+        const angle = startAngle + 2 * Math.PI * (i + phase) / slotCount;
+        const placement = Object.freeze({ node, x: radius * Math.sin(angle), y: -radius * Math.cos(angle) });
+        positions.set(node.id, placement);
+        members.push(placement);
+      }
+      lanes.push(Object.freeze({ radius, slotCount, members: Object.freeze(members) }));
+      start += slotCount;
+      if (start < count) {
+        const next = radius + withinBand;
+        if (next - radius <= 2 * nodeRadius) invalidPackedBounds = true;
+        radius = next;
+      }
+    } while (start < count);
+    return { radius, lanes: Object.freeze(lanes), members: Object.freeze(lanes.flatMap(({ members }) => members)) };
   }
 
+  const buildBands = <R extends NetworkRing<N>>(place: (cohort: readonly N[], offset?: number, reserved?: readonly string[]) => R) =>
+    Object.freeze(data.bands.map(({ id, label, rotationOffset }) => Object.freeze({
+      id, label, ...(rotationOffset === undefined ? {} : { rotationOffset }),
+      ...place(bandMembers.get(id)!, rotationOffset, slots?.get(id)),
+    })));
+  const geometry = mode === "packed-rings" ? {
+    mode, bands: buildBands(packedRing), threads: threads.length ? Object.freeze(packedRing(threads)) : null,
+  } : {
+    bands: buildBands(ring), threads: threads.length ? Object.freeze(ring(threads)) : null,
+  };
+  const extent = mode === "packed-rings" ? radius + nodeRadius + padding : radius + pitch + nodeRadius;
+  if (!Number.isFinite(2 * extent) || spacing < Number.MIN_VALUE / Number.EPSILON ||
+      (mode === "packed-rings" && (!Number.isFinite(pitch) || invalidPackedBounds))) {
+    issue("invalid-bounds", null, "bounds", "Network dimensions are outside the supported finite geometry range.");
+    return { ok: false, diagnostics };
+  }
   const routesByNode = new Map([...positions.keys()].map((id) => [id, Array<NetworkRoute<N, E>>()]));
   const seen = new Map<string, number>();
   const routes = edges.map((edge) => {
@@ -236,7 +316,7 @@ export function layoutNetworkInSlots<N extends NetworkNode, E extends NetworkEdg
   for (const incident of routesByNode.values()) Object.freeze(incident);
   const empty = Object.freeze([]);
   return { ok: true, value: Object.freeze({
-    observation: data.observation, center, bands: Object.freeze(bands), threads: threadRing,
+    observation: data.observation, center, ...geometry,
     nodes: Object.freeze([...positions.values()]), edges: Object.freeze(routes), nodeRadius,
     bounds: Object.freeze({ minX: -extent, minY: -extent, maxX: extent, maxY: extent }),
     incidentEdges: (id: string) => routesByNode.get(id) ?? empty,

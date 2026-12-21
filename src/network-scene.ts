@@ -125,6 +125,11 @@ function relationship(id: string, from: Vec3, control: Vec3, to: Vec3, r: number
 }
 
 export function buildNetworkScene(layout: Layout): Result<NetworkScene, NetworkDiagnostic> {
+  if ("mode" in layout && layout.mode === "packed-rings") {
+    return { ok: false, diagnostics: [{
+      code: "invalid-layout-mode", id: null, field: "mode", message: "3D network scenes support only radar layouts.",
+    }] };
+  }
   const extent = layout.bounds.maxX;
   const r = layout.nodeRadius / extent * 100;
   const rejected = (id: string | null, message: string) => ({

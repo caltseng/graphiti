@@ -1,5 +1,5 @@
 import { interruptibleAnimation, motionTiming } from "./motion.js";
-import { layoutNetworkInSlots, type NetworkEdge, type NetworkLayout, type NetworkNode, type NetworkObservation,
+import { layoutNetworkInSlots, type NetworkEdge, type NetworkLayoutResult, type NetworkNode, type NetworkObservation,
   type NetworkOptions, type NetworkDiagnostic } from "./network.js";
 import type { GraphDiagnostic, Result } from "./index.js";
 import type { NetworkSnapshot } from "./network-mount.js";
@@ -17,7 +17,7 @@ export function prepareNetworkTime<N extends NetworkNode, E extends NetworkEdge,
   data: NetworkSnapshot<N, E, O>, options: NetworkOptions,
 ): Result<{
   periods: readonly NetworkPeriod[];
-  layouts: ReadonlyMap<string, NetworkLayout<N, E, O>>;
+  layouts: ReadonlyMap<string, NetworkLayoutResult<N, E, O>>;
   undated: ReadonlySet<string>;
 }, NetworkDiagnostic | GraphDiagnostic> {
   const periods = data.periods ?? [];
@@ -49,7 +49,7 @@ export function prepareNetworkTime<N extends NetworkNode, E extends NetworkEdge,
     }
   }
   const reserved = new Map([...slots].map(([band, ids]) => [band, [...ids].sort()]));
-  const layouts = new Map<string, NetworkLayout<N, E, O>>();
+  const layouts = new Map<string, NetworkLayoutResult<N, E, O>>();
   for (const period of periods) {
     const observed = new Set(period.observedEdgeIds);
     // Keep every route in the layout so filtering cannot change the spacing of parallel edges.

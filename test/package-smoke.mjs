@@ -41,7 +41,20 @@ import type { NetworkBrowserOptions, NetworkGroupPresentation, NetworkMemberActi
 import type { Network3DOptions } from "graphiti/network-3d";
 import type { PieDiagnostic, PieModel, PieRecord } from "graphiti/pie";
 import type { LineageEdge, LineageNode, LineageProblem } from "graphiti/lineage";
-import type { NetworkDiagnostic, NetworkEdge, NetworkNode, NetworkObservation } from "graphiti/network";
+import type { NetworkDiagnostic, NetworkEdge, NetworkLayout, NetworkNode, NetworkObservation } from "graphiti/network";
+
+interface AnnotatedNetworkLayout extends NetworkLayout<NetworkNode, NetworkEdge, NetworkObservation> {
+  readonly caption: string;
+}
+declare const annotatedNetwork: AnnotatedNetworkLayout;
+renderNetworkSvg(annotatedNetwork, annotatedNetwork.caption);
+const packedNetwork = layoutNetwork({ observation: { id: "sample" }, bands: [], nodes: [], edges: [] },
+  { nodeRadius: 8, gap: 20, mode: "packed-rings" });
+if (packedNetwork.ok && packedNetwork.value.mode === "packed-rings") {
+  const slotCounts: number[][] = packedNetwork.value.bands.map(
+    band => band.lanes.map(lane => lane.slotCount),
+  );
+}
 
 declare const host: HTMLElement;
 declare const pie: PieModel<PieRecord>;

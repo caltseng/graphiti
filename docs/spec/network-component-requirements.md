@@ -4,8 +4,8 @@
 The experimental [3D presentation](../architecture/network.md#3d-browser-component)
 uses the same observation contract; see [3D-N](interactive-3d-requirements.md#chart-specific-acceptance).
 `NET` requirements describe the baseline and separately identified opt-ins.
-Packed rings are specified below, not implemented. Graph analytics and live
-collection are out of scope.
+Packed rings are available in the pure model; browser rendering is planned
+below. Graph analytics and live collection are out of scope.
 
 ## Provenance and boundaries
 
