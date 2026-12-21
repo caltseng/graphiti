@@ -179,41 +179,49 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
   };
   const noteFor = (node: TimelineNode<N>) => {
     const list = edgesByNode.get(node.record.id) ?? [];
-    const predecessorsByPhrase = new Map<string, Map<string, string>>();
+    const confirmed = new Map<string, Map<string, string>>();
+    const references = new Map<string, Map<string, string>>();
+    const possibleMerge = "may have merged into";
+    const qualification = (phrase: string, reference: boolean) =>
+      reference && phrase.toLowerCase() !== possibleMerge ? "Unconfirmed: " : "";
     const named = list.flatMap(({ edge }) => {
       const { record } = edge;
       const incoming = record.target === node.record.id;
       const counterpart = nodeById.get(incoming ? record.source : record.target);
       if (!counterpart || counterpart === node) return [];
-      const merger = isMerger(record.kind);
       const supplied = host.phrase(record)?.trim() ?? "";
-      const complete = supplied && !/(?:\.{3}|\u2026|[.!?])$/.test(supplied);
+      const complete = /(?:\.{3}|\u2026|[.!?])$/.test(supplied) ? "" : supplied;
       const name = label(counterpart);
       if (!name.trim()) return [];
-      if (incoming && merger) {
-        const phrase = complete && supplied !== "merged into" ? supplied :
-          isReference(edge) ? "may have merged into" : "merged into";
-        const predecessors = predecessorsByPhrase.get(phrase) ?? new Map<string, string>();
+      if (isMerger(record.kind)) {
+        const reference = isReference(edge);
+        const phrase = !complete || complete.toLowerCase() === "merged into" ?
+          reference ? possibleMerge : "merged into" : complete;
+        if (!incoming) return [{
+          text: `${qualification(phrase, reference)}${phrase.charAt(0).toUpperCase()}${phrase.slice(1)} ${name}`, priority: 1,
+        }];
+        const groups = reference ? references : confirmed;
+        const predecessors = groups.get(phrase) ?? new Map<string, string>();
         predecessors.set(record.source, name.trim());
-        predecessorsByPhrase.set(phrase, predecessors);
+        groups.set(phrase, predecessors);
         return [];
       }
-      const phrase = supplied ? complete ? supplied : "" : merger ? "merged into" : "";
-      if (!phrase) return [];
-      const text = incoming && phrase === "merged into" ? `Merged from ${name}` :
-        incoming ? `${name} ${phrase} ${label(node)}` :
-        `${phrase.charAt(0).toUpperCase()}${phrase.slice(1)} ${name}`;
-      return [{ text, priority: merger ? 1 : incoming ? edge.structural ? 2 : 3 : 4 }];
+      if (!complete) return [];
+      const text = incoming && complete === "merged into" ? `Merged from ${name}` :
+        incoming ? `${name} ${complete} ${label(node)}` :
+        `${complete.charAt(0).toUpperCase()}${complete.slice(1)} ${name}`;
+      return [{ text, priority: incoming ? edge.structural ? 2 : 3 : 4 }];
     });
-    if (predecessorsByPhrase.size) {
+    if (confirmed.size || references.size) {
       const format = new Intl.ListFormat("en");
       const successor = label(node);
-      return [...predecessorsByPhrase].flatMap(([phrase, sources]) => {
+      const clauses = (groups: typeof confirmed, reference: boolean) => [...groups].flatMap(([phrase, sources]) => {
         const names = [...sources.values()];
         if (phrase === "merged into") return [`Merged from ${format.format(names)}`];
         if (phrase === "may have merged into") return [`${format.format(names)} ${phrase} ${successor}`];
-        return names.map(name => `${name} ${phrase} ${successor}`);
-      }).join("; ");
+        return names.map(name => `${qualification(phrase, reference)}${name} ${phrase} ${successor}`);
+      });
+      return [...clauses(confirmed, false), ...clauses(references, true)].join("; ");
     }
     return named.sort((a, b) => a.priority - b.priority)[0]?.text;
   };

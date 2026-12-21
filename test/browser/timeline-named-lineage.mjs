@@ -367,7 +367,7 @@ test("A merger note keeps qualified predecessors distinct from confirmed ones", 
     const date = year => ({ value: String(year) });
     const sources = [
       ["Western", "merged into"], ["Central", "may have merged into"], ["Eastern", ""],
-      ["Coastal", "is reported to have joined"],
+      ["Harbor", "Merged into"], ["Coastal", "is reported to have joined"], ["Inland", "joined"],
     ];
     const lane = "Networks", target = "Union";
     const timeline = createTimeline({
@@ -398,7 +398,9 @@ test("A merger note keeps qualified predecessors distinct from confirmed ones", 
   const note = host.locator('[data-gt-lineage-node="Union"] .gt-named-note');
   await note.waitFor({ state: "attached" });
   assert.equal(await note.textContent(),
-    "Merged from Western; Central and Eastern may have merged into Union; Coastal is reported to have joined Union");
+    "Merged from Western; Central, Eastern, and Harbor may have merged into Union; " +
+    "Unconfirmed: Coastal is reported to have joined Union; Unconfirmed: Inland joined Union");
+  assert.equal(await host.locator('[data-gt-lineage-node="Inland"] .gt-named-note').textContent(), "Unconfirmed: Joined Union");
 });
 
 for (const orientation of ["horizontal", "vertical"]) for (const [width, height] of [[1440, 900], [1227, 870], [390, 844], [844, 390]]) {

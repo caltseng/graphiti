@@ -61,8 +61,9 @@ attempts fail and the host allows shortening. With no safe placement in the
 visible part of its track, the full title remains in its band tooltip and in the
 keyboard-accessible Eras list behind Key and lists. Dates read `1831–now` for
 ongoing traditions and churches. A merger successor's note names all recorded
-predecessors together, keeping qualified links distinct from confirmed ones.
-A predecessor still names its successor.
+predecessors together. Dashed merger links use cautious wording and mark
+custom phrases as unconfirmed rather than asserting them as fact. A
+predecessor still names its successor.
 Hover and keyboard focus emphasize the member and its displayed neighbors.
 Activation from a header, bar, or list reports the selected member to the
 existing details consumer. A selection hidden at a coarser level stays in
