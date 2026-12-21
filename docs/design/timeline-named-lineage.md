@@ -54,9 +54,10 @@ if a dated connector blocks its route, leave a gap in the leader so the connecto
 stays intact. If a wire covers a short band, start the visible part of the leader
 immediately beyond the wire, aligned with the band. Full-name mode reserves
 space on the cross axis so phone readers can scroll to additional tracks without
-shrinking the type. If the longest word cannot fit beside a centered connector
-in a narrow horizontal plot, reserve room for that word after the last dated
-mark without collapsing the time axis. Only shorten after both placement
+shrinking the type. In a narrow horizontal plot, keep the dated span unless
+connectors occupy both halves of a caption's row. When neither side of a
+centered wire would fit the whole word, allow trailing room for that word if
+enough space remains for the dated axis. Only shorten after both placement
 attempts fail and the host allows shortening. With no safe placement in the
 visible part of its track, the full title remains in its band tooltip and in the
 keyboard-accessible Eras list behind Key and lists. Dates read `1831–now` for

@@ -345,6 +345,43 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     return 15 + 17 * names + 16 * (headerLines(dates, width - 24) + headerLines(note, width - 24));
   }
 
+  function edgeTrack(id: string, positions: ReadonlyMap<string, CrossTrack<N>>) {
+    if (positions.has(nodeKey(id))) return nodeKey(id);
+    const node = nodeById.get(id);
+    if (!node) return "";
+    const era = eraFor(node);
+    return era && positions.has(era.id) ? era.id : laneKey(node.lane);
+  }
+  function landmarkTitles() {
+    const landmarks = config.landmarks === false ? [] : typeof config.landmarks === "object" ? config.landmarks : host.landmarks;
+    return new Map((landmarks ?? []).map(item => [item.edgeId, item.name]));
+  }
+  const drawsConnection = (a: CrossTrack<N>, b: CrossTrack<N>, landmark: string | undefined) =>
+    a !== b && (a.lane === b.lane || (a.node && b.node) || !!landmark);
+
+  function narrowCaptionTail(tracks: CrossTrack<N>[], tails: ReadonlyMap<string, number>, available: number) {
+    const candidates = tracks.flatMap(track => {
+      const tail = tails.get(track.id);
+      return tail !== undefined && 2 * tail > available && tail <= available - 64 ? [{ at: track.at, tail }] : [];
+    });
+    if (!candidates.length) return 0;
+    const positions = new Map(tracks.map(track => [track.id, track]));
+    const titles = landmarkTitles();
+    const spans = edges.flatMap(({ edge }) => {
+      const { id, source, target } = edge.record;
+      const a = positions.get(edgeTrack(source, positions)), b = positions.get(edgeTrack(target, positions));
+      return a && b && drawsConnection(a, b, titles.get(id)) ?
+        [{ top: Math.min(a.at, b.at), bottom: Math.max(a.at, b.at) }] : [];
+    });
+    // An open half-row already has the full plot width. Only reserve a shelf
+    // when wires constrain both halves of a candidate row.
+    return candidates.reduce((reserved, { at, tail }) => {
+      const above = spans.some(({ top, bottom }) => top < at && bottom >= at);
+      const below = spans.some(({ top, bottom }) => top <= at && bottom > at);
+      return above && below ? Math.max(reserved, tail) : reserved;
+    }, 0);
+  }
+
   function measureLayout(view: TimelineView, width: number, height: number) {
     const vertical = view.orientation === "vertical";
     const cross = vertical ? width : height;
@@ -381,6 +418,7 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     const headerBudget = Math.min(time - 72, Math.max(110, Math.floor(time * .50)));
     let columnHeaderHeight = inlineHeaders || compactEraHeaders ? 32 : Math.min(110, headerBudget);
     let captionTail = 0;
+    const narrowTails = new Map<string, number>();
     const tracks = items.map(({ item, dates, note, nameWord, wordWidth, inlineWidth }) => {
       let size = vertical ? Math.max(item.node ? measuredWidth : item.era ? 116 : 60, wordWidth + 24, natural) :
         Math.max(item.node ? min * growth : item.era ? 45 : 38, headerHeight(item.name, dates, note, rowWidth), natural);
@@ -402,7 +440,7 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
           size = Math.max(size, Math.min(cross, 20 + 2 * (lines * tiers * captionLine + 2 * captionGap)));
           if (narrowRows) {
             // Text box padding, plot edge, and clearance from the wire at the last date.
-            captionTail = Math.max(captionTail, Math.ceil(word) + 4 * captionGap + wirePadding);
+            narrowTails.set(item.id, Math.ceil(word) + 4 * captionGap + wirePadding);
           } else if (captionWidth >= 350) {
             captionTail = Math.max(captionTail, Math.ceil(word) + 3 * captionGap);
           }
@@ -436,11 +474,8 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     const header = vertical ? columnHeaderHeight : rowWidth;
     const inset = Math.max(0, Math.min(time - 2, header + (inlineHeaders ? 4 : 8)));
     const available = time - inset;
-    let reservedTail = Math.min(captionTail, Math.floor(available * .46));
-    if (narrowRows) {
-      // Do not shrink the axis for a word that would still not fit after the last date.
-      reservedTail = 2 * captionTail > available && captionTail <= available - 64 ? captionTail : 0;
-    }
+    const reservedTail = narrowRows ? narrowCaptionTail(tracks, narrowTails, available) :
+      Math.min(captionTail, Math.floor(available * .46));
     const tail = Math.max(inlineHeaders ? 4 : 14, reservedTail);
     const length = Math.max(1, time - inset - tail);
     const captionEnd = fullNames ? time - captionGap : inset + length - captionGap;
@@ -677,24 +712,14 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
       control.remove();
       controls.delete(id);
     }
-    const edgeTrack = (id: string) => {
-      if (positions.has(nodeKey(id))) return nodeKey(id);
-      const node = nodeById.get(id);
-      if (!node) return "";
-      const era = eraFor(node);
-      return era && positions.has(era.id) ? era.id : laneKey(node.lane);
-    };
-    const landmarkList = config.landmarks === false ? [] : typeof config.landmarks === "object" ? config.landmarks : host.landmarks;
-    const titles = new Map((landmarkList ?? []).map(item => [item.edgeId, item.name]));
+    const titles = landmarkTitles();
     for (const { edge, day, name } of edges) {
       const { id, source, target, kind } = edge.record;
       if (day < view.domain.start || day > view.domain.end) continue;
-      const from = edgeTrack(source), to = edgeTrack(target);
+      const from = edgeTrack(source, positions), to = edgeTrack(target, positions);
       const a = positions.get(from), b = positions.get(to);
-      if (!a || !b || a === b) continue;
-      const isLandmark = a.lane !== b.lane && (!a.node || !b.node);
       const landmark = titles.get(id);
-      if (isLandmark && !landmark) continue;
+      if (!a || !b || !drawsConnection(a, b, landmark)) continue;
       if (!visibleIds.has(from) && !visibleIds.has(to) &&
           (Math.max(a.at, b.at) < offset || Math.min(a.at, b.at) > offset + cross)) continue;
       const p = at(day), y1 = a.at + a.size / 2, y2 = b.at + b.size / 2;
