@@ -61,6 +61,54 @@ test("S / m5: a selected body's story labels its lineage, quiets other bodies an
   assert.equal(await root.locator("[data-story]").count(), 0);
 });
 
+test("S / P0-11: a selection that keeps the plot retags its story like a full paint", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  await page.evaluate(async () => {
+    const { mountProductionTimeline, observatoryDomain } = await import("/demo/production-timeline.mjs");
+    const host = document.createElement("main");
+    document.body.replaceChildren(host);
+    const chart = window.storyChart = mountProductionTimeline(host, "horizontal", {
+      motion: { level: "full", transitions: false, trace: false } });
+    chart.setView({ ...chart.getView(), domain: observatoryDomain(38) });
+  });
+  await nextFrame(page);
+  const state = () => page.evaluate(() => {
+    const surface = document.querySelector(".gt-surface");
+    const story = [...surface.querySelectorAll("[data-gt-action], [data-gt-mark], .gt-lane-title")].map((node) =>
+      `${node.dataset.gtAction ?? node.dataset.gtMark ?? node.dataset.gtMotionLane} ${node.dataset.story ?? "-"}`).sort();
+    return { story, quietKey: Boolean(document.querySelector(".gt-key-story-quiet")) };
+  });
+  const card = (id) => `.gt-surface button[data-gt-action='${JSON.stringify(["node", id])}']:not(.gt-hit, .gt-lifespan-name)`;
+  const repaintFully = async () => {
+    await page.evaluate(() => {
+      const chart = window.storyChart, view = chart.getView();
+      chart.setView({ ...view, domain: { start: view.domain.start + 1, end: view.domain.end + 1 } });
+      window.shiftedBack = () => chart.setView({ ...chart.getView(), domain: view.domain });
+    });
+    await nextFrame(page);
+    await page.evaluate(() => window.shiftedBack());
+    await nextFrame(page);
+  };
+  const steps = [
+    ["no story to a story", () => page.locator(card("district-0-5")).click(), true],
+    ["one story to another", () => page.locator(card("district-3-5")).click(), true],
+    ["a story to none", () => page.evaluate(() => window.storyChart.setView({ ...window.storyChart.getView(), selection: null })), false],
+  ];
+  for (const [name, select, quiet] of steps) {
+    await page.locator(card("district-1-5")).evaluate((node) => { node.retainedProbe = true; });
+    await select();
+    await nextFrame(page);
+    assert.ok(await page.locator(card("district-1-5")).evaluate((node) => node.retainedProbe === true),
+      `${name}: the selection kept the painted marks`);
+    const retained = await state();
+    assert.equal(retained.quietKey, quiet, `${name}: key`);
+    await repaintFully();
+    assert.ok(await page.locator(card("district-1-5")).evaluate((node) => node.retainedProbe !== true),
+      `${name}: the comparison repainted the marks`);
+    assert.deepEqual(retained, await state(), `${name}: story tags`);
+  }
+});
+
 test("S / m5: the selected story follows host width without resetting view or inspector focus", async (t) => {
   const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
   await page.addStyleTag({ content: `

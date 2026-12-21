@@ -610,6 +610,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   let wireEndpoint: string | undefined;
   // Derived from the selection: a selected node anchors its story; a selected story edge keeps it.
   let story: TimelineStory<E> | undefined;
+  // The story of the painted plot; a selection can swap it under retained marks, so plot controls read it here.
+  let plotStory: TimelineStory<E> | undefined;
   let size: LabelSize = { width: 1, height: 1 };
   let paintLaneContinuations: ((scroll: number, fromScroll?: boolean) => void) | undefined;
   let panVisibility: ((offset: number, moving: boolean, readWindow?: boolean) => void) | undefined;
@@ -1526,7 +1528,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const plotAction: typeof action = (kind, id, name, text) => {
       const control = action(kind, id, name, text);
       if (detailsEnabled && (kind === "node" || kind === "edge")) control.setAttribute("aria-keyshortcuts", "F2");
-      if (storyPlot) control.dataset.story = storyEmphasis(storyPlot, kind, id);
+      if (plotStory) control.dataset.story = storyEmphasis(plotStory, kind, id);
       return control;
     };
     const anchoredDetail = !vertical;
@@ -1991,6 +1993,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   function renderPaint(frame: PaintFrame, plan: ReturnType<typeof layoutPaint>, data: boolean,
     deferRoutes = false, chunkRoutes = false, selectionPaint = false) {
     feedback.clear();
+    plotStory = frame.storyPlot;
     const { win, flowing, shownLevel, vertical, plotAction, showDetailRoutes, limit, height, ticks } = frame;
     const { plotLayout, axisCross } = plan;
     layout = paintedLayout = plotLayout;
@@ -2055,18 +2058,20 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     let visibleFocus: Element | null = active();
     previewController.beginPaint();
+    // Story emphasis is not geometry: a retained redraw re-tags the marks for the new story.
     const signature = JSON.stringify([view.orientation, view.domain.start, view.domain.end, view.focusedLane ?? null,
       shownLevel, frame.width, frame.height, frame.axisLength, axisCross, plotLayout.crossExtent,
-      motionSettings.enabled("playback"), Boolean(frame.storyPlot),
+      motionSettings.enabled("playback"),
       plotLayout.marks.map(({ entry, label, origin }) => [entry.kind === "group" ? entry.id : entry.node.record.id,
         label.x, label.y, label.width, label.height, origin.x, origin.y]),
       plotLayout.laneBands.map(({ id, cross, title }) => [id, cross, title && [title.x, title.y, title.width, title.height]]),
       plotLayout.branchRails && [...plotLayout.branchRails]]);
-    // A selection changes only aria-pressed on marks; redraw just its relationships when every mark stays put.
-    const redrawn = !visibility && selectionPaint && !data && !deferRoutes && !chunkRoutes && !frame.storyPlot &&
+    // A selection changes only aria-pressed and story emphasis on marks; redraw just its relationships when every mark stays put.
+    const redrawn = !visibility && selectionPaint && !data && !deferRoutes && !chunkRoutes &&
       !motionSettings.enabled("trace") && captions.relationships && paintedPlot?.signature === signature
       ? paintedPlot.redraw?.({ view, layout: plotLayout, relationships: captions.relationships,
         ...(captions.relationshipPlan ? { relationshipPlan: captions.relationshipPlan } : {}),
+        ...(captions.story ? { story: captions.story } : {}),
         measureRoute: captions.measureRoute, measureBatch: captions.measureBatch })
       : undefined;
     if (redrawn) {
