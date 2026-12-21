@@ -1944,6 +1944,22 @@ configuration. The baseline used the native picker and did not include the
 host search. These synthetic results do not measure host details rendering
 or establish a general latency guarantee.
 
+## Packed-rings pure geometry (NET-PR-A through C, model portion of G)
+
+The 813-node six-band fixture spans 3,220.00 layout px in packed mode and
+14,802.25 px in radar with the same 28 px node radius and 40 px gap. Packed
+lane counts are 2/4/2/2/6/1. The pre-change radar model, dated snapshots,
+diagnostics and static SVG matched both omitted and explicit radar byte for byte
+on a synthetic fixture.
+
+On Windows 10.0.26300 (AMD Ryzen 9 5900HS), headless Chromium 145.0.7632.6
+with no CPU throttling timed `layoutNetwork` from the classic bundle in-page
+using `performance.now()`, five warmups and 30 measured runs per mode and
+viewport. The matched 1,000-node, 1,500-edge model-test fixture had p95 times
+of 3.3 ms packed / 4.0 ms radar at 797x824 and 3.4 ms packed / 3.4 ms radar at
+320x640 CSS px. These measurements cover pure layout only, not roster
+interaction, mount-to-painted-Fit, selection-to-paint or accessibility.
+
 ## Offline 2D network host (NET-J)
 
 The focused center-edge case (NET-N) exercises the packed, hash-pinned Chromium

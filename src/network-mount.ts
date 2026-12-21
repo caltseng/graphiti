@@ -159,6 +159,11 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
 ): Result<Network3D<N, E, O>, NetworkDiagnostic | GraphDiagnostic | MotionDiagnostic> {
   const config = validateMotion(options.motion);
   if (!config.ok) return config;
+  if (options.layout.mode === "packed-rings") {
+    return { ok: false, diagnostics: [{
+      code: "invalid-layout-mode", id: null, field: "mode", message: "Network mounts do not yet support packed-rings.",
+    }] };
+  }
   const initial = layoutNetwork(data, options.layout);
   if (!initial.ok) return initial;
   const prepared = data.periods?.length ? prepareNetworkTime(data, options.layout) : undefined;

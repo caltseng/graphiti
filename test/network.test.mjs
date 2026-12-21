@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { layoutNetwork } from "graphiti/network";
 import { renderNetworkSvg } from "graphiti/static";
+import { mountNetwork } from "graphiti/network-browser";
 import { buildNetworkScene } from "../dist/network-scene.js";
 import { prepareNetworkTime } from "../dist/network-time.js";
 import { prepareMeshes } from "../dist/spatial-renderer.js";
@@ -26,6 +27,172 @@ function layout(data, settings = options) {
   assert.equal(result.ok, true, JSON.stringify(result.diagnostics));
   return result.value;
 }
+
+const packedOptions = { nodeRadius: 28, gap: 40, mode: "packed-rings" };
+const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-6, `${actual} != ${expected}`);
+const memberIds = ({ members }) => members.map(({ node }) => node.id);
+const syntheticCohorts = (counts) => counts.flatMap((count, band) =>
+  Array.from({ length: count }, (_, i) => peer(`${band}-${String(i).padStart(3, "0")}`, bands[band].id)));
+
+test("NET-PR-A: radar opt-in is byte-identical to omission; invalid and unsupported modes are rejected", () => {
+  const data = { observation, bands, nodes: [thread, center, peer("a", "frequent")],
+    edges: [edge("z", "direct", "center", "a"), edge("a", "direct", "a", "center")],
+    periods: [{ date: "2026-01-01", observedEdgeIds: ["a"], peerBands: { a: "regular" } }] };
+  const radar = layout(data);
+  const explicit = { ...options, mode: "radar" };
+  assert.equal(JSON.stringify(layout(data, explicit)), JSON.stringify(radar));
+  assert.equal(renderNetworkSvg(layout(data, explicit), "Radar"), renderNetworkSvg(radar, "Radar"));
+  assert.equal(JSON.stringify([...prepareNetworkTime(data, explicit).value.layouts]),
+    JSON.stringify([...prepareNetworkTime(data, options).value.layouts]));
+  assert.ok(!Object.hasOwn(radar, "mode") && radar.bands.every((band) => !Object.hasOwn(band, "lanes")));
+  for (const [settings, code, field] of [
+    [{ ...options, mode: null }, "invalid-layout-mode", "mode"],
+    [{ ...options, mode: "typo" }, "invalid-layout-mode", "mode"],
+    [{ ...packedOptions, nodeRadius: NaN }, "invalid-radius", "nodeRadius"],
+    [{ ...packedOptions, gap: 0 }, "invalid-gap", "gap"],
+  ]) {
+    const result = layoutNetwork(data, settings);
+    assert.equal(result.ok, false);
+    assert.deepEqual(result.diagnostics.map(({ code, field }) => [code, field]), [[code, field]]);
+  }
+  const packed = layout(data, packedOptions);
+  assert.throws(() => renderNetworkSvg(packed, "Packed"), /only radar/);
+  for (const result of [buildNetworkScene(packed), mountNetwork(null, data, { layout: packedOptions })]) {
+    assert.equal(result.ok, false);
+    assert.equal(result.diagnostics[0].code, "invalid-layout-mode");
+  }
+});
+
+test("NET-PR-B: chord capacity, clockwise order, half phase and dated reservations", () => {
+  const inner = { ...bands[0], rotationOffset: -(2 * Math.PI + 0.25) };
+  const outer = { ...bands[1], rotationOffset: 0.5 };
+  const cohort = ["a", "B", "c", "d", "e", "f"].map((id) => peer(id, inner.id));
+  cohort.push({ ...thread, id: "z", bandId: inner.id });
+  const edges = [edge("z", "activity", "f", "z"), edge("a", "direct", "center", "B")];
+  const data = { observation, bands: [inner, outer], nodes: [center, ...cohort], edges };
+  const exact = layout({ ...data, nodes: data.nodes.slice(0, -1), edges: edges.slice(1) }, packedOptions);
+  assert.deepEqual(exact.bands[0].lanes.map(({ slotCount }) => slotCount), [6]);
+
+  const first = layout(data, packedOptions);
+  const shuffled = layout({ ...data, nodes: [...data.nodes].reverse(), edges: [...edges].reverse() }, packedOptions);
+  assert.equal(JSON.stringify(first), JSON.stringify(shuffled));
+  const [inside, outside] = first.bands[0].lanes;
+  assert.deepEqual([inside.slotCount, outside.slotCount], [6, 1]);
+  assert.deepEqual(memberIds(inside), ["B", "a", "c", "d", "e", "f"]);
+  assert.deepEqual(memberIds(outside), ["z"]);
+  assert.deepEqual(first.nodes.map(({ node }) => node.id), ["center", "B", "a", "c", "d", "e", "f", "z"]);
+  const pitch = 96 * (1 + 1e-9);
+  near(inside.radius, pitch);
+  near(outside.radius, pitch + (pitch - 10));
+  for (const [i, mark] of inside.members.entries()) {
+    near(mark.x, pitch * Math.sin(-0.25 + 2 * Math.PI * i / 6));
+    near(mark.y, -pitch * Math.cos(-0.25 + 2 * Math.PI * i / 6));
+    const neighbor = inside.members[(i + 1) % 6];
+    assert.ok(Math.hypot(mark.x - neighbor.x, mark.y - neighbor.y) >= 96);
+  }
+  near(outside.members[0].x, outside.radius * Math.sin(-0.25 + Math.PI));
+  near(outside.members[0].y, -outside.radius * Math.cos(-0.25 + Math.PI));
+
+  const periods = [{ date: "2026-01-01", observedEdgeIds: ["a"] },
+    { date: "2026-01-02", observedEdgeIds: ["z"], peerBands: { a: outer.id, f: outer.id } }];
+  const dated = prepareNetworkTime({ ...data, periods }, packedOptions);
+  assert.equal(dated.ok, true, JSON.stringify(dated.diagnostics));
+  const [before, after] = [...dated.value.layouts.values()];
+  assert.deepEqual(before.bands[1].lanes[0].members, []);
+  assert.equal(before.bands[1].lanes[0].slotCount, 2);
+  assert.deepEqual(after.bands[0].lanes.map(memberIds), [["B", "c", "d", "e"], ["z"]]);
+  assert.deepEqual(after.bands[0].lanes.map(({ slotCount }) => slotCount), [6, 1]);
+  assert.deepEqual(after.bands.flatMap(({ lanes }) => lanes.map(({ radius }) => radius)),
+    before.bands.flatMap(({ lanes }) => lanes.map(({ radius }) => radius)));
+  assert.deepEqual(after.bounds, before.bounds);
+  assert.deepEqual(after.nodes.filter(({ node }) => !["a", "f"].includes(node.id)),
+    before.nodes.filter(({ node }) => !["a", "f"].includes(node.id)));
+  assert.deepEqual(memberIds(after.bands[1]), ["a", "f"]);
+  const [moved] = after.bands[1].members;
+  near(moved.x, after.bands[1].radius * Math.sin(0.5));
+  near(moved.y, -after.bands[1].radius * Math.cos(0.5));
+  const [route] = after.incidentEdges("z");
+  assert.equal(route.edge, edges[0]);
+  assert.equal(route.source, after.bands[1].members[1]);
+  assert.equal(route.target, after.bands[0].lanes[1].members[0]);
+  near(route.control.x, (route.source.x + route.target.x) / 2);
+  near(route.control.y, (route.source.y + route.target.y) / 2);
+});
+
+test("NET-PR-C: separated bands, wrapping threads, centered bounds and compact synthetic footprint", () => {
+  const people = syntheticCohorts([14, 97, 80, 110, 470, 41]);
+  const data = { observation, bands, nodes: [center, ...people], edges: [] };
+  const packed = layout(data, packedOptions);
+  assert.equal(packed.mode, "packed-rings");
+  assert.equal(packed.threads, null);
+  assert.deepEqual(packed.bands.map(({ lanes }) => lanes.length), [2, 4, 2, 2, 6, 1]);
+  assert.equal(packed.nodes.length, 813);
+  assert.equal(new Set(packed.nodes.map(({ node }) => node.id)).size, 813);
+  const { minX, maxX, minY, maxY } = packed.bounds;
+  assert.equal(maxX - minX, maxY - minY);
+  assert.ok(maxX - minX <= 3300);
+  near(maxX, packed.bands.at(-1).radius + 38);
+  const pitch = 96 * (1 + 1e-9);
+  let previous = 0;
+  for (const band of packed.bands) {
+    assert.equal(band.radius, band.lanes.at(-1).radius);
+    assert.deepEqual(band.members, band.lanes.flatMap(({ members }) => members));
+    for (const [index, lane] of band.lanes.entries()) {
+      near(lane.radius - previous, previous === 0 ? pitch : index === 0 ? pitch + 10 : pitch - 10);
+      previous = lane.radius;
+    }
+  }
+  for (const [i, a] of packed.nodes.entries()) {
+    assert.ok(a.x - 28 >= minX && a.x + 28 <= maxX && a.y - 28 >= minY && a.y + 28 <= maxY);
+    for (let j = i + 1; j < packed.nodes.length; j++) {
+      const b = packed.nodes[j];
+      const aBand = a.node.bandId;
+      const bBand = b.node.bandId;
+      const differentLanes = Math.abs(Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y)) > 1e-6;
+      const clearance = aBand === bBand && differentLanes ? 86 : 96;
+      assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= clearance - 1e-6);
+    }
+  }
+  const wrapped = layout({ observation, bands: bands.slice(0, 2),
+    nodes: [center, { ...thread, id: "assigned", bandId: bands[0].id },
+      ...Array.from({ length: 25 }, (_, i) => ({ ...thread, id: `thread-${i}` }))], edges: [] }, packedOptions);
+  assert.deepEqual(memberIds(wrapped.bands[0]), ["assigned"]);
+  const emptyBand = wrapped.bands[1];
+  assert.deepEqual(emptyBand.lanes, [{ radius: emptyBand.radius, slotCount: 0, members: [] }]);
+  assert.equal(wrapped.threads.lanes.length, 2);
+  near(wrapped.threads.lanes[0].radius - emptyBand.radius, pitch + 10);
+  near(wrapped.bounds.maxX, wrapped.threads.radius + 38);
+  for (const nodes of [[], [center]]) {
+    assert.deepEqual(layout({ ...data, bands: [], nodes }, packedOptions).bounds,
+      { minX: -38, minY: -38, maxX: 38, maxY: 38 });
+  }
+  for (const settings of [
+    { ...packedOptions, nodeRadius: Number.MAX_VALUE },
+    { ...packedOptions, nodeRadius: 1e18, gap: 1 },
+    { ...packedOptions, nodeRadius: Number.MIN_VALUE, gap: Number.MIN_VALUE },
+  ]) {
+    const result = layoutNetwork(data, settings);
+    assert.equal(result.ok, false);
+    assert.equal(result.diagnostics[0].code, "invalid-bounds");
+  }
+});
+
+test("NET-PR-G model: retain all 1,000 nodes, 1,500 routes and incident evidence", () => {
+  const people = syntheticCohorts([50, 99, 100, 110, 150, 140]);
+  const groups = Array.from({ length: 350 }, (_, i) => ({ ...thread, id: `group-${i}`,
+    ...(i < 300 ? { bandId: bands[i % bands.length].id } : {}) }));
+  const edges = Array.from({ length: 1500 }, (_, i) =>
+    edge(`edge-${i}`, "membership", people[i % people.length].id, groups[i % groups.length].id));
+  const result = layout({ observation, bands, nodes: [center, ...people, ...groups], edges }, packedOptions);
+  assert.equal(result.nodes.length, 1000);
+  assert.equal(result.edges.length, 1500);
+  assert.equal(result.nodes.reduce((count, { node }) => count + result.incidentEdges(node.id).length, 0), 3000);
+  for (const route of result.edges) {
+    assert.ok(result.incidentEdges(route.edge.source).includes(route));
+    assert.ok(result.incidentEdges(route.edge.target).includes(route));
+    assert.ok(Number.isFinite(route.control.x) && Number.isFinite(route.control.y));
+  }
+});
 
 test("NET-A/B/C: identity, explicit directed edge roles, and host-assigned frequency bands", () => {
   const people = [

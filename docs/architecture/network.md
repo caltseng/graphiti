@@ -54,8 +54,10 @@ not implement camera/state persistence or accessible controls. See the
 ## Packed-rings contract (planned)
 
 See [NET-PR-01 through NET-PR-07](../spec/network-component-requirements.md#packed-rings-requirements-planned).
-Pass `{ nodeRadius: 28, gap: 40, mode: "packed-rings" }` to the pure model, or
-the same object as the browser mount's `layout`. The packed result adds a
+Pass `{ nodeRadius: 28, gap: 40, mode: "packed-rings" }` to the pure model.
+The browser mount will accept the same object as its `layout` in the next
+stage; its packed rendering, guides and interactions below are still planned.
+The packed result adds a
 `mode: "packed-rings"` discriminator and `lanes` on each band and on `threads`
 when present. A lane exposes its `radius`, `slotCount` (allocated IDs including
 reservations), and `members` in occupied slot order. Band and thread aggregate
