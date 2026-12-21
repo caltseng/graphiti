@@ -135,6 +135,13 @@ and [phone Fit](gallery/network-packed-mobile.png).
 
 ![Six packed evidence bands fill the relay registry map, with group name and count captions and a conditional band key.](gallery/network-packed-fit.png)
 
+Select **Shade bands** to explore the same registry with green, tan and grey
+annuli behind the lanes. Compare [shaded Detail](gallery/network-packed-shaded-detail.png),
+[scaled desktop Fit](gallery/network-packed-shaded-midscale.png) and
+[shaded phone Fit](gallery/network-packed-shaded-mobile.png).
+
+![The relay registry at Fit, with green inner bands, a broad tan band and a grey outer band behind outlined marks.](gallery/network-packed-shaded-fit.png)
+
 **[Globe](architecture/globe.md):** Signal routes is a standalone exhibit at
 `http://127.0.0.1:4173/globe` with fictional areas, relay paths and beacons.
 
@@ -207,6 +214,9 @@ for both Observatory views.
 For the network exhibits run
 `node demo/capture-gallery.mjs network network-frequency-3d network-recency-3d network-time`
 to capture the default SVG view, resting 3D frequency and rotated 3D recency.
+Use `network-packed-shaded-fit`, `network-packed-shaded-detail`,
+`network-packed-shaded-midscale` and `network-packed-shaded-mobile` for the
+shaded relay registry variant.
 When using hosted CI, download only the affected PNGs from the capture run and remove
 any temporary capture/upload steps before final review. The network job retains
 a lineage-only capture artifact, and the timeline job retains a full capture

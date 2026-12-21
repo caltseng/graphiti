@@ -45,7 +45,8 @@ const captures = [
   ["network-frequency-3d", "#frequency-exhibit", "#frequency-map .gn-spatial-stage canvas"],
   ["network-time", "#recency-exhibit", "#recency-map .gn-map svg"],
   ["network-recency-3d", "#recency-exhibit", "#recency-map .gn-spatial-stage canvas"],
-  ...["radar", "fit", "detail", "midscale", "mobile"].map((stage) =>
+  ...["radar", "fit", "detail", "midscale", "mobile",
+    "shaded-fit", "shaded-detail", "shaded-midscale", "shaded-mobile"].map((stage) =>
     [`network-packed-${stage}`, "#packed-network-exhibit", "#packed-network-map .gn-packed-boundary"]),
   ["bars", "#bars-exhibit", "#observation-bars .gb-track"],
   ["lineage", "#lineage-exhibit", "#program-lineage [data-lineage-node]"],
@@ -94,7 +95,7 @@ try {
     const packed = name.startsWith("network-packed-");
     const phoneDetail = name.startsWith("ww2-phone-horizontal-");
     const mobile = name.endsWith("-mobile") || name.startsWith("ww2-phone");
-    const midscale = name === "network-packed-midscale";
+    const midscale = packed && name.endsWith("-midscale");
     const viewport = midscale ? { width: 1227, height: 870 } : mobile ? { width: packed ? 320 : 390, height: 844 } :
       { width: windows.has(name) || packed ? 1440 : 1280, height: 900 };
     const page = packed ? await newPage({ viewport, deviceScaleFactor: midscale ? 1.5 : 1 }) : defaultPage;
@@ -209,6 +210,10 @@ try {
         input.closest("details").open = false;
       });
     }
+    if (name.startsWith("network-packed-shaded-")) {
+      await page.getByRole("checkbox", { name: "Shade bands" }).check();
+      await page.locator("#packed-network-map .gn-shaded").waitFor();
+    }
     if (name === "network-packed-radar") {
       await page.evaluate(async () => {
         const { mountNetwork } = await import("/dist/network-browser.js");
@@ -220,11 +225,12 @@ try {
         });
         if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
       });
-    } else if (name === "network-packed-detail") {
+    } else if (packed && name.endsWith("-detail")) {
       const map = page.locator("#packed-network-map .gn-map");
       await map.press("+");
       await map.press("+");
-      await page.evaluate(() => window.graphitiPackedNetwork.select({ kind: "node", id: "relay-0-000" }));
+      await page.evaluate((id) => window.graphitiPackedNetwork.select({ kind: "node", id }),
+        name.includes("-shaded-") ? "relay-0-002" : "relay-0-000");
     }
     if (name === "lineage") {
       await page.locator("#program-lineage").getByRole("button", { name: "Fit lineage", exact: true }).click();

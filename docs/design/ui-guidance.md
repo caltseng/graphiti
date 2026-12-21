@@ -197,6 +197,11 @@ For [packed rings](mocks/network/packed-rings.svg), make internal lanes quieter
 than the band boundaries, and keep the unbanded thread boundary dashed. Show
 one whole name per logical band; use the wrapping map key when the boundary
 has no collision-free label slot. A stationary roster leaves the map in place.
+For [opt-in band shading](mocks/network/band-shading.svg), tint the full band
+behind its guides, labels, marks and active lines at Fit, Detail and phone
+width. Keep the center clear and the label key and focus cues readable
+without color. Leave the tint off for forced colors and the expanded group
+focus, where dimmed context must not compete with the roster.
 
 ## Delivery
 

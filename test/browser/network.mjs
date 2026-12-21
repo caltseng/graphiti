@@ -136,7 +136,110 @@ test("NET-PR-D/F: packed boundaries, whole labels and ordered picker", async (t)
   }
 });
 
-test("NET-PR-D: dated packed boundaries refresh without moving the map", async (t) => {
+test("NET-S: band fills sit below guides, nodes and passive focus lines at desktop and phone widths", async (t) => {
+  for (const width of [797, 320]) {
+    await t.test(`${width}px`, async (t) => {
+      const page = await open(t, { viewport: { width, height: 824 }, reducedMotion: "reduce" });
+      const observations = await page.evaluate(async () => {
+        const { layoutNetwork, mountNetwork } = await import("/dist/network-browser.js");
+        const { packedNetwork: fixture, packedNetworkOptions: options } = await import("/demo/network-fixtures.mjs");
+        const host = document.createElement("main");
+        document.body.replaceChildren(host);
+        const data = {
+          ...fixture,
+          nodes: [fixture.nodes[0], ...fixture.nodes.filter(({ bandId }) => bandId === "band-0"),
+            { id: "thread", role: "thread", kind: "crew", label: "Unbanded" }],
+          edges: fixture.edges.filter(({ target, source }) => target.startsWith("relay-0-") && source === "desk"),
+        };
+        const results = [];
+        const rgb = (css) => css.match(/\d+(\.\d+)?/g).map(Number);
+        const luminance = (components) => components.map((c) => c / 255)
+          .map((c) => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4)
+          .reduce((sum, c, i) => sum + c * [.2126, .7152, .0722][i], 0);
+        const contrast = (color, background) => {
+          const fg = luminance(rgb(color)), bg = luminance(background);
+          return (Math.max(fg, bg) + .05) / (Math.min(fg, bg) + .05);
+        };
+        for (const mode of ["radar", "packed-rings"]) {
+          let shade = false;
+          const layout = { ...options.layout, mode };
+          const mounted = mountNetwork(host, data, {
+            layout, name: "Band shading", centerEdges: "focused", showDetails: false,
+            presentNode: (node) => node.id === "relay-0-002" ? { label: node.label } : undefined,
+            presentRing(ring) {
+              if (!shade) return;
+              if (ring.kind === "threads") return { fill: { color: "#999", opacity: .3 } };
+              if (ring.band.id === "band-0") return { fill: { color: "#123", opacity: 1 } };
+              if (ring.band.id === "band-1") return { fill: { color: "#987", opacity: .3 } };
+              if (ring.band.id === "band-2") return { fill: { color: "url(https://invalid.example/tint)", opacity: .4 } };
+              if (ring.band.id === "band-3") return { fill: { color: "#abc", opacity: Infinity } };
+              if (ring.band.id === "band-4") return { fill: { color: "#abc", opacity: 0 } };
+            },
+          });
+          if (!mounted.ok) throw new Error(JSON.stringify(mounted.diagnostics));
+          const map = host.querySelector(".gn-map");
+          const scene = map.querySelector(":scope > svg > g");
+          const baseline = scene.innerHTML;
+          shade = true;
+          mounted.value.update(data);
+          const layer = scene.querySelector(".gn-band-shading");
+          const paths = [...layer.children];
+          const band = layoutNetwork(data, layout).value.bands[0];
+          const includes = (x) => paths[0].isPointInFill(new DOMPoint(x, 0));
+          const lanes = band.lanes ?? [band];
+          const annulus = !includes(0) && lanes.every(({ radius }) => includes(radius));
+          const preset = paths.map((path) => path.getAttribute("fill"));
+          mounted.value.select({ kind: "node", id: "relay-0-002" });
+          const hint = scene.querySelector(".gn-center-hint");
+          const passive = layer === scene.firstElementChild && layer.nextElementSibling === hint &&
+            layer.getAttribute("aria-hidden") === "true" && paths.every((path) =>
+              path.tabIndex === -1 && getComputedStyle(path).pointerEvents === "none");
+          const measure = () => {
+            const panel = rgb(getComputedStyle(map).backgroundColor);
+            const label = getComputedStyle(scene.querySelector(".gn-mark-text")).fill;
+            const selected = getComputedStyle(scene.querySelector(".gn-selected .gn-node-shape")).stroke;
+            const ordinary = getComputedStyle(scene.querySelector('[data-network-node="relay-0-003"] .gn-node-shape')).stroke;
+            const { stroke, strokeOpacity } = getComputedStyle(hint);
+            return paths.map((path) => {
+              const { fill, fillOpacity } = getComputedStyle(path);
+              const opacity = Number(fillOpacity);
+              const background = rgb(fill).map((c, i) => Math.round(c * opacity + panel[i] * (1 - opacity)));
+              return { opacity, strokeOpacity: Number(strokeOpacity),
+                label: contrast(label, background), marks: Math.min(...[selected, ordinary, stroke].map((c) =>
+                  contrast(c, background))) };
+            });
+          };
+          const light = measure();
+          document.documentElement.dataset.theme = "dark";
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+          const dark = measure();
+          delete document.documentElement.dataset.theme;
+          // Let the theme repaint settle before the next mount and equality comparison.
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+          mounted.value.clearSelection();
+          shade = false;
+          mounted.value.update(data);
+          results.push({ annulus, passive, preset, light, dark, restored: baseline === scene.innerHTML });
+          mounted.value.destroy();
+        }
+        return results;
+      });
+      for (const { annulus, passive, preset, light, dark, restored } of observations) {
+        assert.ok(annulus && passive && restored);
+        assert.deepEqual(preset, ["#123", "#987", "#999"], "empty named and unbanded thread rings can be shaded");
+        for (const { opacity, strokeOpacity, label, marks } of [...light, ...dark]) {
+          assert.ok(opacity > 0 && opacity <= 1);
+          assert.equal(strokeOpacity, 1);
+          assert.ok(label >= 4.5, `text: ${label}`);
+          assert.ok(marks >= 3, `marks and focus: ${marks}`);
+        }
+        assert.ok(light[0].opacity < dark[0].opacity, "theme changes resolve existing fills again");
+      }
+    });
+  }
+});
+
+test("NET-PR-D / NET-S: dated packed boundaries and fills refresh without moving the map", async (t) => {
   const page = await open(t, { viewport: { width: 320, height: 824 }, reducedMotion: "reduce" });
   const result = await page.evaluate(async () => {
     const { mountNetwork } = await import("/dist/network-browser.js");
@@ -154,7 +257,8 @@ test("NET-PR-D: dated packed boundaries refresh without moving the map", async (
       motion: { networkTime: true },
       presentRing(ring) {
         if (ring.band?.id === from.id && ring.packed.members.some(({ node }) => node.id === peer.id)) {
-          return { label: "Custom inner band", stroke: "#123456", strokeWidth: 3 };
+          return { label: "Custom inner band", stroke: "#123456", strokeWidth: 3,
+            fill: { color: "#123456", opacity: .3 } };
         }
       },
     });
@@ -165,7 +269,8 @@ test("NET-PR-D: dated packed boundaries refresh without moving the map", async (
     const snapshot = () => {
       const { x, y, width, height } = map.getBoundingClientRect();
       return { bounds: [x, y, width, height], stroke: boundary.getAttribute("stroke"),
-        width: boundary.getAttribute("stroke-width"), key: defaultKey.textContent };
+        width: boundary.getAttribute("stroke-width"), key: defaultKey.textContent,
+        fill: map.querySelector(".gn-band-shading path")?.getAttribute("fill") ?? null };
     };
     const first = mounted.value.setDate(periods[0].date);
     const before = snapshot();
@@ -177,9 +282,11 @@ test("NET-PR-D: dated packed boundaries refresh without moving the map", async (
   assert.ok(result.first && result.second && result.reused && result.keyFollowsMap);
   assert.equal(result.before.stroke, "#123456");
   assert.equal(result.before.width, "3");
+  assert.equal(result.before.fill, "#123456");
   assert.ok(!result.before.key.startsWith("Ring 1:"));
   assert.equal(result.after.stroke, null);
   assert.equal(result.after.width, null);
+  assert.equal(result.after.fill, null);
   assert.ok(result.after.key.startsWith(`Ring 1: ${result.from}`));
   assert.deepEqual(result.after.bounds, result.before.bounds);
 });

@@ -11,6 +11,7 @@ import type {
   NetworkObservation, NetworkOptions, NetworkPoint,
 } from "./network.js";
 import { bindNetworkGestures } from "./network-gestures.js";
+import { networkBandAnnuli, networkBandShading } from "./network-band-shading.js";
 import { networkCompound } from "./network-compound.js";
 import { networkEdgeGeometry } from "./network-geometry.js";
 import { applyNetworkStroke, decorateNetworkNode, networkBadgeNames, networkMarkText, networkNodeCaption,
@@ -213,6 +214,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   const svg = svgEl(doc, "svg", { "aria-hidden": "true" });
   const offsetLayer = svgEl(doc, "g");
   const scene = svgEl(doc, "g");
+  const bandShading = networkBandShading(host, map, scene, signal);
   const changes = bindDataFlip(motion, function* () {
     for (const node of scene.querySelectorAll<SVGElement>("[data-network-node]")) {
       yield [node.dataset.networkNode!, node] as const;
@@ -382,7 +384,11 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     }
     centerHint.setAttribute("d", networkEdgeGeometry(route, layout.nodeRadius).path);
     centerHint.setAttribute("class", `gn-center-hint gn-edge-line gn-center-hint-${route.edge.role}`);
-    if (!centerHint.parentNode) (temporal?.edges ?? scene).prepend(centerHint);
+    if (!centerHint.parentNode) {
+      if (temporal) temporal.edges.prepend(centerHint);
+      else if (bandShading.layer) bandShading.layer.after(centerHint);
+      else scene.prepend(centerHint);
+    }
   }
   function pointCenterHint(id?: string) {
     if (id === pointedNode) return;
@@ -677,8 +683,10 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
       picker.disabled = !layout.nodes.length;
     }
     const bandCaptions: { radius: number; label: string; key: string; id: string }[] = [];
+    const fills: (NetworkRingPresentation["fill"])[] = [];
     const ring = (identity: NetworkRing<N>, radius: number, className: string, key: string) => {
       const style = options.presentRing?.(identity, layout.observation);
+      fills.push(style?.fill);
       const bandId = identity.kind === "band" ? identity.band.id : undefined;
       if (style?.label?.trim()) bandCaptions.push({ radius, label: style.label, key, id: bandId ?? "" });
       const existing = identity.packed ? packedBoundaries.get(bandId) : undefined;
@@ -810,6 +818,10 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     }
     compound?.replace(presentation, bandCaptions, edgeMarks);
     if (temporal) fades.show(nextMarks, animate);
+    const annuli = fills.some(Boolean)
+      ? networkBandAnnuli(layout.threads ? [...layout.bands, layout.threads] : layout.bands, r, layout.bounds.maxX)
+      : [];
+    bandShading.replace(annuli, fills);
     const retained = entries.has(selected);
     if (!retained) selected = "";
     map.setAttribute("aria-label", `${options.name} map; arrow keys pan, plus and minus zoom, Home fits${
@@ -1025,6 +1037,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
     ({ width, height } = entry.contentRect);
     cancelGestures();
     haltGlide();
+    bandShading.refresh();
     drawCamera();
   });
   const feedback = edgeFeedback(root, motion, (target) => {
@@ -1052,6 +1065,7 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   const hadSelection = Boolean(selected);
   if (!render() && hadSelection) status.textContent = "Saved selection is not in this observation.";
   host.append(root);
+  bandShading.refresh();
   resize.observe(map);
   function focusList() {
     (picker && !picker.disabled ? picker : spatial?.mode === "3d" ? spatial.map : map).focus({ preventScroll: true });

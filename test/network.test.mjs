@@ -5,6 +5,7 @@ import { renderNetworkSvg } from "graphiti/static";
 import { mountNetwork3D } from "../dist/network-3d.js";
 import { buildNetworkScene } from "../dist/network-scene.js";
 import { prepareNetworkTime } from "../dist/network-time.js";
+import { accessibleBandOpacity, networkBandAnnuli } from "../dist/network-band-shading.js";
 import { prepareMeshes } from "../dist/spatial-renderer.js";
 
 const bands = ["frequent", "regular", "occasional", "group-only", "unknown", "inactive"]
@@ -33,6 +34,33 @@ const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-6,
 const memberIds = ({ members }) => members.map(({ node }) => node.id);
 const syntheticCohorts = (counts) => counts.flatMap((count, band) =>
   Array.from({ length: count }, (_, i) => peer(`${band}-${String(i).padStart(3, "0")}`, bands[band].id)));
+
+test("NET-S: annuli enclose entire lanes without covering the center or overlapping", () => {
+  const data = { observation, bands, nodes: [center, thread, ...syntheticCohorts([20, 0, 40])], edges: [] };
+  for (const settings of [options, packedOptions]) {
+    const model = layout(data, settings);
+    const rings = [...model.bands, model.threads];
+    const annuli = networkBandAnnuli(rings, model.nodeRadius, model.bounds.maxX);
+    assert.ok(annuli[0].inner > model.nodeRadius);
+    if (settings.mode) assert.ok(rings[0].lanes.length > 1);
+    for (const [i, { inner, outer }] of annuli.entries()) {
+      const ring = rings[i];
+      const firstLane = ring.lanes?.[0].radius ?? ring.radius;
+      assert.ok(inner <= firstLane - model.nodeRadius);
+      assert.ok(outer >= ring.radius + model.nodeRadius);
+      if (i) assert.equal(inner, annuli[i - 1].outer);
+    }
+    assert.ok(annuli.at(-1).outer <= model.bounds.maxX);
+  }
+});
+
+test("NET-S: unsafe opacity is reduced or suppressed, with light and dark polarity retained", () => {
+  const white = [255, 255, 255], black = [0, 0, 0];
+  assert.equal(accessibleBandOpacity(white, white, 0.6, [{ rgb: black, minimum: 4.5 }]), 0.6);
+  assert.equal(accessibleBandOpacity(white, black, 1, [{ rgb: black, minimum: 4.5 }]), 0.5);
+  assert.equal(accessibleBandOpacity(black, white, 1, [{ rgb: white, minimum: 4.5 }]), 0.25);
+  assert.equal(accessibleBandOpacity(white, black, 1, [{ rgb: [150, 150, 150], minimum: 3 }]), 0);
+});
 
 test("NET-PR-A: radar opt-in is byte-identical to omission; invalid and unsupported modes are rejected", () => {
   const data = { observation, bands, nodes: [thread, center, peer("a", "frequent")],

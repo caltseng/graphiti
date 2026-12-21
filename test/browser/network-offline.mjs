@@ -104,14 +104,16 @@ function focusedEdgesDashboard(mode) {
     ],
   }, {
     name: "Focused edges", layout: { nodeRadius: 9, gap: 18, mode }, centerEdges: "focused", motion: { level: "off" },
-    presentRing: mode === "packed-rings" ? (ring) => ({ label: ring.band?.label ?? "Threads" }) : undefined,
+    memberFan: mode === "packed-rings" ? "focus" : undefined,
+    presentRing: mode === "packed-rings" ? (ring) => ({ label: ring.band?.label ?? "Threads",
+      fill: { color: ring.band ? "#296745" : "#8c9397", opacity: .3 } }) : undefined,
     presentNode: ({ role }) => role === "thread" ? { group: { members: [{ id: "peer", label: "Peer" }] } } : undefined,
   });
   if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
   window.network = result.value;
 }
 
-test("NET-PR-D: installed classic mount renders packed bands in offline hash-CSP HTML", async (t) => {
+test("NET-PR-D / NET-S: installed classic mount renders shaded packed bands in offline hash-CSP HTML", async (t) => {
   const { consumer, cleanup } = packedConsumer(process.env.GRAPHITI_SMOKE_TARBALL);
   t.after(cleanup);
   const file = writeDashboard(consumer, "packed-rings.html", `(${focusedEdgesDashboard.toString()})("packed-rings");`);
@@ -124,9 +126,12 @@ test("NET-PR-D: installed classic mount renders packed bands in offline hash-CSP
   assert.equal(await page.locator(".gn-packed-boundary").count(), 2);
   assert.equal(await page.locator(".gn-packed-boundary.gn-thread-ring").count(), 1);
   assert.equal(await page.locator("[data-network-band-label]:visible").count(), 2);
+  assert.deepEqual(await page.locator(".gn-band-shading path").evaluateAll((paths) =>
+    paths.map((path) => getComputedStyle(path).fillOpacity)), ["0.3", "0.3"]);
   const picker = page.getByLabel("Find a node or relationship");
   await picker.selectOption(JSON.stringify(["node", "team"]));
   assert.equal(await page.locator(".gn-center-hint").count(), 1);
+  assert.equal(await page.locator(".gn-band-shading").evaluate((layer) => getComputedStyle(layer).visibility), "hidden");
   assert.deepEqual(requests, [pathToFileURL(file).href]);
 });
 
