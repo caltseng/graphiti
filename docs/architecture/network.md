@@ -323,8 +323,11 @@ the tint to protect text, theme accent and host node outline colors. On a
 shaded map the passive center line uses the existing muted color at full
 opacity to stay readable. Host themes and custom CSS must still make
 unshaded content readable. If the palette cannot be verified, the tint does
-not paint. Forced-color mode and the expanded group-focus view hide the tint.
-The style can change with the observation without affecting the camera.
+not paint. The mount rechecks the palette on ancestor attribute changes,
+system theme changes and map resize. Forced colors, group views that dim
+context, and dated transitions hide the tint. Once a transition ends, the
+mount rechecks the tint against the remaining marks. The style can change
+with the observation without affecting the camera.
 See [NET-12 and NET-S](../spec/network-component-requirements.md).
 
 #### Focused center edges

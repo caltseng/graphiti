@@ -200,8 +200,8 @@ has no collision-free label slot. A stationary roster leaves the map in place.
 For [opt-in band shading](mocks/network/band-shading.svg), tint the full band
 behind its guides, labels, marks and active lines at Fit, Detail and phone
 width. Keep the center clear and the label key and focus cues readable
-without color. Leave the tint off for forced colors and the expanded group
-focus, where dimmed context must not compete with the roster.
+without color. Leave the tint off for forced colors, group views that dim
+the context, and date transitions while marks are fading.
 
 ## Delivery
 

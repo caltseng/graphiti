@@ -140,6 +140,9 @@ test("NET-S: band fills sit below guides, nodes and passive focus lines at deskt
   for (const width of [797, 320]) {
     await t.test(`${width}px`, async (t) => {
       const page = await open(t, { viewport: { width, height: 824 }, reducedMotion: "reduce" });
+      await page.addStyleTag({ content: `[data-bs-theme="dark"] .gn {
+        --gn-panel: #222; --gn-ink: #fff; --gn-muted: #bbb; --gn-accent: #9bf;
+      }` });
       const observations = await page.evaluate(async () => {
         const { layoutNetwork, mountNetwork } = await import("/dist/network-browser.js");
         const { packedNetwork: fixture, packedNetworkOptions: options } = await import("/demo/network-fixtures.mjs");
@@ -165,7 +168,12 @@ test("NET-S: band fills sit below guides, nodes and passive focus lines at deskt
           const layout = { ...options.layout, mode };
           const mounted = mountNetwork(host, data, {
             layout, name: "Band shading", centerEdges: "focused", showDetails: false,
-            presentNode: (node) => node.id === "relay-0-002" ? { label: node.label } : undefined,
+            presentNode(node) {
+              if (node.id === "relay-0-002") return { label: node.label };
+              if (node.id === "thread") return { group: {
+                members: [{ id: "relay-0-002", label: "Relay 1-3" }], relatedNodeIds: ["relay-0-002"],
+              } };
+            },
             presentRing(ring) {
               if (!shade) return;
               if (ring.kind === "threads") return { fill: { color: "#999", opacity: .3 } };
@@ -210,22 +218,28 @@ test("NET-S: band fills sit below guides, nodes and passive focus lines at deskt
             });
           };
           const light = measure();
-          document.documentElement.dataset.theme = "dark";
+          document.documentElement.dataset.bsTheme = "dark";
           await new Promise((resolve) => requestAnimationFrame(resolve));
           const dark = measure();
-          delete document.documentElement.dataset.theme;
-          // Let the theme repaint settle before the next mount and equality comparison.
+          delete document.documentElement.dataset.bsTheme;
           await new Promise((resolve) => requestAnimationFrame(resolve));
+          mounted.value.select({ kind: "node", id: "thread" });
+          const other = scene.querySelector('.gn-node[data-network-group-context="other"]');
+          const groupTintHidden = other && getComputedStyle(other).opacity === "0.6" &&
+            getComputedStyle(layer).visibility === "hidden";
           mounted.value.clearSelection();
+          const tintReturns = getComputedStyle(layer).visibility === "visible";
           shade = false;
           mounted.value.update(data);
-          results.push({ annulus, passive, preset, light, dark, restored: baseline === scene.innerHTML });
+          results.push({ annulus, passive, preset, light, dark, groupTintHidden, tintReturns,
+            restored: baseline === scene.innerHTML });
           mounted.value.destroy();
         }
         return results;
       });
-      for (const { annulus, passive, preset, light, dark, restored } of observations) {
+      for (const { annulus, passive, preset, light, dark, groupTintHidden, tintReturns, restored } of observations) {
         assert.ok(annulus && passive && restored);
+        assert.ok(groupTintHidden && tintReturns, "tint is absent while peer outlines are dimmed by group context");
         assert.deepEqual(preset, ["#123", "#987", "#999"], "empty named and unbanded thread rings can be shaded");
         for (const { opacity, strokeOpacity, label, marks } of [...light, ...dark]) {
           assert.ok(opacity > 0 && opacity <= 1);
@@ -289,6 +303,63 @@ test("NET-PR-D / NET-S: dated packed boundaries and fills refresh without moving
   assert.equal(result.after.fill, null);
   assert.ok(result.after.key.startsWith(`Ring 1: ${result.from}`));
   assert.deepEqual(result.after.bounds, result.before.bounds);
+});
+
+test("NET-S: dated band tint returns after faded marks leave", async (t) => {
+  const page = await open(t, { viewport: { width: 320, height: 824 }, reducedMotion: "no-preference" });
+  await page.addStyleTag({ content: `.gn {
+    --gn-panel: #fff; --gn-ink: #111; --gn-muted: #222; --gn-accent: #333;
+  }` });
+  const first = "2042-06-02", last = "2042-06-06";
+  await page.evaluate(async ({ first, last }) => {
+    const { mountNetwork } = await import("/dist/network-browser.js");
+    const host = document.createElement("main");
+    document.body.replaceChildren(host);
+    const data = {
+      observation: { id: "Relay history" },
+      bands: [{ id: "near", label: "Near" }, { id: "far", label: "Far" }],
+      nodes: [{ id: "hub", role: "center", kind: "relay", label: "Hub" },
+        { id: "peer", role: "peer", kind: "relay", label: "Peer", bandId: "near" }],
+      edges: [],
+      periods: [{ date: first, observedEdgeIds: [], peerBands: { peer: "near" } },
+        { date: last, observedEdgeIds: [], peerBands: { peer: "far" } }],
+    };
+    const result = mountNetwork(host, data, {
+      name: "Relay history", layout: { mode: "packed-rings", nodeRadius: 10, gap: 8 }, stableCamera: true,
+      motion: { level: "full", networkTime: true },
+      presentNode: (node) => node.bandId === "near" ? { stroke: "#949497" } : undefined,
+      presentRing: (ring) => ring.band?.id === "far" ? { fill: { color: "#000", opacity: .4 } } : undefined,
+    });
+    if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+    window.bandHistory = result.value;
+    window.bandHistory.setDate(first);
+  }, { first, last });
+  const fading = page.locator("[data-network-fading]");
+  await fading.waitFor({ state: "detached" });
+  const during = await page.evaluate((date) => {
+    window.bandHistory.setDate(date);
+    const outgoing = document.querySelector(".gn-node[data-network-exiting] .gn-node-shape");
+    const tint = document.querySelector(".gn-band-shading");
+    return { stroke: outgoing?.getAttribute("stroke"), visibility: getComputedStyle(tint).visibility };
+  }, last);
+  assert.deepEqual(during, { stroke: "#949497", visibility: "hidden" });
+  await fading.waitFor({ state: "detached" });
+  const readableTint = () => page.locator(".gn-band-shading path").evaluate((path) => {
+    const { fillOpacity, visibility } = getComputedStyle(path);
+    return { fillOpacity, visibility };
+  });
+  assert.deepEqual(await readableTint(), { fillOpacity: "0.4", visibility: "visible" });
+  await page.evaluate((date) => window.bandHistory.setDate(date), first);
+  await fading.waitFor({ state: "detached" });
+  const snapped = await page.evaluate((date) => {
+    window.bandHistory.setDate(date);
+    const fading = Boolean(document.querySelector("[data-network-fading]"));
+    window.bandHistory.setMotion({ level: "reduced", networkTime: true });
+    return fading;
+  }, last);
+  assert.ok(snapped, "switching to reduced motion finishes an active fade");
+  assert.equal(await fading.count(), 0);
+  assert.deepEqual(await readableTint(), { fillOpacity: "0.4", visibility: "visible" });
 });
 
 test("NET-PR-E/F: stationary packed roster, focus hints, camera updates and Fit", async (t) => {

@@ -1996,6 +1996,9 @@ selects a relay to show its active outline and passive center line; unshaded
 Detail selects a group to show its fan and roster instead. The NET-S browser
 cases measure the effective tints against actual theme colors in both 2D
 layouts and verify the 4.5:1 text and 3:1 outline and active line thresholds.
+They switch the host palette without resizing, verify the tint is hidden
+while group context is dimmed, and check tint recovery when a date fade
+finishes naturally or is shortened by reduced motion.
 
 The recency glide probe on Chromium 145.0.7632.6 (Windows, Ryzen 9 5900HS,
 1440x900) found that scrolling to the radar map also mounted the packed

@@ -66,7 +66,9 @@
 .gn-packed-boundary:where(:not([stroke-width])) { stroke-width: 1.5; }
 /* Resolve the inherited foreground palette without inline style or per-mark layout reads. */
 .gn-band-shading { fill: var(--gn-ink); stroke: var(--gn-muted); color: var(--gn-accent); }
-.gn-focus-view .gn-band-shading { visibility: hidden; }
+.gn-focus-view .gn-band-shading,
+.gn-shaded:has(.gn-node[data-network-group-context="other"]) .gn-band-shading,
+[data-network-fading] > .gn-band-shading { visibility: hidden; }
 @media (forced-colors: active) {
   .gn-band-shading { display: none; }
 }
@@ -199,7 +201,8 @@
 .gn-person-focus-lines .gn-edge-line { stroke: var(--gn-accent); stroke-width: 1.5; }
 .gn-person-focus-lines .gn-person-center-line { stroke: var(--gn-muted); stroke-opacity: .45; }
 @media (forced-colors: none) {
-  .gn-shaded:not(.gn-focus-view) :is(.gn-center-hint, .gn-person-focus-lines .gn-person-center-line) { stroke-opacity: 1; }
+  .gn-shaded:not(.gn-focus-view, :has([data-network-fading], .gn-node[data-network-group-context="other"]))
+    :is(.gn-center-hint, .gn-person-focus-lines .gn-person-center-line) { stroke-opacity: 1; }
 }
 .gn-person-focus-lines.gn-labels-gliding, .gn-person-focus-active :is(.gn-center-hint, [data-network-focus-suppressed]),
 .gn-overflow-leaders.gn-person-focus-active { visibility: hidden; }

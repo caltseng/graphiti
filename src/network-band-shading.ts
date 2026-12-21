@@ -65,8 +65,9 @@ export function networkBandShading(host: HTMLElement, map: HTMLElement, scene: S
     if (!layer || !map.isConnected) return;
     if (!observer) {
       observer = new win.MutationObserver(refresh);
+      observer.observe(scene, { attributeFilter: ["data-network-fading"] });
       for (let ancestor: Element | null = host; ancestor;) {
-        observer.observe(ancestor, { attributeFilter: ["class", "style", "data-theme"] });
+        observer.observe(ancestor, { attributes: true });
         const tree = ancestor.getRootNode();
         ancestor = ancestor.parentElement ?? (tree instanceof win.ShadowRoot ? tree.host : null);
       }
@@ -75,6 +76,7 @@ export function networkBandShading(host: HTMLElement, map: HTMLElement, scene: S
       win.matchMedia("(forced-colors: active)").addEventListener("change", refresh, { signal });
       signal.addEventListener("abort", () => observer?.disconnect(), { once: true });
     }
+    if (scene.hasAttribute("data-network-fading")) return;
     const panel = opaqueRgb(win.getComputedStyle(map).backgroundColor);
     const palette = win.getComputedStyle(layer);
     const ink = opaqueRgb(palette.fill), muted = opaqueRgb(palette.stroke), accent = opaqueRgb(palette.color);
