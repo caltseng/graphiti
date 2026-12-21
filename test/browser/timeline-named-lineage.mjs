@@ -365,6 +365,63 @@ test("A narrow timeline fits a wide caption beside a trailing wire", async t => 
   }
 });
 
+test("A narrow horizontal overview keeps adjacent full captions beside an open half-row", async t => {
+  const page = await pageFor(t, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const spans = {
+    "Schwarzenau Brethren": [[1723, 1723, "Congregationalists"]],
+    Pentecostal: churchHistoryEras.Pentecostal,
+  };
+  await page.evaluate(async spans => {
+    const { createTimeline } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const date = year => ({ value: String(year) });
+    const lanes = Object.keys(spans);
+    const timeline = createTimeline({
+      nodes: lanes.map(id => ({ id, kind: "church" })),
+      edges: [{ id: "junction", source: lanes[0], target: lanes[1], kind: "split" }],
+    }, {
+      lanes: { order: lanes, of: node => node.id },
+      placementOf: () => ({ kind: "interval", start: date(1054), end: { kind: "known", date: date(2009) } }),
+      edgePlacementOf: () => ({ kind: "point", date: date(1560) }),
+      isStructural: () => true,
+    });
+    if (!timeline.ok) throw new Error(JSON.stringify(timeline.diagnostics));
+    const host = document.createElement("div");
+    host.id = "phone-lineage";
+    host.style.setProperty("--gt-height", "685px");
+    document.querySelector("main").prepend(host);
+    mountTimeline(host, timeline.value, {
+      nodeLabel: node => node.id, inspector: false,
+      namedLineage: { defaultOrientation: "horizontal", eraNames: "full" },
+      presentationData: {
+        eras: Object.entries(spans).flatMap(([lane, eras]) => eras.map(([start, end, title]) =>
+          ({ lane, title, start: date(start), end: date(end) }))),
+        headlineRelationships: [{ edgeId: "junction", name: "Junction" }],
+      },
+    });
+  }, spans);
+  const host = page.locator("#phone-lineage"), plot = host.locator(".gt-viewport");
+  await host.locator('[data-gt-reveal="overview"]').waitFor();
+  const titles = Object.values(spans).flat().map(([, , title]) => title).sort();
+  for (const width of [350, 384]) {
+    await host.evaluate((el, width) => { el.style.width = `${width}px`; }, width);
+    await nextFrame(page);
+    const captions = await scanEraCaptions(plot);
+    assert.deepEqual(captions.missing, [], `${width}px host`);
+    assert.deepEqual(captions.invalid, []);
+    assert.deepEqual(captions.named.map(({ actual }) => actual).sort(), titles);
+    for (const { actual, expected } of captions.named) assert.equal(actual, expected);
+    assert.ok(captions.anchored > 0);
+    await plot.evaluate(el => { el.scrollTop = el.scrollHeight; });
+    await nextFrame(page);
+    const visible = await plot.locator('.gt-named-caption').evaluateAll(captions => captions.map(caption =>
+      [...caption.querySelectorAll("text")].map(line => line.textContent).join(" ")));
+    for (const [, , title] of spans.Pentecostal) {
+      assert.ok(visible.includes(title), `${width}px host: ${title} is absent from the fully revealed row`);
+    }
+  }
+});
+
 test("A merger note keeps qualified predecessors distinct from confirmed ones", async t => {
   const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
   await page.evaluate(async () => {

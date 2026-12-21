@@ -345,6 +345,24 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     return 15 + 17 * names + 16 * (headerLines(dates, width - 24) + headerLines(note, width - 24));
   }
 
+  function trackConnections(positions: ReadonlyMap<string, CrossTrack<N>>) {
+    const trackFor = (id: string) => {
+      const node = nodeById.get(id);
+      const era = node && eraFor(node);
+      return positions.get(nodeKey(id)) ?? (era && positions.get(era.id)) ?? (node && positions.get(laneKey(node.lane)));
+    };
+    const landmarks = config.landmarks === false ? [] : typeof config.landmarks === "object" ? config.landmarks : host.landmarks;
+    const titles = new Map((landmarks ?? []).map(item => [item.edgeId, item.name]));
+    return edges.flatMap(connection => {
+      const { id, source, target } = connection.edge.record;
+      const a = trackFor(source), b = trackFor(target);
+      if (!a || !b || a === b) return [];
+      const landmark = titles.get(id);
+      if (a.lane !== b.lane && (!a.node || !b.node) && !landmark) return [];
+      return [{ ...connection, a, b, landmark, top: Math.min(a.at, b.at), bottom: Math.max(a.at, b.at) }];
+    });
+  }
+
   function measureLayout(view: TimelineView, width: number, height: number) {
     const vertical = view.orientation === "vertical";
     const cross = vertical ? width : height;
@@ -381,6 +399,7 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     const headerBudget = Math.min(time - 72, Math.max(110, Math.floor(time * .50)));
     let columnHeaderHeight = inlineHeaders || compactEraHeaders ? 32 : Math.min(110, headerBudget);
     let captionTail = 0;
+    const narrowTails = new Map<string, number>();
     const tracks = items.map(({ item, dates, note, nameWord, wordWidth, inlineWidth }) => {
       let size = vertical ? Math.max(item.node ? measuredWidth : item.era ? 116 : 60, wordWidth + 24, natural) :
         Math.max(item.node ? min * growth : item.era ? 45 : 38, headerHeight(item.name, dates, note, rowWidth), natural);
@@ -402,7 +421,7 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
           size = Math.max(size, Math.min(cross, 20 + 2 * (lines * tiers * captionLine + 2 * captionGap)));
           if (narrowRows) {
             // Text box padding, plot edge, and clearance from the wire at the last date.
-            captionTail = Math.max(captionTail, Math.ceil(word) + 4 * captionGap + wirePadding);
+            narrowTails.set(item.id, Math.ceil(word) + 4 * captionGap + wirePadding);
           } else if (captionWidth >= 350) {
             captionTail = Math.max(captionTail, Math.ceil(word) + 3 * captionGap);
           }
@@ -436,15 +455,22 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     const header = vertical ? columnHeaderHeight : rowWidth;
     const inset = Math.max(0, Math.min(time - 2, header + (inlineHeaders ? 4 : 8)));
     const available = time - inset;
+    const positions = new Map(tracks.map(track => [track.id, track]));
+    const connections = trackConnections(positions);
     let reservedTail = Math.min(captionTail, Math.floor(available * .46));
-    if (narrowRows) {
-      // Do not shrink the axis for a word that would still not fit after the last date.
-      reservedTail = 2 * captionTail > available && captionTail <= available - 64 ? captionTail : 0;
+    // An open half-row already has the full plot width. Do not crowd dated bands
+    // to reserve a trailing shelf unless wires constrain both halves of that row.
+    for (const track of tracks) {
+      const tail = narrowTails.get(track.id);
+      if (tail === undefined || 2 * tail <= available || tail > available - 64) continue;
+      const above = connections.some(({ top, bottom }) => top < track.at && bottom >= track.at);
+      const below = connections.some(({ top, bottom }) => top <= track.at && bottom > track.at);
+      if (above && below) reservedTail = Math.max(reservedTail, tail);
     }
     const tail = Math.max(inlineHeaders ? 4 : 14, reservedTail);
     const length = Math.max(1, time - inset - tail);
     const captionEnd = fullNames ? time - captionGap : inset + length - captionGap;
-    return { tracks, cross, inlineHeaders, header, inset, length, captionEnd, level, end: Math.ceil(at) };
+    return { tracks, positions, connections, cross, inlineHeaders, header, inset, length, captionEnd, level, end: Math.ceil(at) };
   }
 
   function layoutFor(view: TimelineView, width: number, height: number) {
@@ -472,7 +498,7 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     const width = viewport.clientWidth, height = viewport.clientHeight;
     if (width < 1 || height < 1) return;
     const layout = layoutFor(view, width, height);
-    const { cross, header, inset, length } = layout;
+    const { cross, header, inset, length, positions, connections } = layout;
     const visibleLanes = view.focusedLane === undefined ? host.visibleLanes() : [view.focusedLane];
     const listKey = JSON.stringify(visibleLanes);
     if (listKey !== eraListKey) {
@@ -518,7 +544,6 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     const at = (day: number) => inset + scale.project(day);
     const visible = tracks.filter(t => t.at + t.size >= offset - 40 && t.at <= offset + cross + 40);
     const visibleIds = new Set(visible.map(t => t.id));
-    const positions = new Map(tracks.map(t => [t.id, t]));
     const alive = new Set<string>();
     const chart = doc.createDocumentFragment();
     const wireLayer = svgEl(doc, "g", { class: "gt-named-wires" });
@@ -677,26 +702,11 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
       control.remove();
       controls.delete(id);
     }
-    const edgeTrack = (id: string) => {
-      if (positions.has(nodeKey(id))) return nodeKey(id);
-      const node = nodeById.get(id);
-      if (!node) return "";
-      const era = eraFor(node);
-      return era && positions.has(era.id) ? era.id : laneKey(node.lane);
-    };
-    const landmarkList = config.landmarks === false ? [] : typeof config.landmarks === "object" ? config.landmarks : host.landmarks;
-    const titles = new Map((landmarkList ?? []).map(item => [item.edgeId, item.name]));
-    for (const { edge, day, name } of edges) {
-      const { id, source, target, kind } = edge.record;
+    for (const { edge, day, name, a, b, landmark, top, bottom } of connections) {
+      const { id, kind } = edge.record;
+      const from = a.id, to = b.id;
       if (day < view.domain.start || day > view.domain.end) continue;
-      const from = edgeTrack(source), to = edgeTrack(target);
-      const a = positions.get(from), b = positions.get(to);
-      if (!a || !b || a === b) continue;
-      const isLandmark = a.lane !== b.lane && (!a.node || !b.node);
-      const landmark = titles.get(id);
-      if (isLandmark && !landmark) continue;
-      if (!visibleIds.has(from) && !visibleIds.has(to) &&
-          (Math.max(a.at, b.at) < offset || Math.min(a.at, b.at) > offset + cross)) continue;
+      if (!visibleIds.has(from) && !visibleIds.has(to) && (bottom < offset || top > offset + cross)) continue;
       const p = at(day), y1 = a.at + a.size / 2, y2 = b.at + b.size / 2;
       crossings.push({ start: p - wirePadding, end: p + wirePadding,
         from: Math.min(y1, y2) - wirePadding, to: Math.max(y1, y2) + wirePadding });

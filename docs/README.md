@@ -49,7 +49,8 @@ districts** in the Observatory network to compare data changes with M4 on and of
 The **Named timeline lineage** exhibit uses a 1,500-record fictional church-history
 fixture. Its controls demonstrate the [runtime host options](architecture/timeline-levels.md#named-lineage).
 The [historical Chromium fixture](validation.md#dense-split-and-merger-names-a)
-shows the same interaction with full Church History names:
+shows the same interaction with full Church History names, including adjacent
+captions in a narrow horizontal overview:
 
 ![Horizontal Lutheran church rows with three named bodies merging into ELCA.](gallery/named-lineage-churches.png)
 ![Vertical Church History tradition columns with full era captions and dated landmarks.](gallery/named-lineage-overview.png)

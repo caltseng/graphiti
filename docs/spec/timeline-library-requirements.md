@@ -397,7 +397,9 @@ Ongoing traditions and members use `1831–now`, not the current domain's end.
 Neither orientation splits words or truncates names or notes. An era caption
 shows the full name in the band when it fits, or wraps it in nearby free space
 with a leader to that band, without crossing a connector. In full-name mode,
-only eras with no safe visible placement fall back to the band tooltip and
+narrow horizontal plots use the available dated width rather than reserving
+extra space for captions that have an open half-row. Only eras with no
+safe visible placement fall back to the band tooltip and
 the header's Key and lists control. Opening a tradition fits its own extent;
 opening an era fits its own dates with no more than 15% added span. Earlier lifespans still active
 in that view enter from its edge and retain their header names. The time gutter
