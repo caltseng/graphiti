@@ -386,6 +386,16 @@ check, but stress-tier latency is report-only.
 
 ### P0-12: Readable at every zoom
 
+The optional named-lineage calendar uses named rows horizontally and named
+columns vertically. At fit it shows one track per tradition with dated era
+bands and curated cross-tradition landmarks. Focusing or zooming reveals eras
+and then members, without omitting members of the open tradition. A host may
+instead reveal members grouped by era. Names wrap in fixed header chrome
+alongside compact dates and an optional short lineage note. True-date
+connectors, not in-plot captions or glyphs, explain starts, splits and mergers;
+influence is dashed. Selecting a member reports the selection without moving
+the camera. See the [named-lineage design](../design/timeline-named-lineage.md).
+
 The [calendar level framework](../architecture/timeline-levels.md) defines
 visible-span thresholds, hysteresis, and the light/dark token and key
 contracts, including host-supplied month events and context periods. Its

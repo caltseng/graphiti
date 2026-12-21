@@ -29,6 +29,18 @@ contact was canceled.
 
 ### Dense split and merger names (A)
 
+The optional [named-lineage calendar](design/timeline-named-lineage.md) has
+its own [Chromium scenarios](../test/browser/timeline-named-lineage.mjs) in
+the hosted timeline entry point. The 1,500-record fictional fixture covers both
+orientations, the three reveal states, full header fit, era caption clearance,
+a merger joining its successor within 2 CSS pixels, lineage highlighting,
+camera-stable selection, drag panning and runtime options. In the local Windows
+Chromium run at 1440 × 900, interaction-to-settled-paint measurements were
+131/119/109 ms (horizontal) and 140/148/169 ms (vertical) for opening eras,
+opening churches and dragging, respectively, against a 450 ms test ceiling.
+These are fixture results; they do not establish reader comprehension,
+capacity on other browsers, or physical-touch performance.
+
 The [wire browser regression](../test/browser/timeline-wires.mjs) surrounds
 two two-input mergers and a split with 49 dated cards and survey relationships
 across seven lanes. It checks five exact-dated source dots at Fit and at

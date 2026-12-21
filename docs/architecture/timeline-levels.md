@@ -75,6 +75,29 @@ Enabling lineage tracing repaints the selected node's continuation strokes.
 
 ## Host data
 
+### Named lineage
+
+Pass `namedLineage: {}` to `mountTimeline` for named tradition, era and record
+tracks in the calendar presentation, or omit it to keep the existing layout.
+`setNamedLineage(options)` replaces the options without remounting. The
+`TimelineNamedLineageOptions` type is exported from `graphiti/timeline-browser`.
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `reveal` | `"eras-first"` | `"churches-by-era"` skips the era-only level and groups records below era headings. Unassigned records remain visible. |
+| `minRowHeight`, `minColumnWidth` | `62`, `148` | Minimum cross-axis pixels used to decide when to reveal records and size their tracks. Extra tracks use the single cross-axis scrollbar. |
+| `rowHeaderWidth`, `columnHeaderWidth` | `260`, `156` | Horizontal header width (clamped to the viewport) and preferred minimum width of vertical record columns. Names wrap. |
+| `showLineageNote` | `true` | Shows a compact lineage note in each record header. |
+| `landmarks` | `true` | Uses `presentationData.headlineRelationships`; pass `false` or a replacement list of `{ edgeId, name }` entries. |
+| `eraNames` | `"shorten"` | Use the entire supplied name when it fits; `"full"` hides any caption that will not fit. Full text remains in the band tooltip. |
+| `defaultOrientation` | `"horizontal"` | Initial orientation if no initial view is provided; used again on reset. A changed explicit runtime value also switches the current view. |
+
+Supply dated era bands in `presentationData.eras`, a `relationshipPhrase`
+for sentence tooltips, and `nodeLabel` for full names. Use `inspector: false`
+with `onViewChange` to render selection in a host sidebar. In named mode, the
+fixed headers and dated connections replace the in-plot label and split/merger
+glyph guidance below. See [named-lineage design](../design/timeline-named-lineage.md).
+
 Import `TimelinePresentationData<N, E>` from `graphiti/timeline-browser`; the
 canonical typed contract is [`src/timeline-presentation.ts`](../../src/timeline-presentation.ts).
 Every field is optional; curated-group members and headline `edgeId`s refer to

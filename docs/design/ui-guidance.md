@@ -72,6 +72,13 @@ Hosts embedding Graphiti should follow these rules; gallery pages follow them to
 
 ## Charts
 
+For the named-lineage calendar, keep each member's full name, compact dates and
+optional note in a fixed row or column header, never along the time axis.
+Show only traditions at fit and reveal smaller units progressively. Put
+relationship wording in notes, hover text and details; draw starts, splits and
+mergers at their dates without crossing text. Reserve the other scroll axis
+for the host page; selecting a record must not reposition the plot.
+
 9. **One continuous chart.** Never split into stacked panels or repeated axes. "it got split
    into 2 different charts instead of 1 big one, which is what I want"
 10. **One scrollbar.** Never nest scrollers on the same axis; the time axis moves by pan and zoom,

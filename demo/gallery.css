@@ -112,6 +112,8 @@ h2 { font-size: clamp(1.7rem, 3vw, 2.65rem); margin: .2rem 0 .5rem; }
 .mode-note { margin: 0; color: var(--muted); font-size: .85rem; }
 .mode-note:empty { display: none; }
 #dense-registry { --gt-height: clamp(18rem, 80vh, 48rem); }
+#named-timeline { --gt-height: clamp(20rem, 70vh, 39rem); }
+#named-timeline-options input[type="number"] { width: 5ch; }
 /* A 960x700 plot: the timeline adds .75rem padding and a 1px border on each side. */
 #lifespan-registry { --gt-height: clamp(18rem, 80vh, 700px); max-width: calc(960px + 1.5rem + 2px); }
 #dense-density { border: 1px solid var(--rule); border-radius: 2rem; background: var(--wash); color: var(--ink); font: inherit; font-weight: 700; padding: .35rem .9rem; cursor: pointer; }
