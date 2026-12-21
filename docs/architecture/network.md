@@ -100,8 +100,15 @@ and incident-edge lookup. (`NET-PR-03`, `NET-PR-C`)
 
 **Guides and captions.** Draw each lane as a quiet guide, emphasize the last
 as its band's boundary, and keep a distinct dashed boundary for unbanded
-threads. Invoke `presentRing` once per logical band, with its aggregate
-members and outer radius, not per lane. Standard band text (or `Threads`)
+threads. Invoke `presentRing(ring, observation)` once per logical band at
+decoration time, not per lane. In packed mode its typed `ring` argument is
+one of `{ kind: "band", band: NetworkBand, packed: { radius, members } }` or
+`{ kind: "threads", packed: { radius, members } }`. In both variants
+`packed.radius` is the outermost lane's radius and `packed.members` is a
+read-only array of that band's `NetworkPlacement<N>` records in lane/slot
+order. Existing `kind` and `band` access and the observation argument keep
+their meanings; radar callback payloads stay unchanged and omit `packed`.
+Standard band text (or `Threads`)
 remains in the key/legend when no map label is requested. Place a requested
 map label on the outer lane using the existing shared-angle and collision
 rules for the chosen label option. If it cannot fit whole, use the wrapping
