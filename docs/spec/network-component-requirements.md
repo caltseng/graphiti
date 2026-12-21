@@ -3,8 +3,9 @@
 **Status:** pure radial layout and native browser component implemented; not certified.
 The experimental [3D presentation](../architecture/network.md#3d-browser-component)
 uses the same observation contract; see [3D-N](interactive-3d-requirements.md#chart-specific-acceptance).
-`NET` requirements are MVP priorities; alternate layouts, graph analytics and
-live collection are out of scope.
+`NET` requirements describe the baseline and separately identified opt-ins.
+Packed rings are specified below, not implemented. Graph analytics and live
+collection are out of scope.
 
 ## Provenance and boundaries
 
@@ -169,3 +170,48 @@ depth, forward/reverse and cyclic edges, obscured mark selection, and complete
 picker access for both frequency and dense recency. Switching mode retains the
 typed ID and exact source qualifications; nonmetric height and orbit change
 neither the band's definition nor the edge set.
+
+## Packed-rings requirements (planned)
+
+Packed rings are a 2D placement option for a host-classified network. A lane
+is a circle of slots within one logical band, not a new data category. The
+option does not change observation, roles, edge evidence or host ownership.
+See the [geometry and mount contract](../architecture/network.md#packed-rings-contract-planned).
+These targets are acceptance criteria, not measured release guarantees.
+
+| Requirement | Contract | Scenario |
+| --- | --- | --- |
+| NET-PR-01 | Add optional `mode: "radar" \| "packed-rings"` to `NetworkOptions`, also used as `mountNetwork`'s `layout.mode`. The choice is fixed for the mount; no built-in toggle or persistence change. Omission and explicit `"radar"` keep the existing path and output. Unknown modes are diagnostics, not silent fallback. Static SVG and 3D remain radar-only in this rollout. | NET-PR-A |
+| NET-PR-02 | Fill concentric lanes inside-out using chord capacity and deterministic clockwise slots. Peers and assigned threads share a band's code-unit ID ordering. Honor its rotation offset; use a half-slot phase on alternating lanes. Period layouts use the sorted union of eligible IDs per band and leave reserved slots empty when their owners are elsewhere. | NET-PR-B |
+| NET-PR-03 | Separate bands by more than the within-band lane pitch, preserve host order and empty-band boundaries, and use one separate logical outer ring for unbanded threads (also wraps when dense). Extent is a finite centered square from the outer lane, disk radius and padding; Fit includes all base marks. Keep every original route and placement; do not promise edge-obstacle routing. | NET-PR-C |
+| NET-PR-04 | Render lane guides as decorative, distinguish each band's boundary without relying on color, and place at most one label per logical band, including Threads. Reuse label hooks and whole-label/key fallback; any numbering refers to logical bands, never lane count. | NET-PR-D |
+| NET-PR-05 | Preserve selection, focus-only center lines, group captions/counts and configured member fans. Route focus lines from actual packed placements without adding evidence. Preview never changes saved camera state; stationary preview leaves the rendered base transform unchanged. `stableCamera`, resize and explicit Fit keep their existing meanings. | NET-PR-E |
+| NET-PR-06 | Preserve the browser's keyboard controls, named picker, announcements and focus restoration. Packed node order is center, host bands inside-out, then unbanded threads; within each band traverse lane and clockwise slot order. Keep original directed edges in ID order after nodes, subject to existing visibility rules. Fans retain roster order; decorative guides and duplicate labels add no tab stops. | NET-PR-F |
+| NET-PR-07 | Support the target workload without dropping records or eager per-node focus controls. Measure pure geometry, mount-to-painted-Fit and select-to-paint separately on matched fixtures. Keep the synthetic six-band footprint at or below 3,300 layout px across, before viewport scaling or screen-space decoration. | NET-PR-C, NET-PR-G |
+
+### Packed-rings acceptance scenarios
+
+| Scenario | Requirements | Observable outcome |
+| --- | --- | --- |
+| NET-PR-A: Explicit opt-in | NET-PR-01 | Compare against pre-change baselines: omitted and explicit radar have identical layout fields, coordinates, bounds, ordered IDs, route/control points, diagnostics, dated snapshots, static SVG and default browser geometry and interaction output. Radar has no packed-only fields or guides. A bad mode yields `invalid-layout-mode` at `mode`; packed input is not silently projected as radar by a radar-only renderer. |
+| NET-PR-B: Wrap, reorder and reserve | NET-PR-02 | Use exact-capacity and capacity-plus-one cohorts, a mixed-role band, empty slots, finite signed rotation offsets and peer band changes over two dates. Assert each reference radius, slot index, angle and chord clearance within `1e-6` layout units for the fixture; shuffled node/edge arrays do not change output order or coordinates. An ID in the same band across dates has identical coordinates; other members do not slide into a vacated slot. Lane radii and bounds remain unchanged over those dates. |
+| NET-PR-C: Bands, threads and size | NET-PR-03, NET-PR-07 | With one center, six named bands of 14/97/80/110/470/41 records, no unbanded threads, `nodeRadius: 28` and `gap: 40`, require lane counts `2/4/2/2/6/1`, matching square width and height at most 3,300 (reference geometry: about 3,220), and all 813 nodes present. Check radial pitches and pairwise base-disk clearances, then separately add an empty band and enough unbanded threads to wrap: the empty band keeps one lane, assigned threads stay in their bands, and the dashed outer thread band starts beyond every named band. Check bounds and Fit containment, including center-only and empty input, and `invalid-bounds` on unsupported numeric geometry. |
+| NET-PR-D: Guides and labels | NET-PR-04 | At Fit and Detail at 797 and 320 CSS px, assert one boundary per logical band, including empty bands, with no lane spoken or numbered separately. Exercise a long host label and one short label: full text appears exactly once, in a clear in-map slot or in the wrapping key, with the correct band ID and no clipping or overlap with painted content. The key does not move or resize the map. |
+| NET-PR-E: Focus and camera | NET-PR-05 | At both widths, exercise pointer, keyboard, touch and clear on a 12-member group and a 40-member roster. With focus-only lines, assert zero center routes at rest and at most one passive line to the active node when a source route exists; selection wins over transient focus, and no new route is added. Check independent member targets and canonical labels, group name/count ownership, and restored emphasis and display transform on close. Compare saved camera and rendered transforms before preview, after shrinking/growing updates with `stableCamera`, and after explicit Fit; Fit must match a fresh mount for the same bounds and viewport. Repeat stationary preview with reduced motion. |
+| NET-PR-F: Reachability and order | NET-PR-06 | Enumerate the picker and verify exact node/edge IDs and order on shuffled input; check equal names remain distinct, directed names retain endpoint order, and no lane guides or visual label duplicates are focusable. In Chromium and a manual screen-reader pass, verify the named map and chooser, selection announcement, group-to-first-member Tab, next/previous roster order, and Escape/clear focus restoration. Repeat with the gallery's accessible host picker if the native picker is hidden. |
+| NET-PR-G: Capacity and interaction budget | NET-PR-07 | Use a synthetic snapshot of exactly 1,000 nodes (one center, 649 peers, 350 threads) across six bands plus unbanded threads, with 1,500 valid original edges and the rosters from NET-PR-E. At 797×824 and 320×640 CSS px in Windows Chromium with no CPU throttling, target p95 at most 50 ms for pure layout, 500 ms for mount to painted Fit, and 100 ms for ordinary person select to painted update. After five warmups, sample at least 30 runs per operation and viewport, using a fresh mount per mount sample and alternating distinct person IDs for select. Record browser, hardware, sample method, and equivalent radar measurements in [validation](../validation.md); verify complete picker/incident evidence and report any misses before making scale claims. |
+
+### Incremental delivery
+
+1. **Pure geometry PR:** implement option validation, packed lane metadata,
+   placement, reserved slots and bounds. Add model tests for NET-PR-A through
+   NET-PR-C and the model portion of NET-PR-G. Preserve the radar path.
+2. **Browser mount and gallery PR:** render packed guides and labels in the
+   native and offline classic mounts. Add a synthetic exhibit alongside
+   radar, with Fit, Detail and phone design mocks and corresponding captures.
+   Wire interaction and accessibility coverage for NET-PR-D through NET-PR-F.
+3. **Polish and measurements PR:** refine collision and focus behavior against
+   the gallery fixtures; record the Chromium and screen-reader results,
+   compare matched radar measurements, and report any unmet targets. Land each
+   prerequisite before starting the next PR. Host adoption is separate; no
+   Heartbeat changes belong in Graphiti.

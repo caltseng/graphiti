@@ -10,7 +10,7 @@ returns a null center; a nonempty network requires exactly one center.
 The host supplies band IDs, labels and inside-to-outside order, including empty
 bands. Every peer requires a `bandId`. A thread may opt in with the same field,
 for example `{ id: "relay", kind: "group", role: "thread", bandId: "today", label: "Relay" }`.
-It shares exactly the same ring radius as peers in `today`. Named bands may also
+In radar it shares exactly the same ring radius as peers in `today`. Named bands may also
 contain only threads. To place an older or unknown-date group differently, supply
 its exact band ID; Graphiti does not infer dates or classification. An omitted
 thread `bandId` keeps the existing outer ring. `layout.bands[].members` contains
@@ -31,7 +31,7 @@ different configurations; neither distance nor band order implies closeness or
 importance. Original observation, node and edge records are shared read-only
 references, not deep copies; replace records instead of mutating them.
 
-Within a ring, IDs sort by code-unit order; positions are equally spaced clockwise
+In the default radar layout, IDs within a ring sort by code-unit order; positions are equally spaced clockwise
 from the top or from the band's optional finite `rotationOffset` in radians.
 For two adjacent bands with the same count `n`, a relative offset of `Math.PI / n`
 staggers straight center spokes halfway between inner marks. This is a placement
@@ -50,6 +50,77 @@ do not guarantee cross-edge or edge-node collision avoidance. Renderers own
 endpoint clipping, markers, label treatment, and hit targeting. Layout does
 not implement camera/state persistence or accessible controls. See the
 [coverage breakdown](../spec/network-component-requirements.md#model-coverage).
+
+## Packed-rings contract (planned)
+
+See [NET-PR-01 through NET-PR-07](../spec/network-component-requirements.md#packed-rings-requirements-planned).
+Pass `{ nodeRadius: 28, gap: 40, mode: "packed-rings" }` to the pure model, or
+the same object as the browser mount's `layout`. The packed result adds a
+`mode: "packed-rings"` discriminator and `lanes` on each band and on `threads`
+when present. A lane exposes its `radius`, `slotCount` (allocated IDs including
+reservations), and `members` in occupied slot order. Band and thread aggregate
+`members` flatten those lanes, and their `radius` is the outermost lane for the
+boundary guide. Omitting the mode or passing `"radar"` returns the original
+shape. Static SVG and the spatial mount do not render packed layouts in this
+rollout; reject a packed layout or option at those boundaries rather than
+drawing a misleading single circle. (`NET-PR-01`, `NET-PR-A`)
+
+**Geometry.** Define `spacing = 2 * nodeRadius + gap` and
+`pitch = spacing * (1 + 1e-9)`. Start the first lane at `pitch` from the center.
+For lane radius `r`, capacity is `floor(Math.PI / Math.asin(spacing / (2 * r)))`:
+the maximum slot count whose adjacent chord is at least `spacing`. Check
+the chord at the integer boundary to guard against rounding. Take up to
+that many IDs, then advance by `pitch - gap / 4` if more IDs remain. This
+preserves the full requested gap along each lane and at least three quarters
+of it between disks on different lanes of the same band, independent of phase.
+Let `m` be the number of allocated IDs in this lane, not its capacity; for
+zero-based slot `i`, use angle `rotationOffset % (2 * Math.PI) + 2 * Math.PI *
+(i + (laneIndex % 2) / 2) / m`, measured clockwise from top. The lane index
+starts at zero in each band and rotation defaults to zero. Use `x = r * sin(angle)`
+and `y = -r * cos(angle)`. A partial lane spreads its slots around the full
+circle; an empty lane has no angles. Sort IDs by code unit, mixing peers and
+assigned threads. Period scrubbing partitions the sorted per-band union of
+snapshot and period IDs once; layout each occupied ID in its reserved slot
+without packing away holes. Moves between bands use the destination's reserved
+slot; existing period transitions and undated-edge semantics remain.
+(`NET-PR-02`, `NET-PR-B`)
+
+**Boundaries and Fit.** Start each subsequent band `pitch + gap / 4` beyond
+the preceding band's final lane. Keep one empty lane for an empty named band.
+If there are unbanded threads, append one logical outer thread band using the
+same wrapping rule, code-unit order and zero offset; otherwise `threads` is
+`null`. Let `outerRadius` be the final lane radius, or zero when there are no
+lanes. The square bounds run from `-extent` to `extent` on both axes with
+`extent = outerRadius + nodeRadius + gap / 4`. Decorations are screen-space
+concerns, not model bounds. Reject non-finite dimensions or precision that
+cannot support distinct, separated lanes and slots with `invalid-bounds`;
+do not truncate or retry in radar. Keep the existing route calculation from
+the actual endpoint positions, with unchanged direction, control-point policy
+and incident-edge lookup. (`NET-PR-03`, `NET-PR-C`)
+
+**Guides and captions.** Draw each lane as a quiet guide, emphasize the last
+as its band's boundary, and keep a distinct dashed boundary for unbanded
+threads. Invoke `presentRing` once per logical band, with its aggregate
+members and outer radius, not per lane. Standard band text (or `Threads`)
+remains in the key/legend when no map label is requested. Place a requested
+map label on the outer lane using the existing shared-angle and collision
+rules for the chosen label option. If it cannot fit whole, use the wrapping
+key outside the drawing area. Number only logical bands where numbering is
+already used. Preserve verbatim text and band ID, and keep guides out of hit
+testing and the accessibility tree. (`NET-PR-04`, `NET-PR-D`)
+
+**Interaction.** A compact lane neither changes the current selection nor
+creates new edges. Focus-only center lines and fan connectors start from
+actual marks; transient focus and selection precedence, roster modes, counts,
+and label collision/fallback behavior follow the existing mount options.
+Fit targets the packed base bounds; an existing fit-style fan may adjust only
+the temporary display camera, while stationary preview never moves it.
+Preserve `stableCamera` across updates as documented below. Keep the existing
+keyboard map and named picker; in packed mode give the picker the model's
+center/band/lane/slot order and then the ID-ordered eligible directed edges.
+Group member controls retain host order and focus restoration. Do not expose
+individual lane guides as tab stops or duplicate reading stops.
+(`NET-PR-05`, `NET-PR-E`; `NET-PR-06`, `NET-PR-F`)
 
 ## Static SVG
 
