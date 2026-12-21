@@ -2156,7 +2156,8 @@ and camera transform match the baseline exactly. Captions clear one
 another and the plot edges; the narrow rendition uses ellipses and longer
 leaders than the sparse mock. With the phone's 12-member roster open, 17
 names fit on the plot and 37 continue below it without covering the roster.
-The group count qualifier remains exact.
+The group count qualifier remains exact. In the integrated mount, switching
+to 3D hides the continuation and returning to 2D restores it.
 
 The selected synthetic peer has four passive straight connectors, to the
 center and three groups related by a roster ID, a graph edge, and an

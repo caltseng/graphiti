@@ -1417,11 +1417,13 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       selectionDismissed = false;
     },
     view(next: Camera, selected: string | undefined, enabled: boolean, refreshed = false) {
+      const restorePriorityLabels = Boolean(groupRail && root.hidden);
       root.hidden = !enabled || (!readableLabels && !groups.length && !nodeBadges.length && !paintBandLabels && !personLines);
       if (root.hidden) {
         setPersonFocus();
         cancelIntent();
         if (bandOverflow) bandOverflow.hidden = true;
+        if (groupRail) groupRail.hidden = true;
         for (const { connector } of recordCaptions) connector.setAttribute("visibility", "hidden");
         if (focusView && paintedGroup !== undefined) {
           roster = [];
@@ -1439,7 +1441,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       camera = next;
       chosen = selected;
       if (changed || refreshed) project();
-      draw(refreshed, changed);
+      draw(refreshed || restorePriorityLabels, changed);
     },
   };
 }

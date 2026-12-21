@@ -396,6 +396,23 @@ test("NET-R: person focus stays in the map and every visible group keeps its nam
       });
       await picker.selectOption(key("node", "p0"));
       assert.equal(await verifyFocus("Direct edge omitted"), 3, "The host can remove only the center link");
+
+      if (width === 320) {
+        await page.evaluate(async () => {
+          window.focusDashboard.handle.destroy();
+          const { mountNetwork3D } = await import("/dist/network-3d.js");
+          window.GraphitiNetwork = { mountNetwork: (host, data, options) =>
+            mountNetwork3D(host, data, { ...options, initialMode: "2d" }) };
+        });
+        await page.evaluate(focusDashboard, { ...fixture, priorityGroups: true });
+        await waitForMapLayout(map);
+        const rail = host.locator(".gn-priority-group-rail");
+        assert.ok(await rail.isVisible(), "Saturated labels are present in the integrated 2D view");
+        assert.ok(await page.evaluate(() => window.focusDashboard.handle.setMode("3d")));
+        assert.equal(await rail.isVisible(), false, "The 2D label rail does not persist in 3D");
+        assert.ok(await page.evaluate(() => window.focusDashboard.handle.setMode("2d")));
+        await rail.waitFor({ timeout: 6_000 });
+      }
     });
   }
 });
