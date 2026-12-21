@@ -43,21 +43,50 @@ capacity on other browsers, or physical-touch performance.
 
 Readability coverage checks overview, opened tradition, and opened era in both
 orientations, including a lane scroll, the era-span margin, and caption clearance.
-The Church History-shaped gallery and the 109-record Observatory model with
-synthetic eras produce [hosted screenshot artifacts](../.github/workflows/timeline-browser.yml).
-Compared with the December 21, 2026 live Church History captures, the vertical
-gallery shows wrapped captions or list fallbacks instead of clipped words, uses
-`–now` for ongoing dates, and separates the time gutter from the scrolling headers.
-The opened era uses an era-sized window instead of the full historical range, and
-merger notes name the successor. The gallery is not a pixel-matched replay of
-the live data, and no live horizontal baseline was supplied.
+The [hosted Chromium workflow](../.github/workflows/timeline-browser.yml)
+captures the gallery, the Observatory timeline, and a fixture with 33 public
+Church History era titles and representative relationships. The historical
+fixture checks full text by band ID, including repeated titles, and ensures
+captions and their leaders stay clear of wires. A compact vertical fixture also
+checks the visible date on a wrapped header and painted clearance where a
+connector sits beside a band in the leading plot margin. A narrow horizontal
+fixture checks that a wide caption fits after the trailing wire when there is
+room to reserve a margin, before the wire when only that side fits, and remains
+available in the band's tooltip when neither side can fit the full word. The
+historical matrix covers both orientations at
+1440×900, 1227×870 at 1.5× scale, 390×844, and 844×390. In Windows Chromium
+all eight layouts show all 33 overview captions and all three opened Lutheran
+era captions without ellipses or split words. Opening a tradition took
+65–84 ms; opening an era took 52–98 ms (450 ms ceiling). The opened
+1960–2001 era retains its own date window, shows `1988–now` for ELCA, and
+names all three recorded predecessor bodies in one note.
+
+The [hosted Ubuntu phone case](https://github.com/caltseng/graphiti/actions/runs/50901986927/job/157124517003)
+omitted eight horizontal captions before the wide-font fix. Verdana in local
+Chromium reproduced seven omissions at the same width, including cases where
+a wire covered the end of the band. With the measured trailing room for a word
+and leaders that clear the wire at their start, the same proxy showed all 33
+captions. The trailing room is not reserved on narrow plots where a whole word
+already fits beside a centered connector. The wide-font landscape case also
+checks that a leader may resume at the edge of a wire's clearance when the
+gap is small, but that no painted segment crosses a wire. The hosted fixture
+uses the platform font and checks header fit after the opened-era scroll paint.
+
+The [ChurchTree gate on Graphiti #201](https://github.com/caltseng/churchtree/actions/runs/50892029856)
+reported 17 omitted names at 1440×900 in horizontal time, including “Synod
+mergers and realignment.” The same ChurchTree revision and Graphiti pin
+omitted 16 in Windows Chromium at that size. With only the renderer and
+stylesheet substituted, the unchanged named-layout assertions reported zero
+omissions, ellipses, or split words. Lutheran, Baptist, and Methodist
+passed the tradition and era drill at the same four sizes in both
+orientations. This is a local substitution, not a downstream deployment.
 
 The named-lineage P0-05 regression measures the date under the pointer or
 moving pinch midpoint from eras to churches at 390 px viewport width.
 The longer church header changes the plot inset; local Chromium measured
 0 CSS px of date drift for Ctrl+wheel and emulated pinch against the 2 CSS px
 allowance. A scrolled church-level wheel zoom also holds the date and position
-within the same church column as it grows (0.32 CSS px cross-axis drift).
+within the same church column as it grows (0.15 CSS px cross-axis drift).
 
 The [wire browser regression](../test/browser/timeline-wires.mjs) surrounds
 two two-input mergers and a split with 49 dated cards and survey relationships

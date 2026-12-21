@@ -12,8 +12,9 @@ three reading states in both orientations:
 On a narrow display the plot keeps its time axis and exposes additional
 tracks through one cross-axis scrollbar. Header text wraps instead of
 colliding with adjacent tracks. Vertical headers share a height that grows
-to fit wrapped names, dates, and optional notes above the plot. In short
-embeds, columns widen to reserve time-axis space. At the shortest heights,
+to fit wrapped names, dates, and optional notes above the plot. Short full-name
+era views keep the name and dates stacked when they cannot fit side by side
+in a fully visible column. At the shortest heights,
 names, dates, and notes sit side by side when they fit. Otherwise the header
 wraps the full name across up to two lines; the complete information remains
 available through the header's accessible label and the chart lists. If a
@@ -38,20 +39,31 @@ at focus or twice fit and puts them under era headings. Larger names or more
 tracks can still require the cross-axis scrollbar, and dense groups can
 reveal through the zoom controls. Activating an era instead opens churches
 directly, brings its tradition into view across the lanes, and fits the era's
-own range with 5% margin on each end. Earlier
+own range with 4.5% margin on each end. Earlier
 lifespans that still intersect the range enter at the plot edge, without a
 false start marker. Their original dates remain in their headers. The Zoom out
 button from the opened era restores the previous time window.
 
 Connect the date on the source track to the same date on the destination.
 Join a predecessor's end to its merger and a successor's start when needed;
-use a dashed stroke for influence. Try the entire era caption in the band first,
-then wrap it in clear space beside the band. Only shorten after both attempts
-fail. Placement is limited to the visible part of each track. A title that has
-no safe placement remains in its band tooltip and in the
-keyboard-accessible Eras list behind Key and lists. Never cross a connector or
-another caption. Dates read `1831–now` for ongoing traditions and churches;
-lineage notes end with a named counterpart or are omitted.
+use a dashed stroke for influence. Place full era captions that fit in their
+bands first. For short bands, wrap the whole name between words in clear space
+on the same track and use a thin leader to show which band it belongs to.
+Keep caption text clear of relationship connectors. Prefer a continuous leader;
+if a dated connector blocks its route, leave a gap in the leader so the connector
+stays intact. If a wire covers a short band, start the visible part of the leader
+immediately beyond the wire, aligned with the band. Full-name mode reserves
+space on the cross axis so phone readers can scroll to additional tracks without
+shrinking the type. If the longest word cannot fit beside a centered connector
+in a narrow horizontal plot, reserve room for that word after the last dated
+mark without collapsing the time axis. Only shorten after both placement
+attempts fail and the host allows shortening. With no safe placement in the
+visible part of its track, the full title remains in its band tooltip and in the
+keyboard-accessible Eras list behind Key and lists. Dates read `1831–now` for
+ongoing traditions and churches. A merger successor's note names all recorded
+predecessors together. Dashed merger links use cautious wording and mark
+custom phrases as unconfirmed rather than asserting them as fact. A
+predecessor still names its successor.
 Hover and keyboard focus emphasize the member and its displayed neighbors.
 Activation from a header, bar, or list reports the selected member to the
 existing details consumer. A selection hidden at a coarser level stays in

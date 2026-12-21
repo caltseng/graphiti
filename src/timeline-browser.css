@@ -266,6 +266,7 @@
 .graphiti-timeline .gt-named-dim { opacity: .25; }
 .graphiti-timeline .gt-named-grid { stroke: var(--gt-border); opacity: .65; }
 .graphiti-timeline .gt-named-band { fill: var(--gt-named-ink); fill-opacity: .27; cursor: pointer; pointer-events: auto; }
+.graphiti-timeline .gt-named-era-leader { stroke: var(--gt-muted, currentColor); stroke-width: 1px; pointer-events: none; }
 .graphiti-timeline .gt-named-era {
   font: 600 12px system-ui, sans-serif;
   fill: var(--gt-ink);

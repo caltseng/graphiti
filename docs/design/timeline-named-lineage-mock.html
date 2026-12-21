@@ -25,6 +25,7 @@
   .track { stroke-linecap: round; pointer-events: stroke }
   .link { fill: none; pointer-events: stroke }
   .eras { fill: #294239; font-weight: 600; pointer-events: none }
+  .era-leader { stroke: #387565; fill: none; pointer-events: none }
   .header { position: absolute; z-index: 1; background: #f3f1e9; border: 0; border-radius: 0; text-align: left; padding: 7px 10px; white-space: normal; display: flex; flex-direction: column; justify-content: center; gap: 3px; border-left: 3px solid var(--ink); border-bottom: 1px solid #e0e1d7 }
   .v .header { border-left: 0; border-top: 3px solid var(--ink); border-right: 1px solid #e0e1d7 }
   .header strong { font-size: 13px }
@@ -75,7 +76,7 @@ const churches = [
   ['alc', 'American Lutheran Church', 1960, 1988, 'Joined the ELCA'],
   ['lca', 'Lutheran Church in America', 1962, 1988, 'Joined the ELCA'],
   ['aelc', 'Association of Evangelical Lutheran Churches', 1976, 1988, 'Left the Missouri Synod'],
-  ['elca', 'Evangelical Lutheran Church in America', 1988, now, 'Merger of three churches'],
+  ['elca', 'Evangelical Lutheran Church in America', 1988, now, 'Merged from American Lutheran Church, Lutheran Church in America, and Association of Evangelical Lutheran Churches'],
   ['lcmc', 'Lutheran Congregations in Mission for Christ', 2001, now, 'Left the ELCA']
 ];
 const detailedLinks = [
@@ -122,7 +123,7 @@ function draw() {
   const headHeight = detail ? 118 : overview ? 64 : 90;
   const axis = 45;
   const availableCross = horizontal ? viewport.clientHeight - 22 : viewport.clientWidth - axis;
-  const minimum = horizontal ? (overview ? (narrow ? 53 : 39) : detail ? (narrow ? 112 : 56) : 64) : (overview ? 108 : detail ? 146 : 162);
+  const minimum = horizontal ? (overview ? (narrow ? 178 : 104) : detail ? (narrow ? 112 : 74) : 82) : (detail ? 146 : 238);
   const slot = Math.max(minimum, availableCross / items.length);
   const width = horizontal ? viewport.clientWidth : Math.ceil(axis + slot * items.length);
   const height = horizontal ? Math.ceil(22 + slot * items.length) : viewport.clientHeight;
@@ -145,6 +146,8 @@ function draw() {
   svg.setAttribute('aria-label', 'Timeline plot');
   chart.append(svg);
   const line = (a, b, attrs, parent) => paint('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], ...attrs }, null, parent);
+  const mask = paint('mask', { id: 'leader-clearance', maskUnits: 'userSpaceOnUse', x: 0, y: 0, width, height }, null, paint('defs', {}));
+  paint('rect', { width, height, fill: 'white' }, null, mask);
   const step = overview && narrow && horizontal ? 250 : 100;
   for (let year = Math.ceil(from / step) * step; year <= now; year += step) {
     const p = time(year);
@@ -200,23 +203,33 @@ function draw() {
     head.addEventListener('blur', () => activate());
     if (b < from) return;
     if (!bands) line(point(time(Math.max(from, a)), c), point(time(b), c), { class: 'track', stroke: ink, 'stroke-width': detail ? 5 : 3, opacity: detail ? 1 : .45 }, mark);
-    for (const [k, [title, s, e, short = title]] of (bands ?? []).entries()) {
+    for (const [k, [title, s, e]] of (bands ?? (!detail && !overview ? [[name, a, b]] : [])).entries()) {
       const begin = time(s), extent = time(e) - begin;
       const [x, y] = point(begin, c - 13);
       const band = paint('rect', { x, y, width: horizontal ? extent : 26, height: horizontal ? 26 : extent, rx: 3, fill: ink, opacity: k % 2 ? .16 : .25 }, null, mark);
       paint('title', {}, title, band);
-      const [lx, ly] = point(begin + 5, horizontal ? c + 4 : c);
-      const full = horizontal ? extent > title.length * 6.2 + 9 : extent > 23;
-      if (horizontal && (full || extent > short.length * 6.2 + 9)) paint('text', { x: lx, y: ly, class: 'eras' }, full ? title : short, mark);
-      if (!horizontal && full) {
-        const words = short.split(' '), lines = [''];
-        for (const word of words) {
-          if ((lines.at(-1) + ' ' + word).length > 15 && lines.at(-1)) lines.push(word);
-          else lines[lines.length - 1] = (lines.at(-1) + ' ' + word).trim();
-        }
-        if (extent >= lines.length * 13 + 4) lines.forEach((text, n) =>
-          paint('text', { x: lx, y: ly + 11 + n * 13, class: 'eras', 'text-anchor': 'middle', 'paint-order': 'stroke', stroke: '#fcfbf7', 'stroke-width': 3 }, text, mark));
+      if (horizontal && extent > title.length * 6.2 + 10) {
+        paint('text', { x: begin + 5, y: c + 4, class: 'eras' }, title, mark);
+        continue;
       }
+      const max = horizontal ? (narrow ? 21 : 31) : 15;
+      const lines = [];
+      for (const word of title.split(' ')) {
+        if (lines.length && lines.at(-1).length + word.length + 1 <= max) lines[lines.length - 1] += ` ${word}`;
+        else lines.push(word);
+      }
+      const side = k % 2 ? -1 : 1;
+      const anchor = begin + extent / 2;
+      const span = Math.max(...lines.map(text => text.length)) * 6.4;
+      const lx = horizontal ? Math.max(t0, Math.min(t1 - span, anchor - span / 2)) : c + side * 64;
+      const ly = horizontal ? c + (side < 0 ? -18 - 14 * (lines.length - 1) : 28) :
+        Math.max(t0 + 12, Math.min(t1 - 14 * (lines.length - 1), anchor - 7 * (lines.length - 1)));
+      line(point(anchor, c + side * 13), horizontal
+        ? [Math.max(lx, Math.min(lx + span, anchor)), side < 0 ? ly + 14 * (lines.length - 1) + 4 : ly - 12]
+        : [lx - side * (span / 2 + 3), Math.max(ly - 8, Math.min(ly + 14 * (lines.length - 1), anchor))],
+      { class: 'era-leader', mask: 'url(#leader-clearance)' }, mark);
+      lines.forEach((text, n) => paint('text', { x: lx, y: ly + n * 14, class: 'eras',
+        'text-anchor': horizontal ? 'start' : 'middle', 'paint-order': 'stroke', stroke: '#fcfbf7', 'stroke-width': 3 }, text, mark));
     }
     if (detail && a >= from) {
       const [cx, cy] = point(time(a), c);
@@ -232,6 +245,7 @@ function draw() {
     const at = time(year);
     const p = point(at, center(items.findIndex(i => i.id === a)));
     const q = point(at, center(items.findIndex(i => i.id === b)));
+    line(p, q, { stroke: 'black', 'stroke-width': 7 }, mask);
     const wire = line(p, q, { class: 'link', stroke: '#275c52', 'stroke-width': overview ? 1.4 : 2, 'stroke-dasharray': kind === 'Influence' ? '4 3' : '' });
     const hit = line(p, q, { class: 'link', stroke: 'transparent', 'stroke-width': 12 });
     hit.addEventListener('pointermove', e => {
