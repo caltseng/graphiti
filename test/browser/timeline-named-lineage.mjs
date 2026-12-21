@@ -191,7 +191,7 @@ for (const orientation of ["horizontal", "vertical"]) {
     assert.equal(geometry.cross, geometry.track);
     await successor.hover();
     assert.equal(await host.locator('[data-gt-lineage-node="american"]').evaluate(el => el.classList.contains("gt-named-dim")), false);
-    assert.equal(await host.locator('[data-gt-lineage-node="northern"]').evaluate(el => el.classList.contains("gt-named-dim")), true);
+    assert.equal(await host.locator('[data-gt-lineage-node="valley"]').evaluate(el => el.classList.contains("gt-named-dim")), true);
     const before = await host.locator(".gt-range").textContent();
     await successor.click();
     assert.equal(await host.locator(".gt-range").textContent(), before);
