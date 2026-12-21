@@ -95,6 +95,27 @@ async function checkEraSpan(host, start, end) {
   assert.ok(ratio >= 1 && ratio <= 1.15, `Era uses ${ratio} times its dated span`);
 }
 
+async function scrollToTrack(plot, name) {
+  await plot.evaluate(async (el, name) => {
+    const vertical = el.dataset.orientation === "vertical";
+    const axis = vertical ? "scrollLeft" : "scrollTop", size = vertical ? el.clientWidth : el.clientHeight;
+    const limit = (vertical ? el.scrollWidth : el.scrollHeight) - size;
+    for (let offset = 0; ; offset = Math.min(limit, offset + size / 2)) {
+      el[axis] = offset;
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const viewport = el.getBoundingClientRect();
+      const from = vertical ? viewport.left + el.clientLeft : viewport.top + el.clientTop;
+      if ([...el.querySelectorAll("[data-gt-track]")].some(header => {
+        const bounds = header.getBoundingClientRect();
+        return header.getAttribute("aria-label") === name &&
+          (vertical ? bounds.right : bounds.bottom) > from &&
+          (vertical ? bounds.left : bounds.top) < from + size;
+      })) return;
+      if (offset >= limit) throw new Error(`Track ${name} was not visible`);
+    }
+  }, name);
+}
+
 // Public era titles and spans from ChurchTree's Church History presentation at 0360327.
 // Only the Lutheran merger records and representative junctions are needed to reproduce this layout.
 const churchHistoryEras = {
@@ -200,6 +221,87 @@ async function scanEraCaptions(plot) {
   });
 }
 
+async function compactVerticalLineage(t) {
+  const page = await pageFor(t);
+  await page.evaluate(async () => {
+    const { createTimeline } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const date = year => ({ value: String(year) });
+    const lanes = ["Western", "Central", "Eastern"];
+    const nodes = lanes.map(lane => ({ id: lane, lane, kind: "church" }));
+    const edges = [{ id: "edge-at-start", source: "Western", target: "Central", kind: "split" }];
+    const timeline = createTimeline({ nodes, edges }, {
+      lanes: { order: lanes, of: node => node.lane },
+      placementOf: () => ({ kind: "interval", start: date(1800), end: { kind: "known", date: date(2000) } }),
+      edgePlacementOf: () => ({ kind: "point", date: date(1802) }),
+      isStructural: () => true,
+    });
+    if (!timeline.ok) throw new Error(JSON.stringify(timeline.diagnostics));
+    const host = document.createElement("div");
+    host.id = "compact-lineage";
+    host.style.width = "284px";
+    host.style.setProperty("--gt-height", "280px");
+    document.querySelector("main").prepend(host);
+    const chart = mountTimeline(host, timeline.value, {
+      nodeLabel: node => node.lane, inspector: false,
+      namedLineage: { defaultOrientation: "vertical", eraNames: "full" },
+      presentationData: {
+        eras: [
+          { lane: "Central", title: "Regional union", start: date(1800), end: date(1800) },
+          { lane: "Central", title: "National assemblies and regional church governance", start: date(1850), end: date(1972) },
+        ],
+        headlineRelationships: [{ edgeId: "edge-at-start", name: "First split" }],
+      },
+    });
+    chart.setView({ ...chart.getView(), domain: { start: Date.UTC(1800, 0, 1) / 86400000, end: Date.UTC(2000, 0, 1) / 86400000 } });
+  });
+  const host = page.locator("#compact-lineage"), plot = host.locator(".gt-viewport");
+  await host.locator('[data-gt-reveal="overview"]').waitFor();
+  return { page, host, plot };
+}
+
+test("A fully visible compact vertical era header keeps its dates", async t => {
+  const { page, host, plot } = await compactVerticalLineage(t);
+  await plot.evaluate(el => { el.scrollLeft = el.clientWidth / 2; });
+  await nextFrame(page);
+  await host.getByRole("button", { name: "Central", exact: true }).press("Enter");
+  await host.locator('[data-gt-reveal="eras"]').waitFor();
+  await plot.evaluate(el => { el.scrollLeft = el.scrollWidth; });
+  await nextFrame(page);
+  const header = host.getByRole("button", { name: "National assemblies and regional church governance", exact: true });
+  assert.ok(await header.evaluate(el => {
+    const viewport = el.closest(".gt-viewport");
+    const left = viewport.getBoundingClientRect().left + viewport.clientLeft;
+    const bounds = el.getBoundingClientRect();
+    return bounds.left >= left - 1 && bounds.right <= left + viewport.clientWidth + 1;
+  }));
+  assert.ok(await header.getByText("1850\u20131972", { exact: true }).isVisible());
+  await checkHeaders(host);
+});
+
+test("An era caption leader clears a wire in the leading plot margin", async t => {
+  const { page, plot } = await compactVerticalLineage(t);
+  await plot.evaluate(el => { el.scrollLeft = el.clientWidth; });
+  await nextFrame(page);
+  const result = await plot.evaluate(el => {
+    const wire = el.querySelector('[data-gt-lineage-edge="edge-at-start"]');
+    const band = el.querySelector('.gt-named-band[data-gt-era="era:0"]');
+    const wireY = wire.getPointAtLength(0).y, wireEnd = wire.getPointAtLength(wire.getTotalLength()).x;
+    const bandEnd = band.y.baseVal.value + band.height.baseVal.value;
+    const segments = [...el.querySelectorAll('.gt-named-caption[data-gt-era="era:0"] line')];
+    const pad = (parseFloat(getComputedStyle(wire).strokeWidth) +
+      parseFloat(getComputedStyle(segments[0] ?? wire).strokeWidth)) / 2;
+    const overlaps = segments.some(({ x1, x2, y1, y2 }) => {
+      const start = y1.baseVal.value - wireY, end = y2.baseVal.value - wireY;
+      const distance = start * end <= 0 ? 0 : Math.min(Math.abs(start), Math.abs(end));
+      return distance < pad && Math.min(x1.baseVal.value, x2.baseVal.value) < wireEnd + pad;
+    });
+    return { bandEnd, wireY, segments: segments.length, overlaps };
+  });
+  assert.ok(Math.abs(result.bandEnd - result.wireY) < 1, JSON.stringify(result));
+  assert.ok(result.segments > 0 && !result.overlaps, JSON.stringify(result));
+});
+
 for (const orientation of ["horizontal", "vertical"]) for (const [width, height] of [[1440, 900], [1227, 870], [390, 844], [844, 390]]) {
   test(`Church History keeps full era captions and all merger predecessors (${orientation}, ${width}px)`, async t => {
     const phone = Math.min(width, height) < 500;
@@ -261,24 +363,13 @@ for (const orientation of ["horizontal", "vertical"]) for (const [width, height]
     await host.locator('[data-gt-reveal="overview"]').waitFor();
     await capture(host, orientation, `church-history-${width}-overview`);
     await captions(Object.values(churchHistoryEras).flat().length);
-    const revealTrack = async name => {
-      await plot.evaluate(async (el, { name, vertical }) => {
-        const axis = vertical ? "scrollLeft" : "scrollTop", size = vertical ? el.clientWidth : el.clientHeight;
-        const limit = (vertical ? el.scrollWidth : el.scrollHeight) - size;
-        for (let offset = 0; ; offset = Math.min(limit, offset + size / 2)) {
-          el[axis] = offset;
-          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-          if ([...el.querySelectorAll("[data-gt-track]")].some(header => header.getAttribute("aria-label") === name)) return;
-          if (offset >= limit) throw new Error(`Track ${name} was not mounted`);
-        }
-      }, { name, vertical: orientation === "vertical" });
-      return () => host.getByRole("button", { name, exact: true }).press("Enter");
-    };
-    const traditionMs = await paintTime(host, await revealTrack("Lutheran"),
+    await scrollToTrack(plot, "Lutheran");
+    const traditionMs = await paintTime(host, () => host.getByRole("button", { name: "Lutheran", exact: true }).press("Enter"),
       host.locator('[data-gt-reveal="eras"]'));
     await captions(churchHistoryEras.Lutheran.length);
     await capture(host, orientation, `church-history-${width}-eras`);
-    const eraMs = await paintTime(host, await revealTrack("Synod mergers and realignment"),
+    await scrollToTrack(plot, "Synod mergers and realignment");
+    const eraMs = await paintTime(host, () => host.getByRole("button", { name: "Synod mergers and realignment", exact: true }).press("Enter"),
       host.locator('[data-gt-reveal="churches"]'));
     await checkEraSpan(host, 1960, 2001);
     const successor = host.locator('.gt-named-header[data-gt-lineage-node="elca"]');
@@ -712,6 +803,7 @@ test("Named lineage options update the same gallery mount", async t => {
   await nextFrame(page);
   assert.ok(!(await host.locator(".gt-named-era").allTextContents()).some(text => text.endsWith("\u2026")));
   await form.getByLabel("Reveal").selectOption("churches-by-era");
+  await scrollToTrack(plot, "Lutheran");
   await host.getByRole("button", { name: "Lutheran", exact: true }).click();
   await host.locator('[data-gt-reveal="churches"]').waitFor();
   assert.ok(await host.locator('[data-gt-track^="era:"]').count());

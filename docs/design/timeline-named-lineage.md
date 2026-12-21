@@ -12,8 +12,9 @@ three reading states in both orientations:
 On a narrow display the plot keeps its time axis and exposes additional
 tracks through one cross-axis scrollbar. Header text wraps instead of
 colliding with adjacent tracks. Vertical headers share a height that grows
-to fit wrapped names, dates, and optional notes above the plot. In short
-embeds, columns widen to reserve time-axis space. At the shortest heights,
+to fit wrapped names, dates, and optional notes above the plot. Short full-name
+era views keep the name and dates stacked when they cannot fit side by side
+in a fully visible column. At the shortest heights,
 names, dates, and notes sit side by side when they fit. Otherwise the header
 wraps the full name across up to two lines; the complete information remains
 available through the header's accessible label and the chart lists. If a
@@ -50,7 +51,8 @@ bands first. For short bands, wrap the whole name between words in clear space
 on the same track and use a thin leader to show which band it belongs to.
 Keep caption text clear of relationship connectors. Prefer a continuous leader;
 if a dated connector blocks its route, leave a gap in the leader so the connector
-stays intact. Full-name mode reserves space on the cross axis so phone readers
+stays intact, including next to the band at the start of the plot. Full-name mode
+reserves space on the cross axis so phone readers
 can scroll to additional tracks without shrinking the type. Only shorten after
 both placement attempts fail and the host allows shortening. With no safe placement in the visible
 part of its track, the full title remains in its band tooltip and in the

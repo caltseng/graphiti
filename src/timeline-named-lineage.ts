@@ -341,7 +341,8 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     });
     const fullNames = config.eraNames === "full";
     const shortTimeline = time < 350;
-    const inlineHeaders = vertical && (time < 136 || fullNames && shortTimeline && items.every(({ item }) => !item.node));
+    const compactEraHeaders = vertical && fullNames && shortTimeline && items.every(({ item }) => !item.node);
+    const inlineHeaders = vertical && (time < 136 || compactEraHeaders && items.every(({ inlineWidth }) => inlineWidth <= cross));
     const rowShare = fullNames && width < 500 ? .33 : .44;
     const rowWidth = Math.min(Math.max(28, width - 72), Math.max(
       Math.min(pixel(config.rowHeaderWidth, 260), Math.max(90, width * rowShare)),
@@ -349,13 +350,14 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     ));
     const natural = cross / Math.max(1, items.length);
     const captionWidth = width - rowWidth - 22;
+    const narrowRows = fullNames && !vertical && captionWidth < 220;
     const portraitEras = fullNames && vertical && cross < 500 && !shortTimeline;
     const extent = view.focusedLane === undefined ? model.extent : extents.get(view.focusedLane);
     const growth = extent ? Math.min(2, Math.max(1, Math.sqrt((extent.end - extent.start) /
       (view.domain.end - view.domain.start)) / 4)) : 1;
     let at = 0;
     const headerBudget = Math.min(time - 72, Math.max(110, Math.floor(time * .50)));
-    let columnHeaderHeight = inlineHeaders ? 32 : Math.min(110, headerBudget);
+    let columnHeaderHeight = inlineHeaders || compactEraHeaders ? 32 : Math.min(110, headerBudget);
     let captionTail = 0;
     const tracks = items.map(({ item, dates, note, nameWord, wordWidth, inlineWidth }) => {
       let size = vertical ? Math.max(item.node ? measuredWidth : item.era ? 116 : 60, wordWidth + 24, natural) :
@@ -395,7 +397,7 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
         }
         columnHeaderHeight = Math.max(columnHeaderHeight, needed);
       }
-      if (fullNames && !item.node && (vertical ? shortTimeline : cross < 350) && size <= cross) {
+      if (fullNames && !item.node && (vertical ? shortTimeline : narrowRows || cross < 350) && size <= cross) {
         // Use half- or full-screen tracks so complete captions and headers can scroll into view together.
         size = size <= cross / 2 ? cross / 2 : cross;
       }
@@ -692,7 +694,9 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
       const bounds = { start: inset + captionGap, end: layout.captionEnd,
         from: Math.max(track.at, offset) + captionGap,
         to: Math.min(track.at + track.size, offset + cross) - captionGap };
-      drawCaptions(markGroups.get(track.id)!, items, crossings.filter(wire => intersects(wire, bounds)), vertical, bounds);
+      // A leader can start beyond the text bounds, at the edge of its own band.
+      const wiresInTrack = crossings.filter(wire => wire.from < track.at + track.size && wire.to > track.at);
+      drawCaptions(markGroups.get(track.id)!, items, wiresInTrack, vertical, bounds);
     }
     chart.append(wireLayer);
     plot.replaceChildren(chart);

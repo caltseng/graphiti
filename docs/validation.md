@@ -47,7 +47,10 @@ The [hosted Chromium workflow](../.github/workflows/timeline-browser.yml)
 captures the gallery, the Observatory timeline, and a fixture with 33 public
 Church History era titles and representative relationships. The historical
 fixture checks full text by band ID, including repeated titles, and ensures
-captions and their leaders stay clear of wires. It covers both orientations at
+captions and their leaders stay clear of wires. A compact vertical fixture also
+checks the visible date on a wrapped header and painted clearance where a
+connector sits beside a band in the leading plot margin. The historical matrix
+covers both orientations at
 1440×900, 1227×870 at 1.5× scale, 390×844, and 844×390. In Windows Chromium
 all eight layouts show all 33 overview captions and all three opened Lutheran
 era captions without ellipses or split words. Opening a tradition took
