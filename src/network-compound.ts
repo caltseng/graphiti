@@ -9,16 +9,19 @@ type Camera = NetworkPoint & { scale: number; width: number; height: number; rad
 type Box = { left: number; right: number; top: number; bottom: number };
 type Caption = { label: HTMLElement; width: number; height: number; leader: SVGLineElement | undefined };
 type BandCaption = Caption & { radius: number; overflow: HTMLLIElement | undefined; clipped?: boolean };
-type RecordCaption = Caption & { id: string; overflow: HTMLLIElement; connector: SVGLineElement };
+type RecordCaption = Caption & { id: string; overflow: HTMLLIElement; connector: SVGLineElement; priority: boolean };
 type LabelOptions = {
   bandOverflow: HTMLUListElement | undefined;
   overflowLeaders: SVGSVGElement | undefined;
   onRing: boolean;
   anchored: boolean;
+  priorityGroups: boolean;
+  directCenter: ((id: string) => string | undefined) | undefined;
 };
 type CaptionPlacement = "primary" | "nearby" | "compound" | "anchored";
 type EdgeMark = { source: string; target: string; mark: SVGElement };
 const hasCaption = (text: unknown): text is string => typeof text === "string" && Boolean(text.trim());
+const isGroup = ({ node, style }: RecordMark<NetworkNode>) => node.role === "thread" || Boolean(style?.group);
 function captionWidths(preferredWidth: number, width: number) {
   const wide = Math.min(preferredWidth, width - 12);
   return wide > 48 ? [wide, Math.max(48, Math.ceil(wide * 0.65))] : [wide];
@@ -107,7 +110,8 @@ function fanPoints(anchor: NetworkPoint, count: number, width: number, height: n
 export function networkCompound<N extends NetworkNode>(surface: HTMLElement, signal: AbortSignal, readableLabels: boolean,
   commit: (id: string) => void, activate: ((group: N, member: NetworkMemberPresentation) => void) | undefined,
   mapLabel: SVGTextElement, ringFan: boolean, offsetLayer: SVGGElement, paintBandLabels: boolean,
-  focusView: boolean, glide: () => boolean, { bandOverflow, overflowLeaders, onRing, anchored }: LabelOptions,
+  focusView: boolean, glide: () => boolean,
+  { bandOverflow, overflowLeaders, onRing, anchored, priorityGroups, directCenter }: LabelOptions,
   onNodeFocus: ((id: string | undefined) => void) | undefined, stationary: boolean) {
   const doc = surface.ownerDocument;
   const win = doc.defaultView!;
@@ -118,6 +122,13 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
   const badgeLayer = el(doc, "div", "gn-node-badges");
   badgeLayer.setAttribute("aria-hidden", "true");
   const leaders = svgEl(doc, "svg", { class: "gn-caption-leaders", "aria-hidden": "true" });
+  const personLines = directCenter ? svgEl(doc, "svg", { class: "gn-person-focus-lines", "aria-hidden": "true" }) : undefined;
+  const groupRail = priorityGroups ? el(doc, "ul", "gn-priority-group-rail") : undefined;
+  if (groupRail) {
+    groupRail.hidden = true;
+    groupRail.setAttribute("aria-label", "Group names");
+    surface.after(groupRail);
+  }
   const compoundLabels = el(doc, "div", "gn-captions");
   compoundLabels.setAttribute("aria-hidden", "true");
   const gateway = el(doc, "button", "gn-group-focus");
@@ -134,6 +145,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
   preview.append(name, count);
   // Tab reaches an overflowing group preview; Shift+Tab from a member reaches its preview.
   root.append(badgeLayer, leaders, labels, compoundLabels, gateway, preview, fan);
+  if (personLines) root.prepend(personLines);
   root.hidden = gateway.hidden = fan.hidden = preview.hidden = true;
   surface.append(root);
 
@@ -147,6 +159,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
   let captions: (Caption & { id: string })[] = [];
   let bandCaptions: BandCaption[] = [];
   let recordCaptions: RecordCaption[] = [];
+  let priorityCaptions: RecordCaption[] = [];
   let keyPointer: string | undefined;
   let emphasizedConnector: SVGLineElement | undefined;
   let fallbackCaptions: typeof captions = [];
@@ -155,6 +168,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
   let groupCaption: Caption | undefined;
   let scalarText: SVGElement[] = [];
   const wrappedHeights = new WeakMap<HTMLElement, Map<number, number>>();
+  const compactHeights = new WeakMap<HTMLElement, Map<number, number>>();
   let compoundCaptions = false;
   let groups: string[] = [];
   let projected = new Map<string, NetworkPoint>();
@@ -188,6 +202,9 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
   let hubKey = "";
   let hubInsets: { insetX: number; insetY: number } | undefined;
   let edgeMarks: readonly EdgeMark[] = [];
+  const personGroups = new Map<string, Set<string>>();
+  let focusedPerson: string | undefined;
+  let suppressedEdges: SVGElement[] = [];
   let focusMarks: Element[] = [];
   let kept = new Set<string>();
   // A stationary preview opens a hovered roster only after the pointer rests on its group.
@@ -206,7 +223,9 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     element.style.top = `${y}px`;
   }
   function emphasizeConnector() {
-    const id = keyPointer ?? hovering ?? chosen;
+    const active = keyPointer ?? hovering ?? chosen;
+    const entry = active === undefined ? undefined : records.get(active);
+    const id = personLines && entry?.node.role === "peer" && !isGroup(entry) ? undefined : active;
     if (emphasizedConnector?.dataset.networkLabelFor === id) return;
     emphasizedConnector?.classList.remove("gn-leader-emphasized");
     emphasizedConnector = recordCaptions.find((caption) => caption.id === id)?.connector;
@@ -240,7 +259,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     const leader = kind ? svgEl(doc, "line", { visibility: "hidden", ...(kind === "member" && { class: "gn-leader-member" }) }) : undefined;
     return { label, width, height: measured > width ? 30 : 15, leader };
   }
-  function measureWrappedCaptions(width: number, entries: readonly Caption[]) {
+  function measureWrappedCaptions(width: number, entries: readonly Caption[], cache = wrappedHeights) {
     // Batch writes and reads once per new caption/width, not once per caption per camera step.
     for (const variant of [0, 1]) {
       const pending: { label: HTMLElement; width: number; heights: Map<number, number> }[] = [];
@@ -248,9 +267,9 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
         if (width < Math.min(preferredWidth, 48) + 12) continue;
         const candidate = captionWidths(preferredWidth, width)[variant];
         if (candidate === undefined) continue;
-        const heights = wrappedHeights.get(label) ?? new Map<number, number>();
+        const heights = cache.get(label) ?? new Map<number, number>();
         if (heights.has(candidate)) continue;
-        wrappedHeights.set(label, heights);
+        cache.set(label, heights);
         label.style.width = `${candidate}px`;
         label.hidden = false;
         pending.push({ label, width: candidate, heights });
@@ -278,14 +297,19 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     if (!camera || (!captions.length && !recordCaptions.length && !compoundCaptions && !bandCaptions.length)) return;
     const { width, height } = camera;
     const columns = Math.floor(width / cellSize) + 1;
-    const cells: (Box[] | undefined)[] = [];
-    function reserve(box: Box) {
+    let cells: (Box[] | undefined)[] = [];
+    const priorityBoxes: Box[] = [];
+    function indexBox(box: Box) {
       const first = Math.floor(box.left / cellSize), last = Math.floor(box.right / cellSize);
       for (let row = Math.floor(box.top / cellSize); row <= Math.floor(box.bottom / cellSize); row++) {
         for (let cell = row * columns + first, end = row * columns + last; cell <= end; cell++) {
           (cells[cell] ??= []).push(box);
         }
       }
+    }
+    function reserve(box: Box, background = false) {
+      indexBox(box);
+      if (groupRail && !background) priorityBoxes.push(box);
     }
     const overlaps = (box: Box, left: number, right: number, top: number, bottom: number) =>
       left < box.right && right > box.left && top < box.bottom && bottom > box.top;
@@ -301,16 +325,20 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
         }
       }
     }
-    const reserveVisible = ({ left, right, top, bottom }: Box) => {
+    const reserveVisible = ({ left, right, top, bottom }: Box, background = false) => {
       if (right >= 0 && bottom >= 0 && left <= width && top <= height) {
         reserve({ left: Math.max(0, left), right: Math.min(width, right),
-          top: Math.max(0, top), bottom: Math.min(height, bottom) });
+          top: Math.max(0, top), bottom: Math.min(height, bottom) }, background);
       }
     };
     for (const box of badgeBoxes) reserveVisible(box);
     const reserveNodes = (keep: boolean) => {
       for (const [id, point] of projected) {
-        if (!focusView || keep === kept.has(id)) reserveVisible(around(point, radius + 2));
+        if (focusView && keep !== kept.has(id)) continue;
+        const entry = groupRail ? records.get(id) : undefined;
+        const background = entry?.node.role === "peer" && !isGroup(entry) && !kept.has(id) &&
+          id !== focusedPerson && id !== chosen && id !== hovering && id !== focusing;
+        reserveVisible(around(point, radius + 2), background);
       }
     };
     // While focused, member names may cover faded marks; everything else still avoids every mark.
@@ -346,6 +374,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       (!ringFan || (caption && caption.width > (compactWidths[i] ?? 0))) ? caption : undefined);
     if (compoundCaptions || bandCaptions.length || recordCaptions.length) {
       reserveDetails();
+      for (const { label } of priorityCaptions) label.classList.remove("gn-caption-group-compact");
       measureWrappedCaptions(width, [
         groupCaption,
         ...countCaptions.filter(({ id }) => visible.has(id)),
@@ -365,7 +394,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     }
     function place({ label, width: preferredWidth, height: estimatedHeight, leader }: Caption,
       point: NetworkPoint | undefined, r: number, placement: CaptionPlacement = "compound", outward?: NetworkPoint,
-      requireOwner = false) {
+      requireOwner = false, scan = false) {
       const compound = placement === "compound" || placement === "anchored";
       if (placement !== "nearby") leader?.setAttribute("visibility", "hidden");
       if (!point || width < (compound ? Math.min(preferredWidth, 48) : preferredWidth) + 12) {
@@ -373,12 +402,12 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
         return;
       }
       const fit = (labelWidth: number) => {
-        const labelHeight = compound ? wrappedHeights.get(label)?.get(labelWidth) : estimatedHeight;
+        const labelHeight = compound ? (scan ? compactHeights : wrappedHeights).get(label)?.get(labelWidth) : estimatedHeight;
         if (labelHeight === undefined) return false;
         const half = labelWidth / 2;
         // Nearby candidates interleave four sweeps; consecutive slots on a side often hit the same box.
         const blockers: (Box | undefined)[] = [];
-        return findCaptionPosition(point, r, width, height, labelWidth, labelHeight, placement, (x, y, side) => {
+        const accept = (x: number, y: number, side?: number) => {
           const left = x - half - 3, right = x + half + 3, top = y - 1, bottom = y + labelHeight + 1;
           if (left < 2 || right > width - 2 || top < 2 || bottom > height - 2) return false;
           const last = side === undefined ? undefined : blockers[side];
@@ -404,7 +433,21 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
             leader.removeAttribute("visibility");
           }
           return true;
-        }, outward);
+        };
+        if (findCaptionPosition(point, r, width, height, labelWidth, labelHeight, placement, accept, outward)) return true;
+        if (!scan) return false;
+        // For a shortened group name, try the nearest free slot beyond the local leader search.
+        let best: NetworkPoint | undefined, bestDistance = Infinity;
+        for (let y = 3; y <= height - labelHeight - 3; y += 6) {
+          for (let x = half + 5; x <= width - half - 5; x += 6) {
+            const distance = (x - point.x) ** 2 + (y + labelHeight / 2 - point.y) ** 2;
+            if (distance < bestDistance && !obstruction(x - half - 3, x + half + 3, y - 1, y + labelHeight + 1)) {
+              best = { x, y };
+              bestDistance = distance;
+            }
+          }
+        }
+        return Boolean(best && accept(best.x, best.y));
       };
       label.hidden = !(compound ? captionWidths(preferredWidth, width).some(fit) : fit(preferredWidth));
     }
@@ -424,6 +467,39 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     });
     if (focusView) reserveNodes(false);
     if ((anchored || onRing) && fanPositions.length) reserveMemberNames();
+    if (groupRail) {
+      const displaced: RecordCaption[] = [];
+      for (const caption of priorityCaptions) {
+        place(caption, visible.get(caption.id), radius, "anchored", undefined, true);
+        if (caption.label.hidden && visible.has(caption.id)) displaced.push(caption);
+      }
+      const compact = displaced.flatMap((caption) => {
+        place(caption, visible.get(caption.id), radius);
+        if (!caption.label.hidden) return [];
+        caption.label.classList.add("gn-caption-group-compact");
+        return [{ ...caption, width: Math.min(width < 360 ? 64 : 80, caption.width) }];
+      });
+      measureWrappedCaptions(width, compact, compactHeights);
+      const placeCompact = (caption: RecordCaption) =>
+        place(caption, visible.get(caption.id), radius, "compound", undefined, false, true);
+      for (const caption of compact) placeCompact(caption);
+      const remaining = compact.filter(({ label }) => label.hidden);
+      if (remaining.length) {
+        // Only passive peer dots yield space; never cover another group, badge, active mark, or roster control.
+        const full = cells;
+        cells = [];
+        for (const box of priorityBoxes) indexBox(box);
+        const first = priorityBoxes.length;
+        for (const caption of remaining) placeCompact(caption);
+        cells = full;
+        for (const box of priorityBoxes.slice(first)) indexBox(box);
+      }
+      for (const caption of priorityCaptions) {
+        caption.overflow.hidden = !visible.has(caption.id) || !caption.label.hidden;
+        caption.label.classList.toggle("gn-caption-group", paintedGroup === caption.id);
+      }
+      groupRail.hidden = !priorityCaptions.some(({ overflow }) => !overflow.hidden);
+    }
     if (onRing) placeRingPills();
     else if (!focusView) placeBands();
     for (const caption of countCaptions) place(caption, visible.get(caption.id), radius, focusView ? "anchored" : "compound");
@@ -440,13 +516,14 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       for (const caption of displaced) place(caption, visible.get(caption.id), radius, "nearby");
     }
     for (const caption of recordCaptions) {
+      if (caption.priority) continue;
       const point = visible.get(caption.id);
       caption.label.classList.toggle("gn-caption-group", paintedGroup === caption.id);
       place(caption, point, radius, "anchored", undefined, true);
       caption.overflow.hidden = !point || !caption.label.hidden;
       if (caption.overflow.hidden) caption.connector.setAttribute("visibility", "hidden");
     }
-    const displacedRecords = recordCaptions.filter(({ overflow }) => !overflow.hidden);
+    const displacedRecords = recordCaptions.filter(({ overflow, priority }) => !priority && !overflow.hidden);
     if (bandOverflow) bandOverflow.hidden =
       !bandCaptions.some(({ overflow }) => overflow && !overflow.hidden) &&
       !displacedRecords.length;
@@ -586,7 +663,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
   function updateCompoundLabels() {
     const all = [groupCaption, ...countCaptions, ...memberCaptions].filter((caption) => caption !== undefined);
     compoundLabels.replaceChildren(...all.map(({ label }) => label));
-    leaders.replaceChildren(...[...all, ...fallbackCaptions].flatMap(({ leader }) => leader ? [leader] : []));
+    leaders.replaceChildren(...[...all, ...fallbackCaptions, ...priorityCaptions].flatMap(({ leader }) => leader ? [leader] : []));
   }
   function paintBadges(radius: number) {
     badgeBoxes = [];
@@ -642,19 +719,21 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
   }
   function hideGlidingLabels() {
     const revision = ++displayGlide;
-    const motion = countPills.length || anchored || onRing ? offsetLayer.getAnimations() : [];
+    const motion = countPills.length || anchored || onRing || personLines ? offsetLayer.getAnimations() : [];
     badgeLayer.classList.toggle("gn-count-pills-gliding", countPills.length > 0 && motion.length > 0);
     const hideLabels = (anchored || onRing) && motion.length > 0;
     labels.classList.toggle("gn-labels-gliding", hideLabels);
     overflowLeaders?.classList.toggle("gn-labels-gliding", hideLabels);
+    personLines?.classList.toggle("gn-labels-gliding", motion.length > 0);
     if (!motion.length) return;
     // Hide mark-bound labels at their destination until the rendered scene reaches it.
     void Promise.allSettled(motion.map((animation) => animation.finished)).then(() => {
       if (revision !== displayGlide || signal.aborted) return;
       badgeLayer.classList.remove("gn-count-pills-gliding");
-      if (anchored || onRing || scalarText.length || mapLabel.textContent) draw(false, true);
+      if (anchored || onRing || personLines || scalarText.length || mapLabel.textContent) draw(false, true);
       labels.classList.remove("gn-labels-gliding");
       overflowLeaders?.classList.remove("gn-labels-gliding");
+      personLines?.classList.remove("gn-labels-gliding");
     });
   }
   function applyFocus(groupId: string | undefined) {
@@ -707,6 +786,45 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       : member !== undefined && records.has(member) ? member
       : target === preview ? previewFor : focusing;
     if (id !== reportedFocus) onNodeFocus(reportedFocus = id);
+  }
+  function setPersonFocus(id?: string) {
+    if (id === focusedPerson) return;
+    focusedPerson = id;
+    for (const mark of suppressedEdges) mark.removeAttribute("data-network-focus-suppressed");
+    suppressedEdges = [];
+    if (id !== undefined) for (const { source, target, mark } of edgeMarks) {
+      if (source !== id && target !== id) continue;
+      mark.setAttribute("data-network-focus-suppressed", "");
+      suppressedEdges.push(mark);
+    }
+    surface.classList.toggle("gn-person-focus-active", id !== undefined);
+    overflowLeaders?.classList.toggle("gn-person-focus-active", id !== undefined);
+  }
+  function drawPersonFocus(id: string | undefined, radius: number) {
+    if (!personLines || !directCenter) return;
+    const entry = id === undefined ? undefined : records.get(id);
+    if (!entry || entry.node.role !== "peer" || isGroup(entry)) {
+      setPersonFocus();
+      personLines.replaceChildren();
+      return;
+    }
+    const source = entry.node.id;
+    const start = visible.get(source);
+    setPersonFocus(source);
+    const targets = new Set(personGroups.get(source));
+    const center = directCenter(source);
+    if (center !== undefined) targets.add(center);
+    personLines.replaceChildren(...[...targets].flatMap((target) => {
+      const end = visible.get(target);
+      if (!start || !end) return [];
+      const dx = end.x - start.x, dy = end.y - start.y;
+      const distance = Math.hypot(dx, dy);
+      if (distance <= 2 * radius) return [];
+      const inset = radius / distance;
+      return [svgEl(doc, "line", { class: target === center ? "gn-edge-line gn-person-center-line" : "gn-edge-line",
+        "data-network-focus-source": source, "data-network-focus-target": target,
+        x1: start.x + dx * inset, y1: start.y + dy * inset, x2: end.x - dx * inset, y2: end.y - dy * inset })];
+    }));
   }
   function draw(rosterChanged = false, cameraChanged = false, keepCaptions = false) {
     if (!camera || root.hidden) return;
@@ -872,6 +990,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       }
     }
     const memberId = focusedMember ?? pointedMember;
+    drawPersonFocus(focusedMember ?? focusing ?? pointedMember ?? hovering ?? committed, radius);
     const member = groupId && memberId ? roster.find(({ id }) => id === memberId) : undefined;
     const interactionId = groupId ?? focusing ?? hovering ?? committed;
     const active = interactionId !== undefined && (readableLabels || group) ? records.get(interactionId) : undefined;
@@ -1068,7 +1187,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       return;
     }
     if (intended !== undefined) cancelIntent();
-    if (next === hovering && (ringFan || member === pointedMember)) return;
+    if (next === hovering && ((ringFan && !personLines) || member === pointedMember)) return;
     if (ringFan && next !== hovering && next && records.get(next)?.style?.group?.members.length) {
       hoverOrigin = { x: event.clientX, y: event.clientY, id: next };
     }
@@ -1167,8 +1286,26 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       hovering = focusing = suppressed = pointedMember = focusedMember = undefined;
       keyPointer = emphasizedConnector = undefined;
       hoverOrigin = undefined;
+      setPersonFocus();
       records = new Map(next.map((entry) => [entry.node.id, entry]));
       edgeMarks = edges;
+      if (personLines) {
+        personGroups.clear();
+        const groupIds = new Set(next.filter((entry) => entry.node.role !== "center" && isGroup(entry)).map(({ node }) => node.id));
+        const link = (person: string, group: string) => {
+          const targets = personGroups.get(person) ?? new Set<string>();
+          targets.add(group);
+          personGroups.set(person, targets);
+        };
+        for (const { node, style } of next) if (style?.group && groupIds.has(node.id)) {
+          for (const { id } of style.group.members) link(id, node.id);
+          for (const id of style.group.relatedNodeIds ?? []) link(id, node.id);
+        }
+        for (const { source, target } of edges) {
+          if (groupIds.has(target)) link(source, target);
+          if (groupIds.has(source)) link(target, source);
+        }
+      }
       groups = next.filter(({ style }) => style?.group).map(({ node }) => node.id);
       surface.classList.toggle("gn-room-for-rings", ringFan &&
         next.some(({ style }) => (style?.group?.members.length ?? 0) > 16));
@@ -1190,12 +1327,15 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       });
       const ordered = readableLabels ? next.filter(({ style }) => style?.showLabel !== false)
         .sort((a, b) => roles[a.node.role] - roles[b.node.role]) : [];
-      recordCaptions = anchored ? ordered.map(({ node, style }) => {
+      recordCaptions = anchored ? ordered.map((entry) => {
+        const { node, style } = entry;
         const text = style?.label || node.label;
+        const priority = priorityGroups && isGroup(entry) && hasCaption(text);
         const secondary = networkNodeCaption(style);
-        const caption = makeCaption(text);
+        const caption = makeCaption(text, priority ? "nearby-node" : undefined);
         const { label } = caption;
         label.classList.add("gn-caption-record");
+        if (priority) label.classList.add("gn-caption-priority-group");
         const overflow = el(doc, "li", "gn-record-overflow");
         overflow.append(el(doc, "span", "", text));
         if (secondary) {
@@ -1206,14 +1346,16 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
         label.dataset.networkLabelNode = overflow.dataset.networkLabelNode = node.id;
         const connector = svgEl(doc, "line", { "data-network-label-for": node.id, visibility: "hidden" });
         return { ...caption, width: Math.min(164, Math.max(textWidth(text), secondary ? textWidth(secondary) : 0)),
-          id: node.id, overflow, connector };
+          id: node.id, overflow, connector, priority };
       }) : [];
+      priorityCaptions = recordCaptions.filter(({ priority }) => priority);
+      groupRail?.replaceChildren(...priorityCaptions.map(({ overflow }) => overflow));
       if (bandOverflow) {
         bandOverflow.hidden = true;
         bandOverflow.replaceChildren(...bandCaptions.flatMap(({ overflow }) => overflow ? [overflow] : []),
-          ...recordCaptions.map(({ overflow }) => overflow));
+          ...recordCaptions.filter(({ priority }) => !priority).map(({ overflow }) => overflow));
       }
-      overflowLeaders?.replaceChildren(...recordCaptions.map(({ connector }) => connector));
+      overflowLeaders?.replaceChildren(...recordCaptions.filter(({ priority }) => !priority).map(({ connector }) => connector));
       countCaptions = next.flatMap(({ node, style }) =>
         (!anchored || style?.showLabel === false) && style?.group?.showCountCaption && hasCaption(style.group.countText)
           ? [{ id: node.id, ...makeCaption(style.group.countText, "count") }] : []);
@@ -1275,8 +1417,9 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       selectionDismissed = false;
     },
     view(next: Camera, selected: string | undefined, enabled: boolean, refreshed = false) {
-      root.hidden = !enabled || (!readableLabels && !groups.length && !nodeBadges.length && !paintBandLabels);
+      root.hidden = !enabled || (!readableLabels && !groups.length && !nodeBadges.length && !paintBandLabels && !personLines);
       if (root.hidden) {
+        setPersonFocus();
         cancelIntent();
         if (bandOverflow) bandOverflow.hidden = true;
         for (const { connector } of recordCaptions) connector.setAttribute("visibility", "hidden");
@@ -1288,6 +1431,11 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       }
       const changed = camera?.x !== next.x || camera.y !== next.y || camera.scale !== next.scale ||
         camera.width !== next.width || camera.height !== next.height || camera.radius !== next.radius;
+      if (personLines && changed) {
+        const entry = hovering === undefined ? undefined : records.get(hovering);
+        if (entry?.node.role === "peer" && !isGroup(entry)) hovering = undefined;
+        pointedMember = undefined;
+      }
       camera = next;
       chosen = selected;
       if (changed || refreshed) project();

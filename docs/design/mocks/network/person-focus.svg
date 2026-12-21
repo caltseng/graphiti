@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 984 350" role="img" aria-labelledby="title desc">
+  <title id="title">Straight person focus and priority group names</title>
+  <desc id="desc">Synthetic Fit, Detail and dense phone views. Solid lines join the active person to You and their visible groups, never to the label key. Group names move or shorten before leaving their marks; counts remain exact.</desc>
+  <style>
+    text { font: 650 12px system-ui, sans-serif; fill: #162f44 }
+    .heading { font-size: 15px }
+    .map, .chip { fill: #f7f9fc; stroke: #b4bec8 }
+    .ring, .leader { fill: none; stroke: #9daeba }
+    .focus { stroke: #245d80; stroke-width: 2 }
+    .center-link { stroke: #9daeba }
+    .mark { fill: #245d80; stroke: #fff; stroke-width: 2 }
+    .count { font-size: 11px; fill: #374f60 }
+    .rail { fill: #f7f9fc; stroke: #b4bec8 }
+  </style>
+  <defs>
+    <g id="field">
+      <rect class="map" x="1" y="1" width="302" height="250" rx="8"/>
+      <circle class="ring" cx="105" cy="111" r="52"/>
+      <circle class="ring" cx="105" cy="111" r="92"/>
+      <path class="focus center-link" d="M105 111L177 143" fill="none"/>
+      <path class="focus" d="M177 143L210 84M177 143L236 199" fill="none"/>
+      <circle class="mark" cx="105" cy="111" r="9"/>
+      <circle class="mark" cx="177" cy="143" r="9"/>
+      <circle class="mark" cx="210" cy="84" r="9"/>
+      <circle class="mark" cx="236" cy="199" r="9"/>
+      <circle class="mark" cx="112" cy="196" r="7"/>
+      <text x="88" y="100">You</text>
+      <text x="147" y="169">Ari Sen</text>
+      <path class="leader" d="M111 204L99 214"/>
+      <text x="33" y="228">East relay</text>
+      <rect class="chip" x="2" y="263" width="112" height="25" rx="4"/>
+      <text x="9" y="279">Older contact</text>
+    </g>
+  </defs>
+  <rect width="984" height="350" fill="#fff"/>
+  <text class="heading" x="16" y="24">Desktop: Fit</text>
+  <g transform="translate(16 40)">
+    <use href="#field"/>
+    <text x="191" y="53">Coastal relay</text>
+    <text class="count" x="191" y="67">12 listed</text>
+    <text x="190" y="227">Northern team</text>
+  </g>
+  <text class="heading" x="340" y="24">Desktop: Detail</text>
+  <g transform="translate(340 40)">
+    <use href="#field"/>
+    <path class="leader" d="M219 84L232 92"/>
+    <text x="232" y="105">Coastal relay</text>
+    <text class="count" x="232" y="119">12 listed</text>
+    <text x="210" y="227">Northern team</text>
+  </g>
+  <text class="heading" x="664" y="24">Dense phone: 320 CSS px</text>
+  <g transform="translate(664 40)">
+    <use href="#field"/>
+    <path class="leader" d="M211 75L216 62"/>
+    <text x="205" y="44">Coastal...</text>
+    <text class="count" x="205" y="58">12 listed</text>
+    <path class="leader" d="M243 206L249 213"/>
+    <text x="224" y="227">North...</text>
+    <path class="rail" d="M1 249H303V275H1Z"/>
+    <text x="120" y="266">Orchard relay</text>
+    <text x="218" y="266">Studio group</text>
+  </g>
+</svg>

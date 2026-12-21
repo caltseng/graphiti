@@ -240,6 +240,166 @@ test("NET-Q: band pills and atomic name/count blocks fit or retain their mark in
   }
 });
 
+test("NET-R: person focus stays in the map and every visible group keeps its name", async (t) => {
+  const captures = process.env.GRAPHITI_PERSON_FOCUS_CAPTURES;
+  for (const [width, height, deviceScaleFactor] of [[1440, 900, 1], [1227, 870, 1.5], [320, 824, 1]]) {
+    await t.test(`${width}px`, { timeout: 30_000 }, async (t) => {
+      const page = await open(t, { viewport: { width, height }, deviceScaleFactor },
+        { launch: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+      await page.evaluate(async () => {
+        window.GraphitiNetwork = await import("/dist/network-browser.js");
+        const root = document.createElement("main");
+        root.id = "person-focus-test";
+        document.body.replaceChildren(root);
+        document.body.style.margin = "8px";
+        document.documentElement.style.overflowY = "scroll";
+      });
+      const host = page.locator("#person-focus-test");
+      const map = host.locator(".gn-map");
+      const picker = pickerFor(host);
+      const person = map.locator('[data-network-node="p0"] .gn-node-shape');
+      const hints = map.locator("line[data-network-focus-source]");
+      const state = () => page.evaluate(() => window.focusDashboard.handle.getState());
+      const fixture = { hostId: "person-focus-test", dense: true, anchoredLabels: true,
+        personFocusCase: true, focusPreview: "stationary", stableCamera: true };
+      const capture = async (phase) => {
+        if (captures && width === 320) await map.evaluate((element) => element.scrollIntoView({ block: "start" }));
+        if (captures) await page.screenshot({ path: join(captures, `${phase}-${width}.png`) });
+      };
+      await page.evaluate(focusDashboard, fixture);
+      await waitForMapLayout(map);
+      await picker.selectOption(key("node", "p0"));
+      assert.equal(await hints.count(), 0, "Default mode draws no straight person hints");
+      assert.match(await map.locator(".gn-center-hint").getAttribute("d"), / Q /);
+      const geometry = async () => map.evaluate((element) => {
+        const svg = element.querySelector(":scope > svg");
+        return { transform: svg.querySelector("g > g").getAttribute("transform"), width: svg.clientWidth, height: svg.clientHeight };
+      });
+      const baselineFit = { camera: await state(), geometry: await geometry() };
+      if (width === 320) {
+        const defaultKey = await host.locator(".gn-band-overflow [data-network-label-node]:not([hidden])").evaluateAll((entries) =>
+          entries.some(({ dataset }) => /^(greece|book|choir|team)/.test(dataset.networkLabelNode)));
+        assert.ok(defaultKey, "The same dense map otherwise sends named groups to the key");
+      }
+      await capture("before-fit");
+      await map.press("+");
+      const baselineDetail = { camera: await state(), geometry: await geometry() };
+      await capture("before-detail");
+      await page.evaluate(() => window.focusDashboard.handle.destroy());
+
+      await page.evaluate(focusDashboard, { ...fixture, personFocusConnectors: "straight", priorityGroups: true });
+      await waitForMapLayout(map);
+      assert.equal(await hints.count(), 0, "No person lines at rest");
+      const readMap = () => host.evaluate((root) => {
+        const map = root.querySelector(".gn-map");
+        const bounds = map.querySelector(":scope > svg").getBoundingClientRect();
+        const visible = ({ x, y }, slack = 0) => x >= bounds.left - slack && y >= bounds.top - slack &&
+          x <= bounds.right + slack && y <= bounds.bottom + slack;
+        const marks = Object.fromEntries([...map.querySelectorAll("[data-network-node]")].map((node) => [
+          node.dataset.networkNode, new DOMPoint().matrixTransform(node.getScreenCTM()),
+        ]));
+        const allGroups = new Set(window.focusDashboard.data.nodes.filter(({ role }) => role === "thread").map(({ id }) => id));
+        const groupIds = [...allGroups].filter((id) => visible(marks[id]));
+        const labels = [...root.querySelectorAll(":is(.gn-map, .gn-priority-group-rail) [data-network-label-node]:not([hidden])")];
+        const groupLabels = labels.filter((entry) => allGroups.has(entry.dataset.networkLabelNode));
+        const mapLabels = groupLabels.filter((entry) => map.contains(entry));
+        const rail = root.querySelector(".gn-priority-group-rail");
+        const boxes = mapLabels.map((entry) => entry.getBoundingClientRect());
+        const lineErrors = [];
+        const targets = [...map.querySelectorAll("line[data-network-focus-source]")].map((line) => {
+          const matrix = line.getScreenCTM();
+          const { networkFocusSource: from, networkFocusTarget: to } = line.dataset;
+          const start = new DOMPoint(line.x1.baseVal.value, line.y1.baseVal.value).matrixTransform(matrix);
+          const end = new DOMPoint(line.x2.baseVal.value, line.y2.baseVal.value).matrixTransform(matrix);
+          const a = marks[from], b = marks[to];
+          const length = Math.hypot(b.x - a.x, b.y - a.y);
+          const along = (p) => Math.abs((p.x - a.x) * (b.y - a.y) - (p.y - a.y) * (b.x - a.x)) / length;
+          const style = getComputedStyle(line);
+          if (from !== "p0" || !visible(a) || !visible(b) || along(start) > .5 || along(end) > .5 ||
+            Math.hypot(start.x - a.x, start.y - a.y) > 15 || Math.hypot(end.x - b.x, end.y - b.y) > 15 ||
+            style.visibility !== "visible" || style.pointerEvents !== "none" || style.strokeDasharray !== "none" ||
+            (to === "me" && Number(style.strokeOpacity) >= 1)) lineErrors.push(`${from}/${to}`);
+          return to;
+        });
+        const centerLink = window.focusDashboard.data.edges.some(({ id }) => id === "e-p0");
+        return {
+          groupIds, names: groupLabels.map((entry) => entry.dataset.networkLabelNode),
+          rail: groupLabels.length - mapLabels.length,
+          rosterOpen: Boolean(map.querySelector(".gn-member-fan:not([hidden])")),
+          railFits: rail.hidden || (rail.scrollHeight === rail.clientHeight && rail.scrollWidth === rail.clientWidth),
+          clipped: boxes.filter((box) => !visible(box, .5) || !visible({ x: box.right, y: box.bottom }, .5)).length,
+          overlapping: boxes.some((a, i) => boxes.slice(i + 1).some((b) =>
+            a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)),
+          groupKey: [...root.querySelectorAll(".gn-band-overflow [data-network-label-node]:not([hidden])")]
+            .filter((entry) => groupIds.includes(entry.dataset.networkLabelNode)).length,
+          targets, expected: [...(centerLink ? ["me"] : []), "greece", "choir", "team"]
+            .filter((id) => visible(marks.p0) && visible(marks[id])),
+          lineErrors, keyLeader: [...root.querySelectorAll(".gn-overflow-leaders line:not([visibility])")]
+            .some((line) => getComputedStyle(line).visibility === "visible"),
+        };
+      });
+      const verifyFocus = async (phase) => {
+        const view = await readMap();
+        assert.deepEqual(view.names.sort(), view.groupIds.sort(), "Every visible group has exactly one name on the chart");
+        if (width > 320) assert.equal(view.rail, 0, "The desktop maps fit without a reading rail");
+        else if (!view.rosterOpen) {
+          assert.ok(view.rail > 0 && view.rail < view.groupIds.length / 2,
+            "The saturated phone plot keeps most names beside their marks before using the rail");
+        }
+        assert.ok(view.railFits, "The rail adds no nested scrolling or clipped content");
+        assert.equal(view.clipped, 0);
+        assert.equal(view.overlapping, false, "Group captions do not overlap");
+        assert.equal(view.groupKey, 0);
+        assert.deepEqual(view.targets.sort(), view.expected.sort(), "Only visible related groups and You are connected once");
+        assert.deepEqual(view.lineErrors, [], "Solid SVG lines join the correct endpoints");
+        assert.equal(view.keyLeader, false, "Person focus draws no map-to-key connectors");
+        t.diagnostic(`${phase}: ${view.groupIds.length} named groups (${view.rail} on the rail), ${view.targets.length} straight connectors`);
+        return view.targets.length;
+      };
+      await person.hover();
+      assert.equal(await verifyFocus("Fit hover"), 4, "Fit exercises the center, roster, edge and explicit group relationships");
+      assert.equal((await state()).selection, null);
+      assert.equal(await map.locator('[data-network-edge="p0-p2"]').evaluate((edge) => getComputedStyle(edge).visibility), "hidden");
+      await page.mouse.move(0, 0);
+      assert.equal(await hints.count(), 0);
+      assert.equal(await map.locator('[data-network-edge="p0-p2"]').evaluate((edge) => getComputedStyle(edge).visibility), "visible");
+      await picker.selectOption(key("node", "p0"));
+      assert.deepEqual({ camera: await state(), geometry: await geometry() }, baselineFit);
+      assert.equal(await host.locator(':is(.gn-map, .gn-priority-group-rail) [data-network-label-node="team"]:not([hidden]) .gn-record-secondary')
+        .textContent(), "Members unlinked");
+      await verifyFocus("Fit selected");
+      await capture("after-fit");
+      await map.press("+");
+      assert.deepEqual({ camera: await state(), geometry: await geometry() }, baselineDetail);
+      await verifyFocus("Detail selected");
+      await capture("after-detail");
+      await picker.selectOption("");
+      await map.press("Home");
+      const home = await geometry();
+      await picker.selectOption(key("node", "greece"));
+      const roster = map.getByRole("group", { name: "Members of Greece trip" });
+      await roster.waitFor({ timeout: 6_000 });
+      assert.equal(await roster.locator("button.gn-member").count(), 12);
+      await roster.locator('button[data-network-member="p0"]').focus();
+      await verifyFocus("Roster keyboard focus");
+      assert.deepEqual(await geometry(), home, "Roster focus does not move the camera");
+      await picker.focus();
+      await page.mouse.move(0, 0);
+      assert.equal(await hints.count(), 0);
+
+      await page.evaluate(() => {
+        const dashboard = window.focusDashboard;
+        const data = { ...dashboard.data, edges: dashboard.data.edges.filter(({ id }) => id !== "e-p0") };
+        const updated = dashboard.handle.update(data);
+        if (!updated.ok) throw new Error(JSON.stringify(updated.diagnostics));
+        dashboard.data = data;
+      });
+      await picker.selectOption(key("node", "p0"));
+      assert.equal(await verifyFocus("Direct edge omitted"), 3, "The host can remove only the center link");
+    });
+  }
+});
+
 test("NET-Q: standalone labels clear SVG text and connect displaced records without a member fan", async (t) => {
   const page = await open(t, { viewport: { width: 1000, height: 824 } });
   const host = page.locator("#pill-case");
