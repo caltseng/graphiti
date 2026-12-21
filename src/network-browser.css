@@ -192,6 +192,7 @@
 .gn-person-focus-lines .gn-person-center-line { stroke: var(--gn-muted); stroke-opacity: .45; }
 .gn-person-focus-lines.gn-labels-gliding, .gn-person-focus-active :is(.gn-center-hint, [data-network-focus-suppressed]),
 .gn-overflow-leaders.gn-person-focus-active { visibility: hidden; }
+.gn-person-focus-active [data-network-focus-suppressed] .gn-edge-hit { pointer-events: none; }
 /* Important: settles over the date slider's inline mark opacity; exiting marks keep their fade-out. */
 .gn-focus-view :is(.gn-node, .gn-edge, .gn-ring, .gn-node-badges > *):not([data-network-focus], [data-network-exiting]),
 .gn-focus-view .gn-caption:not(.gn-caption-member, .gn-caption-group, .gn-caption-priority-group),

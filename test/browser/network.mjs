@@ -359,10 +359,20 @@ test("NET-R: person focus stays in the map and every visible group keeps its nam
       await person.hover();
       assert.equal(await verifyFocus("Fit hover"), 4, "Fit exercises the center, roster, edge and explicit group relationships");
       assert.equal((await state()).selection, null);
-      assert.equal(await map.locator('[data-network-edge="p0-p2"]').evaluate((edge) => getComputedStyle(edge).visibility), "hidden");
+      const peerEdge = map.locator('[data-network-edge="p0-p2"]');
+      const hitsPeerEdge = () => peerEdge.locator(".gn-edge-hit").evaluate((path) => {
+        const length = path.getTotalLength(), matrix = path.getScreenCTM();
+        return [.25, .5, .75].some((fraction) => {
+          const point = path.getPointAtLength(fraction * length).matrixTransform(matrix);
+          return document.elementsFromPoint(point.x, point.y).includes(path);
+        });
+      });
+      assert.equal(await peerEdge.evaluate((edge) => getComputedStyle(edge).visibility), "hidden");
+      assert.equal(await hitsPeerEdge(), false, "The hidden peer route cannot intercept a click");
       await page.mouse.move(0, 0);
       assert.equal(await hints.count(), 0);
-      assert.equal(await map.locator('[data-network-edge="p0-p2"]').evaluate((edge) => getComputedStyle(edge).visibility), "visible");
+      assert.equal(await peerEdge.evaluate((edge) => getComputedStyle(edge).visibility), "visible");
+      assert.equal(await hitsPeerEdge(), true, "The ordinary route becomes interactive again");
       await picker.selectOption(key("node", "p0"));
       assert.deepEqual({ camera: await state(), geometry: await geometry() }, baselineFit);
       assert.equal(await host.locator(':is(.gn-map, .gn-priority-group-rail) [data-network-label-node="team"]:not([hidden]) .gn-record-secondary')
@@ -376,10 +386,36 @@ test("NET-R: person focus stays in the map and every visible group keeps its nam
       await picker.selectOption("");
       await map.press("Home");
       const home = await geometry();
-      await picker.selectOption(key("node", "greece"));
       const roster = map.getByRole("group", { name: "Members of Greece trip" });
+      if (width === 320) {
+        await map.locator('[data-network-node="greece"] .gn-node-shape').hover();
+        await roster.waitFor({ timeout: 6_000 });
+        await person.hover();
+        await verifyFocus("Peer hover inside the roster bridge");
+        assert.ok(await roster.isVisible(), "Person lines do not dismiss the hovered roster");
+        await page.mouse.move(0, 0);
+        assert.equal(await hints.count(), 0);
+      }
+      await picker.selectOption(key("node", "greece"));
       await roster.waitFor({ timeout: 6_000 });
       assert.equal(await roster.locator("button.gn-member").count(), 12);
+      if (width === 320) {
+        await map.press("Tab");
+        const navigator = map.getByRole("button", { name: /^Preview group: Greece trip/ });
+        await navigator.focus();
+        const overlapping = await navigator.evaluate((button) => {
+          const style = getComputedStyle(button);
+          if (!button.matches(":focus-visible") || style.outlineStyle === "none") throw new Error("Missing keyboard focus outline");
+          const padding = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+          const outline = button.getBoundingClientRect();
+          return [...button.closest(".gn-map").querySelectorAll(".gn-caption-priority-group:not([hidden])")].some((label) => {
+            const box = label.getBoundingClientRect();
+            return box.left < outline.right + padding && box.right > outline.left - padding &&
+              box.top < outline.bottom + padding && box.bottom > outline.top - padding;
+          });
+        });
+        assert.equal(overlapping, false, "Priority names clear the keyboard navigator's focus outline");
+      }
       await roster.locator('button[data-network-member="p0"]').focus();
       await verifyFocus("Roster keyboard focus");
       assert.deepEqual(await geometry(), home, "Roster focus does not move the camera");

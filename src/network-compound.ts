@@ -180,6 +180,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
   let focusing: string | undefined;
   let navigation: string | undefined;
   let pointedMember: string | undefined;
+  let pointedPeer: string | undefined;
   let focusedMember: string | undefined;
   let reportedFocus: string | undefined;
   let suppressed: string | undefined;
@@ -277,20 +278,22 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       for (const { label, width, heights } of pending) heights.set(width, label.offsetHeight);
     }
   }
-  function mapElementBounds(): (element: Element) => Box {
+  function mapElementBounds(): (element: Element, padding?: number) => Box {
     const inverse = anchored || onRing ? screenMatrix(mapLabel.ownerSVGElement)?.inverse() : undefined;
-    if (inverse) return (element) => {
+    if (inverse) return (element, padding = 0) => {
       const { x, y, width, height } = element.getBoundingClientRect();
       const center = new win.DOMPoint(x + width / 2, y + height / 2).matrixTransform(inverse);
-      const halfWidth = (Math.abs(inverse.a) * width + Math.abs(inverse.c) * height) / 2;
-      const halfHeight = (Math.abs(inverse.b) * width + Math.abs(inverse.d) * height) / 2;
+      const w = width / 2 + padding, h = height / 2 + padding;
+      const halfWidth = Math.abs(inverse.a) * w + Math.abs(inverse.c) * h;
+      const halfHeight = Math.abs(inverse.b) * w + Math.abs(inverse.d) * h;
       return { left: center.x - halfWidth, right: center.x + halfWidth, top: center.y - halfHeight, bottom: center.y + halfHeight };
     };
     const origin = surface.getBoundingClientRect();
     const x = origin.left + surface.clientLeft, y = origin.top + surface.clientTop;
-    return (element) => {
+    return (element, padding = 0) => {
       const { left, right, top, bottom } = element.getBoundingClientRect();
-      return { left: left - x, right: right - x, top: top - y, bottom: bottom - y };
+      return { left: left - x - padding, right: right - x + padding,
+        top: top - y - padding, bottom: bottom - y + padding };
     };
   }
   function paintCaptions(radius: number, fanPositions: readonly NetworkPoint[] = []) {
@@ -344,10 +347,16 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     // While focused, member names may cover faded marks; everything else still avoids every mark.
     reserveNodes(true);
     function reserveDetails() {
-      if (preview.hidden && !mapLabel.textContent && !scalarText.length && !edgeText.length && !fanPositions.length) return;
+      const focusedNavigator = groupRail && !gateway.hidden && activeIn(surface) === gateway;
+      if (!focusedNavigator && preview.hidden && !mapLabel.textContent && !scalarText.length && !edgeText.length && !fanPositions.length) return;
       for (const point of fanPositions) reserveVisible(around(point, halfTarget + 2));
       const bounds = mapElementBounds();
       const reserveElement = (element: Element) => reserveVisible(bounds(element));
+      if (focusedNavigator) {
+        const { outlineStyle, outlineWidth, outlineOffset } = win.getComputedStyle(gateway);
+        const padding = outlineStyle === "none" ? 0 : Math.max(0, parseFloat(outlineWidth) + parseFloat(outlineOffset));
+        reserveVisible(bounds(gateway, padding));
+      }
       if (!preview.hidden) reserveElement(preview);
       if (overflowCount && !fan.hidden) reserveElement(overflowCount);
       if (mapLabel.textContent && mapLabel.style.visibility !== "hidden") reserveElement(mapLabel);
@@ -800,15 +809,17 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     surface.classList.toggle("gn-person-focus-active", id !== undefined);
     overflowLeaders?.classList.toggle("gn-person-focus-active", id !== undefined);
   }
-  function drawPersonFocus(id: string | undefined, radius: number) {
-    if (!personLines || !directCenter) return;
+  function isPerson(id: string | undefined): id is string {
     const entry = id === undefined ? undefined : records.get(id);
-    if (!entry || entry.node.role !== "peer" || isGroup(entry)) {
+    return entry?.node.role === "peer" && !isGroup(entry);
+  }
+  function drawPersonFocus(source: string | undefined, radius: number) {
+    if (!personLines || !directCenter) return;
+    if (!isPerson(source)) {
       setPersonFocus();
       personLines.replaceChildren();
       return;
     }
-    const source = entry.node.id;
     const start = visible.get(source);
     setPersonFocus(source);
     const targets = new Set(personGroups.get(source));
@@ -990,7 +1001,8 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       }
     }
     const memberId = focusedMember ?? pointedMember;
-    drawPersonFocus(focusedMember ?? focusing ?? pointedMember ?? hovering ?? committed, radius);
+    if (personLines) drawPersonFocus(focusedMember ?? (isPerson(focusing) ? focusing : undefined) ??
+      pointedMember ?? pointedPeer ?? focusing ?? hovering ?? committed, radius);
     const member = groupId && memberId ? roster.find(({ id }) => id === memberId) : undefined;
     const interactionId = groupId ?? focusing ?? hovering ?? committed;
     const active = interactionId !== undefined && (readableLabels || group) ? records.get(interactionId) : undefined;
@@ -1144,13 +1156,14 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     if (targetId !== suppressed) suppressed = undefined;
     const member = event.target instanceof win.Element
       ? event.target.closest<HTMLElement>("[data-network-member]")?.dataset.networkMember : undefined;
+    const peer = personLines && !member && targetId !== suppressed && isPerson(targetId) ? targetId : undefined;
     const rect = surface.getBoundingClientRect();
     const left = rect.left + surface.clientLeft;
     const top = rect.top + surface.clientTop;
     const x = event.clientX - left;
     const y = event.clientY - top;
     if (hoverOrigin && Math.hypot(hoverOrigin.x - event.clientX, hoverOrigin.y - event.clientY) > 6) hoverOrigin = undefined;
-    if (!member && previewFor && preview.hasAttribute("data-network-preview-scroll")) {
+    if (!member && !peer && !pointedPeer && previewFor && preview.hasAttribute("data-network-preview-scroll")) {
       const button = pointedMember && pointedMember === previewMember
         ? memberButtons.find((item) => item.dataset.networkMember === pointedMember) : undefined;
       const group = !targetId && hovering === previewFor ? visible.get(hovering) : undefined;
@@ -1179,36 +1192,38 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
         }, previewIntentMs);
       }
       // Leaving an open group closes it at once; the next one waits for intent.
-      if (hovering !== undefined || pointedMember !== member) {
+      if (hovering !== undefined || pointedMember !== member || pointedPeer !== peer) {
         hovering = undefined;
         pointedMember = member;
+        pointedPeer = peer;
         draw();
       }
       return;
     }
     if (intended !== undefined) cancelIntent();
-    if (next === hovering && ((ringFan && !personLines) || member === pointedMember)) return;
+    if (next === hovering && ((ringFan && !personLines) || (member === pointedMember && peer === pointedPeer))) return;
     if (ringFan && next !== hovering && next && records.get(next)?.style?.group?.members.length) {
       hoverOrigin = { x: event.clientX, y: event.clientY, id: next };
     }
     hovering = next;
     pointedMember = member;
+    pointedPeer = peer;
     draw();
   }
   function leave() {
     cancelIntent();
     hoverOrigin = undefined;
-    if (!hovering && !pointedMember && !suppressed) return;
-    hovering = pointedMember = suppressed = undefined;
+    if (!hovering && !pointedMember && !pointedPeer && !suppressed) return;
+    hovering = pointedMember = pointedPeer = suppressed = undefined;
     draw();
   }
   function dismiss() {
     cancelIntent();
     if (root.hidden) return false;
-    if (!hovering && !focusing && (selectionDismissed || !chosen) && !pointedMember) return false;
-    suppressed = hovering;
+    if (!hovering && !focusing && (selectionDismissed || !chosen) && !pointedMember && !pointedPeer) return false;
+    suppressed = pointedPeer ?? hovering;
     hoverOrigin = undefined;
-    hovering = focusing = pointedMember = focusedMember = undefined;
+    hovering = focusing = pointedMember = pointedPeer = focusedMember = undefined;
     selectionDismissed = true;
     if (root.contains(activeIn(surface))) surface.focus({ preventScroll: true });
     draw();
@@ -1283,7 +1298,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     replace(next: readonly RecordMark<N>[], bands: readonly { radius: number; label: string; key: string; id: string }[], edges: readonly EdgeMark[] = []) {
       if (root.contains(activeIn(surface))) surface.focus({ preventScroll: true });
       cancelIntent();
-      hovering = focusing = suppressed = pointedMember = focusedMember = undefined;
+      hovering = focusing = suppressed = pointedMember = pointedPeer = focusedMember = undefined;
       keyPointer = emphasizedConnector = undefined;
       hoverOrigin = undefined;
       setPersonFocus();
@@ -1406,7 +1421,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
     select(id: string | undefined, reveal = false) {
       if (id !== chosen || reveal) {
         cancelIntent();
-        hovering = pointedMember = undefined;
+        hovering = pointedMember = pointedPeer = undefined;
         if (focusing && (focusing !== id || reveal)) {
           const hadOtherMemberFocus = focusing !== id && fan.contains(activeIn(surface));
           focusing = focusedMember = undefined;
@@ -1421,6 +1436,7 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       root.hidden = !enabled || (!readableLabels && !groups.length && !nodeBadges.length && !paintBandLabels && !personLines);
       if (root.hidden) {
         setPersonFocus();
+        pointedPeer = undefined;
         cancelIntent();
         if (bandOverflow) bandOverflow.hidden = true;
         if (groupRail) groupRail.hidden = true;
@@ -1434,9 +1450,8 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       const changed = camera?.x !== next.x || camera.y !== next.y || camera.scale !== next.scale ||
         camera.width !== next.width || camera.height !== next.height || camera.radius !== next.radius;
       if (personLines && changed) {
-        const entry = hovering === undefined ? undefined : records.get(hovering);
-        if (entry?.node.role === "peer" && !isGroup(entry)) hovering = undefined;
-        pointedMember = undefined;
+        if (isPerson(hovering)) hovering = undefined;
+        pointedMember = pointedPeer = undefined;
       }
       camera = next;
       chosen = selected;
