@@ -77,27 +77,14 @@ jobs:
           const probe = new Module(file, module);
           probe.filename = file;
           probe.paths = Module._nodeModulePaths(path.dirname(file));
-          probe._compile(source.slice(0, entry) + '\nmodule.exports = { browserTest, launch, scanNamed, checkNamedCalendar };', file);
-          const { browserTest, launch, scanNamed, checkNamedCalendar } = probe.exports;
-          const viewport = { width: 844, height: 390 };
-          const caption = 'Schwarzenau roots and Pennsylvania settlement';
-          browserTest(path.resolve('dist'), async ({ browser, base }) => {
-            for (const version of ['pin', 'candidate']) {
-              const page = await browser.newPage({ viewport, isMobile: true, hasTouch: true });
-              try {
-                if (version === 'candidate') {
-                  await page.route(`**/${process.env.PROBE_MODULE}/timeline-named-lineage.js`, route => route.fulfill({
-                    path: path.join(process.env.RUNNER_TEMP, 'timeline-named-lineage.js'),
-                    contentType: 'text/javascript',
-                  }));
-                }
-                await page.goto(`${base}/church-history/`);
-                await page.locator('#orientation-horizontal').evaluate(button => button.click());
-                const plot = page.locator('.gt-viewport[data-gt-named-lineage][data-orientation="horizontal"]');
-                const scan = await scanNamed(plot);
-                const id = scan.eras.find(([, name]) => name.startsWith(caption))?.[0];
-                console.log('Landscape overview:', version, id, scan.captions[id] ?? 'not collected');
-                console.log(await plot.evaluate(async (el, id) => {
+          probe._compile(source.slice(0, entry) + `
+            const scan = scanNamed;
+            scanNamed = async (plot, track) => {
+              const result = await scan(plot, track);
+              if (!track) {
+                const id = result.eras.find(([, name]) => name.startsWith('Schwarzenau roots'))?.[0];
+                console.log('Landscape scan:', id, result.captions[id] ?? 'not collected');
+                console.log(JSON.stringify(await plot.evaluate(async (el, id) => {
                   const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
                   const row = '[data-gt-track="lane:Schwarzenau Brethren"]';
                   for (let offset = 0; offset < el.scrollHeight; offset += el.clientHeight / 2) {
@@ -107,30 +94,50 @@ jobs:
                     if (!header) continue;
                     el.scrollTop = parseFloat(header.style.top);
                     await frame();
-                    const band = el.querySelector(`.gt-named-band[data-gt-era="${id}"]`);
-                    const texts = [...el.querySelectorAll(`.gt-named-caption[data-gt-era="${id}"] text`)];
-                    return {
+                    const band = el.querySelector('.gt-named-band[data-gt-era="' + id + '"]');
+                    const texts = [...el.querySelectorAll('.gt-named-caption[data-gt-era="' + id + '"] text')];
+                    const report = {
                       scroll: el.scrollTop, row: header.style.top, size: header.style.height,
                       viewport: el.getBoundingClientRect().toJSON(),
                       axis: el.closest('.gt-frame').querySelector('.gt-axis').getBoundingClientRect().toJSON(),
                       band: band?.getBoundingClientRect().toJSON(),
                       text: texts.map(text => [text.textContent, getComputedStyle(text).font, text.getBoundingClientRect().toJSON()]),
                     };
+                    el.scrollTop = 0;
+                    await frame();
+                    return report;
                   }
                   return 'missing Brethren track';
-                }, id));
-              } finally {
-                await page.close();
+                }, id)));
               }
-            }
-            for (const orientation of ['horizontal', 'vertical']) {
+              return result;
+            };
+            module.exports = { browserTest, launch, checkNamedCalendar };
+          `, file);
+          const { browserTest, launch, checkNamedCalendar } = probe.exports;
+          const viewport = { width: 844, height: 390 };
+          const served = path.join('dist', process.env.PROBE_MODULE, 'timeline-named-lineage.js');
+          const candidate = path.join(process.env.RUNNER_TEMP, 'timeline-named-lineage.js');
+          const pinned = fs.readFileSync(served);
+          (async () => {
+            for (const version of ['pin', 'candidate']) {
+              console.log('Physical landscape module:', version);
+              if (version === 'candidate') fs.copyFileSync(candidate, served);
               try {
-                await checkNamedCalendar(browser, base, viewport, orientation);
-              } catch (error) {
-                console.log(`Unchanged pinned landscape assertion (${orientation}):`, error.message, error.actual);
+                await browserTest(path.resolve('dist'), async ({ browser, base }) => {
+                  for (const orientation of ['horizontal', 'vertical']) {
+                    try {
+                      await checkNamedCalendar(browser, base, viewport, orientation);
+                    } catch (error) {
+                      console.log(`Unchanged landscape assertion (${version}, ${orientation}):`, error.message, error.actual);
+                    }
+                  }
+                }, launch);
+              } finally {
+                fs.writeFileSync(served, pinned);
               }
             }
-          }, launch).catch(error => { console.error(error); process.exitCode = 1; });
+          })().catch(error => { console.error(error); process.exitCode = 1; });
           NODE
           cp "$RUNNER_TEMP/timeline-named-lineage.js" "dist/$pin/timeline-named-lineage.js"
           mkdir -p "$CALENDAR_SCREENSHOTS"
