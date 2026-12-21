@@ -12,7 +12,8 @@ three reading states in both orientations:
 On a narrow display the plot keeps its time axis and exposes additional
 tracks through one cross-axis scrollbar. Header text wraps instead of
 colliding with adjacent tracks. Vertical headers share a height that grows
-to fit wrapped names, dates, and optional notes above the plot. The renderer
+to fit wrapped names, dates, and optional notes above the plot. In short
+embeds, columns widen when needed to reserve time-axis space. The renderer
 mounts nearby tracks as readers scroll; membership and time positions do not
 depend on which tracks are mounted.
 Focused readers may zoom back out or use the existing exit chip.
@@ -24,7 +25,8 @@ time span is at most 58% of the focused extent. Record reveal also requires
 that cross-axis space, scaled by the square root of the fit magnification,
 covers the configured minimum track sizes. The grouped option considers records
 at focus or twice fit and puts them under era headings. Larger names or more
-tracks can still require the cross-axis scrollbar. Activating an era uses the
+tracks can still require the cross-axis scrollbar, and dense groups can
+reveal at the one-day zoom limit. Activating an era uses the
 same thresholds to open churches and keeps keyboard focus in the chart.
 
 Connect the date on the source track to the same date on the destination.

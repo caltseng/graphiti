@@ -153,7 +153,7 @@ test("A wide era opens churches by keyboard without leaving focus or dimming hid
 });
 
 test("Named vertical headers grow for long names and dated list activation reaches the host", async t => {
-  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  const page = await pageFor(t, { viewport: { width: 390, height: 900 } });
   const longName = "Northern Lutheran Congregations National Association for Independent Reformation Churches and Regional Mission Fellowships in the Continental Synod";
   await page.evaluate(async name => {
     const { mountTimeline } = await import("/dist/timeline-browser.js");
@@ -163,7 +163,7 @@ test("Named vertical headers grow for long names and dated list activation reach
     host.id = "named-probe";
     document.querySelector("main").prepend(host);
     mountTimeline(host, timeline, {
-      name: "Named probe", inspector: false, maxPlotHeight: 580,
+      name: "Named probe", inspector: false, maxPlotHeight: 160,
       namedLineage: { defaultOrientation: "vertical", minColumnWidth: 68, columnHeaderWidth: 68 },
       nodeLabel: node => node.id === "northern" ? name : node.label,
       presentationData: { eras },
@@ -176,11 +176,49 @@ test("Named vertical headers grow for long names and dated list activation reach
   await host.locator('[data-gt-reveal="churches"]').waitFor();
   const header = host.locator('[data-gt-lineage-node="northern"]');
   assert.equal(await header.locator("strong").textContent(), longName);
-  assert.ok((await header.boundingBox()).height > 110);
   await checkHeaders(host);
+  const clearance = await header.evaluate(el => {
+    const viewport = el.closest(".gt-viewport");
+    const top = viewport.getBoundingClientRect().top + viewport.clientTop;
+    const rail = viewport.querySelector(".gt-named-rail");
+    const headerEnd = el.getBoundingClientRect().bottom - top;
+    return { headerEnd, plotStart: Number(rail.getAttribute("y1")), available: viewport.clientHeight - headerEnd };
+  });
+  assert.ok(clearance.plotStart > clearance.headerEnd && clearance.available >= 60, JSON.stringify(clearance));
   await host.getByRole("button", { name: "Key and lists", exact: true }).click();
   await host.locator(".gt-entry button").filter({ hasText: "Evangelical Lutheran Communion" }).click();
   await host.and(page.locator('[data-selected="evangelical"]')).waitFor();
+});
+
+test("Compact vertical eras can reveal dense short-range churches at maximum zoom", async t => {
+  const page = await pageFor(t, { viewport: { width: 390, height: 900 } });
+  await page.evaluate(async () => {
+    const { createTimeline } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const date = { value: "1988" };
+    const result = createTimeline({
+      nodes: Array.from({ length: 60 }, (_, i) => ({ id: `church-${i}`, kind: "church" })), edges: [],
+    }, {
+      placementOf: () => ({ kind: "point", date }), isStructural: () => false,
+      lanes: { order: ["Dense"], of: () => "Dense" },
+    });
+    if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+    const host = document.createElement("div");
+    host.id = "dense-probe";
+    document.querySelector("main").prepend(host);
+    mountTimeline(host, result.value, {
+      name: "Dense probe", nodeLabel: node => node.id,
+      namedLineage: { defaultOrientation: "vertical" },
+      presentationData: { eras: [{ lane: "Dense", title: "One-year era", start: date, end: date }] },
+    });
+  });
+  const host = page.locator("#dense-probe");
+  await host.getByRole("button", { name: "Dense", exact: true }).click();
+  await host.getByRole("button", { name: "One-year era", exact: true }).press("Enter");
+  const plot = host.locator('[data-gt-reveal="churches"]');
+  await plot.waitFor();
+  await plot.evaluate(el => { el.scrollLeft = el.scrollWidth; });
+  await host.locator('[data-gt-lineage-node="church-59"]').waitFor();
 });
 
 test("Named lineage options update the same gallery mount", async t => {

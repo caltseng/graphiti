@@ -173,7 +173,7 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
       ? range ? (range.end - range.start) * (grouped || !eraByLane.get(lane)?.length ? 1 : .58) : 0
       : fullSpan / (grouped ? 2 : 4);
     const required = (lanes.get(lane)?.length ?? 0) * minimum;
-    return required > cross ? Math.min(scoped, fullSpan * (cross / required) ** 2) : scoped;
+    return Math.max(1, required > cross ? Math.min(scoped, fullSpan * (cross / required) ** 2) : scoped);
   }
   function rows(view: TimelineView, minimum: number, cross: number): Track<N>[] {
     const focused = view.focusedLane;
@@ -263,6 +263,13 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     .reduce((sum, line) => sum + Math.max(1, Math.ceil(textWidth(line) / width)), 0);
   const datesFor = (track: Track<N>) => track.node ? describePlacement(track.node.placement, describeDate) :
     track.range ? compact(track.range) : "";
+  function columnHeight(name: string, dates: string, hasNote: boolean, width: number) {
+    if (measure) measure.font = "700 13px system-ui";
+    const names = headerLines(name, width - 24);
+    if (measure) measure.font = "400 11px system-ui";
+    const dateLines = dates ? headerLines(dates, width - 24) : 0;
+    return 15 + 17 * names + 16 * dateLines + (hasNote ? 16 : 0);
+  }
   function clipText(text: string, available: number) {
     if (textWidth(text) <= available) return text;
     if (config.eraNames === "full") return "";
@@ -295,23 +302,26 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
       const growth = extent ? Math.min(2, Math.max(1, Math.sqrt((extent.end - extent.start) /
         (view.domain.end - view.domain.start)) / 4)) : 1;
       let at = crossInset;
-      columnHeaderHeight = 110;
+      const headerBudget = Math.max(64, time - 72);
+      columnHeaderHeight = Math.min(110, headerBudget);
       tracks = items.map(item => {
         const text = item.name.split(/\s+/);
         if (measure) measure.font = "700 13px system-ui";
         const longest = Math.max(0, ...text.map(textWidth));
         const labelWidth = Math.max(28, rowWidth - 25);
         const lines = vertical ? 0 : headerLines(item.name, labelWidth);
-        const size = vertical ? Math.max(item.node ? measuredWidth * growth : item.era ? 116 : 60, longest + 24, natural) :
+        let size = vertical ? Math.max(item.node ? measuredWidth * growth : item.era ? 116 : 60, longest + 24, natural) :
           Math.max(item.node ? Math.max(min * growth, 28 + 17 * lines + (config.showLineageNote !== false ? 15 : 0)) :
             (item.era ? 28 : 21) + 17 * lines, natural);
         if (vertical) {
-          const nameLines = headerLines(item.name, size - 24);
-          if (measure) measure.font = "400 11px system-ui";
           const dates = datesFor(item);
-          const dateLines = dates ? headerLines(dates, size - 24) : 0;
-          const hasNote = item.node && config.showLineageNote !== false && noteFor(item.node);
-          columnHeaderHeight = Math.max(columnHeaderHeight, 15 + 17 * nameLines + 16 * dateLines + (hasNote ? 16 : 0));
+          const hasNote = !!(item.node && config.showLineageNote !== false && noteFor(item.node));
+          let needed = columnHeight(item.name, dates, hasNote, size);
+          while (needed > headerBudget) {
+            size = Math.ceil(size * 1.25);
+            needed = columnHeight(item.name, dates, hasNote, size);
+          }
+          columnHeaderHeight = Math.max(columnHeaderHeight, needed);
         }
         const track = { ...item, at, size };
         at += size;
