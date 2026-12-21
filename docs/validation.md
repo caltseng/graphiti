@@ -41,6 +41,17 @@ opening churches and dragging, respectively, against a 450 ms test ceiling.
 These are fixture results; they do not establish reader comprehension,
 capacity on other browsers, or physical-touch performance.
 
+Readability coverage checks overview, opened tradition, and opened era in both
+orientations, including a lane scroll, the era-span margin, and caption clearance.
+The Church History-shaped gallery and the 109-record Observatory model with
+synthetic eras produce [hosted screenshot artifacts](../.github/workflows/timeline-browser.yml).
+Compared with the December 21, 2026 live Church History captures, the vertical
+gallery shows wrapped captions or list fallbacks instead of clipped words, uses
+`–now` for ongoing dates, and separates the time gutter from the scrolling headers.
+The opened era uses an era-sized window instead of the full historical range, and
+merger notes name the successor. The gallery is not a pixel-matched replay of
+the live data, and no live horizontal baseline was supplied.
+
 The named-lineage P0-05 regression measures the date under the pointer or
 moving pinch midpoint from eras to churches at 390 px viewport width.
 The longer church header changes the plot inset; local Chromium measured

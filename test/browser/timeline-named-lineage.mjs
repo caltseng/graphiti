@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { nextFrame, pageFor } from "./timeline-helpers.mjs";
@@ -24,6 +25,7 @@ async function gallery(t, width = 1440) {
 async function capture(host, orientation, level) {
   const dir = process.env.GRAPHITI_LINEAGE_CAPTURES;
   if (!dir) return;
+  await mkdir(dir, { recursive: true });
   await host.page().mouse.move(0, 0);
   await host.scrollIntoViewIfNeeded();
   await host.screenshot({ path: join(dir, `${orientation}-${level}.png`) });
@@ -56,14 +58,79 @@ async function paintTime(host, action, match) {
 async function checkHeaders(host) {
   const defects = await host.locator(".gt-named-header > *").evaluateAll(labels => labels.flatMap(label => {
     const text = label.getBoundingClientRect(), cell = label.parentNode.getBoundingClientRect();
-    const clipped = !label.classList.contains("gt-named-note") && label.scrollWidth > label.clientWidth + 1;
-    return text.height === 0 || clipped || text.bottom > cell.bottom ||
-      text.top < cell.top ? [label.textContent] : [];
+    const style = getComputedStyle(label);
+    if (style.display === "none") return [];
+    const viewport = label.closest(".gt-viewport");
+    const bounds = viewport.getBoundingClientRect();
+    const vertical = viewport.dataset.orientation === "vertical";
+    const from = vertical ? bounds.left + viewport.clientLeft : bounds.top + viewport.clientTop;
+    const available = vertical ? viewport.clientWidth : viewport.clientHeight;
+    const start = vertical ? cell.left : cell.top, end = vertical ? cell.right : cell.bottom;
+    const textRange = document.createRange();
+    textRange.selectNodeContents(label);
+    const rects = [...textRange.getClientRects()];
+    const outside = start < from + available && end > from &&
+      rects.some(rect => (vertical ? rect.left : rect.top) < from - 1 ||
+        (vertical ? rect.right : rect.bottom) > from + available + 1);
+    const gutter = viewport.parentNode.querySelector(".gt-axis").getBoundingClientRect();
+    const overlaps = vertical ? gutter.right > from + 1 : gutter.bottom > from + 1;
+    const clipped = label.scrollWidth > label.clientWidth + 1;
+    return text.height === 0 || clipped || text.bottom > cell.bottom || text.top < cell.top ||
+      style.overflowWrap !== "normal" || style.textOverflow === "ellipsis" ||
+      overlaps || (style.visibility === "visible" && outside) ||
+      /\.{3}|\u2026/.test(label.textContent) ? [label.textContent] : [];
   }));
   assert.deepEqual(defects, []);
 }
 
+async function checkLabels(host) {
+  await checkHeaders(host);
+  await checkCaptionClearance(host);
+  assert.ok(!(await host.locator(".gt-named-era").allTextContents()).some(text => /\.{3}|\u2026/.test(text)));
+}
+
+async function checkEraSpan(host, start, end) {
+  const span = await host.locator(".gt-range").evaluate(el => Number(el.dataset.gtEnd) - Number(el.dataset.gtStart));
+  const ratio = span * 86400000 / (Date.UTC(end + 1, 0, 1) - Date.UTC(start, 0, 1));
+  assert.ok(ratio >= 1 && ratio <= 1.15, `Era uses ${ratio} times its dated span`);
+}
+
 for (const orientation of ["horizontal", "vertical"]) {
+  test(`Era list reveals a distant tradition and repeated activation preserves Zoom out (${orientation})`, async t => {
+    const { page, host, plot, form } = await gallery(t, 390);
+    if (orientation === "vertical") await form.getByLabel("Default orientation").selectOption(orientation);
+    const range = host.locator(".gt-range");
+    const overview = await range.textContent();
+    await plot.evaluate((el, value) => el.scrollTo(value, value), orientation === "vertical" ? 1 : 11);
+    await nextFrame(page);
+    const clippedCaptions = await host.locator(".gt-named-era").evaluateAll(labels => labels.filter(label => {
+      const viewport = label.closest(".gt-viewport");
+      const bounds = viewport.getBoundingClientRect();
+      const text = label.getBoundingClientRect();
+      return viewport.dataset.orientation === "vertical" ?
+        text.left < bounds.left || text.right > bounds.left + viewport.clientLeft + viewport.clientWidth :
+        text.top < bounds.top || text.bottom > bounds.top + viewport.clientTop + viewport.clientHeight;
+    }).map(label => label.textContent));
+    assert.deepEqual(clippedCaptions, []);
+    await host.getByRole("button", { name: "Key and lists", exact: true }).click();
+    const era = host.locator(".gt-named-era-list").getByRole("button", { name: /United networks and regional assemblies/ });
+    await era.press("Enter");
+    const united = host.locator('[data-gt-lineage-node="seed-15"]');
+    await united.waitFor();
+    assert.ok(await united.evaluate(el => {
+      const viewport = el.closest(".gt-viewport");
+      const cell = el.getBoundingClientRect(), bounds = viewport.getBoundingClientRect();
+      return viewport.dataset.orientation === "vertical" ?
+        cell.right > bounds.left && cell.left < bounds.right : cell.bottom > bounds.top && cell.top < bounds.bottom;
+    }));
+    await era.press("Enter");
+    await checkEraSpan(host, 1998, 2025);
+    await page.keyboard.press("Escape");
+    await host.getByRole("button", { name: "Zoom out", exact: true }).click();
+    await nextFrame(page);
+    assert.equal(await range.textContent(), overview);
+  });
+
   test(`Named lineage progression, dated merger, and host selection (${orientation})`, async t => {
     const { page, host, plot, form } = await gallery(t);
     if (orientation === "vertical") {
@@ -73,7 +140,8 @@ for (const orientation of ["horizontal", "vertical"]) {
     const headers = host.locator(".gt-named-header");
     assert.equal(await host.locator(".gt-named-header[data-gt-lineage-node]").count(), 0);
     assert.ok(await host.locator(".gt-named-wire").count());
-    await checkCaptionClearance(host);
+    await checkLabels(host);
+    assert.match(await host.locator('[data-gt-track="lane:Eastern"]').textContent(), /800\u2013now/);
     await capture(host, orientation, "overview");
     for (const key of ["lane:Eastern", "lane:United"]) {
       await plot.evaluate((element, key) => {
@@ -81,7 +149,8 @@ for (const orientation of ["horizontal", "vertical"]) {
         element.scrollTo(end, end);
       }, key);
       await host.locator(`[data-gt-track="${key}"]`).waitFor();
-      await checkHeaders(host);
+      await nextFrame(page);
+      await checkLabels(host);
     }
     await plot.evaluate(el => el.scrollTo(0, 0));
     await nextFrame(page);
@@ -93,7 +162,10 @@ for (const orientation of ["horizontal", "vertical"]) {
     const churchesMs = await paintTime(host, () => host.getByRole("button", { name: "Synod mergers and realignment", exact: true }).click(),
       host.locator('[data-gt-reveal="churches"]'));
     assert.equal(await host.locator('.gt-named-header[data-gt-lineage-node="reformation"]').count(), 1);
-    await checkHeaders(host);
+    await checkEraSpan(host, 1988, 2025);
+    await checkLabels(host);
+    assert.match(await host.locator('[data-gt-lineage-node="american"] .gt-named-note').textContent(),
+      /^Merged into Evangelical Lutheran Communion$/);
     await capture(host, orientation, "churches");
     const successor = host.locator('[data-gt-lineage-node="evangelical"]');
     if (!await successor.count()) {
@@ -102,6 +174,9 @@ for (const orientation of ["horizontal", "vertical"]) {
     }
     await successor.scrollIntoViewIfNeeded();
     await successor.focus();
+    await nextFrame(page);
+    assert.match(await successor.textContent(), /1988\u2013now/);
+    await checkLabels(host);
     const geometry = await (await page.waitForFunction(() => {
       const plot = document.querySelector("#named-timeline .gt-named-plot");
       const path = plot?.querySelector('[data-gt-lineage-edge="american-evangelical"]');
@@ -116,7 +191,7 @@ for (const orientation of ["horizontal", "vertical"]) {
     assert.equal(geometry.cross, geometry.track);
     await successor.hover();
     assert.equal(await host.locator('[data-gt-lineage-node="american"]').evaluate(el => el.classList.contains("gt-named-dim")), false);
-    assert.equal(await host.locator('[data-gt-lineage-node="northern"]').evaluate(el => el.classList.contains("gt-named-dim")), true);
+    assert.equal(await host.locator('[data-gt-lineage-node="valley"]').evaluate(el => el.classList.contains("gt-named-dim")), true);
     const before = await host.locator(".gt-range").textContent();
     await successor.click();
     assert.equal(await host.locator(".gt-range").textContent(), before);
@@ -135,6 +210,74 @@ for (const orientation of ["horizontal", "vertical"]) {
     assert.notEqual(await host.locator(".gt-range").textContent(), before);
     assert.ok(erasMs < 450 && churchesMs < 450 && panMs < 450, JSON.stringify({ erasMs, churchesMs, panMs }));
     t.diagnostic(JSON.stringify({ orientation, erasMs, churchesMs, panMs }));
+  });
+}
+
+for (const orientation of ["horizontal", "vertical"]) {
+  test(`Production named lineage keeps captions, headers and era scale legible (${orientation})`, async t => {
+    const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+    await page.evaluate(async orientation => {
+      const { productionTimeline } = await import("/demo/production-timeline.mjs");
+      const { mountTimeline } = await import("/dist/timeline-browser.js");
+      const timeline = productionTimeline();
+      const eras = timeline.lanes.flatMap(lane => {
+        const first = timeline.nodes.find(node => node.lane === lane).record.placement.start;
+        return [
+          { lane, title: "The opening of the district workshops", start: first, end: { value: "1889" } },
+          { lane, title: "Regional station transfers and new archives", start: { value: "1890" }, end: { value: "1970" } },
+          { lane, title: "The final accessions and the digital register", start: { value: "2024" }, end: { value: "2025" } },
+        ];
+      });
+      const el = document.createElement("div");
+      el.id = "named-production";
+      el.style.width = "960px";
+      document.querySelector("main").prepend(el);
+      mountTimeline(el, timeline, {
+        nodeLabel: record => record.label, maxPlotHeight: 610,
+        namedLineage: { defaultOrientation: orientation },
+        presentationData: { eras, relationshipPhrase: record => record.phrase },
+      });
+    }, orientation);
+    const host = page.locator("#named-production");
+    const plot = host.locator(".gt-viewport");
+    await host.locator('[data-gt-reveal="overview"]').waitFor();
+    await checkLabels(host);
+    await capture(host, orientation, "production-overview");
+    const overview = await host.locator(".gt-range").textContent();
+    await host.getByRole("button", { name: "Key and lists", exact: true }).click();
+    assert.ok(await host.getByRole("button", { name: /Observatory district 1: The final accessions/ }).isVisible());
+    for (const district of [1, 2]) {
+      await host.getByRole("button", { name: `Observatory district ${district}: Regional station transfers and new archives` }).press("Enter");
+      await nextFrame(page);
+    }
+    await page.keyboard.press("Escape");
+    await host.getByRole("button", { name: "Zoom out", exact: true }).click();
+    await nextFrame(page);
+    assert.equal(await host.locator(".gt-range").textContent(), overview);
+    const traditionMs = await paintTime(host, () => host.getByRole("button", { name: "Observatory district 1", exact: true }).click(),
+      host.locator('[data-gt-reveal="eras"]'));
+    await checkLabels(host);
+    await capture(host, orientation, "production-eras");
+    const eraMs = await paintTime(host, () =>
+      host.getByRole("button", { name: "Regional station transfers and new archives", exact: true }).click(),
+      host.locator('[data-gt-reveal="churches"]'));
+    await checkEraSpan(host, 1890, 1970);
+    const predecessor = host.locator('[data-gt-lineage-node="district-0-0"]');
+    assert.match(await predecessor.textContent(), /1000\u2013now/);
+    const startsAtEdge = await plot.evaluate((el, vertical) => {
+      const rail = el.querySelector('[data-gt-lineage-bar="district-0-0"]');
+      const grid = [...el.querySelectorAll(".gt-named-grid")].find(line => vertical
+        ? line.y1.baseVal.value !== line.y2.baseVal.value : line.x1.baseVal.value !== line.x2.baseVal.value);
+      return !!rail && !!grid && rail.getAttribute(vertical ? "y1" : "x1") === grid.getAttribute(vertical ? "y1" : "x1");
+    }, orientation === "vertical");
+    assert.ok(startsAtEdge);
+    await plot.evaluate((el, vertical) => { if (vertical) el.scrollLeft = 77; else el.scrollTop = 37; },
+      orientation === "vertical");
+    await nextFrame(page);
+    await checkLabels(host);
+    await capture(host, orientation, "production-churches");
+    assert.ok(traditionMs < 450 && eraMs < 450, JSON.stringify({ traditionMs, eraMs }));
+    t.diagnostic(JSON.stringify({ orientation, traditionMs, eraMs }));
   });
 }
 
@@ -282,6 +425,12 @@ for (const maxPlotHeight of [64, 160]) test(`Long names and dated list activatio
   const header = host.locator('[data-gt-lineage-node="northern"]');
   assert.equal(await header.locator("strong").textContent(), longName);
   await checkHeaders(host);
+  if (maxPlotHeight === 64) {
+    const ordinary = host.locator('[data-gt-lineage-node="reformation"] strong');
+    await ordinary.waitFor({ state: "visible" });
+    assert.equal(await ordinary.textContent(), "Lutheran Reformation");
+    assert.match(await header.getAttribute("aria-label"), /Association/);
+  }
   const clearance = await header.evaluate(el => {
     const viewport = el.closest(".gt-viewport");
     const top = viewport.getBoundingClientRect().top + viewport.clientTop;
@@ -293,6 +442,22 @@ for (const maxPlotHeight of [64, 160]) test(`Long names and dated list activatio
   assert.ok(Math.abs(clearance.height - (maxPlotHeight - 2)) <= 1, JSON.stringify(clearance));
   assert.ok(clearance.plotStart > clearance.headerEnd && clearance.available >= (maxPlotHeight === 64 ? 25 : 60),
     JSON.stringify(clearance));
+  if (maxPlotHeight === 64) {
+    const onScreen = host.getByRole("checkbox", { name: /On screen now/ });
+    await host.getByRole("button", { name: "Key and lists", exact: true }).click();
+    await onScreen.check();
+    await page.keyboard.press("Escape");
+    await header.evaluate(el => { el.closest(".gt-viewport").scrollLeft = el.offsetLeft; });
+    const details = host.locator('[data-gt-lineage-node="northern"][data-gt-header-details]');
+    await details.click();
+    await host.and(page.locator('[data-selected="northern"]')).waitFor();
+    const listed = host.locator(".gt-entry-name").filter({ hasText: longName });
+    await listed.waitFor();
+    assert.equal(await listed.textContent(), longName);
+    assert.equal(await listed.evaluate(el => el.closest("button") === document.activeElement), true);
+    assert.equal(await onScreen.isChecked(), false);
+    await page.keyboard.press("Escape");
+  }
   await host.getByRole("button", { name: "Key and lists", exact: true }).click();
   await host.locator(".gt-entry button").filter({ hasText: "Evangelical Lutheran Communion" }).click();
   await host.and(page.locator('[data-selected="evangelical"]')).waitFor();

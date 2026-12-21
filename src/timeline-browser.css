@@ -230,12 +230,15 @@
   color: var(--gt-ink);
   text-align: start;
   white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
   font: 11px/1.25 system-ui, sans-serif;
 }
 
-.graphiti-timeline .gt-named-header strong { font-size: 13px; overflow-wrap: anywhere; }
-.graphiti-timeline .gt-named-header span { overflow-wrap: anywhere; }
-.graphiti-timeline .gt-named-header .gt-named-note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.graphiti-timeline .gt-named-header strong { font-size: 13px; }
+.graphiti-timeline .gt-named-header > * { align-self: stretch; }
+.graphiti-timeline .gt-named-header[data-gt-header-text-hidden] > * { visibility: hidden; }
+.graphiti-timeline .gt-named-era-list .gt-entry button { overflow-wrap: normal; }
 .graphiti-timeline [data-orientation="vertical"] button.gt-named-header {
   border-inline-start: 0;
   border-inline-end: 1px solid var(--gt-border);
@@ -247,13 +250,22 @@
   align-items: center;
   white-space: nowrap;
 }
+.graphiti-timeline [data-gt-inline-headers] .gt-named-header > * { align-self: auto; }
+.graphiti-timeline [data-gt-inline-headers] button.gt-named-header[data-gt-header-name-only] {
+  padding-block: 1px;
+  white-space: normal;
+  line-height: 1;
+}
+.graphiti-timeline .gt-named-header[data-gt-header-name-only] > span { display: none; }
+.graphiti-timeline .gt-named-header[data-gt-header-details] > * { display: none; }
+.graphiti-timeline .gt-named-header[data-gt-header-details]::before { content: "Details"; }
 .graphiti-timeline button.gt-named-header.gt-named-active {
   background: color-mix(in srgb, var(--gt-panel), var(--gt-named-ink) 22%);
 }
 
 .graphiti-timeline .gt-named-dim { opacity: .25; }
 .graphiti-timeline .gt-named-grid { stroke: var(--gt-border); opacity: .65; }
-.graphiti-timeline .gt-named-band { fill: var(--gt-named-ink); fill-opacity: .27; cursor: pointer; }
+.graphiti-timeline .gt-named-band { fill: var(--gt-named-ink); fill-opacity: .27; cursor: pointer; pointer-events: auto; }
 .graphiti-timeline .gt-named-era {
   font: 600 12px system-ui, sans-serif;
   fill: var(--gt-ink);
@@ -283,14 +295,19 @@
 .graphiti-timeline .gt-axis[data-gt-named-axis] { top: 1px; left: 1px; }
 .graphiti-timeline .gt-axis[data-gt-named-axis][data-orientation="horizontal"] { right: 1px; height: 22px; }
 .graphiti-timeline .gt-axis[data-gt-named-axis][data-orientation="vertical"] { bottom: 1px; width: 50px; }
+.graphiti-timeline .gt-frame:has(> .gt-viewport[data-gt-named-lineage][data-orientation="horizontal"]) { padding-top: 22px; }
+.graphiti-timeline .gt-frame:has(> .gt-viewport[data-gt-named-lineage][data-orientation="vertical"]) { padding-left: 50px; }
+.graphiti-timeline:has(.gt-viewport[data-gt-named-lineage]) .gt-header > .gt-range {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+}
 /* A reveal can add overflow; keep the time-axis size stable on classic scrollbars. */
 .graphiti-timeline .gt-viewport[data-gt-named-lineage][data-orientation="horizontal"] {
   overflow-y: scroll;
-  scroll-padding-top: 22px;
 }
 .graphiti-timeline .gt-viewport[data-gt-named-lineage][data-orientation="vertical"] {
   overflow-x: scroll;
-  scroll-padding-left: 50px;
 }
 .graphiti-timeline .gt-viewport[data-gt-named-lineage] {
   max-height: var(--gt-named-max-height, none);

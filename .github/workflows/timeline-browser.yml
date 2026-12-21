@@ -33,6 +33,7 @@ jobs:
       - run: node scripts/browser-quarantine.mjs gate test/browser/timeline.mjs test/browser/timeline-3d.mjs
         env:
           GRAPHITI_TIMELINE_SCREENSHOTS: ${{ runner.temp }}/relationship-timeline
+          GRAPHITI_LINEAGE_CAPTURES: ${{ runner.temp }}/named-lineage
       - name: Gate production-scale calendar interactions
         if: ${{ !cancelled() }}
         run: node scripts/browser-quarantine.mjs gate test/browser/timeline-production.mjs
@@ -70,6 +71,7 @@ jobs:
             gallery-3d-benchmark.json
             docs/gallery/*.png
             ${{ runner.temp }}/relationship-timeline/*.png
+            ${{ runner.temp }}/named-lineage/*.png
           if-no-files-found: warn
       - name: Gate production-scale timeline motion
         if: ${{ !cancelled() }}
