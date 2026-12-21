@@ -815,19 +815,19 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
   }
   function drawPersonFocus(source: string | undefined, radius: number) {
     if (!personLines || !directCenter) return;
-    if (!isPerson(source)) {
+    const start = source === undefined ? undefined : visible.get(source);
+    if (!start || !isPerson(source)) {
       setPersonFocus();
       personLines.replaceChildren();
       return;
     }
-    const start = visible.get(source);
     setPersonFocus(source);
     const targets = new Set(personGroups.get(source));
     const center = directCenter(source);
     if (center !== undefined) targets.add(center);
     personLines.replaceChildren(...[...targets].flatMap((target) => {
       const end = visible.get(target);
-      if (!start || !end) return [];
+      if (!end) return [];
       const dx = end.x - start.x, dy = end.y - start.y;
       const distance = Math.hypot(dx, dy);
       if (distance <= 2 * radius) return [];
@@ -1001,8 +1001,11 @@ export function networkCompound<N extends NetworkNode>(surface: HTMLElement, sig
       }
     }
     const memberId = focusedMember ?? pointedMember;
-    if (personLines) drawPersonFocus(focusedMember ?? (isPerson(focusing) ? focusing : undefined) ??
-      pointedMember ?? pointedPeer ?? focusing ?? hovering ?? committed, radius);
+    if (personLines) {
+      const pointed = pointedMember ?? pointedPeer;
+      const visiblePerson = [focusedMember, focusing, pointed].find((id) => isPerson(id) && visible.has(id));
+      drawPersonFocus(visiblePerson ?? focusedMember ?? focusing ?? pointed ?? hovering ?? committed, radius);
+    }
     const member = groupId && memberId ? roster.find(({ id }) => id === memberId) : undefined;
     const interactionId = groupId ?? focusing ?? hovering ?? committed;
     const active = interactionId !== undefined && (readableLabels || group) ? records.get(interactionId) : undefined;

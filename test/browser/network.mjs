@@ -419,6 +419,14 @@ test("NET-R: person focus stays in the map and every visible group keeps its nam
       await roster.locator('button[data-network-member="p0"]').focus();
       await verifyFocus("Roster keyboard focus");
       assert.deepEqual(await geometry(), home, "Roster focus does not move the camera");
+      if (width === 320) {
+        const rosterOnly = roster.locator('button[data-network-member="m4"]');
+        await rosterOnly.focus();
+        assert.equal(await hints.count(), 0, "Roster-only focus has no map endpoint");
+        await person.hover();
+        assert.equal(await verifyFocus("Peer hover with roster-only keyboard focus"), 4);
+        assert.ok(await rosterOnly.evaluate((button) => document.activeElement === button), "Hover preserves keyboard focus");
+      }
       await picker.focus();
       await page.mouse.move(0, 0);
       assert.equal(await hints.count(), 0);

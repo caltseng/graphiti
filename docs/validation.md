@@ -2164,8 +2164,8 @@ center and three groups related by a roster ID, a graph edge, and an
 explicit related-node ID. The center is muted, no connector reaches the
 key, and omitting the direct edge leaves the three group connectors. Hidden
 incident routes are not hit targets. On the phone fixture, a peer hovered
-inside an open roster's pointer bridge still draws its links, and priority
-names clear the keyboard navigator's focus outline.
+inside an open roster still draws its links, including while a roster-only
+member has keyboard focus. Priority names clear the navigator's focus outline.
 This is browser geometry and interaction evidence, not physical phone or
 assistive-technology validation.
 
