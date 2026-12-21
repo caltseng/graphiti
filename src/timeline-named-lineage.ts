@@ -72,6 +72,8 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
   let paintedOrientation: TimelineOrientation | undefined;
   let paintedWidth = -1, paintedHeight = -1;
   let measuredLayout: ReturnType<typeof measureLayout> | undefined;
+  let pendingCross: { view: TimelineView; position: (tracks: CrossTrack<N>[]) => number | undefined;
+    pixel: number; fallback?: number } | undefined;
 
   const pixel = (value: number | undefined, fallback: number) => {
     if (value === undefined) return fallback;
@@ -343,34 +345,48 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     return measuredLayout;
   }
 
+  function laneSpan(tracks: CrossTrack<N>[], lane: string) {
+    const first = tracks.findIndex(track => track.lane === lane);
+    if (first < 0) return undefined;
+    let last = first;
+    while (tracks[last + 1]?.lane === lane) last++;
+    const start = tracks[first]!.at;
+    return { start, size: tracks[last]!.at + tracks[last]!.size - start };
+  }
+
   function draw() {
     const view = host.read(), vertical = view.orientation === "vertical";
     const width = viewport.clientWidth, height = viewport.clientHeight;
     if (width < 1 || height < 1) return;
     const layout = layoutFor(view, width, height);
     const { cross, crossInset, header, inset, length } = layout;
+    const axis = vertical ? "scrollLeft" : "scrollTop";
+    const pending = pendingCross;
+    pendingCross = undefined;
+    const anchor = pending && pending.view.orientation === view.orientation && pending.view.focusedLane === view.focusedLane &&
+      pending.view.domain.start === view.domain.start && pending.view.domain.end === view.domain.end ? pending : undefined;
+    const target = anchor?.position(layout.tracks);
     if (tracks !== layout.tracks) {
-      const previousTrack = tracks.find(track => track.at + track.size >
-        (vertical ? viewport.scrollLeft : viewport.scrollTop) + crossInset);
+      const previousTrack = tracks.find(track => track.at + track.size > viewport[axis] + crossInset);
       tracks = layout.tracks;
       stage.toggleAttribute("data-gt-inline-headers", layout.inlineHeaders);
       viewport.dataset.gtReveal = layout.level;
       stage.style.width = `${vertical ? Math.max(width, layout.end) : width}px`;
       stage.style.height = `${vertical ? height : Math.max(height, layout.end)}px`;
-      if (previousTrack && paintedOrientation === view.orientation && paintedWidth === width && paintedHeight === height &&
+      if (target === undefined && anchor?.fallback === undefined && previousTrack &&
+          paintedOrientation === view.orientation && paintedWidth === width && paintedHeight === height &&
           !view.focusedLane) {
         const equivalent = tracks.find(track => track.id === previousTrack.id) ?? tracks.find(track => track.lane === previousTrack.lane);
-        if (equivalent) {
-          if (vertical) viewport.scrollLeft += equivalent.at - previousTrack.at;
-          else viewport.scrollTop += equivalent.at - previousTrack.at;
-        }
+        if (equivalent) viewport[axis] += equivalent.at - previousTrack.at;
       }
     }
+    if (anchor && target !== undefined) viewport[axis] = target - Math.max(crossInset, anchor.pixel);
+    else if (anchor?.fallback !== undefined) viewport[axis] = anchor.fallback;
     paintedWidth = width;
     paintedHeight = height;
     paintedOrientation = view.orientation;
     geometry = { inset, length, cross: crossInset };
-    const offset = vertical ? viewport.scrollLeft : viewport.scrollTop;
+    const offset = viewport[axis];
     const scale = timeScale(view.domain, length);
     const at = (day: number) => inset + scale.project(day);
     const visible = tracks.filter(t => t.at + t.size >= offset - 40 && t.at <= offset + cross + 40);
@@ -607,7 +623,24 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     render: draw,
     geometry: () => geometry,
     nextGeometry: (view: TimelineView) => layoutFor(view, viewport.clientWidth, viewport.clientHeight),
-    reset() { layoutKey = ""; },
+    crossAnchor(pixel: number) {
+      const offset = paintedOrientation === "vertical" ? viewport.scrollLeft : viewport.scrollTop;
+      const position = offset + pixel;
+      const track = pixel >= geometry.cross ? tracks.find(track => track.at <= position && position < track.at + track.size) : undefined;
+      const sourceLane = track && laneSpan(tracks, track.lane);
+      return (view: TimelineView, destination: number) => {
+        pendingCross = { view, pixel: destination, position: next => {
+          if (!track) return undefined;
+          const equivalent = next.find(item => item.id === track.id);
+          if (equivalent) return equivalent.at + equivalent.size * ((position - track.at) / track.size);
+          // When a track goes away at a reveal boundary, keep its relative position in the tradition.
+          const lane = laneSpan(next, track.lane);
+          return lane && sourceLane && lane.start + lane.size * ((position - sourceLane.start) / sourceLane.size);
+        },
+          ...(destination !== pixel ? { fallback: offset + pixel - destination } : {}) };
+      };
+    },
+    reset() { layoutKey = ""; pendingCross = undefined; },
     clearHighlight() { active = undefined; updateHighlight(); },
   };
 }

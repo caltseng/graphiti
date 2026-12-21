@@ -45,7 +45,8 @@ The named-lineage P0-05 regression measures the date under the pointer or
 moving pinch midpoint from eras to churches at 390 px viewport width.
 The longer church header changes the plot inset; local Chromium measured
 0 CSS px of date drift for Ctrl+wheel and emulated pinch against the 2 CSS px
-allowance.
+allowance. A scrolled church-level wheel zoom also holds the date and position
+within the same church column as it grows (0.32 CSS px cross-axis drift).
 
 The [wire browser regression](../test/browser/timeline-wires.mjs) surrounds
 two two-input mergers and a split with 49 dated cards and survey relationships

@@ -3166,7 +3166,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   if (listTree instanceof ShadowRoot && listTree !== tree) {
     listTree.addEventListener("scroll", outerScroll, { signal, passive: true, capture: true });
   }
-  const zoomNamed = (domain: TimeDomain, from: number, factor: number, toPixel?: number) => {
+  const zoomNamed = (domain: TimeDomain, from: number, factor: number, toPixel?: number,
+    anchorCross?: (next: TimelineView) => void) => {
     const bounds = namedExtent();
     let next = zoomDomain(domain, factor, from, bounds).domain;
     if (toPixel !== undefined) {
@@ -3179,7 +3180,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       next = clampDomain({ start, end: start + width }, bounds).domain;
     }
     named.clearHighlight();
-    apply({ ...view, domain: next }, false, "wheel");
+    const nextView = { ...view, domain: next };
+    anchorCross?.(nextView);
+    if (anchorCross && view.domain.start === next.start && view.domain.end === next.end) queue();
+    apply(nextView, false, "wheel");
   };
   let namedDrag: TimeDomain | undefined;
   const gestures = bindTimelineGestures(surface, {
@@ -3244,7 +3248,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (namedOptions && presentation === "calendar") {
         const { inset, length } = named.nextGeometry(view);
         const fraction = Math.max(0, Math.min(1, (at.along - inset) / length));
-        zoomNamed(view.domain, fraction, factor, at.along);
+        const anchor = named.crossAnchor(at.cross);
+        zoomNamed(view.domain, fraction, factor, at.along, next => anchor(next, at.cross));
         return;
       }
       haltGlide();
@@ -3255,11 +3260,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (namedOptions && presentation === "calendar") {
         const domain = view.domain, { inset, length } = named.nextGeometry(view);
         const from = Math.max(0, Math.min(1, (at.along - inset) / length));
-        const axis = scrollAxis(), offset = viewport[axis];
-        return (to, factor) => {
-          viewport[axis] = offset + at.cross - to.cross;
-          zoomNamed(domain, from, factor, to.along);
-        };
+        const anchor = named.crossAnchor(at.cross);
+        return (to, factor) => zoomNamed(domain, from, factor, to.along, next => anchor(next, to.cross));
       }
       previewController.setPanning(true);
       haltGlide();

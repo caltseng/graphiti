@@ -171,24 +171,35 @@ async function narrowVertical(t, maxPlotHeight) {
       presentationData: { eras },
       onViewChange: view => { host.dataset.selected = view.selection?.id ?? ""; },
     });
-    host.readDomain = () => mounted.getView().domain;
+    host.timeline = mounted;
   }, { name: longName, maxPlotHeight });
   const host = page.locator("#named-probe");
   await host.getByRole("button", { name: "Lutheran", exact: true }).click();
   return { page, host };
 }
 
+async function verticalGeometry(plot, x) {
+  return plot.evaluate((el, x) => {
+    const line = [...el.querySelectorAll(".gt-named-grid")].find(line => line.y1.baseVal.value !== line.y2.baseVal.value);
+    const box = el.getBoundingClientRect();
+    x ??= box.left + el.clientLeft + 150;
+    const tracks = [...el.querySelectorAll(".gt-named-header[data-gt-lineage-node]")];
+    const header = tracks.find(header => {
+      const { left, right } = header.getBoundingClientRect();
+      return left <= x && x < right;
+    });
+    const track = header?.getBoundingClientRect();
+    return { domain: el.closest("#named-probe").timeline.getView().domain, level: el.dataset.gtReveal, x,
+      top: box.top + el.clientTop, inset: line.y1.baseVal.value, end: line.y2.baseVal.value,
+      track: track && { id: header.dataset.gtLineageNode, left: track.left, width: track.width } };
+  }, x);
+}
+
 for (const input of ["wheel", "pinch"]) test(`Vertical ${input} zoom keeps its date anchor when church headers grow (P0-05)`, async t => {
   const { page, host } = await narrowVertical(t, 360);
   const plot = host.locator(".gt-viewport");
   await plot.scrollIntoViewIfNeeded();
-  const geometry = () => plot.evaluate(el => {
-    const line = [...el.querySelectorAll(".gt-named-grid")].find(line => line.y1.baseVal.value !== line.y2.baseVal.value);
-    return { domain: el.closest("#named-probe").readDomain(), level: el.dataset.gtReveal,
-      x: el.getBoundingClientRect().left + el.clientLeft + 100,
-      top: el.getBoundingClientRect().top + el.clientTop, inset: line.y1.baseVal.value, end: line.y2.baseVal.value };
-  });
-  const before = await geometry();
+  const before = await verticalGeometry(plot);
   assert.equal(before.level, "eras");
   const y = Math.round(before.top + before.inset + (before.end - before.inset) * .65);
   const pointer = y - before.top;
@@ -209,13 +220,47 @@ for (const input of ["wheel", "pinch"]) test(`Vertical ${input} zoom keeps its d
     await page.keyboard.up("Control");
   }
   await host.locator('[data-gt-reveal="churches"]').waitFor();
-  const after = await geometry();
+  const after = await verticalGeometry(plot);
   const target = targetY - after.top;
   assert.ok(after.inset > before.inset && target > after.inset && target < after.end, JSON.stringify({ before, after, target }));
   assert.ok(after.domain.start > before.domain.start && after.domain.end < before.domain.end, JSON.stringify({ before, after }));
   const actual = after.inset + (date - after.domain.start) / (after.domain.end - after.domain.start) * (after.end - after.inset);
   assert.ok(Math.abs(actual - target) <= 2, `Date drift: ${actual - target} CSS px`);
   t.diagnostic(`Date drift: ${actual - target} CSS px`);
+});
+
+test("Vertical wheel zoom keeps the same church and date under the pointer after scrolling (P0-05)", async t => {
+  const { page, host } = await narrowVertical(t, 360);
+  const plot = host.locator(".gt-viewport");
+  await plot.scrollIntoViewIfNeeded();
+  await host.evaluate(el => {
+    const view = el.timeline.getView();
+    const middle = (view.domain.start + view.domain.end) / 2;
+    const half = (view.domain.end - view.domain.start) / 50;
+    el.timeline.setView({ ...view, domain: { start: middle - half, end: middle + half } });
+  });
+  await host.locator('[data-gt-reveal="churches"]').waitFor();
+  await plot.evaluate(el => { el.scrollLeft = 430; });
+  await nextFrame(page);
+  const before = await verticalGeometry(plot);
+  assert.ok(before.track, JSON.stringify(before));
+  const fraction = (before.x - before.track.left) / before.track.width;
+  const y = Math.round(before.top + (before.inset + before.end) / 2);
+  const date = before.domain.start + (y - before.top - before.inset) / (before.end - before.inset) *
+    (before.domain.end - before.domain.start);
+  await page.mouse.move(before.x, y);
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, -240);
+  await page.keyboard.up("Control");
+  await nextFrame(page);
+  const after = await verticalGeometry(plot, before.x);
+  assert.equal(after.track?.id, before.track.id, JSON.stringify({ before, after }));
+  assert.ok(after.track.width > before.track.width + 2, JSON.stringify({ before, after }));
+  const drift = after.track.left + fraction * after.track.width - before.x;
+  assert.ok(Math.abs(drift) <= 2, `Track drift: ${drift} CSS px`);
+  const dateY = after.top + after.inset + (date - after.domain.start) / (after.domain.end - after.domain.start) * (after.end - after.inset);
+  assert.ok(Math.abs(dateY - y) <= 2, `Date drift: ${dateY - y} CSS px`);
+  t.diagnostic(`Track drift: ${drift} CSS px; date drift: ${dateY - y} CSS px`);
 });
 
 for (const maxPlotHeight of [64, 160]) test(`Long names and dated list activation in a ${maxPlotHeight}px vertical plot`, async t => {
