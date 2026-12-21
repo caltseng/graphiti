@@ -288,6 +288,7 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     if (width < 1 || height < 1) return;
     const cross = vertical ? width : height;
     const time = vertical ? height : width;
+    const inlineHeaders = vertical && time < 136;
     const crossInset = vertical ? 50 : 22;
     const rowWidth = Math.min(pixel(config.rowHeaderWidth, 260), Math.max(90, width * .44));
     const min = trackMinimum(vertical);
@@ -302,8 +303,9 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
       const growth = extent ? Math.min(2, Math.max(1, Math.sqrt((extent.end - extent.start) /
         (view.domain.end - view.domain.start)) / 4)) : 1;
       let at = crossInset;
-      const headerBudget = Math.max(64, time - 72);
-      columnHeaderHeight = Math.min(110, headerBudget);
+      const headerBudget = time - 72;
+      columnHeaderHeight = inlineHeaders ? 32 : Math.min(110, headerBudget);
+      stage.toggleAttribute("data-gt-inline-headers", inlineHeaders);
       tracks = items.map(item => {
         const text = item.name.split(/\s+/);
         if (measure) measure.font = "700 13px system-ui";
@@ -313,7 +315,13 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
         let size = vertical ? Math.max(item.node ? measuredWidth * growth : item.era ? 116 : 60, longest + 24, natural) :
           Math.max(item.node ? Math.max(min * growth, 28 + 17 * lines + (config.showLineageNote !== false ? 15 : 0)) :
             (item.era ? 28 : 21) + 17 * lines, natural);
-        if (vertical) {
+        if (inlineHeaders) {
+          if (measure) measure.font = "700 13px system-ui";
+          const nameWidth = textWidth(item.name);
+          if (measure) measure.font = "400 11px system-ui";
+          const note = item.node && config.showLineageNote !== false ? noteFor(item.node) : undefined;
+          size = Math.max(size, Math.ceil(nameWidth + textWidth(datesFor(item)) + textWidth(note ?? "") + 28));
+        } else if (vertical) {
           const dates = datesFor(item);
           const hasNote = !!(item.node && config.showLineageNote !== false && noteFor(item.node));
           let needed = columnHeight(item.name, dates, hasNote, size);
@@ -345,8 +353,8 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     paintedHeight = height;
     paintedOrientation = view.orientation;
     const header = vertical ? columnHeaderHeight : rowWidth;
-    const inset = Math.min(time - 2, header + 8);
-    const length = Math.max(1, time - inset - 14);
+    const inset = Math.min(time - 2, header + (inlineHeaders ? 4 : 8));
+    const length = Math.max(1, time - inset - (inlineHeaders ? 4 : 14));
     geometry = { inset, length, cross: crossInset };
     const offset = vertical ? viewport.scrollLeft : viewport.scrollTop;
     const scale = timeScale(view.domain, length);

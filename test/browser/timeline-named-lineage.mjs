@@ -102,15 +102,16 @@ for (const orientation of ["horizontal", "vertical"]) {
     }
     await successor.scrollIntoViewIfNeeded();
     await successor.focus();
-    const merger = host.locator('[data-gt-lineage-edge="american-evangelical"]');
-    await merger.waitFor({ state: "attached" });
-    const geometry = await merger.evaluate(path => {
+    const geometry = await (await page.waitForFunction(() => {
+      const plot = document.querySelector("#named-timeline .gt-named-plot");
+      const path = plot?.querySelector('[data-gt-lineage-edge="american-evangelical"]');
+      const receiver = plot?.querySelector('[data-gt-lineage-bar="evangelical"]');
+      if (!path || !receiver) return false;
       const d = path.getAttribute("d").match(/-?[\d.]+/g).map(Number);
-      const index = path.closest(".gt-viewport").dataset.orientation === "vertical" ? 1 : 0;
-      const receiver = path.closest("svg").querySelector('[data-gt-lineage-bar="evangelical"]');
+      const index = plot.closest(".gt-viewport").dataset.orientation === "vertical" ? 1 : 0;
       return { actual: d.at(-2 + index), expected: Number(receiver.getAttribute(index ? "y1" : "x1")),
         cross: d.at(-1 - index), track: Number(receiver.getAttribute(index ? "x1" : "y1")) };
-    });
+    })).jsonValue();
     assert.ok(Math.abs(geometry.actual - geometry.expected) <= 2, JSON.stringify(geometry));
     assert.equal(geometry.cross, geometry.track);
     await successor.hover();
@@ -152,10 +153,10 @@ test("A wide era opens churches by keyboard without leaving focus or dimming hid
   assert.match(await page.locator("#named-timeline-details").textContent(), /Lutheran Reformation/);
 });
 
-test("Named vertical headers grow for long names and dated list activation reaches the host", async t => {
+for (const maxPlotHeight of [64, 160]) test(`Long names and dated list activation in a ${maxPlotHeight}px vertical plot`, async t => {
   const page = await pageFor(t, { viewport: { width: 390, height: 900 } });
   const longName = "Northern Lutheran Congregations National Association for Independent Reformation Churches and Regional Mission Fellowships in the Continental Synod";
-  await page.evaluate(async name => {
+  await page.evaluate(async ({ name, maxPlotHeight }) => {
     const { mountTimeline } = await import("/dist/timeline-browser.js");
     const { lineageFixture } = await import("/demo/named-timeline.mjs");
     const { timeline, eras } = lineageFixture(40);
@@ -163,13 +164,13 @@ test("Named vertical headers grow for long names and dated list activation reach
     host.id = "named-probe";
     document.querySelector("main").prepend(host);
     mountTimeline(host, timeline, {
-      name: "Named probe", inspector: false, maxPlotHeight: 160,
+      name: "Named probe", inspector: false, maxPlotHeight,
       namedLineage: { defaultOrientation: "vertical", minColumnWidth: 68, columnHeaderWidth: 68 },
       nodeLabel: node => node.id === "northern" ? name : node.label,
       presentationData: { eras },
       onViewChange: view => { host.dataset.selected = view.selection?.id ?? ""; },
     });
-  }, longName);
+  }, { name: longName, maxPlotHeight });
   const host = page.locator("#named-probe");
   await host.getByRole("button", { name: "Lutheran", exact: true }).click();
   await host.getByRole("button", { name: "Reformation and European expansion", exact: true }).press("Enter");
@@ -182,9 +183,12 @@ test("Named vertical headers grow for long names and dated list activation reach
     const top = viewport.getBoundingClientRect().top + viewport.clientTop;
     const rail = viewport.querySelector(".gt-named-rail");
     const headerEnd = el.getBoundingClientRect().bottom - top;
-    return { headerEnd, plotStart: Number(rail.getAttribute("y1")), available: viewport.clientHeight - headerEnd };
+    return { headerEnd, plotStart: Number(rail.getAttribute("y1")), height: viewport.clientHeight,
+      available: viewport.clientHeight - headerEnd };
   });
-  assert.ok(clearance.plotStart > clearance.headerEnd && clearance.available >= 60, JSON.stringify(clearance));
+  assert.ok(Math.abs(clearance.height - (maxPlotHeight - 2)) <= 1, JSON.stringify(clearance));
+  assert.ok(clearance.plotStart > clearance.headerEnd && clearance.available >= (maxPlotHeight === 64 ? 25 : 60),
+    JSON.stringify(clearance));
   await host.getByRole("button", { name: "Key and lists", exact: true }).click();
   await host.locator(".gt-entry button").filter({ hasText: "Evangelical Lutheran Communion" }).click();
   await host.and(page.locator('[data-selected="evangelical"]')).waitFor();

@@ -13,7 +13,8 @@ On a narrow display the plot keeps its time axis and exposes additional
 tracks through one cross-axis scrollbar. Header text wraps instead of
 colliding with adjacent tracks. Vertical headers share a height that grows
 to fit wrapped names, dates, and optional notes above the plot. In short
-embeds, columns widen when needed to reserve time-axis space. The renderer
+embeds, columns widen to reserve time-axis space. At the shortest heights,
+names, dates, and notes sit side by side in the fixed header instead. The renderer
 mounts nearby tracks as readers scroll; membership and time positions do not
 depend on which tracks are mounted.
 Focused readers may zoom back out or use the existing exit chip.

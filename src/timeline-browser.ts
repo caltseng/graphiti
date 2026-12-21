@@ -2629,11 +2629,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   function paint() {
     const showNamed = !!namedOptions && presentation === "calendar";
     named.show(showNamed);
+    viewport.style.maxHeight = showNamed && options.maxPlotHeight !== undefined ? `${options.maxPlotHeight}px` : "";
     if (showNamed) {
       selectionChanged = renderPending = false;
       prepared = undefined;
       clearPan();
       root.dataset.orientation = viewport.dataset.orientation = axis.dataset.orientation = view.orientation;
+      viewport.style.removeProperty("height");
       if (orientationButton) orientationButton.textContent = view.orientation === "vertical" ? "Horizontal" : "Vertical";
       svg.style.display = labels.style.display = "none";
       for (const property of ["top", "left", "width", "height"]) axis.style.removeProperty(property);

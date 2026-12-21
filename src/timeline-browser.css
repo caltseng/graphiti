@@ -241,6 +241,12 @@
   border-inline-end: 1px solid var(--gt-border);
   border-block-start: 3px solid var(--gt-named-ink);
 }
+.graphiti-timeline [data-gt-inline-headers] button.gt-named-header {
+  flex-direction: row;
+  justify-content: flex-start;
+  align-items: center;
+  white-space: nowrap;
+}
 .graphiti-timeline button.gt-named-header.gt-named-active {
   background: color-mix(in srgb, var(--gt-panel), var(--gt-named-ink) 22%);
 }
