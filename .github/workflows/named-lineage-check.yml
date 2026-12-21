@@ -66,6 +66,72 @@ jobs:
           npm run build:server
           npm run build -- --deploy
           pin="$(node -p 'require("./app/scripts/build-graphiti.cjs").graphitiDirectory')"
+          PROBE_MODULE="$pin" node <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const Module = require('node:module');
+          const file = path.resolve('app/church-history/test-calendar-scale.cjs');
+          const source = fs.readFileSync(file, 'utf8');
+          const entry = source.lastIndexOf('\nmain().catch(');
+          if (entry < 0) throw new Error('Unable to load the unchanged ChurchTree named assertions');
+          const probe = new Module(file, module);
+          probe.filename = file;
+          probe.paths = Module._nodeModulePaths(path.dirname(file));
+          probe._compile(source.slice(0, entry) + '\nmodule.exports = { browserTest, launch, scanNamed, checkNamedCalendar };', file);
+          const { browserTest, launch, scanNamed, checkNamedCalendar } = probe.exports;
+          const viewport = { width: 844, height: 390 };
+          const caption = 'Schwarzenau roots and Pennsylvania settlement';
+          browserTest(path.resolve('dist'), async ({ browser, base }) => {
+            for (const version of ['pin', 'candidate']) {
+              const page = await browser.newPage({ viewport, isMobile: true, hasTouch: true });
+              try {
+                if (version === 'candidate') {
+                  await page.route(`**/${process.env.PROBE_MODULE}/timeline-named-lineage.js`, route => route.fulfill({
+                    path: path.join(process.env.RUNNER_TEMP, 'timeline-named-lineage.js'),
+                    contentType: 'text/javascript',
+                  }));
+                }
+                await page.goto(`${base}/church-history/`);
+                await page.locator('#orientation-horizontal').evaluate(button => button.click());
+                const plot = page.locator('.gt-viewport[data-gt-named-lineage][data-orientation="horizontal"]');
+                const scan = await scanNamed(plot);
+                const id = scan.eras.find(([, name]) => name.startsWith(caption))?.[0];
+                console.log('Landscape overview:', version, id, scan.captions[id] ?? 'not collected');
+                console.log(await plot.evaluate(async (el, id) => {
+                  const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+                  const row = '[data-gt-track="lane:Schwarzenau Brethren"]';
+                  for (let offset = 0; offset < el.scrollHeight; offset += el.clientHeight / 2) {
+                    el.scrollTop = offset;
+                    await frame();
+                    const header = el.querySelector(row);
+                    if (!header) continue;
+                    el.scrollTop = parseFloat(header.style.top);
+                    await frame();
+                    const band = el.querySelector(`.gt-named-band[data-gt-era="${id}"]`);
+                    const texts = [...el.querySelectorAll(`.gt-named-caption[data-gt-era="${id}"] text`)];
+                    return {
+                      scroll: el.scrollTop, row: header.style.top, size: header.style.height,
+                      viewport: el.getBoundingClientRect().toJSON(),
+                      axis: el.closest('.gt-frame').querySelector('.gt-axis').getBoundingClientRect().toJSON(),
+                      band: band?.getBoundingClientRect().toJSON(),
+                      text: texts.map(text => [text.textContent, getComputedStyle(text).font, text.getBoundingClientRect().toJSON()]),
+                    };
+                  }
+                  return 'missing Brethren track';
+                }, id));
+              } finally {
+                await page.close();
+              }
+            }
+            for (const orientation of ['horizontal', 'vertical']) {
+              try {
+                await checkNamedCalendar(browser, base, viewport, orientation);
+              } catch (error) {
+                console.log(`Unchanged pinned landscape assertion (${orientation}):`, error.message, error.actual);
+              }
+            }
+          }, launch).catch(error => { console.error(error); process.exitCode = 1; });
+          NODE
           cp "$RUNNER_TEMP/timeline-named-lineage.js" "dist/$pin/timeline-named-lineage.js"
           mkdir -p "$CALENDAR_SCREENSHOTS"
           node app/church-history/test-calendar-scale.cjs
