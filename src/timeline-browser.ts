@@ -320,7 +320,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     },
     zoomEra: (domain, spanLimit) => {
       const bounds = namedExtent();
-      const width = Math.max(1, Math.min(spanLimit, Math.max(domain.end - domain.start, (bounds.end - bounds.start) * .5)));
+      const width = Math.max(1, Math.min(spanLimit, span(), Math.max(domain.end - domain.start, (bounds.end - bounds.start) * .5)));
       const middle = (domain.start + domain.end) / 2;
       apply({ ...view, domain: clampDomain({ start: middle - width / 2, end: middle + width / 2 }, bounds).domain });
     },
@@ -2658,6 +2658,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         returnLaneFocus = undefined;
       }
       paintedViewport = viewportSize();
+      const reveal = pendingReveal;
+      pendingReveal = undefined;
+      finishListActivation(reveal);
       return;
     }
     svg.style.display = labels.style.display = "";
@@ -2802,7 +2805,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }, true);
     }
     panned = false;
-    if (!resized && reveal?.activation && sameSelection(view.selection, reveal.selection)) {
+    if (!resized) finishListActivation(reveal);
+  }
+
+  function finishListActivation(reveal: RevealIntent | undefined) {
+    if (reveal?.activation && sameSelection(view.selection, reveal.selection)) {
       // The DOM range and measured card are now committed; a host may open a modal synchronously.
       if (!reveal.activation.suppressDetails) showSelection(reveal.activation.focusDetails);
       else syncListSelection();

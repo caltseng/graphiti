@@ -54,9 +54,10 @@ async function paintTime(host, action, match) {
 }
 
 async function checkHeaders(host) {
-  const defects = await host.locator(".gt-named-header strong").evaluateAll(labels => labels.flatMap(label => {
+  const defects = await host.locator(".gt-named-header > *").evaluateAll(labels => labels.flatMap(label => {
     const text = label.getBoundingClientRect(), cell = label.parentNode.getBoundingClientRect();
-    return text.height === 0 || label.scrollWidth > label.clientWidth + 1 || text.bottom > cell.bottom ||
+    const clipped = !label.classList.contains("gt-named-note") && label.scrollWidth > label.clientWidth + 1;
+    return text.height === 0 || clipped || text.bottom > cell.bottom ||
       text.top < cell.top ? [label.textContent] : [];
   }));
   assert.deepEqual(defects, []);
@@ -135,6 +136,52 @@ for (const orientation of ["horizontal", "vertical"]) {
     t.diagnostic(JSON.stringify({ orientation, erasMs, churchesMs, panMs }));
   });
 }
+
+test("A wide era opens churches by keyboard without leaving focus or dimming hidden selections", async t => {
+  const { page, host, plot } = await gallery(t);
+  await host.getByRole("button", { name: "Zoom in", exact: true }).click();
+  await host.locator('[data-gt-reveal="eras"]').waitFor();
+  await host.getByRole("button", { name: "Reformation and European expansion", exact: true }).press("Enter");
+  await host.locator('[data-gt-reveal="churches"]').waitFor();
+  assert.ok(await plot.evaluate(el => document.activeElement === el));
+  await host.locator('[data-gt-lineage-node="reformation"]').press("Enter");
+  assert.match(await page.locator("#named-timeline-details").textContent(), /Lutheran Reformation/);
+  await host.getByRole("button", { name: "Zoom out", exact: true }).click();
+  await host.locator('[data-gt-reveal="eras"]').waitFor();
+  assert.equal(await host.locator(".gt-named-header.gt-named-dim").count(), 0);
+  assert.match(await page.locator("#named-timeline-details").textContent(), /Lutheran Reformation/);
+});
+
+test("Named vertical headers grow for long names and dated list activation reaches the host", async t => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  const longName = "Northern Lutheran Congregations National Association for Independent Reformation Churches and Regional Mission Fellowships in the Continental Synod";
+  await page.evaluate(async name => {
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const { lineageFixture } = await import("/demo/named-timeline.mjs");
+    const { timeline, eras } = lineageFixture(40);
+    const host = document.createElement("div");
+    host.id = "named-probe";
+    document.querySelector("main").prepend(host);
+    mountTimeline(host, timeline, {
+      name: "Named probe", inspector: false, maxPlotHeight: 580,
+      namedLineage: { defaultOrientation: "vertical", minColumnWidth: 68, columnHeaderWidth: 68 },
+      nodeLabel: node => node.id === "northern" ? name : node.label,
+      presentationData: { eras },
+      onViewChange: view => { host.dataset.selected = view.selection?.id ?? ""; },
+    });
+  }, longName);
+  const host = page.locator("#named-probe");
+  await host.getByRole("button", { name: "Lutheran", exact: true }).click();
+  await host.getByRole("button", { name: "Reformation and European expansion", exact: true }).press("Enter");
+  await host.locator('[data-gt-reveal="churches"]').waitFor();
+  const header = host.locator('[data-gt-lineage-node="northern"]');
+  assert.equal(await header.locator("strong").textContent(), longName);
+  assert.ok((await header.boundingBox()).height > 110);
+  await checkHeaders(host);
+  await host.getByRole("button", { name: "Key and lists", exact: true }).click();
+  await host.locator(".gt-entry button").filter({ hasText: "Evangelical Lutheran Communion" }).click();
+  await host.and(page.locator('[data-selected="evangelical"]')).waitFor();
+});
 
 test("Named lineage options update the same gallery mount", async t => {
   const { page, host, form } = await gallery(t, 390);

@@ -72,6 +72,7 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
   let paintedOrientation: TimelineOrientation | undefined;
   let paintedWidth = -1, paintedHeight = -1;
   let currentLevel = "";
+  let columnHeaderHeight = 110;
 
   const pixel = (value: number | undefined, fallback: number) => {
     if (value === undefined) return fallback;
@@ -162,6 +163,18 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
   const nodeKey = (id: string) => `node:${id}`;
   const laneKey = (id: string) => `lane:${id}`;
   const trackMinimum = (vertical: boolean) => vertical ? pixel(config.minColumnWidth, 148) : pixel(config.minRowHeight, 62);
+  function churchSpanLimit(view: TimelineView, lane: string, minimum: number, cross: number) {
+    const extent = model.extent ?? view.domain;
+    const fullSpan = extent.end - extent.start;
+    const grouped = config.reveal === "churches-by-era";
+    const focused = view.focusedLane !== undefined;
+    const range = extents.get(lane);
+    const scoped = focused
+      ? range ? (range.end - range.start) * (grouped || !eraByLane.get(lane)?.length ? 1 : .58) : 0
+      : fullSpan / (grouped ? 2 : 4);
+    const required = (lanes.get(lane)?.length ?? 0) * minimum;
+    return required > cross ? Math.min(scoped, fullSpan * (cross / required) ** 2) : scoped;
+  }
   function rows(view: TimelineView, minimum: number, cross: number): Track<N>[] {
     const focused = view.focusedLane;
     const span = view.domain.end - view.domain.start;
@@ -174,10 +187,7 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
       const eras = eraByLane.get(lane) ?? [];
       const range = extents.get(lane);
       const opened = focused !== undefined || ratio >= 2;
-      const fits = cross * Math.max(1, Math.sqrt(ratio)) >= members.length * minimum;
-      const records = opened && fits && (focused !== undefined
-        ? range !== undefined && span <= (range.end - range.start) * (grouped || !eras.length ? 1 : .58)
-        : ratio >= (grouped ? 2 : 4));
+      const records = opened && span <= churchSpanLimit(view, lane, minimum, cross);
       const recordTrack = (node: TimelineNode<N>): Track<N> => ({
         id: nodeKey(node.record.id), lane, name: label(node), range: node.bounds ?? undefined, node,
       });
@@ -205,7 +215,8 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
 
   function updateHighlight() {
     const selection = host.read().selection;
-    const key = active ?? focusKey ?? (selection?.kind === "node" ? nodeKey(selection.id) : undefined);
+    const key = [active, focusKey, selection?.kind === "node" ? nodeKey(selection.id) : undefined]
+      .find(id => id !== undefined && (controls.has(id) || markGroups.has(id)));
     const related = new Set(key ? [key] : []);
     for (const { from, to } of wires) {
       if (from === key) related.add(to);
@@ -225,11 +236,10 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     if (track.heading) return;
     if (track.node) host.select(track.node.record.id, control);
     else if (track.era) {
-      const vertical = host.read().orientation === "vertical";
+      const view = host.read();
+      const vertical = view.orientation === "vertical";
       const cross = (vertical ? viewport.clientWidth : viewport.clientHeight) - geometry.cross;
-      const required = (lanes.get(track.lane)?.length ?? 1) * trackMinimum(vertical);
-      const extent = model.extent;
-      const limit = extent && required > cross ? (extent.end - extent.start) * (cross / required) ** 2 : Infinity;
+      const limit = churchSpanLimit(view, track.lane, trackMinimum(vertical), Math.max(0, cross));
       host.zoomEra(track.era.range, limit * .999);
     } else if (track.range) host.focus(track.lane, track.range);
   };
@@ -249,6 +259,10 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     }
     return lines;
   }
+  const headerLines = (text: string, width: number) => wrap(text, width)
+    .reduce((sum, line) => sum + Math.max(1, Math.ceil(textWidth(line) / width)), 0);
+  const datesFor = (track: Track<N>) => track.node ? describePlacement(track.node.placement, describeDate) :
+    track.range ? compact(track.range) : "";
   function clipText(text: string, available: number) {
     if (textWidth(text) <= available) return text;
     if (config.eraNames === "full") return "";
@@ -281,15 +295,24 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
       const growth = extent ? Math.min(2, Math.max(1, Math.sqrt((extent.end - extent.start) /
         (view.domain.end - view.domain.start)) / 4)) : 1;
       let at = crossInset;
+      columnHeaderHeight = 110;
       tracks = items.map(item => {
         const text = item.name.split(/\s+/);
         if (measure) measure.font = "700 13px system-ui";
         const longest = Math.max(0, ...text.map(textWidth));
         const labelWidth = Math.max(28, rowWidth - 25);
-        const lines = wrap(item.name, labelWidth).reduce((sum, line) => sum + Math.max(1, Math.ceil(textWidth(line) / labelWidth)), 0);
+        const lines = vertical ? 0 : headerLines(item.name, labelWidth);
         const size = vertical ? Math.max(item.node ? measuredWidth * growth : item.era ? 116 : 60, longest + 24, natural) :
           Math.max(item.node ? Math.max(min * growth, 28 + 17 * lines + (config.showLineageNote !== false ? 15 : 0)) :
             (item.era ? 28 : 21) + 17 * lines, natural);
+        if (vertical) {
+          const nameLines = headerLines(item.name, size - 24);
+          if (measure) measure.font = "400 11px system-ui";
+          const dates = datesFor(item);
+          const dateLines = dates ? headerLines(dates, size - 24) : 0;
+          const hasNote = item.node && config.showLineageNote !== false && noteFor(item.node);
+          columnHeaderHeight = Math.max(columnHeaderHeight, 15 + 17 * nameLines + 16 * dateLines + (hasNote ? 16 : 0));
+        }
         const track = { ...item, at, size };
         at += size;
         return track;
@@ -311,7 +334,7 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     paintedWidth = width;
     paintedHeight = height;
     paintedOrientation = view.orientation;
-    const header = vertical ? 110 : rowWidth;
+    const header = vertical ? columnHeaderHeight : rowWidth;
     const inset = Math.min(time - 2, header + 8);
     const length = Math.max(1, time - inset - 14);
     geometry = { inset, length, cross: crossInset };
@@ -353,7 +376,7 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
       alive.add(track.id);
       let control = controls.get(track.id);
       const name = track.name;
-      const dates = track.node ? describePlacement(track.node.placement, describeDate) : track.range ? compact(track.range) : "";
+      const dates = datesFor(track);
       const note = track.node && config.showLineageNote !== false ? noteFor(track.node) : undefined;
       const title = track.node ? `${name}, ${spokenPlacement(track.node.placement)}${note ? `, ${note}` : ""}` : name;
       if (!control) {
@@ -443,7 +466,10 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     }
     for (const [id, control] of controls) {
       if (alive.has(id)) continue;
-      if (activeIn(viewport) === control && positions.has(id)) continue;
+      if (activeIn(viewport) === control) {
+        if (positions.has(id)) continue;
+        viewport.focus({ preventScroll: true });
+      }
       control.remove();
       controls.delete(id);
     }
