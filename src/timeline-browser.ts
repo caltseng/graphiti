@@ -330,6 +330,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (!sameSelection(view.selection, selection)) apply({ ...view, selection });
       else showSelection(false);
       if (!detailsEnabled && control.hasAttribute("data-gt-header-details")) {
+        if (onScreenToggle.checked) {
+          onScreenToggle.checked = false;
+          markOnScreen();
+        }
         lists.open();
         const entry = listControls.get(key);
         entry?.focus({ preventScroll: true });

@@ -18,7 +18,8 @@ names, dates, and notes sit side by side when they fit. Otherwise the header
 wraps the full name across up to two lines; the complete information remains
 available through the header's accessible label and the chart lists. If a
 church name cannot fit even across two lines, its header offers Details. When
-the host disables the inspector, Details opens the church's dated index entry.
+the host disables the inspector, Details clears the on-screen filter and opens
+the church's dated index entry.
 The time-axis
 gutter borders the scrollport rather than covering its leading edge. Partially
 visible tracks keep their text in the visible portion if it fits; otherwise the

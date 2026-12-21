@@ -443,6 +443,10 @@ for (const maxPlotHeight of [64, 160]) test(`Long names and dated list activatio
   assert.ok(clearance.plotStart > clearance.headerEnd && clearance.available >= (maxPlotHeight === 64 ? 25 : 60),
     JSON.stringify(clearance));
   if (maxPlotHeight === 64) {
+    const onScreen = host.getByRole("checkbox", { name: /On screen now/ });
+    await host.getByRole("button", { name: "Key and lists", exact: true }).click();
+    await onScreen.check();
+    await page.keyboard.press("Escape");
     await header.evaluate(el => { el.closest(".gt-viewport").scrollLeft = el.offsetLeft; });
     const details = host.locator('[data-gt-lineage-node="northern"][data-gt-header-details]');
     await details.click();
@@ -451,6 +455,7 @@ for (const maxPlotHeight of [64, 160]) test(`Long names and dated list activatio
     await listed.waitFor();
     assert.equal(await listed.textContent(), longName);
     assert.equal(await listed.evaluate(el => el.closest("button") === document.activeElement), true);
+    assert.equal(await onScreen.isChecked(), false);
     await page.keyboard.press("Escape");
   }
   await host.getByRole("button", { name: "Key and lists", exact: true }).click();
