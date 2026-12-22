@@ -466,12 +466,8 @@ test("A merger note keeps qualified predecessors distinct from confirmed ones", 
   assert.equal(await host.locator('[data-gt-lineage-node="Inland"] .gt-named-note').textContent(), "Unconfirmed: Joined Union");
 });
 
-for (const orientation of ["horizontal", "vertical"]) for (const [width, height] of [[1440, 900], [1227, 870], [390, 844], [844, 390]]) {
-  test(`Church History keeps full era captions and all merger predecessors (${orientation}, ${width}px)`, async t => {
-    const phone = Math.min(width, height) < 500;
-    const page = await pageFor(t, { viewport: { width, height }, hasTouch: phone, isMobile: phone,
-      deviceScaleFactor: width === 1227 ? 1.5 : 1 });
-    await page.evaluate(async ({ orientation, spans }) => {
+function mountChurchHistory(page, orientation, restyle = false) {
+  return page.evaluate(async ({ orientation, spans, restyle }) => {
       const { createTimeline } = await import("/dist/timeline.js");
       const { mountTimeline } = await import("/dist/timeline-browser.js");
       const date = year => ({ value: String(year) });
@@ -505,7 +501,7 @@ for (const orientation of ["horizontal", "vertical"]) for (const [width, height]
       if (!timeline.ok) throw new Error(JSON.stringify(timeline.diagnostics));
       const host = document.createElement("div");
       host.id = "church-history-probe";
-      host.style.setProperty("--gt-height", "calc(100dvh - 120px)");
+      host.style.setProperty("--gt-height", restyle ? "calc(100dvh - 164px)" : "calc(100dvh - 120px)");
       document.querySelector("main").prepend(host);
       mountTimeline(host, timeline.value, {
         maxPlotHeight: 650, nodeLabel: node => node.name, inspector: false,
@@ -513,7 +509,22 @@ for (const orientation of ["horizontal", "vertical"]) for (const [width, height]
         presentationData: { eras, headlineRelationships: landmarks.map(({ id }) => ({ edgeId: id, name: id })),
           relationshipPhrase: ({ kind }) => kind === "merge" ? "merged into" : "gave rise to" },
       });
-    }, { orientation, spans: churchHistoryEras });
+      if (!restyle) return;
+      // Like a host that finishes styling its toolbar after mounting, in the same task.
+      const viewport = host.querySelector(".gt-viewport");
+      const stale = viewport.clientHeight;
+      host.style.setProperty("--gt-height", "calc(100dvh - 120px)");
+      await Promise.resolve();
+      return { stale, client: viewport.clientHeight, extent: viewport.scrollHeight };
+  }, { orientation, spans: churchHistoryEras, restyle });
+}
+
+for (const orientation of ["horizontal", "vertical"]) for (const [width, height] of [[1440, 900], [1227, 870], [390, 844], [844, 390]]) {
+  test(`Church History keeps full era captions and all merger predecessors (${orientation}, ${width}px)`, async t => {
+    const phone = Math.min(width, height) < 500;
+    const page = await pageFor(t, { viewport: { width, height }, hasTouch: phone, isMobile: phone,
+      deviceScaleFactor: width === 1227 ? 1.5 : 1 });
+    await mountChurchHistory(page, orientation);
     const host = page.locator("#church-history-probe"), plot = host.locator(".gt-viewport");
     const captions = async count => {
       await checkLabels(host);
@@ -549,6 +560,19 @@ for (const orientation of ["horizontal", "vertical"]) for (const [width, height]
     t.diagnostic(JSON.stringify({ orientation, width, traditionMs, eraMs }));
   });
 }
+
+test("Church History settles its horizontal stage when the host restyles after mounting (844px)", async t => {
+  const page = await pageFor(t, { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+  // Readers that measure the scroll extent right after mounting must not see a stage sized for the old cross size.
+  const early = await mountChurchHistory(page, "horizontal", true);
+  assert.ok(early.client > early.stale, JSON.stringify(early));
+  const plot = page.locator("#church-history-probe .gt-viewport");
+  await nextFrame(page);
+  const settled = await plot.evaluate(el => ({ client: el.clientHeight, extent: el.scrollHeight }));
+  assert.deepEqual({ client: early.client, extent: early.extent }, settled);
+  const result = await scanEraCaptions(plot);
+  assert.deepEqual(result.missing, []);
+});
 
 for (const orientation of ["horizontal", "vertical"]) {
   test(`Era list reveals a distant tradition and repeated activation preserves Zoom out (${orientation})`, async t => {
