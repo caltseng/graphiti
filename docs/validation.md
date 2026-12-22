@@ -457,6 +457,54 @@ first axis paint took 58.1-79.8 ms and relationships rendered by 82.8-124.1 ms;
 clicks took 34.9-48.1 ms and 74.2-112.9 ms. Same machine and fixture caveats
 apply.
 
+### Step zoom render latency
+
+ChurchTree's calendar scale check measures from a vertical Zoom in click or
+Ctrl+wheel notch to the frame after the axis changes, at a 1.5x Chromium CPU
+slowdown, and allows 100 ms. Traces of that check on Windows (AMD Ryzen 9
+5900HS, Chromium 145.0.7632.6, ChurchTree production Church History data)
+showed two costs after the input:
+
+- Chromium holds posted tasks until the next frame after discrete input. That
+  includes the click and the Ctrl release that follows a Ctrl+wheel notch, and
+  `scheduler.postTask` with user-blocking priority as well as `MessageChannel`.
+  The step zoom's preparation task therefore started about 16 ms after the
+  input, and its render was posted only from there. A diagnostic variant that
+  released Ctrl after the zoomed frame ran the preparation at about 8 ms.
+- The tail of the paint repeated style and layout: the motion overlay, the
+  playback strip and the zoom anchor each read layout after writes from the
+  previous one.
+
+A vertical step zoom is now prepared while its input is handled. Preparation
+only reads layout and plans the paint. Only the first input before a frame does
+this; later input in the burst keeps the queued re-preparation. The render task
+is posted from the input, so it is the first task Chromium runs after the hold.
+The paint reads the zoom anchor's plot origin before the motion overlay
+and playback strip write. Playback reads its frame and viewport boxes before
+restyling its controls, unless the header toggle is about to show. The browser
+regression `a vertical step zoom renders in the first task after its click or
+Ctrl+wheel input` posts a message after the input and requires the new axis
+before it runs. It failed 3/3 on base `500d019` and passed 3/3 with the change.
+
+ChurchTree interleaved runs of its wheel step at 1.5x (6 trials per cohort,
+host CPU load 40-75%) used a candidate that also had the tab-stop pass
+described below. They gave wheel medians of 77.9 and 83.1 ms with the change and
+95.4 and 81.7 ms on base. Base had 2 of 12 wheel trials over 100 ms; the change
+had none. Critical-path renderer CPU (trace `tdur`) was 34.2 and 39.7 ms
+against 45.2 and 31.5 ms. With the host saturated (100% load, 8 trials per
+cohort, final change), every trial of both cohorts exceeded 100 ms. Critical-path CPU was
+56.5 and 54.8 ms with the change and 59.7 and 61.3 ms on base. Wall-clock
+latency on this shared host follows its load, so these runs do not show the
+budget holding under contention.
+
+An earlier candidate also set calendar tab stops during the render rather than
+after the paint. It made `L: world routes retain grouped targets and offscreen
+sources at their real dates` fail 5/5 (base 0/5). Selection finds its requested
+control by tab stop, and the render-time pass used a pre-paint offset, so it
+was dropped. The same saturated host failed P0-11 selection samples over 50 ms
+in both cohorts (87/96 with the change, 89/96 on base), along with M0, M3, M8
+and N. These are load failures, not attributed to this change.
+
 ## Pie drill motion
 
 Headless Chromium 145.0.7632.6 on Windows (AMD Ryzen 9 5900HS) ran three

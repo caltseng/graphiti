@@ -278,3 +278,50 @@ for (const [name, device] of [["1440x900", { viewport: { width: 1440, height: 90
     assert.deepEqual(failures, [], `${name} zoom and drag steps reported a 50 ms long task`);
   });
 }
+
+// Chromium holds posted tasks for a frame after discrete input (the zoom click, or releasing Ctrl right after a
+// Ctrl+wheel notch). A step zoom is prepared while its input is handled, so the first posted task after the input
+// already renders the new axis; preparing in a posted task of its own left the render for a later frame.
+test("a vertical step zoom renders in the first task after its click or Ctrl+wheel input", async (t) => {
+  const { page, chart, zoom, view } = await fittedCalendar(t, desktop);
+  try {
+    for (const type of ["click", "wheel"]) {
+      const before = span(await view());
+      await page.evaluate((type) => {
+        const axis = document.querySelector(".graphiti-timeline .gt-axis");
+        window.stepProbe = new Promise((resolve) => {
+          let repainted = false;
+          const paint = new MutationObserver(() => {
+            repainted = true;
+            paint.disconnect();
+          });
+          paint.observe(axis, { childList: true });
+          // Bubbling to the window, this listener runs after the chart has handled the input.
+          addEventListener(type, () => {
+            const probe = new MessageChannel();
+            probe.port1.onmessage = () => {
+              probe.port1.close();
+              paint.disconnect();
+              resolve(repainted);
+            };
+            probe.port2.postMessage(null);
+          }, { once: true });
+        });
+      }, type);
+      if (type === "click") await zoom.click();
+      else {
+        const point = await backgroundPoint(chart);
+        assert.ok(point, "a plot background point for the wheel");
+        await page.mouse.move(point.x, point.y);
+        await page.keyboard.down("Control");
+        await page.mouse.wheel(0, -40);
+        await page.keyboard.up("Control");
+      }
+      assert.equal(await page.evaluate(() => window.stepProbe), true, `${type} zoom rendered before the next posted task`);
+      assert.ok(span(await view()) < before, `${type} zoomed in`);
+      await chart.locator(".gt-surface:not([data-motion])").waitFor();
+    }
+  } finally {
+    await page.context().close();
+  }
+});
