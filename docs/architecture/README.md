@@ -267,17 +267,21 @@ Visual slices use the model's exact paths; hatching identifies uncovered extent,
 not an interactive category. The 2D mount measures each full name at a readable
 size, wraps it to two lines if needed, and paints it inside its own slice only
 when the text clears the rim, hole and slice edges. These names do not
-intercept slice input or add tab stops.
-Each side has up to four fallback callouts: one for its largest remaining
-slice and the rest for tiny slices. On wide charts, leaders connect the
-callouts to the slices; at narrow widths, matching numbers appear inside
-callout slices where they fit and the callouts wrap below the chart
+intercept slice input or add tab stops. Each printed name has a halo in its
+own slice color, so it stays legible if a host fades inactive slices. Hosts
+that dim slices should target `.gp-slice`, not `.gp-names text`.
+On wide charts each side has up to four fallback callouts: one for its largest
+remaining slice and the rest for tiny slices, with leaders to the slices. At
+narrow widths each side has up to six: first up to four wedges large enough to
+show their matching number, then the largest remaining and tiniest slices;
+the callouts wrap below the chart
 (shipped behavior superseded by [UI guidance](../design/ui-guidance.md) rule 3:
 narrow layouts should open them behind a compact header button instead).
 The full numbered catalogue exposes every category, including nonnumeric and
 subpixel categories, independent of color, hover or the callout budget. If
 resizing replaces a focused callout with an in-slice name, focus moves to its
-catalogue control without scrolling. Use the
+catalogue control without scrolling. If the host hides the catalogue, the
+focused callout stays until it loses focus. Use the
 arrows/Home/End within callouts or within the catalogue; Enter/Space activate
 the native button. Interactive drill sends focus to the new heading, and
 Back/Reset/Up restore it to the corresponding parent row. Host state calls

@@ -283,6 +283,53 @@ test("PIE-D/H: broad slices carry names on phones and desktop without losing fal
   await probe.evaluate((host) => { host.style.width = ""; });
   await bay.waitFor();
   assert.equal(await row(probe, "bay").evaluate((control) => control === document.activeElement), true);
+
+  // A host may fade inactive slices; each name keeps a halo in its own slice color.
+  const halo = await bay.evaluate((label) => {
+    const style = getComputedStyle(label);
+    const fill = label.ownerSVGElement.querySelector('.gp-slice[data-gp-id="bay"]').getAttribute("fill");
+    const probe = document.createElement("span");
+    probe.style.color = fill;
+    document.body.append(probe);
+    const expected = getComputedStyle(probe).color;
+    probe.remove();
+    return { stroke: style.stroke, expected, width: parseFloat(style.strokeWidth), order: style.paintOrder };
+  });
+  assert.equal(halo.stroke, halo.expected);
+  assert.ok(halo.width >= 3);
+  assert.match(halo.order, /^stroke/);
+
+  // With the catalogue hidden by the host, a focused callout stays until it loses focus.
+  await page.addStyleTag({ content: "#named-slices .gp-catalogue { display: none; }" });
+  await probe.evaluate((host) => { host.style.width = "112px"; });
+  await callout(probe, "cove").waitFor();
+  await callout(probe, "cove").focus();
+  await probe.evaluate((host) => { host.style.width = ""; });
+  await names.filter({ hasText: /^Cove$/ }).waitFor();
+  assert.equal(await callout(probe, "cove").evaluate((control) => control === document.activeElement), true);
+  await page.locator("#theme").focus();
+  await callout(probe, "cove").waitFor({ state: "detached" });
+});
+
+test("PIE-D: compact callouts favor wedges that can show their number", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 390, height: 900 } });
+  await setupProbes(page);
+  await page.evaluate(() => {
+    const { makeModel, mount, numeric, root, record } = window.pie;
+    const medium = ["Regional assemblies of the northern coast", "Federated congregations of the river valley",
+      "Associated fellowships of the southern plains", "United conferences of the eastern highlands"];
+    mount("numbered", makeModel([root("Survey", 100), record("big", "root", "Majority", numeric(60)),
+      ...medium.map((label, i) => record(`medium-${i}`, "root", label, numeric(7))),
+      ...Array.from({ length: 6 }, (_, i) => record(`tiny-${i}`, "root", `Small group ${i + 1}`, numeric(2)))]));
+  });
+  const probe = page.locator("#numbered");
+  await probe.locator('.gp-plot[data-compact="true"]').waitFor();
+  const painted = await probe.locator(".gp-names text").allTextContents();
+  for (const [i, number] of ["2", "3", "4", "5"].entries()) {
+    assert.ok(painted.includes(number), `medium wedge ${number} shows its number`);
+    assert.equal(await callout(probe, `medium-${i}`).count(), 1);
+  }
+  assert.ok(await probe.locator('.gp-callouts button[data-gp-id^="tiny-"]').count() > 0, "tiny slices keep a callout");
 });
 
 test("PIE-G/H: slice and category drill, center/back/reset, leaf detail and restored host state", async (t) => {

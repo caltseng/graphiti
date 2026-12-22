@@ -194,8 +194,9 @@ export function mountPieWithPresentation<R extends PieRecord>(
   let disposed = false;
   let elements = new Map<string, Element[]>();
   const callouts = new Map<string, HTMLButtonElement>();
-  let sliceLabels: { record: R; index: number; start: number; end: number; x: number; y: number }[] = [];
+  let sliceLabels: { record: R; index: number; fill: string; start: number; end: number; x: number; y: number }[] = [];
   let paintedLabels = new Map<string, SVGTextElement>();
+  let retainedCallout: HTMLButtonElement | undefined;
   let anchors: { x: number; y: number; button: HTMLButtonElement }[] = [];
   let hovered: string | undefined;
   let focused: string | undefined;
@@ -274,8 +275,14 @@ export function mountPieWithPresentation<R extends PieRecord>(
 
   function layoutLabels(width: number, compact: boolean) {
     const scale = viewBoxSize / width, inner = normalizedInnerRadius(radii);
+    const labelFor = (slice: typeof sliceLabels[number], text: string) => {
+      const label = pieLabel(doc, text);
+      // A halo in the slice's own color keeps the name legible if a host fades the slice.
+      label.style.setProperty("--gp-halo", slice.fill);
+      return label;
+    };
     const candidates = sliceLabels.filter(({ start, end }) => (end - start) / scale >= 8)
-      .map((slice) => ({ slice, label: pieLabel(doc, slice.record.label) }));
+      .map((slice) => ({ slice, label: labelFor(slice, slice.record.label) }));
     names.replaceChildren(...candidates.map(({ label }) => label));
     const place = (items: typeof candidates, tryWrap = false) => {
       const placed = items.map(({ slice, label }) => ({ slice, label,
@@ -295,13 +302,41 @@ export function mountPieWithPresentation<R extends PieRecord>(
     place(candidates, true);
     const active = activeIn(root);
     const activeCallout = active && anchors.find(({ button: control }) => control === active);
+    const activeId = activeCallout ? activeCallout.button.dataset.gpId : undefined;
+    const activeRow = activeId === undefined ? undefined : rowFor(activeId);
+    const rowVisible = activeRow instanceof win.HTMLElement && activeRow.getClientRects().length > 0;
+    // Without a visible catalogue equivalent, a focused callout stays until it loses focus.
+    const retained = activeCallout && !rowVisible ? activeId : undefined;
     const fallback = sliceLabels.filter(({ record }) => !paintedLabels.has(record.id));
+    const numbers = new Map<string, SVGTextElement>();
+    if (compact) {
+      for (const slice of fallback) {
+        const label = labelFor(slice, String(slice.index + 1));
+        names.append(label);
+        const transform = fitPieLabel(label, slice.start, slice.end, inner, scale);
+        if (transform === undefined) label.remove();
+        else {
+          label.setAttribute("transform", transform);
+          numbers.set(slice.record.id, label);
+        }
+      }
+    }
     anchors = [];
     for (const side of [left, right]) {
-      const remaining = fallback.filter(({ x }) => (x < 0) === (side === left))
+      const sided = fallback.filter(({ x }) => (x < 0) === (side === left))
         .sort((a, b) => (a.end - a.start) - (b.end - b.start));
+      // Compact layouts first spend callouts on wedges that can show their matching number,
+      // then keep the remaining budget for the largest unnamed and the tiniest slices.
+      const budget = compact ? 6 : 4;
+      const chosen = sided.filter(({ record }) => numbers.has(record.id)).reverse().slice(0, 4);
+      const remaining = sided.filter((slice) => !chosen.includes(slice));
       const largest = remaining.pop();
-      const displayed = largest ? [largest, ...remaining.slice(0, 3)].sort((a, b) => a.y - b.y) : [];
+      if (largest && chosen.length < budget) chosen.push(largest);
+      chosen.push(...remaining.slice(0, budget - chosen.length));
+      const keep = retained === undefined ? undefined : sliceLabels.find(({ record, x }) =>
+        record.id === retained && (x < 0) === (side === left));
+      if (keep && !chosen.includes(keep)) chosen.push(keep);
+      const displayed = chosen.sort((a, b) => a.y - b.y);
       const controls = displayed.map(({ record, index, x, y }) => {
         let control = callouts.get(record.id);
         if (!control) {
@@ -322,18 +357,25 @@ export function mountPieWithPresentation<R extends PieRecord>(
       controls.forEach((control, index) => {
         if (side.children[index] !== control) side.insertBefore(control, side.children[index] ?? null);
       });
-      if (compact) {
-        const numbered = displayed.map((slice) => ({ slice, label: pieLabel(doc, String(slice.index + 1)) }));
-        names.append(...numbered.map(({ label }) => label));
-        place(numbered);
+    }
+    for (const [id, label] of numbers) {
+      if (!anchors.some(({ button: control }) => control.dataset.gpId === id)) label.remove();
+      else {
+        label.classList.toggle("gp-highlight", id === highlighted);
+        paintedLabels.set(id, label);
       }
     }
     const tabStop = anchors.find(({ button: control }) => control.tabIndex === 0) ?? anchors[0];
     if (tabStop) tabStop.button.tabIndex = 0;
-    if (activeCallout && !activeCallout.button.isConnected) {
-      const id = activeCallout.button.dataset.gpId;
-      const row = id === undefined ? undefined : rowFor(id);
-      if (row instanceof win.HTMLElement) row.focus({ preventScroll: true });
+    if (activeCallout && !activeCallout.button.isConnected && activeRow instanceof win.HTMLElement) {
+      activeRow.focus({ preventScroll: true });
+    }
+    if (retained !== undefined && activeCallout && retainedCallout !== activeCallout.button) {
+      const control = retainedCallout = activeCallout.button;
+      control.addEventListener("blur", () => {
+        if (retainedCallout === control) retainedCallout = undefined;
+        win.requestAnimationFrame(resize);
+      }, { once: true, signal });
     }
   }
 
@@ -391,6 +433,7 @@ export function mountPieWithPresentation<R extends PieRecord>(
     levelMotion.stop();
     elements = new Map();
     callouts.clear();
+    retainedCallout = undefined;
     paintedLabels.clear();
     anchors = [];
     hovered = focused = highlighted = undefined;
@@ -439,7 +482,8 @@ export function mountPieWithPresentation<R extends PieRecord>(
       node.append(title);
       const angle = (slice.start + slice.end) / 2;
       lifts.set(node, angle);
-      return [{ record: slice.record, index, start: slice.start, end: slice.end, x: Math.sin(angle), y: -Math.cos(angle) }];
+      return [{ record: slice.record, index, fill: palette[index % palette.length] ?? "currentColor",
+        start: slice.start, end: slice.end, x: Math.sin(angle), y: -Math.cos(angle) }];
     });
     if (current.gap?.path) arcPath(current.gap.path).setAttribute("fill", `url(#${hatchId})`);
     names.replaceChildren();

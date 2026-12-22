@@ -510,8 +510,12 @@ and N. These are load failures, not attributed to this change.
 The [PIE-D/H browser fixture](../test/browser/pie.mjs) shows all three broad
 names inside their slices at 320 and 1280 CSS pixels without covering the hole
 or making the tiny, long-named slice unreadable. It checks pointer selection
-through a printed name and keyboard focus moving from a disappearing callout
-to the equivalent catalogue button on resize.
+through a printed name, a halo in each slice's own color, and keyboard focus
+moving from a disappearing callout to the equivalent catalogue button on
+resize. When the host hides the catalogue, the focused callout stays until
+it loses focus. A 390 CSS pixel fixture with four long-named 7% wedges on one
+side requires each to show its matching number and callout, while a tiny
+slice keeps a callout. Both new checks fail on the earlier allocation.
 
 The 16-slice gallery root showed one in-slice name and five callouts in
 Windows Chromium at 1440 × 900 and 1227 × 870 (1.5 device scale). At 320 and
