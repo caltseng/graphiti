@@ -63,6 +63,21 @@ era captions without ellipses or split words. Opening a tradition took
 1960–2001 era retains its own date window, shows `1988–now` for ELCA, and
 names all three recorded predecessor bodies in one note.
 
+ChurchTree remounts the chart when its orientation buttons are used and styles
+its toolbar after `mountTimeline` returns, in the same task. On Linux at 844×390
+horizontal, the named stage was laid out for a 211 CSS px cross size, then
+resized for 223 px one ResizeObserver frame later. Its scroll extent grew from
+2954 to 3122 px. ChurchTree's gate read the scroll limit before that frame, so
+it stopped short of the last track (Schwarzenau Brethren, at 2899 px) and missed
+its caption. A slow sweep showed that caption fully visible at every offset
+from 2784 to 2899 px. The stage now repaints in a microtask when the viewport
+size has changed since the paint. In local Windows Chromium, the 844 px
+restyle test failed before the change, with an extent of 2464 px after the
+microtask against 2948 px settled.
+With the change, the unmodified ChurchTree gate passed all eight named Church
+History layouts on [Ubuntu run 50937825370](https://github.com/caltseng/graphiti/actions/runs/50937825370).
+That run used ChurchTree `8fbdf681` with a flattened pack of this change.
+
 The [hosted Ubuntu phone case](https://github.com/caltseng/graphiti/actions/runs/50901986927/job/157124517003)
 omitted eight horizontal captions before the wide-font fix. Verdana in local
 Chromium reproduced seven omissions at the same width, including cases where

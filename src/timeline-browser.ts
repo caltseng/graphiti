@@ -740,6 +740,25 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     frame = win.requestAnimationFrame(paintFrame);
     if (!namedOptions || presentation !== "calendar") postEarly();
   };
+  // Named lineage tracks are sized from the viewport, so its scroll extent depends on the cross size. A host can
+  // restyle its container right after a synchronous paint, such as at mount; repaint before that task ends
+  // rather than one ResizeObserver frame later, when readers may already have measured a stale extent.
+  let namedSizeCheck = false;
+  const settleNamedSize = () => {
+    namedSizeCheck = false;
+    if (destroyed || painting || !namedOptions || presentation !== "calendar") return;
+    const size = viewportSize();
+    if (size.width === paintedViewport?.width && size.height === paintedViewport.height) return;
+    paintVersion++;
+    if (frame !== null) win.cancelAnimationFrame(frame);
+    // The correction itself queues no check, so a further change is left to the ResizeObserver.
+    namedSizeCheck = true;
+    try {
+      paintFrame();
+    } finally {
+      namedSizeCheck = false;
+    }
+  };
   const settleListActivation = () => {
     // Let newer input in the same dispatch win, without making hosts wait for an animation frame.
     // An extra pass accounts for a scrollbar or wrapped legend changing the time-axis length.
@@ -2681,6 +2700,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         returnLaneFocus = undefined;
       }
       paintedViewport = viewportSize();
+      if (!namedSizeCheck) {
+        namedSizeCheck = true;
+        queueMicrotask(settleNamedSize);
+      }
       const reveal = pendingReveal;
       pendingReveal = undefined;
       finishListActivation(reveal);
