@@ -28,8 +28,8 @@ header tooltip and accessible name preserve the text without showing half a word
 The renderer mounts nearby tracks as readers scroll; membership and time positions do not
 depend on which tracks are mounted.
 Track sizes follow the viewport's cross size. When a host restyles its container
-in the same task that mounts or switches the chart, the stage repaints before
-that task ends, so a scroll extent measured afterwards already includes the last track.
+after a named paint in the same task, such as right after mounting, the stage
+repaints before that task ends, so a scroll extent measured afterwards already includes the last track.
 Focused readers may zoom back out or use the existing exit chip.
 
 The full-chart fit never expands into records. Outside focus, the default
