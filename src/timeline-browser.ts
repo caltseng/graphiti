@@ -741,7 +741,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (!namedOptions || presentation !== "calendar") postEarly();
   };
   // Named lineage tracks are sized from the viewport, so its scroll extent depends on the cross size. A host can
-    // restyle its container right after a synchronous paint, such as at mount; repaint before that task ends
+  // restyle its container right after a synchronous paint, such as at mount; repaint before that task ends
   // rather than one ResizeObserver frame later, when readers may already have measured a stale extent.
   let namedSizeCheck = false;
   const settleNamedSize = () => {
