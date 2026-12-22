@@ -112,7 +112,9 @@ non-overlapping cards at their true dates.
      Use named icons or breadcrumbs for parent navigation, not visible "Up" text.
 12b. **One calm surface.** Put the chart, title and summary on the same background. Use thin
      surface-colored separators, crisp edges and short aligned leaders, without obscuring
-     hatching. See the [pie layout mock](pie-drill-layout.svg).
+     hatching. On a 2D pie, put the full names inside slices when they fit at a readable
+     size, including on phones. Use short leaders or matching numbers for fallback callouts;
+     don't shrink the text or cover another slice. See the [pie layout mock](pie-drill-layout.svg).
 13. **Transient UI never sticks.** Hover previews close when a pan starts and when the pointer
     leaves.
 14. **Readable text alternatives.** One titled list, one column, date order, one sentence per

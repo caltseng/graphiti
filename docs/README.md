@@ -106,7 +106,7 @@ list below it.
 **[Pie/donut](architecture/README.md#browser-pie):** The sample inventory starts
 at the full survey and lets readers drill into individual categories.
 
-![A survey sample donut with labeled slices and a selectable category list.](gallery/pie.png)
+![A survey sample donut with a name inside one slice, leader-connected callouts, and a selectable category list.](gallery/pie.png)
 
 The **2D / 3D** and **Solid pie** controls preserve the current drill path and
 leaf selection. In 3D, orbit/zoom/pan the constant-thickness sectors, then read

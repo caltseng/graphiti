@@ -216,7 +216,9 @@ including explicit collapsed context and host-owned aggregate drilldown.
 `graphiti/pie` exposes the [pure pie/donut model](docs/architecture/README.md#pie-model)
 for hierarchy validation, truthful slice geometry and host-owned drill state.
 `graphiti/pie-browser` and `graphiti/pie.css` provide the
-[framework-neutral pie/donut mount and styles](docs/architecture/README.md#browser-pie).
+[framework-neutral pie/donut mount and styles](docs/architecture/README.md#browser-pie),
+with names inside 2D slices where they fit and callouts and a full category list
+for names that need more room.
 Selecting the same final slice again keeps its detail open.
 `graphiti/pie-3d` adds `mountPie3D` and pure `buildPieScene`, using the same
 stylesheet and model. Its [API, camera limits and fallback](docs/architecture/interactive-3d.md#pie-adapter)

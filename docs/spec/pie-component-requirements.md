@@ -97,7 +97,14 @@ produce the final selected path and geometry without orphaned frames or DOM.
 
 ### PIE-06: Labels, access and responsive presentation
 
-Use readable collision-aware labels/callouts/connectors recomputed on resize.
+Name drawable 2D slices directly at desktop and phone widths when the full
+label fits inside its slice, wrapping to two lines without shrinking the text.
+Recheck fit on resize and at every drill level. Use bounded, collision-aware
+callouts for names that do not fit, with leaders on desktop and matching
+numbers where they fit on a compact slice. Do not inflate angles or print
+text across a neighboring slice.
+Prefer the largest remaining slice and reserve callouts for tiny slices;
+every category must still be identifiable in the numbered catalogue.
 Use one title, summary and plot surface, thin separators in its surface color,
 and short aligned leaders; hatching remains readable in light and dark themes.
 Synchronize hover/focus highlighting between slices, labels and list. Preserve full
@@ -107,7 +114,8 @@ Linked sources end the cited coverage or category line as
 Provide roving keyboard focus with arrows/Home/End, Enter/Space activation and
 sensible focus restoration on back; a list is an equivalent way to use the chart.
 
-**Accept when:** tiny slices/long labels remain usable at 320px and desktop;
+**Accept when:** a reader can identify broad slices without interaction, and
+tiny slices/long labels remain usable at 320px and desktop;
 more than 14 categories are identifiable without relying solely on repeated
 palette colors. Controls, themes and explanations retain accessible contrast and
 logical focus. Target WCAG 2.2 AA with real evaluation and limitations recorded,
@@ -136,7 +144,7 @@ separate from Graphiti's release scope; Graphiti owns no consumer migration or h
 | PIE-A | One full-circle numeric slice, solid and donut; finite closed geometry without a visible artificial seam. | PIE-02 |
 | PIE-B | Zero, all-zero, all missing/threshold/suppressed; explicit state, exact strings/reasons and no estimated slices. | PIE-01, 02, 03 |
 | PIE-C | More than 14 categories; identity/meaning not dependent on palette color. | PIE-06 |
-| PIE-D | Tiny slice and long labels at 320px, resized and desktop; readable collision-aware callouts/list without angle inflation. | PIE-02, 06 |
+| PIE-D | Direct names on broad slices, and tiny slices and long labels at 320px, resized and desktop; readable names/callouts/list without angle inflation. | PIE-02, 06 |
 | PIE-E | Partial parent with unknown/threshold children; hatched unitemized/rounding gap, no fabricated residual category. | PIE-02, 03 |
 | PIE-F | Rounded child sum above parent; explicit normalization disclosure with unchanged published strings/denominator. | PIE-02 |
 | PIE-G | Three-level drill, persistent leaf highlight and adjacent detail, all three dismissal paths, parent/reset/path restore and alternate host hierarchy; invalid path diagnostics. | PIE-01, 04 |

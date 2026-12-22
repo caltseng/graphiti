@@ -242,7 +242,50 @@ test("PIE-H: many intact citation markers wrap without horizontal overflow", asy
   }), "the cited value wraps and later markers continue below its last line");
 });
 
-test("PIE-G/H: slice and label drill, center/back/reset, leaf detail and restored host state", async (t) => {
+test("PIE-D/H: broad slices carry names on phones and desktop without losing fallback access", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 320, height: 900 } });
+  await setupProbes(page);
+  const longName = "The inlet underneath the old navigation beacon";
+  await page.evaluate((longName) => {
+    const { makeModel, mount, numeric, root, record } = window.pie;
+    mount("named-slices", makeModel([root("Survey", 100), record("bay", "root", "Bay", numeric(42)),
+      record("cove", "root", "Cove", numeric(34)), record("reef", "root", "Reef", numeric(23)),
+      record("inlet", "root", longName, numeric(1))]));
+  }, longName);
+  const probe = page.locator("#named-slices");
+  const names = probe.locator(".gp-names text");
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await probe.locator(`.gp-plot[data-compact="${width === 320}"]`).waitFor();
+    assert.deepEqual(await names.allTextContents(), ["Bay", "Cove", "Reef"]);
+    assert.equal(await probe.getByRole("button", { name: "1. Bay: 42", exact: true }).count(), 1);
+    assert.match(await callout(probe, "inlet").textContent(), new RegExp(longName));
+    assert.equal(await probe.locator(".gp-connectors polyline").count(), width === 320 ? 0 : 1);
+    const contained = await names.evaluateAll((labels) => labels.every((label) => {
+      const { x, y, width, height } = label.getBBox();
+      const svg = label.ownerSVGElement;
+      const path = svg.querySelector(`.gp-slice[data-gp-id="${label.textContent.toLowerCase()}"]`);
+      const matrix = svg.getCTM().inverse().multiply(label.getCTM());
+      return [0, .5, 1].every((u) => [0, .5, 1].every((v) =>
+        path.isPointInFill(new DOMPoint(x + u * width, y + v * height).matrixTransform(matrix))));
+    }));
+    assert.ok(contained, "every measured name stays in its own slice and clear of the hole");
+  }
+  const bay = names.filter({ hasText: /^Bay$/ });
+  await bay.scrollIntoViewIfNeeded();
+  const { x, y, width, height } = await bay.boundingBox();
+  await page.mouse.click(x + width / 2, y + height / 2);
+  assert.equal(await row(probe, "bay").getAttribute("aria-pressed"), "true");
+  assert.match(await bay.getAttribute("class"), /gp-highlight/);
+
+  await probe.evaluate((host) => { host.style.width = "112px"; });
+  await callout(probe, "bay").focus();
+  await probe.evaluate((host) => { host.style.width = ""; });
+  await bay.waitFor();
+  assert.equal(await row(probe, "bay").evaluate((control) => control === document.activeElement), true);
+});
+
+test("PIE-G/H: slice and category drill, center/back/reset, leaf detail and restored host state", async (t) => {
   const page = await pageFor(t);
   const gallery = page.locator("#sample-inventory");
   const chart = gallery.locator(".gp-chart > svg");
@@ -255,7 +298,7 @@ test("PIE-G/H: slice and label drill, center/back/reset, leaf detail and restore
     await page.locator("#theme").focus();
     await control.evaluate((button) => button.click());
   };
-  await clickWithoutFocus(callout(gallery, "shore"));
+  await clickWithoutFocus(row(gallery, "shore"));
   assert.equal(await title(gallery), "Rocky shore");
   assert.equal(await page.locator(":focus").textContent(), "Rocky shore");
   await row(gallery, "ridge").click();
@@ -436,7 +479,9 @@ test("PIE-G/H: leaf stays selected on the same pie until dismissed", async (t) =
     if (width > 620) {
       await page.waitForFunction(() => {
         const plot = document.querySelector("#sample-inventory .gp-plot");
-        const button = plot.querySelector(".gp-right button").getBoundingClientRect();
+        const callout = plot.querySelector(".gp-right button");
+        if (!callout) return plot.querySelector(".gp-names text")?.textContent === "Tide pool ridge";
+        const button = callout.getBoundingClientRect();
         const connector = plot.querySelector(".gp-connectors polyline").points.getItem(2);
         return Math.abs(plot.getBoundingClientRect().top + connector.y - button.top - button.height / 2) < 1;
       });
@@ -558,7 +603,7 @@ test("PIE-I/J: interrupted animation, reduced motion, safe text and independent 
   await page.emulateMedia({ reducedMotion: "reduce" });
   const remaining = page.locator("#instance-b");
   await row(remaining, "shallows").click();
-  assert.equal(await remaining.locator(".gp-chart g").evaluate((marks) => marks.getAnimations().length), 0);
+  assert.equal(await remaining.locator(".gp-chart > svg > g").evaluate((marks) => marks.getAnimations().length), 0);
   assert.equal(await title(remaining), "Shallow shelf");
 });
 
