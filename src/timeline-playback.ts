@@ -512,6 +512,14 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
       if (!controls) return;
       const changed = model !== nextModel || domain?.start !== span.start || domain.end !== span.end;
       available = calendar && Boolean(nextModel.extent);
+      const clientBox = () => {
+        const { clientLeft, clientTop, clientWidth, clientHeight } = place.viewport;
+        return { frame: place.frame.getBoundingClientRect(), box: place.viewport.getBoundingClientRect(),
+          clientLeft, clientTop, clientWidth, clientHeight };
+      };
+      // Read the frame before restyling the controls so a repaint pays for one layout, not two.
+      // Showing the header toggle can move the frame, so that case reads after it.
+      const early = available && !controls.toggle.hidden ? clientBox() : undefined;
       if (!available || model !== nextModel) stop();
       else if (changed) {
         if (time !== undefined && (time < span.start || time > span.end)) stop();
@@ -532,9 +540,7 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
       domain = span;
       indexTargets();
       // Keep the strip inside the frame's client box, clear of the lane scrollbar.
-      const frame = place.frame.getBoundingClientRect();
-      const box = place.viewport.getBoundingClientRect();
-      const { clientLeft, clientTop, clientWidth, clientHeight } = place.viewport;
+      const { frame, box, clientLeft, clientTop, clientWidth, clientHeight } = early ?? clientBox();
       const { style } = controls.strip;
       style.left = `${Math.max(0, box.left + clientLeft - frame.left)}px`;
       style.right = `${Math.max(0, frame.right - (box.left + clientLeft + clientWidth))}px`;

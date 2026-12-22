@@ -704,6 +704,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     earlyPending = false;
     prepareEarly();
   };
+  // Prepare a step zoom while its input is handled; preparation only reads layout and plans the paint. Chromium
+  // holds posted tasks for a frame after discrete input (a click, or releasing Ctrl after Ctrl+wheel), so a queued
+  // preparation would leave only the render for the following frame. Later input before the frame keeps the
+  // queued preparation, so a burst prepares once.
+  const prepareStepZoom = () => {
+    if (earlyPending && !prepared && frame !== null && verticalStepZoom()) prepareEarly();
+  };
   const earlyRender = new win.MessageChannel();
   earlyRender.port1.onmessage = () => renderAhead();
   let renderPending = false;
@@ -1062,6 +1069,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const along = length() / 2;
     const cross = (view.orientation === "vertical" ? viewport.clientWidth : viewport.clientHeight) / 2;
     moveDomain(view.domain, along, along, factor, length(), "step", laneAnchorAt(cross), cross);
+    prepareStepZoom();
   };
   const pan = (fraction: number) => {
     if (namedOptions && presentation === "calendar") {
@@ -2792,6 +2800,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     paintedViewport = viewportSize();
     paintedLandscapeRailFit = plan.landscapeRailFit;
     crossScroll = viewport[scrollAxis()];
+    // Read the plot origin while layout is clean; the motion overlay and playback strip below do not move it.
+    const paintedOrigin = zoomAnchor ? clientOrigin(frame.vertical) : undefined;
     trailingDays = plan.room;
     finishPaint(frame, false);
     if (storyMove) storyFlip.play(storyMove);
@@ -2808,7 +2818,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (anchor && anchor.domain === view.domain && anchor.vertical === frame.vertical) {
       const inset = headingInsetFor(level, paintedViewport.width, frame.flowing, frame.vertical);
       const along = (frame.vertical ? paintedViewport.height : paintedViewport.width) - axisInset - inset;
-      const origin = clientOrigin(frame.vertical) + inset;
+      const origin = (paintedOrigin ?? clientOrigin(frame.vertical)) + inset;
       if (along > 0 && (anchor.length !== along || anchor.origin !== origin)) {
         // The lane picker can move the plot and a lane scrollbar can resize it during zoom.
         const start = anchor.date - span() * (anchor.pixel - origin) / along;
@@ -3299,6 +3309,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       haltGlide();
       settleDrag(true);
       moveDomain(view.domain, at.along, at.along, factor, length(), "wheel", laneAnchorAt(at.cross), at.cross);
+      prepareStepZoom();
     },
     startPinch(at) {
       if (namedOptions && presentation === "calendar") {
