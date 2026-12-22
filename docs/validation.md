@@ -8,7 +8,7 @@ evaluation.
 | Contract | Targeted evidence | Unfulfilled or unverified |
 | --- | --- | --- |
 | [Timeline](spec/timeline-library-requirements.md) | Model and Chromium fixtures cover truthful dates and spans, ancestry, compact lanes, grouping and route details, input, resize and teardown. See [production-scale evidence](#production-scale-timeline) and [stress measurements](#timeline-scale-benchmark). | No physical-touch or screen-reader evaluation or cross-engine capacity claim. Rotated vertical labels have no reader-comprehension evaluation. See also [P0-12](#calendar-readability-results). |
-| [Pie/donut](spec/pie-component-requirements.md) | PIE-01 through PIE-07 / PIE-A through PIE-J cover geometry, missing values, drill and focus, label/list access, [drill motion](#pie-drill-motion), and mount isolation. | No physical-touch or assistive-technology evaluation, cross-engine results or supported scale. |
+| [Pie/donut](spec/pie-component-requirements.md) | PIE-01 through PIE-07 / PIE-A through PIE-J cover geometry, missing values, drill and focus, [label fit and list access](#pie-label-fit), [drill motion](#pie-drill-motion), and mount isolation. | No physical-touch or assistive-technology evaluation, cross-engine results or supported scale. |
 | [Network](spec/network-component-requirements.md) | NET-01 through NET-08 / NET-A through NET-I cover identity, typed edge evidence, bands and uncertainty, full cohort access, atomic replacement, input, and dated 2D observations. The package and Chromium checks also cover static SVG, strict CSP and the [group count pill](#network-group-count-pill). | Live sources, access/ingest and recency/frequency computation are out of scope. No physical-touch or assistive-technology evaluation, cross-engine results or supported scale. |
 | [Globe (G1-G8)](architecture/globe.md#globe-contract-g1-g8) | G1-G4 and G6 cover projection, clipping, holes, hit testing and view bounds; the [globe Chromium fixture](../README.md#globe-browser-check) covers pointer, list and keyboard access, emulated pinch, labels and reduced motion. See [M6 journey motion](#m6-globe-journey-motion). | No physical-touch, assistive-technology, cross-engine, scale or real boundary-data evidence. Host token overrides are not measured. |
 | [Ordinal lineage](architecture/lineage.md) | LIN-A through LIN-G cover ordinal lanes, card-clear routing, hidden hops, scoped drill and focus, atomic updates and narrow layout. | No physical-touch, screen-reader, cross-engine or supported-capacity claim. Side channels may cross other edges and grow with edge count. Hosts compute scope/context, not the library. |
@@ -504,6 +504,25 @@ control by tab stop, and the render-time pass used a pre-paint offset, so it
 was dropped. The same saturated host failed P0-11 selection samples over 50 ms
 in both cohorts (87/96 with the change, 89/96 on base), along with M0, M3, M8
 and N. These are load failures, not attributed to this change.
+
+## Pie label fit
+
+The [PIE-D/H browser fixture](../test/browser/pie.mjs) shows all three broad
+names inside their slices at 320 and 1280 CSS pixels without covering the hole
+or making the tiny, long-named slice unreadable. It checks pointer selection
+through a printed name, a halo in each slice's own color, and keyboard focus
+moving from a disappearing callout to the equivalent catalogue button on
+resize. When the host hides the catalogue, the focused callout stays until
+it loses focus. A 390 CSS pixel fixture with four long-named 7% wedges on one
+side requires each to show its matching number and callout, while a tiny
+slice keeps a callout. Both new checks fail on the earlier allocation.
+
+The 16-slice gallery root showed one in-slice name and five callouts in
+Windows Chromium at 1440 × 900 and 1227 × 870 (1.5 device scale). At 320 and
+390 CSS pixels the same root showed the in-slice name and two matching
+numbers. At 390 CSS pixels the drilled two-slice level showed both complete
+names on two lines. Crowded and subpixel slices still rely on the full
+catalogue; these screenshots do not establish device or browser coverage.
 
 ## Pie drill motion
 
@@ -3858,6 +3877,9 @@ worst orbit p95, and 61.8 ms worst selection p95 across six workloads.
 After preserving focus across default marker renumbering, all six workloads
 passed: 160.6 ms worst cold switch, 16.8 ms worst orbit p95, and 46 ms worst
 selection p95.
+After the 2D pie label change, the local quick run on the same setup measured
+118.7 ms worst cold switch, 16.8 ms worst orbit p95, and 57.2 ms worst
+selection p95 across six workloads, with no missed targets.
 These short samples do not establish a performance improvement.
 
 The [hosted SwiftShader run for shared camera controls](https://github.com/caltseng/graphiti/actions/runs/49696695814)

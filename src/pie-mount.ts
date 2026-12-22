@@ -1,6 +1,7 @@
 import { activeIn, button, el, svgEl } from "./dom.js";
 import { appendCitations, citedControl, matchingCitation, type ChartCitation } from "./chart-citations.js";
 import type { PieDiagnostic, PieModel, PiePanel, PieRadii, PieRecord, PieState } from "./pie.js";
+import { fitPieLabel, pieLabel, wrapPieLabel } from "./pie-labels.js";
 import type { Result } from "./validation.js";
 import { bindPieDataMotion, type PieSector } from "./pie-data-motion.js";
 import { chartEntrance, chartFeedback } from "./chart-appearance.js";
@@ -141,6 +142,7 @@ export function mountPieWithPresentation<R extends PieRecord>(
   hatch.append(stripe);
   defs.append(hatch);
   const marks = svgEl(doc, "g");
+  const names = svgEl(doc, "g", { class: "gp-names", "pointer-events": "none" });
   svg.append(defs, marks);
   chart.append(svg, center);
   plot.append(left, chart, rail, connectors);
@@ -191,6 +193,10 @@ export function mountPieWithPresentation<R extends PieRecord>(
   });
   let disposed = false;
   let elements = new Map<string, Element[]>();
+  const callouts = new Map<string, HTMLButtonElement>();
+  let sliceLabels: { record: R; index: number; fill: string; start: number; end: number; x: number; y: number }[] = [];
+  let paintedLabels = new Map<string, SVGTextElement>();
+  let retainedCallout: HTMLButtonElement | undefined;
   let anchors: { x: number; y: number; button: HTMLButtonElement }[] = [];
   let hovered: string | undefined;
   let focused: string | undefined;
@@ -234,6 +240,8 @@ export function mountPieWithPresentation<R extends PieRecord>(
     if (highlighted === next) return;
     if (highlighted !== undefined) elements.get(highlighted)?.forEach((node) => node.classList.remove("gp-highlight"));
     if (next !== undefined) elements.get(next)?.forEach((node) => node.classList.add("gp-highlight"));
+    if (highlighted !== undefined) paintedLabels.get(highlighted)?.classList.remove("gp-highlight");
+    if (next !== undefined) paintedLabels.get(next)?.classList.add("gp-highlight");
     highlighted = next;
     presentation?.highlight(next);
   };
@@ -265,6 +273,112 @@ export function mountPieWithPresentation<R extends PieRecord>(
     node.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
   };
 
+  function layoutLabels(width: number, compact: boolean) {
+    const scale = viewBoxSize / width, inner = normalizedInnerRadius(radii);
+    const labelFor = (slice: typeof sliceLabels[number], text: string) => {
+      const label = pieLabel(doc, text);
+      // A halo in the slice's own color keeps the name legible if a host fades the slice.
+      label.style.setProperty("--gp-halo", slice.fill);
+      return label;
+    };
+    const candidates = sliceLabels.filter(({ start, end }) => (end - start) / scale >= 8)
+      .map((slice) => ({ slice, label: labelFor(slice, slice.record.label) }));
+    names.replaceChildren(...candidates.map(({ label }) => label));
+    const place = (items: typeof candidates, tryWrap = false) => {
+      const placed = items.map(({ slice, label }) => ({ slice, label,
+        transform: fitPieLabel(label, slice.start, slice.end, inner, scale) }));
+      const wrapped = tryWrap ? placed.filter(({ transform, label }) => transform === undefined && wrapPieLabel(label)) : [];
+      for (const item of wrapped) item.transform = fitPieLabel(item.label, item.slice.start, item.slice.end, inner, scale);
+      for (const { slice, label, transform } of placed) {
+        if (transform === undefined) label.remove();
+        else {
+          label.setAttribute("transform", transform);
+          label.classList.toggle("gp-highlight", slice.record.id === highlighted);
+          paintedLabels.set(slice.record.id, label);
+        }
+      }
+    };
+    paintedLabels = new Map();
+    place(candidates, true);
+    const active = activeIn(root);
+    const activeCallout = active && anchors.find(({ button: control }) => control === active);
+    const activeId = activeCallout ? activeCallout.button.dataset.gpId : undefined;
+    const activeRow = activeId === undefined ? undefined : rowFor(activeId);
+    const rowVisible = activeRow instanceof win.HTMLElement && activeRow.getClientRects().length > 0;
+    // Without a visible catalogue equivalent, a focused callout stays until it loses focus.
+    const retained = activeCallout && !rowVisible ? activeId : undefined;
+    const fallback = sliceLabels.filter(({ record }) => !paintedLabels.has(record.id));
+    const numbers = new Map<string, SVGTextElement>();
+    if (compact) {
+      for (const slice of fallback) {
+        const label = labelFor(slice, String(slice.index + 1));
+        names.append(label);
+        const transform = fitPieLabel(label, slice.start, slice.end, inner, scale);
+        if (transform === undefined) label.remove();
+        else {
+          label.setAttribute("transform", transform);
+          numbers.set(slice.record.id, label);
+        }
+      }
+    }
+    anchors = [];
+    for (const side of [left, right]) {
+      const sided = fallback.filter(({ x }) => (x < 0) === (side === left))
+        .sort((a, b) => (a.end - a.start) - (b.end - b.start));
+      // Compact layouts first spend callouts on wedges that can show their matching number,
+      // then keep the remaining budget for the largest unnamed and the tiniest slices.
+      const budget = compact ? 6 : 4;
+      const chosen = sided.filter(({ record }) => numbers.has(record.id)).reverse().slice(0, 4);
+      const remaining = sided.filter((slice) => !chosen.includes(slice));
+      const largest = remaining.pop();
+      if (largest && chosen.length < budget) chosen.push(largest);
+      chosen.push(...remaining.slice(0, budget - chosen.length));
+      const keep = retained === undefined ? undefined : sliceLabels.find(({ record, x }) =>
+        record.id === retained && (x < 0) === (side === left));
+      if (keep && !chosen.includes(keep)) chosen.push(keep);
+      const displayed = chosen.sort((a, b) => a.y - b.y);
+      const controls = displayed.map(({ record, index, x, y }) => {
+        let control = callouts.get(record.id);
+        if (!control) {
+          control = button(doc, `${index + 1}. ${record.label}: ${amount(record.value)}`);
+          const kind = model.activate(state, record.id);
+          if (kind.ok && kind.value.kind === "detail") control.setAttribute("aria-pressed", String(record.id === selected));
+          control.classList.toggle("gp-highlight", record.id === highlighted);
+          control.tabIndex = -1;
+          callouts.set(record.id, control);
+          add(record.id, control);
+        }
+        anchors.push({ x, y, button: control });
+        return control;
+      });
+      for (const child of [...side.children]) {
+        if (!controls.some((control) => control === child)) child.remove();
+      }
+      controls.forEach((control, index) => {
+        if (side.children[index] !== control) side.insertBefore(control, side.children[index] ?? null);
+      });
+    }
+    for (const [id, label] of numbers) {
+      if (!anchors.some(({ button: control }) => control.dataset.gpId === id)) label.remove();
+      else {
+        label.classList.toggle("gp-highlight", id === highlighted);
+        paintedLabels.set(id, label);
+      }
+    }
+    const tabStop = anchors.find(({ button: control }) => control.tabIndex === 0) ?? anchors[0];
+    if (tabStop) tabStop.button.tabIndex = 0;
+    if (activeCallout && !activeCallout.button.isConnected && activeRow instanceof win.HTMLElement) {
+      activeRow.focus({ preventScroll: true });
+    }
+    if (retained !== undefined && activeCallout && retainedCallout !== activeCallout.button) {
+      const control = retainedCallout = activeCallout.button;
+      control.addEventListener("blur", () => {
+        if (retainedCallout === control) retainedCallout = undefined;
+        win.requestAnimationFrame(resize);
+      }, { once: true, signal });
+    }
+  }
+
   function resize() {
     if (disposed) return;
     presentation?.resize();
@@ -278,7 +392,8 @@ export function mountPieWithPresentation<R extends PieRecord>(
       backButton.hidden = state.path.length === 1;
       return;
     }
-    plot.dataset.compact = String(bounds.width < 620);
+    const compact = bounds.width < 620;
+    plot.dataset.compact = String(compact);
     const viewport = svg.getBoundingClientRect();
     sliceWidth = viewport.width;
     syncLift();
@@ -290,18 +405,23 @@ export function mountPieWithPresentation<R extends PieRecord>(
     if (hideUp && !backButton.hidden && active === center) moveFocus(backButton);
     if (!hideUp && active === backButton) moveFocus(center);
     center.style.setProperty("--gp-hole-inset", `${(1 - holeFraction) * 50}%`);
-    connectors.setAttribute("viewBox", `0 0 ${bounds.width} ${bounds.height}`);
     connectors.replaceChildren();
-    if (plot.dataset.compact === "true" || !viewport.width) return;
+    if (!viewport.width) return;
+    layoutLabels(viewport.width, compact);
+    if (compact) return;
+    const plotBounds = plot.getBoundingClientRect();
+    const chartBounds = svg.getBoundingClientRect();
+    connectors.setAttribute("viewBox", `0 0 ${plotBounds.width} ${plotBounds.height}`);
     for (const anchor of anchors) {
       const target = anchor.button.getBoundingClientRect();
-      const x = viewport.left - bounds.left + viewport.width * (0.5 + anchor.x / viewBoxSize);
-      const y = viewport.top - bounds.top + viewport.height * (0.5 + anchor.y / viewBoxSize);
-      const toX = (anchor.x < 0 ? target.right : target.left) - bounds.left;
-      const toY = target.top + target.height / 2 - bounds.top;
+      const x = chartBounds.left - plotBounds.left + chartBounds.width * (0.5 + anchor.x / viewBoxSize);
+      const y = chartBounds.top - plotBounds.top + chartBounds.height * (0.5 + anchor.y / viewBoxSize);
+      const toX = (anchor.x < 0 ? target.right : target.left) - plotBounds.left;
+      const toY = target.top + target.height / 2 - plotBounds.top;
       const line = svgEl(doc, "polyline");
-      const elbow = toX + (anchor.x < 0 ? 7 : -7);
-      line.setAttribute("points", `${x},${y} ${elbow},${toY} ${toX},${toY}`);
+      const edge = (anchor.x < 0 ? chartBounds.left : chartBounds.right) - plotBounds.left;
+      const elbow = toX + (anchor.x < 0 ? 3 : -3);
+      line.setAttribute("points", `${x},${y} ${edge},${y} ${elbow},${toY} ${toX},${toY}`);
       connectors.append(line);
     }
   }
@@ -312,6 +432,9 @@ export function mountPieWithPresentation<R extends PieRecord>(
     lifted = undefined;
     levelMotion.stop();
     elements = new Map();
+    callouts.clear();
+    retainedCallout = undefined;
+    paintedLabels.clear();
     anchors = [];
     hovered = focused = highlighted = undefined;
     const atRoot = state.path.length === 1;
@@ -346,7 +469,7 @@ export function mountPieWithPresentation<R extends PieRecord>(
       marks.append(node);
       return node;
     };
-    const drawable = current.slices.flatMap((slice) => {
+    sliceLabels = current.slices.flatMap((slice) => {
       if (slice.path === null) return [];
       const id = slice.record.id;
       const index = indices.get(id) ?? 0;
@@ -359,23 +482,12 @@ export function mountPieWithPresentation<R extends PieRecord>(
       node.append(title);
       const angle = (slice.start + slice.end) / 2;
       lifts.set(node, angle);
-      return [{ slice, index, x: Math.sin(angle), y: -Math.cos(angle) }];
+      return [{ record: slice.record, index, fill: palette[index % palette.length] ?? "currentColor",
+        start: slice.start, end: slice.end, x: Math.sin(angle), y: -Math.cos(angle) }];
     });
     if (current.gap?.path) arcPath(current.gap.path).setAttribute("fill", `url(#${hatchId})`);
-
-    for (const side of [left, right]) {
-      const candidates = drawable.filter(({ x }) => (x < 0) === (side === left));
-      candidates.sort((a, b) => a.slice.sweep - b.slice.sweep);
-      const displayed = candidates.slice(0, 4).sort((a, b) => a.y - b.y);
-      for (const { slice: { record }, index, x, y } of displayed) {
-        const control = button(doc, `${index + 1}. ${record.label}: ${amount(record.value)}`);
-        const kind = model.activate(state, record.id);
-        if (kind.ok && kind.value.kind === "detail") control.setAttribute("aria-pressed", "false");
-        add(record.id, control);
-        side.append(control);
-        anchors.push({ x, y, button: control });
-      }
-    }
+    names.replaceChildren();
+    marks.append(names);
     for (const [index, record] of current.rows.entries()) {
       const entry = el(doc, "li");
       const kind = model.activate(state, record.id);
@@ -408,7 +520,6 @@ export function mountPieWithPresentation<R extends PieRecord>(
     }
     const rowButtons = [...catalogue.querySelectorAll("button")];
     rowButtons.forEach((control, index) => { control.tabIndex = index === 0 ? 0 : -1; });
-    for (const [index, { button: control }] of anchors.entries()) control.tabIndex = index === 0 ? 0 : -1;
     syncSelection();
     presentation?.render(current, radii, highlighted);
     resize();
@@ -639,6 +750,7 @@ export function mountPieWithPresentation<R extends PieRecord>(
   const observer = new win.ResizeObserver(resize);
   observer.observe(plot);
   observer.observe(rail);
+  doc.fonts.addEventListener("loadingdone", resize, { signal });
   render(initial.value);
   appear();
 
@@ -668,6 +780,9 @@ export function mountPieWithPresentation<R extends PieRecord>(
       abort.abort();
       presentation?.destroy();
       elements.clear();
+      callouts.clear();
+      paintedLabels.clear();
+      sliceLabels = [];
       anchors = [];
       root.remove();
     },
