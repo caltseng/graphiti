@@ -129,6 +129,19 @@ const badCoordinate: Parameters<typeof projectGlobePoint>[0] = { longitude: 3 };
 const badLineage: Parameters<typeof layoutLineage>[0] = false;
 // @ts-expect-error TypeScript must see the lineage mount host type.
 const badLineageHost: Parameters<typeof mountLineage>[0] = false;
+const history = createBarModel({
+  records: [{ id: "sample", label: "Sample", display: "1", value: 1, metadata: { hostKey: 17 } }],
+});
+if (history.ok) {
+  const chart = mountBars(host, history.value, {
+    caption: "Measurements",
+    emptyMessage: "No measurements yet.",
+    onSelect(record) {
+      const key: number = record.metadata.hostKey;
+      chart.setSelected(key === 17 ? record.id : undefined);
+    },
+  });
+}
 // @ts-expect-error TypeScript must see the bar value contract.
 const badBars: Parameters<typeof createBarModel>[0] = { records: [{ id: "a", label: "A", display: "?", value: "?" }] };
 // @ts-expect-error TypeScript must see the static layout type.
