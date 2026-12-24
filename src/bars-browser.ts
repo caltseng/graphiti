@@ -41,6 +41,11 @@ export function mountBars<R extends BarRecord>(
   });
   const entrance = options.textOnly ? undefined : chartEntrance(root, motion);
   const onSelect = options.onSelect;
+  if (onSelect) {
+    root.tabIndex = -1;
+    root.setAttribute("role", "group");
+    root.setAttribute("aria-label", options.caption);
+  }
   const feedbackRows = () => {
     if (onSelect) return;
     for (const row of root.querySelectorAll<HTMLTableRowElement>("tr:has(.gb-fill)")) {
@@ -155,13 +160,19 @@ export function mountBars<R extends BarRecord>(
     }
     contents.push(table);
     const prior = root.isConnected ? changes?.capture() : undefined;
-    const focusedId = [...buttons].find(([, button]) => button.matches(":focus"))?.[0];
+    const previousIds = [...buttons.keys()];
+    const focusedIndex = previousIds.findIndex((id) => buttons.get(id)?.matches(":focus"));
+    const focusedId = previousIds[focusedIndex];
     root.dataset.orientation = model.orientation;
     // Prepare everything first so a throwing host formatter leaves the previous view intact.
     root.replaceChildren(...contents);
     buttons = nextButtons;
     markCurrent();
-    if (focusedId !== undefined) buttons.get(focusedId)?.focus({ preventScroll: true });
+    if (focusedId !== undefined) {
+      const survivor = buttons.get(focusedId);
+      const fallback = survivor ?? [...buttons.values()][Math.min(focusedIndex, buttons.size - 1)] ?? root;
+      fallback.focus({ preventScroll: true });
+    }
     changes?.play(prior);
   }
   render(initialModel);

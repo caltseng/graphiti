@@ -110,20 +110,22 @@ The callback receives the original record, so the host can look up its own
 entity by `id` or use typed `metadata`. The mount does not change selection
 automatically. Use `selectedId` for the initial highlight and `setSelected(id)`
 to change it without redrawing; call `setSelected()` to clear. Updates match
-focus and highlight by ID for records still present. Unknown or unplotted IDs
-do not highlight anything. The host owns labels, filtering, data normalization,
-and any details shown on selection.
+focus and highlight by ID for records still present. When an update removes
+the focused button, focus moves to the button at the nearest remaining position
+or to the chart itself when none remain. Unknown or unplotted IDs do not
+highlight anything. The host owns labels, filtering, data normalization, and
+any details shown on selection.
 
 ### Offline build-time integration
 
 Use [`graphiti-npm-pack` from the Network browser workflow](../../README.md#private-package-trial).
 Choose a run for the **full landed Graphiti SHA**, verify `provenance.json` and
 its SHA-512 against the tarball, then vendor that exact tarball in the host
-alongside its dependency lockfile. Since every Graphiti pack is version
-`0.0.0`, include the commit SHA in the vendored filename. For example, install
+alongside its dependency lockfile. Keep the verified tarball: workflow artifacts
+expire, and rebuilding from source is not guaranteed to reproduce the same
+bytes. Since every Graphiti pack is version `0.0.0`, include the commit SHA
+in the vendored filename. For example, install
 `npm install --save-exact --offline --ignore-scripts ./vendor/graphiti-<commit>.tgz`
-and commit the resulting lockfile. Rebuild that pack if needed from the same
-full source SHA with `npm ci`, `npm run build`, and `npm pack` in a dedicated
-Graphiti checkout; the lockfile pins its build dependencies. Bundle the imports
-above with the host and serve the built JS and CSS locally. The bars model,
-mount, and stylesheet make no service or CDN requests.
+and commit the resulting lockfile. Bundle the imports above with the host and
+serve the built JS and CSS locally. The bars model, mount, and stylesheet make
+no service or CDN requests.

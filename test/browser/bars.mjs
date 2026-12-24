@@ -154,6 +154,7 @@ for (const width of [360, 1227, 1440]) {
       });
       window.inspectionProbe = {
         removeBaseline() { baseline?.destroy(); },
+        showFirstAndSecond() { chart.update(model([first, second])); },
         showFirst() { chart.update(model([first])); },
         showEmpty() { chart.update(model([])); },
         select: chart.setSelected,
@@ -201,8 +202,13 @@ for (const width of [360, 1227, 1440]) {
     assert.equal(await first.getAttribute("aria-current"), null);
     await page.evaluate(() => window.inspectionProbe.select("z"));
     assert.equal(await first.getAttribute("aria-current"), "true");
+    await page.evaluate(() => window.inspectionProbe.showFirstAndSecond());
+    await second.focus();
+    await page.evaluate(() => window.inspectionProbe.showFirst());
+    assert.equal(await first.evaluate((node) => document.activeElement === node), true);
     await page.evaluate(() => window.inspectionProbe.showEmpty());
     assert.equal(await buttons.count(), 0);
+    assert.equal(await host.getByRole("group", { name: "Measurements" }).evaluate((node) => document.activeElement === node), true);
     assert.equal(await host.locator(".gb-axis").count(), 0);
     assert.match(await host.getByRole("table", { name: "Measurements" }).innerText(), /No measurements yet\./);
   });

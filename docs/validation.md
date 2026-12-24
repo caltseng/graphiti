@@ -2087,8 +2087,9 @@ for unverified claims.
 
 BAR-I exercised pointer and keyboard input on desktop Chromium, emulated touch
 at 360px, and layout at 1227px (device scale 1.5) and 1440px. It checks a
-44px minimum phone target, preserved order and focus, and the fixed-scale
-singleton and empty states. See the [matched captures](design/bars-inspection.md).
+44px minimum phone target, preserved order, focus after record removal, and
+the fixed-scale singleton and empty states. See the
+[matched captures](design/bars-inspection.md).
 
 ## 3D timeline evidence
 
