@@ -148,7 +148,7 @@ Dense vertical Decades and Months views render [nearby timeline marks](docs/arch
 
 Install [Node.js 20.11 or newer](https://nodejs.org/) with its bundled npm.
 Typed core CI checks the minimum version; the hosted Chromium jobs use Node 24.
-See [the six hosted checks](docs/validation.md#hosted-checks) for their coverage.
+See [the hosted checks](docs/validation.md#hosted-checks) for their coverage.
 For a clean checkout:
 
 ```sh
