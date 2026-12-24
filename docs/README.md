@@ -205,7 +205,8 @@ node demo/capture-gallery.mjs
 To refresh only the bar exhibit, set `GRAPHITI_CAPTURE=bars` before the capture
 command (`$env:GRAPHITI_CAPTURE = 'bars'` in PowerShell).
 
-For just the historical exhibits run `node demo/capture-gallery.mjs ww2-states ww2-events`.
+For the default views of the historical exhibits, run
+`node demo/capture-gallery.mjs ww2-states ww2-events`.
 For the horizontal phone detail views, pass `ww2-phone-horizontal-months`,
 `ww2-phone-horizontal-years` and `ww2-phone-horizontal-decades`.
 The script serves the gallery on loopback and captures its timeline
