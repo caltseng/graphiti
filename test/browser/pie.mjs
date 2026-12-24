@@ -257,19 +257,24 @@ test("PIE-D/H: broad slices carry names on phones and desktop without losing fal
   for (const width of [320, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await probe.locator(`.gp-plot[data-compact="${width === 320}"]`).waitFor();
-    assert.deepEqual(await names.allTextContents(), ["Bay", "Cove", "Reef"]);
+    // Resize and font callbacks replace the labels; query and measure them in one DOM snapshot.
+    const labels = await probe.evaluate((host) => {
+      const svg = host.querySelector(".gp-chart > svg");
+      return Array.from(svg.querySelectorAll(".gp-names text"), (label) => {
+        const name = label.textContent;
+        const { x, y, width, height } = label.getBBox();
+        const path = svg.querySelector(`.gp-slice[data-gp-id="${name.toLowerCase()}"]`);
+        const matrix = svg.getCTM().inverse().multiply(label.getCTM());
+        const contained = [0, .5, 1].every((u) => [0, .5, 1].every((v) =>
+          path.isPointInFill(new DOMPoint(x + u * width, y + v * height).matrixTransform(matrix))));
+        return { name, contained };
+      });
+    });
+    assert.deepEqual(labels.map(({ name }) => name), ["Bay", "Cove", "Reef"]);
+    assert.ok(labels.every(({ contained }) => contained), "every measured name stays in its own slice and clear of the hole");
     assert.equal(await probe.getByRole("button", { name: "1. Bay: 42", exact: true }).count(), 1);
     assert.match(await callout(probe, "inlet").textContent(), new RegExp(longName));
     assert.equal(await probe.locator(".gp-connectors polyline").count(), width === 320 ? 0 : 1);
-    const contained = await names.evaluateAll((labels) => labels.every((label) => {
-      const { x, y, width, height } = label.getBBox();
-      const svg = label.ownerSVGElement;
-      const path = svg.querySelector(`.gp-slice[data-gp-id="${label.textContent.toLowerCase()}"]`);
-      const matrix = svg.getCTM().inverse().multiply(label.getCTM());
-      return [0, .5, 1].every((u) => [0, .5, 1].every((v) =>
-        path.isPointInFill(new DOMPoint(x + u * width, y + v * height).matrixTransform(matrix))));
-    }));
-    assert.ok(contained, "every measured name stays in its own slice and clear of the hole");
   }
   const bay = names.filter({ hasText: /^Bay$/ });
   await bay.scrollIntoViewIfNeeded();
@@ -285,9 +290,11 @@ test("PIE-D/H: broad slices carry names on phones and desktop without losing fal
   assert.equal(await row(probe, "bay").evaluate((control) => control === document.activeElement), true);
 
   // A host may fade inactive slices; each name keeps a halo in its own slice color.
-  const halo = await bay.evaluate((label) => {
+  const halo = await probe.evaluate((host) => {
+    const svg = host.querySelector(".gp-chart > svg");
+    const label = Array.from(svg.querySelectorAll(".gp-names text")).find((text) => text.textContent === "Bay");
     const style = getComputedStyle(label);
-    const fill = label.ownerSVGElement.querySelector('.gp-slice[data-gp-id="bay"]').getAttribute("fill");
+    const fill = svg.querySelector('.gp-slice[data-gp-id="bay"]').getAttribute("fill");
     const probe = document.createElement("span");
     probe.style.color = fill;
     document.body.append(probe);
