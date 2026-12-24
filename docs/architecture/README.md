@@ -774,7 +774,7 @@ Supported workload sizes and latency have not been measured.
 # Private package boundary
 
 The installed package exposes the model/browser entry points and matching CSS
-listed in the [project README](../../README.md#local-development). Its tarball
+listed in the [development reference](../library-guide.md#development-reference). Its tarball
 excludes the gallery, test fixtures and implementation sources other than the
 stylesheet exports. Component contracts describe the current private preview;
 the [validation record](../validation.md) separates tested behavior from
@@ -787,7 +787,7 @@ replace the browser mounts or evidence catalogues. The fixed inline script
 reads mark keys and updates SVG presentation attributes only within each
 wrapper. The host owns report content, data disclosure, document-unique
 timeline and pie prefixes, the accessible fallback list and the exact-byte CSP hash.
-The [classic-script asset](../../README.md#commonjs-and-hash-pinned-browser-redraws)
+The [classic-script asset](../library-guide.md#commonjs-and-hash-pinned-browser-redraws)
 bundles the same renderers with `layoutNetwork` for host-managed redraws without
 modules, network fetches or automatic mounting. CommonJS builds of
 `graphiti/network` and `graphiti/static` use the same implementation.

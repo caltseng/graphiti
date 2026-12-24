@@ -100,5 +100,5 @@ stops a story flight where it is. Globe steps reject `highlights`. See the
 
 Run `npm run demo` and visit `http://127.0.0.1:4173/globe` for the
 [standalone globe demo](../../demo/globe.html).
-See the [local globe browser check](../../README.md#globe-browser-check) and
+See the [local globe browser check](../library-guide.md#globe-browser-check) and
 [validation](../validation.md) for evidence and limits.

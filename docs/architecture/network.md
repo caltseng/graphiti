@@ -192,7 +192,7 @@ keep the marks' styling hooks and tooltip names, including both endpoints
 in source-to-target order for directed edges. The browser supplies the visible
 focus outline and normal link activation with Enter. Links need no script,
 stylesheet or extra CSP allowance; host styles must not suppress the focus
-indicator. The optional [report highlight picker](../../README.md#static-reports)
+indicator. The optional [report highlight picker](../library-guide.md#static-reports)
 still recognizes the same mark keys. Use the browser mounts for camera or
 selection state.
 

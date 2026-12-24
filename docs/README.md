@@ -22,7 +22,10 @@
   target for P0-12 at every zoom level, orientation, preview and phone width).
 - **Validation:** [integrated evidence, benchmark and release limits](validation.md),
   and the [Timeline browser quarantine](validation.md#timeline-browser-quarantine).
-- **Static reports:** [pinning the tarball, CSP-safe selection and classic-script redraws](../README.md#static-reports).
+- **Library guide:** [feature details](library-guide.md#feature-details),
+  [development reference](library-guide.md#development-reference), and
+  [private package trial](library-guide.md#private-package-trial).
+- **Static reports:** [pinning the tarball, CSP-safe selection and classic-script redraws](library-guide.md#static-reports).
 - **Interactive 3D (experimental timeline, pie/donut and network):**
   [requirements](spec/interactive-3d-requirements.md),
   [architecture and mounts](architecture/interactive-3d.md), and
@@ -60,7 +63,7 @@ captions in a narrow horizontal overview:
 **[Timeline](architecture/README.md#browser-timeline):** The Station Log shows
 dated station histories and how projects split or converge.
 
-[Station Log screenshot](gallery/timeline.png)
+![The Station Log plots fictional coastal stations as dated bars linked by branches and merges.](gallery/timeline.png)
 
 Exhibit G uses compact density, a pinned calendar axis and host-supplied lane
 titles to fit eighteen station families on one desktop screen.
@@ -115,7 +118,7 @@ The final choice stays highlighted with details beside the pie. See the
 [pie interaction contract](spec/pie-component-requirements.md#pie-04-drill-navigation-and-host-owned-state)
 for dismissal and parent navigation.
 
-[Open-hole 3D donut screenshot](gallery/pie-3d.png)
+![The synthetic sample inventory in 3D has a genuinely open donut hole, striped non-category gap, orbit controls and an exact-value category list.](gallery/pie-3d.png)
 
 ![The same inventory as a rotated solid pie with constant-height sidewalls; perspective changes appearance, not its values.](gallery/pie-3d-rotated.png)
 
@@ -252,6 +255,7 @@ the fictional gallery fixtures and the public WWII timeline. It records
 gallery or included in the package. Once all clips exist, pass one or more names
 to refresh just those recordings.
 
-Review the 800-pixel-wide, 12 fps loops in the rendered [README](../README.md);
-each runs for seven seconds and returns to its starting view. The script checks
-the 5 MB per-file and 15 MB total GIF budgets before replacing recordings.
+Review the 800-pixel-wide, 12 fps loops in the rendered [project README](../README.md#gallery)
+and [library guide](library-guide.md). Each runs for seven seconds and returns
+to its starting view. The script checks the 5 MB per-file and 15 MB total GIF
+budgets before replacing recordings.
