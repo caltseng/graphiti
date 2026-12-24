@@ -1099,18 +1099,10 @@ both measured 16.7 ms pan p95 and neither reported a pan long task. Both
 missed the local button-zoom budget (103 ms on the base, 111 ms with the fix);
 the hosted thresholds are unchanged.
 
-Budget work on the production fixture (Scenario N, 1440x900, Windows Ryzen 9
-5900HS):
-
-| Round | Change | Pan p95 | Longest pan task |
-|---|---|---:|---:|
-| Baseline | Tiles plus CSS `calc()` pins through an inherited `--gt-pan` | 33 ms | 60 to 90 ms |
-| 1 | Registered `--gt-pan` with `@property`, inheritance trimmed | 16.8 ms | 61 ms (first frame restyle) |
-| 2 | Pins placed by script, tile layer hidden by opacity, no forced scroll read, grabbing cursor a frame later | 16.7 to 16.8 ms | none at or over 50 ms |
-
-Three interleaved rounds against main on the same harness, under 85 to 100%
-background CPU load: the change recorded no pan task of 50 ms or more in
-every round (p95 16.7 to 16.8 ms, one 33.2 ms round), while main recorded a
+Three matched, interleaved runs of the Scenario N production fixture
+(1440x900, Windows Ryzen 9 5900HS) used 85 to 100% background CPU load.
+The final revision recorded no pan task of 50 ms or more
+(p95 16.7 to 16.8 ms, one 33.2 ms sample), while the baseline recorded a
 76 ms pan task once. Settle longest task was 98 to 123 ms for the change and
 72 to 83 ms for main, within the 150 ms limit; the extra time is the tile
 preparation that the settle FLIP waits behind. Zoom paint budgets failed on
