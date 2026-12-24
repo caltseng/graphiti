@@ -171,68 +171,35 @@ source names retain their 64 CSS px bound. Key and lists retains full names
 and touch reveal for offscreen predecessors; a predecessor already visible
 on the chart need not show a redundant reveal button.
 
-Two additional desktop cases use Arial across the chart. They reproduce
-the Bay false negatives from the [first Ubuntu run](https://github.com/caltseng/graphiti/actions/runs/50678778741/job/156379374305):
-the caption sits at the client area's right edge and uses the existing incoming
-fallback's `gt-leader` and `From <full name>` title. The dense assertion had
-omitted the viewport's 1px border offset and accepted only source-origin
-leaders and titles. It now checks the actual client area, including scrollbar
-exclusion, and either caption form's own junction leader and full title.
-Both Arial cases fail before this assertion correction and pass afterward;
-all 26 wire tests pass in Windows Chromium. Readability, collision checks
-and the 128px year / 64px day bounds are unchanged; no renderer change or
-Ubuntu advisory is needed for these failures.
+Desktop Arial fixtures check both source-origin and incoming fallback captions
+against the actual client area, excluding scrollbar and borders. Each caption
+must keep its junction leader and full title. The bounds remain 128 CSS px for
+year-precision sources and 64 CSS px for exact-day sources.
 
 The dense same-lane year fixture adds four source lifespans, five junctions
-and nine surrounding calendar cards. At 320x844, 390x844 and 844x390 with
-classic scrollbars and touch emulation, the matched PR #192 baseline
-fails all six layouts: at 320 and 390 Fit, two sources share the same
-position, the 1958 names truncate, and one 1983 junction is missing. At 844
-Fit the three visible source positions coincide. An 18 CSS px gutter
-separated the rails but still truncated the 1958 names on portrait phones;
-at 24 CSS px with short-name placement first, all six layouts pass.
-The Windows fixture checks all five junctions in both
-the full calendar and the host-filtered ancestry window: 30 visible junctions
-line up with their own lifespan, carry a readable name with a leader at most
-64 CSS px long, and cover no card or other caption. In particular, PCUSA and
-UPCNA are distinguishable at the 1958 merger and PCUS stays visible through
-the 1973 split. The gutter does not change the separate desktop layout or
-day-only junctions. These captures are not physical-touch or downstream
-ChurchTree validation.
+and nine surrounding calendar cards. With a 24 CSS px gutter, all six layouts
+at 320x844, 390x844 and 844x390 passed in Windows Chromium with classic
+scrollbars and touch emulation. Across the full calendar and host-filtered
+ancestry views, the 30 visible junctions had readable names, leaders at most
+64 CSS px long, and no overlap with cards or captions. PCUSA and UPCNA are
+distinguishable at the 1958 merger; PCUS stays visible through the 1973 split.
+These are not physical-touch or downstream ChurchTree measurements.
 
-With one curated headline and the host's longer short names, the regression
-checks 30 additional junctions at phone Fit across the full calendar and two
-separate ancestry graphs. On `8d2a91d` the curated overview excluded all four
-non-headline routes. With the shared filter, visible source terminals stay
-clear of cards, start continuous curves and get non-overlapping names within
-64 CSS px. Unlisted day splits and ordinary successions stay out of the plot.
+The curated phone Fit fixture checks 30 more junctions across the calendar
+and two ancestry graphs. Named source terminals stay clear of cards, start
+continuous curves and keep their names within 64 CSS px, including PCUS in
+the tight-heading layout. Unlisted day splits and ordinary successions stay
+out of the plot.
 
-The [hosted 320px split-ancestry failure](https://github.com/caltseng/graphiti/actions/runs/50689161762/job/156412126813)
-had a visible PCUS rail and curve but no caption. The browser fixture now
-reproduces the tight heading and caption metrics without relying on installed
-fonts. Disabling the heading-space fallback in Windows Chromium drops just
-that caption; enabling it restores the name within the same 64 CSS px bound
-without overlapping the visible heading or the other captions.
-
-The curated 844x390 calendar fixture also checks cross-lane exact-day split
-and succession routes at initial Fit in a 312 CSS px plot. With the regular
-24 CSS px pitch, the target port was 14 px below the clip. Reducing the pitch
-to 16 CSS px moved the port 18 px inside the clip without a scroll and kept
-all five year junctions visible, named and on their own source rails.
-With a 366 CSS px plot clipped by the browser window or a host container,
-budgeting only from the plot's height left the ports 16 px and 10 px outside
-the respective clips. Budgeting against the visible clip keeps both routes
-continuous before scrolling and preserves all five names.
-The fixture also clips an embed from both sides, where compressing by height
-alone can move a visible day source above the top edge. The route stays
-continuous by retaining a pitch that fits both ports. A 140 CSS px clip
-keeps the outgoing continuation when only the source fits, and a 100 CSS px
-clip keeps the incoming continuation when only the target fits.
-Shrinking the window from 844x485 to 844x390 with a fixed plot box refits
-the route and keeps the five year names without requiring a host `resize()`
-call. With a 32 CSS px lane scroll, the same resize previously moved an
-incoming continuation below the clip. The scroll-adjusted fit preserves
-the full visible stub and the lane scroll.
+At 844x390, the curated calendar checks cross-lane exact-day routes in a
+312 CSS px plot: the route stays continuous, and all five year junctions
+remain visible, named and on their own rails. Window and host-container
+clips use the visible plot bounds. A 140 CSS px clip keeps the outgoing
+continuation when only the source fits; a 100 CSS px clip keeps the incoming
+continuation when only the target fits. Resizing the window from 844x485 to
+844x390 with a fixed plot box refits the route and keeps the five names and
+visible continuation without a host `resize()` call, including after a
+32 CSS px lane scroll.
 
 Matched Windows Chromium renders of the public ChurchTree PR #386 snapshot
 (`db2a61c`) with classic scrollbars confirm the five Presbyterian junctions
@@ -250,14 +217,10 @@ An exact-day split stays on its source's rail, away from an overlapping
 active source. Grouped source rails retain the exact start dot, known-end
 cap or ongoing arrow where their dates support those marks.
 
-A scroll regression expands the fixture to 1,125 relationships and steps
-through twelve 1px lane scrolls at 320×640 Fit. In the same local Chromium
-setup, the synchronous scroll handler took 2.6–8.8 ms on `d9899b4`,
-332.8–456.7 ms on `9cdb337`, and 4.7–9.3 ms with fixed-caption reuse. The first
-PR revision rebuilt 104–107 non-branch leaders each time; the revised
-renderer kept 103–104 leaders in place and restored one on one step.
-The regression asserts DOM reuse, not a timing cutoff. These are synthetic
-observations, not a cross-engine or ChurchTree integration result.
+A scroll regression uses 1,125 relationships and twelve 1 CSS px lane scrolls
+at 320x640 Fit. Local Chromium measured 4.7 to 9.3 ms in the synchronous scroll
+handler with fixed-caption reuse. The regression asserts DOM reuse, not a
+timing cutoff; it does not establish cross-engine or ChurchTree performance.
 
 ## Release blockers
 
@@ -349,21 +312,12 @@ Zoom in after the pan's preparation message but before its frame; it must
 still repaint, without a long task, rather than wait for a preparation that was
 never queued.
 
-On Windows (AMD Ryzen 9 5900HS, Playwright 1.58.2 Chromium), base `97c26e9`
-failed 10/10 phone trials before the first axis paint alone (80-186 ms long
-tasks). A first candidate limited to phone widths still failed 15/15 trials at
-1280x720 at 1.5x (103-158 ms). The final candidate failed 0/10 at each
-viewport and 0/5 rapid double clicks. Before the queued-pan fix, that case
-never repainted; after it, it failed 0/5. First axis paint took 31.7-49.8 ms and
-the relationship layer rendered by 60.4-109.0 ms. These are emulation results for
-the 109-record Observatory fixture. Physical-device timings and ChurchTree's
-host check were not measured in this run.
-
-Separate Chromium traces attributed the baseline's 190.3 ms renderer task
-to layout preparation, relationship plotting, and style/layout and paint in
-one animation frame. A first split left an 89.6 ms deferred relationship task.
-Batching detached relationship work as well as splitting preparation and plot
-paint brought the longest renderer task in the candidate trace to 26.3 ms.
+On Windows (AMD Ryzen 9 5900HS, Playwright 1.58.2 Chromium), the 109-record
+fixture passed all 10 trials at each viewport and all five trials for each
+interrupted-input case. First axis paint took 31.7 to 49.8 ms and the
+relationship layer rendered by 60.4 to 109.0 ms. A separate diagnostic trace
+recorded a 26.3 ms longest renderer task. Physical-device timings and
+ChurchTree's host check were not measured.
 Use `GRAPHITI_PHONE_ZOOM_TRACE` with a writable JSON path to collect one
 diagnostic trace instead of the untraced cohort.
 
@@ -1868,88 +1822,11 @@ It fails if a main-thread task exceeds 50 ms or if the p95 frame interval is
 entrance to settle before the first level change. The entrance itself is gated
 by `test/browser/chart-appearance.mjs`.
 
-Local Chromium 145.0.7632.6, Windows / Ryzen 9 5900HS, 1440 × 900 viewport.
-The production fixture uses 18 lanes, 109 records, 90 relationships, and 40 events.
-Values below are p95 frame interval / longest main-thread task, in milliseconds.
-
-| Run | Horizontal | Vertical |
-| --- | ---: | ---: |
-| Initial | 33.3 / 90 | 33.3 / 151 |
-| Round 1: native settle and batched layout reads | 33.4 / 92 | 33.3 / 105 |
-| Round 2: visible ghost capture and route formatter reuse | 33.3 / 65 | 33.4 / 87 |
-
-Both orientations missed the original limits locally. A separate vertical probe with
-motion off registered a 111 ms task, so disabling animations alone does not fix
-the underlying render cost.
-
-The [first hosted candidate run](https://github.com/caltseng/graphiti/actions/runs/49829436467/job/153533116361)
-(Linux / Xeon 6975P-C, Chromium 145.0.7632.6) measured **16.8 / 51 ms**
-horizontal and **16.8 / 66 ms** vertical. Both orientations met the frame
-interval target but failed the long-task limit on the first move to decades.
-This run preceded integration of the compact vertical calendar changes.
-
-After the lane scrolling changes landed, the [integrated hosted baseline](https://github.com/caltseng/graphiti/actions/runs/49839887221/job/153570365358)
-on Xeon 6975P-C reported **16.8 ms p95 with no long task** horizontally and
-**33.2 ms p95 / 62 ms longest task** vertically. The vertical task was on the
-first move to decades. On the same local Windows vertical workload, moving
-detail route geometry reads off the live SVG tree reduced the longest task
-from 91 to 79 ms; frame p95 stayed at 33.3 ms. Neither local result passes.
-
-The [detach-path hosted run](https://github.com/caltseng/graphiti/actions/runs/49841670432/job/153576686984)
-on EPYC 7763 measured **33.3 / 62 ms** horizontal and **33.3 / 93 ms**
-vertical, both longest tasks on first Decades. This is not a matched comparison
-to the Xeon run.
-
-The broader rendering pass narrowed route-caption collision queries to nearby
-lane buckets without changing the collision rule or label search order. It also
-reused measured path lengths, skipped overview wire ghosts that cannot animate,
-and read viewport dimensions before installing the absolute motion overlay.
-Matched single runs of the unchanged gate on the local Windows environment:
-
-| Run | Horizontal | Vertical |
-| --- | ---: | ---: |
-| `5111e87` baseline | 16.8 / 64 | 33.3 / 106 |
-| Broader rendering pass | 16.8 / 55 | 33.3 / 73 |
-
-Both longest tasks were first Decades. The pass reduced those tasks by 9 and
-33 ms respectively, but neither orientation passed the full gate locally.
-
-The [hosted broader rendering run](https://github.com/caltseng/graphiti/actions/runs/49845946607/job/153591846332)
-on Xeon 6975P-C measured **16.7 ms p95 with no long task** horizontally and
-**16.8 ms p95 / 54 ms longest task** vertically. Both frame targets passed;
-the first vertical move to Decades still exceeded the 50 ms limit. Compared
-with the integrated hosted baseline on the same CPU model, vertical p95
-improved from 33.2 to 16.8 ms and its longest task from 62 to 54 ms. These
-were separate hosted instances; the paired local run above used one machine.
-
-The [exact-head hosted run for `8a86dde`](https://github.com/caltseng/graphiti/actions/runs/49847905409/job/153598831309)
-on Xeon Platinum 8573C measured **16.8 ms p95 with no long task**
-horizontally and **16.8 ms p95 / 70 ms longest task** vertically. The first
-vertical move to Decades failed the original 50 ms task limit. The different CPU model makes
-the 70 ms result incomparable to the 54 ms result above as evidence of a regression.
-
-The [hosted run for `29bd7ca`](https://github.com/caltseng/graphiti/actions/runs/49863741749/job/153655206307)
-on Xeon Platinum 8573C measured **16.8 / 54 ms** horizontally and
-**33.3 / 71 ms** vertically. Both met the temporary 75 ms task ceiling,
-but vertical frame p95 missed the then-applicable under-20 ms limit.
-
-A local follow-up batched endpoint geometry reads with viewport clipping reads
-and skipped redundant orientation and range writes. Three alternating pairs
-compared the unpublished patch with `8a86dde` on the same Windows Ryzen 9
-5900HS machine, Chromium 145.0.7632.6, and unchanged sampler. Cells are frame
-p95 / longest task in ms; in every run the longest task was first Decades.
-
-| Pair | Horizontal baseline | Horizontal patch | Vertical baseline | Vertical patch |
-| --- | ---: | ---: | ---: | ---: |
-| 1 | 33.3 / 83 | 33.3 / 76 | 33.4 / 115 | 33.3 / 108 |
-| 2 | 16.8 / 70 | 16.8 / 61 | 33.4 / 87 | 50.0 / 93 |
-| 3 | 33.3 / 70 | 16.8 / 63 | 33.3 / 97 | 33.4 / 97 |
-
-The patch shortened the first horizontal transition in all three pairs but
-did not reliably improve the first vertical transition. The second vertical
-Decades task was longer in every pair (64 to 68, 52 to 62, and 55 to 82 ms).
-Neither orientation passed the full gate in any pair. The rendering patch was
-not published.
+The production fixture uses 18 lanes, 109 records, 90 relationships, and
+40 events. In the horizontal hosted qualification cohort, 116 first attempts
+on six CPU classes passed the unchanged gate with no reported long task on
+any of the six transitions. Coverage included 26 AMD EPYC 7763 and 14 Intel
+Xeon Platinum 8573C samples; see a [representative hosted run](https://github.com/caltseng/graphiti/actions/runs/49946549843/attempts/1).
 
 #### First vertical Decades on other runners (open)
 
