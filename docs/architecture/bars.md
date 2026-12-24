@@ -118,7 +118,7 @@ any details shown on selection.
 
 ### Offline build-time integration
 
-Use [`graphiti-npm-pack` from the Network browser workflow](../../README.md#private-package-trial).
+Use [`graphiti-npm-pack` from the Network browser workflow](../library-guide.md#private-package-trial).
 Choose a run for the **full landed Graphiti SHA**, verify `provenance.json` and
 its SHA-512 against the tarball, then vendor that exact tarball in the host
 alongside its dependency lockfile. Keep the verified tarball: workflow artifacts
