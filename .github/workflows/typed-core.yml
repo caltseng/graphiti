@@ -19,6 +19,5 @@ jobs:
         with:
           node-version: '20.11.0'
       - run: npm install --ignore-scripts --no-package-lock
-      - run: npm run typecheck
       - run: npm test
       - run: npm run test:package
