@@ -964,128 +964,20 @@ The 109-record scale stress workload exercised all four levels in both
 orientations; worst zoom paint was 144.5 ms and worst pan frame p95 33.3 ms
 in that separate workload.
 
-Scenario N also checks hover dismissal at the first drag sample, during capture,
-after release and on leaving a newly hovered card. Local Windows Chromium
-145.0.7632.6 reproduced the first-sample failure before the fix. Both orientations
-passed after the fix, including a stationary second press and repeated drag
-(16.7 ms pan p95). Vertical wheel paint exceeded the 100 ms budget on intermediate
-builds (110.5 and 107.9 ms) and measured 91.1 ms on the final run.
+Scenario N checks hover dismissal at the first drag sample, during capture,
+after release and on leaving a newly hovered card. At Years and Months it
+also drags from a context card in both orientations with full and reduced
+motion. The pinned card must stay at the edge, the revealed strip must be
+drawn, and the visible domain must move. Release to the next frame is
+measured separately, with no task over 150 ms.
 
-Mouse drag-panning at Years and Months appeared broken on main-branch.com Church
-History (Graphiti `fe85bc70`) and on the production fixture. Pointer capture, the
-5 px threshold and the domain update all worked, and the domain moved 1:1 with the
-drag in Chromium, Edge and Firefox. The visible failure was in the transform-only
-drag. Deep zoom pins most cards at the leading edge because their entries began
-before the view (30 of 30 visible cards at Months on the live site). Those cards
-slid with the pointer and snapped back to the edge on release, and the revealed
-strip had no ticks, gridlines, shading or lifespans, so the chart appeared to
-spring back. Edge cards and ongoing arrows now counter-translate during a drag or
-glide, clamped to their own dates. The plot also draws one view length of hidden
-off-view axis and drawing that shows only while translated. Scenario N's
-deep-zoom drag test drives a real mouse drag from a context card at Years and
-Months in both orientations, with reduced and full motion (full motion covers
-the glide). It asserts that the card stays at the edge during
-and after the drag, that the revealed strip is drawn and that the domain moved.
-It failed in both orientations before the fix. Independent review found that the
-cards' full-motion `translate` feedback transition made them trail the pan and
-ease back, so pinned cards drop that transition. The production budgets passed
-locally after it: pan p95 16.8 ms in both orientations, with no long pan task.
-
-The hosted WWII calendar check at 1440x900 intermittently lost the focused
-American occupation zone card's preview. The test's earlier clicks left the
-cursor resting over the plot. When a repaint or the focus scroll moved another
-card under that cursor, Chromium sent `pointerover` without pointer movement, and
-that card's hover preview replaced the focused card's. Before the assertion
-was made strict, hosted failures showed a preview without the zone's name; locally
-the card under the cursor was the focused card itself, so the check passed.
-Such a stationary `pointerover` now leaves the focused card's preview open, while
-real pointer movement still opens hover previews. A focused regression test
-failed with the preview replaced before the fix and passes after it.
-
-The [first hosted run](https://github.com/caltseng/graphiti/actions/runs/49806151646)
-at `34ec369` used Chromium 145.0.7632.6 on Ubuntu 24.04 (AMD EPYC 9V74, 4
-vCPUs). Horizontal passed every budget. Vertical wheel paint took **102.3 ms**
-against a 100 ms budget; the other vertical metrics passed. A dash means no
-task was reported by the Long Tasks observer. All times are in milliseconds.
-
-| Orientation | Initial longest task | Pan p95 / longest task | Button / wheel / pinch paint | Longest zoom task | Overview / decades / years / months paint |
-|---|---:|---:|---:|---:|---:|
-| Horizontal | — | 16.8 / — | 46.6 / 67.6 / 49.4 | — | 46.4 / 119.6 / 30.8 / 69.6 |
-| Vertical | 59 | 16.7 / — | 61.3 / **102.3** / 61.6 | — | 59.0 / 90.2 / 52.6 / 68.6 |
-
-After reducing route geometry queries and redundant viewport repaints, the
-[hosted run](https://github.com/caltseng/graphiti/actions/runs/49807100964)
-at `3546a356aa5b72667011a952506d7555fc3d6f16` passed every budget on the same
-fixture, viewport, runner class and Chromium version. Vertical wheel paint
-was **98.9 ms**, only 1.1 ms under budget on this run.
-
-| Orientation | Initial longest task | Pan p95 / longest task | Button / wheel / pinch paint | Longest zoom task | Overview / decades / years / months paint |
-|---|---:|---:|---:|---:|---:|
-| Horizontal | — | 16.7 / — | 30.9 / 63.8 / 44.2 | — | 44.7 / 114.5 / 32.9 / 70.9 |
-| Vertical | 60 | 16.7 / — | 58.6 / 98.9 / 62.6 | — | 53.7 / 80.6 / 49.7 / 73.7 |
-
-On the same revision of the [December 16 run](https://github.com/caltseng/graphiti/actions/runs/49828219747),
-vertical wheel paint took **104.9 ms** on AMD EPYC 7763 at 15:08:28 UTC
-([attempt 1](https://github.com/caltseng/graphiti/actions/runs/49828219747/attempts/1))
-and **96.4 ms** on Intel Xeon 6975P-C at 15:16:31 UTC
-([attempt 2](https://github.com/caltseng/graphiti/actions/runs/49828219747/attempts/2)).
-Neither wheel window reported a long task. The rerun changed CPUs and does
-not demonstrate a fix.
-
-On December 17 at 05:37 UTC, a local Chromium 145 trace on the Ryzen 9 5900HS
-showed that the wheel handler took 1.7 ms, but the plot replacement and the
-selected-node lineage decoration triggered separate style/layout passes
-of 16.4 ms and 11.1 ms before paint. The trace now decorates the new marks
-before the lane-continuation pass reads viewport geometry. At 05:38 UTC, the
-same local trace showed a single 14.7 ms style/layout pass and the paint
-callback fell from 48.9 to 38.5 ms. The two traced wheel samples were 66.3 and
-70.7 ms respectively; those end-to-end samples show frame scheduling variance,
-not a latency improvement by themselves. This isolates redundant rendering
-work locally, not the exact internal timing of the historical hosted miss.
-
-On December 17, all 20 consecutive fresh `Timeline browser` dispatches at
-`a4f1e0bff98933b217d2df155b99d83c7a0f6994` passed the complete, unchanged
-vertical responsiveness probe on Ubuntu 24.04 with Chromium 145.0.7632.6. No
-jobs were rerun. Wheel paint ranged from 63.4 to 91.4 ms against the 100 ms
-limit, including 66.2 to 89.6 ms on EPYC 7763 and 69.6 ms on EPYC 9V74.
-That evidence returns the probe to the blocking gate. The regular PR run is
-listed separately and does not count toward the 20 dispatches. Rows are in
-run creation order; timestamps are when the probe logged its sample (UTC).
-
-| Run (attempt 1) | Runner CPU | UTC | Button / wheel / pinch paint (ms) | Probe / workflow |
-|---|---|---|---:|---|
-| [49985764928](https://github.com/caltseng/graphiti/actions/runs/49985764928/attempts/1) (PR) | Intel Xeon Platinum 8573C | 05:54:53 | 38.8 / 70.9 / 53.4 | Pass / pass |
-| [49986004500](https://github.com/caltseng/graphiti/actions/runs/49986004500/attempts/1) | AMD EPYC 9V45 | 06:00:36 | 39.7 / 74.5 / 52.6 | Pass / pass |
-| [49986008682](https://github.com/caltseng/graphiti/actions/runs/49986008682/attempts/1) | Intel Xeon 6975P-C | 06:01:31 | 37.9 / 68.3 / 52.3 | Pass / pass |
-| [49986016153](https://github.com/caltseng/graphiti/actions/runs/49986016153/attempts/1) | AMD EPYC 7763 | 06:02:38 | 48.6 / 66.2 / 54.3 | Pass / fail (M3) |
-| [49986021056](https://github.com/caltseng/graphiti/actions/runs/49986021056/attempts/1) | AMD EPYC 9V45 | 06:01:33 | 36.0 / 65.8 / 48.5 | Pass / pass |
-| [49986026175](https://github.com/caltseng/graphiti/actions/runs/49986026175/attempts/1) | Intel Xeon 6975P-C | 06:02:39 | 38.7 / 68.0 / 52.3 | Pass / pass |
-| [49986030729](https://github.com/caltseng/graphiti/actions/runs/49986030729/attempts/1) | Intel Xeon 6975P-C | 06:02:42 | 40.9 / 70.9 / 55.6 | Pass / pass |
-| [49986038070](https://github.com/caltseng/graphiti/actions/runs/49986038070/attempts/1) | Intel Xeon 6975P-C | 06:02:45 | 39.1 / 67.7 / 51.5 | Pass / pass |
-| [49986043698](https://github.com/caltseng/graphiti/actions/runs/49986043698/attempts/1) | Intel Xeon 6975P-C | 06:03:01 | 37.3 / 91.4 / 52.4 | Pass / pass |
-| [49986048076](https://github.com/caltseng/graphiti/actions/runs/49986048076/attempts/1) | Intel Xeon 6975P-C | 06:02:37 | 37.4 / 69.3 / 51.3 | Pass / pass |
-| [49986052456](https://github.com/caltseng/graphiti/actions/runs/49986052456/attempts/1) | AMD EPYC 7763 | 06:04:19 | 45.6 / 75.0 / 55.1 | Pass / pass |
-| [49986059134](https://github.com/caltseng/graphiti/actions/runs/49986059134/attempts/1) | AMD EPYC 7763 | 06:03:54 | 47.5 / 89.6 / 54.9 | Pass / pass |
-| [49986066374](https://github.com/caltseng/graphiti/actions/runs/49986066374/attempts/1) | AMD EPYC 9V45 | 06:02:02 | 34.2 / 64.5 / 48.9 | Pass / pass |
-| [49986070972](https://github.com/caltseng/graphiti/actions/runs/49986070972/attempts/1) | Intel Xeon Platinum 8573C | 06:03:53 | 46.0 / 72.7 / 53.9 | Pass / pass |
-| [49986076104](https://github.com/caltseng/graphiti/actions/runs/49986076104/attempts/1) | Intel Xeon 6975P-C | 06:03:01 | 38.1 / 69.6 / 54.0 | Pass / pass |
-| [49986080093](https://github.com/caltseng/graphiti/actions/runs/49986080093/attempts/1) | Intel Xeon 6975P-C | 06:03:23 | 38.6 / 69.7 / 53.5 | Pass / pass |
-| [49986084397](https://github.com/caltseng/graphiti/actions/runs/49986084397/attempts/1) | AMD EPYC 9V74 | 06:03:42 | 40.3 / 69.6 / 53.7 | Pass / pass |
-| [49986088884](https://github.com/caltseng/graphiti/actions/runs/49986088884/attempts/1) | AMD EPYC 7763 | 06:04:42 | 48.4 / 73.3 / 60.3 | Pass / pass |
-| [49986093738](https://github.com/caltseng/graphiti/actions/runs/49986093738/attempts/1) | Intel Xeon 6975P-C | 06:03:31 | 37.3 / 67.9 / 54.5 | Pass / pass |
-| [49986097752](https://github.com/caltseng/graphiti/actions/runs/49986097752/attempts/1) | Intel Xeon Platinum 8573C | 06:03:40 | 39.0 / 69.0 / 51.8 | Pass / pass |
-| [49986102088](https://github.com/caltseng/graphiti/actions/runs/49986102088/attempts/1) | AMD EPYC 9V45 | 06:04:14 | 34.5 / 63.4 / 45.0 | Pass / pass |
-
-M3 is the separate vertical scroll-story motion gate; on that run its longest
-task was 52 ms against a 50 ms limit. The vertical responsiveness probe still
-ran and passed on that attempt.
-
-Independent review found that the pan window closed before pointer release, so
-the deferred settle layout was not measured. Scenario N now measures release to
-the next frame separately, with the zoom-step limit of no task over 150 ms. The
-[hosted run](https://github.com/caltseng/graphiti/actions/runs/49809734268) at
-`69c234da94bf4a6ce5a2158b5a0f51ce4a885223` passed every budget, using Chromium
-145.0.7632.6 on Ubuntu 24.04 (Intel Xeon 6975P-C, 4 vCPUs).
+The required vertical responsiveness probe passed 20 consecutive fresh
+first attempts at `a4f1e0bff98933b217d2df155b99d83c7a0f6994` on hosted Ubuntu
+24.04 / Chromium 145.0.7632.6. Wheel paint was 63.4 to 91.4 ms against the
+100 ms limit, including 66.2 to 89.6 ms on EPYC 7763 and 69.6 ms on EPYC 9V74.
+See the [final dispatch](https://github.com/caltseng/graphiti/actions/runs/49986102088/attempts/1).
+The table below records a separate [hosted run](https://github.com/caltseng/graphiti/actions/runs/49809734268)
+on Xeon 6975P-C (4 vCPUs), with Chromium 145.0.7632.6 on Ubuntu 24.04.
 
 | Orientation | Initial longest task | Pan p95 / longest task | Pan settle elapsed / longest task | Button / wheel / pinch paint | Longest zoom task | Overview / decades / years / months paint |
 |---|---:|---:|---:|---:|---:|---:|
@@ -2090,75 +1982,10 @@ The timeline probe filters and restores the 109-record, 18-lane,
 90-relationship, 40-event production fixture near 1970 at the Years level,
 in each orientation. The other probes run data or scope changes in the gallery.
 
-Local Chromium 145.0.763.2.6, Windows, Ryzen 9 5900HS, 1440 × 900:
-
-| Timeline filter/restore | Horizontal p95 / max long task | Vertical p95 / max long task |
-|---|---:|---:|
-| Initial | 16.8 ms / none | 33.4 ms / 56 ms |
-| Round 1: reuse keyed text measurements | 33.3 ms / none | 16.8 ms / 55 ms |
-| Round 2: defer style reads and exit copies | 33.3 ms / none | 33.4 ms / none |
-| Follow-up after level-retarget correction | 33.3 ms / none | 16.8 ms / none |
-| Round 3: no forced reads mid-render (below), run 1 | 16.8 ms / none | 16.8 ms / none |
-| Round 3, run 2 | 16.7 ms / none | 33.3 ms / 51 ms |
-| Round 3, full suite runs 1–3 | 33.3, 16.8, 16.8 ms / none | 16.8, 33.4, 16.8 ms / none |
-| Round 3 merged with main, shared host at about 40 % load | 16.8 ms / none | 33.3 ms / none |
-
-The sampler counts the update's own paint frame. Each window therefore
-includes one frame of base timeline rendering, and p95 tolerates only one
-such frame across the two windows. A trace showed motion was not the only
-cost: the plot's synchronous reads forced extra style and layout passes in
-the paint frame. Round 3 removes them:
-
-- the old marks are sampled when the change is requested, while layout is
-  still clean, instead of after the update has mutated the DOM;
-- ancestor overflow clips are read in the clean pre-paint phase rather than
-  after the new plot is inserted (`getComputedStyle` there forced a full style
-  recalculation);
-- the end-of-axis tick collision check runs with the paint's other layout reads
-  rather than mid-render;
-- relationship-caption placement no longer allocates a rectangle per candidate.
-
-Round 4 targets the restore step, which hosted CI showed was the remaining
-margin risk in the vertical orientation. The timeline now writes each moving or
-entering mark's first keyframe inline in the update frame and starts the Web
-Animations on the next frame, so animation setup and layer creation leave the
-frame that renders the change. Exit copies are still created in the update
-frame. A pending start counts as running: new input samples the held values,
-and disabling `dataChanges` restores the marks' own inline styles. Matched,
-interleaved traces of the vertical update frame on the shared local host (median
-of 12, `dataChanges` off as the control in the same session):
-
-| Update frame task | Filter | Restore |
-|---|---:|---:|
-| Before round 4, motion on | 11.2 ms | 20.0 ms |
-| Before round 4, `dataChanges` off | 8.2 ms | 15.9 ms |
-| Round 4, motion on | 12.0 ms | 19.7 ms |
-| Round 4, `dataChanges` off | 9.2 ms | 18.6 ms |
-
-Restore overhead from motion fell from about 4 ms to about 1 ms. Filter still
-pays about 3 ms for the exit copies. Across 16 sampled windows per mode, deferral
-added no slow frame at the start frame.
-
-The remaining local misses were on a shared host (about 50 % CPU load from
-other test runs). The same host's M0 probe, which this change doesn't
-target, showed 120–157 ms tasks during those runs. Hosted CI on Linux
-Chromium 145.0.7632.6 is the reference environment:
-
-| Hosted CI timeline filter/restore | Runner CPU | Horizontal p95 / max long task | Vertical p95 / max long task |
-|---|---|---:|---:|
-| Before round 3 | Xeon 6973P-C | 16.8 ms / none | 16.8 ms / none |
-| Round 3, merged with main (`3e02452`) | Xeon Platinum 8573C | 16.7 ms / none | 16.7 ms / none |
-| Round 3 (`bbf8228`) | Hosted Linux | 16.8 ms / none | 16.7 ms / none |
-| Round 3 plus playback-mask fix (`e33587a`) | Hosted Linux | 16.7 ms / none | 16.7 ms / none |
-| Merged with main's traces (`df91648`) | Hosted Linux | 16.7 ms / none | 16.8 ms / none |
-| Trace-dimming fix (`01612b1`), attempt 1 | Hosted Linux | 16.8 ms / none | 33.3 ms / none (failed) |
-| Trace-dimming fix (`01612b1`), attempt 2 | Hosted Linux | 16.8 ms / none | 33.3 ms / none (failed) |
-| Round 4, merged with main's entrance and feedback (`b3a7f38`) | EPYC 9V74 | 16.8 ms / none | 16.7 ms / none |
-| Merged with main's restored limits (`400f959`) | EPYC 7763 | 16.8 ms / none | 33.3 ms / none (failed) |
-| Merged M4 head (`b05ed29`, [run 49910936543](https://github.com/caltseng/graphiti/actions/runs/49910936543)) | Xeon 6975P | 16.8 ms / none | 16.7 ms / none |
-| Fix head (`adedca7`, [run 49941970206](https://github.com/caltseng/graphiti/actions/runs/49941970206)) | Xeon 6975P | 16.8 ms / none | 16.7 ms / none |
-
-The `adedca7` row measures filters from rest.
+The [hosted sample at `adedca7`](https://github.com/caltseng/graphiti/actions/runs/49941970206)
+measured filters from rest on Xeon 6975P: 16.8 ms frame p95 horizontally
+and 16.7 ms vertically, with no reported long task. Gallery local samples
+used Chromium 145 on Windows / Ryzen 9 5900HS at 1440x900.
 
 | Gallery probe | Local frame p95 | Hosted CI at `3e02452` | Long task observed |
 |---|---:|---:|---|
@@ -2168,68 +1995,15 @@ The `adedca7` row measures filters from rest.
 | Lineage | 16.8 ms | 16.7 ms | None |
 | Globe | 16.7 ms | 16.7 ms | None |
 
-On the slower EPYC 7763 runner at `400f959`, two frames of the vertical filter
-window missed vsync. Main's unchanged M0 production gate also failed on that run
-(a 59 ms vertical Decades task; M4 does no work on level changes while
-`transitions` is on). The gate report now lists each slow frame's index and
-duration. Locally, index 1 (the frame that renders the change) is the slow one.
-
 #### Lineage drill update frame
 
-Pre-existing on `main` at `7a13c62`, the lineage gallery probe missed on a
-hosted EPYC 7763 runner. A matched diagnosis cohort
-([run 50115284846](https://github.com/caltseng/graphiti/actions/runs/50115284846))
-saw 1 miss in 24 untraced probes (p95 33.3 ms), with no script or long task.
-Its slow frames were index 0 (the drill update frame) and 1. Drill and up
-together sample about 31 frames, so two misses push p95 over 20 ms.
-
-Local Chromium traces of the gallery drill and up steps, 4× CPU throttle,
-1440 × 900, median of 7, in ms (main-thread `BeginMainFrame`):
-
-| Build | Drill update frame (layout) | Up update frame (layout) | Animation start frame |
-|---|---:|---:|---:|
-| `main`, motion on | 176 (66) | 89 (15) | 18, the frame after the update |
-| `main`, `dataChanges` off | 148 (46) | 96 (21) | — |
-| Fix, motion on | 159 (48) | 71 (9) | 20–22, two frames after the update |
-
-Two causes put motion work in frames 0 and 1:
-
-- Lineage started its FLIP animations and exit-copy fades inside the update
-  frame. The first animated frame then painted and layerized the SVG (about
-  15 ms at 4×) in the frame an overrun spills into. Lineage now uses the
-  same `deferStart` as the timeline: marks hold their first keyframe inline
-  for the update frame and the frame after it, then animate.
-- `reveal()` and `fit()` read `clientWidth`/`clientHeight` after `render()`.
-  That forced layout of the new scene at the old zoom, and `play()` laid out all
-  SVG text again at the new zoom. The surface size doesn't depend on the scene,
-  so the mount now reuses the ResizeObserver's reading.
-
-The remaining forced passes are `capture()` on the old scene and `play()` on
-the new one, whose layout motion-off rendering also pays. A second round tried
-`contain: strict` on the surface; the new scene's layout still walked the whole
-document, so it was not kept.
-
-Release cohort, declared before dispatch: [run 50119045403](https://github.com/caltseng/graphiti/actions/runs/50119045403),
-hosted `ubuntu-24.04`, 12 shards each running `main` (`7a13c62`) and the fix
-(`fa55543`) on the same machine in alternating order, 3 untraced probes per SHA
-per shard. The workflow ran a verbatim copy of the probe with the unchanged
-sampler and limits. Pass rule: the fix has no budget failure and fewer slow
-(>17 ms) update frames (index 0 or 1) than `main`.
-
-| Runner CPU | Probes per SHA | `main` failures / slow update frames | Fix failures / slow update frames |
-|---|---:|---:|---:|
-| EPYC 9V74 | 18 | 0 / 9 | 0 / 6 |
-| EPYC 9V45 | 6 | 0 / 0 | 0 / 1 |
-| Xeon 6975P-C | 6 | 0 / 0 | 0 / 0 |
-| EPYC 7763 | 3 | 0 / 3 | 0 / 2 |
-| Xeon Platinum 8370C | 3 | 0 / 1 | 0 / 1 |
-| Total | 36 | 0 / 13 | 0 / 10 |
-
-Every slow frame in both builds was the drill's index 0, about 33 ms;
-none was at index 1, and no long task was reported. The cohort didn't sample Xeon
-8573C, and `main` itself had no failure in it. The drill frame still misses
-vsync in about a quarter of probes: that frame renders the new scope, which
-`main` pays too. Its index-0 miss alone stays within the p95 rule.
+In the [matched Ubuntu 24.04 cohort](https://github.com/caltseng/graphiti/actions/runs/50119045403),
+the unchanged Lineage drill probe passed all 36 untraced samples at `fa55543`
+across five CPU classes, including three on EPYC 7763. The baseline
+`7a13c62` also passed all 36. The drill's first update frame took about 33 ms
+in 10 candidate samples and 13 baseline samples, with no slow second frame
+or reported long task. A single slow frame stays within the p95 limit.
+The cohort did not cover Xeon Platinum 8573C.
 
 #### Filtering during a timeline level change
 
