@@ -246,6 +246,8 @@ Run `npm run test:browser:network` for 2D/3D network, installed offline mount, a
 Run `npm run test:browser:lineage` for lineage keyboard, scope, focus and mobile evidence.
 `graphiti/bars`, `graphiti/bars-browser` and `graphiti/bars.css` provide the
 [fixed-domain bar model, mount and styles](docs/architecture/bars.md).
+See [ordered-series inspection](docs/architecture/bars.md#inspect-an-ordered-series)
+for opt-in selection and offline package integration.
 Run `npm run test:browser:bars` for the 360/768/1280px bar browser suite.
 To save screenshots from the bar or lineage browser suite, set
 `GRAPHITI_BAR_SCREENSHOTS` or `GRAPHITI_LINEAGE_SCREENSHOTS`, respectively, to

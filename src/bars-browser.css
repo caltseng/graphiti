@@ -21,6 +21,23 @@
 .graphiti-bars th:nth-child(2) { width: 39%; }
 .graphiti-bars .gb-group th { padding-top: 1.3rem; background: var(--gb-track); }
 .graphiti-bars .gb-display { display: block; white-space: pre-wrap; font-variant-numeric: tabular-nums; }
+.graphiti-bars .gb-inspect {
+  display: block;
+  width: 100%;
+  min-height: 2rem;
+  padding: .15rem 0;
+  border: 1px solid transparent;
+  border-radius: .25rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.graphiti-bars .gb-inspect:hover { background: var(--gb-track); }
+.graphiti-bars .gb-inspect[aria-current="true"] { border-color: currentColor; }
+.graphiti-bars .gb-inspect:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
 .graphiti-bars .gb-track { display: block; height: .85rem; background: var(--gb-track); border-left: 1px solid currentColor; margin-top: .5rem; }
 .graphiti-bars .gb-fill { display: block; width: 100%; height: 100%; scale: var(--gb-fraction) 1; transform-origin: left bottom; background: var(--gb-mark); }
 .graphiti-bars[data-graphiti-feedback]:has(tbody tr:is(:hover, :focus-within, :active) .gb-fill)
@@ -38,8 +55,13 @@
   .graphiti-bars { font-size: .85rem; }
   .graphiti-bars th, .graphiti-bars td { padding: .6rem .25rem; }
 }
+@media (max-width: 480px), (any-pointer: coarse) {
+  .graphiti-bars .gb-inspect { min-height: 44px; }
+}
 @media (forced-colors: active) {
   .graphiti-bars { border-color: CanvasText; }
   .graphiti-bars .gb-track { background: Canvas; outline: 1px solid CanvasText; }
   .graphiti-bars .gb-fill { background: Highlight; forced-color-adjust: none; }
+  .graphiti-bars .gb-inspect:not([aria-current="true"]) { border-color: Canvas; }
+  .graphiti-bars .gb-inspect[aria-current="true"] { border-color: Highlight; }
 }

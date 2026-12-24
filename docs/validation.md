@@ -2085,6 +2085,12 @@ Run `npm run build`, `node --test test/bars.test.mjs` and
 retains both orientations at 360, 768 and 1280 pixels. See the contract table
 for unverified claims.
 
+BAR-I exercised pointer and keyboard input on desktop Chromium, emulated touch
+at 360px, and layout at 1227px (device scale 1.5) and 1440px. It checks a
+44px minimum phone target, preserved order, focus after record removal, and
+the fixed-scale singleton and empty states. See the
+[matched captures](design/bars-inspection.md).
+
 ## 3D timeline evidence
 
 `npm run test:browser` and the pure timeline fixtures check true elapsed-time

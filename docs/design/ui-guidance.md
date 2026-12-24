@@ -72,6 +72,10 @@ Hosts embedding Graphiti should follow these rules; gallery pages follow them to
 
 ## Charts
 
+For [fixed-bar inspection](bars-inspection.md), make the displayed value and
+bar one control. Keep the label in the table and show details in the host
+without moving focus or adding a picker.
+
 For the named-lineage calendar, keep each member's full name, compact dates and
 optional note in a fixed row or column header, never along the time axis.
 Show only traditions at fit and reveal smaller units progressively. Put

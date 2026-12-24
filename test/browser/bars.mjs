@@ -118,6 +118,102 @@ test("BAR-G: cited values keep inline links in the chart and text-only table", a
   }
 });
 
+for (const width of [360, 1227, 1440]) {
+  test(`BAR-I: ${width}px inspection preserves order, selection, focus, and scale`, async (t) => {
+    const phone = width === 360;
+    const scaled = width === 1227;
+    const page = await openPage(t, {
+      viewport: { width, height: scaled ? 870 : 900 },
+      deviceScaleFactor: scaled ? 1.5 : 1, hasTouch: phone, reducedMotion: "reduce",
+    });
+    await page.evaluate(async (capture) => {
+      const { createBarModel } = await import("/dist/bars.js");
+      const { mountBars } = await import("/dist/bars-browser.js");
+      const host = document.createElement("section");
+      host.id = "inspection-probe";
+      document.body.prepend(host);
+      const first = { id: "z", label: "First sample", value: 32, display: "32 points" };
+      const second = { id: "a", label: "Second sample", value: 76, display: "76 points" };
+      const unplotted = { id: "u", label: "Not reported", value: { kind: "unplotted", reason: "Missing" }, display: "Unavailable" };
+      const model = (records) => {
+        const result = createBarModel({ records });
+        if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+        return result.value;
+      };
+      const initial = model([first, second, unplotted]);
+      const labels = {
+        caption: "Measurements", categoryHeader: "Sample", valueHeader: "Score", detailsHeader: "Notes",
+      };
+      const baseline = capture ? mountBars(host, initial, labels) : undefined;
+      const chart = mountBars(host, initial, {
+        ...labels,
+        emptyMessage: "No measurements yet.", selectedId: first.id,
+        onSelect(record) {
+          host.dataset.selected = record === first || record === second ? record.id : "wrong record";
+        },
+      });
+      window.inspectionProbe = {
+        removeBaseline() { baseline?.destroy(); },
+        showFirstAndSecond() { chart.update(model([first, second])); },
+        showFirst() { chart.update(model([first])); },
+        showEmpty() { chart.update(model([])); },
+        select: chart.setSelected,
+      };
+    }, Boolean(screenshots));
+    const host = page.locator("#inspection-probe");
+    if (screenshots) {
+      await host.locator(".graphiti-bars").first().screenshot({
+        path: join(screenshots, `bars-inspection-before-${width}.png`), animations: "disabled",
+      });
+      await page.evaluate(() => window.inspectionProbe.removeBaseline());
+    }
+    const buttons = host.getByRole("button");
+    assert.deepEqual(await buttons.allTextContents(), ["32 points", "76 points"]);
+    const first = host.getByRole("button", { name: "First sample: 32 points" });
+    const second = host.getByRole("button", { name: "Second sample: 76 points" });
+    assert.equal(await first.getAttribute("aria-current"), "true");
+    assert.equal(await second.getAttribute("aria-current"), null);
+    assert.equal(await host.evaluate((node) => node.scrollWidth <= node.clientWidth), true);
+    if (phone) {
+      assert.ok((await second.boundingBox()).height >= 44);
+      await second.locator(".gb-track").tap();
+    } else {
+      await second.locator(".gb-track").click();
+    }
+    assert.equal(await host.getAttribute("data-selected"), "a");
+    assert.equal(await first.getAttribute("aria-current"), "true");
+    await second.focus();
+    await page.keyboard.press("Shift+Tab");
+    assert.equal(await first.evaluate((node) => document.activeElement === node), true);
+    await page.keyboard.press("Enter");
+    assert.equal(await host.getAttribute("data-selected"), "z");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Space");
+    assert.equal(await host.getAttribute("data-selected"), "a");
+    if (screenshots) await host.screenshot({ path: join(screenshots, `bars-inspection-${width}.png`), animations: "disabled" });
+
+    await first.focus();
+    await page.evaluate(() => window.inspectionProbe.showFirst());
+    assert.equal(await buttons.count(), 1);
+    assert.equal(await first.evaluate((node) => document.activeElement === node), true);
+    assert.equal(await first.getAttribute("aria-current"), "true");
+    assert.equal(await first.locator(".gb-fill").evaluate((node) => node.style.getPropertyValue("--gb-fraction")), "0.32");
+    await page.evaluate(() => window.inspectionProbe.select());
+    assert.equal(await first.getAttribute("aria-current"), null);
+    await page.evaluate(() => window.inspectionProbe.select("z"));
+    assert.equal(await first.getAttribute("aria-current"), "true");
+    await page.evaluate(() => window.inspectionProbe.showFirstAndSecond());
+    await second.focus();
+    await page.evaluate(() => window.inspectionProbe.showFirst());
+    assert.equal(await first.evaluate((node) => document.activeElement === node), true);
+    await page.evaluate(() => window.inspectionProbe.showEmpty());
+    assert.equal(await buttons.count(), 0);
+    assert.equal(await host.getByRole("group", { name: "Measurements" }).evaluate((node) => document.activeElement === node), true);
+    assert.equal(await host.locator(".gb-axis").count(), 0);
+    assert.match(await host.getByRole("table", { name: "Measurements" }).innerText(), /No measurements yet\./);
+  });
+}
+
 test("BAR-H: gallery has readable no-JavaScript fallback", async (t) => {
   const page = await openPage(t, { javaScriptEnabled: false });
   assert.match(await page.locator("#bars-exhibit noscript").innerText(), /Clifftop lookout 45%.*below reporting threshold.*Withheld.*incomplete log/);
