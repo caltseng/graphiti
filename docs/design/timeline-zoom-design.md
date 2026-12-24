@@ -270,12 +270,11 @@ the principles and design system below win.
 
 ## Visual design system
 
-Audited on 2026-12-15 at the owner's request ("make sure that you're using color, typography,
-shapes, and other UX design principles well"). The first mocks failed that audit: ten per-country
+The first mocks had ten per-country
 hues with 19 confusable pairs (three nearly identical under deuteranopia), white text on lightened
 bands at 3.7:1, muted text at 4.47:1, leaders at 2.35:1, parallel-body bars at about 2.2:1, six
 type sizes down to 10.5 px, dashes carrying four meanings, and a group glyph that read as a pause
-icon. The system below replaces them; every pair was measured.
+icon. The system below addresses those findings.
 
 **Color means one thing each.** Country identity comes from position and the lane title, not hue.
 
