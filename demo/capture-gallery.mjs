@@ -12,23 +12,17 @@ const observatoryReady = "#production-timeline .gt-surface svg > g";
 const requested = process.argv.slice(2);
 if (requested.length === 0 && process.env.GRAPHITI_CAPTURE) requested.push(process.env.GRAPHITI_CAPTURE);
 const windows = new Map([
-  ["ww2-overview", "1860-01-01/1993-01-01"],
   ["ww2-decades", "1905-01-01/1962-01-01"],
   ["ww2-playback", "1905-01-01/1962-01-01"],
   ["ww2-years", "1936-07-01/1950-08-08"],
   ["ww2-months", "1944-05-01/1946-01-08"],
-  ["ww2-focus", "1866-01-01/1993-01-01"],
   ["ww2-phone", "1910-01-01/1992-01-01"],
   ["ww2-phone-horizontal-months", "1944-05-01/1946-01-08"],
   ["ww2-phone-horizontal-years", "1936-07-01/1950-08-08"],
   ["ww2-phone-horizontal-decades", "1905-01-01/1962-01-01"],
-  ["ww2-vertical", "1905-01-01/1962-01-01"],
-  ["ww2-phone-vertical", "1930-01-01/1960-01-01"],
   ["ww2-preview-group", "1860-01-01/1993-01-01"],
   ["ww2-preview-route", "1905-01-01/1962-01-01"],
   ["ww2-dark-preview-route", "1905-01-01/1962-01-01"],
-  ["ww2-reunification", "1960-01-01/2000-01-01"],
-  ["ww2-phone-preview", "1938-01-01/1952-01-01"],
 ]);
 const captures = [
   ["timeline", timeline, "#station-log .gt-surface svg > g"],
@@ -158,29 +152,20 @@ try {
         await root.getByRole("button", { name: "Switch timeline orientation" }).click();
         await root.locator(".gt-viewport[data-orientation='horizontal']").waitFor();
         await page.locator(target).evaluate((node) => node.scrollIntoView({ block: "start" }));
-      } else if (name.endsWith("-vertical")) {
-        // Narrow detail views turn vertical on their own once the new window paints; clicking
-        // before or after that paint would toggle different starting orientations.
-        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-        const plot = page.locator("#states .gt-viewport");
-        if (await plot.getAttribute("data-orientation") !== "vertical") {
-          await page.locator("#states").getByRole("button", { name: "Switch timeline orientation" }).click();
-        }
-        await page.locator("#states .gt-viewport[data-orientation='vertical']").waitFor();
       } else if (name.includes("preview")) {
         await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
         if (name === "ww2-dark-preview-route") {
           await page.locator("#states .graphiti-timeline").evaluate((root) => root.dataset.theme = "dark");
         }
-        const kind = mobile || name.endsWith("-group") ? "group" : "route";
-        await page.locator("#states").evaluate((root, { kind, mobile }) => {
+        const kind = name.endsWith("-group") ? "group" : "route";
+        await page.locator("#states").evaluate((root, kind) => {
           const controls = [...root.querySelectorAll(kind === "route" ? ".gt-edge-label" : ".gt-label, .gt-edge-label")];
           const control = controls.find((button) => button.dataset.gtAction.includes("zone-us") &&
             JSON.parse(button.dataset.gtAction)[0] === kind);
           if (!control) throw new Error(`No American occupation zone ${kind} control`);
-          if (!mobile) control.scrollIntoView({ block: "nearest" });
+          control.scrollIntoView({ block: "nearest" });
           control.focus({ preventScroll: true });
-        }, { kind, mobile });
+        }, kind);
         await page.locator("#states .gt-preview").waitFor();
       } else if (name === "ww2-playback") {
         await page.locator("#motion-panel summary").click();
@@ -195,8 +180,6 @@ try {
           slider.dispatchEvent(new Event("input"));
         });
         await page.locator("#states .gt-playback-cursor").waitFor();
-      } else if (name === "ww2-focus") {
-        await page.locator('#states [data-gt-action=\'["node","de-empire"]\']').first().evaluate((node) => node.click());
       }
     }
     if (name === "motion-settings") {
