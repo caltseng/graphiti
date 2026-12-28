@@ -422,20 +422,26 @@ for (const records of recordsByTier) {
   }
 }
 
-test("P0-11: dense vertical Decades mounts cards and rails as lanes enter view", async (t) => {
+for (const level of ["overview", "decades"]) {
+  const name = level === "overview" ? "Overview" : "Decades";
+  test(`P0-11: dense vertical ${name} mounts cards and rails as lanes enter view`, (t) =>
+    checkDenseVerticalLanes(t, level));
+}
+
+async function checkDenseVerticalLanes(t, level) {
   const page = await pageFor(t, { viewport, reducedMotion: "reduce" });
-  await page.evaluate(async () => {
+  await page.evaluate(async (level) => {
     const { mountProductionTimeline, observatoryDomain, observatorySpans } = await import("/demo/production-timeline.mjs");
     const host = document.createElement("main");
     document.body.replaceChildren(host);
     await document.fonts.ready;
     const chart = mountProductionTimeline(host, "vertical", { records: 10_000, motion: { trace: false } });
-    chart.setView({ ...chart.getView(), domain: observatoryDomain(observatorySpans.decades) });
-  });
+    chart.setView({ ...chart.getView(), domain: observatoryDomain(observatorySpans[level]) });
+  }, level);
   await nextFrame(page);
 
   const timeline = page.locator(".graphiti-timeline");
-  assert.equal(await timeline.getAttribute("data-level"), "decades");
+  assert.equal(await timeline.getAttribute("data-level"), level);
   const plot = timeline.locator(".gt-viewport");
   const scrollTo = async (far) => {
     await plot.evaluate((viewport, far) => { viewport.scrollLeft = far ? viewport.scrollWidth : 0; }, far);
@@ -501,7 +507,7 @@ test("P0-11: dense vertical Decades mounts cards and rails as lanes enter view",
   const withSelection = await scrollTo(true);
   assert.ok(withSelection.rails.includes(nodeKey) && withSelection.cards.includes(nodeKey),
     "the newly selected node keeps its card and rail across a lane scroll");
-});
+}
 
 test("P0-11: dense vertical Decades restores pressed state on cached cards", async (t) => {
   const page = await pageFor(t, { viewport, reducedMotion: "reduce" });

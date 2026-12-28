@@ -112,7 +112,7 @@ component guides and [GIF recording instructions](README.md#refresh-the-readme-g
 
 See the [Station Log zoom recording](../README.md#gallery).
 
-Dense vertical Decades and Months views render [nearby timeline marks](architecture/timeline-levels.md) while retaining the full record catalogue.
+Dense vertical Overview, Decades and Months views render [nearby timeline marks](architecture/timeline-levels.md) while retaining the full record catalogue.
 
 [The Station Log plots fictional coastal stations as dated bars linked by branches and merges.](gallery/timeline.png)
 

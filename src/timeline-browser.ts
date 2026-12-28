@@ -2055,7 +2055,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const captions = plotCaptions(frame, plan, contentHeight, deferRoutes);
     const plottedRecords = plotLayout.marks.reduce((sum, { entry }) =>
       sum + (entry.kind === "group" ? entry.members.length : 1), 0);
-    const windowed = vertical && (shownLevel === "decades" || shownLevel === "months") && plottedRecords > 1_000;
+    const windowed = vertical && shownLevel !== "years" && plottedRecords > 1_000;
     let plotWindow = windowed ? verticalPlotWindow(axisCross, win.innerHeight) : undefined;
     const visibility = plotWindow && plotVisibility(plotWindow);
     const retainedKeys = new Set([frame.carry.key, frame.carry.remembered, frame.carry.previewState.key,
@@ -2186,7 +2186,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       keyFlags = undefined;
     };
     panVisibility = visibility ? refreshVisible : undefined;
-    refreshSelectedPlot = visibility && shownLevel === "decades" ? () => {
+    refreshSelectedPlot = visibility && (shownLevel === "overview" || shownLevel === "decades") ? () => {
       selectedMarkKey = selectedPlotKey();
       refreshVisible(paintedPanOffset, false, false, true);
       syncCalendarTabStops();
