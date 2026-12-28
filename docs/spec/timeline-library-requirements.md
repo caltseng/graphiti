@@ -332,9 +332,9 @@ renderers' no-dated states.
 
 ### P0-11: Measured reliability and scale
 
-Dense vertical Decades and Months views may keep distant marks out of the render tree or
-layout. A lifespan spanning the window remains visible even if both endpoints
-are outside it. Panning and scrolling reveal the same dated rails, cards and
+Dense vertical Overview, Decades and Months views may keep distant marks out of
+the render tree or layout. A lifespan spanning the window remains visible even
+if both endpoints are outside it. Panning and scrolling reveal the same dated rails, cards and
 routes without changing their geometry, accessible names or selection.
 
 Provide deterministic fixtures and invariant tests for chronology, membership,

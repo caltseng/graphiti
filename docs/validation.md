@@ -343,6 +343,25 @@ Overview: three interleaved local runs measured 373–391 ms on the base and
 measurement (about 190 ms traced) and in drawing and laying out the new surface
 (about 250 ms traced). The probe stays quarantined until Overview has margin.
 
+#### Windowed vertical Overview
+
+The 10,000-record Overview step used to mount distant cards and lifespan
+rails along with the visible ones. A matched local Overview click trace at
+1440x900 (Windows, Chromium 145.0.7632.6) isolated the cost: the baseline
+`695df7d` prepared the same layout in 137 ms but spent 194 ms in the render
+task. Overview now uses the same visibility window as dense vertical Decades
+and Months, retaining full geometry and mounting nearby or retained marks.
+Preparation stayed at 135 ms; the render task dropped to 51 ms. Its largest
+style recalculation shrank from 8,792 elements (55 ms) to 316 (4 ms), and
+the subsequent layout dropped from 22 ms to 2 ms.
+
+The unchanged, untraced Overview budget probe measured 339 ms before and
+182 ms after, one local sample each. The Overview lane-scroll regression
+checks that previously absent rails and named keyboard controls appear,
+that focus returns to its trigger without scrolling, and that selection
+retains its rail and card. Local timing does not establish a hosted pass
+streak. The 450 ms ceiling and quarantine entry are unchanged.
+
 ## Phone calendar click zoom
 
 The Observatory calendar regression clicks Zoom in once from the fitted
