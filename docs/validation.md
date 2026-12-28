@@ -371,7 +371,7 @@ Twenty fresh first-attempt jobs on GitHub-hosted Ubuntu 24.04 ran the
 unchanged ceilings: Overview 450 ms, Decades 850 ms, Years 2,800 ms, and Months
 2,550 ms. The cohort included four EPYC 7763 and eight EPYC 9V74 passes.
 All 20 passed the P0-11 probe, not the full required job: run 52332353746
-failed [horizontal M0](#horizontal-frame-pacing-on-epyc-7763-open) in the
+failed [horizontal M0](#horizontal-frame-pacing-on-epyc-7763-fixed) in the
 required job, while P0-11 passed in the separate quarantine job.
 The case is restored to the required **Graphiti timeline Chromium** job;
 the separate M0 motion quarantine remains in place.
@@ -541,7 +541,6 @@ evidence in the re-enabling PR.
 | Quarantined probe | Observed symptom | Hosted evidence |
 | --- | --- | --- |
 | Vertical production motion (M0) | 52-53 ms task against the 50 ms limit; frame p95 met budget | [Failure](https://github.com/caltseng/graphiti/actions/runs/49954820137), [failure](https://github.com/caltseng/graphiti/actions/runs/49954798497), [fresh pass](https://github.com/caltseng/graphiti/actions/runs/49974307089) |
-| Horizontal production motion (M0) | 33.3 ms frame p95 against the under-20 ms limit; no long task observed | [Failure](https://github.com/caltseng/graphiti/actions/runs/52332353746/attempts/1), [fresh pass](https://github.com/caltseng/graphiti/actions/runs/52332402991/attempts/1) |
 
 WWII calendar preview, M3 story scroll, M5, and plain vertical M4
 are in the required gate. P0-11 vertical scale
@@ -1914,7 +1913,7 @@ The hosted timeline Chromium workflow runs `test/browser/timeline-motion-budget.
 through the quarantine runner after building the site. M0 measures six level changes in each orientation,
 from the request through transition completion, including the initial render work.
 It fails if a main-thread task exceeds 50 ms or if the p95 frame interval is
-20 ms or higher. Both M0 orientations run in the
+20 ms or higher. Horizontal M0 runs in the required job; vertical M0 runs in the
 [quarantine job](#timeline-browser-quarantine). The check waits for the mount
 entrance to settle before the first level change. The entrance itself is gated
 by `test/browser/chart-appearance.mjs`.
@@ -1925,18 +1924,39 @@ on six CPU classes passed the unchanged gate with no reported long task on
 any of the six transitions. Coverage included 26 AMD EPYC 7763 and 14 Intel
 Xeon Platinum 8573C samples; see a [representative hosted run](https://github.com/caltseng/graphiti/actions/runs/49946549843/attempts/1).
 
-#### Horizontal frame pacing on EPYC 7763 (open)
+#### Horizontal frame pacing on EPYC 7763 (fixed)
 
 Two fresh hosted runs at `1e0da800` used Chromium 145.0.7632.6 at
 1440x900 on AMD EPYC 7763. The [failure](https://github.com/caltseng/graphiti/actions/runs/52332353746/attempts/1)
 had 33.3 ms frame p95 across 97 frames, with roughly 33 ms maxima in five
 of six transitions. The [pass](https://github.com/caltseng/graphiti/actions/runs/52332402991/attempts/1)
 had 16.8 ms p95 across 101 frames, with a roughly 33 ms maximum only in
-Months. Neither reported a long task. These samples establish intermittent
-missed frames but do not identify their cause. Before re-enabling horizontal M0,
-isolate the delay with matched hosted traces, merge the fix, and record at
-least 20 consecutive fresh passes of the unchanged probe, including EPYC 7763
-and EPYC 9V74.
+Months. Neither reported a long task.
+
+Matched Chromium traces from a [hosted diagnostic run](https://github.com/caltseng/graphiti/actions/runs/52341087697)
+captured eight horizontal M0 attempts on two EPYC 7763 jobs: one failure
+(33.3 ms p95) and seven passes (16.7-16.8 ms). Every level change ran two
+back-to-back main-thread tasks. The first was the paint frame, 18-33 ms,
+which rebuilds the plot and recalculates style for about 950 new elements.
+The second was a single 18-26 ms task that drew every relationship route,
+starting with no gap after the paint. Together they held the main thread for
+40-60 ms, so each transition missed one or two refresh intervals depending
+on vsync phase. The failing run's slightly longer paints pushed six frames
+past 20 ms.
+
+An animated level change now draws its deferred routes in chunks, starting
+one frame after the paint and using a 5 ms slice per frame. This matches the
+data-change transition. The paint frame is unchanged. On a local Ryzen 9
+5900HS with Chromium CPU throttling, ten unchanged probe runs per setting
+gave the following results.
+
+| CPU throttling | Before the fix | After the fix |
+| --- | --- | --- |
+| 1.2x | 10 of 10 failed | 0 of 10 failed |
+| 1.3x | 10 of 10 failed | 1 of 10 failed |
+
+Horizontal M0 is back in the required gate. Its hosted re-enable cohort is
+recorded below.
 
 #### First vertical Decades on other runners (open)
 

@@ -2775,7 +2775,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       !carry.previewState.focused;
     const denseLevelStep = stepZoom && Boolean(early?.level) &&
       (plan.relationshipPlan?.branches.length ?? 0) > denseRouteBranchCount;
-    const chunkRoutes = sameLevelStep || denseLevelStep || changeRoutes;
+    // An animated level change already spends its paint frame rebuilding the plot; drawing every route in one
+    // task straight after it holds the main thread across the next vsync, so stage the layer one slice per frame.
+    const levelRoutes = routesLater && fresh && Boolean(early?.level) && !changeRoutes && !denseLevelStep;
+    const chunkRoutes = sameLevelStep || denseLevelStep || changeRoutes || levelRoutes;
     const { plotLayout, marks, drawRoutes, setLifespanCutoff } = renderPaint(frame, plan, data, routesLater, chunkRoutes,
       selectionPaint && !storyMove && !early?.level);
     // During the data FLIP, stage the layer in short slices, one per frame, so the marks keep their frame rate.
@@ -2783,6 +2786,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       yield* drawRoutes();
       fadeInChangeRoutes();
     }, chunkRoutes, 2, 5);
+    else if (drawRoutes && levelRoutes) deferRoutes(drawRoutes, chunkRoutes, 1, 5);
     else if (drawRoutes) deferRoutes(drawRoutes, chunkRoutes, denseLevelStep ? 1 : 0);
     paintedUnit = frame.ticks?.unit;
     stillGoing.painted();

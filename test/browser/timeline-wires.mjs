@@ -1305,6 +1305,8 @@ test("L: a simple succession preserves its dated action when its decades caption
       select.add(new Option(range, range)); select.value = range; select.dispatchEvent(new Event("change"));
     }, range);
     await nextFrame(page);
+    // An animated level change draws its relationship layer over the following frames.
+    await page.waitForFunction(() => document.querySelector("#states .gt-labels [data-gt-action^='[\"edge\"']"));
     assert.equal(await scope.locator(`.gt-labels ${edge}`).count(), Number(plotted));
     if (!plotted) await scope.getByRole("button", { name: "Key and lists", exact: true }).click();
     const sentence = scope.locator(`${plotted ? ".gt-labels" : ".gt-lists"} ${edge}`);
