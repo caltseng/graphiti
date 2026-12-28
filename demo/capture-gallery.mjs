@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { createDemoServer } from "./server.mjs";
 
-const output = new URL("../docs/gallery/", import.meta.url);
+const output = process.env.GRAPHITI_CAPTURE_DIR || fileURLToPath(new URL("../docs/gallery/", import.meta.url));
 const timeline = 'section[aria-labelledby="log-title"]';
 const pie = 'section[aria-labelledby="inventory-title"]';
 const observatory = "#production-timeline-exhibit";
@@ -247,7 +249,7 @@ try {
       png = await (phoneDetail || name.includes("preview") ? page : page.locator(target)).screenshot({ animations: "disabled" });
     }
     assert.deepEqual(errors, [], "Gallery must load without errors");
-    await writeFile(new URL(`${name}.png`, output), png);
+    await writeFile(join(output, `${name}.png`), png);
     count++;
     if (packed) await page.context().close();
     if (name === "network-time") {
@@ -266,7 +268,7 @@ try {
       await page.locator("#sample-variant").click();
       const rotated = await page.locator(target).screenshot({ animations: "disabled" });
       assert.deepEqual(errors, [], "3D pie must render without errors");
-      await writeFile(new URL("pie-3d-rotated.png", output), rotated);
+      await writeFile(join(output, "pie-3d-rotated.png"), rotated);
       count++;
     }
   }

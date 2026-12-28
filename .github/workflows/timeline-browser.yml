@@ -63,13 +63,15 @@ jobs:
           GRAPHITI_BENCHMARK: ${{ github.event_name == 'pull_request' && 'quick' || 'full' }}
       - run: node demo/capture-gallery.mjs
         if: ${{ !cancelled() }}
+        env:
+          GRAPHITI_CAPTURE_DIR: ${{ runner.temp }}/gallery
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: gallery-3d-evidence
           path: |
             gallery-3d-benchmark.json
-            docs/gallery/*.png
+            ${{ runner.temp }}/gallery/*.png
             ${{ runner.temp }}/relationship-timeline/*.png
             ${{ runner.temp }}/named-lineage/*.png
           if-no-files-found: warn
