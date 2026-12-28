@@ -21,14 +21,15 @@
       "suite": "timeline",
       "item": "f3aa487d",
       "date": "2026-12-28",
-      "runners": ["AMD EPYC 9V74"],
+      "runners": ["AMD EPYC 9V74", "AMD EPYC 7763"],
       "evidence": [
         "https://github.com/caltseng/graphiti/actions/runs/51593775259/job/159465284503",
-        "https://github.com/caltseng/graphiti/actions/runs/51593775259"
+        "https://github.com/caltseng/graphiti/actions/runs/51593775259",
+        "https://github.com/caltseng/graphiti/actions/runs/52318894568/job/161808243079"
       ],
-      "failure": "Months zoom paint took 2,553.6 ms against the 2,550 ms ceiling; Overview, Decades and Years passed.",
-      "suspected_cause": "Dense vertical Months layout cost sits near the ceiling and varies with hosted runner timing.",
-      "stabilization": "Trace the Months zoom repaint and remove avoidable work without changing the probe or budgets.",
+      "failure": "Months zoom paint took 2,553.6 ms against the 2,550 ms ceiling on EPYC 9V74. After the Months fix, Overview took 477.6 ms against the 450 ms ceiling on EPYC 7763.",
+      "suspected_cause": "Dense vertical repaint cost sits near the Months and Overview ceilings and varies with hosted runner timing.",
+      "stabilization": "Months: batched emergency-wrap probes (21 hosted runs, 607-1,561 ms). Overview: reduce card layout, probe measurement and surface build cost without changing the probe or budgets.",
       "reenable": "Record at least 20 consecutive fresh hosted passes on the fix with unchanged assertions and budgets, including every listed runner class."
     }
   ]
