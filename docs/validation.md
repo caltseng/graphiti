@@ -360,7 +360,41 @@ The unchanged, untraced Overview budget probe measured 339 ms before and
 checks that previously absent rails and named keyboard controls appear,
 that focus returns to its trigger without scrolling, and that selection
 retains its rail and card. Local timing does not establish a hosted pass
-streak. The 450 ms ceiling and quarantine entry are unchanged.
+streak; see the separate [hosted qualification cohort](#hosted-p0-11-re-enable-cohort).
+
+#### Hosted P0-11 re-enable cohort
+
+Twenty fresh first-attempt jobs on GitHub-hosted Ubuntu 24.04 ran the
+10,000-record vertical case without tracing on
+`1e0da800d1cc372c038b8729cf440ff67c9c8f03`, the merge revision of
+[#220](https://github.com/caltseng/graphiti/pull/220). All 20 passed all four
+unchanged ceilings: Overview 450 ms, Decades 850 ms, Years 2,800 ms, and Months
+2,550 ms. The cohort included four EPYC 7763 and eight EPYC 9V74 passes.
+The case is restored to the required **Graphiti timeline Chromium** job;
+the separate M0 motion quarantine remains in place.
+
+| First-attempt run / job | CPU | Overview (ms) | Decades (ms) | Years (ms) | Months (ms) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| [52332201486 / 161853893788](https://github.com/caltseng/graphiti/actions/runs/52332201486/job/161853893788) | Intel Xeon 6975P-C | 173.0 | 253.1 | 1,009.4 | 729.2 |
+| [52332224800 / 161853972080](https://github.com/caltseng/graphiti/actions/runs/52332224800/job/161853972080) | AMD EPYC 7763 | 172.9 | 457.7 | 1,186.5 | 707.9 |
+| [52332234602 / 161854003931](https://github.com/caltseng/graphiti/actions/runs/52332234602/job/161854003931) | AMD EPYC 9V74 | 161.5 | 297.1 | 1,031.7 | 811.9 |
+| [52332244285 / 161854033324](https://github.com/caltseng/graphiti/actions/runs/52332244285/job/161854033324) | Intel Xeon 6975P-C | 151.6 | 240.9 | 1,114.9 | 771.3 |
+| [52332253849 / 161854068516](https://github.com/caltseng/graphiti/actions/runs/52332253849/job/161854068516) | AMD EPYC 9V45 | 183.7 | 306.3 | 1,789.0 | 650.8 |
+| [52332263582 / 161854101312](https://github.com/caltseng/graphiti/actions/runs/52332263582/job/161854101312) | AMD EPYC 9V74 | 191.2 | 575.8 | 1,179.1 | 713.0 |
+| [52332273431 / 161854134693](https://github.com/caltseng/graphiti/actions/runs/52332273431/job/161854134693) | AMD EPYC 9V74 | 200.3 | 372.6 | 1,543.6 | 741.4 |
+| [52332283795 / 161854167479](https://github.com/caltseng/graphiti/actions/runs/52332283795/job/161854167479) | Intel Xeon 6975P-C | 157.2 | 374.6 | 911.3 | 687.5 |
+| [52332293800 / 161854201956](https://github.com/caltseng/graphiti/actions/runs/52332293800/job/161854201956) | AMD EPYC 9V74 | 219.4 | 542.2 | 1,180.1 | 715.6 |
+| [52332304080 / 161854236274](https://github.com/caltseng/graphiti/actions/runs/52332304080/job/161854236274) | Intel Xeon 6975P-C | 142.4 | 205.1 | 846.8 | 662.5 |
+| [52332313560 / 161854269166](https://github.com/caltseng/graphiti/actions/runs/52332313560/job/161854269166) | AMD EPYC 9V74 | 170.2 | 298.2 | 1,659.2 | 693.4 |
+| [52332322629 / 161854302305](https://github.com/caltseng/graphiti/actions/runs/52332322629/job/161854302305) | Intel Xeon 6975P-C | 138.2 | 246.5 | 1,095.8 | 1,145.4 |
+| [52332333631 / 161854342051](https://github.com/caltseng/graphiti/actions/runs/52332333631/job/161854342051) | AMD EPYC 9V74 | 195.6 | 460.2 | 1,738.4 | 2,068.4 |
+| [52332344491 / 161854374891](https://github.com/caltseng/graphiti/actions/runs/52332344491/job/161854374891) | AMD EPYC 7763 | 190.1 | 310.7 | 1,196.5 | 1,017.6 |
+| [52332353746 / 161854415193](https://github.com/caltseng/graphiti/actions/runs/52332353746/job/161854415193) | Intel Xeon 6975P-C | 148.7 | 239.7 | 906.4 | 623.4 |
+| [52332363571 / 161854439199](https://github.com/caltseng/graphiti/actions/runs/52332363571/job/161854439199) | AMD EPYC 7763 | 180.5 | 323.1 | 1,278.0 | 656.2 |
+| [52332373143 / 161854474738](https://github.com/caltseng/graphiti/actions/runs/52332373143/job/161854474738) | AMD EPYC 9V74 | 176.6 | 257.2 | 1,881.0 | 989.5 |
+| [52332383552 / 161854509940](https://github.com/caltseng/graphiti/actions/runs/52332383552/job/161854509940) | AMD EPYC 7763 | 190.4 | 306.9 | 1,182.4 | 729.7 |
+| [52332393741 / 161854543327](https://github.com/caltseng/graphiti/actions/runs/52332393741/job/161854543327) | AMD EPYC 9V45 | 151.2 | 267.4 | 1,321.1 | 842.8 |
+| [52332402991 / 161854572501](https://github.com/caltseng/graphiti/actions/runs/52332402991/job/161854572501) | AMD EPYC 9V74 | 189.7 | 313.3 | 1,061.0 | 740.6 |
 
 ## Phone calendar click zoom
 
@@ -504,11 +538,11 @@ evidence in the re-enabling PR.
 | Quarantined probe | Observed symptom | Hosted evidence |
 | --- | --- | --- |
 | Vertical production motion (M0) | 52-53 ms task against the 50 ms limit; frame p95 met budget | [Failure](https://github.com/caltseng/graphiti/actions/runs/49954820137), [failure](https://github.com/caltseng/graphiti/actions/runs/49954798497), [fresh pass](https://github.com/caltseng/graphiti/actions/runs/49974307089) |
-| Observatory 10,000-record vertical scale (P0-11) | Months zoom took 2,553.6 ms on EPYC 9V74 against the unchanged 2,550 ms budget; after the Months fix, Overview took 477.6 ms on EPYC 7763 against 450 ms | [EPYC 9V74 failure](https://github.com/caltseng/graphiti/actions/runs/51593775259/job/159465284503), [same-head rerun pass](https://github.com/caltseng/graphiti/actions/runs/51593775259), [EPYC 7763 Overview miss](https://github.com/caltseng/graphiti/actions/runs/52318894568/job/161808243079), [hosted evidence](#batched-emergency-wrap-probes) |
 
 WWII calendar preview, M3 story scroll, horizontal M0
 and M5, and plain vertical M4 are in the required gate. P0-11 vertical scale
-previously passed 20
+returned to the required gate after its [hosted qualification cohort](#hosted-p0-11-re-enable-cohort).
+It previously passed 20
 consecutive fresh first attempts across six CPU classes at
 `f8df4b7f7241a449c4027be569ed42936c0b83f4`, including
 [EPYC 7763](https://github.com/caltseng/graphiti/actions/runs/50556511501/attempts/1)
