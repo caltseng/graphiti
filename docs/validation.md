@@ -297,6 +297,31 @@ measured 1,048.2 ms for Months on EPYC 9V74, with 303 rails and 15 cards
 mounted after pan settled. These instrumented samples are not release timing
 results. The required step uses uninstrumented timings for all four levels.
 
+#### Batched emergency-wrap probes
+
+A hosted run measured 2,553.6 ms for the 10,000-record vertical Months zoom
+on EPYC 9V74, against the 2,550 ms ceiling. A local trace of that step
+spent 1,903 ms of the 2,390 ms click task in style recalculation. Each card is
+measured with whole words first; one whose word overflows is measured again
+with wrapping. Those second probes ran after the measurement batch, one at a
+time, and each read forced a style recalculation over about 93,000 surface
+nodes. The batch now repeats until no read requests a new probe, so all
+probes in a round share one recalculation.
+
+Measured sizes are unchanged. Settled label, lane-title and axis rectangles
+match the base for 109, 1,000 and 10,000 records in both orientations at fit
+and all four levels, at 1440x900 and (except 10,000 records) 390x844. Three
+sequential untraced runs each on Windows, Chromium 145.0.7632.6, Ryzen 9
+5900HS:
+
+| Local 10,000-record vertical paint (ms) | Overview | Decades | Years | Months |
+| --- | ---: | ---: | ---: | ---: |
+| Base `8c5726e` | 306–332 | 312–389 | 847–1,604 | 1,022–1,063 |
+| Batched probes | 313–357 | 307–403 | 848–986 | 644–669 |
+
+The assertions and ceilings are unchanged. These local samples do not
+establish hosted timing.
+
 ## Phone calendar click zoom
 
 The Observatory calendar regression clicks Zoom in once from the fitted

@@ -1638,20 +1638,23 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       return dimensions;
     };
     const measureBatch = <T>(reads: readonly (() => T)[]): T[] => {
-      const pending = new Map<string, HTMLElement>();
-      batch = pending;
-      let results: T[];
-      try {
-        results = reads.map((read) => read());
-      } finally {
-        batch = undefined;
+      // A read can request a follow-up probe once its first size is known (a card's emergency wrap), so repeat
+      // batched rounds rather than measuring those probes one at a time, each forcing its own style recalc.
+      for (;;) {
+        const pending = new Map<string, HTMLElement>();
+        batch = pending;
+        let results: T[];
+        try {
+          results = reads.map((read) => read());
+        } finally {
+          batch = undefined;
+        }
+        if (!pending.size) return results;
+        // Put all missing labels in the DOM before reading any geometry.
+        measure.append(...pending.values());
+        for (const [key, node] of pending) measured.set(key, readSize(node));
+        measure.replaceChildren();
       }
-      if (!pending.size) return results;
-      // Put all missing labels in the DOM before reading any geometry.
-      measure.append(...pending.values());
-      for (const [key, node] of pending) measured.set(key, readSize(node));
-      measure.replaceChildren();
-      return reads.map((read) => read());
     };
     const measureTitleText = (title: string, max = titleMax) =>
       measureNode(JSON.stringify(["lane", title, max]), () => {
