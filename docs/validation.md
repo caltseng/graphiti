@@ -297,6 +297,52 @@ measured 1,048.2 ms for Months on EPYC 9V74, with 303 rails and 15 cards
 mounted after pan settled. These instrumented samples are not release timing
 results. The required step uses uninstrumented timings for all four levels.
 
+#### Batched emergency-wrap probes
+
+A hosted run measured 2,553.6 ms for the 10,000-record vertical Months zoom
+on EPYC 9V74, against the 2,550 ms ceiling. A local trace of that step
+spent 1,903 ms of the 2,390 ms click task in style recalculation. Each card is
+measured with whole words first; one whose word overflows is measured again
+with wrapping. Those second probes ran after the measurement batch, one at a
+time, and each read forced a style recalculation over about 93,000 surface
+nodes. The batch now repeats until no read requests a new probe, so all
+probes in a round share one recalculation. Later rounds rerun only the reads
+that requested a probe, and after four rounds any remaining probe is measured
+inline.
+
+Measured sizes are unchanged. Settled label, lane-title and axis rectangles
+match the base for 109, 1,000 and 10,000 records in both orientations at fit
+and all four levels, at 1440x900 and (except 10,000 records) 390x844. Three
+sequential untraced runs each on Windows, Chromium 145.0.7632.6, Ryzen 9
+5900HS:
+
+| Local 10,000-record vertical paint (ms) | Overview | Decades | Years | Months |
+| --- | ---: | ---: | ---: | ---: |
+| Base `8c5726e` | 306–332 | 312–389 | 847–1,604 | 1,022–1,063 |
+| Batched probes | 313–357 | 307–403 | 848–986 | 644–669 |
+
+The assertions and ceilings are unchanged. These local samples do not
+establish hosted timing.
+
+Twenty-one fresh first-attempt hosted runs of `68ad242` (one pull request run and
+20 dispatches, [first](https://github.com/caltseng/graphiti/actions/runs/52318776315)
+to [last](https://github.com/caltseng/graphiti/actions/runs/52319124286)) measured the
+quarantined case in the non-blocking job on EPYC 9V74 (6 runs), EPYC 7763 (5),
+Xeon 6975P-C (6), Platinum 8573C (2) and Platinum 8370C (2):
+
+| Hosted 10,000-record vertical paint (ms) | Overview | Decades | Years | Months |
+| --- | ---: | ---: | ---: | ---: |
+| `68ad242`, 21 runs | 241–478 | 248–574 | 1,020–1,996 | 607–1,561 |
+| Hosted ceiling | 450 | 850 | 2,800 | 2,550 |
+
+Months stayed below 62% of its ceiling. One
+[EPYC 7763 run](https://github.com/caltseng/graphiti/actions/runs/52318894568/job/161808243079)
+missed Overview at 477.6 ms; the other 20 passed. The fix does not reach
+Overview: three interleaved local runs measured 373–391 ms on the base and
+351–389 ms on the candidate. Its trace spends the step in card layout and probe
+measurement (about 190 ms traced) and in drawing and laying out the new surface
+(about 250 ms traced). The probe stays quarantined until Overview has margin.
+
 ## Phone calendar click zoom
 
 The Observatory calendar regression clicks Zoom in once from the fitted
@@ -439,9 +485,11 @@ evidence in the re-enabling PR.
 | Quarantined probe | Observed symptom | Hosted evidence |
 | --- | --- | --- |
 | Vertical production motion (M0) | 52-53 ms task against the 50 ms limit; frame p95 met budget | [Failure](https://github.com/caltseng/graphiti/actions/runs/49954820137), [failure](https://github.com/caltseng/graphiti/actions/runs/49954798497), [fresh pass](https://github.com/caltseng/graphiti/actions/runs/49974307089) |
+| Observatory 10,000-record vertical scale (P0-11) | Months zoom took 2,553.6 ms on EPYC 9V74 against the unchanged 2,550 ms budget; after the Months fix, Overview took 477.6 ms on EPYC 7763 against 450 ms | [EPYC 9V74 failure](https://github.com/caltseng/graphiti/actions/runs/51593775259/job/159465284503), [same-head rerun pass](https://github.com/caltseng/graphiti/actions/runs/51593775259), [EPYC 7763 Overview miss](https://github.com/caltseng/graphiti/actions/runs/52318894568/job/161808243079), [hosted evidence](#batched-emergency-wrap-probes) |
 
-P0-11 vertical scale, WWII calendar preview, M3 story scroll, horizontal M0
-and M5, and plain vertical M4 are in the required gate. P0-11 passed 20
+WWII calendar preview, M3 story scroll, horizontal M0
+and M5, and plain vertical M4 are in the required gate. P0-11 vertical scale
+previously passed 20
 consecutive fresh first attempts across six CPU classes at
 `f8df4b7f7241a449c4027be569ed42936c0b83f4`, including
 [EPYC 7763](https://github.com/caltseng/graphiti/actions/runs/50556511501/attempts/1)

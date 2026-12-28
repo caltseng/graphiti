@@ -1617,6 +1617,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const titleMax = vertical ? 120 :
       headingInset > axisInset ? headingInset - 8 : maxWidth;
     let batch: Map<string, HTMLElement> | undefined;
+    let batchMisses = 0;
     const readSize = (node: HTMLElement): LabelSize => {
       const box = node.getBoundingClientRect();
       return { width: Math.ceil(box.width), height: Math.ceil(box.height) };
@@ -1625,9 +1626,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const cacheKey = `${vertical}:${columns}:${flowing}:${coarse}:${styleLevel}:${maxWidth}:${titleMax}:${key}`;
       const cached = measured.get(cacheKey);
       if (cached) return cached;
-      if (batch?.has(cacheKey)) return { width: 0, height: 0 };
+      if (batch?.has(cacheKey)) {
+        batchMisses++;
+        return { width: 0, height: 0 };
+      }
       const node = create();
       if (batch) {
+        batchMisses++;
         batch.set(cacheKey, node);
         return { width: 0, height: 0 };
       }
@@ -1638,20 +1643,38 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       return dimensions;
     };
     const measureBatch = <T>(reads: readonly (() => T)[]): T[] => {
-      const pending = new Map<string, HTMLElement>();
-      batch = pending;
-      let results: T[];
-      try {
-        results = reads.map((read) => read());
-      } finally {
-        batch = undefined;
+      // A read can request a follow-up probe once its first size is known (a card's emergency wrap), so repeat
+      // batched rounds rather than measuring those probes one at a time, each forcing its own style recalc.
+      // Only reads that saw an unmeasured probe run again.
+      const results = new Array<T>(reads.length);
+      let todo = reads.map((_, i) => i);
+      for (let round = 0; todo.length; round++) {
+        // Past a few rounds, measure any further probes inline so a read cannot keep the loop alive.
+        if (round === 4) {
+          for (const i of todo) results[i] = reads[i]!();
+          break;
+        }
+        const pending = new Map<string, HTMLElement>();
+        const missed: number[] = [];
+        batch = pending;
+        try {
+          for (const i of todo) {
+            const misses = batchMisses;
+            results[i] = reads[i]!();
+            if (batchMisses !== misses) missed.push(i);
+          }
+        } finally {
+          batch = undefined;
+        }
+        if (pending.size) {
+          // Put all missing labels in the DOM before reading any geometry.
+          measure.append(...pending.values());
+          for (const [key, node] of pending) measured.set(key, readSize(node));
+          measure.replaceChildren();
+        }
+        todo = missed;
       }
-      if (!pending.size) return results;
-      // Put all missing labels in the DOM before reading any geometry.
-      measure.append(...pending.values());
-      for (const [key, node] of pending) measured.set(key, readSize(node));
-      measure.replaceChildren();
-      return reads.map((read) => read());
+      return results;
     };
     const measureTitleText = (title: string, max = titleMax) =>
       measureNode(JSON.stringify(["lane", title, max]), () => {
