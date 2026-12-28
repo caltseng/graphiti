@@ -371,7 +371,7 @@ Twenty fresh first-attempt jobs on GitHub-hosted Ubuntu 24.04 ran the
 unchanged ceilings: Overview 450 ms, Decades 850 ms, Years 2,800 ms, and Months
 2,550 ms. The cohort included four EPYC 7763 and eight EPYC 9V74 passes.
 All 20 passed the P0-11 probe, not the full required job: run 52332353746
-failed [horizontal M0](#horizontal-frame-pacing-on-epyc-7763-open) in the
+failed [horizontal M0](#horizontal-frame-pacing-on-epyc-7763-fixed) in the
 required job, while P0-11 passed in the separate quarantine job.
 The case is restored to the required **Graphiti timeline Chromium** job;
 the separate M0 motion quarantine remains in place.
@@ -541,7 +541,6 @@ evidence in the re-enabling PR.
 | Quarantined probe | Observed symptom | Hosted evidence |
 | --- | --- | --- |
 | Vertical production motion (M0) | 52-53 ms task against the 50 ms limit; frame p95 met budget | [Failure](https://github.com/caltseng/graphiti/actions/runs/49954820137), [failure](https://github.com/caltseng/graphiti/actions/runs/49954798497), [fresh pass](https://github.com/caltseng/graphiti/actions/runs/49974307089) |
-| Horizontal production motion (M0) | 33.3 ms frame p95 against the under-20 ms limit; no long task observed | [Failure](https://github.com/caltseng/graphiti/actions/runs/52332353746/attempts/1), [fresh pass](https://github.com/caltseng/graphiti/actions/runs/52332402991/attempts/1) |
 
 WWII calendar preview, M3 story scroll, M5, and plain vertical M4
 are in the required gate. P0-11 vertical scale
@@ -1914,7 +1913,7 @@ The hosted timeline Chromium workflow runs `test/browser/timeline-motion-budget.
 through the quarantine runner after building the site. M0 measures six level changes in each orientation,
 from the request through transition completion, including the initial render work.
 It fails if a main-thread task exceeds 50 ms or if the p95 frame interval is
-20 ms or higher. Both M0 orientations run in the
+20 ms or higher. Horizontal M0 runs in the required job; vertical M0 runs in the
 [quarantine job](#timeline-browser-quarantine). The check waits for the mount
 entrance to settle before the first level change. The entrance itself is gated
 by `test/browser/chart-appearance.mjs`.
@@ -1925,18 +1924,70 @@ on six CPU classes passed the unchanged gate with no reported long task on
 any of the six transitions. Coverage included 26 AMD EPYC 7763 and 14 Intel
 Xeon Platinum 8573C samples; see a [representative hosted run](https://github.com/caltseng/graphiti/actions/runs/49946549843/attempts/1).
 
-#### Horizontal frame pacing on EPYC 7763 (open)
+#### Horizontal frame pacing on EPYC 7763 (fixed)
 
 Two fresh hosted runs at `1e0da800` used Chromium 145.0.7632.6 at
 1440x900 on AMD EPYC 7763. The [failure](https://github.com/caltseng/graphiti/actions/runs/52332353746/attempts/1)
 had 33.3 ms frame p95 across 97 frames, with roughly 33 ms maxima in five
 of six transitions. The [pass](https://github.com/caltseng/graphiti/actions/runs/52332402991/attempts/1)
 had 16.8 ms p95 across 101 frames, with a roughly 33 ms maximum only in
-Months. Neither reported a long task. These samples establish intermittent
-missed frames but do not identify their cause. Before re-enabling horizontal M0,
-isolate the delay with matched hosted traces, merge the fix, and record at
-least 20 consecutive fresh passes of the unchanged probe, including EPYC 7763
-and EPYC 9V74.
+Months. Neither reported a long task.
+
+Matched Chromium traces from a [hosted diagnostic run](https://github.com/caltseng/graphiti/actions/runs/52341087697)
+captured eight horizontal M0 attempts on two EPYC 7763 jobs: one failure
+(33.3 ms p95) and seven passes (16.7-16.8 ms). Every level change ran two
+back-to-back main-thread tasks. The first was the paint frame, 18-33 ms,
+which rebuilds the plot and recalculates style for about 950 new elements.
+The second was a single 18-26 ms task that drew every relationship route,
+starting with no gap after the paint. Together they held the main thread for
+40-60 ms, so each transition missed one or two refresh intervals depending
+on vsync phase. The failing run's slightly longer paints pushed six frames
+past 20 ms.
+
+An animated level change now draws its deferred routes in chunks, starting
+one frame after the paint and using a 5 ms slice per frame. This matches the
+data-change transition. The paint frame is unchanged. On a local Ryzen 9
+5900HS with Chromium CPU throttling, ten unchanged probe runs per setting
+gave the following results.
+
+| CPU throttling | Before the fix | After the fix |
+| --- | --- | --- |
+| 1.2x | 10 of 10 failed | 0 of 10 failed |
+| 1.3x | 10 of 10 failed | 1 of 10 failed |
+
+Horizontal M0 is back in the required gate. The unchanged probe passed on
+all 23 fresh first attempts at `e83bc8d0af6365eda61ea569ed7d4cc6a5fbdcd8`,
+including six each on AMD EPYC 7763 and 9V74. No sample reported a long task.
+Nine full workflows succeeded; seven failed the traced-curve test and seven
+failed gallery capture. Both consumers assumed a route would be ready after a
+fixed number of frames. The follow-up waits for the specific route element;
+it changes neither the timeline implementation nor the M0 probe.
+
+| Hosted run (attempt 1) | CPU | M0 p95 (ms) | M0 result | Full workflow |
+| --- | --- | ---: | --- | --- |
+| [52349765761](https://github.com/caltseng/graphiti/actions/runs/52349765761/attempts/1) | Xeon Platinum 8573C | 16.7 | Pass | Gallery failure |
+| [52349791944](https://github.com/caltseng/graphiti/actions/runs/52349791944/attempts/1) | EPYC 9V74 | 16.7 | Pass | Traced-curve failure |
+| [52349797442](https://github.com/caltseng/graphiti/actions/runs/52349797442/attempts/1) | EPYC 9V74 | 16.7 | Pass | Success |
+| [52349803907](https://github.com/caltseng/graphiti/actions/runs/52349803907/attempts/1) | EPYC 9V45 | 16.8 | Pass | Success |
+| [52349808179](https://github.com/caltseng/graphiti/actions/runs/52349808179/attempts/1) | EPYC 7763 | 16.8 | Pass | Gallery failure |
+| [52349813347](https://github.com/caltseng/graphiti/actions/runs/52349813347/attempts/1) | EPYC 9V74 | 16.8 | Pass | Success |
+| [52349818492](https://github.com/caltseng/graphiti/actions/runs/52349818492/attempts/1) | EPYC 9V45 | 16.7 | Pass | Traced-curve failure |
+| [52349823342](https://github.com/caltseng/graphiti/actions/runs/52349823342/attempts/1) | EPYC 7763 | 16.8 | Pass | Gallery failure |
+| [52349827544](https://github.com/caltseng/graphiti/actions/runs/52349827544/attempts/1) | EPYC 9V74 | 16.7 | Pass | Success |
+| [52349831957](https://github.com/caltseng/graphiti/actions/runs/52349831957/attempts/1) | Xeon 6975P-C | 16.8 | Pass | Traced-curve failure |
+| [52349837214](https://github.com/caltseng/graphiti/actions/runs/52349837214/attempts/1) | EPYC 7763 | 16.7 | Pass | Gallery failure |
+| [52349909632](https://github.com/caltseng/graphiti/actions/runs/52349909632/attempts/1) | EPYC 9V45 | 16.7 | Pass | Success |
+| [52349922989](https://github.com/caltseng/graphiti/actions/runs/52349922989/attempts/1) | Xeon 6975P-C | 16.7 | Pass | Success |
+| [52349935635](https://github.com/caltseng/graphiti/actions/runs/52349935635/attempts/1) | Xeon 6975P-C | 16.7 | Pass | Traced-curve failure |
+| [52349948671](https://github.com/caltseng/graphiti/actions/runs/52349948671/attempts/1) | EPYC 9V74 | 16.7 | Pass | Gallery failure |
+| [52349963166](https://github.com/caltseng/graphiti/actions/runs/52349963166/attempts/1) | EPYC 7763 | 16.8 | Pass | Gallery failure |
+| [52349976110](https://github.com/caltseng/graphiti/actions/runs/52349976110/attempts/1) | EPYC 7763 | 16.8 | Pass | Gallery failure |
+| [52349989892](https://github.com/caltseng/graphiti/actions/runs/52349989892/attempts/1) | Xeon 6975P-C | 16.7 | Pass | Traced-curve failure |
+| [52350002968](https://github.com/caltseng/graphiti/actions/runs/52350002968/attempts/1) | EPYC 9V74 | 16.7 | Pass | Success |
+| [52350016364](https://github.com/caltseng/graphiti/actions/runs/52350016364/attempts/1) | Xeon Platinum 8573C | 16.7 | Pass | Success |
+| [52350029519](https://github.com/caltseng/graphiti/actions/runs/52350029519/attempts/1) | Xeon 6975P-C | 16.7 | Pass | Success |
+| [52350043369](https://github.com/caltseng/graphiti/actions/runs/52350043369/attempts/1) | EPYC 7763 | 16.8 | Pass | Traced-curve failure |
+| [52350056637](https://github.com/caltseng/graphiti/actions/runs/52350056637/attempts/1) | Xeon 6975P-C | 16.8 | Pass | Traced-curve failure |
 
 #### First vertical Decades on other runners (open)
 

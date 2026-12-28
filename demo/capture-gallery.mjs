@@ -188,19 +188,16 @@ try {
         await root.locator(".gt-viewport[data-orientation='horizontal']").waitFor();
         await page.locator(target).evaluate((node) => node.scrollIntoView({ block: "start" }));
       } else if (name.includes("preview")) {
-        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
         if (name === "ww2-dark-preview-route") {
           await page.locator("#states .graphiti-timeline").evaluate((root) => root.dataset.theme = "dark");
         }
         const kind = name.endsWith("-group") ? "group" : "route";
-        await page.locator("#states").evaluate((root, kind) => {
-          const controls = [...root.querySelectorAll(kind === "route" ? ".gt-edge-label" : ".gt-label, .gt-edge-label")];
-          const control = controls.find((button) => button.dataset.gtAction.includes("zone-us") &&
-            JSON.parse(button.dataset.gtAction)[0] === kind);
-          if (!control) throw new Error(`No American occupation zone ${kind} control`);
+        const classes = kind === "route" ? ".gt-edge-label" : ":is(.gt-label, .gt-edge-label)";
+        const control = page.locator(`#states ${classes}[data-gt-action^='["${kind}",'][data-gt-action*="zone-us"]`).first();
+        await control.evaluate((control) => {
           control.scrollIntoView({ block: "nearest" });
           control.focus({ preventScroll: true });
-        }, kind);
+        });
         await page.locator("#states .gt-preview").waitFor();
       } else if (name === "ww2-playback") {
         await page.locator("#motion-panel summary").click();

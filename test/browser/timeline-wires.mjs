@@ -1262,11 +1262,13 @@ test("L: page scrolling swaps an adjacent-lane curve for the visible endpoint's 
 test("L / M2: clipping a traced curve keeps its pulse on the visible continuation", async (t) => {
   const page = await pageFor(t, { viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" });
   await page.locator("#states-period").selectOption("1936-01-01/1950-01-01");
-  await nextFrame(page);
-  const report = await page.locator("#states").evaluate(async (root) => {
-    const edge = "nazi>at-second";
+  const root = page.locator("#states");
+  const edge = "nazi>at-second";
+  const selector = `.gt-calendar-route[data-route-ids*="${edge}"] path.gt-route[d*=" C "]`;
+  await root.locator(selector).first().waitFor({ state: "attached" });
+  const report = await root.evaluate(async (root, { edge, selector }) => {
     const observe = () => new Promise(requestAnimationFrame);
-    const curve = () => root.querySelector(`.gt-calendar-route[data-route-ids*="${edge}"] path.gt-route[d*=" C "]`);
+    const curve = () => root.querySelector(selector);
     const positions = (path) => {
       const top = path.ownerSVGElement.getBoundingClientRect().top + scrollY;
       const source = top + path.getPointAtLength(0).y, target = top + path.getPointAtLength(path.getTotalLength()).y;
@@ -1292,7 +1294,7 @@ test("L / M2: clipping a traced curve keeps its pulse on the visible continuatio
     await observe();
     const tipAfter = pulses().some((path) => path.getAttribute("d").includes(" L ") && visible(path));
     return { curveBefore, curveClipped: !visible(curve()), tipAfter };
-  });
+  }, { edge, selector });
   assert.deepEqual(report, { curveBefore: true, curveClipped: true, tipAfter: true });
 });
 
@@ -1305,6 +1307,12 @@ test("L: a simple succession preserves its dated action when its decades caption
       select.add(new Option(range, range)); select.value = range; select.dispatchEvent(new Event("change"));
     }, range);
     await nextFrame(page);
+    // An animated level change draws its relationship layer over the following frames.
+    if (plotted) await scope.locator(`.gt-labels ${edge}`).waitFor({ state: "attached" });
+    else {
+      await page.waitForFunction(() => document.querySelector("#states .gt-labels [data-gt-action^='[\"edge\"']"));
+      for (let frame = 0; frame < 20; frame++) await nextFrame(page);
+    }
     assert.equal(await scope.locator(`.gt-labels ${edge}`).count(), Number(plotted));
     if (!plotted) await scope.getByRole("button", { name: "Key and lists", exact: true }).click();
     const sentence = scope.locator(`${plotted ? ".gt-labels" : ".gt-lists"} ${edge}`);

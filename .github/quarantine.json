@@ -15,21 +15,6 @@
       "suspected_cause": "Product repaint cost near the limit varies with hosted runner timing.",
       "stabilization": "Trace the vertical repaint task and reduce its cost without changing the probe or budget.",
       "reenable": "Merge the root-cause fix and record at least 20 consecutive fresh hosted passes with unchanged assertions and budgets, including every listed runner class."
-    },
-    {
-      "test": "test/browser/timeline-motion-budget.mjs::M0: production timeline motion budget (horizontal)",
-      "suite": "timeline",
-      "item": "551ee9cc7ad54f8ca250a44cfce74dff",
-      "date": "2026-12-28",
-      "runners": ["AMD EPYC 7763"],
-      "evidence": [
-        "https://github.com/caltseng/graphiti/actions/runs/52332353746/attempts/1",
-        "https://github.com/caltseng/graphiti/actions/runs/52332402991/attempts/1"
-      ],
-      "failure": "On the same revision and runner class, frame p95 varied from 16.8 ms on a fresh pass to 33.3 ms on a failure against the under-20 ms limit; neither observed a long task.",
-      "suspected_cause": "Frames missed a refresh interval across several zoom transitions. The hosted logs do not attribute the delay to application work, browser rendering, or runner scheduling.",
-      "stabilization": "Capture matched hosted Chromium traces on EPYC 7763 to isolate the delay and fix the cause without changing the probe or budgets.",
-      "reenable": "Merge the root-cause fix and record at least 20 consecutive fresh hosted passes with unchanged assertions and budgets, including EPYC 7763 and EPYC 9V74."
     }
   ]
 }
