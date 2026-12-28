@@ -24,7 +24,7 @@ const windows = new Map([
   ["ww2-preview-route", "1905-01-01/1962-01-01"],
   ["ww2-dark-preview-route", "1905-01-01/1962-01-01"],
 ]);
-const captures = [
+const gallery = [
   ["timeline", timeline, "#station-log .gt-surface svg > g"],
   ["timeline-dense", "#dense-exhibit", "#dense-registry .gt-surface svg > g"],
   ["timeline-lifespan", "#lifespan-exhibit", "#lifespan-registry .gt-surface svg > g"],
@@ -50,10 +50,12 @@ const captures = [
   ["pie-3d", pie, "#sample-inventory .gp3d-stage"],
   ["globe", "main", "#globe canvas", "/globe"],
   ["motion-settings", "#motion-panel", "#motion-panel summary"],
-].filter(([name]) => requested.length === 0 || requested.includes(name));
-assert.ok(captures.length, "Provide a gallery name: timeline, explore-3d, timeline-3d, timeline-3d-mobile, timeline-dense, timeline-lifespan, "
-  + "timeline-lifespan-vertical, timeline-production, timeline-scale-months, ww2-states, ww2-events, pie, pie-3d, network, "
-  + "network-frequency-3d, network-time, network-recency-3d, bars, lineage, globe");
+];
+const names = new Set(gallery.map(([name]) => name));
+for (const name of requested) {
+  assert.ok(names.has(name), `Unknown capture: ${name}\nAvailable captures: ${[...names].join(", ")}`);
+}
+const captures = gallery.filter(([name]) => requested.length === 0 || requested.includes(name));
 const server = createDemoServer().listen(0, "127.0.0.1");
 let browser;
 
