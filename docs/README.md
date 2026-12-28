@@ -205,6 +205,9 @@ npm run build
 node demo/capture-gallery.mjs
 ```
 
+Local captures default to `docs/gallery/`. Set `GRAPHITI_CAPTURE_DIR` to write
+them to a different directory.
+
 To refresh only the bar exhibit, set `GRAPHITI_CAPTURE=bars` before the capture
 command (`$env:GRAPHITI_CAPTURE = 'bars'` in PowerShell).
 
@@ -231,8 +234,9 @@ Use `network-packed-shaded-fit`, `network-packed-shaded-detail`,
 shaded relay registry variant.
 When using hosted CI, download only the affected PNGs from the capture run and remove
 any temporary capture/upload steps before final review. The network job retains
-a lineage-only capture artifact, and the timeline job retains a full capture
-with the 3D benchmark JSON (`gallery-3d-evidence`), as permanent browser evidence.
+a lineage-only capture artifact. The timeline job retains the PNGs produced by
+that run alongside the 3D benchmark JSON (`gallery-3d-evidence`). If capture
+fails partway through, the artifact may contain only a partial set of PNGs.
 Inspect all affected images,
 update the alt text if what they depict changed, and commit the shared files in
 `docs/gallery/` without copying them into another directory.
