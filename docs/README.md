@@ -228,6 +228,9 @@ If any requested name is unknown, the command lists the available names and
 exits without capturing anything.
 Use `node demo/capture-gallery.mjs timeline-production timeline-scale-months`
 for both Observatory views.
+Use `node demo/capture-gallery.mjs named-lineage-churches named-lineage-overview`
+for the historical Church History fixture's horizontal Lutheran merger detail
+and vertical tradition overview.
 For the network exhibits run
 `node demo/capture-gallery.mjs network network-frequency-3d network-recency-3d network-time`
 to capture the default SVG view, resting 3D frequency and rotated 3D recency.
