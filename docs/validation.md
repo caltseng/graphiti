@@ -1955,8 +1955,39 @@ gave the following results.
 | 1.2x | 10 of 10 failed | 0 of 10 failed |
 | 1.3x | 10 of 10 failed | 1 of 10 failed |
 
-Horizontal M0 is back in the required gate. Its hosted re-enable cohort is
-recorded below.
+Horizontal M0 is back in the required gate. The unchanged probe passed on
+all 23 fresh first attempts at `e83bc8d0af6365eda61ea569ed7d4cc6a5fbdcd8`,
+including six each on AMD EPYC 7763 and 9V74. No sample reported a long task.
+Nine full workflows succeeded; seven failed the traced-curve test and seven
+failed gallery capture. Both consumers assumed a route would be ready after a
+fixed number of frames. The follow-up waits for the specific route element;
+it changes neither the timeline implementation nor the M0 probe.
+
+| Hosted run (attempt 1) | CPU | M0 p95 (ms) | M0 result | Full workflow |
+| --- | --- | ---: | --- | --- |
+| [52349765761](https://github.com/caltseng/graphiti/actions/runs/52349765761/attempts/1) | Xeon Platinum 8573C | 16.7 | Pass | Gallery failure |
+| [52349791944](https://github.com/caltseng/graphiti/actions/runs/52349791944/attempts/1) | EPYC 9V74 | 16.7 | Pass | Traced-curve failure |
+| [52349797442](https://github.com/caltseng/graphiti/actions/runs/52349797442/attempts/1) | EPYC 9V74 | 16.7 | Pass | Success |
+| [52349803907](https://github.com/caltseng/graphiti/actions/runs/52349803907/attempts/1) | EPYC 9V45 | 16.8 | Pass | Success |
+| [52349808179](https://github.com/caltseng/graphiti/actions/runs/52349808179/attempts/1) | EPYC 7763 | 16.8 | Pass | Gallery failure |
+| [52349813347](https://github.com/caltseng/graphiti/actions/runs/52349813347/attempts/1) | EPYC 9V74 | 16.8 | Pass | Success |
+| [52349818492](https://github.com/caltseng/graphiti/actions/runs/52349818492/attempts/1) | EPYC 9V45 | 16.7 | Pass | Traced-curve failure |
+| [52349823342](https://github.com/caltseng/graphiti/actions/runs/52349823342/attempts/1) | EPYC 7763 | 16.8 | Pass | Gallery failure |
+| [52349827544](https://github.com/caltseng/graphiti/actions/runs/52349827544/attempts/1) | EPYC 9V74 | 16.7 | Pass | Success |
+| [52349831957](https://github.com/caltseng/graphiti/actions/runs/52349831957/attempts/1) | Xeon 6975P-C | 16.8 | Pass | Traced-curve failure |
+| [52349837214](https://github.com/caltseng/graphiti/actions/runs/52349837214/attempts/1) | EPYC 7763 | 16.7 | Pass | Gallery failure |
+| [52349909632](https://github.com/caltseng/graphiti/actions/runs/52349909632/attempts/1) | EPYC 9V45 | 16.7 | Pass | Success |
+| [52349922989](https://github.com/caltseng/graphiti/actions/runs/52349922989/attempts/1) | Xeon 6975P-C | 16.7 | Pass | Success |
+| [52349935635](https://github.com/caltseng/graphiti/actions/runs/52349935635/attempts/1) | Xeon 6975P-C | 16.7 | Pass | Traced-curve failure |
+| [52349948671](https://github.com/caltseng/graphiti/actions/runs/52349948671/attempts/1) | EPYC 9V74 | 16.7 | Pass | Gallery failure |
+| [52349963166](https://github.com/caltseng/graphiti/actions/runs/52349963166/attempts/1) | EPYC 7763 | 16.8 | Pass | Gallery failure |
+| [52349976110](https://github.com/caltseng/graphiti/actions/runs/52349976110/attempts/1) | EPYC 7763 | 16.8 | Pass | Gallery failure |
+| [52349989892](https://github.com/caltseng/graphiti/actions/runs/52349989892/attempts/1) | Xeon 6975P-C | 16.7 | Pass | Traced-curve failure |
+| [52350002968](https://github.com/caltseng/graphiti/actions/runs/52350002968/attempts/1) | EPYC 9V74 | 16.7 | Pass | Success |
+| [52350016364](https://github.com/caltseng/graphiti/actions/runs/52350016364/attempts/1) | Xeon Platinum 8573C | 16.7 | Pass | Success |
+| [52350029519](https://github.com/caltseng/graphiti/actions/runs/52350029519/attempts/1) | Xeon 6975P-C | 16.7 | Pass | Success |
+| [52350043369](https://github.com/caltseng/graphiti/actions/runs/52350043369/attempts/1) | EPYC 7763 | 16.8 | Pass | Traced-curve failure |
+| [52350056637](https://github.com/caltseng/graphiti/actions/runs/52350056637/attempts/1) | Xeon 6975P-C | 16.8 | Pass | Traced-curve failure |
 
 #### First vertical Decades on other runners (open)
 
