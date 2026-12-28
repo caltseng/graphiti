@@ -221,6 +221,8 @@ the **Explore in 3D** guide (`explore-3d`) and the 3D station log at a 390 by
 Pass a capture name to refresh only that exhibit: for example,
 `node demo/capture-gallery.mjs lineage`, `node demo/capture-gallery.mjs globe`,
 or `node demo/capture-gallery.mjs pie-3d` for the two 3D pie images.
+If any requested name is unknown, the command lists the available names and
+exits without capturing anything.
 Use `node demo/capture-gallery.mjs timeline-production timeline-scale-months`
 for both Observatory views.
 For the network exhibits run
