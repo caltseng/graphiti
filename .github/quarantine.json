@@ -15,6 +15,21 @@
       "suspected_cause": "Product repaint cost near the limit varies with hosted runner timing.",
       "stabilization": "Trace the vertical repaint task and reduce its cost without changing the probe or budget.",
       "reenable": "Merge the root-cause fix and record at least 20 consecutive fresh hosted passes with unchanged assertions and budgets, including every listed runner class."
+    },
+    {
+      "test": "test/browser/timeline-scale.mjs::P0-11: 10000 records, vertical, all four zoom levels",
+      "suite": "timeline",
+      "item": "f3aa487d",
+      "date": "2026-12-28",
+      "runners": ["AMD EPYC 9V74"],
+      "evidence": [
+        "https://github.com/caltseng/graphiti/actions/runs/51593775259/job/159465284503",
+        "https://github.com/caltseng/graphiti/actions/runs/51593775259"
+      ],
+      "failure": "Months zoom paint took 2,553.6 ms against the 2,550 ms ceiling; Overview, Decades and Years passed.",
+      "suspected_cause": "Dense vertical Months layout cost sits near the ceiling and varies with hosted runner timing.",
+      "stabilization": "Trace the Months zoom repaint and remove avoidable work without changing the probe or budgets.",
+      "reenable": "Record at least 20 consecutive fresh hosted passes on the fix with unchanged assertions and budgets, including every listed runner class."
     }
   ]
 }

@@ -439,9 +439,11 @@ evidence in the re-enabling PR.
 | Quarantined probe | Observed symptom | Hosted evidence |
 | --- | --- | --- |
 | Vertical production motion (M0) | 52-53 ms task against the 50 ms limit; frame p95 met budget | [Failure](https://github.com/caltseng/graphiti/actions/runs/49954820137), [failure](https://github.com/caltseng/graphiti/actions/runs/49954798497), [fresh pass](https://github.com/caltseng/graphiti/actions/runs/49974307089) |
+| Observatory 10,000-record vertical scale (P0-11) | Months zoom took 2,553.6 ms on EPYC 9V74 against the unchanged 2,550 ms budget | [EPYC 9V74 failure](https://github.com/caltseng/graphiti/actions/runs/51593775259/job/159465284503), [same-head rerun pass](https://github.com/caltseng/graphiti/actions/runs/51593775259) |
 
-P0-11 vertical scale, WWII calendar preview, M3 story scroll, horizontal M0
-and M5, and plain vertical M4 are in the required gate. P0-11 passed 20
+WWII calendar preview, M3 story scroll, horizontal M0
+and M5, and plain vertical M4 are in the required gate. P0-11 vertical scale
+previously passed 20
 consecutive fresh first attempts across six CPU classes at
 `f8df4b7f7241a449c4027be569ed42936c0b83f4`, including
 [EPYC 7763](https://github.com/caltseng/graphiti/actions/runs/50556511501/attempts/1)
