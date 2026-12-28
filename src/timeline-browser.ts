@@ -1640,7 +1640,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const measureBatch = <T>(reads: readonly (() => T)[]): T[] => {
       // A read can request a follow-up probe once its first size is known (a card's emergency wrap), so repeat
       // batched rounds rather than measuring those probes one at a time, each forcing its own style recalc.
-      for (;;) {
+      for (let round = 0; ; round++) {
+        // Past a few rounds, measure any further probes inline so a read cannot keep the loop alive.
+        if (round === 4) return reads.map((read) => read());
         const pending = new Map<string, HTMLElement>();
         batch = pending;
         let results: T[];
