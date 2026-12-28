@@ -4,6 +4,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { mountChurchHistory, scrollToTrack } from "./church-history-capture-fixture.mjs";
 import { createDemoServer } from "./server.mjs";
 
 const output = process.env.GRAPHITI_CAPTURE_DIR || fileURLToPath(new URL("../docs/gallery/", import.meta.url));
@@ -11,6 +12,7 @@ const timeline = 'section[aria-labelledby="log-title"]';
 const pie = 'section[aria-labelledby="inventory-title"]';
 const observatory = "#production-timeline-exhibit";
 const observatoryReady = "#production-timeline .gt-surface svg > g";
+const churchHistory = "#church-history-probe";
 const requested = process.argv.slice(2);
 if (requested.length === 0 && process.env.GRAPHITI_CAPTURE) requested.push(process.env.GRAPHITI_CAPTURE);
 const windows = new Map([
@@ -33,6 +35,8 @@ const gallery = [
   ["timeline-lifespan-vertical", "#lifespan-exhibit", "#lifespan-registry .gt-surface svg > g"],
   ["timeline-production", observatory, observatoryReady],
   ["timeline-scale-months", observatory, observatoryReady],
+  ["named-lineage-churches", churchHistory, `${churchHistory} [data-gt-reveal="churches"]`],
+  ["named-lineage-overview", churchHistory, `${churchHistory} [data-gt-reveal="overview"]`],
   ["ww2-states", "#ww2-states", "#states .gt-labels .gt-label"],
   ["ww2-events", "#ww2-events", "#war .gt-labels .gt-label"],
   ...[...windows.keys()].map((name) => [name, "#ww2-states", "#states .gt-labels :is(.gt-label, .gt-phone-row)"]),
@@ -60,6 +64,7 @@ for (const name of requested) {
 const captures = gallery.filter(([name]) => requested.length === 0 || requested.includes(name));
 const server = createDemoServer().listen(0, "127.0.0.1");
 let browser;
+let namedLineageBrowser;
 
 try {
   await once(server, "listening");
@@ -72,8 +77,8 @@ try {
     reducedMotion: "reduce",
   };
   const errors = [];
-  async function newPage(options) {
-    const page = await browser.newPage({ ...pageOptions, ...options });
+  async function newPage(options, instance = browser) {
+    const page = await instance.newPage({ ...pageOptions, ...options });
     page.on("pageerror", (error) => errors.push(error.message));
     // Reloading for a new viewport cancels in-flight asset loads; those aborts are not gallery errors.
     page.on("requestfailed", (request) => {
@@ -91,24 +96,50 @@ try {
   let count = 0;
   for (const [name, target, ready, path = "/"] of captures) {
     const packed = name.startsWith("network-packed-");
+    const namedLineage = target === churchHistory;
+    const isolated = packed || namedLineage;
     const phoneDetail = name.startsWith("ww2-phone-horizontal-");
     const mobile = name.endsWith("-mobile") || name.startsWith("ww2-phone");
     const midscale = packed && name.endsWith("-midscale");
     const viewport = midscale ? { width: 1227, height: 870 } : mobile ? { width: packed ? 320 : 390, height: 844 } :
-      { width: windows.has(name) || packed ? 1440 : 1280, height: 900 };
-    const page = packed ? await newPage({ viewport, deviceScaleFactor: midscale ? 1.5 : 1 }) : defaultPage;
+      { width: windows.has(name) || isolated ? 1440 : 1280, height: 900 };
+    let instance = browser;
+    if (namedLineage) {
+      // Preserve Playwright's default hidden scrollbars for the historical fixture.
+      namedLineageBrowser ??= await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
+      instance = namedLineageBrowser;
+    }
+    const page = isolated ? await newPage({ viewport, deviceScaleFactor: midscale ? 1.5 : 1 }, instance) : defaultPage;
     const touch = phoneDetail ? await page.context().newCDPSession(page) : null;
     await touch?.send("Emulation.setTouchEmulationEnabled", { enabled: true });
-    if (path !== currentRoute || mobile || packed || windows.has(name) || page.viewportSize().width !== viewport.width) {
-      if (!packed) await page.setViewportSize(viewport);
+    if (path !== currentRoute || mobile || isolated || windows.has(name) || page.viewportSize().width !== viewport.width) {
+      if (!isolated) await page.setViewportSize(viewport);
       await page.goto(`${origin}${path}`);
-      if (!packed) currentRoute = path;
+      if (!isolated) currentRoute = path;
     }
     if (packed) await page.addStyleTag({
       content: `html { overflow-y: scroll; } .mast, main > :not(:has(${target})), main > :has(${target}) > :not(${target}) { display: none !important; }`,
     });
     if (target === observatory) await page.locator(target).scrollIntoViewIfNeeded();
-    if (name.startsWith("timeline-3d")) {
+    if (namedLineage) {
+      const churches = name === "named-lineage-churches";
+      await mountChurchHistory(page, churches ? "horizontal" : "vertical");
+      const host = page.locator(target);
+      await host.locator('[data-gt-reveal="overview"]').waitFor();
+      if (churches) {
+        const plot = host.locator(".gt-viewport");
+        await scrollToTrack(plot, "Lutheran");
+        await host.getByRole("button", { name: "Lutheran", exact: true }).press("Enter");
+        await host.locator('[data-gt-reveal="eras"]').waitFor();
+        await scrollToTrack(plot, "Synod mergers and realignment");
+        await host.getByRole("button", { name: "Synod mergers and realignment", exact: true }).press("Enter");
+        await page.locator(ready).waitFor();
+        await plot.evaluate((el) => el.scrollTo(el.scrollWidth, el.scrollHeight));
+        await host.locator('.gt-named-header[data-gt-lineage-node="elca"]').waitFor({ state: "attached" });
+      }
+      await page.mouse.move(0, 0);
+      await host.scrollIntoViewIfNeeded();
+    } else if (name.startsWith("timeline-3d")) {
       await page.getByRole("group", { name: "Station log timeline view" }).getByRole("button", { name: "3D" }).click();
       await page.locator(ready).first().waitFor();
     } else if (name === "pie-3d") {
@@ -251,7 +282,7 @@ try {
     assert.deepEqual(errors, [], "Gallery must load without errors");
     await writeFile(join(output, `${name}.png`), png);
     count++;
-    if (packed) await page.context().close();
+    if (isolated) await page.context().close();
     if (name === "network-time") {
       await page.locator("#motion-panel summary").click();
       await page.getByLabel("networkTime", { exact: true }).uncheck();
@@ -274,6 +305,9 @@ try {
   }
   console.log(`Captured ${count} gallery views with Chromium ${browser.version()}.`);
 } finally {
-  await browser?.close();
-  server.close();
+  try {
+    await Promise.all([browser?.close(), namedLineageBrowser?.close()]);
+  } finally {
+    server.close();
+  }
 }
