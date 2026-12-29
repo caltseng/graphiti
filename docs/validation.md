@@ -48,6 +48,10 @@ fixture results, not downstream deployment, physical-touch or assistive-technolo
 evidence. The [mock](design/mocks/timeline/named-connector-labels.svg) records the
 intended visible-segment placement; very short plots still require the existing
 full relationship list.
+The merger-note scenario also checks painted captions for confirmed mergers,
+generic and already-qualified reference mergers, missing phrases, case variants
+and custom reference phrases, so a dashed relationship cannot become a
+confirmed assertion through its visible wording.
 
 The optional [named-lineage calendar](design/timeline-named-lineage.md) has
 its own [Chromium scenarios](../test/browser/timeline-named-lineage.mjs) in

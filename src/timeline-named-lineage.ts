@@ -38,6 +38,11 @@ const clamp = (value: number, min: number, max: number) => Math.max(min, Math.mi
 const captionLine = 16, captionGap = 4, wirePadding = 2;
 const isMerger = (kind: string) => /merg|unif/i.test(kind);
 const isReference = (edge: TimelineEdge<GraphEdge>) => !edge.structural || /influenc|tentative/i.test(edge.record.kind);
+const possibleMerge = "may have merged into";
+const mergerPhrase = (phrase: string, reference: boolean) => !phrase || phrase.toLowerCase() === "merged into" ?
+  reference ? possibleMerge : "merged into" : phrase;
+const qualification = (phrase: string, reference: boolean) =>
+  reference && phrase.toLowerCase() !== possibleMerge ? "Unconfirmed: " : "";
 
 export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
   viewport: HTMLElement, surface: HTMLElement, axis: HTMLElement, signal: AbortSignal,
@@ -155,13 +160,17 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     edges = [];
     for (const edge of model.edges) {
       const { source, target } = edge.record;
-      const phrase = host.phrase(edge.record)?.trim() || host.edgeType(edge.record)?.trim() || edge.record.kind.replace(/[-_]/g, " ");
+      const supplied = host.phrase(edge.record)?.trim() || host.edgeType(edge.record)?.trim() || "";
+      const phrase = supplied || edge.record.kind.replace(/[-_]/g, " ");
+      const reference = isReference(edge);
+      const captionPhrase = isMerger(edge.record.kind) ? mergerPhrase(supplied, reference) : phrase;
+      const qualifier = isMerger(edge.record.kind) ? qualification(captionPhrase, reference) : "";
       const shortName = (id: string) => {
         const node = nodeById.get(id);
         return node ? host.shortLabel(node.record)?.trim() || host.label(node.record) : id;
       };
       const day = startDay(edge.placement);
-      const targetCaption = `${phrase} \u2192 ${shortName(target)}`;
+      const targetCaption = `${qualifier}${captionPhrase} \u2192 ${shortName(target)}`;
       const named = {
         edge, day,
         name: host.edgeName(edge.record) ?? [nodeById.get(source), phrase, nodeById.get(target)]
@@ -191,9 +200,6 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     const list = edgesByNode.get(node.record.id) ?? [];
     const confirmed = new Map<string, Map<string, string>>();
     const references = new Map<string, Map<string, string>>();
-    const possibleMerge = "may have merged into";
-    const qualification = (phrase: string, reference: boolean) =>
-      reference && phrase.toLowerCase() !== possibleMerge ? "Unconfirmed: " : "";
     const named = list.flatMap(({ edge }) => {
       const { record } = edge;
       const incoming = record.target === node.record.id;
@@ -205,8 +211,7 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
       if (!name.trim()) return [];
       if (isMerger(record.kind)) {
         const reference = isReference(edge);
-        const phrase = !complete || complete.toLowerCase() === "merged into" ?
-          reference ? possibleMerge : "merged into" : complete;
+        const phrase = mergerPhrase(complete, reference);
         if (!incoming) return [{
           text: `${qualification(phrase, reference)}${phrase.charAt(0).toUpperCase()}${phrase.slice(1)} ${name}`, priority: 1,
         }];

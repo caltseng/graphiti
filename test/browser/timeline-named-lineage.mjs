@@ -172,6 +172,12 @@ for (const orientation of ["vertical", "horizontal"]) for (const touch of [false
       return orientation === "vertical" ? { x: box.x + 5, y: box.y + 8 } : { x: box.x + 8, y: box.y + 5 };
     };
     if (!touch) {
+      await host.evaluate(el => {
+        const view = el.timeline.getView();
+        const margin = (view.domain.end - view.domain.start) * .1;
+        el.timeline.setView({ ...view, domain: { start: view.domain.start + margin, end: view.domain.end - margin } });
+      });
+      await nextFrame(page);
       const point = await bodyPoint();
       const before = await host.evaluate(el => el.timeline.getView());
       await page.mouse.move(point.x, point.y);
@@ -179,7 +185,9 @@ for (const orientation of ["vertical", "horizontal"]) for (const touch of [false
       await page.mouse.move(point.x + (orientation === "horizontal" ? 65 : 0),
         point.y + (orientation === "vertical" ? 65 : 0), { steps: 8 });
       await page.mouse.up();
-      assert.equal((await host.evaluate(el => el.timeline.getView())).focusedLane, undefined);
+      const after = await host.evaluate(el => el.timeline.getView());
+      assert.equal(after.focusedLane, undefined);
+      assert.notEqual(after.domain.start, before.domain.start);
       await host.evaluate((el, view) => el.timeline.setView(view), before);
       await nextFrame(page);
     }
@@ -567,7 +575,7 @@ test("A merger note keeps qualified predecessors distinct from confirmed ones", 
     const host = document.createElement("div");
     host.id = "qualified-mergers";
     document.querySelector("main").prepend(host);
-    mountTimeline(host, timeline.value, {
+    host.timeline = mountTimeline(host, timeline.value, {
       nodeLabel: node => node.id, inspector: false, namedLineage: { defaultOrientation: "horizontal" },
       presentationData: {
         eras: [{ lane, title: "Union era", start: date(1980), end: date(2009) }],
@@ -584,6 +592,15 @@ test("A merger note keeps qualified predecessors distinct from confirmed ones", 
     "Merged from Western; Central, Eastern, and Harbor may have merged into Union; " +
     "Unconfirmed: Coastal is reported to have joined Union; Unconfirmed: Inland joined Union");
   assert.equal(await host.locator('[data-gt-lineage-node="Inland"] .gt-named-note').textContent(), "Unconfirmed: Joined Union");
+  for (const [source, phrase] of [
+    ["Western", "merged into"], ["Central", "may have merged into"], ["Eastern", "may have merged into"],
+    ["Harbor", "may have merged into"], ["Coastal", "Unconfirmed: is reported to have joined"], ["Inland", "Unconfirmed: joined"],
+  ]) {
+    await host.evaluate((el, id) => el.timeline.setView({ ...el.timeline.getView(), selection: { kind: "node", id } }), source);
+    await nextFrame(page);
+    const text = await host.locator(`[data-gt-connection="${source}-union"] .gt-named-wire-caption text`).allTextContents();
+    assert.ok(text.join(" ").includes(`${phrase} \u2192 Union`), `${source}: ${text.join(" ")}`);
+  }
 });
 
 for (const orientation of ["horizontal", "vertical"]) for (const [width, height] of [[1440, 900], [1227, 870], [390, 844], [844, 390]]) {

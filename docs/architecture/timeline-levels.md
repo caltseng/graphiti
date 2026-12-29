@@ -110,6 +110,9 @@ header is already visible. At overview, curated landmarks use their supplied
 name; member-level captions never prefix a duplicate landmark sentence. The full
 `edgeLabel` remains in the connector tooltip and existing accessible relationship
 list/details; the plotted caption does not parse or repeat a full narrative label.
+Merger captions share the header-note qualification: unconfirmed generic mergers
+read `may have merged into`, already-qualified phrases stay qualified, and other
+custom reference-merger phrases retain the `Unconfirmed:` prefix.
 Caption placement uses the current scrollport, not the whole connector's midpoint,
 and is recomputed on lane scroll, pan, zoom and resize. It keeps existing era
 captions in place, favors clear space beside the wire, and gives selected
