@@ -32,8 +32,8 @@ async function capture(host, orientation, level) {
   await host.screenshot({ path: join(dir, `${orientation}-${level}.png`) });
 }
 
-async function connectorProbe(page, orientation) {
-  await page.evaluate(async orientation => {
+async function connectorProbe(page, orientation, showLineageNote = true) {
+  await page.evaluate(async ({ orientation, showLineageNote }) => {
     const { createTimeline } = await import("/dist/timeline.js");
     const { mountTimeline } = await import("/dist/timeline-browser.js");
     const date = year => ({ value: String(year) });
@@ -63,7 +63,7 @@ async function connectorProbe(page, orientation) {
     document.querySelector("main").prepend(host);
     host.timeline = mountTimeline(host, result.value, {
       nodeLabel: node => node.name, edgeLabel: edge => `Full recorded relationship ${edge.id}`,
-      namedLineage: { defaultOrientation: orientation, eraNames: "full" }, inspector: false,
+      namedLineage: { defaultOrientation: orientation, eraNames: "full", showLineageNote }, inspector: false,
       presentationData: {
         shortLabel: node => node.name,
         relationshipPhrase: () => "split, giving rise to",
@@ -76,10 +76,59 @@ async function connectorProbe(page, orientation) {
         ],
       },
     });
-  }, orientation);
+  }, { orientation, showLineageNote });
   const host = page.locator("#connector-probe");
   await host.locator('[data-gt-reveal="overview"]').waitFor();
   return { host, plot: host.locator(".gt-viewport") };
+}
+
+for (const [width, height] of [[1440, 900], [1227, 870], [390, 844], [844, 390]]) {
+  for (const showNote of [false, true]) {
+    test(`Vertical church headers fit content (${width}x${height}, notes ${showNote ? "on" : "off"}, LN-01)`, async t => {
+      const page = await pageFor(t, { viewport: { width, height }, deviceScaleFactor: width === 1227 ? 1.5 : 1 });
+      const { host, plot } = await connectorProbe(page, "vertical", showNote);
+      await host.getByRole("button", { name: /Key and lists/ }).click();
+      await host.getByRole("button", { name: /^Harbor: New fellowships/ }).press("Enter");
+      await host.getByRole("button", { name: /Key and lists/ }).click();
+      await host.locator('[data-gt-reveal="churches"]').waitFor();
+      await capture(host, "vertical", `church-headers-${width}-${showNote ? "notes" : "no-notes"}`);
+      const cases = [];
+      for (const id of ["roots", "source"]) {
+        const control = host.locator(`[data-gt-lineage-node="${id}"]`);
+        await control.evaluate(el => { el.closest(".gt-viewport").scrollLeft = el.offsetLeft; });
+        await nextFrame(page);
+        cases.push(await control.evaluate((el, id) => {
+          const stage = el.closest(".gt-named-stage");
+          const rail = stage.querySelector(`[data-gt-lineage-bar="${id}"]`);
+          const grid = [...stage.querySelectorAll(".gt-named-grid")].find(line => line.y1.baseVal.value !== line.y2.baseVal.value);
+          const box = el.getBoundingClientRect();
+          const style = getComputedStyle(el);
+          const children = [...el.children].map(child => child.getBoundingClientRect());
+          const content = children.at(-1).bottom - children[0].top +
+            ["paddingTop", "paddingBottom", "borderTopWidth", "borderBottomWidth"].reduce((sum, key) => sum + parseFloat(style[key]), 0);
+          return {
+            id, height: box.height, content, inset: grid.y1.baseVal.value,
+            aligned: Math.abs(el.offsetLeft + box.width / 2 - rail.x1.baseVal.value) <= 1,
+            fits: children.every(child => child.top >= box.top && child.bottom <= box.bottom && child.right <= box.right) &&
+              el.scrollWidth <= el.clientWidth && !el.hasAttribute("data-gt-header-text-hidden"),
+            date: el.querySelector("span").textContent, note: !!el.querySelector(".gt-named-note"),
+            label: el.getAttribute("aria-label"), description: el.getAttribute("aria-description"),
+          };
+        }, id));
+      }
+      t.diagnostic(JSON.stringify(cases));
+      assert.ok(await plot.evaluate(el => el.closest("#connector-probe").scrollWidth <= el.closest("#connector-probe").clientWidth));
+      if (!showNote) assert.ok(cases[0].inset < 110, JSON.stringify(cases));
+      for (const item of cases) {
+        assert.ok(item.fits && item.aligned && item.inset > item.height, JSON.stringify(item));
+        assert.ok(item.height >= 44 && item.height - item.content <= 10, JSON.stringify(item));
+        assert.match(item.date, item.id === "roots" ? /1606/ : /1895/);
+        assert.match(item.label, item.id === "roots" ? /Harbor beginnings.*1606 to present/ : /Harbor National Assembly.*1895 to present/);
+      }
+      assert.equal(cases[1].note, showNote);
+      assert.match(showNote ? cases[1].label : cases[1].description, /Coastal Fellowship International/);
+    });
+  }
 }
 
 for (const orientation of ["vertical", "horizontal"]) for (const [width, height] of [[1440, 900], [1227, 870], [390, 844], [844, 390]]) {

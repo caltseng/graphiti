@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="748" height="330" viewBox="0 0 748 330" role="img" aria-labelledby="title">
+  <title id="title">Vertical church detail: wrapped content sets each button height, while the date axis starts below the tallest header</title>
+  <rect width="748" height="330" fill="#fff"/>
+  <g fill="#24292f" font-family="system-ui,sans-serif">
+    <text x="20" y="25" font-size="15" font-weight="700">Phone portrait · notes hidden</text>
+    <text x="294" y="25" font-size="15" font-weight="700">Short landscape · notes visible</text>
+    <g fill="#f6f8fa" stroke="#d0d7de">
+      <rect x="20" y="44" width="250" height="265"/>
+      <rect x="294" y="44" width="433" height="205"/>
+      <path d="M52 44h101v44H52z M153 44h116v60H153z M326 44h126v44H326z M452 44h144v78H452z M596 44h130v44H596z" fill="#fff"/>
+      <path d="M52 112h217m-217 67h217m-217 67h217M326 130h400m-400 48h400m-400 48h400"/>
+    </g>
+    <g font-size="11">
+      <text x="60" y="63" font-weight="700">Harbor Church</text>
+      <text x="60" y="79">1871–now</text>
+      <text x="161" y="63" font-weight="700">North Coastal<tspan x="161" dy="14">Fellowship</tspan></text>
+      <text x="161" y="94">1902–now</text>
+      <text x="334" y="63" font-weight="700">Harbor Church</text>
+      <text x="334" y="79">1871–now</text>
+      <text x="460" y="63" font-weight="700">North Coastal<tspan x="460" dy="14">Fellowship</tspan></text>
+      <text x="460" y="94">1902–now<tspan x="460" dy="15">Split from Harbor Church</tspan></text>
+      <text x="604" y="63" font-weight="700">River Assembly</text>
+      <text x="604" y="79">1916–now</text>
+      <text x="24" y="116">1870</text><text x="24" y="183">1900</text><text x="24" y="250">1930</text>
+      <text x="298" y="134">1870</text><text x="298" y="182">1900</text><text x="298" y="230">1930</text>
+    </g>
+  </g>
+  <path d="M52 45h101m0 0h116m57 0h126m0 0h144m0 0h130M102 115v182m109-113v113m178-163v104m135-53v53m137-34v34" fill="none" stroke="#387e69" stroke-width="3"/>
+</svg>

@@ -244,6 +244,8 @@
   border-inline-end: 1px solid var(--gt-border);
   border-block-start: 3px solid var(--gt-named-ink);
 }
+.graphiti-timeline [data-orientation="vertical"] .gt-named-stage:not([data-gt-inline-headers])
+button.gt-named-header[data-gt-lineage-node] { min-height: 44px; }
 .graphiti-timeline [data-gt-inline-headers] button.gt-named-header {
   flex-direction: row;
   justify-content: flex-start;

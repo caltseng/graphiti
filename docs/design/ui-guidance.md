@@ -78,6 +78,8 @@ without moving focus or adding a picker.
 
 For the named-lineage calendar, keep each member's full name, compact dates and
 optional note in a fixed row or column header, never along the time axis.
+Size stacked vertical church buttons to their visible content, with a 44 px
+minimum hit area and one common date axis below the tallest header.
 Show only traditions at fit and reveal smaller units progressively. Put
 relationship wording in notes and details **and beside the visible part of each
 connector**; tooltip-only connector wording is superseded by the
