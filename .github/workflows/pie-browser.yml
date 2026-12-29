@@ -3,6 +3,9 @@ name: Pie browser
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -10,6 +13,7 @@ permissions:
 jobs:
   browser:
     name: Graphiti pie Chromium
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -20,4 +24,22 @@ jobs:
           node-version: '24'
       - run: npm install --ignore-scripts --no-package-lock
       - run: npm exec -- playwright install --with-deps chromium
-      - run: npm run test:browser:pie
+      - run: npm run build
+      - run: node scripts/browser-quarantine.mjs gate test/browser/pie.mjs test/browser/pie-3d.mjs
+
+  quarantine:
+    name: Graphiti pie Chromium quarantine (non-blocking)
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm install --ignore-scripts --no-package-lock
+      - run: npm exec -- playwright install --with-deps chromium
+      - run: npm run build
+      - run: node scripts/browser-quarantine.mjs report pie

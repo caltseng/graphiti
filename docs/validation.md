@@ -546,6 +546,24 @@ interruptions and the instant reduced/off paths. Set `GRAPHITI_PIE_SNAPSHOTS`
 to a writable directory when running `npm run test:browser:pie` to save the
 desktop light, desktop dark and compact dark visual fixtures.
 
+### Pie browser quarantine
+
+The required **Graphiti pie Chromium** job excludes only the exact pie test
+in the [quarantine registry](../.github/quarantine.json). The separate
+**Graphiti pie Chromium quarantine (non-blocking)** job runs it on pull
+requests and pushes to `main`. The local `npm run test:browser:pie` still
+runs both complete pie suites.
+
+The [first hosted attempt](https://github.com/caltseng/graphiti/actions/runs/51616000211/attempts/1)
+failed when Playwright evaluated a Bay label detached by a chart redraw.
+[PR #215](https://github.com/caltseng/graphiti/pull/215) fixed the race by
+finding and measuring live labels in one browser callback without changing
+the assertions. For fresh qualification samples, dispatch
+`gh workflow run pie-browser.yml --ref main` and check the first-attempt
+job log for the exact test verdict, commit and runner. A successful job
+conclusion alone does not count. The
+[timeline re-enable criteria](#timeline-browser-quarantine) apply.
+
 ## Timeline browser quarantine
 
 The [quarantine registry](../.github/quarantine.json) records exact test
