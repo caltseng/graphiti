@@ -55,8 +55,8 @@ The [historical Chromium fixture](validation.md#dense-split-and-merger-names-a)
 shows the same interaction with full Church History names, including adjacent
 captions in a narrow horizontal overview:
 
-![Horizontal Lutheran church rows with three named bodies merging into ELCA.](gallery/named-lineage-churches.png)
-![Vertical Church History tradition columns with full era captions and dated landmarks.](gallery/named-lineage-overview.png)
+![Horizontal Lutheran rows with visible relationship captions naming the three predecessors merging into ELCA.](gallery/named-lineage-churches.png)
+![Vertical Church History tradition columns with full era captions and visible labels beside dated landmark connectors.](gallery/named-lineage-overview.png)
 
 ![Expanded gallery motion settings with the Full level and capability checkboxes.](gallery/motion-settings.png)
 

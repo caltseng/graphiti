@@ -404,8 +404,20 @@ the header's Key and lists control. Opening a tradition fits its own extent;
 opening an era fits its own dates with no more than 15% added span. Earlier lifespans still active
 in that view enter from its edge and retain their header names. The time gutter
 is outside the lane scrollport, so it cannot obscure pinned headers. True-date
-connectors, not in-plot captions or glyphs, explain starts, splits and mergers;
-influence is dashed. Selecting a member reports the selection without moving
+connectors explain starts, splits and mergers; influence is dashed. The previous
+tooltip-only relationship wording is superseded: each displayed connector
+also paints supplied relationship wording and named destination context
+beside its visible segment, even when an endpoint or its geometric midpoint is
+offscreen. Captions wrap without shrinking the type, prefer host short names,
+retain selected contrast, and follow the visible segment on scroll, pan, zoom
+and resize in both orientations. Include the source name unless its complete
+readable header is visible. Captions cannot overlap each other or be cut by a
+later connector; selected incident captions take priority over additional
+captions when space is saturated. The complete recorded relationship remains in
+the accessible list/details. Tradition trunk bodies activate the same drill as
+their accessible headers; focused era bodies open members. A stationary mouse
+click or tap must activate, while crossing the drag threshold must pan without
+drilling (P0-05). Selecting a member reports the selection without moving
 the camera. See the [named-lineage design](../design/timeline-named-lineage.md).
 
 The [calendar level framework](../architecture/timeline-levels.md) defines
