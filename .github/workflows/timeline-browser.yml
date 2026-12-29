@@ -7,6 +7,11 @@ on:
     branches: [main]
   # Full-length 3D benchmark numbers; pull requests run the quick effect checks.
   workflow_dispatch:
+    inputs:
+      quarantine_only:
+        description: Qualify quarantined probes on main without running the full benchmark
+        type: boolean
+        default: false
   schedule:
     - cron: '17 6 * * 1'
 
@@ -16,7 +21,7 @@ permissions:
 jobs:
   browser:
     name: Graphiti timeline Chromium
-    if: github.event_name != 'push'
+    if: github.event_name != 'push' && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/main' || !inputs.quarantine_only)
     runs-on: ubuntu-24.04
     env:
       GRAPHITI_HOSTED_UBUNTU_LAYOUT: '1'
