@@ -393,6 +393,9 @@ and then members, without omitting members of the open tradition. A host may
 instead reveal members grouped by era. Names wrap in fixed header chrome
 alongside compact dates and an optional lineage note naming its counterpart
 or, for a merger successor, every named predecessor in one complete phrase.
+Stacked vertical church buttons fit their visible content with a minimum
+44 px hit area. The shared time axis starts below the tallest header. A
+visually hidden lineage note remains available as an accessible description.
 Ongoing traditions and members use `1831–now`, not the current domain's end.
 Neither orientation splits words or truncates names or notes. An era caption
 shows the full name in the band when it fits, or wraps it in nearby free space

@@ -11,8 +11,11 @@ three reading states in both orientations:
 
 On a narrow display the plot keeps its time axis and exposes additional
 tracks through one cross-axis scrollbar. Header text wraps instead of
-colliding with adjacent tracks. Vertical headers share a height that grows
-to fit wrapped names, dates, and optional notes above the plot. Short full-name
+colliding with adjacent tracks. In the [vertical church detail mock](mocks/timeline/compact-church-headers.svg),
+each stacked church button fits its own wrapped name, dates and visible note,
+with a minimum 44 px hit area. The plot starts below the tallest header,
+so all tracks still share one date axis. Hiding notes removes their visual
+space, not their accessible description. Short full-name
 era views keep the name and dates stacked when they cannot fit side by side
 in a fully visible column. At the shortest heights,
 names, dates, and notes sit side by side when they fit. Otherwise the header

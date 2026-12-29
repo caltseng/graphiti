@@ -24,7 +24,7 @@ type Track<N> = {
   id: string; lane: string; name: string; range: TimeDomain | undefined; node?: TimelineNode<N>;
   era?: Era; bands?: readonly Era[]; heading?: boolean;
 };
-type CrossTrack<N> = Track<N> & { at: number; size: number; dates: string; note: string; wordWidth: number;
+type CrossTrack<N> = Track<N> & { at: number; size: number; dates: string; note: string; hiddenNote: string; wordWidth: number;
   nameWord: number; inlineWidth: number };
 type Edge<E> = { edge: TimelineEdge<E>; day: number; name: string; caption: string; targetCaption: string };
 type WireCaption = { group: SVGGElement; route: SVGGElement; text: string; at: number; from: number; to: number;
@@ -409,17 +409,20 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     const measuredWidth = Math.max(min, pixel(config.columnHeaderWidth, 156));
     const items = rows(view, min, cross).map(item => {
       const dates = datesFor(item);
-      const note = item.node && config.showLineageNote !== false ? noteFor(item.node) ?? "" : "";
+      const lineageNote = item.node ? noteFor(item.node) ?? "" : "";
+      const note = config.showLineageNote === false ? "" : lineageNote;
       if (measure) measure.font = "700 13px system-ui";
       const nameWidth = textWidth(item.name);
       const nameWord = longestWord(item.name);
       if (measure) measure.font = "400 11px system-ui";
-      return { item, dates, note, nameWord, wordWidth: Math.max(nameWord, longestWord(dates), longestWord(note)),
+      return { item, dates, note, hiddenNote: note ? "" : lineageNote, nameWord,
+        wordWidth: Math.max(nameWord, longestWord(dates), longestWord(note)),
         inlineWidth: Math.ceil(nameWidth + textWidth(dates) + textWidth(note) + 28) };
     });
     const fullNames = config.eraNames === "full";
     const shortTimeline = time < 350;
-    const compactEraHeaders = vertical && fullNames && shortTimeline && items.every(({ item }) => !item.node);
+    const hasChurches = items.some(({ item }) => !!item.node);
+    const compactEraHeaders = vertical && fullNames && shortTimeline && !hasChurches;
     const inlineHeaders = vertical && (time < 136 || compactEraHeaders && items.every(({ inlineWidth }) => inlineWidth <= cross));
     const rowShare = fullNames && width < 500 ? .33 : .44;
     const rowWidth = Math.min(Math.max(28, width - 72), Math.max(
@@ -435,10 +438,10 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
       (view.domain.end - view.domain.start)) / 4)) : 1;
     let at = 0;
     const headerBudget = Math.min(time - 72, Math.max(110, Math.floor(time * .50)));
-    let columnHeaderHeight = inlineHeaders || compactEraHeaders ? 32 : Math.min(110, headerBudget);
+    let columnHeaderHeight = inlineHeaders || compactEraHeaders ? 32 : hasChurches ? 44 : Math.min(110, headerBudget);
     let captionTail = 0;
     const narrowTails = new Map<string, number>();
-    const tracks = items.map(({ item, dates, note, nameWord, wordWidth, inlineWidth }) => {
+    const tracks = items.map(({ item, dates, note, hiddenNote, nameWord, wordWidth, inlineWidth }) => {
       let size = vertical ? Math.max(item.node ? measuredWidth : item.era ? 116 : 60, wordWidth + 24, natural) :
         Math.max(item.node ? min * growth : item.era ? 45 : 38, headerHeight(item.name, dates, note, rowWidth), natural);
       if (portraitEras && !item.node) size = Math.max(size, cross);
@@ -485,7 +488,7 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
         // Use half- or full-screen tracks so complete captions and headers can scroll into view together.
         size = size <= cross / 2 ? cross / 2 : cross;
       }
-      const track = { ...item, at, size, dates, note, wordWidth, nameWord, inlineWidth };
+      const track = { ...item, at, size, dates, note, hiddenNote, wordWidth, nameWord, inlineWidth };
       at += size;
       return track;
     });
@@ -608,10 +611,11 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
       alive.add(track.id);
       let control = controls.get(track.id);
       const name = track.name;
-      const { dates, note } = track;
+      const { dates, note, hiddenNote } = track;
       const spoken = track.node ? spokenPlacement(track.node.placement) :
         track.range ? compact(track.range, isOngoing(track), true) : "";
       const title = [name, spoken, note].filter(Boolean).join(", ");
+      const description = track.node ? hiddenNote : spoken;
       if (!control) {
         control = button(doc);
         control.className = "gt-named-header";
@@ -631,7 +635,7 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
         headers.append(control);
       }
       control.style.cssText = vertical ?
-        `left:${track.at}px;top:0;width:${track.size}px;height:${header}px;--gt-named-ink:${ink}` :
+        `left:${track.at}px;top:0;width:${track.size}px;height:${track.node && !layout.inlineHeaders ? "auto" : `${header}px`};--gt-named-ink:${ink}` :
         `left:0;top:${track.at}px;width:${header}px;height:${track.size}px;--gt-named-ink:${ink}`;
       const leading = Math.max(0, offset - track.at);
       const trailing = Math.max(0, track.at + track.size - offset - cross);
@@ -658,9 +662,10 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
           control.style.paddingBottom = `${trailing + 5}px`;
         }
       } else control.removeAttribute("data-gt-header-text-hidden");
-      if (control.title !== title || control.dataset.gtDates !== dates) {
+      if (control.title !== title || control.dataset.gtDates !== dates ||
+          (control.getAttribute("aria-description") ?? "") !== description) {
         control.setAttribute("aria-label", track.node ? title : name);
-        if (!track.node && spoken) control.setAttribute("aria-description", spoken);
+        if (description) control.setAttribute("aria-description", description);
         else control.removeAttribute("aria-description");
         control.dataset.gtDates = dates;
         control.replaceChildren(el(doc, "strong", "", name));

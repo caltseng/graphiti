@@ -65,6 +65,19 @@ opening churches and dragging, respectively, against a 450 ms test ceiling.
 These are fixture results; they do not establish reader comprehension,
 capacity on other browsers, or physical-touch performance.
 
+The named-lineage LN-01 header regression measures actual button and content
+heights on Windows Chromium. At both 390 x 844 portrait and 844 x 390
+landscape, the one-line and wrapped church buttons went from 110 / 110 CSS px
+to 46 / 62.25 with notes off; the shared plot inset fell from 118 to 73 px.
+With notes on, the same buttons went from 129 / 129 to 46 / 91.75 px;
+the tallest note in the full track set still determines the shared inset.
+The scenario also checks date and note accessibility, rail alignment and
+host overflow at these sizes and at 1440 x 900 and 1227 x 870 (1.5x scale).
+See the portrait [before](design/mocks/timeline/church-headers-portrait-before.png)
+and [after](design/mocks/timeline/church-headers-portrait-after.png), and
+landscape [before](design/mocks/timeline/church-headers-landscape-before.png)
+and [after](design/mocks/timeline/church-headers-landscape-after.png).
+
 Readability coverage checks overview, opened tradition, and opened era in both
 orientations, including a lane scroll, the era-span margin, and caption clearance.
 The [hosted Chromium workflow](../.github/workflows/timeline-browser.yml)
