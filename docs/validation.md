@@ -548,17 +548,19 @@ desktop light, desktop dark and compact dark visual fixtures.
 
 ### Pie browser quarantine
 
-The required **Graphiti pie Chromium** job excludes only the exact pie test
-in the [quarantine registry](../.github/quarantine.json). The separate
-**Graphiti pie Chromium quarantine (non-blocking)** job runs it on pull
-requests and pushes to `main`. The local `npm run test:browser:pie` still
-runs both complete pie suites.
+The PIE-D/H broad-slice label test runs in the required **Graphiti pie
+Chromium** job again. No pie tests are currently in the
+[quarantine registry](../.github/quarantine.json). The local
+`npm run test:browser:pie` still runs both complete pie suites.
 
 The [first hosted attempt](https://github.com/caltseng/graphiti/actions/runs/51616000211/attempts/1)
 failed when Playwright evaluated a Bay label detached by a chart redraw.
 [PR #215](https://github.com/caltseng/graphiti/pull/215) fixed the race by
 finding and measuring live labels in one browser callback without changing
-the assertions. For fresh qualification samples, dispatch
+the assertions. The test [passed 20 fresh first attempts](https://github.com/caltseng/graphiti/actions/workflows/pie-browser.yml?query=branch%3Amain+head%3A1fb3a0d2e6d5c09c875258eca066c320d846cbfc)
+on `ubuntu-24.04` after the quarantine merged, across six CPU models.
+
+For future qualification samples, dispatch
 `gh workflow run pie-browser.yml --ref main` and check the first-attempt
 job log for the exact test verdict, commit and runner. A successful job
 conclusion alone does not count. The
