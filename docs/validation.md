@@ -562,9 +562,14 @@ failing runner class. A rerun can confirm a flake but does not count toward
 re-enabling it. Remove the marker and registry entry together and link the
 evidence in the re-enabling PR.
 
+For fresh hosted samples, dispatch `gh workflow run timeline-browser.yml --ref main -f quarantine_only=true`.
+Count only first attempts whose checked-out SHA contains the fix and whose
+quarantine log shows the exact probe passing; a green job alone is not evidence.
+
 | Quarantined probe | Observed symptom | Hosted evidence |
 | --- | --- | --- |
 | Vertical production motion (M0) | 52-53 ms task against the 50 ms limit; frame p95 met budget | [Failure](https://github.com/caltseng/graphiti/actions/runs/49954820137), [failure](https://github.com/caltseng/graphiti/actions/runs/49954798497), [fresh pass](https://github.com/caltseng/graphiti/actions/runs/49974307089) |
+| Traced WWII curve clipping (L / M2) | On Xeon 6975P-C, two animation frames could elapse before the staged route existed, so the probe read geometry from a null SVG path. [PR #223](https://github.com/caltseng/graphiti/pull/223) waits for the exact curve to attach; all pulse assertions are unchanged. | [Failure](https://github.com/caltseng/graphiti/actions/runs/52350056637/job/161915113359), [failure](https://github.com/caltseng/graphiti/actions/runs/52349831957/job/161914361090), [fixed probe pass](https://github.com/caltseng/graphiti/actions/runs/52431759795/job/162192751382) |
 
 WWII calendar preview, M3 story scroll, M5, and plain vertical M4
 are in the required gate. P0-11 vertical scale
