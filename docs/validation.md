@@ -589,7 +589,31 @@ quarantine log shows the exact probe passing; a green job alone is not evidence.
 | Quarantined probe | Observed symptom | Hosted evidence |
 | --- | --- | --- |
 | Vertical production motion (M0) | 52-53 ms task against the 50 ms limit; frame p95 met budget | [Failure](https://github.com/caltseng/graphiti/actions/runs/49954820137), [failure](https://github.com/caltseng/graphiti/actions/runs/49954798497), [fresh pass](https://github.com/caltseng/graphiti/actions/runs/49974307089) |
-| Traced WWII curve clipping (L / M2) | On Xeon 6975P-C, two animation frames could elapse before the staged route existed, so the probe read geometry from a null SVG path. [PR #223](https://github.com/caltseng/graphiti/pull/223) waits for the exact curve to attach; all pulse assertions are unchanged. | [Failure](https://github.com/caltseng/graphiti/actions/runs/52350056637/job/161915113359), [failure](https://github.com/caltseng/graphiti/actions/runs/52349831957/job/161914361090), [fixed probe pass](https://github.com/caltseng/graphiti/actions/runs/52431759795/job/162192751382) |
+
+**Traced WWII curve clipping (L / M2)** is back in the required Chromium gate.
+In the [original failures](https://github.com/caltseng/graphiti/actions/runs/52350056637/job/161915113359)
+([second failure](https://github.com/caltseng/graphiti/actions/runs/52349831957/job/161914361090)),
+the probe read geometry before the staged SVG route had attached.
+[PR #223](https://github.com/caltseng/graphiti/pull/223) waits for the exact
+curve without changing the pulse assertions.
+
+The exact probe passed in 20 consecutive completed first attempts dispatched
+quarantine-only on `main` (Ubuntu 24.04), including four on Xeon 6975P-C.
+The first 19 passes checked out `3e04d4def2d2bdfa9e1338fbd155a37e984d55b4`.
+The last checked out `aa0d8b6e0dac1b673c2588f26a9aefc9f77c0c62`, which
+removed the pie quarantine without changing the timeline probe or workflow.
+[One queued dispatch](https://github.com/caltseng/graphiti/actions/runs/52441549456)
+had no assigned jobs or probe result and is excluded; the final sample was
+a new dispatch, not a rerun.
+
+| Runner CPU | Passing first-attempt job logs |
+| --- | --- |
+| Intel Xeon 6975P-C | [52441446749](https://github.com/caltseng/graphiti/actions/runs/52441446749/job/162225253280), [52441500975](https://github.com/caltseng/graphiti/actions/runs/52441500975/job/162225423473), [52441508969](https://github.com/caltseng/graphiti/actions/runs/52441508969/job/162225447834), [52441591063](https://github.com/caltseng/graphiti/actions/runs/52441591063/job/162225713041) |
+| Intel Xeon 6973P-C | [52441540794](https://github.com/caltseng/graphiti/actions/runs/52441540794/job/162225551119) |
+| Intel Xeon Platinum 8573C | [52441437389](https://github.com/caltseng/graphiti/actions/runs/52441437389/job/162225225517), [52441492606](https://github.com/caltseng/graphiti/actions/runs/52441492606/job/162225397233), [52441516595](https://github.com/caltseng/graphiti/actions/runs/52441516595/job/162225472495) |
+| AMD EPYC 7763 | [52441475669](https://github.com/caltseng/graphiti/actions/runs/52441475669/job/162225365529), [52441484091](https://github.com/caltseng/graphiti/actions/runs/52441484091/job/162225370133), [52441524747](https://github.com/caltseng/graphiti/actions/runs/52441524747/job/162225499190), [52441532940](https://github.com/caltseng/graphiti/actions/runs/52441532940/job/162225612896), [52441575430](https://github.com/caltseng/graphiti/actions/runs/52441575430/job/162225670600), [52443198034](https://github.com/caltseng/graphiti/actions/runs/52443198034/job/162231069953) |
+| AMD EPYC 9V45 | [52441455720](https://github.com/caltseng/graphiti/actions/runs/52441455720/job/162225281379), [52441583163](https://github.com/caltseng/graphiti/actions/runs/52441583163/job/162225685928) |
+| AMD EPYC 9V74 | [52441464594](https://github.com/caltseng/graphiti/actions/runs/52441464594/job/162225307128), [52441558275](https://github.com/caltseng/graphiti/actions/runs/52441558275/job/162225611739), [52441566890](https://github.com/caltseng/graphiti/actions/runs/52441566890/job/162225633238), [52441599011](https://github.com/caltseng/graphiti/actions/runs/52441599011/job/162225736068) |
 
 WWII calendar preview, M3 story scroll, M5, and plain vertical M4
 are in the required gate. P0-11 vertical scale
