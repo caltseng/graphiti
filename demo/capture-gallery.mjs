@@ -192,13 +192,21 @@ try {
           await page.locator("#states .graphiti-timeline").evaluate((root) => root.dataset.theme = "dark");
         }
         const kind = name.endsWith("-group") ? "group" : "route";
-        const classes = kind === "route" ? ".gt-edge-label" : ":is(.gt-label, .gt-edge-label)";
-        const control = page.locator(`#states ${classes}[data-gt-action^='["${kind}",'][data-gt-action*="zone-us"]`).first();
-        await control.evaluate((control) => {
+        const classes = kind === "route" ? ".gt-edge-label" : ".gt-group-label";
+        const selector = `#states ${classes}[data-gt-action^='["${kind}",'][data-gt-action*="zone-us"]:not([tabindex="-1"])`;
+        // Changing the date window can replace controls before the first paint settles.
+        await page.waitForFunction((selector) => {
+          const control = Array.from(document.querySelectorAll(selector))
+            .find((button) => button.getClientRects().length > 0);
+          if (!control) return false;
+          if (control.getAttribute("aria-expanded") === "true") {
+            return !!document.querySelector("#states .gt-preview:not([hidden])");
+          }
           control.scrollIntoView({ block: "nearest" });
+          if (document.activeElement === control) control.blur();
           control.focus({ preventScroll: true });
-        });
-        await page.locator("#states .gt-preview").waitFor();
+          return false;
+        }, selector);
       } else if (name === "ww2-playback") {
         await page.locator("#motion-panel summary").click();
         await page.locator("#motion-panel").getByRole("checkbox", { name: "playback", exact: true }).check();
