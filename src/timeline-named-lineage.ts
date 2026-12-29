@@ -26,7 +26,9 @@ type Track<N> = {
 };
 type CrossTrack<N> = Track<N> & { at: number; size: number; dates: string; note: string; wordWidth: number;
   nameWord: number; inlineWidth: number };
-type Edge<E> = { edge: TimelineEdge<E>; day: number; name: string };
+type Edge<E> = { edge: TimelineEdge<E>; day: number; name: string; caption: string; targetCaption: string };
+type WireCaption = { group: SVGGElement; route: SVGGElement; text: string; at: number; from: number; to: number;
+  selected: boolean; sourceVisible: boolean };
 type Box = { start: number; end: number; from: number; to: number };
 type Caption = { id: string; text: string; box: Box };
 type Leader = [along: number, across: number, toAlong: number, toAcross: number];
@@ -46,9 +48,11 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     zoomEra: (domain: TimeDomain) => void;
     select: (id: string, control: HTMLElement) => void;
     label: (record: N) => string;
+    shortLabel: (record: N) => string | undefined;
     laneTitle: (lane: string) => string | undefined;
     phrase: (record: E) => string | undefined;
     edgeName: (record: E) => string | undefined;
+    edgeType: (record: E) => string | undefined;
     eras: readonly TimelineEra[] | undefined;
     landmarks: readonly TimelineHeadlineRelationship[] | undefined;
   },
@@ -78,7 +82,7 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
   let tracks: CrossTrack<N>[] = [];
   let controls = new Map<string, HTMLButtonElement>();
   let markGroups = new Map<string, SVGGElement>();
-  let wires: { path: SVGPathElement; from: string; to: string }[] = [];
+  let wires: { path: SVGGElement; caption: SVGGElement; from: string; to: string }[] = [];
   let active: string | undefined;
   let focusKey: string | undefined;
   let geometry = { inset: 0, length: 1 };
@@ -151,12 +155,18 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     edges = [];
     for (const edge of model.edges) {
       const { source, target } = edge.record;
-      const phrase = host.phrase(edge.record) ?? edge.record.kind.replace(/[-_]/g, " ");
+      const phrase = host.phrase(edge.record)?.trim() || host.edgeType(edge.record)?.trim() || edge.record.kind.replace(/[-_]/g, " ");
+      const shortName = (id: string) => {
+        const node = nodeById.get(id);
+        return node ? host.shortLabel(node.record)?.trim() || host.label(node.record) : id;
+      };
       const day = startDay(edge.placement);
+      const targetCaption = `${phrase} \u2192 ${shortName(target)}`;
       const named = {
         edge, day,
         name: host.edgeName(edge.record) ?? [nodeById.get(source), phrase, nodeById.get(target)]
           .map(value => typeof value === "string" ? value : value ? host.label(value.record) : "").join(" "),
+        caption: `${shortName(source)} \u00b7 ${targetCaption}`, targetCaption,
       };
       if (Number.isFinite(day)) edges.push(named);
       for (const id of new Set([source, target])) {
@@ -297,7 +307,11 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
       }
     }
     for (const [id, mark] of markGroups) mark.classList.toggle("gt-named-dim", !!key && !related.has(id));
-    for (const { path, from, to } of wires) path.classList.toggle("gt-named-dim", !!key && key !== from && key !== to);
+    for (const { path, caption, from, to } of wires) {
+      const dim = !!key && key !== from && key !== to;
+      path.classList.toggle("gt-named-dim", dim);
+      caption.classList.toggle("gt-named-dim", dim);
+    }
   }
   const openEra = (era: Era) => {
     const view = host.read();
@@ -557,8 +571,11 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     const alive = new Set<string>();
     const chart = doc.createDocumentFragment();
     const wireLayer = svgEl(doc, "g", { class: "gt-named-wires" });
+    const captionLayer = svgEl(doc, "g", { class: "gt-named-wire-captions" });
     const captions = new Map<CrossTrack<N>, Caption[]>();
     const crossings: Box[] = [];
+    const wireCaptions: WireCaption[] = [];
+    const marks: Box[] = [];
     markGroups = new Map();
     wires = [];
     const axisTicks = doc.createDocumentFragment();
@@ -648,7 +665,8 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
       }
       control.disabled = !!track.heading;
       if (!track.range) continue;
-      const group = svgEl(doc, "g", { class: "gt-named-track", style: `--gt-named-ink:${ink}` });
+      const group = svgEl(doc, "g", { class: "gt-named-track", style: `--gt-named-ink:${ink}`,
+        "data-gt-gesture-control": "" });
       chart.append(group);
       markGroups.set(track.id, group);
       const headerControl = control;
@@ -683,6 +701,7 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
           placement.kind === "interval" && placement.end.kind === "known" ? placement.end.date.firstDay : track.range.end;
         if (start > view.domain.end || end < view.domain.start) continue;
         const a = Math.max(inset, at(start)), b = Math.min(inset + length, at(end));
+        marks.push({ start: a, end: b, from: c - 4, to: c + 4 });
         const rail = line(group, a, Math.max(a + 1, b), c, c, "gt-named-rail");
         rail.dataset.gtLineageBar = track.node.record.id;
         tooltip(line(group, a, Math.max(a + 1, b), c, c, "gt-named-hit"), `${name} (${dates})`);
@@ -713,7 +732,7 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
       controls.delete(id);
     }
     const titles = landmarkTitles();
-    for (const { edge, day, name } of edges) {
+    for (const { edge, day, name, caption, targetCaption } of edges) {
       const { id, source, target, kind } = edge.record;
       if (day < view.domain.start || day > view.domain.end) continue;
       const from = edgeTrack(source, positions), to = edgeTrack(target, positions);
@@ -746,26 +765,102 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
       });
       const hit = svgEl(doc, "path", { d, class: "gt-named-wire-hit" });
       tooltip(hit, `${landmark ?? name} \u00b7 ${spokenPlacement(edge.placement)}`);
-      wireLayer.append(path, hit);
-      wires.push({ path, from, to });
+      const group = svgEl(doc, "g", { class: "gt-named-connection", "data-gt-connection": id });
+      const route = svgEl(doc, "g");
+      route.append(path, hit);
+      wireLayer.append(route);
+      captionLayer.append(group);
+      wires.push({ path: route, caption: group, from, to });
+      const sourceVisible = !!a.node && a.at >= offset && a.at + a.size <= offset + cross &&
+        !controls.get(from)?.hasAttribute("data-gt-header-text-hidden");
+      wireCaptions.push({ group, route, text: !a.node && !b.node && landmark ? landmark : sourceVisible ? targetCaption : caption,
+        at: p, from: y1, to: y2, sourceVisible,
+        selected: view.selection?.kind === "edge" ? view.selection.id === id :
+          view.selection?.kind === "node" && [source, target].includes(view.selection.id) });
     }
     if (measure) measure.font = "600 12px system-ui";
+    const eraLabels: Box[] = [];
     for (const [track, items] of captions) {
       const bounds = { start: inset + captionGap, end: layout.captionEnd,
         from: Math.max(track.at, offset) + captionGap,
         to: Math.min(track.at + track.size, offset + cross) - captionGap };
       // A leader can start beyond the text bounds, at the edge of its own band.
       const wiresInTrack = crossings.filter(wire => wire.from < track.at + track.size && wire.to > track.at);
-      drawCaptions(markGroups.get(track.id)!, items, wiresInTrack, vertical, bounds);
+      eraLabels.push(...drawCaptions(markGroups.get(track.id)!, items, wiresInTrack, vertical, bounds));
     }
-    chart.append(wireLayer);
+    drawWireCaptions(wireCaptions, vertical,
+      { start: inset + captionGap, end: inset + length - captionGap, from: offset + captionGap, to: offset + cross - captionGap },
+      crossings, [...marks, ...eraLabels, ...[...captions.values()].flat().map(({ box }) => box)]);
+    chart.append(wireLayer, captionLayer);
     plot.replaceChildren(chart);
     updateHighlight();
+  }
+  function drawWireCaptions(items: WireCaption[], vertical: boolean, bounds: Box, crossings: Box[], obstacles: Box[]) {
+    const occupied: Box[] = [];
+    for (const item of [...items].sort((a, b) => Number(b.selected) - Number(a.selected) ||
+      Number(b.sourceVisible) - Number(a.sourceVisible) || a.from - b.from)) {
+      const low = Math.max(bounds.from, Math.min(item.from, item.to));
+      const high = Math.min(bounds.to, Math.max(item.from, item.to));
+      if (low >= high) continue;
+      const availableWidth = vertical ? bounds.to - bounds.from : bounds.end - bounds.start;
+      const availableHeight = vertical ? bounds.end - bounds.start : bounds.to - bounds.from;
+      let best: { box: Box; lines: string[]; score: number } | undefined;
+      const before = Math.max(bounds.start, ...crossings.filter(box => box.end < item.at).map(box => box.end));
+      const after = Math.min(bounds.end, ...crossings.filter(box => box.start > item.at).map(box => box.start));
+      const widths = [320, 220, 140, 100,
+        ...(vertical ? [] : [item.at - before - 2 * captionGap, after - item.at - 2 * captionGap])];
+      for (const width of new Set(widths.map(width => Math.min(width, availableWidth)).filter(width => width >= 24))) {
+        const lines = wrap(item.text, width - 12);
+        const height = lines.length * captionLine + 8;
+        if (height > availableHeight || lines.some(line => textWidth(line) > width - 12)) continue;
+        const along = vertical ? height : width, across = vertical ? width : height;
+        const starts = [item.at - captionGap - along, item.at + captionGap,
+          ...occupied.flatMap(box => [box.start - captionGap - along, box.end + captionGap])];
+        const centers = [(low + high) / 2, low + across / 2 + captionGap, high - across / 2 - captionGap,
+          ...[...occupied, ...obstacles].flatMap(box => [box.from - across / 2 - captionGap, box.to + across / 2 + captionGap])];
+        for (const center of centers) for (const start of starts) {
+          const a = clamp(start, bounds.start, bounds.end - along);
+          const c = clamp(center - across / 2, bounds.from, bounds.to - across);
+          const box = { start: a, end: a + along, from: c, to: c + across };
+          if (box.from > high || box.to < low) continue;
+          if (occupied.some(other => intersects(box, {
+            start: other.start - captionGap, end: other.end + captionGap,
+            from: other.from - captionGap, to: other.to + captionGap,
+          }))) continue;
+          const overlap = (other: Box) => intersects(box, other) ?
+            (Math.min(box.end, other.end) - Math.max(box.start, other.start)) *
+            (Math.min(box.to, other.to) - Math.max(box.from, other.from)) : 0;
+          const score = crossings.reduce((sum, other) => sum + overlap(other) * 1000, 0) +
+            obstacles.reduce((sum, other) => sum + overlap(other) * 10, 0) +
+            Math.abs(center - (low + high) / 2) + Math.abs(a - item.at) + lines.length * 4;
+          if (!best || score < best.score) best = { box, lines, score };
+        }
+      }
+      if (!best) continue;
+      const { box, lines } = best;
+      occupied.push(box);
+      const [x, y] = axisPoint(vertical, box.start, box.from);
+      const group = svgEl(doc, "g", { class: "gt-named-wire-caption" });
+      const width = vertical ? box.to - box.from : box.end - box.start;
+      const height = vertical ? box.end - box.start : box.to - box.from;
+      group.append(svgEl(doc, "rect", { x, y, width, height, rx: 3 }));
+      const anchor = clamp((box.from + box.to) / 2, low, high);
+      const edge = clamp(item.at, box.start, box.end);
+      const [x1, y1] = axisPoint(vertical, item.at, anchor);
+      const [x2, y2] = axisPoint(vertical, edge, clamp(anchor, box.from, box.to));
+      item.route.append(svgEl(doc, "line", { x1, y1, x2, y2, class: "gt-named-era-leader" }));
+      for (const [i, value] of lines.entries()) {
+        const text = svgEl(doc, "text", { x: x + 6, y: y + 16 + i * captionLine });
+        text.textContent = value;
+        group.append(text);
+      }
+      item.group.append(group);
+    }
   }
   function drawCaptions(
     track: SVGGElement, captions: Caption[], crossings: Box[], vertical: boolean, bounds: Box,
   ) {
-    if (bounds.from >= bounds.to || bounds.start >= bounds.end) return;
+    if (bounds.from >= bounds.to || bounds.start >= bounds.end) return [];
     let placements = new Map<Caption, CaptionPlacement>();
     const occupied = () => [...placements.values()].map(({ box }) => box);
     const place = (caption: Caption, text: string, inside: boolean) => {
@@ -822,6 +917,7 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
       }
       track.append(group);
     }
+    return [...placements.values()].map(({ box }) => box);
   }
   function fitCaption(
     text: string, band: Box, area: Box, obstacles: Box[], wires: Box[], leaders: Leader[], vertical: boolean, inside: boolean,

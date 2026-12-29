@@ -341,9 +341,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }
     },
     label: options.nodeLabel,
+    shortLabel: node => options.presentationData?.shortLabel?.(node),
     laneTitle: lane => laneTitle(lane),
     phrase: edge => options.presentationData?.relationshipPhrase?.(edge),
     edgeName: edge => options.edgeLabel?.(edge),
+    edgeType: edge => options.edgeTypeLabel?.(edge),
     eras: options.presentationData?.eras,
     landmarks: options.presentationData?.headlineRelationships,
   });

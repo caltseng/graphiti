@@ -79,8 +79,20 @@ without moving focus or adding a picker.
 For the named-lineage calendar, keep each member's full name, compact dates and
 optional note in a fixed row or column header, never along the time axis.
 Show only traditions at fit and reveal smaller units progressively. Put
-relationship wording in notes, hover text and details; draw starts, splits and
-mergers at their dates without crossing text. Name all recorded predecessors
+relationship wording in notes and details **and beside the visible part of each
+connector**; tooltip-only connector wording is superseded by the
+[named connector mock](mocks/timeline/named-connector-labels.svg).
+Keep relationship and destination/context readable when an endpoint or midpoint
+is offscreen. Wrap supplied short names without shrinking the type, recompute
+placement after scroll/zoom/resize, and retain selected contrast in each theme.
+Do not repeat a source whose complete header is visible or prefix a duplicate
+landmark sentence. Never overlap caption boxes or let later wires cut through
+letters; selected incident captions take priority and optional captions yield
+when no clear slot remains.
+Draw starts, splits and mergers at their dates without crossing text. Make the
+whole visible tradition trunk activate its header's drill action, not only the
+caption; focused era segments retain their era drill. Preserve drag-versus-click
+behavior and an equivalent keyboard header. Name all recorded predecessors
 in a merger successor's note. Put full era names in their bands when they fit
 or wrap them beside the bands with short, clear leaders. Reserve the other scroll axis
 for the host page; selecting a record must not reposition the plot.

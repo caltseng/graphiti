@@ -102,6 +102,29 @@ padding per end of the supplied era range, independently of ordinary zoom-reveal
 thresholds. Earlier continuing records keep their full names and dates. See
 [named-lineage design](../design/timeline-named-lineage.md).
 
+Named-calendar connectors paint horizontal, wrapping captions on their visible
+segments. A caption combines `relationshipPhrase`, then `edgeTypeLabel`, then
+the edge kind with the destination `shortLabel` (falling back to `nodeLabel`).
+It includes the source short/full name unless that source's complete, readable
+header is already visible. At overview, curated landmarks use their supplied
+name; member-level captions never prefix a duplicate landmark sentence. The full
+`edgeLabel` remains in the connector tooltip and existing accessible relationship
+list/details; the plotted caption does not parse or repeat a full narrative label.
+Caption placement uses the current scrollport, not the whole connector's midpoint,
+and is recomputed on lane scroll, pan, zoom and resize. It keeps existing era
+captions in place, favors clear space beside the wire, and gives selected
+relationships first placement, then relationships from readable visible sources.
+Caption boxes never overlap; additional captions yield when no clear slot remains.
+Captions paint above wires and share their wire's selection contrast
+and theme tokens; they never intercept a pointer gesture. Extremely constrained
+plots still depend on the existing relationship list for full text.
+
+The whole tradition trunk, including its era-band bodies, activates the same
+drill as its keyboard-accessible header. In a focused tradition, an era body
+opens that era's members; a member rail selects that member. Pointer capture
+stays with the SVG track until the drag threshold, then transfers to the pan
+surface. No new host API or option is required for either behavior.
+
 Import `TimelinePresentationData<N, E>` from `graphiti/timeline-browser`; the
 canonical typed contract is [`src/timeline-presentation.ts`](../../src/timeline-presentation.ts).
 Every field is optional; curated-group members and headline `edgeId`s refer to

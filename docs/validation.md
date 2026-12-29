@@ -29,6 +29,26 @@ contact was canceled.
 
 ### Dense split and merger names (A)
 
+The named-calendar connector/trunk regressions (P0-12/P0-05) use 36 synthetic
+records with two dated splits at 1915 and 1961 plus four unrelated connections
+and a duplicated landmark sentence. On Windows Chromium they retain
+the complete supplied short destination names and relationship phrase
+inside the visible scrollport with the destinations and wire midpoints offscreen,
+then after cross-scroll (including both endpoints offscreen), zoom and resize.
+The source name is retained offscreen and omitted only beside its complete
+readable header. All caption rectangles must be nonoverlapping, including
+unselected context. Both orientations pass at 1440x900, 1227x870 at 1.5 device scale, 390x844 and
+844x390. Desktop cases also check dark and forced-color text/surface distinction
+and full opacity for selected incident captions. Four body-activation cases
+cover mouse and emulated touch in both orientations, focused-era drill,
+equivalent keyboard activation and mouse drag suppression. Against the original
+renderer, the vertical desktop caption case has no painted caption and the
+mouse trunk click remains at overview; both regressions fail. These are local
+fixture results, not downstream deployment, physical-touch or assistive-technology
+evidence. The [mock](design/mocks/timeline/named-connector-labels.svg) records the
+intended visible-segment placement; very short plots still require the existing
+full relationship list.
+
 The optional [named-lineage calendar](design/timeline-named-lineage.md) has
 its own [Chromium scenarios](../test/browser/timeline-named-lineage.mjs) in
 the hosted timeline entry point. The 1,500-record fictional fixture covers both

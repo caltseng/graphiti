@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="700" viewBox="0 0 1040 700">
+  <style>text{font:13px system-ui;fill:#25352f}.heading{font-weight:700}.wire{fill:none;stroke:#64776d;stroke-width:2}.rail{stroke:#387e69;stroke-width:5}.caption{fill:#fff;stroke:#d4ddd6}.band{fill:#d7c3a5}</style>
+  <rect width="1040" height="700" fill="#f8faf8"/>
+  <text class="heading" x="24" y="28">Named calendar: visible wire captions and whole-trunk activation</text>
+  <text class="heading" x="24" y="65">Vertical detail / years (clipped destination and midpoint)</text>
+  <path class="rail" d="M75 100V290"/>
+  <path class="wire" d="M75 170H490"/>
+  <rect class="caption" x="97" y="115" width="310" height="44" rx="3"/>
+  <text x="105" y="133">Harbor Assembly gave rise to</text>
+  <text x="105" y="150">Coastal Fellowship International</text>
+  <path class="wire" d="M490 97V285" stroke-dasharray="4 4"/>
+  <text x="335" y="302">viewport edge; wire continues</text>
+  <text class="heading" x="540" y="65">Horizontal detail / months (cross-scroll)</text>
+  <path class="rail" d="M555 105H990"/>
+  <path class="wire" d="M690 105V285"/>
+  <rect class="caption" x="704" y="154" width="278" height="58" rx="3"/>
+  <text x="712" y="172">Harbor Assembly</text>
+  <text x="712" y="189">gave rise to Coastal Fellowship</text>
+  <text x="712" y="206">International</text>
+  <text x="540" y="302">Text stays horizontal, beside the visible wire.</text>
+  <text class="heading" x="24" y="356">Fit / focused era: body and header share drill action</text>
+  <text x="24" y="386">Harbor tradition   1600–now</text>
+  <rect class="band" x="100" y="410" width="20" height="74" rx="3"/>
+  <rect class="band" x="100" y="485" width="20" height="84" rx="3"/>
+  <rect class="band" x="100" y="570" width="20" height="74" rx="3"/>
+  <text x="140" y="448">Early communities</text>
+  <text x="140" y="529">Mission conventions</text>
+  <text x="140" y="608">New fellowships</text>
+  <text x="24" y="674">Click body → tradition; focused era body → members. Drag still pans.</text>
+  <text class="heading" x="610" y="356">Phone: fit / eras / members, both orientations</text>
+  <rect x="650" y="380" width="330" height="270" fill="#fff" stroke="#d4ddd6"/>
+  <path class="rail" d="M675 405V630"/>
+  <path class="wire" d="M650 505H980"/>
+  <rect class="caption" x="660" y="425" width="308" height="66" rx="3"/>
+  <text x="668" y="444">Harbor Assembly gave rise to</text>
+  <text x="668" y="462">Coastal Fellowship</text>
+  <text x="668" y="480">International</text>
+  <text x="610" y="674">Wrap host names; anchor within visible route on scroll/zoom/resize.</text>
+</svg>

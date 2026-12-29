@@ -32,6 +32,173 @@ async function capture(host, orientation, level) {
   await host.screenshot({ path: join(dir, `${orientation}-${level}.png`) });
 }
 
+async function connectorProbe(page, orientation) {
+  await page.evaluate(async orientation => {
+    const { createTimeline } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const date = year => ({ value: String(year) });
+    const nodes = [
+      { id: "roots", name: "Harbor beginnings", year: 1606 },
+      { id: "source", name: "Harbor National Assembly", year: 1895 },
+      ...Array.from({ length: 32 }, (_, i) => ({ id: `other-${i}`, name: `Regional Assembly ${i}`, year: 1900 + i % 14 })),
+      { id: "first", name: "Coastal Fellowship International", year: 1915 },
+      { id: "second", name: "Progressive Harbor Fellowship", year: 1961 },
+    ].map(node => ({ ...node, kind: "church" }));
+    const edges = ["first", "second"].map((target, i) => ({
+      id: target, source: "source", target, year: i ? 1961 : 1915, kind: "split",
+    }));
+    edges.push(...[1910, 1924, 1940, 1980].map((year, i) => ({
+      id: `context-${i}`, source: `other-${i}`, target: `other-${20 + i}`, year, kind: "split",
+    })));
+    const result = createTimeline({ nodes, edges }, {
+      lanes: { order: ["Harbor"], of: () => "Harbor" },
+      placementOf: node => ({ kind: "interval", start: date(node.year), end: { kind: "ongoing" } }),
+      edgePlacementOf: edge => ({ kind: "point", date: date(edge.year) }),
+      isStructural: () => true,
+    });
+    if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+    const host = document.createElement("div");
+    host.id = "connector-probe";
+    host.style.setProperty("--gt-height", "calc(100dvh - 120px)");
+    document.querySelector("main").prepend(host);
+    host.timeline = mountTimeline(host, result.value, {
+      nodeLabel: node => node.name, edgeLabel: edge => `Full recorded relationship ${edge.id}`,
+      namedLineage: { defaultOrientation: orientation, eraNames: "full" }, inspector: false,
+      presentationData: {
+        shortLabel: node => node.name,
+        relationshipPhrase: () => "split, giving rise to",
+        headlineRelationships: [{ edgeId: "first",
+          name: "Harbor National Assembly split, giving rise to Coastal Fellowship International" }],
+        eras: [
+          { lane: "Harbor", title: "Early communities", start: date(1606), end: date(1813) },
+          { lane: "Harbor", title: "Mission conventions", start: date(1814), end: date(1894) },
+          { lane: "Harbor", title: "New fellowships", start: date(1900), end: date(1984) },
+        ],
+      },
+    });
+  }, orientation);
+  const host = page.locator("#connector-probe");
+  await host.locator('[data-gt-reveal="overview"]').waitFor();
+  return { host, plot: host.locator(".gt-viewport") };
+}
+
+for (const orientation of ["vertical", "horizontal"]) for (const [width, height] of [[1440, 900], [1227, 870], [390, 844], [844, 390]]) {
+  test(`Visible connector captions retain relationship and destination (${orientation}, ${width}px, P0-12)`, async t => {
+    const page = await pageFor(t, { viewport: { width, height }, deviceScaleFactor: width === 1227 ? 1.5 : 1 });
+    const { host, plot } = await connectorProbe(page, orientation);
+    await host.getByRole("button", { name: /Key and lists/ }).click();
+    await host.getByRole("button", { name: /^Harbor: New fellowships/ }).press("Enter");
+    await host.getByRole("button", { name: /Key and lists/ }).click();
+    await host.locator('[data-gt-reveal="churches"]').waitFor();
+    await plot.evaluate(el => {
+      const vertical = el.dataset.orientation === "vertical";
+      const header = el.querySelector('[data-gt-lineage-node="source"]');
+      el[vertical ? "scrollLeft" : "scrollTop"] = vertical ? header.offsetLeft : header.offsetTop;
+    });
+    await nextFrame(page);
+    await host.locator('[data-gt-lineage-node="source"]').press("Enter");
+    const check = async () => {
+      const result = await plot.evaluate(el => {
+        const viewport = el.getBoundingClientRect();
+        const rects = [...el.querySelectorAll(".gt-named-wire-caption rect")].map(rect => rect.getBoundingClientRect());
+        const intersects = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+        const overlapping = rects.some((rect, i) => rects.slice(i + 1).some(other => intersects(rect, other)));
+        const inside = box => box.left >= viewport.left + el.clientLeft - 1 && box.top >= viewport.top + el.clientTop - 1 &&
+          box.right <= viewport.left + el.clientLeft + el.clientWidth + 1 &&
+          box.bottom <= viewport.top + el.clientTop + el.clientHeight + 1;
+        return ["first", "second"].map(id => {
+          const wire = el.querySelector(`[data-gt-connection="${id}"]`);
+          const caption = wire?.querySelector(".gt-named-wire-caption");
+          const path = el.querySelector(`.gt-named-wire[data-gt-lineage-edge="${id}"]`)?.getBoundingClientRect();
+          const vertical = el.dataset.orientation === "vertical";
+          return {
+            text: [...caption?.querySelectorAll("text") ?? []].map(line => line.textContent).join(" "),
+            visible: !!caption && [...caption.querySelectorAll("text")].every(text => inside(text.getBoundingClientRect())),
+            midpointOffscreen: !!path && (vertical ? path.left + path.width / 2 > viewport.right :
+              path.top + path.height / 2 > viewport.bottom),
+            overlapping,
+          };
+        });
+      });
+      for (const [i, expected] of ["Coastal Fellowship International", "Progressive Harbor Fellowship"].entries()) {
+        assert.ok(result[i].visible, JSON.stringify(result));
+        assert.ok(result[i].text.includes(`split, giving rise to \u2192 ${expected}`), JSON.stringify(result));
+        assert.equal(result[i].overlapping, false, JSON.stringify(result));
+      }
+      return result;
+    };
+    await capture(host, orientation, `connector-${width}`);
+    const first = await check();
+    assert.ok(first.every(item => item.midpointOffscreen), JSON.stringify(first));
+    for (const offset of [100, 550]) {
+      await plot.evaluate((el, offset) => { el[el.dataset.orientation === "vertical" ? "scrollLeft" : "scrollTop"] += offset; }, offset);
+      await nextFrame(page);
+      const scrolled = await check();
+      if (offset === 550) assert.ok(scrolled.every(item => item.text.startsWith("Harbor National Assembly \u00b7 ")));
+    }
+    await host.evaluate(el => {
+      const view = el.timeline.getView();
+      el.timeline.setView({ ...view, domain: { start: view.domain.start + 365, end: view.domain.end - 365 } });
+    });
+    await nextFrame(page);
+    await check();
+    await page.setViewportSize({ width: width === 390 ? 430 : width - 150, height: 870 });
+    await nextFrame(page);
+    await check();
+    if (width === 1440) {
+      for (const media of [{ colorScheme: "dark" }, { forcedColors: "active" }]) {
+        await page.emulateMedia(media);
+        await check();
+        const colors = await host.locator('[data-gt-connection="first"]').evaluate(el => ({
+          text: getComputedStyle(el.querySelector(".gt-named-wire-caption text")).fill,
+          background: getComputedStyle(el.querySelector(".gt-named-wire-caption rect")).fill,
+          opacity: getComputedStyle(el).opacity,
+        }));
+        assert.notEqual(colors.text, colors.background);
+        assert.equal(colors.opacity, "1");
+      }
+    }
+  });
+}
+
+for (const orientation of ["vertical", "horizontal"]) for (const touch of [false, true]) {
+  test(`Trunk body drills without stealing drags (${orientation}, ${touch ? "touch" : "mouse"}, P0-05)`, async t => {
+    const page = await pageFor(t, { viewport: { width: 1440, height: 900 }, hasTouch: touch });
+    const { host, plot } = await connectorProbe(page, orientation);
+    await plot.scrollIntoViewIfNeeded();
+    const bodyPoint = async () => {
+      const box = await host.locator('.gt-named-band[data-gt-era="era:0"]').boundingBox();
+      assert.ok(box);
+      return orientation === "vertical" ? { x: box.x + 5, y: box.y + 8 } : { x: box.x + 8, y: box.y + 5 };
+    };
+    if (!touch) {
+      const point = await bodyPoint();
+      const before = await host.evaluate(el => el.timeline.getView());
+      await page.mouse.move(point.x, point.y);
+      await page.mouse.down();
+      await page.mouse.move(point.x + (orientation === "horizontal" ? 65 : 0),
+        point.y + (orientation === "vertical" ? 65 : 0), { steps: 8 });
+      await page.mouse.up();
+      assert.equal((await host.evaluate(el => el.timeline.getView())).focusedLane, undefined);
+      await host.evaluate((el, view) => el.timeline.setView(view), before);
+      await nextFrame(page);
+    }
+    const point = await bodyPoint();
+    if (touch) await page.touchscreen.tap(point.x, point.y);
+    else await page.mouse.click(point.x, point.y);
+    await host.locator('[data-gt-reveal="eras"]').waitFor();
+    assert.equal((await host.evaluate(el => el.timeline.getView())).focusedLane, "Harbor");
+    const era = await bodyPoint();
+    if (touch) await page.touchscreen.tap(era.x, era.y);
+    else await page.mouse.click(era.x, era.y);
+    await host.locator('[data-gt-reveal="churches"]').waitFor();
+    await host.evaluate(el => el.timeline.reset());
+    await host.locator('[data-gt-reveal="overview"]').waitFor();
+    await host.getByRole("button", { name: "Harbor", exact: true }).press("Enter");
+    await host.locator('[data-gt-reveal="eras"]').waitFor();
+  });
+}
+
 async function checkCaptionClearance(host) {
   const intersections = await host.locator(".gt-named-plot").evaluate(plot => {
     const vertical = plot.closest(".gt-viewport").dataset.orientation === "vertical";

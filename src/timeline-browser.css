@@ -286,6 +286,9 @@
 .graphiti-timeline .gt-named-unknown { stroke-dasharray: 3 3; }
 .graphiti-timeline .gt-named-wire { fill: none; stroke: var(--gt-muted, currentColor); stroke-width: 1.75px; }
 .graphiti-timeline .gt-named-influence { stroke-dasharray: 5 4; }
+.graphiti-timeline .gt-named-wire-caption { pointer-events: none; }
+.graphiti-timeline .gt-named-wire-caption rect { fill: var(--gt-panel); }
+.graphiti-timeline .gt-named-wire-caption text { fill: var(--gt-ink); font: 600 12px system-ui, sans-serif; }
 .graphiti-timeline :is(.gt-named-hit, .gt-named-wire-hit) { fill: none; stroke: transparent; stroke-width: 12px; pointer-events: stroke; }
 .graphiti-timeline .gt-named-hit { cursor: pointer; }
 

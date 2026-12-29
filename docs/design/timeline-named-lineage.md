@@ -49,7 +49,25 @@ button from the opened era restores the previous time window.
 
 Connect the date on the source track to the same date on the destination.
 Join a predecessor's end to its merger and a successor's start when needed;
-use a dashed stroke for influence. Place full era captions that fit in their
+use a dashed stroke for influence. The
+[connector and trunk mock](mocks/timeline/named-connector-labels.svg)
+extends all three states to visible relationship captions and whole-body
+activation, including phone layouts in both orientations. Paint relationship
+wording and destination name next to the visible segment, using host short
+names where supplied. Include source context when its full readable header
+is not visible. Do not duplicate a landmark sentence in a member caption.
+Keep text horizontal and wrap it at the
+current viewport edge, not at an offscreen midpoint. Place selected incident
+captions first, then captions from visible readable source headers. Caption
+boxes must not overlap; let additional captions yield when saturated.
+Avoid dated connectors, lifespan rails and era bands where space permits.
+Paint the text above wires so later connectors cannot cut through letters.
+A short leader identifies a displaced label's
+own connector. Use the existing surface and ink theme tokens, with matching
+wire/label emphasis; labels are not new controls or gesture hit targets.
+The relationship list and tooltip keep the complete recorded title when the
+plot is too constrained to fit a caption.
+Place full era captions that fit in their
 bands first. For short bands, wrap the whole name between words in clear space
 on the same track and use a thin leader to show which band it belongs to.
 Keep caption text clear of relationship connectors. Prefer a continuous leader;
@@ -69,10 +87,16 @@ predecessors together. Dashed merger links use cautious wording and mark
 custom phrases as unconfirmed rather than asserting them as fact. A
 predecessor still names its successor.
 Hover and keyboard focus emphasize the member and its displayed neighbors.
-Activation from a header, bar, or list reports the selected member to the
+Tradition trunk bodies (including all their era bands) drill into the tradition
+just like their header. Focused era bodies open that era; the existing header
+provides equivalent keyboard activation. A stationary pointer stays captured
+on its SVG track until it becomes a drag, so a mouse click reaches that action
+without disabling pan from any body. Activation from a member header, bar, or list reports the selected member to the
 existing details consumer. A selection hidden at a coarser level stays in
 host details without dimming the whole plot.
 
 This mode supersedes the legacy LN in-plot name labels, relationship glyphs
-and floating relationship captions. The original calendar remains available
+and legacy floating relationship captions. The earlier omission of all named
+connector captions is superseded by the visible-segment design above.
+The original calendar remains available
 without the host opt-in. See the [host options](../architecture/timeline-levels.md#named-lineage).
