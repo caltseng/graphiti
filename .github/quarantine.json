@@ -1,6 +1,20 @@
 {
   "quarantined": [
     {
+      "test": "test/browser/pie.mjs::PIE-D/H: broad slices carry names on phones and desktop without losing fallback access",
+      "suite": "pie",
+      "item": "a583f3669b454b148f4c9f45e28ad410--quarantine-and-fix-flaky-test-pie-d-h-br",
+      "date": "2026-12-29",
+      "runners": ["ubuntu-24.04"],
+      "evidence": [
+        "https://github.com/caltseng/graphiti/actions/runs/51616000211/attempts/1",
+        "https://github.com/caltseng/graphiti/actions/runs/51616000211/attempts/2"
+      ],
+      "failure": "A detached SVG label had a null ownerSVGElement while the test measured its halo.",
+      "stabilization": "PR #215 reads the live SVG and label together in a single browser callback.",
+      "reenable": "Record at least 20 consecutive fresh hosted passes on the merged fix, including ubuntu-24.04, with unchanged assertions."
+    },
+    {
       "test": "test/browser/timeline-motion-budget.mjs::M0: production timeline motion budget (vertical)",
       "suite": "timeline",
       "item": "0e8ff811",

@@ -8,11 +8,11 @@ import { spec } from "node:test/reporters";
 
 const registry = JSON.parse(readFileSync(new URL("../.github/quarantine.json", import.meta.url), "utf8"));
 const [mode, ...args] = process.argv.slice(2);
-const suites = new Map([["timeline", "Timeline"], ["network", "Network"]]);
+const suites = new Map([["timeline", "Timeline"], ["network", "Network"], ["pie", "Pie"]]);
 const report = mode === "report";
 const suite = report ? suites.get(args[0]) : undefined;
 if (report ? args.length !== 1 || !suite : mode !== "gate" || !args.length) {
-  throw new Error("Usage: browser-quarantine.mjs gate <test files...> | report <timeline|network>");
+  throw new Error(`Usage: browser-quarantine.mjs gate <test files...> | report <${[...suites.keys()].join("|")}>`);
 }
 
 const files = report ? [] : args;
