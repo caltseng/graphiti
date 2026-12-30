@@ -1137,6 +1137,13 @@ observer found no task of 50 ms or more in the sample.
 | Horizontal | 55 | 16.8 / — | 31.1 / 62.7 / 46.1 | — | 47.0 / 146.4 / 41.0 / 80.5 |
 | Vertical | 65 | 16.7 / — | 64.6 / 80.1 / 58.8 | 51 | 58.6 / 102.3 / 57.8 / 67.7 |
 
+## Selected story traversal (S)
+
+The long-chain regression in `test/timeline-level.test.mjs` counts reads of
+structural edge sources across story selection. On the same synthetic chain
+of 2,048 edges, selecting the middle node went from 4,204,544 source reads to
+8,192 after indexing neighbors. This measures operations, not browser latency.
+
 ## Timeline scale benchmark
 
 Run `npm run benchmark:timeline` after building and installing Chromium.

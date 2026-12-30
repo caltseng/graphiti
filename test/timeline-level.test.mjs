@@ -228,6 +228,43 @@ test("S: a selected story follows structural lineage, names contributors without
   assert.equal(selectedStory(model, "missing", phrase), undefined);
 });
 
+test("S: story walks preserve discovery order, cycles, and parallel edges", () => {
+  const nodes = ["anchor", "a", "b", "p", "q", "r", "s", "c", "prior", "x", "y"]
+    .map(id => ({ record: { id }, lane: id }));
+  const links = [
+    ["1", "a", "anchor"], ["2", "b", "anchor"], ["3", "anchor", "b"],
+    ["4", "anchor", "p"], ["5", "anchor", "p"], ["6", "anchor", "q"],
+    ["7", "p", "r"], ["8", "q", "s"], ["9", "c", "r"], ["10", "prior", "c"],
+    ["11", "x", "y"], ["12", "r", "y", false],
+  ];
+  const edges = links.map(([id, source, target, structural = true]) =>
+    ({ record: { id, source, target }, structural, placement: { kind: "unplaced" } }));
+  const selected = selectedStory({ nodes, edges }, "anchor", () => "split into");
+  assert.deepEqual([...selected.members], [
+    ["anchor", "selected"], ["a", "ancestor"], ["b", "ancestor"], ["p", "descendant"],
+    ["q", "descendant"], ["s", "descendant"], ["r", "descendant"], ["c", "contributor"],
+  ]);
+  assert.deepEqual([...selected.lanes], [...selected.members.keys()]);
+  assert.deepEqual([...selected.edges], links.slice(0, 9).map(([id]) => id));
+  assert.deepEqual(selected.sentences.map(({ edges }) => edges[0].record.id), [...selected.edges]);
+});
+
+test("S: story endpoint reads grow linearly on a long chain", (t) => {
+  const edgeCount = 2048;
+  const nodes = Array.from({ length: edgeCount + 1 }, (_, id) => ({ record: { id: String(id) }, lane: "chain" }));
+  let sourceReads = 0;
+  const edges = Array.from({ length: edgeCount }, (_, id) => ({
+    record: { id: String(id), get source() { sourceReads++; return String(id); }, target: String(id + 1) },
+    structural: true,
+    placement: { kind: "unplaced" },
+  }));
+  const story = selectedStory({ nodes, edges }, String(edgeCount / 2), () => "continues as");
+  assert.equal(story.members.size, edgeCount + 1);
+  assert.equal(story.edges.size, edgeCount);
+  t.diagnostic(`${sourceReads} source endpoint reads for ${edgeCount} edges`);
+  assert.ok(sourceReads <= 4 * edgeCount, "indexing and story assembly should read each source at most four times");
+});
+
 test("P0-12: actual CSS tokens meet text and meaningful-mark contrast in both themes", () => {
   const css = readFileSync(new URL("../src/timeline-browser.css", import.meta.url), "utf8");
   const tokens = (selector) => Object.fromEntries(
