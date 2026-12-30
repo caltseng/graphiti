@@ -594,9 +594,10 @@ FLIP for 650 ms and fades HTML card and label emphasis through `opacity` for
 change instantly. Reduced motion jumps. Pointer,
 wheel or key input on the chart stops a running move where it is, and a new
 step retargets from the current position. Pie views are pie states and
-selection is a leaf record shown at that level. A selection-only step uses the
+selection is a leaf record shown at that level. A step that names only a leaf uses the
 nearest earlier explicit level or, if there is none, the active panel when
-`story.set` accepted the story. The drill transition animates the level change.
+`story.set` accepted the story. A step with `selection: null` and no view clears
+selection on the current panel. The drill transition animates the level change.
 After a successful model replacement, the story list stays but no step is
 current. Navigation or direct retry validates the target panel and leaf against
 the current model: an invalid step returns `false` without applying its panel,

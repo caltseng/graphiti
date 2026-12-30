@@ -790,9 +790,21 @@ test("M3: pie story progress follows the actual panel and leaf through drill and
       chart.story.go(0);
     };
     const supersededDuringClear = observe(chart.story.go(0));
+    afterClear = undefined;
+    host.querySelector('.gp-row-action[data-gp-id="channel"]').click();
+    let replayedDuringReplacement;
+    afterClear = () => { replayedDuringReplacement = chart.story.go(0); };
+    const reusedDuringClear = makeModel([survey, shelf, basin, channel], "coast");
+    unwrap(chart.update(reusedDuringClear));
+    const replacedDuringClear = observe(replayedDuringReplacement);
+    afterClear = undefined;
+    unwrap(chart.story.set([{ caption: "Clear the current panel.", selection: null }]));
+    host.querySelector('.gp-row-action[data-gp-id="shelf"]').click();
+    host.querySelector('.gp-row-action[data-gp-id="basin"]').click();
+    const clearOnly = observe(chart.story.go(0));
     return { entered, drilled, backed, retried, rejectedUpdate, retained, wrongPanel, rejectedRetry,
       removed, rejectedPanel, reused, off, reenabled, newStory, startsDrilled, notified,
-      superseded, removedDuringClear, supersededDuringClear };
+      superseded, removedDuringClear, supersededDuringClear, replacedDuringClear, clearOnly };
   });
   const rootStep = { shown: true, current: 0, path: ["root"], pressed: "channel", caption: "Open channel on the survey." };
   const drillStep = { shown: true, current: 1, path: ["root", "shelf"], pressed: "basin", caption: "Inshore basin on the shelf." };
@@ -808,6 +820,8 @@ test("M3: pie story progress follows the actual panel and leaf through drill and
     superseded: { ...drillStep, current: 0, pressed: null, caption: "A new story on the shelf." },
     removedDuringClear: unstarted,
     supersededDuringClear: { ...rootStep, shown: false },
+    replacedDuringClear: unstarted,
+    clearOnly: { ...drillStep, current: 0, pressed: null, caption: "Clear the current panel." },
   });
 });
 

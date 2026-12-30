@@ -528,6 +528,7 @@ export function mountPieWithPresentation<R extends PieRecord>(
   const failure = (): Result<never, PieDiagnostic> => ({
     ok: false, diagnostics: [{ code: "invalid-path", field: "state", id: null, message: "This pie instance has been destroyed." }],
   });
+  let clearingForReplacement = false;
   function apply(next: PieState, nextModel = model, nextRadii = radii, direction?: "drill" | "up", restore?: string, fromControl = false, keepFocus = false, storyIsCurrent?: () => boolean): Result<PieState, PieDiagnostic> {
     if (disposed) return failure();
     const result = browserPanel(nextModel, next, nextRadii);
@@ -549,7 +550,15 @@ export function mountPieWithPresentation<R extends PieRecord>(
     const oldRow = oldCitation?.closest("li")?.querySelector<HTMLButtonElement>(".gp-row-action");
     const oldId = idOf(oldRow ?? oldFocus);
     const priorState = state;
-    if (changed || replaced) clearSelection();
+    if (replaced) {
+      const wasClearing = clearingForReplacement;
+      clearingForReplacement = true;
+      try {
+        clearSelection();
+      } finally {
+        clearingForReplacement = wasClearing;
+      }
+    } else if (changed) clearSelection();
     if (storyIsCurrent && (!storyIsCurrent() || state !== priorState || disposed)) {
       return { ok: false, diagnostics: [{ code: "invalid-path", field: "state", id: null,
         message: "A host callback superseded this story panel change." }] };
@@ -735,8 +744,8 @@ export function mountPieWithPresentation<R extends PieRecord>(
       if (step.highlights !== undefined) reject(`${field}.highlights`, "Pie stories emphasize a record through selection.");
     },
     tryShow(step, _animate, earlier, isCurrent) {
-      if (state.hierarchyId !== storyStart.hierarchyId) return false;
-      const target = step.view ?? (step.selection !== undefined ? inherited(earlier) ?? storyStart : state);
+      if (clearingForReplacement || state.hierarchyId !== storyStart.hierarchyId) return false;
+      const target = step.view ?? (step.selection != null ? inherited(earlier) ?? storyStart : state);
       if (!isState(target)) return false;
       const panel = browserPanel(model, target, radii);
       if (!panel.ok || (step.selection != null && !isLeaf(target, step.selection, panel.value))) return false;
