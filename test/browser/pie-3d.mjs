@@ -38,7 +38,7 @@ async function clickAnchor(page, id) {
   await page.mouse.click(box.x + point.x, box.y + point.y);
 }
 
-test("3D-P/04: mode changes restore hidden chart focus but leave outside focus alone", async (t) => {
+test("3D-P/04: mode changes preserve or restore chart focus without stealing outside focus", async (t) => {
   const page = await setup(t);
   for (const mode of ["light", "open", "closed"]) {
     const actual = await page.evaluate((mode) => {
@@ -49,7 +49,8 @@ test("3D-P/04: mode changes restore hidden chart focus but leave outside focus a
       const host = document.createElement("div");
       const outside = document.createElement("button");
       tree.append(host);
-      const chart = unwrap(mountPie3D(host, model));
+      const detailButton = document.createElement("button");
+      const chart = unwrap(mountPie3D(host, model, { renderDetail: () => detailButton }));
       host.append(outside);
       const scope = host.getRootNode();
       const stage = host.querySelector(".gp3d-stage");
@@ -61,14 +62,26 @@ test("3D-P/04: mode changes restore hidden chart focus but leave outside focus a
       row.focus();
       chart.setMode("3d");
       const retained = scope.activeElement === row;
+      for (const id of ["shallows", "shore", "lagoon"]) {
+        host.querySelector(`.gp-row-action[data-gp-id="${id}"]`).click();
+      }
+      detailButton.focus();
+      const detailFocused = scope.activeElement === detailButton;
+      chart.setMode("2d");
+      const detailIn2d = scope.activeElement === detailButton;
+      chart.setMode("3d");
+      const detailIn3d = scope.activeElement === detailButton;
       outside.focus();
       chart.setMode("2d");
       const untouched = scope.activeElement === outside;
       chart.destroy();
       wrapper.remove();
-      return { mounted, restored, retained, untouched };
+      return { mounted, restored, retained, detailFocused, detailIn2d, detailIn3d, untouched };
     }, mode);
-    assert.deepEqual(actual, { mounted: true, restored: true, retained: true, untouched: true }, mode);
+    assert.deepEqual(actual, {
+      mounted: true, restored: true, retained: true, detailFocused: true,
+      detailIn2d: true, detailIn3d: true, untouched: true,
+    }, mode);
   }
 });
 

@@ -18,7 +18,13 @@ evaluation.
 The Chromium keyboard-focus regressions cover the [globe feature list](../test/browser/globe.mjs),
 [timeline Stop](../test/browser/timeline-playback.mjs), and [pie mode switches](../test/browser/pie-3d.mjs)
 in light DOM and open and closed shadow roots. They check the surviving or
-equivalent control and confirm that focus outside the mount stays put.
+equivalent control, including focus in a reparented pie detail panel, and
+confirm that focus outside the mount stays put.
+
+The quick Windows Chromium 145 / SwiftShader run after the focus changes met
+the [3D benchmark targets](#3d-benchmark) for all six gallery exhibits:
+worst orbit frame p95 16.8 ms, worst 3D selection p95 28.1 ms, and longest cold
+switch 79.9 ms. Quick mode uses one cold switch and two selections per exhibit.
 
 The [Scenario E Chromium regression](../test/browser/timeline-touch.mjs) batches
 contact changes before a paint. A stationary sample after adding the second

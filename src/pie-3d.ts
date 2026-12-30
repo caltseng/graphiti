@@ -185,12 +185,21 @@ export function mountPie3D<R extends PieRecord>(
     setMode(next) {
       if (destroyed || next === "3d" && !available && spatial) return false;
       const active = activeIn(chartRoot);
+      const owned = active !== null && chartRoot.contains(active);
       const changed = mode !== next;
       mode = next;
       if (next === "3d" && !spatial) refresh();
       displayMode();
-      if (active && chartRoot.contains(active) && active.closest("[hidden]")) {
-        focusEquivalent();
+      if (owned && active) {
+        const current = activeIn(chartRoot);
+        if (!current || current === active || current === chartRoot.ownerDocument.body) {
+          if (!chartRoot.contains(active) || active.closest("[hidden]")) {
+            focusEquivalent();
+          } else if (current !== active && "focus" in active && typeof active.focus === "function") {
+            // Moving the visible detail panel between containers can blur its controls.
+            active.focus({ preventScroll: true });
+          }
+        }
       }
       if (changed && mode === next) options.onModeChange?.(mode);
       return mode === next;
