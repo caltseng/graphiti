@@ -105,6 +105,11 @@ thresholds. Earlier continuing records keep their full names and dates. See
 Named-calendar connectors paint horizontal, wrapping captions on their visible
 segments. A caption combines `relationshipPhrase`, then `edgeTypeLabel`, then
 the edge kind with the destination `shortLabel` (falling back to `nodeLabel`).
+Named-lineage merger captions, generated connector titles, selection details, and
+list entries say `may have merged into` for a reference merger without a more
+specific phrase, and `merged into` for a definite merger. Reference mergers
+retain custom phrases, marked `Unconfirmed:` unless the phrase already uses
+`may have merged into`. Explicit host connector or detail titles remain intact.
 It includes the source short/full name unless that source's complete, readable
 header is already visible. At overview, curated landmarks use their supplied
 name; member-level captions never prefix a duplicate landmark sentence. The full

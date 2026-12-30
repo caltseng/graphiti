@@ -12,7 +12,7 @@ import type {
   CalendarTicks, LabelSize, TimeDomain, Timeline, TimelineDensity, TimelineMark, TimelineNode, TimelineOrientation, TimelineRoute, TimelineView,
 } from "./timeline.js";
 import { bindTimelineGestures } from "./timeline-gestures.js";
-import { bindNamedLineage, type TimelineNamedLineageOptions } from "./timeline-named-lineage.js";
+import { bindNamedLineage, namedMergerWording, type TimelineNamedLineageOptions } from "./timeline-named-lineage.js";
 import { bindTimelineMotion, type MotionFrame, type ZoomInput } from "./timeline-motion.js";
 import { bindTimelinePlayback, type TimelinePlaybackHandle } from "./timeline-playback.js";
 import { bindListsPanel } from "./timeline-lists.js";
@@ -410,7 +410,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   measure.setAttribute("aria-hidden", "true");
   const {
     inspector, active, focusedKey, findButton, focusControl, getView: clone,
-    action, closeDetails, openDetails, setOrigin: rememberOrigin, labelOf, edgeType, phrase,
+    action, closeDetails, openDetails, setOrigin: rememberOrigin, labelOf, edgeType, phrase, mergerWording,
     edgeTitle, edgeName, edgeButton, node: nodeById, list, incident, setPressed, showSelection: renderSelection,
     replaceModel,
   } = bindTimelineSelection(root, model, options, () => view, {
@@ -420,6 +420,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       (key ? presentation === "relationships" ? relationshipControl(key, origin) : findPlotControl(key) : undefined),
     detailsEnabled,
     positionDetails,
+    mergerWording: (edge, supplied) => namedOptions && presentation === "calendar"
+      ? namedMergerWording(edge, supplied || options.edgeTypeLabel?.(edge.record)?.trim() || "")
+      : undefined,
     revealLabel: "Reveal on timeline",
     canRevealEdge: (edge): boolean => Boolean(edgeDateBounds(edge.id) ?? edgeBounds(edge)),
     beforeDetails: () => {
@@ -1310,8 +1313,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const citations = record ? options.edgeCitations?.(record) : node ? options.nodeCitations?.(node) : undefined;
       const resolved = citations?.length ? resolveCitations(citations) : undefined;
       const endpointIds = record ? [...new Set([record.source, record.target])].filter((endpointId) => nodeById(endpointId)?.bounds) : [];
+      const merger = record && mergerWording(record);
+      const relation = record && (merger?.phrase ?? (phrase(record) || edgeTitle(record)));
       const content = JSON.stringify([describePlacement(placement), record
-        ? [labelOf(record.source), phrase(record) || edgeTitle(record), labelOf(record.target)] : labelOf(id),
+        ? [merger?.qualifier, labelOf(record.source), relation, labelOf(record.target)] : labelOf(id),
       resolved, endpointIds.map((endpointId) => labelOf(endpointId)), detailsEnabled]);
       const row = reused ?? el(doc, "li", kind === "edge" ? "gt-transition" : "gt-entry");
       const control = reused?.querySelector<HTMLButtonElement>("button[data-gt-action]") ?? action(kind, id, "", "");
@@ -1335,8 +1340,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           if (verified) time.dataset.day = String(date.firstDay);
         }
         if (record) {
-          control.append(time, " \u00b7 ", el(doc, "span", "gt-relationship-name", labelOf(record.source)),
-            ` ${phrase(record) || edgeTitle(record)} `, el(doc, "span", "gt-relationship-name", labelOf(record.target)), ".");
+          control.append(time, ` \u00b7 ${merger?.qualifier ?? ""}`, el(doc, "span", "gt-relationship-name", labelOf(record.source)),
+            ` ${relation} `, el(doc, "span", "gt-relationship-name", labelOf(record.target)), ".");
         } else control.append(time, " \u00b7 ", el(doc, "span", "gt-entry-name", labelOf(id)), ".");
         row.append(citedControl(control, resolved));
         for (const endpointId of endpointIds) {

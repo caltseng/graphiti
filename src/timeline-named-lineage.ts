@@ -44,6 +44,13 @@ const mergerPhrase = (phrase: string, reference: boolean) => !phrase || phrase.t
 const qualification = (phrase: string, reference: boolean) =>
   reference && phrase.toLowerCase() !== possibleMerge ? "Unconfirmed: " : "";
 
+export function namedMergerWording(edge: TimelineEdge<GraphEdge>, supplied: string) {
+  if (!isMerger(edge.record.kind)) return undefined;
+  const reference = isReference(edge);
+  const phrase = mergerPhrase(supplied, reference);
+  return { phrase, qualifier: qualification(phrase, reference) };
+}
+
 export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
   viewport: HTMLElement, surface: HTMLElement, axis: HTMLElement, signal: AbortSignal,
   host: {
@@ -162,9 +169,9 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
       const { source, target } = edge.record;
       const supplied = host.phrase(edge.record)?.trim() || host.edgeType(edge.record)?.trim() || "";
       const phrase = supplied || edge.record.kind.replace(/[-_]/g, " ");
-      const reference = isReference(edge);
-      const captionPhrase = isMerger(edge.record.kind) ? mergerPhrase(supplied, reference) : phrase;
-      const qualifier = isMerger(edge.record.kind) ? qualification(captionPhrase, reference) : "";
+      const merger = namedMergerWording(edge, supplied);
+      const captionPhrase = merger?.phrase ?? phrase;
+      const qualifier = merger?.qualifier ?? "";
       const shortName = (id: string) => {
         const node = nodeById.get(id);
         return node ? host.shortLabel(node.record)?.trim() || host.label(node.record) : id;
@@ -173,7 +180,7 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
       const targetCaption = `${qualifier}${captionPhrase} \u2192 ${shortName(target)}`;
       const named = {
         edge, day,
-        name: host.edgeName(edge.record) ?? [nodeById.get(source), phrase, nodeById.get(target)]
+        name: host.edgeName(edge.record)?.trim() || qualifier + [nodeById.get(source), captionPhrase, nodeById.get(target)]
           .map(value => typeof value === "string" ? value : value ? host.label(value.record) : "").join(" "),
         caption: `${shortName(source)} \u00b7 ${targetCaption}`, targetCaption,
       };

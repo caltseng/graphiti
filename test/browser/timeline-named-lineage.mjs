@@ -599,7 +599,7 @@ test("A narrow horizontal overview keeps adjacent full captions beside an open h
   }
 });
 
-test("A merger note keeps qualified predecessors distinct from confirmed ones", async t => {
+test("Named merger wording keeps qualified predecessors distinct across surfaces", async t => {
   const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
   await page.evaluate(async () => {
     const { createTimeline } = await import("/dist/timeline.js");
@@ -625,7 +625,8 @@ test("A merger note keeps qualified predecessors distinct from confirmed ones", 
     host.id = "qualified-mergers";
     document.querySelector("main").prepend(host);
     host.timeline = mountTimeline(host, timeline.value, {
-      nodeLabel: node => node.id, inspector: false, namedLineage: { defaultOrientation: "horizontal" },
+      nodeLabel: node => node.id, namedLineage: { defaultOrientation: "horizontal" },
+      edgeLabel: edge => edge.source === "Coastal" ? "Coastal reportedly joined Union" : "",
       presentationData: {
         eras: [{ lane, title: "Union era", start: date(1980), end: date(2009) }],
         relationshipPhrase: edge => edge.phrase,
@@ -641,14 +642,38 @@ test("A merger note keeps qualified predecessors distinct from confirmed ones", 
     "Merged from Western; Central, Eastern, and Harbor may have merged into Union; " +
     "Unconfirmed: Coastal is reported to have joined Union; Unconfirmed: Inland joined Union");
   assert.equal(await host.locator('[data-gt-lineage-node="Inland"] .gt-named-note').textContent(), "Unconfirmed: Joined Union");
-  for (const [source, phrase] of [
+  const cases = [
     ["Western", "merged into"], ["Central", "may have merged into"], ["Eastern", "may have merged into"],
     ["Harbor", "may have merged into"], ["Coastal", "Unconfirmed: is reported to have joined"], ["Inland", "Unconfirmed: joined"],
-  ]) {
+  ];
+  const titles = new Map();
+  for (const [source, phrase] of cases) {
     await host.evaluate((el, id) => el.timeline.setView({ ...el.timeline.getView(), selection: { kind: "node", id } }), source);
     await nextFrame(page);
     const text = await host.locator(`[data-gt-connection="${source}-union"] .gt-named-wire-caption text`).allTextContents();
     assert.ok(text.join(" ").includes(`${phrase} \u2192 Union`), `${source}: ${text.join(" ")}`);
+    titles.set(source, await host.locator(`[data-gt-lineage-edge="${source}-union"] + .gt-named-wire-hit title`).textContent());
+  }
+  await host.getByRole("button", { name: "Key and lists", exact: true }).click();
+  const row = source => host.locator(`.gt-transition button[data-gt-list-key="${source}-union"]`);
+  const listed = await Promise.all(cases.map(async ([source]) => (await row(source).textContent()).split(" \u00b7 ")[1]));
+  await row("Inland").scrollIntoViewIfNeeded();
+  await capture(host.locator(".gt-lists"), "horizontal", "named-merger-list");
+  await host.evaluate(el => el.timeline.setView({
+    ...el.timeline.getView(), selection: { kind: "edge", id: "Harbor-union" },
+  }));
+  await row("Harbor").press("F2");
+  const inspector = host.getByRole("region", { name: "Timeline selection details" });
+  const details = inspector.getByRole("heading").first();
+  await details.waitFor();
+  await capture(inspector, "horizontal", "named-merger-details");
+  assert.equal(await details.textContent(), "Relationship: may have merged into");
+  for (const [i, [source, phrase]] of cases.entries()) {
+    const prefix = phrase.startsWith("Unconfirmed: ") ? "Unconfirmed: " : "";
+    const sentence = `${prefix}${source} ${phrase.slice(prefix.length)} Union`;
+    assert.equal(listed[i], `${sentence}.`);
+    assert.equal(titles.get(source).split(" \u00b7 ")[0],
+      source === "Coastal" ? "Coastal reportedly joined Union" : sentence);
   }
 });
 
