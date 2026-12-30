@@ -528,7 +528,7 @@ export function mountPieWithPresentation<R extends PieRecord>(
   const failure = (): Result<never, PieDiagnostic> => ({
     ok: false, diagnostics: [{ code: "invalid-path", field: "state", id: null, message: "This pie instance has been destroyed." }],
   });
-  function apply(next: PieState, nextModel = model, nextRadii = radii, direction?: "drill" | "up", restore?: string, fromControl = false, keepFocus = false): Result<PieState, PieDiagnostic> {
+  function apply(next: PieState, nextModel = model, nextRadii = radii, direction?: "drill" | "up", restore?: string, fromControl = false, keepFocus = false, storyIsCurrent?: () => boolean): Result<PieState, PieDiagnostic> {
     if (disposed) return failure();
     const result = browserPanel(nextModel, next, nextRadii);
     if (!result.ok) return result;
@@ -548,7 +548,12 @@ export function mountPieWithPresentation<R extends PieRecord>(
     const oldCitation = wasInside ? oldFocus?.closest<HTMLAnchorElement>(".graphiti-citations a") : undefined;
     const oldRow = oldCitation?.closest("li")?.querySelector<HTMLButtonElement>(".gp-row-action");
     const oldId = idOf(oldRow ?? oldFocus);
+    const priorState = state;
     if (changed || replaced) clearSelection();
+    if (storyIsCurrent && (!storyIsCurrent() || state !== priorState || disposed)) {
+      return { ok: false, diagnostics: [{ code: "invalid-path", field: "state", id: null,
+        message: "A host callback superseded this story panel change." }] };
+    }
     model = nextModel;
     state = copyState(next);
     radii = { ...nextRadii };
@@ -614,7 +619,7 @@ export function mountPieWithPresentation<R extends PieRecord>(
         },
       } : undefined);
     }
-    if (changed) options.onStateChange?.(copyState(snapshot));
+    if (changed && !storyIsCurrent) options.onStateChange?.(copyState(snapshot));
     return { ok: true, value: snapshot };
   }
 
@@ -735,19 +740,23 @@ export function mountPieWithPresentation<R extends PieRecord>(
       if (!isState(target)) return false;
       const panel = browserPanel(model, target, radii);
       if (!panel.ok || (step.selection != null && !isLeaf(target, step.selection, panel.value))) return false;
+      let notify: (() => void) | undefined;
       if (!samePath(state, target)) {
         const currentModel = model;
-        const moved = apply(target, model, radii, undefined, undefined, false, true);
+        const moved = apply(target, model, radii, undefined, undefined, false, true, isCurrent);
         if (!moved.ok || !isCurrent() || model !== currentModel || !samePath(state, target)) return false;
+        const snapshot = moved.value;
+        notify = () => options.onStateChange?.(copyState(snapshot));
       }
       if (step.selection !== undefined) {
         changes.stop();
+        const priorState = state;
         clearSelection();
-        if (!isCurrent()) return false;
+        if (!isCurrent() || state !== priorState || disposed) return false;
         selected = step.selection ?? undefined;
         syncSelection();
       }
-      return true;
+      return notify ?? true;
     },
     interrupt() {
       levelMotion.stop();

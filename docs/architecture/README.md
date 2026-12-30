@@ -599,8 +599,11 @@ nearest earlier explicit level or, if there is none, the active panel when
 `story.set` accepted the story. The drill transition animates the level change.
 After a successful model replacement, the story list stays but no step is
 current. Navigation or direct retry validates the target panel and leaf against
-the current model: a rejected step returns `false` and leaves the chart and
-caption unchanged. Install a new story for a different hierarchy, even if it
+the current model: an invalid step returns `false` without applying its panel,
+selection or caption. If a detail-clear callback supersedes the move, the old
+step cannot overwrite the callback's changes. On a successful story-driven
+panel change, `onStateChange` runs after selection and caption are committed.
+Install a new story for a different hierarchy, even if it
 reuses record IDs. Globe views are camera views and selection is a feature ID
 (the camera flies for 650 ms). Pie and globe reject `highlights`. Lineage,
 network and bars have no host-settable view and ignore the key.
