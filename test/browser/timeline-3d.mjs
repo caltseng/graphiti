@@ -306,6 +306,7 @@ test("3D-T/02/04/05: density collapse and expansion, keyboard, isolated lifecycl
     return window.oversized.reveal({ kind: "node", id: "a" });
   }), false, "reveal changes the selection but cannot frame a missing scene");
   await oversized.getByRole("heading", { name: "Alpha survey", exact: true }).waitFor();
+  await oversized.locator(".gt-inspector").getByText("1 Jan 2000", { exact: true }).waitFor();
   assert.deepEqual(await page.evaluate(() => window.oversizedSelections), ["a", "b", "a"]);
   assert.deepEqual(await page.evaluate(() => window.fallbacks.filter(([id]) => id === "probe-oversized")),
     [["probe-oversized", "This timeline needs 324255 3D vertices; the limit is 300000. Use the 2D view or filter the timeline."]]);
@@ -316,4 +317,40 @@ test("3D-T/02/04/05: density collapse and expansion, keyboard, isolated lifecycl
   await oversized.getByRole("heading", { name: "Alpha survey", exact: true }).waitFor();
   assert.equal(await oversized.getByRole("button", { name: "Reveal in 3D" }).isEnabled(), true);
   await page.waitForFunction(() => window.oversized.locate({ kind: "node", id: "a" }));
+
+  const teardown = await page.evaluate(() => {
+    const destroyed = window.makeProbe("probe-destroyed", {}, window.huge);
+    destroyed.destroy();
+    destroyed.update(window.citationModel);
+
+    let reentrant;
+    reentrant = window.makeProbe("probe-reentrant", {
+      onFallback: () => reentrant?.destroy(),
+    }, window.huge);
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    const disconnect = ResizeObserver.prototype.disconnect;
+    let disconnected = 0;
+    HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
+      return type === "webgl2" ? null : getContext.call(this, type, ...rest);
+    };
+    ResizeObserver.prototype.disconnect = function () {
+      disconnected++;
+      return disconnect.call(this);
+    };
+    try {
+      reentrant.update(window.citationModel);
+    } finally {
+      HTMLCanvasElement.prototype.getContext = getContext;
+      ResizeObserver.prototype.disconnect = disconnect;
+    }
+    return {
+      lateUpdateAvailable: destroyed.available,
+      reentrantAvailable: reentrant.available,
+      reentrantCanvas: !!document.querySelector("#probe-reentrant canvas"),
+      disconnected,
+    };
+  });
+  assert.deepEqual(teardown, {
+    lateUpdateAvailable: false, reentrantAvailable: false, reentrantCanvas: false, disconnected: 1,
+  });
 });

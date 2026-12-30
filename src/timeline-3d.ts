@@ -512,7 +512,7 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
     refreshLabels(next);
     showStage();
     try {
-      spatial = mountSpatialView(canvas, next, {
+      const mounted = mountSpatialView(canvas, next, {
         onSelect(code) {
           const selection = parseTimelineMarkId(code);
           if (selection) applySelection(selection);
@@ -521,6 +521,12 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
         onRetryAvailable() { retry.hidden = false; },
         onFrame: queueOverlay,
       });
+      // A synchronous fallback can let the host destroy the view before mounting returns.
+      if (destroyed) {
+        mounted.destroy();
+        return;
+      }
+      spatial = mounted;
     } catch (error) {
       fallback(error instanceof Error ? error : new Error(String(error)));
     }
@@ -569,6 +575,7 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
         if (available) refreshScene();
       },
       update(replacement) {
+        if (destroyed) return;
         const result = updateTimelineView(view, replacement);
         const next = buildTimelineScene(replacement, { palette, selection: result.view.selection });
         const hadDetailFocus = inspector.contains(active());
@@ -587,6 +594,7 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
         } else {
           startSpatial(next);
         }
+        if (destroyed) return;
         showSelection(hadDetailFocus);
         if (hadDetailFocus && inspector.hidden) focusControl(available ? stage : summary);
         queueOverlay();
