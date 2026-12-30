@@ -559,7 +559,7 @@ export function mountPieWithPresentation<R extends PieRecord>(
         clearingForReplacement = wasClearing;
       }
     } else if (changed) clearSelection();
-    if (storyIsCurrent && (!storyIsCurrent() || state !== priorState || disposed)) {
+    if (storyIsCurrent && (!storyIsCurrent() || state !== priorState || selected !== undefined || disposed)) {
       return { ok: false, diagnostics: [{ code: "invalid-path", field: "state", id: null,
         message: "A host callback superseded this story panel change." }] };
     }
@@ -753,15 +753,20 @@ export function mountPieWithPresentation<R extends PieRecord>(
       if (!samePath(state, target)) {
         const currentModel = model;
         const moved = apply(target, model, radii, undefined, undefined, false, true, isCurrent);
-        if (!moved.ok || !isCurrent() || model !== currentModel || !samePath(state, target)) return false;
+        if (!moved.ok || disposed || model !== currentModel || !samePath(state, target)) return false;
         const snapshot = moved.value;
         notify = () => options.onStateChange?.(copyState(snapshot));
+        if (!isCurrent() || selected !== undefined) {
+          // Focus can supersede the story after the new panel has already rendered.
+          notify();
+          return false;
+        }
       }
       if (step.selection !== undefined) {
         changes.stop();
         const priorState = state;
         clearSelection();
-        if (!isCurrent() || state !== priorState || disposed) return false;
+        if (!isCurrent() || state !== priorState || selected !== undefined || disposed) return false;
         selected = step.selection ?? undefined;
         syncSelection();
       }

@@ -825,6 +825,46 @@ test("M3: pie story progress follows the actual panel and leaf through drill and
   });
 });
 
+test("M3: pie story preserves host detail and reports a panel committed before focus cancellation", async (t) => {
+  const page = await pageFor(t);
+  await setupProbes(page);
+  const report = await page.evaluate(() => {
+    const { mount, unwrap, makeModel, root, record, numeric } = window.pie;
+    const shelf = { ...root("Shelf", 60), id: "shelf", parentId: "root" };
+    const model = makeModel([root("Survey", 100), shelf,
+      record("a", "root", "A", numeric(20)), record("b", "root", "B", numeric(20)),
+      record("basin", "shelf", "Basin", numeric(60))], "coast");
+    const row = (id) => document.querySelector(`#story-pie .gp-row-action[data-gp-id="${id}"]`);
+    const notifications = [];
+    let openOtherDetail = true;
+    const chart = mount("story-pie", model, {
+      motion: { stories: true },
+      renderDetail: ({ id }) => document.createTextNode(id),
+      onDetailClear: () => { if (openOtherDetail) row("b").click(); },
+      onStateChange: ({ path }) => notifications.push(path),
+    });
+    const host = document.querySelector("#story-pie");
+    unwrap(chart.story.set([{ caption: "Select A.", selection: "a" }]));
+    chart.story.go(0);
+    row("a").click();
+    const detail = {
+      retried: chart.story.go(0), pressed: row("b").getAttribute("aria-pressed"),
+      text: host.querySelector(".gp-detail").textContent,
+    };
+    openOtherDetail = false;
+    const deep = unwrap(model.activate(model.initialState, shelf.id)).state;
+    unwrap(chart.story.set([{ caption: "Show the shelf.", view: deep }]));
+    row("a").focus();
+    host.addEventListener("focusin", () => chart.story.clear(), { once: true });
+    const shown = chart.story.go(0);
+    return { detail, shown, notifications, path: chart.getState().path, current: chart.story.current() };
+  });
+  assert.deepEqual(report, {
+    detail: { retried: false, pressed: "true", text: "b" },
+    shown: false, notifications: [["root", "shelf"]], path: ["root", "shelf"], current: null,
+  });
+});
+
 for (const [name, options, motion] of [
   ["prefers-reduced-motion", { reducedMotion: "reduce" }, { stories: true }],
   ["level reduced", { reducedMotion: "no-preference" }, { stories: true, level: "reduced" }],

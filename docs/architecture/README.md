@@ -604,6 +604,8 @@ the current model: an invalid step returns `false` without applying its panel,
 selection or caption. If a detail-clear callback supersedes the move, the old
 step cannot overwrite the callback's changes. On a successful story-driven
 panel change, `onStateChange` runs after selection and caption are committed.
+If restoring focus cancels the story but leaves the new panel active,
+`onStateChange` still reports that panel change.
 Install a new story for a different hierarchy, even if it
 reuses record IDs. Globe views are camera views and selection is a feature ID
 (the camera flies for 650 ms). Pie and globe reject `highlights`. Lineage,
