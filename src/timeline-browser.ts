@@ -1483,13 +1483,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     markOnScreen();
   }
   stubs.addEventListener("focusout", ({ target }) => {
-    const endpoint = target instanceof HTMLButtonElement && target.classList.contains("gt-show-endpoint");
-    if (!endpoint && !onScreenToggle.checked) return;
+    if (target instanceof HTMLButtonElement && target.classList.contains("gt-show-endpoint")) {
+      queueMicrotask(() => { if (!signal.aborted) updateEndpointVisibility?.(); });
+    }
+    if (!onScreenToggle.checked) return;
     // Native Tab may not have focused its destination when a focusout microtask runs.
     requestAnimationFrame(() => {
-      if (signal.aborted) return;
-      if (endpoint) updateEndpointVisibility?.();
-      if (onScreenToggle.checked) markOnScreen();
+      if (!signal.aborted && onScreenToggle.checked) markOnScreen();
     });
   }, { signal });
   let panned = false;
