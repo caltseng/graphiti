@@ -96,7 +96,8 @@ and the browser `mountTimeline3D(host, model, options)`; load
   `onViewChange` without rebuilding geometry. In fallback, `reveal` selects
   the record but returns `false` because it cannot frame it, and `refreshTheme`
   saves the palette for the next scene. After context restoration, **Retry 3D**
-  uses the latest selection and palette. If the initial scene could not be
+  uses the latest model, selection and palette, including a model the host
+  supplied synchronously from `onFallback`. If the initial scene could not be
   built, updating with a supported model starts 3D again if WebGL2 is available.
 
 ## Pie adapter

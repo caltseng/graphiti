@@ -596,11 +596,13 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
           if (available) {
             try { spatial.update(next); } catch (error) { fallback(error instanceof Error ? error : new Error(String(error))); }
           }
+          // The fallback callback can replace the model or destroy the mount.
+          if (destroyed || scene !== next) return;
           refreshLabels(next);
         } else {
           startSpatial(next);
         }
-        if (destroyed) return;
+        if (destroyed || scene !== next) return;
         showSelection(hadDetailFocus);
         if (hadDetailFocus && inspector.hidden) focusControl(available ? stage : summary);
         queueOverlay();

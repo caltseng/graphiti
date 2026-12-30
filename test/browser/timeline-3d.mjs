@@ -159,6 +159,9 @@ test("3D-T/02/04/05: density collapse and expansion, keyboard, isolated lifecycl
     }, options);
     if (!uncited.ok) throw new Error(JSON.stringify(uncited.diagnostics));
     window.uncitedModel = uncited.value;
+    const replacement = createTimeline({ nodes: [node("delta", "Delta survey", "2000-01-01")], edges: [] }, options);
+    if (!replacement.ok) throw new Error(JSON.stringify(replacement.diagnostics));
+    window.disjointModel = replacement.value;
     window.makeProbe = (id, extra = {}, model = result.value) => {
       const host = document.createElement("div");
       host.id = id;
@@ -317,6 +320,33 @@ test("3D-T/02/04/05: density collapse and expansion, keyboard, isolated lifecycl
   await oversized.getByRole("heading", { name: "Alpha survey", exact: true }).waitFor();
   assert.equal(await oversized.getByRole("button", { name: "Reveal in 3D" }).isEnabled(), true);
   await page.waitForFunction(() => window.oversized.locate({ kind: "node", id: "a" }));
+
+  const upload = page.locator("#probe-upload");
+  assert.equal(await page.evaluate(() => {
+    const probe = window.makeProbe("probe-upload", {
+      onFallback: (error) => {
+        if (error.message !== "Synthetic upload failure") throw error;
+        probe.update(window.disjointModel);
+      },
+    });
+    const canvas = document.querySelector("#probe-upload canvas");
+    const gl = canvas.getContext("webgl2");
+    const createBuffer = gl.createBuffer;
+    gl.createBuffer = () => { throw new Error("Synthetic upload failure"); };
+    try {
+      probe.update(window.citationModel);
+    } finally {
+      gl.createBuffer = createBuffer;
+    }
+    window.uploadProbe = probe;
+    canvas.dispatchEvent(new Event("webglcontextrestored"));
+    return probe.available;
+  }), false);
+  const deltaLabel = upload.locator(".gt3d-overlay .gt-node-label").filter({ hasText: "Delta survey" });
+  await deltaLabel.waitFor({ state: "attached" });
+  await upload.getByRole("button", { name: "Retry 3D" }).click();
+  await page.waitForFunction(() => window.uploadProbe.locate({ kind: "node", id: "delta" }));
+  await deltaLabel.waitFor();
 
   const teardown = await page.evaluate(() => {
     const destroyed = window.makeProbe("probe-destroyed", {}, window.huge);
