@@ -66,7 +66,7 @@ export type StoryAdapter<Step> = {
   tryShow?: never;
 } | {
   /** Apply or refuse a step before publishing progress, including when retrying the current step. */
-  tryShow(step: Step, animate: boolean, earlier: readonly Step[]): boolean;
+  tryShow(step: Step, animate: boolean, earlier: readonly Step[], isCurrent: () => boolean): boolean;
 });
 
 const stepKeys = new Set(["title", "caption", "view", "selection", "highlights"]);
@@ -128,6 +128,7 @@ export function bindStory<Step extends StoryStep<unknown, unknown>>(
   let steps: readonly Step[] = [];
   let options: StoryOptions = {};
   let index: number | null = null;
+  let checkedProgress = 0;
   let destroyed = false;
   let mounted: {
     panel: HTMLElement; buttons: HTMLButtonElement[]; previous: HTMLButtonElement; next: HTMLButtonElement;
@@ -230,8 +231,11 @@ export function bindStory<Step extends StoryStep<unknown, unknown>>(
     if (adapter.tryShow) {
       const panel = mounted;
       const step = steps[at]!;
-      if (!adapter.tryShow(step, settings.level() === "full", steps.slice(0, at)) ||
-        mounted !== panel) return false;
+      const progress = checkedProgress;
+      const isCurrent = () => mounted === panel && checkedProgress === progress;
+      if (!adapter.tryShow(step, settings.level() === "full", steps.slice(0, at), isCurrent) ||
+        !isCurrent()) return false;
+      checkedProgress++;
       index = at;
       paintControls();
       if (panel.caption.textContent !== text(step)) panel.caption.textContent = text(step);

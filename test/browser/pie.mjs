@@ -717,7 +717,8 @@ test("M3: pie story progress follows the actual panel and leaf through drill and
     const channel = record("channel", "root", "Open channel", numeric(40));
     const basin = record("basin", "shelf", "Inshore basin", numeric(60));
     const original = makeModel([survey, shelf, channel, basin], "coast");
-    const chart = mount("story-pie", original, { motion: { stories: true } });
+    let afterMove;
+    const chart = mount("story-pie", original, { motion: { stories: true }, onStateChange: () => afterMove?.() });
     const host = document.querySelector("#story-pie");
     const deep = unwrap(original.activate(original.initialState, shelf.id)).state;
     unwrap(chart.story.set([
@@ -763,8 +764,14 @@ test("M3: pie story progress follows the actual panel and leaf through drill and
     unwrap(chart.story.set([{ caption: "Start on the shelf.", selection: basin.id }]));
     unwrap(chart.back());
     const startsDrilled = observe(chart.story.go(0));
+    unwrap(chart.back());
+    afterMove = () => {
+      unwrap(chart.story.set([{ caption: "A new story on the shelf." }]));
+      chart.story.go(0);
+    };
+    const superseded = observe(chart.story.go(0));
     return { entered, drilled, backed, retried, rejectedUpdate, retained, wrongPanel, rejectedRetry,
-      removed, rejectedPanel, reused, off, reenabled, newStory, startsDrilled };
+      removed, rejectedPanel, reused, off, reenabled, newStory, startsDrilled, superseded };
   });
   const rootStep = { shown: true, current: 0, path: ["root"], pressed: "channel", caption: "Open channel on the survey." };
   const drillStep = { shown: true, current: 1, path: ["root", "shelf"], pressed: "basin", caption: "Inshore basin on the shelf." };
@@ -776,6 +783,7 @@ test("M3: pie story progress follows the actual panel and leaf through drill and
     removed: unstarted, rejectedPanel: unstarted, reused: unstarted, off: { ...unstarted, caption: null }, reenabled: unstarted,
     newStory: { ...rootStep, caption: "Open channel on the river." },
     startsDrilled: { ...drillStep, current: 0, caption: "Start on the shelf." },
+    superseded: { ...drillStep, shown: false, current: 0, pressed: null, caption: "A new story on the shelf." },
   });
 });
 

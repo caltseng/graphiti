@@ -729,7 +729,7 @@ export function mountPieWithPresentation<R extends PieRecord>(
       }
       if (step.highlights !== undefined) reject(`${field}.highlights`, "Pie stories emphasize a record through selection.");
     },
-    tryShow(step, _animate, earlier) {
+    tryShow(step, _animate, earlier, isCurrent) {
       if (state.hierarchyId !== storyStart.hierarchyId) return false;
       const target = step.view ?? (step.selection !== undefined ? inherited(earlier) ?? storyStart : state);
       if (!isState(target)) return false;
@@ -738,11 +738,12 @@ export function mountPieWithPresentation<R extends PieRecord>(
       if (!samePath(state, target)) {
         const currentModel = model;
         const moved = apply(target, model, radii, undefined, undefined, false, true);
-        if (!moved.ok || disposed || model !== currentModel || !samePath(state, target)) return false;
+        if (!moved.ok || !isCurrent() || model !== currentModel || !samePath(state, target)) return false;
       }
       if (step.selection !== undefined) {
         changes.stop();
         clearSelection();
+        if (!isCurrent()) return false;
         selected = step.selection ?? undefined;
         syncSelection();
       }
