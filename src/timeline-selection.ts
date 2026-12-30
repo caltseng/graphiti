@@ -120,6 +120,7 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
   };
   const edgeType = (edge: E) => meaningful(options.edgeTypeLabel?.(edge)?.trim() || kindLabel(edge.kind)) || "Relationship";
   const phrase = (edge: E) => meaningful(options.presentationData?.relationshipPhrase?.(edge)?.trim() ?? "");
+  const edgeNarrative = (edge: E) => meaningful(options.edgeLabel?.(edge).trim() ?? "");
   const mergerWording = (edge: E, supplied = phrase(edge)) => {
     const entry = edges.get(edge.id);
     return entry && presentation.mergerWording?.(entry, supplied);
@@ -128,7 +129,7 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
     const supplied = phrase(edge);
     const merger = mergerWording(edge, supplied);
     if (supplied && !merger) return supplied;
-    const title = meaningful(options.edgeLabel?.(edge).trim() ?? "");
+    const title = edgeNarrative(edge);
     return merger ? title || `${merger.qualifier}${merger.phrase}` : title || edgeType(edge);
   };
   const edgeName = (edge: E) => {
@@ -266,7 +267,8 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
   const getView = () => parseTimelineView(readView());
   return {
     inspector, catalogue, summary, active, focusedKey, findButton, focusControl, action, list,
-    labelOf, nodeName, node: (id: string) => nodes.get(id), edgeType, phrase, mergerWording, edgeTitle, edgeName, edgeButton, incident, setPressed,
+    labelOf, nodeName, node: (id: string) => nodes.get(id), edgeType, phrase, mergerWording,
+    edgeNarrative, edgeTitle, edgeName, edgeButton, incident, setPressed,
     closeDetails, openDetails, showSelection, refreshCatalogue, getView,
     notify: () => options.onViewChange?.(getView()),
     setOrigin: (control: HTMLElement | undefined) => { origin = control; },

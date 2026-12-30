@@ -109,7 +109,8 @@ Named-lineage merger captions, generated connector titles, selection details, an
 list entries say `may have merged into` for a reference merger without a more
 specific phrase, and `merged into` for a definite merger. Reference mergers
 retain custom phrases, marked `Unconfirmed:` unless the phrase already uses
-`may have merged into`. Explicit host connector or detail titles remain intact.
+`may have merged into`. Explicit host connector or detail titles remain intact;
+the list also retains a host title when no relationship phrase is supplied.
 It includes the source short/full name unless that source's complete, readable
 header is already visible. At overview, curated landmarks use their supplied
 name; member-level captions never prefix a duplicate landmark sentence. The full

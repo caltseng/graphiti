@@ -626,7 +626,8 @@ test("Named merger wording keeps qualified predecessors distinct across surfaces
     document.querySelector("main").prepend(host);
     host.timeline = mountTimeline(host, timeline.value, {
       nodeLabel: node => node.id, namedLineage: { defaultOrientation: "horizontal" },
-      edgeLabel: edge => edge.source === "Coastal" ? "Coastal reportedly joined Union" : "",
+      edgeLabel: edge => edge.source === "Coastal" ? "Coastal reportedly joined Union" :
+        edge.source === "Eastern" ? "is tentatively associated with" : "",
       presentationData: {
         eras: [{ lane, title: "Union era", start: date(1980), end: date(2009) }],
         relationshipPhrase: edge => edge.phrase,
@@ -671,9 +672,10 @@ test("Named merger wording keeps qualified predecessors distinct across surfaces
   for (const [i, [source, phrase]] of cases.entries()) {
     const prefix = phrase.startsWith("Unconfirmed: ") ? "Unconfirmed: " : "";
     const sentence = `${prefix}${source} ${phrase.slice(prefix.length)} Union`;
-    assert.equal(listed[i], `${sentence}.`);
+    assert.equal(listed[i], source === "Eastern" ? "Eastern is tentatively associated with Union." : `${sentence}.`);
     assert.equal(titles.get(source).split(" \u00b7 ")[0],
-      source === "Coastal" ? "Coastal reportedly joined Union" : sentence);
+      source === "Coastal" ? "Coastal reportedly joined Union" :
+        source === "Eastern" ? "is tentatively associated with" : sentence);
   }
 });
 

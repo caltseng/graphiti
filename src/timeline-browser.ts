@@ -411,7 +411,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const {
     inspector, active, focusedKey, findButton, focusControl, getView: clone,
     action, closeDetails, openDetails, setOrigin: rememberOrigin, labelOf, edgeType, phrase, mergerWording,
-    edgeTitle, edgeName, edgeButton, node: nodeById, list, incident, setPressed, showSelection: renderSelection,
+    edgeNarrative, edgeTitle, edgeName, edgeButton, node: nodeById, list, incident, setPressed, showSelection: renderSelection,
     replaceModel,
   } = bindTimelineSelection(root, model, options, () => view, {
     fallbackFocus: () => presentation === "relationships" ? picker : viewport,
@@ -1313,10 +1313,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const citations = record ? options.edgeCitations?.(record) : node ? options.nodeCitations?.(node) : undefined;
       const resolved = citations?.length ? resolveCitations(citations) : undefined;
       const endpointIds = record ? [...new Set([record.source, record.target])].filter((endpointId) => nodeById(endpointId)?.bounds) : [];
-      const merger = record && mergerWording(record);
-      const relation = record && (merger?.phrase ?? (phrase(record) || edgeTitle(record)));
+      const supplied = record ? phrase(record) : "";
+      const merger = record && mergerWording(record, supplied);
+      const narrative = record && merger && !supplied ? edgeNarrative(record) : "";
+      const relation = record && (narrative || merger?.phrase || supplied || edgeTitle(record));
+      const qualifier = narrative ? "" : merger?.qualifier ?? "";
       const content = JSON.stringify([describePlacement(placement), record
-        ? [merger?.qualifier, labelOf(record.source), relation, labelOf(record.target)] : labelOf(id),
+        ? [qualifier, labelOf(record.source), relation, labelOf(record.target)] : labelOf(id),
       resolved, endpointIds.map((endpointId) => labelOf(endpointId)), detailsEnabled]);
       const row = reused ?? el(doc, "li", kind === "edge" ? "gt-transition" : "gt-entry");
       const control = reused?.querySelector<HTMLButtonElement>("button[data-gt-action]") ?? action(kind, id, "", "");
@@ -1340,7 +1343,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           if (verified) time.dataset.day = String(date.firstDay);
         }
         if (record) {
-          control.append(time, ` \u00b7 ${merger?.qualifier ?? ""}`, el(doc, "span", "gt-relationship-name", labelOf(record.source)),
+          control.append(time, ` \u00b7 ${qualifier}`, el(doc, "span", "gt-relationship-name", labelOf(record.source)),
             ` ${relation} `, el(doc, "span", "gt-relationship-name", labelOf(record.target)), ".");
         } else control.append(time, " \u00b7 ", el(doc, "span", "gt-entry-name", labelOf(id)), ".");
         row.append(citedControl(control, resolved));
