@@ -223,11 +223,21 @@ export function bindStory<Step extends StoryStep<unknown, unknown>>(
   function go(at: number): boolean {
     if (!mounted || !Number.isInteger(at) || at < 0 || at >= steps.length) return false;
     if (at === index) return true;
+    const step = steps[at]!;
+    const shown = index;
+    const shownCaption = mounted.caption.textContent;
     index = at;
     paintControls();
-    const step = steps[at]!;
     mounted.caption.textContent = text(step);
-    adapter.show(step, settings.level() === "full", steps.slice(0, at));
+    try {
+      adapter.show(step, settings.level() === "full", steps.slice(0, at));
+    } catch (error) {
+      // A step the chart could not show is not the current step; a retry shows it again.
+      index = shown;
+      paintControls();
+      if (mounted) mounted.caption.textContent = shownCaption;
+      throw error;
+    }
     return true;
   }
 

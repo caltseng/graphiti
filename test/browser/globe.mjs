@@ -718,7 +718,8 @@ test("M3: globe stories fly between steps, input stops the flight, and reduced m
     const marker = (id, longitude) => ({ id, label: id, geometry: { type: "point", point: { longitude, latitude: 0 } } });
     const host = document.createElement("div");
     document.querySelector("main").append(host);
-    const chart = mountGlobe(host, { features: [marker("west", -15), marker("east", 45)], motion: { stories: false } });
+    const data = [marker("west", -15), marker("east", 45)];
+    const chart = mountGlobe(host, { features: data, motion: { stories: false } });
     const steps = [
       { caption: "West", view: { longitude: -15, latitude: 0, zoom: 1.5 }, selection: "west" },
       { caption: "East", view: { longitude: 45, latitude: 10, zoom: 2 }, selection: "east" },
@@ -742,9 +743,30 @@ test("M3: globe stories fly between steps, input stops the flight, and reduced m
     chart.story.go(0);
     const jumped = chart.getView();
     const pressed = host.querySelector("button[aria-pressed=true]")?.value;
+    // A rejected update leaves the story on the accepted snapshot, even after the caller mutates its input.
+    const observe = () => {
+      const box = host.querySelector("canvas").getBoundingClientRect();
+      return {
+        current: chart.story.current(),
+        pressed: host.querySelector("button[aria-pressed=true]")?.value,
+        caption: host.querySelector(".graphiti-globe-story-caption")?.textContent,
+        centre: chart.hitTest({ x: box.width / 2, y: box.height / 2 })?.id,
+      };
+    };
+    chart.story.go(1);
+    data[0].geometry.point.latitude = 100;
+    let rejected = false;
+    try { chart.update(data); } catch { rejected = true; }
+    const first = { go: chart.story.go(0), ...observe() };
+    chart.story.go(1);
+    const retry = { go: chart.story.go(0), ...observe() };
+    chart.update([marker("west", 30), marker("east", 45), marker("south", 90)]);
+    chart.story.go(1);
+    const replaced = { go: chart.story.go(0), ...observe(), markers: host.querySelectorAll("button[aria-pressed]").length };
     chart.setMotion({ stories: false });
     return { invalid: invalid.ok ? [] : invalid.diagnostics.map(({ field }) => field), accepted, off, moving, stopped,
-      jumped, pressed, removed: host.querySelectorAll(".graphiti-globe-story").length };
+      jumped, pressed, rejected, first, retry, replaced,
+      removed: host.querySelectorAll(".graphiti-globe-story").length };
   });
   assert.deepEqual(report.invalid, ["steps[0].view", "steps[0].selection"]);
   assert.equal(report.accepted, true);
@@ -753,5 +775,11 @@ test("M3: globe stories fly between steps, input stops the flight, and reduced m
   assert.deepEqual(report.stopped, report.moving);
   assert.deepEqual(report.jumped, { longitude: -15, latitude: 0, zoom: 1.5 });
   assert.equal(report.pressed, "west");
+  assert.equal(report.rejected, true, "an out-of-range marker update is rejected");
+  const west = { go: true, current: 0, pressed: "west", caption: "West", centre: "west" };
+  assert.deepEqual(report.first, west, "the first step selects the accepted west marker");
+  assert.deepEqual(report.retry, west, "returning to the step selects it again");
+  assert.deepEqual(report.replaced, { go: true, current: 0, pressed: "west", caption: "West", centre: undefined, markers: 3 },
+    "a legitimate replacement moves the selected marker off the step view");
   assert.equal(report.removed, 0);
 });
