@@ -44,7 +44,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json && node scripts/build-static.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "npm run build && node --test test/*.test.mjs",
+    "test": "npm run build && node scripts/test-unit.mjs",
     "demo": "npm run build && node demo/server.mjs",
     "test:package": "node test/package-smoke.mjs",
     "benchmark": "node test/browser/gallery-benchmark.mjs",
