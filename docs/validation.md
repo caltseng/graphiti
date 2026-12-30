@@ -1894,7 +1894,8 @@ catalogue selections and host callbacks, a theme change, Reveal without a
 scene, and restoration with a supported replacement. The existing oversized
 update check confirms the last valid plotted view is retained. A simulated
 buffer allocation failure also checks that when the fallback callback supplies
-a different model, Retry restores that model's geometry and overlay labels.
+a different model, the host is notified once that its selection was removed,
+and Retry restores the replacement model's geometry and overlay labels.
 
 After the fallback fix, the quick 3D gallery benchmark (headless Chromium
 145.0.7632.6 with SwiftShader on Windows, 1280 x 900 at scale 1) measured
@@ -1908,6 +1909,10 @@ measured 66.6-95.2 ms maximum cold switch, 16.7-16.8 ms orbit frame interval
 p95, and 32.2-54.1 ms selection p95 across the six workloads. Each met the
 observational targets with five cold switches, three 10-second orbits, and
 20 selections per workload.
+
+After the nested replacement notification fix, the quick benchmark in the same
+browser and viewport met all six workloads' observational targets: 52.9-93.4 ms
+cold switch, 16.7-16.8 ms orbit frame interval p95, and 22.1-52.6 ms selection p95.
 
 `npm run test:browser:spatial` separately exercises the private WebGL2
 foundation; it does not measure real-display

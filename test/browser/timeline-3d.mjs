@@ -162,6 +162,9 @@ test("3D-T/02/04/05: density collapse and expansion, keyboard, isolated lifecycl
     const replacement = createTimeline({ nodes: [node("delta", "Delta survey", "2000-01-01")], edges: [] }, options);
     if (!replacement.ok) throw new Error(JSON.stringify(replacement.diagnostics));
     window.disjointModel = replacement.value;
+    const upload = createTimeline({ nodes: [node("echo", "Echo survey", "2000-01-01")], edges: [] }, options);
+    if (!upload.ok) throw new Error(JSON.stringify(upload.diagnostics));
+    window.uploadModel = upload.value;
     window.makeProbe = (id, extra = {}, model = result.value) => {
       const host = document.createElement("div");
       host.id = id;
@@ -323,18 +326,21 @@ test("3D-T/02/04/05: density collapse and expansion, keyboard, isolated lifecycl
 
   const upload = page.locator("#probe-upload");
   assert.equal(await page.evaluate(() => {
+    window.uploadSelections = [];
     const probe = window.makeProbe("probe-upload", {
+      onViewChange: ({ selection }) => window.uploadSelections.push(selection?.id ?? null),
       onFallback: (error) => {
         if (error.message !== "Synthetic upload failure") throw error;
         probe.update(window.disjointModel);
       },
     });
+    probe.reveal({ kind: "node", id: "a" });
     const canvas = document.querySelector("#probe-upload canvas");
     const gl = canvas.getContext("webgl2");
     const createBuffer = gl.createBuffer;
     gl.createBuffer = () => { throw new Error("Synthetic upload failure"); };
     try {
-      probe.update(window.citationModel);
+      probe.update(window.uploadModel);
     } finally {
       gl.createBuffer = createBuffer;
     }
@@ -342,6 +348,8 @@ test("3D-T/02/04/05: density collapse and expansion, keyboard, isolated lifecycl
     canvas.dispatchEvent(new Event("webglcontextrestored"));
     return probe.available;
   }), false);
+  assert.deepEqual(await page.evaluate(() => window.uploadSelections), ["a", null]);
+  assert.equal(await upload.locator(".gt3d-announce").textContent(), "The selected record was removed.");
   const deltaLabel = upload.locator(".gt3d-overlay .gt-node-label").filter({ hasText: "Delta survey" });
   await deltaLabel.waitFor({ state: "attached" });
   await upload.getByRole("button", { name: "Retry 3D" }).click();

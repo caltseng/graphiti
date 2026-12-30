@@ -80,6 +80,7 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
   let view: TimelineView = options.initialView
     ? updateTimelineView(parseTimelineView(options.initialView), timeline).view
     : resetTimelineView(timeline, emptyDomain);
+  let replacementBaseline: TimelineView | undefined;
 
   const root = el(doc, "div", "graphiti-timeline gt3d");
   root.setAttribute("role", "region");
@@ -585,29 +586,40 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
         const result = updateTimelineView(view, replacement);
         const next = buildTimelineScene(replacement, { palette, selection: result.view.selection });
         const hadDetailFocus = inspector.contains(active());
-        const prior = view;
-        timeline = replacement;
-        replaceModel(replacement);
-        view = result.view;
-        scene = next;
-        measured.clear();
-        refreshCatalogue();
-        if (spatial) {
-          if (available) {
-            try { spatial.update(next); } catch (error) { fallback(error instanceof Error ? error : new Error(String(error))); }
+        // Only the outermost replacement reports the final view to the host.
+        const prior = replacementBaseline ? undefined : view;
+        if (prior) replacementBaseline = prior;
+        try {
+          timeline = replacement;
+          replaceModel(replacement);
+          view = result.view;
+          scene = next;
+          measured.clear();
+          refreshCatalogue();
+          if (spatial) {
+            if (available) {
+              try { spatial.update(next); } catch (error) { fallback(error instanceof Error ? error : new Error(String(error))); }
+            }
+            // The fallback callback can replace the model or destroy the mount.
+            if (destroyed || scene !== next) return;
+            refreshLabels(next);
+          } else {
+            startSpatial(next);
           }
-          // The fallback callback can replace the model or destroy the mount.
           if (destroyed || scene !== next) return;
-          refreshLabels(next);
-        } else {
-          startSpatial(next);
+          showSelection(hadDetailFocus);
+          if (hadDetailFocus && inspector.hidden) focusControl(available ? stage : summary);
+          queueOverlay();
+        } finally {
+          if (prior) {
+            replacementBaseline = undefined;
+            if (!destroyed) {
+              const selectionChanged = !sameSelection(view.selection, prior.selection);
+              if (selectionChanged && view.selection === null) announce.textContent = "The selected record was removed.";
+              if (selectionChanged || view.domain.start !== prior.domain.start || view.domain.end !== prior.domain.end) notify();
+            }
+          }
         }
-        if (destroyed || scene !== next) return;
-        showSelection(hadDetailFocus);
-        if (hadDetailFocus && inspector.hidden) focusControl(available ? stage : summary);
-        queueOverlay();
-        if (result.selectionInvalidated) announce.textContent = "The selected record was removed.";
-        if (result.selectionInvalidated || view.domain.start !== prior.domain.start || view.domain.end !== prior.domain.end) notify();
       },
       destroy() {
         if (destroyed) return;
