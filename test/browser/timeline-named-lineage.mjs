@@ -627,7 +627,8 @@ test("Named merger wording keeps qualified predecessors distinct across surfaces
     host.timeline = mountTimeline(host, timeline.value, {
       nodeLabel: node => node.id, namedLineage: { defaultOrientation: "horizontal" },
       edgeLabel: edge => edge.source === "Coastal" ? "Coastal reportedly joined Union" :
-        edge.source === "Eastern" ? "is tentatively associated with" : "",
+        edge.source === "Eastern" ? "is tentatively associated with" :
+        edge.source === "Western" ? "Western merged into Union" : "",
       presentationData: {
         eras: [{ lane, title: "Union era", start: date(1980), end: date(2009) }],
         relationshipPhrase: edge => edge.phrase,
@@ -677,6 +678,14 @@ test("Named merger wording keeps qualified predecessors distinct across surfaces
       source === "Coastal" ? "Coastal reportedly joined Union" :
         source === "Eastern" ? "is tentatively associated with" : sentence);
   }
+  await host.evaluate(el => el.timeline.setView({
+    ...el.timeline.getView(), selection: { kind: "node", id: "Union" },
+  }));
+  await host.locator('[data-gt-lineage-node="Union"]').press("F2");
+  await inspector.getByRole("heading", { name: "Union", exact: true }).waitFor();
+  const eastern = inspector.getByRole("button", { name: /Eastern.*is tentatively associated with/ });
+  assert.match(await eastern.textContent(), /is tentatively associated with/);
+  assert.equal(await inspector.locator(".gt-story-phrase").textContent(), "merged into");
 });
 
 for (const orientation of ["horizontal", "vertical"]) for (const [width, height] of [[1440, 900], [1227, 870], [390, 844], [844, 390]]) {

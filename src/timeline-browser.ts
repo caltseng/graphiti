@@ -1001,11 +1001,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       [wire, (JSON.parse(wire.dataset.routeIds!) as string[]).some((id) => ids.has(id))] as const);
   });
   root.insertBefore(preview, detailsEnabled ? inspector : measure);
+  const storyPhrase = (edge: E) => mergerWording(edge)?.phrase ?? edgeTitle(edge);
   const refreshStory = () => {
     const selection = view.selection;
     if (!options.presentationData || presentation !== "calendar" || !selection) story = undefined;
-    else if (selection.kind === "node") story = selectedStory(timeline, selection.id, edgeTitle);
-    else if (story?.edges.has(selection.id)) story = selectedStory(timeline, story.anchor, edgeTitle);
+    else if (selection.kind === "node") story = selectedStory(timeline, selection.id, storyPhrase);
+    else if (story?.edges.has(selection.id)) story = selectedStory(timeline, story.anchor, storyPhrase);
     else story = undefined;
   };
   const storyPanel = () => story ? storySentences(story, {

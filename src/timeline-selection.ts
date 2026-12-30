@@ -135,9 +135,10 @@ export function bindTimelineSelection<N extends GraphNode, E extends GraphEdge>(
   const edgeName = (edge: E) => {
     const supplied = phrase(edge);
     const merger = mergerWording(edge, supplied);
-    if (merger) return `${merger.qualifier}${labelOf(edge.source)} ${merger.phrase} ${labelOf(edge.target)}`;
+    const narrative = merger && !supplied ? edgeNarrative(edge) : "";
+    if (merger && !narrative) return `${merger.qualifier}${labelOf(edge.source)} ${merger.phrase} ${labelOf(edge.target)}`;
     if (supplied) return `${labelOf(edge.source)} ${supplied} ${labelOf(edge.target)}`;
-    const title = edgeTitle(edge);
+    const title = narrative || edgeTitle(edge);
     const type = edgeType(edge);
     return `${labelOf(edge.source)} \u2192 ${labelOf(edge.target)} (${options.edgeTypeLabel && type !== title
       ? `${type}: ${title}` : title})`;
