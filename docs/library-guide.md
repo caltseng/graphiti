@@ -32,12 +32,15 @@ and [integrated gallery evidence](validation.md#integrated-3d-gallery-acceptance
 mounts, accept a typed `motion` option and expose `setMotion` for live updates.
 The 2D charts support opt-out entrances and pointer/keyboard feedback via
 `motion.entrance` and `motion.feedback`.
-For instance, `{ motion: { transitions: false } }` keeps timeline zoom and pie
-drill interactive but skips their animations. Full motion respects the reader's
-system preference. Timeline and ordinal lineage trace the selected card's
+Each key turns off only its own effect. For instance, `{ motion: { transitions: false } }`
+snaps pie drill/up, but a calendar timeline then shows its level change with the
+shorter `dataChanges` move, which is on by default. To stop all optional motion while keeping
+interaction, focus and final values, use `{ motion: { level: "off" } }`.
+With `level: "full"`, a reader's reduced-motion system preference still applies.
+Timeline and ordinal lineage trace the selected card's
 relationships; hosts can opt out with `setMotion({ trace: false })`.
-See the [defaults and diagnostics](architecture/README.md#chart-motion)
-and try **Chart motion settings** in the gallery.
+The [motion requirements](spec/motion-requirements.md) define each key; see the current
+[defaults and diagnostics](architecture/README.md#chart-motion) and try **Chart motion settings** in the gallery.
 The [timeline motion checks](validation.md#filtering-during-a-timeline-level-change)
 cover filtering both from rest and during a zoom transition.
 Enable **playback** there, then choose **Play history** on a 2D timeline.
