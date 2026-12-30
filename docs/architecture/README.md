@@ -661,7 +661,11 @@ The date axis is a non-scrolling overlay pinned to the top (horizontal) or left
 passes through it. Layout reserves its band so nothing starts hidden. Ticks come
 from `calendarTicks` (exported with `formatYear`, `formatCalendarDay` and
 `formatCalendarRange` from `graphiti/timeline`). Ticks snap to days, months,
-years, decades, centuries or millennia, chosen by zoom. Year-scale views label
+years, decades, centuries or millennia, chosen by zoom, with at most 400 ticks.
+`calendarTicks` takes UTC day offsets, not millisecond timestamps. It throws
+`RangeError` for endpoints outside the inclusive ECMAScript Date range
+(-100,000,000 to 100,000,000 days from 1970-01-01), or when the inputs cannot
+produce a finite, positive step. Year-scale views label
 years, not ISO days. Display years at or before astronomical year 0 read as
 `1 BCE`, `2 BCE` and so on; input dates remain 0001-9999. The optional
 `laneTitle(lane)` option returns a title per lane. Each non-blank title renders

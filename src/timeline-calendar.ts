@@ -22,6 +22,7 @@ const daySteps = [1, 2, 7, 14] as const;
 const monthSteps = [1, 2, 3, 6] as const;
 const yearSteps = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000] as const;
 const maximumTicks = 400;
+const maximumCalendarDay = 100_000_000; // ECMAScript Date's UTC range, in days from the epoch.
 
 /** First day of an astronomical year (year 0 is 1 BCE), month 1–12. */
 function dayOf(year: number, month = 1, date = 1): number {
@@ -66,12 +67,16 @@ function yearUnit(step: number): CalendarUnit {
  * Choose calendar-aligned ticks for a visible domain so that consecutive ticks are at least
  * `minSpacing` pixels apart on an axis of `pixels` length. Year-based steps label round historical
  * years on both sides of the era boundary (…, 200 BCE, 100 BCE, 100, 200, …).
+ * Throws RangeError for domains outside the UTC Date range or inputs without a finite, positive step.
  */
 export function calendarTicks(domain: TimeDomain, pixels: number, minSpacing = 88): CalendarTicks {
   const span = domain.end - domain.start;
   if (!Number.isFinite(span) || span <= 0 || !Number.isFinite(pixels) || pixels <= 0 ||
       !Number.isFinite(minSpacing) || minSpacing <= 0) {
     throw new RangeError("Calendar ticks need a finite domain with start before end and a positive axis length.");
+  }
+  if (domain.start < -maximumCalendarDay || domain.end > maximumCalendarDay) {
+    throw new RangeError("Calendar tick domain endpoints must be UTC day offsets within ±100,000,000 days of 1970-01-01.");
   }
   const perDay = pixels / span;
   const ticks: CalendarTick[] = [];
@@ -87,22 +92,27 @@ export function calendarTicks(domain: TimeDomain, pixels: number, minSpacing = 8
     return { unit: "day", step: dayStep, ticks };
   }
   const monthStep = monthSteps.find((step) => step * 28 * perDay >= minSpacing);
+  const first = partsOf(domain.start);
+  const last = partsOf(domain.end);
   if (monthStep !== undefined) {
-    const first = partsOf(domain.start);
-    let index = first.year * 12 + first.month - 1;
-    index = Math.floor(index / monthStep) * monthStep;
-    for (;; index += monthStep) {
+    // Skip an elapsed month boundary, including the partial month at Date's lower limit.
+    const firstIndex = first.year * 12 + first.month - 1 + Number(first.date > 1);
+    const lastIndex = last.year * 12 + last.month - 1;
+    for (let index = Math.ceil(firstIndex / monthStep) * monthStep;
+      index <= lastIndex && ticks.length < maximumTicks; index += monthStep) {
       const day = dayOf(Math.floor(index / 12), (((index % 12) + 12) % 12) + 1);
-      if (day > domain.end || ticks.length >= maximumTicks) break;
       push(day, "month");
     }
     return { unit: "month", step: monthStep, ticks };
   }
   const yearStep = yearSteps.find((step) => step * 365 * perDay >= minSpacing) ??
     10 ** Math.ceil(Math.log10(minSpacing / (365.2425 * perDay)));
+  if (!Number.isFinite(yearStep) || yearStep <= 0) {
+    throw new RangeError("Calendar ticks need a finite, positive calendar step.");
+  }
   const unit = yearUnit(yearStep);
-  const firstYear = partsOf(domain.start).year;
-  const lastYear = partsOf(domain.end).year;
+  const firstYear = first.year + Number(first.month !== 1 || first.date !== 1);
+  const lastYear = last.year;
   if (firstYear <= 0) {
     // BCE ticks at round historical years: astronomical 1 - k·step.
     const k = Math.min(Math.floor((1 - firstYear) / yearStep), maximumTicks);
