@@ -533,7 +533,8 @@ export function mountPieWithPresentation<R extends PieRecord>(
     const result = browserPanel(nextModel, next, nextRadii);
     if (!result.ok) return result;
     const changed = !samePath(state, next);
-    direction = changed && nextModel === model ? direction ??
+    const replaced = nextModel !== model;
+    direction = changed && !replaced ? direction ??
       (includesPath(state, next) ? "drill" : includesPath(next, state) ? "up" : undefined) : undefined;
     const oldInner = normalizedInnerRadius(radii);
     const oldSectors = direction && !plot.hidden && levelMotion.enabled() ? sectors(rendered) : undefined;
@@ -547,10 +548,11 @@ export function mountPieWithPresentation<R extends PieRecord>(
     const oldCitation = wasInside ? oldFocus?.closest<HTMLAnchorElement>(".graphiti-citations a") : undefined;
     const oldRow = oldCitation?.closest("li")?.querySelector<HTMLButtonElement>(".gp-row-action");
     const oldId = idOf(oldRow ?? oldFocus);
-    if (changed || nextModel !== model) clearSelection();
+    if (changed || replaced) clearSelection();
     model = nextModel;
     state = copyState(next);
     radii = { ...nextRadii };
+    if (replaced) story.resetProgress();
     render(result.value);
     rendered = result.value;
     const replacementCitation = oldCitation && !changed && matchingCitation(
@@ -704,33 +706,39 @@ export function mountPieWithPresentation<R extends PieRecord>(
     return typeof value === "object" && value !== null && typeof hierarchyId === "string" &&
       Array.isArray(path) && path.length > 0 && path.every((id) => typeof id === "string");
   };
+  let storyStart = copyState(state);
   const inherited = (earlier: readonly PieStoryStep[]) => [...earlier].reverse().find(({ view }) => view !== undefined)?.view;
+  const isLeaf = (level: PieState, selection: unknown, panel: PiePanel<R>) => {
+    if (typeof selection !== "string" || !panel.rows.some(({ id }) => id === selection)) return false;
+    const leaf = model.activate(level, selection);
+    return leaf.ok && leaf.value.kind === "detail";
+  };
   const story = bindStory<PieStoryStep>(root, motion, {
     check(step, field, reject, earlier) {
-      const target: unknown = step.view ?? inherited(earlier);
-      if (step.view !== undefined && !(isState(target) && browserPanel(model, target, radii).ok)) {
+      const target: unknown = step.view !== undefined ? step.view : inherited(earlier) ?? state;
+      const level = isState(target) ? target : undefined;
+      const panel = level && browserPanel(model, level, radii);
+      if (step.view !== undefined && !panel?.ok) {
         reject(`${field}.view`, "Expected a pie state in this model.");
       }
       const selection: unknown = step.selection;
       if (selection !== undefined && selection !== null) {
-        const level = isState(target) ? target : target === undefined ? state : undefined;
-        const panel = level && browserPanel(model, level, radii);
-        const leaf = level && typeof selection === "string" && panel?.ok &&
-          panel.value.rows.some(({ id }) => id === selection) ? model.activate(level, selection) : undefined;
-        if (!(leaf?.ok && leaf.value.kind !== "drill")) {
+        if (!(level && panel?.ok && isLeaf(level, selection, panel.value))) {
           reject(`${field}.selection`, "Expected a leaf record ID shown at that level, or null.");
         }
       }
       if (step.highlights !== undefined) reject(`${field}.highlights`, "Pie stories emphasize a record through selection.");
     },
-    show(step, _animate, earlier) {
-      // A selection-only step shows its record at the level the story last moved to.
-      const target = step.view ?? (step.selection ? inherited(earlier) : undefined);
-      if (target && !samePath(state, target)) {
-        // The level move uses the drill transition, which runs only at motion level full.
-        const deeper = target.hierarchyId === state.hierarchyId && target.path.length > state.path.length &&
-          state.path.every((id, at) => id === target.path[at]);
-        apply(target, model, radii, deeper ? "drill" : "up", undefined, false, true);
+    tryShow(step, _animate, earlier) {
+      if (state.hierarchyId !== storyStart.hierarchyId) return false;
+      const target = step.view ?? (step.selection !== undefined ? inherited(earlier) ?? storyStart : state);
+      if (!isState(target)) return false;
+      const panel = browserPanel(model, target, radii);
+      if (!panel.ok || (step.selection != null && !isLeaf(target, step.selection, panel.value))) return false;
+      if (!samePath(state, target)) {
+        const currentModel = model;
+        const moved = apply(target, model, radii, undefined, undefined, false, true);
+        if (!moved.ok || disposed || model !== currentModel || !samePath(state, target)) return false;
       }
       if (step.selection !== undefined) {
         changes.stop();
@@ -738,6 +746,7 @@ export function mountPieWithPresentation<R extends PieRecord>(
         selected = step.selection ?? undefined;
         syncSelection();
       }
+      return true;
     },
     interrupt() {
       levelMotion.stop();
@@ -756,7 +765,15 @@ export function mountPieWithPresentation<R extends PieRecord>(
 
   return { ok: true, value: {
     setMotion: motion.setMotion,
-    story: story.handle,
+    story: {
+      ...story.handle,
+      set(steps, options) {
+        const start = copyState(state);
+        const result = story.handle.set(steps, options);
+        if (result.ok) storyStart = start;
+        return result;
+      },
+    },
     getState: () => copyState(state),
     setState: (next) => apply(next),
     update: (nextModel, next = state, nextRadii = radii) => {

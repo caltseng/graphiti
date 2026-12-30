@@ -707,6 +707,78 @@ test("M3: pie stories show a level and selection without moving focus, and stay 
   assert.equal(report.removed, 0);
 });
 
+test("M3: pie story progress follows the actual panel and leaf through drill and data updates", async (t) => {
+  const page = await pageFor(t);
+  await setupProbes(page);
+  const report = await page.evaluate(() => {
+    const { mount, unwrap, makeModel, root, record, numeric } = window.pie;
+    const survey = root("Coastal survey", 100);
+    const shelf = { ...root("Shallow shelf", 60), id: "shelf", parentId: "root" };
+    const channel = record("channel", "root", "Open channel", numeric(40));
+    const basin = record("basin", "shelf", "Inshore basin", numeric(60));
+    const original = makeModel([survey, shelf, channel, basin], "coast");
+    const chart = mount("story-pie", original, { motion: { stories: true } });
+    const host = document.querySelector("#story-pie");
+    const deep = unwrap(original.activate(original.initialState, shelf.id)).state;
+    unwrap(chart.story.set([
+      { caption: "Open channel on the survey.", selection: channel.id },
+      { caption: "Inshore basin on the shelf.", view: deep, selection: basin.id },
+    ]));
+    const observe = (shown) => ({
+      shown, current: chart.story.current(), path: chart.getState().path,
+      pressed: host.querySelector(".gp-row-action[aria-pressed=true]")?.dataset.gpId ?? null,
+      caption: host.querySelector(".gp-story-caption")?.textContent ?? null,
+    });
+    const entered = observe(chart.story.next());
+    const drilled = observe(chart.story.next());
+    const backed = observe(chart.story.previous());
+    host.querySelector('.gp-row-action[data-gp-id="shelf"]').click();
+    const retried = observe(chart.story.go(0));
+    const rejectedUpdate = observe(chart.update(original, { ...deep, path: ["root", "missing"] }).ok);
+
+    // The same ID still exists, but only on the wrong panel; the valid shelf step survives.
+    const movedLeaf = makeModel([survey, shelf, basin, { ...channel, parentId: "shelf" }], "coast");
+    unwrap(chart.update(movedLeaf));
+    const retained = observe(chart.story.go(1));
+    const wrongPanel = observe(chart.story.previous());
+    const rejectedRetry = observe(chart.story.go(0));
+    const removedLeaf = makeModel([survey, shelf, basin], "coast");
+    unwrap(chart.update(removedLeaf, removedLeaf.initialState));
+    const removed = observe(chart.story.go(0));
+    const removedLevel = makeModel([survey, channel, { ...basin, parentId: "root" }], "coast");
+    unwrap(chart.update(removedLevel, removedLevel.initialState));
+    const rejectedPanel = observe(chart.story.go(1));
+
+    const replacement = makeModel([root("River survey", 100), channel], "river");
+    unwrap(chart.update(replacement, replacement.initialState));
+    const reused = observe(chart.story.go(0));
+    chart.setMotion({ stories: false });
+    const off = observe(chart.story.go(0));
+    chart.setMotion({ stories: true });
+    const reenabled = observe(chart.story.go(0));
+    unwrap(chart.story.set([{ caption: "Open channel on the river.", selection: channel.id }]));
+    const newStory = observe(chart.story.go(0));
+
+    unwrap(chart.update(original, deep));
+    unwrap(chart.story.set([{ caption: "Start on the shelf.", selection: basin.id }]));
+    unwrap(chart.back());
+    const startsDrilled = observe(chart.story.go(0));
+    return { entered, drilled, backed, retried, rejectedUpdate, retained, wrongPanel, rejectedRetry,
+      removed, rejectedPanel, reused, off, reenabled, newStory, startsDrilled };
+  });
+  const rootStep = { shown: true, current: 0, path: ["root"], pressed: "channel", caption: "Open channel on the survey." };
+  const drillStep = { shown: true, current: 1, path: ["root", "shelf"], pressed: "basin", caption: "Inshore basin on the shelf." };
+  const unstarted = { shown: false, current: null, path: ["root"], pressed: null, caption: "" };
+  assert.deepEqual(report, {
+    entered: rootStep, drilled: drillStep, backed: rootStep, retried: rootStep,
+    rejectedUpdate: { ...rootStep, shown: false },
+    retained: drillStep, wrongPanel: { ...drillStep, shown: false }, rejectedRetry: { ...drillStep, shown: false },
+    removed: unstarted, rejectedPanel: unstarted, reused: unstarted, off: { ...unstarted, caption: null }, reenabled: unstarted,
+    newStory: { ...rootStep, caption: "Open channel on the river." },
+    startsDrilled: { ...drillStep, current: 0, caption: "Start on the shelf." },
+  });
+});
+
 for (const [name, options, motion] of [
   ["prefers-reduced-motion", { reducedMotion: "reduce" }, { stories: true }],
   ["level reduced", { reducedMotion: "no-preference" }, { stories: true, level: "reduced" }],

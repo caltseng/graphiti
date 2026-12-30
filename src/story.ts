@@ -41,7 +41,7 @@ export interface StoryHandle<Step> {
    * leave the current story unchanged. Accepted while `stories` is off; nothing runs until it is on.
    */
   set(steps: readonly Step[], options?: StoryOptions): Result<undefined, StoryDiagnostic>;
-  /** Show a step by index. Returns false when stories are off, there is no such step or the chart is destroyed. */
+  /** Show a step by index. Returns false if unavailable, including when the chart no longer accepts the step. */
   go(index: number): boolean;
   next(): boolean;
   previous(): boolean;
@@ -53,16 +53,21 @@ export interface StoryHandle<Step> {
 
 export type StoryReject = (field: string, message: string) => void;
 
-export interface StoryAdapter<Step> {
+export type StoryAdapter<Step> = {
   /** Check chart-specific fields of a step against the current chart; `earlier` are the steps before it. */
   check(step: Step, field: string, reject: StoryReject, earlier: readonly Step[]): void;
-  /** Show a step. `animate` is true only at motion level full; reduced motion jumps. */
-  show(step: Step, animate: boolean, earlier: readonly Step[]): void;
   /** Stop a running step transition at its current value. */
   interrupt(): void;
   /** Remove story-owned emphasis when the story ends or stories turn off. */
   release(): void;
-}
+} & ({
+  /** Show a step. `animate` is true only at motion level full; reduced motion jumps. */
+  show(step: Step, animate: boolean, earlier: readonly Step[]): void;
+  tryShow?: never;
+} | {
+  /** Apply or refuse a step before publishing progress, including when retrying the current step. */
+  tryShow(step: Step, animate: boolean, earlier: readonly Step[]): boolean;
+});
 
 const stepKeys = new Set(["title", "caption", "view", "selection", "highlights"]);
 
@@ -222,6 +227,16 @@ export function bindStory<Step extends StoryStep<unknown, unknown>>(
 
   function go(at: number): boolean {
     if (!mounted || !Number.isInteger(at) || at < 0 || at >= steps.length) return false;
+    if (adapter.tryShow) {
+      const panel = mounted;
+      const step = steps[at]!;
+      if (!adapter.tryShow(step, settings.level() === "full", steps.slice(0, at)) ||
+        mounted !== panel) return false;
+      index = at;
+      paintControls();
+      if (panel.caption.textContent !== text(step)) panel.caption.textContent = text(step);
+      return true;
+    }
     if (at === index) return true;
     index = at;
     paintControls();
@@ -263,6 +278,12 @@ export function bindStory<Step extends StoryStep<unknown, unknown>>(
     } satisfies StoryHandle<Step>,
     /** The shown step, for repaints that rebuild marks. */
     shown: (): Step | undefined => mounted && index !== null ? steps[index] : undefined,
+    resetProgress() {
+      if (!mounted || index === null) return;
+      index = null;
+      paintControls();
+      mounted.caption.textContent = "";
+    },
     destroy() {
       unmount();
       destroyed = true;

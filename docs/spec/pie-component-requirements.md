@@ -73,6 +73,12 @@ Provide parent/reset and host breadcrumb composition for ancestor navigation,
 selection callbacks and a versioned serializable path/state contract.
 Hosts own router/history/search and alternate hierarchy choice.
 
+With [scroll stories](../architecture/README.md#scroll-stories), a selection-only
+step returns to its authored level, even after manual or story-driven drill.
+Only a step whose level and leaf are valid in the current hierarchy becomes
+current and announces its caption; a step from another hierarchy cannot select
+a reused ID. Replacing the model clears current progress, not the story list.
+
 **Accept when:** three levels, leaf detail, back/reset and restored paths behave
 consistently by keyboard and pointer; invalidated paths are explicitly reported.
 Below the root, the icon button is named **Up one level** to assistive technology

@@ -594,8 +594,14 @@ FLIP for 650 ms and fades HTML card and label emphasis through `opacity` for
 change instantly. Reduced motion jumps. Pointer,
 wheel or key input on the chart stops a running move where it is, and a new
 step retargets from the current position. Pie views are pie states and
-selection is a leaf record shown at that level (a selection-only step uses the
-nearest earlier step's level; the drill transition animates the level change); globe views are camera views and selection is a feature ID
+selection is a leaf record shown at that level. A selection-only step uses the
+nearest earlier explicit level or, if there is none, the active panel when
+`story.set` accepted the story. The drill transition animates the level change.
+After a successful model replacement, the story list stays but no step is
+current. Navigation or direct retry validates the target panel and leaf against
+the current model: a rejected step returns `false` and leaves the chart and
+caption unchanged. Install a new story for a different hierarchy, even if it
+reuses record IDs. Globe views are camera views and selection is a feature ID
 (the camera flies for 650 ms). Pie and globe reject `highlights`. Lineage,
 network and bars have no host-settable view and ignore the key.
 
