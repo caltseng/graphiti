@@ -44,7 +44,7 @@ export function mountPie3D<R extends PieRecord>(
   let scene: PieScene | undefined;
   let displayMode = () => {};
   let refresh = () => {};
-  let focusEquivalent = () => {};
+  let focusEquivalent = (_category?: string) => {};
   let chartRoot: HTMLElement;
   const result = mountPieWithPresentation(host, model, options, ({ root, plot, activate, layout, setPlotVisible }) => {
     chartRoot = root;
@@ -93,9 +93,10 @@ export function mountPie3D<R extends PieRecord>(
           + (row.value.kind === "numeric" ? "" : row.value.reason)
         : "Exact labels and values for every category are in the list below.";
     };
-    const focusList = () => {
+    const focusList = (category?: string) => {
       const buttons = [...root.querySelectorAll<HTMLButtonElement>(".gp-row-action")];
-      (buttons.find((node) => node.dataset.gpId === highlighted) ?? buttons[0])?.focus({ preventScroll: true });
+      (buttons.find((node) => node.dataset.gpId === category) ??
+        buttons.find((node) => node.dataset.gpId === highlighted) ?? buttons[0])?.focus({ preventScroll: true });
     };
     focusEquivalent = focusList;
     displayMode = () => {
@@ -185,6 +186,8 @@ export function mountPie3D<R extends PieRecord>(
       if (destroyed || next === "3d" && !available && spatial) return false;
       const active = activeIn(chartRoot);
       const owned = active !== null && chartRoot.contains(active);
+      const category = owned && active?.matches(".gp-callouts button[data-gp-id]")
+        ? active.getAttribute("data-gp-id") ?? undefined : undefined;
       const changed = mode !== next;
       mode = next;
       if (next === "3d" && !spatial) refresh();
@@ -193,7 +196,7 @@ export function mountPie3D<R extends PieRecord>(
         const current = activeIn(chartRoot);
         if (!current || current === active || current === chartRoot.ownerDocument.body) {
           if (!chartRoot.contains(active) || active.closest("[hidden]")) {
-            focusEquivalent();
+            focusEquivalent(category);
           }
         }
       }

@@ -143,8 +143,9 @@ and `onFallback`. The returned instance retains `getState`, `setState`,
 Mode switches preserve focus on visible controls. The detail panel changes
 layout without moving in the DOM, preserving focus even inside a custom
 detail component's shadow root. If the focused control within the
-pie is hidden or removed, focus moves to the highlighted exact-value row, or
-the first row. Focus outside the pie is left alone, including in open and
+pie is hidden or removed, focus moves to the matching exact-value row for a
+category callout, otherwise to the highlighted or first row. Focus outside
+the pie is left alone, including in open and
 closed shadow roots.
 
 - **Geometry.** Model angles map clockwise from twelve o'clock to the XZ

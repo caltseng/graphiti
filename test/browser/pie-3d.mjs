@@ -89,16 +89,24 @@ test("3D-P/04: mode changes preserve or restore chart focus without stealing out
       chart.setMode("3d");
       const detailIn3d = detailRoot.activeElement === detailButton;
       const detailLayout = narrow > 0 && narrow < wide && detail.getBoundingClientRect().width === wide;
+      chart.setMode("2d");
+      const callout = host.querySelector(".gp-callouts button[data-gp-id='ridge']");
+      callout.focus();
+      const calloutFocused = scope.activeElement === callout;
+      chart.setMode("3d");
+      const calloutRestored = scope.activeElement === host.querySelector(".gp-row-action[data-gp-id='ridge']");
       outside.focus();
       chart.setMode("2d");
       const untouched = scope.activeElement === outside;
       chart.destroy();
       wrapper.remove();
-      return { mounted, restored, retained, detailFocused, detailIn2d, detailIn3d, detailLayout, untouched };
+      return { mounted, restored, retained, detailFocused, detailIn2d, detailIn3d, detailLayout,
+        calloutFocused, calloutRestored, untouched };
     }, mode);
     assert.deepEqual(actual, {
       mounted: true, restored: true, retained: true, detailFocused: true,
-      detailIn2d: true, detailIn3d: true, detailLayout: true, untouched: true,
+      detailIn2d: true, detailIn3d: true, detailLayout: true,
+      calloutFocused: true, calloutRestored: true, untouched: true,
     }, mode);
   }
 });
