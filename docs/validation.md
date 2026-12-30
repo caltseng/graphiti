@@ -1072,8 +1072,9 @@ The initial count was zero before the fix despite visible rails and wires;
 afterward the list shows 11 rows in vertical view and 18 in horizontal view.
 The open list follows cross-scroll, retaining a wire that still crosses the
 plot while excluding one that has left it. A focused offscreen row remains
-until focus leaves without contributing to the count; removing its record
-and relationships refreshes the list and returns focus to the checkbox.
+until focus leaves without contributing to the count. Native Tab can move
+through a retained relationship row's endpoint controls; removing a focused
+record and its relationships refreshes the list and returns focus to the checkbox.
 The named-filter screenshot comparison covers this viewport, not 1440x900
 or phone width.
 

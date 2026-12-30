@@ -125,6 +125,23 @@ for (const orientation of ["vertical", "horizontal"]) {
     assert.ok(await count() > 0);
     assert.equal(await visibleRows.count(), await count());
 
+    await contextWire.locator("button[data-gt-action]").focus();
+    await plot.evaluate((el, cross) => { el[cross] = 100000; }, cross);
+    await nextFrame(page);
+    const endpoints = await contextWire.locator(".gt-show-endpoint").all();
+    assert.equal(endpoints.length, 2);
+    for (const endpoint of endpoints) {
+      await page.keyboard.press("Tab");
+      await nextFrame(page);
+      assert.ok(await endpoint.evaluate(el => el === document.activeElement));
+    }
+    await page.keyboard.press("Tab");
+    await nextFrame(page);
+    assert.ok(await contextWire.isHidden());
+    assert.equal(await visibleRows.count(), await count());
+
+    await plot.evaluate((el, cross) => { el[cross] = 0; }, cross);
+    await nextFrame(page);
     const sourceButton = source.locator("button[data-gt-action]");
     await sourceButton.focus();
     await plot.evaluate((el, cross) => { el[cross] = 100000; }, cross);
