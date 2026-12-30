@@ -783,3 +783,53 @@ test("M3: globe stories fly between steps, input stops the flight, and reduced m
     "a legitimate replacement moves the selected marker off the step view");
   assert.equal(report.removed, 0);
 });
+
+test("M3: a failed globe story show rolls back without overwriting a replacement story", async (t) => {
+  const page = await openPage(t);
+  const report = await page.evaluate(async () => {
+    const { mountGlobe } = await import("/dist/globe-browser.js");
+    const host = document.createElement("div");
+    document.querySelector("main").append(host);
+    const failure = new Error("Host rotation callback failed");
+    let replace = false;
+    let replacementAccepted = false;
+    const chart = mountGlobe(host, {
+      features: [],
+      motion: { stories: true, autoRotate: true, level: "full" },
+      onAutoRotateChange(rotating) {
+        if (rotating) return;
+        if (replace) replacementAccepted = chart.story.set([{ caption: "Replacement" }]).ok;
+        throw failure;
+      },
+    });
+    const observe = () => ({
+      current: chart.story.current(),
+      caption: host.querySelector(".graphiti-globe-story-caption").textContent,
+      active: host.querySelector("[aria-current=step]")?.textContent ?? null,
+    });
+    const failShow = () => {
+      chart.setAutoRotate(true);
+      try { chart.story.go(1); } catch (error) { return error === failure; }
+      return false;
+    };
+    chart.story.set([{ caption: "First" }, { caption: "Second", view: { longitude: 45, latitude: 0, zoom: 1 } }]);
+    chart.story.go(0);
+    const rejected = failShow();
+    const rolledBack = observe();
+    const retry = { go: chart.story.go(1), ...observe() };
+    chart.story.go(0);
+    replace = true;
+    const rejectedAfterReplacement = failShow();
+    const beforeReplacementStep = observe();
+    const replacementStep = { go: chart.story.go(0), ...observe() };
+    chart.destroy();
+    return { rejected, rolledBack, retry, rejectedAfterReplacement, replacementAccepted, beforeReplacementStep, replacementStep };
+  });
+  assert.equal(report.rejected, true);
+  assert.deepEqual(report.rolledBack, { current: 0, caption: "First", active: "First" });
+  assert.deepEqual(report.retry, { go: true, current: 1, caption: "Second", active: "Second" });
+  assert.equal(report.rejectedAfterReplacement, true);
+  assert.equal(report.replacementAccepted, true);
+  assert.deepEqual(report.beforeReplacementStep, { current: null, caption: "", active: null });
+  assert.deepEqual(report.replacementStep, { go: true, current: 0, caption: "Replacement", active: "Replacement" });
+});
