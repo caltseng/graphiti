@@ -50,18 +50,21 @@ async function connectorProbe(page, orientation, showLineageNote = true) {
     edges.push(...[1910, 1924, 1940, 1980].map((year, i) => ({
       id: `context-${i}`, source: `other-${i}`, target: `other-${20 + i}`, year, kind: "split",
     })));
-    const result = createTimeline({ nodes, edges }, {
-      lanes: { order: ["Harbor"], of: () => "Harbor" },
-      placementOf: node => ({ kind: "interval", start: date(node.year), end: { kind: "ongoing" } }),
-      edgePlacementOf: edge => ({ kind: "point", date: date(edge.year) }),
-      isStructural: () => true,
-    });
-    if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+    const makeModel = (nodes, edges) => {
+      const result = createTimeline({ nodes, edges }, {
+        lanes: { order: ["Harbor"], of: () => "Harbor" },
+        placementOf: node => ({ kind: "interval", start: date(node.year), end: { kind: "ongoing" } }),
+        edgePlacementOf: edge => ({ kind: "point", date: date(edge.year) }),
+        isStructural: () => true,
+      });
+      if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+      return result.value;
+    };
     const host = document.createElement("div");
     host.id = "connector-probe";
     host.style.setProperty("--gt-height", "calc(100dvh - 120px)");
     document.querySelector("main").prepend(host);
-    host.timeline = mountTimeline(host, result.value, {
+    host.timeline = mountTimeline(host, makeModel(nodes, edges), {
       nodeLabel: node => node.name, edgeLabel: edge => `Full recorded relationship ${edge.id}`,
       namedLineage: { defaultOrientation: orientation, eraNames: "full", showLineageNote }, inspector: false,
       presentationData: {
@@ -76,10 +79,77 @@ async function connectorProbe(page, orientation, showLineageNote = true) {
         ],
       },
     });
+    host.removeSource = () => host.timeline.update(makeModel(nodes.filter(node => node.id !== "source"),
+      edges.filter(edge => edge.source !== "source")));
   }, { orientation, showLineageNote });
   const host = page.locator("#connector-probe");
   await host.locator('[data-gt-reveal="overview"]').waitFor();
   return { host, plot: host.locator(".gt-viewport") };
+}
+
+for (const orientation of ["vertical", "horizontal"]) {
+  test(`Named On screen now follows rails, wires and model updates (${orientation}, P0-08)`, async t => {
+    const page = await pageFor(t, { viewport: { width: 1227, height: 870 }, deviceScaleFactor: 1.5 });
+    const { host, plot } = await connectorProbe(page, orientation);
+    await host.evaluate(el => document.body.replaceChildren(el));
+    const toggle = host.getByRole("button", { name: "Key and lists", exact: true });
+    const panel = host.getByRole("dialog", { name: "Key and lists" });
+    await toggle.click();
+    await panel.getByRole("button", { name: /^Harbor: New fellowships/ }).press("Enter");
+    await host.locator('[data-gt-reveal="churches"]').waitFor();
+    const cross = orientation === "vertical" ? "scrollLeft" : "scrollTop";
+    await plot.evaluate((el, cross) => {
+      const source = el.querySelector('[data-gt-lineage-node="source"]');
+      el[cross] = source[cross === "scrollLeft" ? "offsetLeft" : "offsetTop"];
+    }, cross);
+    await nextFrame(page);
+    const filter = panel.getByRole("checkbox", { name: /On screen now/ });
+    await filter.check();
+    const captureDir = process.env.GRAPHITI_LINEAGE_CAPTURES;
+    if (captureDir) {
+      await mkdir(captureDir, { recursive: true });
+      await page.mouse.move(0, 0);
+      await page.screenshot({ path: join(captureDir, `${orientation}-on-screen-now.png`) });
+    }
+    const row = (kind, id) => panel.locator(".gt-stubs li").filter({
+      has: page.locator(`button[data-gt-action='${JSON.stringify([kind, id])}']`),
+    });
+    const source = row("node", "source");
+    const wire = row("edge", "first");
+    const contextWire = row("edge", "context-0");
+    const count = async () => Number((await filter.evaluate(el => el.labels[0].textContent)).match(/\((\d+)\)/)[1]);
+    const visibleRows = panel.locator(".gt-stubs li:visible");
+    assert.ok(await source.isVisible());
+    assert.ok(await wire.isVisible());
+    assert.ok(await contextWire.isVisible());
+    assert.ok(await count() > 0);
+    assert.equal(await visibleRows.count(), await count());
+
+    const sourceButton = source.locator("button[data-gt-action]");
+    await sourceButton.focus();
+    await plot.evaluate((el, cross) => { el[cross] = 100000; }, cross);
+    await nextFrame(page);
+    assert.ok(await wire.isVisible(), "the wire still crosses the plot with its source offscreen");
+    assert.ok(await contextWire.isHidden());
+    assert.ok(await row("node", "first").isVisible());
+    assert.equal(await sourceButton.evaluate(el => el === document.activeElement), true);
+    assert.equal(await visibleRows.count(), await count() + 1);
+    await filter.focus();
+    await nextFrame(page);
+    assert.ok(await source.isHidden());
+    assert.equal(await visibleRows.count(), await count());
+
+    await plot.evaluate((el, cross) => { el[cross] = 0; }, cross);
+    await nextFrame(page);
+    assert.ok(await source.isVisible());
+    await sourceButton.focus();
+    await host.evaluate(el => el.removeSource());
+    await nextFrame(page);
+    assert.equal(await source.count(), 0);
+    assert.equal(await wire.count(), 0);
+    assert.equal(await filter.evaluate(el => el === document.activeElement), true);
+    assert.equal(await visibleRows.count(), await count());
+  });
 }
 
 for (const [width, height] of [[1440, 900], [1227, 870], [390, 844], [844, 390]]) {

@@ -1066,6 +1066,17 @@ relationship list, and **On screen now** filtered to its reported count. A
 second check hides both header buttons and reaches Key and lists with
 Shift+Tab from the plot.
 
+The [named calendar P0-08 regression](../test/browser/timeline-named-lineage.mjs)
+uses a synthetic Harbor drill at 1227x870 and 1.5 scale in both orientations.
+The initial count was zero before the fix despite visible rails and wires;
+afterward the list shows 11 rows in vertical view and 18 in horizontal view.
+The open list follows cross-scroll, retaining a wire that still crosses the
+plot while excluding one that has left it. A focused offscreen row remains
+until focus leaves without contributing to the count; removing its record
+and relationships refreshes the list and returns focus to the checkbox.
+The named-filter screenshot comparison covers this viewport, not 1440x900
+or phone width.
+
 In a host reserving 138px of page chrome (`height: calc(100vh - 138px)`), the
 frame grew from 460 to 693px at 1440x900, 408 to 663px at 1227x870 at 1.5 and
 307 to 597px on the phone once the footer (playback bar, key link and three
