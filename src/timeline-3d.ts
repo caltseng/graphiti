@@ -100,12 +100,11 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
   stage.append(canvas, overlay);
   const status = createSpatialStatus(doc, "gt3d-status");
   const retry = createSpatialRetry(doc, () => {
-    retry.hidden = true;
-    status.hide();
-    stage.hidden = false;
-    for (const control of toolbar.querySelectorAll("button")) control.disabled = false;
-    available = true;
-    spatial?.retry();
+    if (!spatial) return;
+    showStage();
+    // The catalogue can change selection or theme while the renderer is lost.
+    if (!refreshScene()) return;
+    spatial.retry();
     if (available) {
       showSelection(false);
       queueOverlay();
@@ -124,7 +123,7 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
     revealLabel: "Reveal in 3D",
     revealDisabled: () => !available,
     describeUnplaced: true,
-    canRevealEdge: ({ id }) => scene.routes.some((route) => route.id === id),
+    canRevealEdge: ({ id }) => scene?.routes.some((route) => route.id === id) ?? false,
   });
   const measure = el(doc, "div", "gt-measure");
   measure.setAttribute("aria-hidden", "true");
@@ -153,7 +152,7 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
   };
 
   let palette = defaultTimelinePalette;
-  let scene: TimelineScene;
+  let scene: TimelineScene | undefined;
   let spatial: ReturnType<typeof mountSpatialView> | undefined;
   let available = false;
   let destroyed = false;
@@ -170,7 +169,17 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
     const { width, height } = canvas.getBoundingClientRect();
     return width > 0 && height > 0 ? width / height : 2;
   };
-  const frameDomain = (domain: TimeDomain | null) => spatial?.frame(fitTimelineFocus(scene, domain, aspect()));
+  const frameDomain = (domain: TimeDomain | null) => {
+    if (available && scene) spatial?.frame(fitTimelineFocus(scene, domain, aspect()));
+  };
+
+  function showStage() {
+    retry.hidden = true;
+    status.hide();
+    stage.hidden = false;
+    for (const control of toolbar.querySelectorAll("button")) control.disabled = false;
+    available = true;
+  }
 
   function fallback(error: Error) {
     const hadFocus = root.contains(active());
@@ -184,14 +193,21 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
     options.onFallback?.(error);
   }
 
+  function refreshScene() {
+    try {
+      scene = build();
+      spatial?.update(scene);
+    } catch (error) {
+      fallback(error instanceof Error ? error : new Error(String(error)));
+    }
+    return available;
+  }
+
   const applySelection = (selection: Selection | null, focusDetails = false) => {
     const changed = !sameSelection(selection, view.selection);
     view = { ...view, selection };
     if (changed) {
-      scene = build();
-      if (spatial) {
-        try { spatial.update(scene); } catch (error) { fallback(error instanceof Error ? error : new Error(String(error))); }
-      }
+      if (available) refreshScene();
       const edge = selection?.kind === "edge" ? timeline.graph.edge(selection.id) : undefined;
       announce.textContent = selection ? `Selected ${edge ? edgeName(edge) : labelOf(selection.id)}` : "";
     }
@@ -201,10 +217,12 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
 
 
   const focusFor = (selection: Selection): Bounds | undefined => {
+    if (!scene) return undefined;
     if (selection.kind === "node") return scene.entries.find(({ id }) => id === selection.id)?.focus;
     const route = scene.routes.find(({ id }) => id === selection.id);
     if (!route) return undefined;
-    const ends = [route.source, route.target].map((id) => scene.entries.find((entry) => entry.id === id)!.anchor);
+    const entries = scene.entries;
+    const ends = [route.source, route.target].map((id) => entries.find((entry) => entry.id === id)!.anchor);
     const [a, b] = ends as [Vec3, Vec3];
     return {
       center: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2],
@@ -216,13 +234,14 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
       throw new RangeError(`Unknown timeline ${selection.kind} ${JSON.stringify(selection.id)}.`);
     }
     if (!sameSelection(selection, view.selection)) applySelection(selection);
+    if (!available) return false;
     const focus = focusFor(selection);
-    if (!focus || !available) return false;
+    if (!focus) return false;
     spatial?.frame(focus, true);
     return true;
   };
 
-  function refreshLabels() {
+  function refreshLabels(scene: TimelineScene) {
     for (const node of [...labels.values(), ...chips.values(), ...tickNodes, ...laneNodes]) node.remove();
     labels.clear();
     chips.clear();
@@ -282,7 +301,7 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
   };
 
   function layoutOverlay() {
-    if (!spatial || !available) return;
+    if (!spatial || !available || !scene) return;
     const size = spatial.size();
     const focused = active();
     type Item = { id: string; lane: string; row: number; x: number; y: number; w: number; h: number; ax: number; ay: number };
@@ -475,37 +494,38 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
 
   host.append(root);
   palette = readPalette();
+  refreshCatalogue();
   try {
     scene = build();
   } catch (error) {
-    scene = buildTimelineScene({ ...timeline, nodes: [], edges: [] });
-    refreshCatalogue();
-    fallback(error instanceof Error ? error : new Error(String(error)));
-    return api();
-  }
-  refreshCatalogue();
-  refreshLabels();
-  available = true;
-  try {
-    spatial = mountSpatialView(canvas, scene, {
-      onSelect(code) {
-        const selection = parseTimelineMarkId(code);
-        if (selection) applySelection(selection);
-      },
-      onFallback: fallback,
-      onRetryAvailable() { retry.hidden = false; },
-      onFrame: queueOverlay,
-    });
-  } catch (error) {
     fallback(error instanceof Error ? error : new Error(String(error)));
   }
-  if (available) frameDomain(view.domain);
+  if (scene) startSpatial(scene);
   showSelection(false);
   doc.fonts.addEventListener("loadingdone", () => {
     measured.clear();
     queueOverlay();
   }, { signal });
   return api();
+
+  function startSpatial(next: TimelineScene) {
+    refreshLabels(next);
+    showStage();
+    try {
+      spatial = mountSpatialView(canvas, next, {
+        onSelect(code) {
+          const selection = parseTimelineMarkId(code);
+          if (selection) applySelection(selection);
+        },
+        onFallback: fallback,
+        onRetryAvailable() { retry.hidden = false; },
+        onFrame: queueOverlay,
+      });
+    } catch (error) {
+      fallback(error instanceof Error ? error : new Error(String(error)));
+    }
+    frameDomain(view.domain);
+  }
 
   function api(): Timeline3D<N, E> {
     return {
@@ -524,7 +544,7 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
       },
       reveal,
       locate(selection) {
-        if (!spatial || !available) return undefined;
+        if (!spatial || !available || !scene) return undefined;
         const point = selection.kind === "node"
           ? scene.entries.find(({ id }) => id === selection.id)?.pick
           : scene.routes.find(({ id }) => id === selection.id)?.midpoint;
@@ -546,8 +566,7 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
       },
       refreshTheme() {
         palette = readPalette();
-        scene = build();
-        try { spatial?.update(scene); } catch (error) { fallback(error instanceof Error ? error : new Error(String(error))); }
+        if (available) refreshScene();
       },
       update(replacement) {
         const result = updateTimelineView(view, replacement);
@@ -558,12 +577,16 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
         replaceModel(replacement);
         view = result.view;
         scene = next;
-        if (spatial) {
-          try { spatial.update(scene); } catch (error) { fallback(error instanceof Error ? error : new Error(String(error))); }
-        }
         measured.clear();
         refreshCatalogue();
-        refreshLabels();
+        if (spatial) {
+          if (available) {
+            try { spatial.update(next); } catch (error) { fallback(error instanceof Error ? error : new Error(String(error))); }
+          }
+          refreshLabels(next);
+        } else {
+          startSpatial(next);
+        }
         showSelection(hadDetailFocus);
         if (hadDetailFocus && inspector.hidden) focusControl(available ? stage : summary);
         queueOverlay();

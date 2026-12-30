@@ -135,7 +135,10 @@ test("3D-T/02/04/05: density collapse and expansion, keyboard, isolated lifecycl
     }, options);
     if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
     const huge = createTimeline({
-      nodes: Array.from({ length: 9000 }, (_, i) => node(`n${i}`, "n", `20${String(i % 100).padStart(2, "0")}-01-01`)), edges: [],
+      nodes: Array.from({ length: 9000 }, (_, i) => node(
+        ["a", "b"][i] ?? `n${i}`, ["Alpha survey", "Beta survey"][i] ?? `Survey ${i + 1}`,
+        `20${String(i % 100).padStart(2, "0")}-01-01`,
+      )), edges: [],
     }, options);
     if (!huge.ok) throw new Error(JSON.stringify(huge.diagnostics));
     window.huge = huge.value;
@@ -156,12 +159,12 @@ test("3D-T/02/04/05: density collapse and expansion, keyboard, isolated lifecycl
     }, options);
     if (!uncited.ok) throw new Error(JSON.stringify(uncited.diagnostics));
     window.uncitedModel = uncited.value;
-    window.makeProbe = (id, extra = {}) => {
+    window.makeProbe = (id, extra = {}, model = result.value) => {
       const host = document.createElement("div");
       host.id = id;
       host.style.width = "900px";
       document.querySelector("main").prepend(host);
-      return mountTimeline3D(host, result.value, {
+      return mountTimeline3D(host, model, {
         name: `Probe ${id}`, ...labels,
         onFallback: (error) => window.fallbacks.push([id, error.message]), ...extra,
       });
@@ -281,4 +284,36 @@ test("3D-T/02/04/05: density collapse and expansion, keyboard, isolated lifecycl
     assert.equal(await edge.evaluate((node) => node === document.activeElement), true,
       "focus returns to the retained row when its citation is removed");
   }
+
+  await page.evaluate(() => {
+    window.oversizedSelections = [];
+    window.oversized = window.makeProbe("probe-oversized", {
+      onViewChange: ({ selection }) => window.oversizedSelections.push(selection?.id),
+    }, window.huge);
+  });
+  const oversized = page.locator("#probe-oversized");
+  await oversized.getByRole("status").getByText(/324255.*limit is 300000/).waitFor();
+  for (const [label, year] of [["Alpha survey", 2000], ["Beta survey", 2001]]) {
+    const row = oversized.locator(".gt-catalogue").getByRole("button", { name: `${label}. ${year}`, exact: true });
+    await row.click();
+    await oversized.getByRole("heading", { name: label, exact: true }).waitFor();
+    assert.equal(await row.getAttribute("aria-pressed"), "true");
+    assert.equal(await oversized.getByRole("button", { name: "Reveal in 3D" }).isDisabled(), true);
+  }
+  assert.equal(await page.evaluate(() => {
+    document.querySelector("#theme").click();
+    window.oversized.refreshTheme();
+    return window.oversized.reveal({ kind: "node", id: "a" });
+  }), false, "reveal changes the selection but cannot frame a missing scene");
+  await oversized.getByRole("heading", { name: "Alpha survey", exact: true }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.oversizedSelections), ["a", "b", "a"]);
+  assert.deepEqual(await page.evaluate(() => window.fallbacks.filter(([id]) => id === "probe-oversized")),
+    [["probe-oversized", "This timeline needs 324255 3D vertices; the limit is 300000. Use the 2D view or filter the timeline."]]);
+  await page.evaluate(() => window.oversized.update(window.citationModel));
+  assert.equal(await page.evaluate(() => window.oversized.available), true);
+  assert.equal(await oversized.locator(".gt3d-stage").isVisible(), true);
+  assert.equal(await oversized.getByRole("status", { includeHidden: true }).isHidden(), true);
+  await oversized.getByRole("heading", { name: "Alpha survey", exact: true }).waitFor();
+  assert.equal(await oversized.getByRole("button", { name: "Reveal in 3D" }).isEnabled(), true);
+  await page.waitForFunction(() => window.oversized.locate({ kind: "node", id: "a" }));
 });
