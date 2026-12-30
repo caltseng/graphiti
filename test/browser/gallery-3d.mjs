@@ -374,6 +374,57 @@ test("3D-04: simultaneous context loss returns each exhibit to 2D/list once, the
   assert.equal(await evaluate(page, exhibits[0].selected), "shoal");
 });
 
+test("3D-04: timeline gallery has one warning through a failed retry and none after recovery", async (t) => {
+  const page = await open(t, {}, () => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
+      return type === "webgl2" && window.blockWebGL2 ? null : original.call(this, type, ...rest);
+    };
+  });
+  const exhibit = exhibits[0];
+  await enter(page, exhibit);
+  const root = page.locator(exhibit.root);
+  const canvas = root.locator("canvas");
+  const warnings = page.locator(exhibit.section).locator(':is([role="status"], [aria-live])')
+    .filter({ hasText: /3D (?:view |is )?unavailable/ });
+  const status = root.getByRole("status").filter({ hasText: /3D view unavailable/ });
+  const retry = root.getByRole("button", { name: "Retry 3D" });
+  await canvas.evaluate((element) => {
+    window.lostTimeline = element.getContext("webgl2").getExtension("WEBGL_lose_context");
+    window.lostTimeline.loseContext();
+  });
+  await status.filter({ hasText: "WebGL2 context lost" }).waitFor();
+  assert.equal(await warnings.count(), 1);
+
+  await page.evaluate(() => {
+    window.blockWebGL2 = true;
+    window.lostTimeline.restoreContext();
+  });
+  await retry.click();
+  await status.filter({ hasText: "WebGL2 is unavailable" }).waitFor();
+  assert.equal(await warnings.count(), 1);
+  assert.match(await status.textContent(), /list below; switch to 2D/);
+  assert.equal(await isActive(page, exhibit), false);
+
+  await root.locator(".gt-catalogue").getByRole("button", { name: /^Shoal Observatory\. / }).click();
+  await modeButton(page, exhibit, "2D").click();
+  await page.locator(`${exhibit.flat} .gt-surface`).waitFor();
+  assert.equal(await evaluate(page, exhibit.flatSelected), "shoal");
+  await modeButton(page, exhibit, "3D").click();
+
+  // Signal the next opportunity to retry after the simulated renderer failure.
+  await canvas.evaluate((element) => {
+    window.blockWebGL2 = false;
+    element.dispatchEvent(new Event("webglcontextrestored"));
+  });
+  await retry.click();
+  await page.locator(exhibit.stage).waitFor();
+  assert.equal(await isActive(page, exhibit), true);
+  assert.equal(await warnings.count(), 0);
+  assert.equal(await retry.isHidden(), true);
+  assert.equal(await evaluate(page, exhibit.selected), "shoal");
+});
+
 test("3D-04: without WebGL2, each 3D request explains once and keeps the 2D chart and list working", async (t) => {
   const page = await open(t, {}, () => {
     const original = HTMLCanvasElement.prototype.getContext;
@@ -386,7 +437,7 @@ test("3D-04: without WebGL2, each 3D request explains once and keeps the 2D char
       const button = modeButton(page, exhibit, "3D");
       if (await button.isEnabled()) await button.click();
     }
-    const message = page.locator(exhibit.section).getByText(/3D (view )?unavailable/);
+    const message = page.locator(exhibit.section).getByText(/3D (?:view |is )?unavailable/);
     await message.first().waitFor();
     assert.equal(await message.count(), 1, `${exhibit.name}: one explanation, even after a second request`);
   }

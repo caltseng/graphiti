@@ -56,6 +56,8 @@ To open the gallery, run `npm run demo`, then visit `http://127.0.0.1:4173`
 in your browser. The command builds and serves the gallery locally; no
 account, backend setup, or deployment is needed. Stop it with Ctrl+C.
 You do not need Playwright's browser download for this step.
+See [timeline 3D fallback and retry](docs/architecture/interactive-3d.md#timeline-adapter)
+for what happens when WebGL2 is interrupted or unavailable.
 
 See the [development reference](docs/library-guide.md#development-reference)
 for browser checks and benchmarks, or [AGENTS.md](AGENTS.md) for contributor guidance.

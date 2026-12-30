@@ -1888,6 +1888,19 @@ capacity. See the integrated benchmark for gallery timings.
 `Graphiti timeline Chromium` check. It covers independent camera controls,
 selection across modes, responsive layout in both themes, emulated touch,
 WebGL2-unavailable and context-loss fallback, explicit retry and teardown.
+The Station Log retry probe forces context loss, a failed renderer retry, and
+recovery. Chromium reports two live warning regions on the original gallery
+and one stale region after recovery; with the fix, there is one warning during
+fallback and none after recovery. The probe also uses the list and switches
+to 2D, retaining selection through recovery. This checks the browser's live
+region markup, not announcement timing in a screen reader.
+
+The quick Windows Chromium 145 / SwiftShader run for the gallery status
+change measured 145.1-184.2 ms cold switch, 16.8 ms frame interval p95, and
+44.9 ms selection p95 for the two timelines. The benchmark did not pass
+overall: the donut and both networks moved and drew during orbit, but fell
+short of its draw-count assertion.
+
 The timeline Chromium suite also mounts 9,000 dated points (324,255
 vertices against the 300,000 limit) into initial fallback. It checks distinct
 catalogue selections and host callbacks, a theme change, Reveal without a

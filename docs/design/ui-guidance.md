@@ -255,6 +255,9 @@ would depart from binding guidance. Required checks and independent review still
 
 ## Review checklist
 
+Use a single status for a chart fallback. The host should not repeat the
+mount's warning, and no fallback warning should remain after recovery.
+
 Answer each for every UI change and note the answers, with screenshots, in the PR.
 
 - [ ] The chart fills the viewport; chrome above it stays within about 15% of desktop height (2).

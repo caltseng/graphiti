@@ -28,9 +28,6 @@ for (const [id, name, data] of [
   group.className = "mode-switch";
   group.setAttribute("role", "group");
   group.setAttribute("aria-label", `${name} view`);
-  const note = document.createElement("p");
-  note.className = "mode-note";
-  note.setAttribute("aria-live", "polite");
   const buttons = ["2D", "3D"].map((label) => {
     const button = document.createElement("button");
     button.type = "button";
@@ -39,7 +36,7 @@ for (const [id, name, data] of [
     group.append(button);
     return button;
   });
-  bar.append(group, note);
+  bar.append(group);
   host.before(bar);
   const spatialHost = document.createElement("div");
   spatialHost.id = `${id}-3d`;
@@ -62,9 +59,6 @@ for (const [id, name, data] of [
         spatial = mountTimeline3D(spatialHost, model, {
           motion: demoMotion,
           name: `${name} in 3D`, nodeLabel, laneLabel: (lane) => laneNames[lane] ?? lane, initialView: view,
-          onFallback: () => {
-            note.textContent = "3D is unavailable here. The list in this panel and the 2D view keep every entry.";
-          },
         });
       } else {
         spatial.setView(view);
