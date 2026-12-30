@@ -194,7 +194,8 @@ export function mountPie3D<R extends PieRecord>(
       displayMode();
       if (owned && active) {
         const current = activeIn(chartRoot);
-        if (!current || current === active || current === chartRoot.ownerDocument.body) {
+        const doc = chartRoot.ownerDocument;
+        if (current === active || !doc.activeElement || doc.activeElement === doc.body) {
           if (!chartRoot.contains(active) || active.closest("[hidden]")) {
             focusEquivalent(category);
           }

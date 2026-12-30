@@ -32,11 +32,19 @@ test("G5: feature reorder restores only focus the globe owned", async (t) => {
       outside.focus();
       chart.update(features);
       const untouched = scope.activeElement === outside;
+      const external = document.createElement("button");
+      document.body.append(external);
+      const returning = host.querySelector('button[value="east"]');
+      returning.focus();
+      returning.addEventListener("blur", () => external.focus(), { once: true });
+      chart.update([features[0]]);
+      const handedOff = document.activeElement === external;
       chart.destroy();
       wrapper.remove();
-      return { retained, fallback, untouched };
+      external.remove();
+      return { retained, fallback, untouched, handedOff };
     }, mode);
-    assert.deepEqual(actual, { retained: true, fallback: true, untouched: true }, mode);
+    assert.deepEqual(actual, { retained: true, fallback: true, untouched: true, handedOff: true }, mode);
   }
 });
 

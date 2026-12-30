@@ -776,7 +776,8 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
       });
     } else if (root.isConnected && replaced) appear();
     else draw();
-    if (focused && focused !== activeIn(list)) {
+    const current = doc.activeElement;
+    if (focused && (!current || current === doc.body)) {
       (list.contains(focused) ? focused : canvas).focus({ preventScroll: true });
     }
   }
