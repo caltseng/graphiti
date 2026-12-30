@@ -1253,6 +1253,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const listControls = new Map<string, HTMLButtonElement>();
   let indexedTimeline: Timeline<N, E> | undefined;
   let indexedLane: string | undefined;
+  let indexedNamedCalendar = false;
   let endpointActions: { id: string; control: HTMLButtonElement }[] = [];
   let listRoutes = new Map<string, Element[]>();
   let listRows: { row: HTMLLIElement; kind: "node" | "edge"; id: string }[] = [];
@@ -1285,9 +1286,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }
       return;
     }
-    if (indexedTimeline === timeline && indexedLane === view.focusedLane) return;
+    const namedCalendar = !!namedOptions && presentation === "calendar";
+    if (indexedTimeline === timeline && indexedLane === view.focusedLane && indexedNamedCalendar === namedCalendar) return;
     indexedTimeline = timeline;
     indexedLane = view.focusedLane;
+    indexedNamedCalendar = namedCalendar;
     const focusedLane = indexedLane;
     const inLane = (id: string) => focusedLane === undefined || nodeById(id)?.lane === focusedLane;
     // Surviving rows keep their elements across updates so focus and identity persist through filters.
@@ -3827,14 +3830,18 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     setNamedLineage: (next) => {
       named.configure(next);
       named.index(timeline);
-      const refreshDetails = !namedOptions && presentation === "calendar" && !inspector.hidden &&
-        !aggregateKey && inspector.dataset.eventDetail === undefined && view.selection;
+      const enteringNamedCalendar = !namedOptions && presentation === "calendar";
       const defaultChanged = next.defaultOrientation !== namedOptions?.defaultOrientation;
       namedOptions = next;
       if (defaultChanged && next.defaultOrientation) {
         apply(parseTimelineView({ ...view, orientation: next.defaultOrientation }));
       }
-      if (refreshDetails) showSelection(inspector.contains(active()));
+      if (enteringNamedCalendar) {
+        renderRelationshipIndex();
+        if (!inspector.hidden && !aggregateKey && inspector.dataset.eventDetail === undefined && view.selection) {
+          showSelection(inspector.contains(active()));
+        }
+      }
       queue();
     },
     getVisibleLanes: () => view.focusedLane === undefined

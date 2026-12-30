@@ -692,18 +692,21 @@ test("Named merger wording keeps qualified predecessors distinct across surfaces
   assert.equal(await inspector.locator(".gt-story-phrase").textContent(), "merged into");
 });
 
-test("Enabling named lineage qualifies already-open merger details", async t => {
+test("Enabling named lineage qualifies already-open merger details and list rows", async t => {
   const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
   const host = await mountQualifiedMergers(page, false);
   await host.getByRole("button", { name: "Key and lists", exact: true }).click();
   await host.evaluate(el => el.timeline.setView({
     ...el.timeline.getView(), selection: { kind: "edge", id: "Harbor-union" },
   }));
-  await host.locator('.gt-transition button[data-gt-list-key="Harbor-union"]').press("F2");
+  const row = host.locator('.gt-transition button[data-gt-list-key="Harbor-union"]');
+  assert.match(await row.textContent(), /Harbor Merged into Union/);
+  await row.press("F2");
   const heading = host.getByRole("region", { name: "Timeline selection details" }).getByRole("heading").first();
   assert.equal(await heading.textContent(), "Relationship: Merged into");
   assert.equal(await heading.evaluate(el => el === document.activeElement), true);
   await host.evaluate(el => el.timeline.setNamedLineage({ defaultOrientation: "horizontal" }));
+  await row.filter({ hasText: "Harbor may have merged into Union" }).waitFor();
   assert.equal(await heading.textContent(), "Relationship: may have merged into");
   assert.equal(await heading.evaluate(el => el === document.activeElement), true);
 });
