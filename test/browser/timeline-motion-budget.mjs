@@ -500,14 +500,23 @@ test("M8: Recency network demo glide budget", async (t) => {
 const openGlobe = useBrowser({
   path: "/globe",
   pageOptions: { viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" },
-  beforeNavigate: (page) => page.route("**/demo/globe-gallery.mjs", async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({ response, body: `${await response.text()}\nwindow.glideGlobe = { globe, features };` });
+  beforeNavigate: (page) => page.addInitScript(() => {
+    const clear = CanvasRenderingContext2D.prototype.clearRect;
+    window.globeDraws = 0;
+    CanvasRenderingContext2D.prototype.clearRect = function (...args) {
+      window.globeDraws++;
+      return clear.apply(this, args);
+    };
   }),
 });
 
 test("M8: globe demo glide budget", async (t) => {
-  const page = await openGlobe(t);
+  const page = await openGlobe(t, undefined, {
+    beforeNavigate: (page) => page.route("**/demo/globe-gallery.mjs", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, body: `${await response.text()}\nwindow.glideGlobe = { globe, features };` });
+    }),
+  });
   const canvas = page.locator("#globe canvas:not(.graphiti-globe-entrance)");
   await canvas.waitFor();
   const box = await canvas.boundingBox();
