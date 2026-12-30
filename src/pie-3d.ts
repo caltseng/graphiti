@@ -46,7 +46,7 @@ export function mountPie3D<R extends PieRecord>(
   let refresh = () => {};
   let focusEquivalent = () => {};
   let chartRoot: HTMLElement;
-  const result = mountPieWithPresentation(host, model, options, ({ root, plot, activate, layout }) => {
+  const result = mountPieWithPresentation(host, model, options, ({ root, plot, activate, layout, setPlotVisible }) => {
     chartRoot = root;
     const abort = new AbortController();
     const help = el(doc, "p", "gp3d-help",
@@ -100,8 +100,7 @@ export function mountPie3D<R extends PieRecord>(
     focusEquivalent = focusList;
     displayMode = () => {
       const spatialMode = mode === "3d" && available;
-      const switched = plot.hidden !== spatialMode;
-      plot.hidden = spatialMode;
+      const switched = setPlotVisible(!spatialMode);
       stage.hidden = controls.hidden = help.hidden = truth.hidden = !spatialMode;
       exact.hidden = !spatialMode;
       spatial?.setActive(spatialMode);
@@ -195,9 +194,6 @@ export function mountPie3D<R extends PieRecord>(
         if (!current || current === active || current === chartRoot.ownerDocument.body) {
           if (!chartRoot.contains(active) || active.closest("[hidden]")) {
             focusEquivalent();
-          } else if (current !== active && "focus" in active && typeof active.focus === "function") {
-            // Moving the visible detail panel between containers can blur its controls.
-            active.focus({ preventScroll: true });
           }
         }
       }

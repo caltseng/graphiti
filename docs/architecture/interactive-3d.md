@@ -140,8 +140,9 @@ and `onFallback`. The returned instance retains `getState`, `setState`,
 | `locate(id)` | Project a current sector's anchor into canvas CSS pixels. This is not a visibility/pick guarantee; occluded anchors and tiny sectors still use the list. |
 | `buildPieScene(panel, radii?, highlightedId?)` | Pure triangle meshes/bounds/reset pose and category anchors. Invalid radii or excess tessellation throw `RangeError`; model diagnostics remain on the existing model/mount results. |
 
-Mode switches preserve focus on visible controls, including controls in a
-detail panel that moves between containers. If the focused control within the
+Mode switches preserve focus on visible controls. The detail panel changes
+layout without moving in the DOM, preserving focus even inside a custom
+detail component's shadow root. If the focused control within the
 pie is hidden or removed, focus moves to the highlighted exact-value row, or
 the first row. Focus outside the pie is left alone, including in open and
 closed shadow roots.

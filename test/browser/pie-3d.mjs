@@ -41,16 +41,30 @@ async function clickAnchor(page, id) {
 test("3D-P/04: mode changes preserve or restore chart focus without stealing outside focus", async (t) => {
   const page = await setup(t);
   for (const mode of ["light", "open", "closed"]) {
-    const actual = await page.evaluate((mode) => {
+    const actual = await page.evaluate(async (mode) => {
       const { mountPie3D, model, unwrap } = window.pie3d;
       const wrapper = document.createElement("div");
       document.querySelector("main").prepend(wrapper);
       const tree = mode === "light" ? wrapper : wrapper.attachShadow({ mode });
+      if (mode !== "light") {
+        const stylesheet = document.createElement("link");
+        stylesheet.rel = "stylesheet";
+        stylesheet.href = "/src/pie-browser.css";
+        const loaded = new Promise((resolve, reject) => {
+          stylesheet.onload = resolve;
+          stylesheet.onerror = reject;
+        });
+        tree.append(stylesheet);
+        await loaded;
+      }
       const host = document.createElement("div");
       const outside = document.createElement("button");
       tree.append(host);
       const detailButton = document.createElement("button");
-      const chart = unwrap(mountPie3D(host, model, { renderDetail: () => detailButton }));
+      const detailHost = document.createElement("div");
+      const detailRoot = detailHost.attachShadow({ mode: "closed" });
+      detailRoot.append(detailButton);
+      const chart = unwrap(mountPie3D(host, model, { renderDetail: () => detailHost }));
       host.append(outside);
       const scope = host.getRootNode();
       const stage = host.querySelector(".gp3d-stage");
@@ -66,21 +80,25 @@ test("3D-P/04: mode changes preserve or restore chart focus without stealing out
         host.querySelector(`.gp-row-action[data-gp-id="${id}"]`).click();
       }
       detailButton.focus();
-      const detailFocused = scope.activeElement === detailButton;
+      const detailFocused = detailRoot.activeElement === detailButton;
+      const detail = host.querySelector(".gp-detail");
+      const wide = detail.getBoundingClientRect().width;
       chart.setMode("2d");
-      const detailIn2d = scope.activeElement === detailButton;
+      const detailIn2d = detailRoot.activeElement === detailButton;
+      const narrow = detail.getBoundingClientRect().width;
       chart.setMode("3d");
-      const detailIn3d = scope.activeElement === detailButton;
+      const detailIn3d = detailRoot.activeElement === detailButton;
+      const detailLayout = narrow > 0 && narrow < wide && detail.getBoundingClientRect().width === wide;
       outside.focus();
       chart.setMode("2d");
       const untouched = scope.activeElement === outside;
       chart.destroy();
       wrapper.remove();
-      return { mounted, restored, retained, detailFocused, detailIn2d, detailIn3d, untouched };
+      return { mounted, restored, retained, detailFocused, detailIn2d, detailIn3d, detailLayout, untouched };
     }, mode);
     assert.deepEqual(actual, {
       mounted: true, restored: true, retained: true, detailFocused: true,
-      detailIn2d: true, detailIn3d: true, untouched: true,
+      detailIn2d: true, detailIn3d: true, detailLayout: true, untouched: true,
     }, mode);
   }
 });
@@ -261,7 +279,7 @@ test("3D-P/04: unavailable GPU returns an operable 2D/list with original drill s
     finally { HTMLCanvasElement.prototype.getContext = getContext; }
     host.querySelector('.gp-row-action[data-gp-id="shallows"]').click();
     const output = { available: view.available, mode: view.getMode(), failures,
-      path: view.getState().path, plot: !host.querySelector(".gp-plot").hidden };
+      path: view.getState().path, plot: host.querySelector(".gp-chart").getClientRects().length > 0 };
     view.destroy();
     return output;
   });

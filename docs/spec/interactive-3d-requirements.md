@@ -44,7 +44,7 @@ replacement model can restore plotting without losing a surviving selection.
 
 | 3D-N: Network | Use both period frequency and snapshot recency, including the dense recency example. At reset, keep center, peer, thread, ring and band meanings; any visual depth is non-data. Rotate through overlap, verify exact frontmost selection, then reach the hidden peer and its evidence through the full-cohort list. Direction, role, membership, provenance and window-specific bands persist. Covered zero, lower bound and unknown remain distinct. No visual proximity, crossing or depth creates edges, inferred contact, closeness or recency. |
 
-On a pie mode switch, retain visible focus, including in a moved detail panel.
+On a pie mode switch, retain visible focus, including in shadow-based details.
 If the focused chart control is hidden or removed, move focus to the equivalent
 exact-value control. Leave outside focus alone. Check this in light DOM and in
 both open and closed shadow roots.
