@@ -1,4 +1,4 @@
-import { button, el, svgEl } from "./dom.js";
+import { activeIn, button, el, svgEl } from "./dom.js";
 import type { GraphEdge, GraphNode } from "./index.js";
 import type { MotionController } from "./motion.js";
 import type { NormalizedPlacement } from "./temporal.js";
@@ -215,7 +215,7 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
     if (!controls) return;
     const hidden = !available || time === undefined;
     if (controls.strip.hidden !== hidden) {
-      const focused = controls.strip.contains(root.ownerDocument.activeElement);
+      const focused = controls.strip.contains(activeIn(controls.strip));
       controls.strip.hidden = hidden;
       if (hidden && focused) {
         (controls.toggle.isConnected && !controls.toggle.hidden ? controls.toggle : place.fallbackFocus())

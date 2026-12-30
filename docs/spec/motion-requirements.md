@@ -108,6 +108,9 @@ or short layouts. Playback never adds layout below the chart frame. The calendar
 actual structural routes and precision encodings rather than adding sample-only
 shapes. The M1 playback-specific gate enforces the same 50 ms task and
 sub-20 ms p95 frame budgets as the M0 zoom check.
+Stop must return keyboard focus from the dismissed playback strip to the
+header toggle without moving focus from outside the strip, including in
+open and closed shadow roots.
 
 M0 first: this document, the option contract on every chart mount, shared motion utilities,
 gallery toggles and budget checks. Then, in parallel: M5 + M7, M4, M2, M1, M8 + M9, M6, M10;

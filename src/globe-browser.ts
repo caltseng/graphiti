@@ -1,4 +1,4 @@
-import { button as createButton } from "./dom.js";
+import { activeIn, button as createButton } from "./dom.js";
 import { bindDataMotion } from "./data-motion.js";
 import { chartEntrance, chartFeedback } from "./chart-appearance.js";
 import {
@@ -733,7 +733,8 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
       if (kind === "marker" && !labelWidths.has(label)) labelWidths.set(label, context.measureText(label).width);
     }
     const buttons = Array.from(list.querySelectorAll("button"));
-    const focused = buttons.find((button) => button === doc.activeElement);
+    const active = activeIn(list);
+    const focused = buttons.find((button) => button === active);
     const existing = new Map(buttons.map((button) => [button.value, button]));
     const items = snapshot.map(({ id, label }) => {
       let button = existing.get(id);
@@ -775,7 +776,7 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
       });
     } else if (root.isConnected && replaced) appear();
     else draw();
-    if (focused && focused !== doc.activeElement) {
+    if (focused && focused !== activeIn(list)) {
       (list.contains(focused) ? focused : canvas).focus({ preventScroll: true });
     }
   }

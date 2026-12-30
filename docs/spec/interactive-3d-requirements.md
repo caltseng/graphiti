@@ -41,7 +41,12 @@ replacement model can restore plotting without losing a surviving selection.
 | --- | --- |
 | 3D-T: Timeline | Use the station log and long view plus a focused split/merge and short/uncertain-span fixture. World time is linear in elapsed days; neither lane coordinate nor depth invents chronology or ancestry. Keep both 2D orientations, dated anchors, interval and endpoint distinctions, unplaced list, original routes and group membership. Compare unequal durations at reset and orbit to confirm the underlying positions and exact dates do not change; check that a tiny item stays reachable without growing its span. Spatial zoom does not silently rewrite the saved 2D time domain. Any existing semantic grouping uses measured screen bounds with hysteresis and still exposes every member and internal edge. |
 | 3D-P: Pie/donut | Use the sample register in both variants, with a tiny slice, full circle, gap, rounded overflow, zero and missing states. Build sectors in the model's angles/radii with constant decorative thickness; the donut hole stays open and sidewalls do not add value or get separate identities. Inspect the exact display value, published denominator, geometry total and missing/suppression reason; never turn a gap into an estimated category. Check top/side/empty-hole picks at multiple poses. Drill only known children, preserve drill path/selection when changing camera or variant, and keep Back and leaf details available from the list. Spatial zoom is not drill-down. |
+
 | 3D-N: Network | Use both period frequency and snapshot recency, including the dense recency example. At reset, keep center, peer, thread, ring and band meanings; any visual depth is non-data. Rotate through overlap, verify exact frontmost selection, then reach the hidden peer and its evidence through the full-cohort list. Direction, role, membership, provenance and window-specific bands persist. Covered zero, lower bound and unknown remain distinct. No visual proximity, crossing or depth creates edges, inferred contact, closeness or recency. |
+
+On a pie mode switch, retain visible focus or move hidden chart focus to the
+equivalent exact-value control. Leave outside focus alone. Check this in light
+DOM and in both open and closed shadow roots.
 
 ## Release evidence and limits
 

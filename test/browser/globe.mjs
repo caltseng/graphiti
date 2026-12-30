@@ -7,6 +7,39 @@ const openPage = useBrowser({
   pageOptions: { viewport: undefined, reducedMotion: "no-preference" },
 });
 
+test("G5: feature reorder restores only focus the globe owned", async (t) => {
+  const page = await openPage(t);
+  for (const mode of ["light", "open", "closed"]) {
+    const actual = await page.evaluate(async (mode) => {
+      const { mountGlobe } = await import("/dist/globe-browser.js");
+      const wrapper = document.createElement("div");
+      document.body.append(wrapper);
+      const tree = mode === "light" ? wrapper : wrapper.attachShadow({ mode });
+      const host = document.createElement("div");
+      const outside = document.createElement("button");
+      tree.append(host, outside);
+      const scope = host.getRootNode();
+      const features = ["west", "east"].map((id, longitude) => ({
+        id, label: id, geometry: { type: "point", point: { longitude, latitude: 0 } },
+      }));
+      const chart = mountGlobe(host, { features, motion: { level: "off" } });
+      const east = host.querySelector('button[value="east"]');
+      east.focus();
+      chart.update([...features].reverse());
+      const retained = scope.activeElement === east;
+      chart.update([features[0]]);
+      const fallback = scope.activeElement === host.querySelector("canvas");
+      outside.focus();
+      chart.update(features);
+      const untouched = scope.activeElement === outside;
+      chart.destroy();
+      wrapper.remove();
+      return { retained, fallback, untouched };
+    }, mode);
+    assert.deepEqual(actual, { retained: true, fallback: true, untouched: true }, mode);
+  }
+});
+
 test("M6: off is resource-free and reduced and full journeys reach the same canvas state", async (t) => {
   const page = await openPage(t);
   const result = await page.evaluate(async () => {

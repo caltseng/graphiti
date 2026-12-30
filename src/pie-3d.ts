@@ -36,8 +36,7 @@ export function mountPie3D<R extends PieRecord>(
   host: HTMLElement, model: PieModel<R>, options: Pie3DOptions<R> & MotionOption = {},
 ): Result<Pie3D<R>, PieDiagnostic | MotionDiagnostic> {
   const doc = host.ownerDocument;
-  const win = doc.defaultView;
-  if (!win) throw new TypeError("Mount the 3D pie in a document with a window.");
+  if (!doc.defaultView) throw new TypeError("Mount the 3D pie in a document with a window.");
   let mode = options.initialMode ?? "3d";
   let available = false;
   let destroyed = false;
@@ -46,7 +45,9 @@ export function mountPie3D<R extends PieRecord>(
   let displayMode = () => {};
   let refresh = () => {};
   let focusEquivalent = () => {};
+  let chartRoot: HTMLElement;
   const result = mountPieWithPresentation(host, model, options, ({ root, plot, activate, layout }) => {
+    chartRoot = root;
     const abort = new AbortController();
     const help = el(doc, "p", "gp3d-help",
       "Drag to orbit; Shift+drag to pan; wheel to zoom. One touch orbits; two pan/pinch. "
@@ -183,12 +184,12 @@ export function mountPie3D<R extends PieRecord>(
     getMode: () => mode,
     setMode(next) {
       if (destroyed || next === "3d" && !available && spatial) return false;
-      const active = doc.activeElement;
+      const active = activeIn(chartRoot);
       const changed = mode !== next;
       mode = next;
       if (next === "3d" && !spatial) refresh();
       displayMode();
-      if (active instanceof win.HTMLElement && active.closest("[hidden]")) {
+      if (active && chartRoot.contains(active) && active.closest("[hidden]")) {
         focusEquivalent();
       }
       if (changed && mode === next) options.onModeChange?.(mode);

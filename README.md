@@ -22,6 +22,10 @@ See the [documentation index](docs/README.md) for component contracts,
 experimental 3D, and host-configurable motion. Graphiti is a
 [private package preview](docs/library-guide.md#private-package-trial);
 see [validation and release limits](docs/validation.md) for measured evidence.
+Keyboard focus stays with the surviving or equivalent control during
+[globe updates](docs/architecture/globe.md),
+[timeline playback Stop](docs/architecture/README.md#timeline-playback), and
+[pie mode switches](docs/architecture/interactive-3d.md), including in shadow roots.
 
 ## Gallery
 

@@ -38,6 +38,40 @@ async function clickAnchor(page, id) {
   await page.mouse.click(box.x + point.x, box.y + point.y);
 }
 
+test("3D-P/04: mode changes restore hidden chart focus but leave outside focus alone", async (t) => {
+  const page = await setup(t);
+  for (const mode of ["light", "open", "closed"]) {
+    const actual = await page.evaluate((mode) => {
+      const { mountPie3D, model, unwrap } = window.pie3d;
+      const wrapper = document.createElement("div");
+      document.querySelector("main").prepend(wrapper);
+      const tree = mode === "light" ? wrapper : wrapper.attachShadow({ mode });
+      const host = document.createElement("div");
+      const outside = document.createElement("button");
+      tree.append(host);
+      const chart = unwrap(mountPie3D(host, model));
+      host.append(outside);
+      const scope = host.getRootNode();
+      const stage = host.querySelector(".gp3d-stage");
+      stage.focus();
+      const mounted = chart.available && scope.activeElement === stage;
+      chart.setMode("2d");
+      const restored = scope.activeElement?.matches(".gp-row-action") ?? false;
+      const row = host.querySelector(".gp-row-action");
+      row.focus();
+      chart.setMode("3d");
+      const retained = scope.activeElement === row;
+      outside.focus();
+      chart.setMode("2d");
+      const untouched = scope.activeElement === outside;
+      chart.destroy();
+      wrapper.remove();
+      return { mounted, restored, retained, untouched };
+    }, mode);
+    assert.deepEqual(actual, { mounted: true, restored: true, retained: true, untouched: true }, mode);
+  }
+});
+
 test("3D-P/01/02/03: real top/side/underside depth picks, open donut hole and non-category gap", async (t) => {
   const page = await setup(t);
   const picks = await page.evaluate(async () => {

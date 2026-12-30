@@ -15,6 +15,11 @@ evaluation.
 | [Fixed bars](spec/bars-component-requirements.md) | BAR-A through BAR-H cover fixed scales, unplotted values, exact strings and reasons, both orientations at 360/768/1280px, table access and forced colors. | No screen-reader, physical-device, WCAG-conformance, cross-engine, supported category-count or latency claim. |
 | [Interactive 3D](spec/interactive-3d-requirements.md) | Per-chart 3D-T/P/N suites and the [integrated gallery suite](#integrated-3d-gallery-acceptance) cover 3D-01 through 3D-06. Hosted SwiftShader Chromium met the [3D benchmark targets](#3d-benchmark). | Experimental. No physical-touch, screen-reader, cross-engine, hardware-GPU or real-display evidence. No capacity beyond the measured gallery fixtures. |
 
+The Chromium keyboard-focus regressions cover the [globe feature list](../test/browser/globe.mjs),
+[timeline Stop](../test/browser/timeline-playback.mjs), and [pie mode switches](../test/browser/pie-3d.mjs)
+in light DOM and open and closed shadow roots. They check the surviving or
+equivalent control and confirm that focus outside the mount stays put.
+
 The [Scenario E Chromium regression](../test/browser/timeline-touch.mjs) batches
 contact changes before a paint. A stationary sample after adding the second
 finger changed the baseline span from 58,258 to about 53,943 days; the regression
