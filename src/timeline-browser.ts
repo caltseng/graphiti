@@ -3827,11 +3827,14 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     setNamedLineage: (next) => {
       named.configure(next);
       named.index(timeline);
+      const refreshDetails = !namedOptions && presentation === "calendar" && !inspector.hidden &&
+        !aggregateKey && inspector.dataset.eventDetail === undefined && view.selection;
       const defaultChanged = next.defaultOrientation !== namedOptions?.defaultOrientation;
       namedOptions = next;
       if (defaultChanged && next.defaultOrientation) {
         apply(parseTimelineView({ ...view, orientation: next.defaultOrientation }));
       }
+      if (refreshDetails) showSelection(inspector.contains(active()));
       queue();
     },
     getVisibleLanes: () => view.focusedLane === undefined

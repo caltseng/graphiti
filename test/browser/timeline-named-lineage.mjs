@@ -599,9 +599,8 @@ test("A narrow horizontal overview keeps adjacent full captions beside an open h
   }
 });
 
-test("Named merger wording keeps qualified predecessors distinct across surfaces", async t => {
-  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
-  await page.evaluate(async () => {
+async function mountQualifiedMergers(page, named = true) {
+  await page.evaluate(async named => {
     const { createTimeline } = await import("/dist/timeline.js");
     const { mountTimeline } = await import("/dist/timeline-browser.js");
     const date = year => ({ value: String(year) });
@@ -625,7 +624,7 @@ test("Named merger wording keeps qualified predecessors distinct across surfaces
     host.id = "qualified-mergers";
     document.querySelector("main").prepend(host);
     host.timeline = mountTimeline(host, timeline.value, {
-      nodeLabel: node => node.id, namedLineage: { defaultOrientation: "horizontal" },
+      nodeLabel: node => node.id, ...(named ? { namedLineage: { defaultOrientation: "horizontal" } } : {}),
       edgeLabel: edge => edge.source === "Coastal" ? "Coastal reportedly joined Union" :
         edge.source === "Eastern" ? "is tentatively associated with" :
         edge.source === "Western" ? "Western merged into Union" : "",
@@ -634,8 +633,13 @@ test("Named merger wording keeps qualified predecessors distinct across surfaces
         relationshipPhrase: edge => edge.phrase,
       },
     });
-  });
-  const host = page.locator("#qualified-mergers");
+  }, named);
+  return page.locator("#qualified-mergers");
+}
+
+test("Named merger wording keeps qualified predecessors distinct across surfaces", async t => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  const host = await mountQualifiedMergers(page);
   await host.getByRole("button", { name: "Networks", exact: true }).press("Enter");
   await host.getByRole("button", { name: "Union era", exact: true }).press("Enter");
   const note = host.locator('[data-gt-lineage-node="Union"] .gt-named-note');
@@ -686,6 +690,22 @@ test("Named merger wording keeps qualified predecessors distinct across surfaces
   const eastern = inspector.getByRole("button", { name: /Eastern.*is tentatively associated with/ });
   assert.match(await eastern.textContent(), /is tentatively associated with/);
   assert.equal(await inspector.locator(".gt-story-phrase").textContent(), "merged into");
+});
+
+test("Enabling named lineage qualifies already-open merger details", async t => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  const host = await mountQualifiedMergers(page, false);
+  await host.getByRole("button", { name: "Key and lists", exact: true }).click();
+  await host.evaluate(el => el.timeline.setView({
+    ...el.timeline.getView(), selection: { kind: "edge", id: "Harbor-union" },
+  }));
+  await host.locator('.gt-transition button[data-gt-list-key="Harbor-union"]').press("F2");
+  const heading = host.getByRole("region", { name: "Timeline selection details" }).getByRole("heading").first();
+  assert.equal(await heading.textContent(), "Relationship: Merged into");
+  assert.equal(await heading.evaluate(el => el === document.activeElement), true);
+  await host.evaluate(el => el.timeline.setNamedLineage({ defaultOrientation: "horizontal" }));
+  assert.equal(await heading.textContent(), "Relationship: may have merged into");
+  assert.equal(await heading.evaluate(el => el === document.activeElement), true);
 });
 
 for (const orientation of ["horizontal", "vertical"]) for (const [width, height] of [[1440, 900], [1227, 870], [390, 844], [844, 390]]) {
