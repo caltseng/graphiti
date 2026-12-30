@@ -511,24 +511,30 @@ export function mountTimeline3D<N extends GraphNode, E extends GraphEdge>(
   function startSpatial(next: TimelineScene) {
     refreshLabels(next);
     showStage();
+    let initializing = true;
+    let initialError: Error | undefined;
     try {
-      const mounted = mountSpatialView(canvas, next, {
+      spatial = mountSpatialView(canvas, next, {
         onSelect(code) {
           const selection = parseTimelineMarkId(code);
           if (selection) applySelection(selection);
         },
-        onFallback: fallback,
+        onFallback(error) {
+          if (initializing) initialError = error;
+          else fallback(error);
+        },
         onRetryAvailable() { retry.hidden = false; },
         onFrame: queueOverlay,
       });
-      // A synchronous fallback can let the host destroy the view before mounting returns.
-      if (destroyed) {
-        mounted.destroy();
-        return;
-      }
-      spatial = mounted;
     } catch (error) {
-      fallback(error instanceof Error ? error : new Error(String(error)));
+      initialError = error instanceof Error ? error : new Error(String(error));
+    } finally {
+      initializing = false;
+    }
+    // The host can update or destroy the view from its fallback callback.
+    if (initialError) {
+      fallback(initialError);
+      return;
     }
     frameDomain(view.domain);
   }

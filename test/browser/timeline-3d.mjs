@@ -327,6 +327,13 @@ test("3D-T/02/04/05: density collapse and expansion, keyboard, isolated lifecycl
     reentrant = window.makeProbe("probe-reentrant", {
       onFallback: () => reentrant?.destroy(),
     }, window.huge);
+    let replacing;
+    let recoveryFailures = 0;
+    replacing = window.makeProbe("probe-replacing", {
+      onFallback: () => {
+        if (replacing && ++recoveryFailures === 1) replacing.update(window.uncitedModel);
+      },
+    }, window.huge);
     const getContext = HTMLCanvasElement.prototype.getContext;
     const disconnect = ResizeObserver.prototype.disconnect;
     let disconnected = 0;
@@ -339,6 +346,8 @@ test("3D-T/02/04/05: density collapse and expansion, keyboard, isolated lifecycl
     };
     try {
       reentrant.update(window.citationModel);
+      replacing.update(window.citationModel);
+      replacing.destroy();
     } finally {
       HTMLCanvasElement.prototype.getContext = getContext;
       ResizeObserver.prototype.disconnect = disconnect;
@@ -347,10 +356,12 @@ test("3D-T/02/04/05: density collapse and expansion, keyboard, isolated lifecycl
       lateUpdateAvailable: destroyed.available,
       reentrantAvailable: reentrant.available,
       reentrantCanvas: !!document.querySelector("#probe-reentrant canvas"),
+      recoveryFailures,
       disconnected,
     };
   });
   assert.deepEqual(teardown, {
-    lateUpdateAvailable: false, reentrantAvailable: false, reentrantCanvas: false, disconnected: 1,
+    lateUpdateAvailable: false, reentrantAvailable: false, reentrantCanvas: false,
+    recoveryFailures: 1, disconnected: 2,
   });
 });
