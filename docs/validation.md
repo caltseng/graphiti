@@ -1888,6 +1888,32 @@ capacity. See the integrated benchmark for gallery timings.
 `Graphiti timeline Chromium` check. It covers independent camera controls,
 selection across modes, responsive layout in both themes, emulated touch,
 WebGL2-unavailable and context-loss fallback, explicit retry and teardown.
+The timeline Chromium suite also mounts 9,000 dated points (324,255
+vertices against the 300,000 limit) into initial fallback. It checks distinct
+catalogue selections and host callbacks, a theme change, Reveal without a
+scene, and restoration with a supported replacement. The existing oversized
+update check confirms the last valid plotted view is retained. A simulated
+buffer allocation failure also checks that when the fallback callback supplies
+a different model, the host is notified once that its selection was removed,
+and Retry restores the replacement model's geometry and overlay labels.
+
+After the fallback fix, the quick 3D gallery benchmark (headless Chromium
+145.0.7632.6 with SwiftShader on Windows, 1280 x 900 at scale 1) measured
+57.4-120.6 ms cold switch, 16.7-16.8 ms frame interval p95, and
+22.8-38.9 ms selection p95 across the six workloads. None missed the
+benchmark's observational targets; the quick sample does not establish
+physical-device latency or capacity.
+
+After the retry fix, the full benchmark in the same browser and viewport
+measured 66.6-95.2 ms maximum cold switch, 16.7-16.8 ms orbit frame interval
+p95, and 32.2-54.1 ms selection p95 across the six workloads. Each met the
+observational targets with five cold switches, three 10-second orbits, and
+20 selections per workload.
+
+After the nested replacement notification fix, the quick benchmark in the same
+browser and viewport met all six workloads' observational targets: 52.9-93.4 ms
+cold switch, 16.7-16.8 ms orbit frame interval p95, and 22.1-52.6 ms selection p95.
+
 `npm run test:browser:spatial` separately exercises the private WebGL2
 foundation; it does not measure real-display
 latency, continuous frame pacing or chart capacity. The private harness

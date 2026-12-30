@@ -72,7 +72,8 @@ and the browser `mountTimeline3D(host, model, options)`; load
   value or ancestry. Typed relationships are one route per edge identity,
   solid when structural and dashed otherwise, with arrowheads; edges with an
   undated endpoint are listed as omitted, not drawn. Scenes over 300,000
-  vertices throw a `RangeError` before changing the view.
+  vertices throw a `RangeError` from the scene builder; an oversized `update`
+  is rejected before changing the current view.
 - **Labels and grouping.** Labels are DOM buttons placed from projected anchors
   after each frame. Same-lane labels whose measured boxes overlap collapse
   into an "N entries" group button (with a 6 CSS-pixel exit hysteresis); its
@@ -91,7 +92,15 @@ and the browser `mountTimeline3D(host, model, options)`; load
   or the 2D view. Without WebGL2, on context loss or for an unsupported scene,
   the stage is hidden, the list opens, focus moves to the selected entry if
   the mount owned focus, `onFallback` is called and the 2D view remains the
-  supported reading; after restoration a **Retry 3D** button rebuilds.
+  supported plotted view. Catalogue selections still open details and call
+  `onViewChange` without rebuilding geometry. In fallback, `reveal` selects
+  the record but returns `false` because it cannot frame it, and `refreshTheme`
+  saves the palette for the next scene. After context restoration, **Retry 3D**
+  uses the latest model, selection and palette, including a model the host
+  supplied synchronously from `onFallback`. Nested model replacements report
+  the final selection and domain changes once to `onViewChange`. If the initial
+  scene could not be built, updating with a supported model starts 3D again if
+  WebGL2 is available.
 
 ## Pie adapter
 
