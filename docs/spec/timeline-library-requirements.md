@@ -259,8 +259,12 @@ appears on focus. Give the merged list a visible title and date span, one
 chronological column of dated entries and date–subject–phrase–object sentences,
 a separate group for undated or unverified records, counts covering the full
 model and an **On screen now** filter with the count drawn at the current zoom
-and lane position. Label actions that reveal offscreen endpoints. List activation
-selects and reveals on the plot by moving the chart, not the host or page.
+and lane position. In the named calendar, count visible record rails and
+relationship wires in either orientation. Refresh an open list when the chart
+scrolls or its data changes; keep a surviving focused row until focus leaves it,
+and return focus to the filter if that row is removed. Label actions that reveal
+offscreen endpoints. List activation selects and reveals on the plot by moving
+the chart, not the host or page.
 The reveal settles before presenting details; closing details and returning focus
 must preserve that range.
 Wheel zoom works anywhere over the plot, including parts a narrow drawing leaves bare.

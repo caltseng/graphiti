@@ -133,6 +133,9 @@ non-overlapping cards at their true dates.
      hatching. On a 2D pie, put the full names inside slices when they fit at a readable
      size, including on phones. Use short leaders or matching numbers for fallback callouts;
      don't shrink the text or cover another slice. See the [pie layout mock](pie-drill-layout.svg).
+     In an opt-in [pie story](../architecture/README.md#scroll-stories), announce
+     a caption only after its panel and leaf selection are shown. A rejected
+     step does not advance the caption or current-step indicator.
 13. **Transient UI never sticks.** Hover previews close when a pan starts and when the pointer
     leaves.
 14. **Readable text alternatives.** One titled list, one column, date order, one sentence per
