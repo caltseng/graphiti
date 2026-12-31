@@ -50,6 +50,8 @@ npm run test:package # install and verify the built tarball offline
 ```
 
 The first install fetches pinned development tools from the npm registry.
+`npm test` runs the top-level `test/*.test.mjs` files on Windows and Linux;
+browser suites run separately.
 To open the gallery, run `npm run demo`, then visit `http://127.0.0.1:4173`
 in your browser. The command builds and serves the gallery locally; no
 account, backend setup, or deployment is needed. Stop it with Ctrl+C.

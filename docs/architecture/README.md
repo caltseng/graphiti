@@ -32,6 +32,9 @@ Serialized state is versioned per view rather than exposing mutable DOM state.
 Use the internal DOM helpers for element creation and shadow-root-aware focus
 lookup. Keep chart-specific labels and behavior in the mounts.
 
+See the [chart lifecycle plan](chart-lifecycle-plan.md) for proposed follow-up
+work on pie and globe story updates. The plan does not change current contracts.
+
 Timeline, network and lineage share pointer tracking, drag/pinch transitions
 and click suppression. Their adapters retain coordinate projection, camera
 updates and native scroll policies. Globe and spatial views share wheel-unit

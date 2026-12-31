@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { errors } from "playwright";
 import { assertCitations } from "./citations-helpers.mjs";
 import { useBrowser } from "./harness.mjs";
 
@@ -9,6 +10,21 @@ const pageFor = useBrowser({
 });
 
 const frames = (page) => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+
+async function waitForTimeline3DLabel(page, timeout = 6_000) {
+  const host = page.locator("#station-log-3d");
+  const label = host.locator(".gt3d-overlay .gt-node-label:not([hidden]):visible");
+  const fallback = host.getByRole("status").filter({ hasText: "3D view unavailable:" });
+  try {
+    await label.or(fallback).first().waitFor({ state: "visible", timeout });
+  } catch (error) {
+    if (!(error instanceof errors.TimeoutError)) throw error;
+    throw new Error(`Station log 3D timeline did not show a visible label or fallback within ${timeout}ms`, { cause: error });
+  }
+  if (await fallback.isVisible()) {
+    assert.fail(`Station log 3D timeline cannot show a label: ${await fallback.textContent()}`);
+  }
+}
 
 // Hides overlay labels so a click reaches the canvas pick buffer at a record's own mark.
 async function canvasOnly(page, run) {
@@ -32,14 +48,8 @@ test("3D-T/01/03/06: gallery 2D to 3D and back keeps selection and domain; canva
   await page.locator("#station-log .gt-inspector h3", { hasText: "Atlas Field Program" }).waitFor();
   const flatView = await page.evaluate(() => window.graphitiTimelines[0].flat.getView());
   const modes = page.getByRole("group", { name: "Station log timeline view" });
-  await page.evaluate(async () => {
-    const button = [...document.querySelectorAll("#station-log ~ * .mode-switch button, .mode-switch button")]
-      .find((b) => b.textContent === "3D");
-    button.click();
-    while (!document.querySelector("#station-log-3d .gt3d-overlay .gt-node-label:not([hidden])")) {
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-    }
-  });
+  await modes.getByRole("button", { name: "3D" }).click();
+  await waitForTimeline3DLabel(page);
   const region = page.getByRole("region", { name: "Station log timeline in 3D" });
   assert.equal(await page.locator("#station-log").isHidden(), true);
   assert.equal(await modes.getByRole("button", { name: "3D" }).getAttribute("aria-pressed"), "true");
@@ -113,6 +123,19 @@ test("3D-T/01/03/06: gallery 2D to 3D and back keeps selection and domain; canva
   assert.equal(await page.evaluate(() => window.graphitiTimelines[1].spatial), undefined, "the long view mounts 3D only on request");
 });
 
+test("3D-T: the gallery label wait reports missing labels and WebGL2 fallback", async (t) => {
+  const page = await pageFor(t);
+  const show3D = (page) => page.getByRole("group", { name: "Station log timeline view" })
+    .getByRole("button", { name: "3D" }).click();
+  await page.addStyleTag({ content: "#station-log-3d .gt3d-overlay .gt-node-label { display: none !important; }" });
+  await show3D(page);
+  await assert.rejects(waitForTimeline3DLabel(page, 250), /did not show a visible label or fallback within 250ms/);
+
+  const noWebGL = await pageFor(t, {}, { launch: { args: ["--disable-webgl"] } });
+  await show3D(noWebGL);
+  await assert.rejects(waitForTimeline3DLabel(noWebGL), /cannot show a label: .*WebGL2 is unavailable/);
+});
+
 test("3D-T/02/04/05: density collapse and expansion, keyboard, isolated lifecycle, context loss and WebGL2 fallback", async (t) => {
   const page = await pageFor(t);
   await page.evaluate(async () => {
@@ -135,7 +158,10 @@ test("3D-T/02/04/05: density collapse and expansion, keyboard, isolated lifecycl
     }, options);
     if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
     const huge = createTimeline({
-      nodes: Array.from({ length: 9000 }, (_, i) => node(`n${i}`, "n", `20${String(i % 100).padStart(2, "0")}-01-01`)), edges: [],
+      nodes: Array.from({ length: 9000 }, (_, i) => node(
+        ["a", "b"][i] ?? `n${i}`, ["Alpha survey", "Beta survey"][i] ?? `Survey ${i + 1}`,
+        `20${String(i % 100).padStart(2, "0")}-01-01`,
+      )), edges: [],
     }, options);
     if (!huge.ok) throw new Error(JSON.stringify(huge.diagnostics));
     window.huge = huge.value;
@@ -156,12 +182,18 @@ test("3D-T/02/04/05: density collapse and expansion, keyboard, isolated lifecycl
     }, options);
     if (!uncited.ok) throw new Error(JSON.stringify(uncited.diagnostics));
     window.uncitedModel = uncited.value;
-    window.makeProbe = (id, extra = {}) => {
+    const replacement = createTimeline({ nodes: [node("delta", "Delta survey", "2000-01-01")], edges: [] }, options);
+    if (!replacement.ok) throw new Error(JSON.stringify(replacement.diagnostics));
+    window.disjointModel = replacement.value;
+    const upload = createTimeline({ nodes: [node("echo", "Echo survey", "2000-01-01")], edges: [] }, options);
+    if (!upload.ok) throw new Error(JSON.stringify(upload.diagnostics));
+    window.uploadModel = upload.value;
+    window.makeProbe = (id, extra = {}, model = result.value) => {
       const host = document.createElement("div");
       host.id = id;
       host.style.width = "900px";
       document.querySelector("main").prepend(host);
-      return mountTimeline3D(host, result.value, {
+      return mountTimeline3D(host, model, {
         name: `Probe ${id}`, ...labels,
         onFallback: (error) => window.fallbacks.push([id, error.message]), ...extra,
       });
@@ -281,4 +313,116 @@ test("3D-T/02/04/05: density collapse and expansion, keyboard, isolated lifecycl
     assert.equal(await edge.evaluate((node) => node === document.activeElement), true,
       "focus returns to the retained row when its citation is removed");
   }
+
+  await page.evaluate(() => {
+    window.oversizedSelections = [];
+    window.oversized = window.makeProbe("probe-oversized", {
+      onViewChange: ({ selection }) => window.oversizedSelections.push(selection?.id),
+    }, window.huge);
+  });
+  const oversized = page.locator("#probe-oversized");
+  await oversized.getByRole("status").getByText(/324255.*limit is 300000/).waitFor();
+  for (const [label, year] of [["Alpha survey", 2000], ["Beta survey", 2001]]) {
+    const row = oversized.locator(".gt-catalogue").getByRole("button", { name: `${label}. ${year}`, exact: true });
+    await row.click();
+    await oversized.getByRole("heading", { name: label, exact: true }).waitFor();
+    assert.equal(await row.getAttribute("aria-pressed"), "true");
+    assert.equal(await oversized.getByRole("button", { name: "Reveal in 3D" }).isDisabled(), true);
+  }
+  assert.equal(await page.evaluate(() => {
+    document.querySelector("#theme").click();
+    window.oversized.refreshTheme();
+    return window.oversized.reveal({ kind: "node", id: "a" });
+  }), false, "reveal changes the selection but cannot frame a missing scene");
+  await oversized.getByRole("heading", { name: "Alpha survey", exact: true }).waitFor();
+  await oversized.locator(".gt-inspector").getByText("1 Jan 2000", { exact: true }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.oversizedSelections), ["a", "b", "a"]);
+  assert.deepEqual(await page.evaluate(() => window.fallbacks.filter(([id]) => id === "probe-oversized")),
+    [["probe-oversized", "This timeline needs 324255 3D vertices; the limit is 300000. Use the 2D view or filter the timeline."]]);
+  await page.evaluate(() => window.oversized.update(window.citationModel));
+  assert.equal(await page.evaluate(() => window.oversized.available), true);
+  assert.equal(await oversized.locator(".gt3d-stage").isVisible(), true);
+  assert.equal(await oversized.getByRole("status", { includeHidden: true }).isHidden(), true);
+  await oversized.getByRole("heading", { name: "Alpha survey", exact: true }).waitFor();
+  assert.equal(await oversized.getByRole("button", { name: "Reveal in 3D" }).isEnabled(), true);
+  await page.waitForFunction(() => window.oversized.locate({ kind: "node", id: "a" }));
+
+  const upload = page.locator("#probe-upload");
+  assert.equal(await page.evaluate(() => {
+    window.uploadSelections = [];
+    const probe = window.makeProbe("probe-upload", {
+      onViewChange: ({ selection }) => window.uploadSelections.push(selection?.id ?? null),
+      onFallback: (error) => {
+        if (error.message !== "Synthetic upload failure") throw error;
+        probe.update(window.disjointModel);
+      },
+    });
+    probe.reveal({ kind: "node", id: "a" });
+    const canvas = document.querySelector("#probe-upload canvas");
+    const gl = canvas.getContext("webgl2");
+    const createBuffer = gl.createBuffer;
+    gl.createBuffer = () => { throw new Error("Synthetic upload failure"); };
+    try {
+      probe.update(window.uploadModel);
+    } finally {
+      gl.createBuffer = createBuffer;
+    }
+    window.uploadProbe = probe;
+    canvas.dispatchEvent(new Event("webglcontextrestored"));
+    return probe.available;
+  }), false);
+  assert.deepEqual(await page.evaluate(() => window.uploadSelections), ["a", null]);
+  assert.equal(await upload.locator(".gt3d-announce").textContent(), "The selected record was removed.");
+  const deltaLabel = upload.locator(".gt3d-overlay .gt-node-label").filter({ hasText: "Delta survey" });
+  await deltaLabel.waitFor({ state: "attached" });
+  await upload.getByRole("button", { name: "Retry 3D" }).click();
+  await page.waitForFunction(() => window.uploadProbe.locate({ kind: "node", id: "delta" }));
+  await deltaLabel.waitFor();
+
+  const teardown = await page.evaluate(() => {
+    const destroyed = window.makeProbe("probe-destroyed", {}, window.huge);
+    destroyed.destroy();
+    destroyed.update(window.citationModel);
+
+    let reentrant;
+    reentrant = window.makeProbe("probe-reentrant", {
+      onFallback: () => reentrant?.destroy(),
+    }, window.huge);
+    let replacing;
+    let recoveryFailures = 0;
+    replacing = window.makeProbe("probe-replacing", {
+      onFallback: () => {
+        if (replacing && ++recoveryFailures === 1) replacing.update(window.uncitedModel);
+      },
+    }, window.huge);
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    const disconnect = ResizeObserver.prototype.disconnect;
+    let disconnected = 0;
+    HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
+      return type === "webgl2" ? null : getContext.call(this, type, ...rest);
+    };
+    ResizeObserver.prototype.disconnect = function () {
+      disconnected++;
+      return disconnect.call(this);
+    };
+    try {
+      reentrant.update(window.citationModel);
+      replacing.update(window.citationModel);
+      replacing.destroy();
+    } finally {
+      HTMLCanvasElement.prototype.getContext = getContext;
+      ResizeObserver.prototype.disconnect = disconnect;
+    }
+    return {
+      lateUpdateAvailable: destroyed.available,
+      reentrantAvailable: reentrant.available,
+      reentrantCanvas: !!document.querySelector("#probe-reentrant canvas"),
+      recoveryFailures,
+      disconnected,
+    };
+  });
+  assert.deepEqual(teardown, {
+    lateUpdateAvailable: false, reentrantAvailable: false, reentrantCanvas: false,
+    recoveryFailures: 1, disconnected: 2,
+  });
 });

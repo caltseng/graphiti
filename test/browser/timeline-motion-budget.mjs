@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { appendFileSync } from "node:fs";
 import { cpus, platform } from "node:os";
 import { test } from "node:test";
+import { recency } from "../../demo/network-fixtures.mjs";
 import { useBrowser } from "./harness.mjs";
 import { nextFrame, pageFor } from "./timeline-helpers.mjs";
 
@@ -357,11 +358,20 @@ for (const orientation of ["horizontal", "vertical"]) {
 // M8: sample frames and long tasks from the start of a flick until its glide has rested for 10 frames.
 // A timeline glide ends by committing the resting view, the same repaint a plain drag release runs; that
 // task and the frame containing it are reported separately as `commit` when `surface` is given.
-async function flickAndRest(page, from, by, moving, surface) {
+async function flickAndRest(page, from, by, readCamera, surface) {
   await page.mouse.move(from.x, from.y);
-  await page.evaluate(([moving, surface]) => {
+  await page.evaluate(([readCamera, surface]) => {
+    const camera = new Function(`return (${readCamera})`)();
+    const initial = camera();
     const state = window.glideSample = { frames: [], tasks: [], start: performance.now(),
-      moving: new Function(`return (${moving})`) };
+      postReleaseChanges: 0, still: 0 };
+    let lastCamera;
+    window.addEventListener("pointerup", () => {
+      // Capture the last drag position before the chart handles the release.
+      lastCamera = camera();
+      state.dragged = lastCamera !== initial;
+      state.released = performance.now();
+    }, { capture: true, once: true });
     state.observer = new PerformanceObserver((list) => state.tasks.push(...list.getEntries()));
     state.observer.observe({ type: "longtask" });
     if (surface) {
@@ -372,14 +382,28 @@ async function flickAndRest(page, from, by, moving, surface) {
       });
       state.classes.observe(node, { attributes: true, attributeFilter: ["class"] });
     }
-    let last = performance.now();
-    const tick = (now) => {
-      state.frames.push([now, now - last]);
-      last = now;
+    state.finished = new Promise((resolve) => {
+      let last = performance.now();
+      const tick = (now) => {
+        state.frames.push([now, now - last]);
+        last = now;
+        if (state.released !== undefined) {
+          const position = camera();
+          if (position !== lastCamera) {
+            state.postReleaseChanges++;
+            state.still = 0;
+            lastCamera = position;
+          } else state.still++;
+          if (state.still >= 10 || performance.now() - state.released >= 5000) {
+            resolve(performance.now());
+            return;
+          }
+        }
+        state.frame = requestAnimationFrame(tick);
+      };
       state.frame = requestAnimationFrame(tick);
-    };
-    state.frame = requestAnimationFrame(tick);
-  }, [moving, surface]);
+    });
+  }, [readCamera.toString(), surface]);
   await page.mouse.down();
   for (let i = 1; i <= 8; i++) {
     await page.mouse.move(from.x + by.x * i / 8, from.y + by.y * i / 8);
@@ -388,15 +412,8 @@ async function flickAndRest(page, from, by, moving, surface) {
   await page.mouse.up();
   return page.evaluate(async () => {
     const state = window.glideSample;
-    let sawGlide = false, still = 0;
-    const released = performance.now();
-    while (still < 10 && performance.now() - released < 5000) {
-      await new Promise(requestAnimationFrame);
-      if (state.moving()) {
-        sawGlide = true;
-        still = 0;
-      } else still++;
-    }
+    if (state.released === undefined) throw new Error("Flick did not deliver a pointerup");
+    const end = await state.finished;
     await new Promise((resolve) => setTimeout(resolve, 0));
     cancelAnimationFrame(state.frame);
     state.classes?.disconnect();
@@ -407,13 +424,20 @@ async function flickAndRest(page, from, by, moving, surface) {
     // The frame interval that contains the commit is the first one ending after it.
     const commitFrame = state.frames.findIndex(([now]) => now >= at);
     const frames = state.frames.slice(1).filter((_, i) => i + 1 !== commitFrame).map(([, gap]) => gap).sort((a, b) => a - b);
-    const tasks = state.tasks.filter((task) => task.startTime >= state.start);
-    return { sawGlide, glideMs: Math.round(performance.now() - released), frames: frames.length,
+    const tasks = state.tasks.filter((task) => task.startTime >= state.start && task.startTime < end);
+    return { dragged: state.dragged, postReleaseChanges: state.postReleaseChanges, rested: state.still >= 10,
+      releaseToRestMs: Math.round(end - state.released), frames: frames.length,
       frameP95: frames[Math.ceil(frames.length * .95) - 1],
       maxTask: Math.max(0, ...tasks.filter((task) => !commitTask(task)).map((task) => task.duration)),
       ...(Number.isFinite(at) ? { commit: { maxTask: Math.max(0, ...tasks.filter(commitTask).map((task) => task.duration)),
         frame: commitFrame > 0 ? state.frames[commitFrame][1] : null } } : {}) };
   });
+}
+function assertGlide(chart, sample) {
+  assert.ok(sample.dragged, `${chart}: the flick must move the camera before release`);
+  // One changed position can be a release-time snap rather than ongoing glide.
+  assert.ok(sample.postReleaseChanges >= 2, `${chart}: the camera must keep moving after release`);
+  assert.ok(sample.rested, `${chart}: the camera must rest for 10 consecutive frames before timeout`);
 }
 function recordGlideBudget(t, chart, sample, extra = {}) {
   const metrics = { chart, ...extra, ...sample, environment: { platform: platform(), cpu: cpus()[0]?.model } };
@@ -421,7 +445,7 @@ function recordGlideBudget(t, chart, sample, extra = {}) {
   if (process.env.GITHUB_STEP_SUMMARY) {
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n\`\`\`json\n${JSON.stringify(metrics, null, 2)}\n\`\`\`\n`);
   }
-  assert.ok(sample.sawGlide, `${chart}: the flick must start a real glide`);
+  assertGlide(chart, sample);
   assert.ok(sample.maxTask <= 50 && sample.frameP95 < 20,
     `${chart} glide: ${sample.frameP95}ms p95 frame (must be <20ms), ${sample.maxTask}ms longest task (must be <=50ms)`);
   // The resting repaint is the same pan-release layout; it shares the restored 50 ms task limit.
@@ -431,13 +455,14 @@ function recordGlideBudget(t, chart, sample, extra = {}) {
 for (const orientation of ["horizontal", "vertical"]) {
   test(`M8: production timeline glide budget (${orientation})`, async (t) => {
     const page = await pageFor(t, { viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" });
-    await page.evaluate(async (orientation) => {
-      const { mountProductionTimeline, observatoryDomain } = await import("/demo/production-timeline.mjs");
+    const scale = await page.evaluate(async (orientation) => {
+      const { mountProductionTimeline, observatoryDomain, productionScale } = await import("/demo/production-timeline.mjs");
       const host = document.createElement("main");
       host.id = "motion-budget";
       document.body.replaceChildren(host);
       window.motionBudgetChart = mountProductionTimeline(host, orientation, { motion: { level: "full" } });
       window.motionBudgetChart.setView({ ...window.motionBudgetChart.getView(), domain: observatoryDomain(38) });
+      return productionScale;
     }, orientation);
     await nextFrame(page);
     await page.waitForTimeout(300);
@@ -446,30 +471,30 @@ for (const orientation of ["horizontal", "vertical"]) {
     const from = { x: box.x + box.width * (vertical ? .5 : .3), y: box.y + (vertical ? Math.min(box.height, 900 - box.y) * .3 : 40) };
     const surface = "#motion-budget .gt-surface";
     const sample = await flickAndRest(page, from, vertical ? { x: 0, y: 220 } : { x: 220, y: 0 },
-      `document.querySelector(${JSON.stringify(surface)}).classList.contains("is-gliding")`, surface);
+      () => document.querySelector("#motion-budget .gt-range").dataset.gtStart, surface);
     assert.ok(sample.commit, "the glide commits its resting view");
-    recordGlideBudget(t, `timeline-${orientation}`, sample, { viewport: "1440x900", records: 109 });
+    recordGlideBudget(t, `timeline-${orientation}`, sample, { viewport: "1440x900", ...scale });
   });
 }
 
-test("M8: largest network demo glide budget", async (t) => {
+test("M8: Recency network demo glide budget", async (t) => {
   const page = await pageFor(t, { viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" });
   const map = page.locator("#recency-map .gn-map");
   await map.scrollIntoViewIfNeeded();
-  await page.evaluate(() => {
-    const scene = document.querySelector("#recency-map .gn-map svg > g");
-    let last = scene.getAttribute("transform");
-    window.networkMoving = () => {
-      const now = scene.getAttribute("transform");
-      const moving = now !== last;
-      last = now;
-      return moving;
-    };
-  });
   const box = await map.boundingBox();
-  const sample = await flickAndRest(page, { x: box.x + box.width * .7, y: box.y + box.height * .5 }, { x: -200, y: 0 },
-    "window.networkMoving()");
-  recordGlideBudget(t, "network-recency", sample, { nodes: 110 });
+  const from = { x: box.x + box.width * .7, y: box.y + box.height * .5 };
+  const flick = () => flickAndRest(page, from, { x: -200, y: 0 },
+    () => document.querySelector("#recency-map .gn-map svg > g").getAttribute("transform"));
+  recordGlideBudget(t, "network-recency", await flick(), {
+    viewport: "1440x900", nodes: recency.nodes.length, edges: recency.edges.length,
+  });
+  await page.evaluate(() => {
+    const { view } = window.graphitiNetworks.find(({ id }) => id === "recency-map");
+    if (!view.setMotion({ glide: false }).ok) throw new Error("Could not disable network glide");
+  });
+  const dragOnly = await flick();
+  assert.ok(dragOnly.dragged && dragOnly.rested);
+  assert.throws(() => assertGlide("network-recency", dragOnly), /camera must keep moving after release/);
 });
 
 const openGlobe = useBrowser({
@@ -486,21 +511,35 @@ const openGlobe = useBrowser({
 });
 
 test("M8: globe demo glide budget", async (t) => {
-  const page = await openGlobe(t);
+  const page = await openGlobe(t, undefined, {
+    beforeNavigate: (page) => page.route("**/demo/globe-gallery.mjs", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, body: `${await response.text()}\nwindow.glideGlobe = { globe, features };` });
+    }),
+  });
   const canvas = page.locator("#globe canvas:not(.graphiti-globe-entrance)");
   await canvas.waitFor();
-  await page.evaluate(() => {
-    let last = window.globeDraws;
-    window.globeMoving = () => {
-      const moving = window.globeDraws !== last;
-      last = window.globeDraws;
-      return moving;
-    };
-  });
   const box = await canvas.boundingBox();
-  const sample = await flickAndRest(page, { x: box.x + box.width * .65, y: box.y + box.height * .5 }, { x: -200, y: 0 },
-    "window.globeMoving()");
-  recordGlideBudget(t, "globe-gallery", sample);
+  const from = { x: box.x + box.width * .65, y: box.y + box.height * .5 };
+  const flick = () => flickAndRest(page, from, { x: -200, y: 0 },
+    () => JSON.stringify(window.glideGlobe.globe.getView()));
+  const features = await page.evaluate(() => window.glideGlobe.features.length);
+  recordGlideBudget(t, "globe-gallery", await flick(), { viewport: "1440x900", features });
+  await page.evaluate(() => {
+    const { globe } = window.glideGlobe;
+    if (!globe.setMotion({ glide: false }).ok) throw new Error("Could not disable globe glide");
+    window.addEventListener("pointerup", () => {
+      let frames = 4;
+      function redraw() {
+        globe.setView(globe.getView());
+        if (--frames) requestAnimationFrame(redraw);
+      }
+      requestAnimationFrame(redraw);
+    }, { once: true });
+  });
+  const redrawOnly = await flick();
+  assert.ok(redrawOnly.dragged && redrawOnly.rested);
+  assert.throws(() => assertGlide("globe-gallery", redrawOnly), /camera must keep moving after release/);
 });
 // M3: shared in-page sampler for the pie and globe demo stories; `moving` reports whether the chart is still in motion.
 async function sampleStorySteps(page, setup) {

@@ -95,7 +95,8 @@ Overview, Decades, Years or Months, and use **Jump to level** to center on the
 The **3D** switch shows the same records on an orbitable stage: time stays on
 one horizontal scale while lanes and overlap rows recede into depth. The
 gallery's **Explore in 3D** guide summarizes the gestures shared by every 3D
-exhibit.
+exhibit. If a timeline cannot be plotted in 3D, its catalogue still opens
+record details; switch to 2D for the plotted view.
 
 ![The Explore in 3D guide names the five exhibits with an experimental 2D / 3D switch, notes the dense and World War II timelines are 2D only, lists orbit, pan, zoom, reset and select gestures, and notes that depth, height and thickness are presentation only.](gallery/explore-3d.png)
 
@@ -263,6 +264,10 @@ the fictional gallery fixtures and the public WWII timeline. It records
 `globe-journey` into `docs/gallery/motion/`. This folder is not served by the
 gallery or included in the package. Once all clips exist, pass one or more names
 to refresh just those recordings.
+
+The `timeline-playback` clip starts from the header's Play button, then sets
+Speed in the revealed controls. The capture checks that the date advances and
+Stop restores the starting date and hides the controls.
 
 Review the 800-pixel-wide, 12 fps loops in the rendered [project README](../README.md#gallery)
 and [library guide](library-guide.md). Each runs for seven seconds and returns

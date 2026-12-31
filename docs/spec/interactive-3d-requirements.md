@@ -32,6 +32,11 @@ publication or license work.
 
 ## Chart-specific acceptance
 
+For the timeline, a scene that exceeds the geometry budget at mount still
+supports catalogue selection, exact-date details and host view notifications.
+Changing theme or selection must not retry the unsupported scene. A supported
+replacement model can restore plotting without losing a surviving selection.
+
 | ID | Fixture and pass condition |
 | --- | --- |
 | 3D-T: Timeline | Use the station log and long view plus a focused split/merge and short/uncertain-span fixture. World time is linear in elapsed days; neither lane coordinate nor depth invents chronology or ancestry. Keep both 2D orientations, dated anchors, interval and endpoint distinctions, unplaced list, original routes and group membership. Compare unequal durations at reset and orbit to confirm the underlying positions and exact dates do not change; check that a tiny item stays reachable without growing its span. Spatial zoom does not silently rewrite the saved 2D time domain. Any existing semantic grouping uses measured screen bounds with hysteresis and still exposes every member and internal edge. |
