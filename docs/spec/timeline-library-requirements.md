@@ -421,7 +421,9 @@ and resize in both orientations. Include the source name unless its complete
 readable header is visible. Captions cannot overlap each other or be cut by a
 later connector; selected incident captions take priority over additional
 captions when space is saturated. The complete recorded relationship remains in
-the accessible list/details. Tradition trunk bodies activate the same drill as
+the accessible list/details. Generated named-lineage merger wording must retain
+uncertainty in the caption, connector title, details and list.
+Tradition trunk bodies activate the same drill as
 their accessible headers; focused era bodies open members. A stationary mouse
 click or tap must activate, while crossing the drag threshold must pan without
 drilling (P0-05). Selecting a member reports the selection without moving
