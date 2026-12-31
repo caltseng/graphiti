@@ -122,6 +122,8 @@
 .gp-drill { display: block; margin-top: .2rem; font-size: .82em; font-weight: 650; color: var(--gp-muted); }
 .gp-note { font-size: .875em; padding-inline: .65rem; }
 .gp3d [hidden] { display: none !important; }
+/* Let the detail span the chart in 3D without disconnecting its controls. */
+.gp-plot[data-spatial], .gp-plot[data-spatial] > .gp-rail { display: contents; }
 .gp3d-help, .gp3d-status, .gp3d-exact { color: var(--gp-muted); overflow-wrap: anywhere; }
 .gp3d-stage {
   margin-block: 1rem;

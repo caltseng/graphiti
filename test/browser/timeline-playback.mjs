@@ -22,7 +22,7 @@ async function setup(page, motion, fakeClock = false) {
     const host = document.createElement("main");
     host.id = "playback-test";
     document.body.replaceChildren(host);
-    window.mountProbe = (motion, initialView) => mountTimeline(host, data.value, {
+    window.mountProbe = (motion, initialView, mount = host) => mountTimeline(mount, data.value, {
       motion, initialView, nodeLabel: ({ label }) => label, presentationData: { relationshipPhrase: ({ phrase }) => phrase },
     });
     window.probe = window.mountProbe(motion);
@@ -30,6 +30,38 @@ async function setup(page, motion, fakeClock = false) {
   if (fakeClock) await page.clock.runFor(64);
   else await nextFrame(page);
 }
+
+test("M1: playback Stop restores the header toggle only from inside playback", async (t) => {
+  const page = await pageFor(t);
+  await setup(page, { playback: true });
+  for (const mode of ["light", "open", "closed"]) {
+    const actual = await page.evaluate((mode) => {
+      const wrapper = document.createElement("div");
+      document.body.append(wrapper);
+      const tree = mode === "light" ? wrapper : wrapper.attachShadow({ mode });
+      const host = document.createElement("div");
+      const outside = document.createElement("button");
+      tree.append(host, outside);
+      const scope = host.getRootNode();
+      const chart = window.mountProbe({ playback: true }, undefined, host);
+      const toggle = host.querySelector(".gt-playback-toggle");
+      const strip = host.querySelector(".gt-playback");
+      const stop = [...strip.querySelectorAll("button")].find((button) => button.textContent.includes("Stop"));
+      chart.playback.play();
+      stop.focus();
+      stop.click();
+      const restored = strip.hidden && scope.activeElement === toggle;
+      chart.playback.play();
+      outside.focus();
+      chart.playback.stop();
+      const untouched = strip.hidden && scope.activeElement === outside;
+      chart.destroy();
+      wrapper.remove();
+      return { restored, untouched };
+    }, mode);
+    assert.deepEqual(actual, { restored: true, untouched: true }, mode);
+  }
+});
 
 test("M1: fit permits revealing the last card and a retained pan updates the playback camera", async t => {
   const page = await pageFor(t, { reducedMotion: "reduce" });

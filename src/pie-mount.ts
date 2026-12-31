@@ -86,6 +86,7 @@ export function mountPieWithPresentation<R extends PieRecord>(
   host: HTMLElement, model: PieModel<R>, options: PieBrowserOptions<R> & MotionOption = {},
   createPresentation?: (context: {
     root: HTMLElement; plot: HTMLElement; activate: (id: string) => void; layout: () => void;
+    setPlotVisible: (visible: boolean) => boolean;
   }) => PiePresentation<R>,
 ): Result<PieBrowser<R>, PieDiagnostic | MotionDiagnostic> {
   const config = validateMotion(options.motion);
@@ -150,7 +151,14 @@ export function mountPieWithPresentation<R extends PieRecord>(
   catalogue.setAttribute("aria-label", "All categories");
   root.append(toolbar, summary, plot, catalogue);
   host.append(root);
-  const presentation = createPresentation?.({ root, plot, layout: resize, activate(id) {
+  let plotVisible = true;
+  const presentation = createPresentation?.({ root, plot, layout: resize, setPlotVisible(visible) {
+    if (plotVisible === visible) return false;
+    plotVisible = visible;
+    plot.toggleAttribute("data-spatial", !visible);
+    for (const part of [left, chart, right, connectors]) part.toggleAttribute("hidden", !visible);
+    return true;
+  }, activate(id) {
     hovered = focused = undefined;
     activate(id);
   } });
@@ -179,7 +187,7 @@ export function mountPieWithPresentation<R extends PieRecord>(
       [[id, value.value] as const] : []));
   const entrance = chartEntrance(root, motion);
   const appear = () => entrance.play((cleanup) => {
-    if (!marks.childElementCount || plot.hidden) return [];
+    if (!marks.childElementCount || !plotVisible) return [];
     const maskId = `${hatchId}-entrance`;
     const mask = svgEl(doc, "mask", { id: maskId, maskUnits: "userSpaceOnUse",
       x: -1.1, y: -1.1, width: 2.2, height: 2.2 });
@@ -382,17 +390,12 @@ export function mountPieWithPresentation<R extends PieRecord>(
   function resize() {
     if (disposed) return;
     presentation?.resize();
-    const detailParent = plot.hidden ? root : rail;
-    if (detail.parentElement !== detailParent) {
-      if (plot.hidden) plot.after(detail);
-      else rail.append(detail);
-    }
-    const bounds = plot.getBoundingClientRect();
-    if (!bounds.width) {
+    const width = plotVisible ? plot.getBoundingClientRect().width : 0;
+    if (!width) {
       backButton.hidden = state.path.length === 1;
       return;
     }
-    const compact = bounds.width < 620;
+    const compact = width < 620;
     plot.dataset.compact = String(compact);
     const viewport = svg.getBoundingClientRect();
     sliceWidth = viewport.width;
@@ -538,9 +541,9 @@ export function mountPieWithPresentation<R extends PieRecord>(
     direction = changed && !replaced ? direction ??
       (includesPath(state, next) ? "drill" : includesPath(next, state) ? "up" : undefined) : undefined;
     const oldInner = normalizedInnerRadius(radii);
-    const oldSectors = direction && !plot.hidden && levelMotion.enabled() ? sectors(rendered) : undefined;
+    const oldSectors = direction && plotVisible && levelMotion.enabled() ? sectors(rendered) : undefined;
     const wedgeKey = `slice:${direction === "drill" ? next.path[state.path.length] : state.path[next.path.length]}`;
-    const previous = !direction && changes.enabled() && !plot.hidden
+    const previous = !direction && changes.enabled() && plotVisible
       ? changes.sample(sectors(rendered), normalizedInnerRadius(radii)) : undefined;
     const priorValues = previous ? new Map([...countable(rendered), ...paintedValues]) : undefined;
     changes.stop();
@@ -580,7 +583,7 @@ export function mountPieWithPresentation<R extends PieRecord>(
       moveFocus(focus instanceof win.HTMLElement ? focus : heading);
     }
     const snapshot = copyState(state);
-    if (oldSectors && !plot.hidden) {
+    if (oldSectors && plotVisible) {
       const nextSectors = sectors(rendered);
       const wedge = (direction === "drill" ? oldSectors : nextSectors).get(wedgeKey);
       if (wedge && oldSectors.size && nextSectors.size) {
