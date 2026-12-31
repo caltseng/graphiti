@@ -3345,9 +3345,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         const fraction = (from - to) / (initialWidth < 1 ? namedDragLength : named.geometry().length);
         if (initialWidth < 1 && !fraction) return;
         namedDragFraction += fraction;
-        const domain = initialWidth < 1
-          ? panDomain(namedDrag, namedDragFraction * initialWidth, namedExtent()).domain
-          : panDomain(view.domain, fraction * span(), namedExtent()).domain;
+        const camera = initialWidth < 1 ? namedDrag : view.domain;
+        const width = camera.end - camera.start;
+        const shift = (initialWidth < 1 ? namedDragFraction : fraction) * width;
+        const domain = clampTimeWindow(camera.start + shift, camera.end + shift, width, namedExtent()).domain;
         apply({ ...view, domain }, false, "wheel");
         return;
       }

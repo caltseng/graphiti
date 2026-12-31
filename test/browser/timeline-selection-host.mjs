@@ -31,9 +31,11 @@ test("P0-09: a remount restores an exact saved range only when requested", { tim
     const saved = chart.getView();
     const ranges = { default: range() };
     const before = { start: extent.start - 80.25, end: extent.start + 20.5 };
-    const mount = (domain, mode, empty = false) => {
+    const mount = (domain, mode, empty = false, named = false) => {
       chart.destroy();
+      host.style.width = named ? "400px" : "";
       chart = mountTimeline(host, empty ? undated.value : model.value, { ...options, initialView: { ...saved, domain },
+        ...(named && { namedLineage: { defaultOrientation: "horizontal" } }),
         ...(mode && { initialViewDomain: mode }) });
       return range();
     };
@@ -131,6 +133,20 @@ test("P0-09: a remount restores an exact saved range only when requested", { tim
   assert.deepEqual(await page.evaluate(() => window.rangeRestoreProbe.range()), {
     stored: { start: extent.start, end: extent.start + 1 }, painted: { start: extent.start, end: extent.start + 1 },
   });
+
+  const wide = { start: 0, end: 1.79e308 };
+  const namedRange = await page.evaluate((domain) => window.rangeRestoreProbe.mount(domain, "exact", false, true), wide);
+  assert.deepEqual(namedRange, { stored: wide, painted: wide });
+  const surface = await page.locator(".gt-surface").boundingBox();
+  await page.mouse.move(surface.x + 100, surface.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(surface.x + 750, surface.y + 8);
+  await page.mouse.up();
+  await nextFrame(page);
+  const namedPan = await page.evaluate(() => window.rangeRestoreProbe.range());
+  assert.equal(namedPan.stored.start, extent.start);
+  assert.ok(namedPan.stored.end >= extent.end && namedPan.stored.end <= extent.end + (extent.end - extent.start));
+  assert.deepEqual(namedPan.painted, namedPan.stored);
   assert.deepEqual(pageErrors, []);
 });
 
