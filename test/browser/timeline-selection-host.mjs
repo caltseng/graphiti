@@ -72,6 +72,17 @@ test("P0-09: a remount restores an exact saved range only when requested", { tim
   await nextFrame(page);
   assert.deepEqual(await page.evaluate(() => window.rangeRestoreProbe.range()), ranges.legacy);
 
+  const huge = { start: 1.6e308, end: 1.79e308 };
+  assert.deepEqual(await page.evaluate((domain) => window.rangeRestoreProbe.mount(domain, "exact"), huge),
+    { stored: huge, painted: huge });
+  await page.locator(".gt-viewport").dispatchEvent("keydown", { key: "ArrowRight", bubbles: true });
+  await nextFrame(page);
+  assert.deepEqual(pageErrors, []);
+  const hugePan = await page.evaluate(() => window.rangeRestoreProbe.range());
+  assert.equal(hugePan.stored.start, extent.start);
+  assert.ok(hugePan.stored.end >= extent.end && hugePan.stored.end <= extent.end + (extent.end - extent.start));
+  assert.deepEqual(hugePan.painted, hugePan.stored);
+
   const far = { start: 1e20, end: 1e20 + 1e6 };
   assert.deepEqual(await page.evaluate((domain) => window.rangeRestoreProbe.mount(domain, "exact"), far),
     { stored: far, painted: far });

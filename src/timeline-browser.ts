@@ -3015,18 +3015,19 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     // Allow the last card to scroll fully into view without changing fit, the data
     // extent or the scale used to determine collisions.
     let room = 0;
-    const lastDay = extent().end;
-    const days = span();
+    const { start: firstDay, end: lastDay } = extent();
+    const isExactCamera = exactDomain?.start === view.domain.start && exactDomain.end === view.domain.end;
+    const days = isExactCamera ? Math.min(span(), lastDay - firstDay) : span();
     for (const { event, size } of annotations.events) {
       const start = annotationBounds(event.placement)?.[0];
       if (start !== undefined && start <= lastDay) {
-        room = Math.max(room, start - lastDay + (vertical ? size.height : size.width) * days / axisLength);
+        room = Math.max(room, start - lastDay + (vertical ? size.height : size.width) / axisLength * days);
       }
     }
     for (const { entry, label } of layout.marks) {
       const start = entry.kind === "group" ? entry.bounds.start : entry.node.bounds.start;
       const footprint = vertical ? label.height : label.width;
-      room = Math.max(room, start - lastDay + footprint * days / axisLength);
+      room = Math.max(room, start - lastDay + footprint / axisLength * days);
     }
     return room;
   }
@@ -3296,6 +3297,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     apply(nextView, false, "wheel");
   };
   let namedDrag: TimeDomain | undefined;
+  let namedDragLength = 0;
   let namedDragFraction = 0;
   const gestures = bindTimelineGestures(surface, {
     position(event) {
@@ -3313,11 +3315,14 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     },
     move(from, to, cross) {
       if (namedOptions && presentation === "calendar") {
-        namedDrag ??= view.domain;
+        if (!namedDrag) {
+          namedDrag = view.domain;
+          namedDragLength = named.geometry().length;
+        }
         named.clearHighlight();
         if (cross) viewport[scrollAxis()] -= cross;
-        const fraction = (from - to) / named.geometry().length;
         const initialWidth = namedDrag.end - namedDrag.start;
+        const fraction = (from - to) / (initialWidth < 1 ? namedDragLength : named.geometry().length);
         if (initialWidth < 1 && !fraction) return;
         namedDragFraction += fraction;
         const domain = initialWidth < 1
@@ -3350,7 +3355,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         glide.track({ x: panOffset, y: 0 });
         return;
       }
-      const start = (dragDomain ?? view.domain).start - delta * span() / length();
+      const start = (dragDomain ?? view.domain).start - delta / length() * span();
       dragDomain = clampTimeWindow(start, start + span(), span(), panExtent()).domain;
       setPan((view.domain.start - dragDomain.start) / span() * length());
     },

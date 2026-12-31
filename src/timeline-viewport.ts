@@ -56,11 +56,17 @@ export function clampDomain(requested: TimeDomain, extent: TimeDomain, minSpan =
 
 export function clampTimeWindow(start: number, end: number, width: number, extent: TimeDomain,
   minSpan = 1): DomainChange {
-  if (!Number.isFinite(start) || end !== start) return clampDomain({ start, end }, extent, minSpan);
-  // Translation or zoom can round both endpoints to the same day. Bound the intended width first.
+  const requestedSpan = end - start;
+  if (requestedSpan > 0 && Number.isFinite(requestedSpan) && Number.isFinite(1 / requestedSpan)) {
+    return clampDomain({ start, end }, extent, minSpan);
+  }
+  // Translation or zoom can round endpoints together or overflow before the extent clamp.
   const fullSpan = span(extent);
+  if (Number.isNaN(start) || !Number.isFinite(width) || width <= 0 || !Number.isFinite(minSpan) || minSpan <= 0) {
+    throw new RangeError("Expected a positive finite time window and minimum span.");
+  }
   const boundedWidth = Math.min(fullSpan, Math.max(minSpan, width));
-  const boundedStart = Math.max(extent.start, Math.min(extent.end - boundedWidth, start));
+  const boundedStart = Math.max(extent.start, Math.min(extent.end - boundedWidth, start + (width - boundedWidth) / 2));
   const boundedEnd = Math.min(extent.end, boundedStart + boundedWidth);
   const domain = boundedWidth === fullSpan || boundedEnd <= boundedStart
     ? fitDomain(extent)
@@ -100,6 +106,7 @@ export function renderTimeScale(domain: TimeDomain, pixels: number) {
 }
 
 export function panDomain(domain: TimeDomain, deltaDays: number, extent: TimeDomain, minSpan = 1): DomainChange {
+  if (!Number.isFinite(deltaDays)) throw new RangeError("Pan distance must be finite.");
   return clampTimeWindow(domain.start + deltaDays, domain.end + deltaDays, span(domain), extent, minSpan);
 }
 
