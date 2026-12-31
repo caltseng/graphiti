@@ -15,6 +15,21 @@
       "suspected_cause": "Product repaint cost near the limit varies with hosted runner timing.",
       "stabilization": "Trace the vertical repaint task and reduce its cost without changing the probe or budget.",
       "reenable": "Merge the root-cause fix and record at least 20 consecutive fresh hosted passes with unchanged assertions and budgets, including every listed runner class."
+    },
+    {
+      "test": "test/browser/timeline-production.mjs::N: production calendar stays responsive (vertical)",
+      "suite": "timeline",
+      "item": "f96c154cb4574c0383a3f406d8b8a9b3--quarantine-and-fix-flaky-test-n-producti",
+      "date": "2026-12-30",
+      "runners": ["AMD EPYC 7763"],
+      "evidence": [
+        "https://github.com/caltseng/graphiti/actions/runs/52855887308/job/163624901783",
+        "https://github.com/caltseng/graphiti/actions/runs/52855887308/attempts/2"
+      ],
+      "failure": "Wheel zoom took 109.3 ms to paint against a 100 ms limit; its 80 ms task was within the 150 ms limit. The same head passed on rerun.",
+      "suspected_cause": "Intermittent vertical wheel repaint latency; the original job did not capture a trace to distinguish chart work from scheduling delay.",
+      "stabilization": "Trace vertical wheel zoom and address the attributed cost without relaxing the fixture or budgets.",
+      "reenable": "Merge the root-cause fix and record at least 20 consecutive fresh hosted passes with unchanged assertions and budgets, including every listed runner class."
     }
   ]
 }
