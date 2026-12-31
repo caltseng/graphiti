@@ -881,6 +881,8 @@ button.gt-named-header[data-gt-lineage-node] { min-height: 44px; }
 .graphiti-timeline[data-flow] .gt-label .gt-qualifier { display: block; color: var(--gt-muted); }
 .graphiti-timeline[data-flow] .gt-hit { z-index: 0; }
 .graphiti-timeline[data-flow] :is(.gt-labels, .gt-tile-labels) .gt-label { z-index: 1; }
+/* A lifespan hit area can extend behind a card, but must not intercept it. */
+.graphiti-timeline :is(.gt-labels, .gt-tile-labels) .gt-group-stack.gt-group-label { z-index: 2; }
 .graphiti-timeline:not([data-flow])[data-density="compact"] .gt-group-context { display: inline; margin-inline-start: .4em; }
 .graphiti-timeline .gt-calendar-help {
   display: flex;

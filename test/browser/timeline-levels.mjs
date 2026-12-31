@@ -4,6 +4,59 @@ import { test } from "node:test";
 import { focusedMark, nextFrame, pageFor, span, viewOf } from "./timeline-helpers.mjs";
 import { assertCitations } from "./citations-helpers.mjs";
 
+test("GR-BB-01: station-log group titles and summaries open their own details", async (t) => {
+  const page = await pageFor(t, { viewport: { width: 1280, height: 800 } });
+  const root = page.locator("#station-log");
+  const heading = root.locator(".gt-inspector:not([hidden]) h3");
+  for (const [width, height, name, summary] of [
+    [1280, 800, /East Beacon Lab.*West Tide Station/, /^2 members/],
+    [1280, 800, /Atlas Field Program.*Foghorn Annex/, /^3 members/],
+    [390, 844, /Shoal Observatory.*Foghorn Annex/, /^6 members/],
+  ]) {
+    await page.setViewportSize({ width, height });
+    for (const line of width === 390 ? ["summary"] : ["summary", "title", "keyboard"]) {
+      await page.mouse.move(0, 0);
+      await page.reload();
+      const card = root.locator(".gt-surface .gt-group-stack").filter({ hasText: name });
+      assert.match(await card.locator(".gt-group-context").textContent(), summary);
+      if (line === "keyboard") {
+        await card.press("Enter");
+      } else {
+        const point = await card.evaluate((button, line) => {
+          const range = document.createRange();
+          if (line === "title") range.selectNode(button.firstChild);
+          else range.selectNodeContents(button.querySelector(".gt-group-context"));
+          const rect = range.getClientRects()[0];
+          const bounds = button.getBoundingClientRect();
+          return { x: Math.max(rect.left, bounds.left, 0) + 12, y: rect.top + rect.height / 2 };
+        }, line);
+        await page.mouse.click(point.x, point.y);
+      }
+      await heading.waitFor({ timeout: 5000 });
+      assert.match(await heading.textContent(), name, `${line} opens the displayed group`);
+    }
+  }
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.mouse.move(0, 0);
+  await page.reload();
+  await root.locator(".gt-surface svg > g").waitFor({ state: "attached" });
+  const point = await root.locator(".gt-surface").evaluate((surface) => {
+    const box = surface.getBoundingClientRect();
+    for (let y = box.top; y < box.bottom; y += 4) {
+      for (let x = box.left; x < box.right; x += 8) {
+        const target = document.elementFromPoint(x, y)?.closest("button");
+        if (target?.matches('.gt-lifespan-name[data-gt-action=\'["node","shoal"]\']')) return { x, y };
+      }
+    }
+    return null;
+  });
+  assert.ok(point, "Shoal has an uncovered lifespan target");
+  await page.mouse.click(point.x, point.y);
+  const selection = await page.evaluate(() => window.graphitiTimelines[0].flat.getView().selection);
+  assert.deepEqual(selection, { kind: "node", id: "shoal" });
+});
+
 const ddayCitations = [
   [3, "D-Day archive <catalogue>", "#citation-destination"],
   [8, "Oral history <transcript>", "#citation-destination"],
