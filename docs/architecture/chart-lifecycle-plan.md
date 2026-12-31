@@ -108,7 +108,7 @@ motion-budget fixture) passes locally in Chromium 145.
 Limitations: when a step stops auto-rotation, `onAutoRotateChange` still runs
 while the step applies, before publication; the existing rollback test relies on
 a throwing callback there. An invalid camera reaching `go` still throws, as
-before, but now before motion stops. Globe `update` does not reset story
+before, but now before the step changes selection. Globe `update` does not reset story
 progress the way pie model replacement does. Timeline keeps the `show` path and
 `story.ts` changed only in documentation, so the timeline compatibility guard
 was not triggered. GR2 and GR3 are unchanged.

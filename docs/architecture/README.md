@@ -619,7 +619,9 @@ network and bars have no host-settable view and ignore the key.
 **Story adapter rule.** A chart's story adapter resolves the step against the
 chart's current accepted data before it changes selection, stops motion or lets
 `story.ts` publish the index and caption. A step it cannot show returns `false`
-and changes nothing, and host callbacks for the applied step run only after the step is published.
+and changes nothing. Host notifications of the applied step's state (pie
+`onStateChange`, globe `onViewChange`) run only after the step is published;
+globe's existing `onAutoRotateChange` still runs while a step stops rotation.
 Pie and globe follow this through the `tryShow` adapter; timeline keeps the
 older `show` path, which publishes first so its synchronous `onViewChange`
 already sees the new step. Reject a review that adds a `show` implementation
