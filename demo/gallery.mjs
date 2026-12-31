@@ -8,6 +8,17 @@ import { demoMotion, watchDemoMotion } from "./motion-panel.mjs";
 const laneNames = { stations: "Stations", "field-notes": "Field notes" };
 const exhibits = [];
 
+for (const disclosure of document.querySelectorAll(".atlas-actions details")) {
+  disclosure.addEventListener("focusout", (event) => {
+    if (event.relatedTarget && !disclosure.contains(event.relatedTarget)) disclosure.open = false;
+  });
+  disclosure.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !disclosure.open) return;
+    disclosure.open = false;
+    disclosure.querySelector("summary").focus();
+  });
+}
+
 for (const [id, name, data] of [
   ["station-log", "Station log timeline", stationLog],
   ["long-view", "Long view timeline", longView],
@@ -37,7 +48,7 @@ for (const [id, name, data] of [
     return button;
   });
   bar.append(group);
-  host.before(bar);
+  (id === "station-log" ? document.querySelector(".station-heading .legend") : host).before(bar);
   const spatialHost = document.createElement("div");
   spatialHost.id = `${id}-3d`;
   spatialHost.hidden = true;

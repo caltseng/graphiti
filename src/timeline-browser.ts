@@ -12,7 +12,7 @@ import type {
   CalendarTicks, LabelSize, TimeDomain, Timeline, TimelineDensity, TimelineMark, TimelineNode, TimelineOrientation, TimelineRoute, TimelineView,
 } from "./timeline.js";
 import { bindTimelineGestures } from "./timeline-gestures.js";
-import { bindNamedLineage, type TimelineNamedLineageOptions } from "./timeline-named-lineage.js";
+import { bindNamedLineage, namedMergerWording, type TimelineNamedLineageOptions } from "./timeline-named-lineage.js";
 import { bindTimelineMotion, type MotionFrame, type ZoomInput } from "./timeline-motion.js";
 import { bindTimelinePlayback, type TimelinePlaybackHandle } from "./timeline-playback.js";
 import { bindListsPanel } from "./timeline-lists.js";
@@ -323,6 +323,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       apply({ ...view, domain });
       queue();
     },
+    onPaint: () => {
+      if (lists.isOpen()) refreshPaintedList();
+    },
     select: (id, control) => {
       const selection = { kind: "node" as const, id };
       const key = actionKey("node", id);
@@ -393,15 +396,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     canEscape: () => inspector.hidden && preview.hidden,
     onToggle: (open) => {
       if (listRoot) listRoot.hidden = !open || calendar.hidden;
-      renderRelationshipIndex();
+      if (open) refreshPaintedList();
+      else renderRelationshipIndex();
       if (!inspector.hidden) {
         lists.position();
         positionDetails();
       }
-      if (!open) return;
-      updateEndpointVisibility = paintEndpoints();
-      updateEndpointVisibility();
-      markOnScreen();
     },
   });
   lists.key.append(calendarHelp, named.eraList);
@@ -410,8 +410,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   measure.setAttribute("aria-hidden", "true");
   const {
     inspector, active, focusedKey, findButton, focusControl, getView: clone,
-    action, closeDetails, openDetails, setOrigin: rememberOrigin, labelOf, edgeType, phrase,
-    edgeTitle, edgeName, edgeButton, node: nodeById, list, incident, setPressed, showSelection: renderSelection,
+    action, closeDetails, openDetails, setOrigin: rememberOrigin, labelOf, edgeType, phrase, mergerWording,
+    edgeNarrative, edgeTitle, edgeName, edgeButton, node: nodeById, list, incident, setPressed, showSelection: renderSelection,
     replaceModel,
   } = bindTimelineSelection(root, model, options, () => view, {
     fallbackFocus: () => presentation === "relationships" ? picker : viewport,
@@ -420,6 +420,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       (key ? presentation === "relationships" ? relationshipControl(key, origin) : findPlotControl(key) : undefined),
     detailsEnabled,
     positionDetails,
+    mergerWording: (edge, supplied) => namedOptions && presentation === "calendar"
+      ? namedMergerWording(edge, supplied || options.edgeTypeLabel?.(edge.record)?.trim() || "")
+      : undefined,
     revealLabel: "Reveal on timeline",
     canRevealEdge: (edge): boolean => Boolean(edgeDateBounds(edge.id) ?? edgeBounds(edge)),
     beforeDetails: () => {
@@ -998,11 +1001,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       [wire, (JSON.parse(wire.dataset.routeIds!) as string[]).some((id) => ids.has(id))] as const);
   });
   root.insertBefore(preview, detailsEnabled ? inspector : measure);
+  const storyPhrase = (edge: E) => mergerWording(edge)?.phrase ?? edgeTitle(edge);
   const refreshStory = () => {
     const selection = view.selection;
     if (!options.presentationData || presentation !== "calendar" || !selection) story = undefined;
-    else if (selection.kind === "node") story = selectedStory(timeline, selection.id, edgeTitle);
-    else if (story?.edges.has(selection.id)) story = selectedStory(timeline, story.anchor, edgeTitle);
+    else if (selection.kind === "node") story = selectedStory(timeline, selection.id, storyPhrase);
+    else if (story?.edges.has(selection.id)) story = selectedStory(timeline, story.anchor, storyPhrase);
     else story = undefined;
   };
   const storyPanel = () => story ? storySentences(story, {
@@ -1249,6 +1253,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const listControls = new Map<string, HTMLButtonElement>();
   let indexedTimeline: Timeline<N, E> | undefined;
   let indexedLane: string | undefined;
+  let indexedNamedCalendar = false;
   let endpointActions: { id: string; control: HTMLButtonElement }[] = [];
   let listRoutes = new Map<string, Element[]>();
   let listRows: { row: HTMLLIElement; kind: "node" | "edge"; id: string }[] = [];
@@ -1281,9 +1286,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }
       return;
     }
-    if (indexedTimeline === timeline && indexedLane === view.focusedLane) return;
+    const namedCalendar = !!namedOptions && presentation === "calendar";
+    if (indexedTimeline === timeline && indexedLane === view.focusedLane && indexedNamedCalendar === namedCalendar) return;
     indexedTimeline = timeline;
     indexedLane = view.focusedLane;
+    indexedNamedCalendar = namedCalendar;
     const focusedLane = indexedLane;
     const inLane = (id: string) => focusedLane === undefined || nodeById(id)?.lane === focusedLane;
     // Surviving rows keep their elements across updates so focus and identity persist through filters.
@@ -1310,8 +1317,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const citations = record ? options.edgeCitations?.(record) : node ? options.nodeCitations?.(node) : undefined;
       const resolved = citations?.length ? resolveCitations(citations) : undefined;
       const endpointIds = record ? [...new Set([record.source, record.target])].filter((endpointId) => nodeById(endpointId)?.bounds) : [];
+      const supplied = record ? phrase(record) : "";
+      const merger = record && mergerWording(record, supplied);
+      const narrative = record && merger && !supplied ? edgeNarrative(record) : "";
+      const relation = record && (narrative || merger?.phrase || supplied || edgeTitle(record));
+      const qualifier = narrative ? "" : merger?.qualifier ?? "";
       const content = JSON.stringify([describePlacement(placement), record
-        ? [labelOf(record.source), phrase(record) || edgeTitle(record), labelOf(record.target)] : labelOf(id),
+        ? [qualifier, labelOf(record.source), relation, labelOf(record.target)] : labelOf(id),
       resolved, endpointIds.map((endpointId) => labelOf(endpointId)), detailsEnabled]);
       const row = reused ?? el(doc, "li", kind === "edge" ? "gt-transition" : "gt-entry");
       const control = reused?.querySelector<HTMLButtonElement>("button[data-gt-action]") ?? action(kind, id, "", "");
@@ -1335,8 +1347,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           if (verified) time.dataset.day = String(date.firstDay);
         }
         if (record) {
-          control.append(time, " \u00b7 ", el(doc, "span", "gt-relationship-name", labelOf(record.source)),
-            ` ${phrase(record) || edgeTitle(record)} `, el(doc, "span", "gt-relationship-name", labelOf(record.target)), ".");
+          control.append(time, ` \u00b7 ${qualifier}`, el(doc, "span", "gt-relationship-name", labelOf(record.source)),
+            ` ${relation} `, el(doc, "span", "gt-relationship-name", labelOf(record.target)), ".");
         } else control.append(time, " \u00b7 ", el(doc, "span", "gt-entry-name", labelOf(id)), ".");
         row.append(citedControl(control, resolved));
         for (const endpointId of endpointIds) {
@@ -1393,31 +1405,40 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     // A removed citation or endpoint hands focus back to its retained row's control.
     const restore = refocus?.isConnected ? refocus : refocusRow?.isConnected
-      ? refocusRow.querySelector<HTMLButtonElement>("button[data-gt-action]") : undefined;
+      ? refocusRow.querySelector<HTMLButtonElement>("button[data-gt-action]") : refocus ? onScreenToggle : undefined;
     if (restore && activeIn(stubs) !== restore) restore.focus({ preventScroll: true });
   }
   // "On screen now" counts list rows whose entry or relationship is drawn inside the visible plot.
   function markOnScreen() {
-    if (!lists.isOpen() || !listRows.length) return;
+    if (!lists.isOpen()) return;
     const box = visiblePlotBounds();
     const nodes = new Set<string>(), edges = new Set<string>();
-    for (const element of surface.querySelectorAll<HTMLElement | SVGElement>("[data-gt-action], [data-route-ids]")) {
+    const namedCalendar = viewport.hasAttribute("data-gt-named-lineage");
+    const selector = namedCalendar ? "[data-gt-lineage-bar], [data-gt-lineage-edge]" : "[data-gt-action], [data-route-ids]";
+    for (const element of surface.querySelectorAll<HTMLElement | SVGElement>(selector)) {
       if (element.closest(".gt-overscan")) continue;
-      const action = parseActionKey(element.dataset.gtAction ??
-        (element.dataset.routeIds === undefined ? undefined : `["route",${element.dataset.routeIds}]`));
-      if (!action || action.kind === "event") continue;
       const rect = element.getBoundingClientRect();
       if (rect.right < box.left || rect.left > box.right || rect.bottom < box.top || rect.top > box.bottom ||
           (!rect.width && !rect.height)) continue;
+      if (namedCalendar) {
+        const { gtLineageBar, gtLineageEdge } = element.dataset;
+        if (gtLineageBar !== undefined) nodes.add(gtLineageBar);
+        if (gtLineageEdge !== undefined) edges.add(gtLineageEdge);
+        continue;
+      }
+      const action = parseActionKey(element.dataset.gtAction ??
+        (element.dataset.routeIds === undefined ? undefined : `["route",${element.dataset.routeIds}]`));
+      if (!action || action.kind === "event") continue;
       const ids = "members" in action ? action.members : [action.id];
       for (const id of ids) (action.kind === "node" || action.kind === "group" ? nodes : edges).add(id);
     }
     const filter = onScreenToggle.checked;
+    const focused = activeIn(stubs);
     let count = 0;
     for (const { row, kind, id } of listRows) {
       const shown = (kind === "node" ? nodes : edges).has(id);
       if (shown) count++;
-      const hidden = filter && !shown && !row.contains(activeIn(stubs));
+      const hidden = filter && !shown && !row.contains(focused);
       if (row.hidden !== hidden) row.hidden = hidden;
     }
     for (const { heading, items } of listGroups) {
@@ -1468,10 +1489,20 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }
     };
   };
+  function refreshPaintedList() {
+    updateEndpointVisibility = paintEndpoints();
+    updateEndpointVisibility();
+    markOnScreen();
+  }
   stubs.addEventListener("focusout", ({ target }) => {
     if (target instanceof HTMLButtonElement && target.classList.contains("gt-show-endpoint")) {
       queueMicrotask(() => { if (!signal.aborted) updateEndpointVisibility?.(); });
     }
+    if (!onScreenToggle.checked) return;
+    // Native Tab may not have focused its destination when a focusout microtask runs.
+    requestAnimationFrame(() => {
+      if (!signal.aborted && onScreenToggle.checked) markOnScreen();
+    });
   }, { signal });
   let panned = false;
   let headingInset = axisInset;
@@ -2706,6 +2737,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (showNamed) {
       selectionChanged = renderPending = false;
       prepared = undefined;
+      routeStart = paintLaneContinuations = panVisibility = refreshSelectedPlot = undefined;
       clearPan();
       root.dataset.orientation = viewport.dataset.orientation = axis.dataset.orientation = view.orientation;
       viewport.style.removeProperty("height");
@@ -3818,10 +3850,17 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     setNamedLineage: (next) => {
       named.configure(next);
       named.index(timeline);
+      const enteringNamedCalendar = !namedOptions && presentation === "calendar";
       const defaultChanged = next.defaultOrientation !== namedOptions?.defaultOrientation;
       namedOptions = next;
       if (defaultChanged && next.defaultOrientation) {
         apply(parseTimelineView({ ...view, orientation: next.defaultOrientation }));
+      }
+      if (enteringNamedCalendar) {
+        renderRelationshipIndex();
+        if (!inspector.hidden && !aggregateKey && inspector.dataset.eventDetail === undefined && view.selection) {
+          showSelection(inspector.contains(active()));
+        }
       }
       queue();
     },

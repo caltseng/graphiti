@@ -694,8 +694,11 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     }, { signal });
   }
 
-  function update(next: readonly GlobeBrowserFeature[], selected: string | null = selection): void {
-    const snapshot = snapshotFeatures(next);
+  function update(
+    next: readonly GlobeBrowserFeature[],
+    selected: string | null = selection,
+    snapshot: readonly GlobeBrowserFeature[] = snapshotFeatures(next),
+  ): void {
     const projected = projectFeatures(snapshot, view);
     if (selected !== null && !snapshot.some(({ id }) => id === selected)) {
       throw new Error(`Unknown globe selection: ${selected}`);
@@ -809,7 +812,8 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     show(step, animate) {
       if (step.selection !== undefined && step.selection !== selection &&
           (step.selection === null || features.some(({ id }) => id === step.selection))) {
-        update(featureInput ?? features, step.selection);
+        // Select within the accepted snapshot; the caller may have mutated its input since.
+        update(featureInput ?? features, step.selection, features);
       }
       if (step.view) {
         // Reduced motion and level off jump; at full the camera flies and input stops it where it is.
