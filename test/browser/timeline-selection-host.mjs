@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { nextFrame, pageFor } from "./timeline-helpers.mjs";
 
-test("P0-09: a remount restores an exact saved range only when requested", async (t) => {
+test("P0-09: a remount restores an exact saved range only when requested", { timeout: 20_000 }, async (t) => {
   const page = await pageFor(t);
   const { extent, ranges } = await page.evaluate(async () => {
     const { createTimeline } = await import("/dist/timeline.js");
@@ -37,6 +37,9 @@ test("P0-09: a remount restores an exact saved range only when requested", async
     ranges.before = mount(before, "exact");
     ranges.after = mount({ start: extent.end - 20.5, end: extent.end + 80.25 }, "exact");
     ranges.inside = mount({ start: extent.start + 40.25, end: extent.start + 40.75 }, "exact");
+    ranges.outsideCalendar = mount({ start: 1_000_000_000, end: 1_000_001_000 }, "exact");
+    ranges.calendarStart = mount({ start: -100_000_000, end: -99_999_635 }, "exact");
+    ranges.calendarEnd = mount({ start: 99_999_635, end: 100_000_000 }, "exact");
     mount(before, "exact");
     window.rangeRestoreProbe = { range, resize: () => chart.resize() };
     return { extent, ranges };
@@ -48,6 +51,9 @@ test("P0-09: a remount restores an exact saved range only when requested", async
     before,
     after: { start: extent.end - 20.5, end: extent.end + 80.25 },
     inside: { start: extent.start + 40.25, end: extent.start + 40.75 },
+    outsideCalendar: { start: 1_000_000_000, end: 1_000_001_000 },
+    calendarStart: { start: -100_000_000, end: -99_999_635 },
+    calendarEnd: { start: 99_999_635, end: 100_000_000 },
   })) {
     assert.deepEqual(ranges[name], { stored: expected, painted: expected }, name);
   }

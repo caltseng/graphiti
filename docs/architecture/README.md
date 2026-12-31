@@ -517,6 +517,8 @@ For the 2D `mountTimeline`, save the version 1 view from `browser.getView()`
 and remount with `{ initialView: savedView, initialViewDomain: "exact" }`
 alongside your normal mount options. Both domain endpoints are preserved,
 including fractional days and padding before or after the model's extent.
+Dates outside JavaScript's calendar range retain their numeric day offsets,
+but that part of the axis has no calendar ticks.
 The view still undergoes normal validation, and missing selection or lane IDs
 are cleared as usual.
 
