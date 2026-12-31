@@ -102,8 +102,10 @@ if (!result.ok) {
 When `onSelect` is present, each plotted value (including zero) becomes a
 native button: activate it with a click, tap, Enter or Space. The button's
 accessible name includes the record label and exact display value. Unplotted
-rows remain readable but cannot be selected. Citation links, when present,
-remain separate from the button. `textOnly` keeps the inspection buttons but
+rows remain readable but cannot be selected. Citation links follow the value
+inline and are independently focusable, outside the inspection button.
+Activating a link navigates to its source without selecting the bar.
+`textOnly` keeps the inspection buttons but
 omits the graphics.
 
 The callback receives the original record, so the host can look up its own

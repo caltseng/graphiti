@@ -102,18 +102,19 @@ export function mountBars<R extends BarRecord>(
         const label = el(doc, "th", "", record.label);
         label.scope = "row";
         const value = el(doc, "td", "gb-value");
-        const published = el(doc, "span", "gb-display", record.display);
-        const citations = options.citations?.(record);
-        const button = onSelect && fraction !== null ? createButton(doc, "", () => onSelect(record)) : undefined;
+        const published = el(doc, "span", "gb-display");
+        const button = onSelect && fraction !== null ? createButton(doc, record.display, () => onSelect(record)) : undefined;
+        const graphicHost = button ? el(doc, "div", "gb-selectable") : value;
         if (button) {
           button.className = "gb-inspect";
           button.setAttribute("aria-label", `${record.label}: ${record.display}`);
           nextButtons.set(record.id, button);
-          value.append(button);
+          published.append(button);
+          value.append(graphicHost);
         } else {
-          appendCitations(published, citations);
+          published.textContent = record.display;
         }
-        const graphicHost = button ?? value;
+        appendCitations(published, options.citations?.(record));
         graphicHost.append(published);
         if (fraction !== null && !options.textOnly) {
           const track = el(doc, "span", "gb-track");
@@ -127,11 +128,6 @@ export function mountBars<R extends BarRecord>(
             graphic.append(el(doc, "span", "", format(model.domain[1])), track, el(doc, "span", "", format(model.domain[0])));
             graphicHost.append(graphic);
           } else graphicHost.append(track);
-        }
-        if (button && citations?.length) {
-          const sources = el(doc, "span");
-          appendCitations(sources, citations);
-          value.append(sources);
         }
         const details = el(doc, "td", "gb-details");
         if (typeof record.value !== "number") details.append(el(doc, "p", "", record.value.reason));

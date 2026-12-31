@@ -1502,6 +1502,12 @@ at 360px, and layout at 1227px (device scale 1.5) and 1440px. It checks a
 the fixed-scale singleton and empty states. See the
 [matched captures](design/bars-inspection.md).
 
+BAR-G/I compares the same cited value in selectable and read-only tables
+at those three viewport sizes. It checks inline marker placement for both
+orientations and text-only rendering, plus independent keyboard and pointer
+activation of the selection button and source links. Phone coverage uses
+Chromium touch emulation, not a physical device.
+
 ## 3D timeline evidence
 
 `npm run test:browser` and the pure timeline fixtures check true elapsed-time

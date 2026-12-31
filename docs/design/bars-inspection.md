@@ -19,6 +19,21 @@ The selected button has a visible border and an accessible current state.
 Focus uses a separate outline; on phones the button hit area is at least
 44 px tall. Labels wrap rather than creating nested scrolling.
 
+When a value has sources, the markers follow the value above either bar
+orientation (or next to the value in text-only mode). The same layout applies
+on desktop and phone, with wrapping when needed:
+
+```text
+Horizontal              Vertical          Text only
+32 points [3][8]         32 points [3][8]  32 points [3][8]
+====--------            100
+                        |
+                        # 0
+```
+
+The value and graphic still select the record. Each marker is a separate
+link that follows the selection control in the tab order.
+
 An empty series keeps the caption and shows the host's short empty message
 instead of a scale. A singleton uses the same scale and button as a longer
 series.

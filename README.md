@@ -15,8 +15,9 @@ Shared contracts do not require timeline-only fields or consumer-specific data.
   and [named calendar tracks with compact vertical church headers, relationship captions and trunk drill](docs/architecture/timeline-levels.md#named-lineage).
   Show evidence-backed [relationship networks](docs/architecture/network.md).
 - Show hierarchical [pie and donut charts](docs/architecture/README.md#browser-pie),
-  fixed-scale [bars](docs/architecture/bars.md), [geographic globes](docs/architecture/globe.md),
-  and ordinal [lineage charts](docs/architecture/lineage.md).
+  fixed-scale [bars with inline sources](docs/architecture/bars.md),
+  [geographic globes](docs/architecture/globe.md), and ordinal
+  [lineage charts](docs/architecture/lineage.md).
 
 See the [documentation index](docs/README.md) for component contracts,
 experimental 3D, and host-configurable motion. Graphiti is a

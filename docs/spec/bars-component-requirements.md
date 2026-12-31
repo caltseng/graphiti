@@ -18,4 +18,5 @@ imply totals. Stacking and composition modes are out of scope.
 See the [integration contract](../architecture/bars.md) and
 [recorded evidence and limitations](../validation.md#fixed-bars-evidence).
 Linked sources follow the published value as [named inline markers](../architecture/README.md#inline-citations)
-in graphical and text-only tables.
+in graphical and text-only tables, including when selection is enabled.
+Markers are independent links, not part of the selection button.
