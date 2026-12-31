@@ -326,6 +326,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       apply({ ...view, domain });
       queue();
     },
+    onPaint: () => {
+      if (lists.isOpen()) refreshPaintedList();
+    },
     select: (id, control) => {
       const selection = { kind: "node" as const, id };
       const key = actionKey("node", id);
@@ -396,15 +399,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     canEscape: () => inspector.hidden && preview.hidden,
     onToggle: (open) => {
       if (listRoot) listRoot.hidden = !open || calendar.hidden;
-      renderRelationshipIndex();
+      if (open) refreshPaintedList();
+      else renderRelationshipIndex();
       if (!inspector.hidden) {
         lists.position();
         positionDetails();
       }
-      if (!open) return;
-      updateEndpointVisibility = paintEndpoints();
-      updateEndpointVisibility();
-      markOnScreen();
     },
   });
   lists.key.append(calendarHelp, named.eraList);
@@ -1396,31 +1396,40 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     // A removed citation or endpoint hands focus back to its retained row's control.
     const restore = refocus?.isConnected ? refocus : refocusRow?.isConnected
-      ? refocusRow.querySelector<HTMLButtonElement>("button[data-gt-action]") : undefined;
+      ? refocusRow.querySelector<HTMLButtonElement>("button[data-gt-action]") : refocus ? onScreenToggle : undefined;
     if (restore && activeIn(stubs) !== restore) restore.focus({ preventScroll: true });
   }
   // "On screen now" counts list rows whose entry or relationship is drawn inside the visible plot.
   function markOnScreen() {
-    if (!lists.isOpen() || !listRows.length) return;
+    if (!lists.isOpen()) return;
     const box = visiblePlotBounds();
     const nodes = new Set<string>(), edges = new Set<string>();
-    for (const element of surface.querySelectorAll<HTMLElement | SVGElement>("[data-gt-action], [data-route-ids]")) {
+    const namedCalendar = viewport.hasAttribute("data-gt-named-lineage");
+    const selector = namedCalendar ? "[data-gt-lineage-bar], [data-gt-lineage-edge]" : "[data-gt-action], [data-route-ids]";
+    for (const element of surface.querySelectorAll<HTMLElement | SVGElement>(selector)) {
       if (element.closest(".gt-overscan")) continue;
-      const action = parseActionKey(element.dataset.gtAction ??
-        (element.dataset.routeIds === undefined ? undefined : `["route",${element.dataset.routeIds}]`));
-      if (!action || action.kind === "event") continue;
       const rect = element.getBoundingClientRect();
       if (rect.right < box.left || rect.left > box.right || rect.bottom < box.top || rect.top > box.bottom ||
           (!rect.width && !rect.height)) continue;
+      if (namedCalendar) {
+        const { gtLineageBar, gtLineageEdge } = element.dataset;
+        if (gtLineageBar !== undefined) nodes.add(gtLineageBar);
+        if (gtLineageEdge !== undefined) edges.add(gtLineageEdge);
+        continue;
+      }
+      const action = parseActionKey(element.dataset.gtAction ??
+        (element.dataset.routeIds === undefined ? undefined : `["route",${element.dataset.routeIds}]`));
+      if (!action || action.kind === "event") continue;
       const ids = "members" in action ? action.members : [action.id];
       for (const id of ids) (action.kind === "node" || action.kind === "group" ? nodes : edges).add(id);
     }
     const filter = onScreenToggle.checked;
+    const focused = activeIn(stubs);
     let count = 0;
     for (const { row, kind, id } of listRows) {
       const shown = (kind === "node" ? nodes : edges).has(id);
       if (shown) count++;
-      const hidden = filter && !shown && !row.contains(activeIn(stubs));
+      const hidden = filter && !shown && !row.contains(focused);
       if (row.hidden !== hidden) row.hidden = hidden;
     }
     for (const { heading, items } of listGroups) {
@@ -1471,10 +1480,20 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }
     };
   };
+  function refreshPaintedList() {
+    updateEndpointVisibility = paintEndpoints();
+    updateEndpointVisibility();
+    markOnScreen();
+  }
   stubs.addEventListener("focusout", ({ target }) => {
     if (target instanceof HTMLButtonElement && target.classList.contains("gt-show-endpoint")) {
       queueMicrotask(() => { if (!signal.aborted) updateEndpointVisibility?.(); });
     }
+    if (!onScreenToggle.checked) return;
+    // Native Tab may not have focused its destination when a focusout microtask runs.
+    requestAnimationFrame(() => {
+      if (!signal.aborted && onScreenToggle.checked) markOnScreen();
+    });
   }, { signal });
   let panned = false;
   let headingInset = axisInset;
@@ -2709,6 +2728,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (showNamed) {
       selectionChanged = renderPending = false;
       prepared = undefined;
+      routeStart = paintLaneContinuations = panVisibility = refreshSelectedPlot = undefined;
       clearPan();
       root.dataset.orientation = viewport.dataset.orientation = axis.dataset.orientation = view.orientation;
       viewport.style.removeProperty("height");

@@ -51,6 +51,7 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     visibleLanes: () => readonly string[];
     focus: (lane: string, domain: TimeDomain) => void;
     zoomEra: (domain: TimeDomain) => void;
+    onPaint: () => void;
     select: (id: string, control: HTMLElement) => void;
     label: (record: N) => string;
     shortLabel: (record: N) => string | undefined;
@@ -804,6 +805,7 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     chart.append(wireLayer, captionLayer);
     plot.replaceChildren(chart);
     updateHighlight();
+    host.onPaint();
   }
   function drawWireCaptions(items: WireCaption[], vertical: boolean, bounds: Box, crossings: Box[], obstacles: Box[]) {
     const occupied: Box[] = [];
