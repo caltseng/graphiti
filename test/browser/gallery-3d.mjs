@@ -125,8 +125,9 @@ async function emptyPoint(page, exhibit) {
 }
 
 test("Gallery header keeps the plot in view and exposes help by keyboard at desktop and phone widths", async (t) => {
-  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
-    const page = await open(t, { viewport, reducedMotion: "reduce" });
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 1227, height: 870 }, { width: 390, height: 844 }]) {
+    const phone = viewport.width === 390;
+    const page = await open(t, { viewport, reducedMotion: "reduce", hasTouch: phone, deviceScaleFactor: viewport.width === 1227 ? 1.5 : 1 });
     const plot = page.locator("#station-log .gt-surface");
     const guide = page.locator(".explore-3d");
     const summary = page.locator(".atlas-actions summary").filter({ hasText: "Explore in 3D" });
@@ -135,7 +136,8 @@ test("Gallery header keeps the plot in view and exposes help by keyboard at desk
     assert.equal(await heading.count(), 1);
     assert.equal(await page.getByRole("heading", { level: 1 }).count(), 1);
     const before = (await plot.boundingBox()).y;
-    assert.ok(before <= viewport.height * (viewport.width === 1440 ? .15 : .5), `Plot starts at ${before}px`);
+    const budget = viewport.height * (phone ? .5 : .15);
+    assert.ok(before <= budget, `2D plot starts at ${before}px`);
     assert.equal(await guide.isHidden(), true);
     await page.keyboard.press("Tab");
     assert.equal(await page.getByRole("button", { name: "Dark theme" }).evaluate(el => el === document.activeElement), true);
@@ -145,6 +147,17 @@ test("Gallery header keeps the plot in view and exposes help by keyboard at desk
     await guide.getByRole("heading", { name: "Explore in 3D" }).waitFor();
     assert.match(await guide.textContent(), /arrow keys[\s\S]*presentation only/);
     assert.equal((await plot.boundingBox()).y, before, "opening help does not shift the plot");
+    await page.keyboard.press("Tab");
+    assert.equal(await guide.evaluate(el => el === document.activeElement), true);
+    if (phone) {
+      await page.keyboard.press("End");
+      await page.waitForFunction(() => {
+        const panel = document.querySelector(".explore-3d");
+        const note = panel.querySelector(".explore-note").getBoundingClientRect();
+        const bounds = panel.getBoundingClientRect();
+        return panel.scrollTop > 0 && note.top >= bounds.top && note.bottom <= bounds.bottom;
+      });
+    }
     await page.keyboard.press("Escape");
     assert.equal(await guide.isHidden(), true);
     await page.keyboard.press("Tab");
@@ -157,6 +170,15 @@ test("Gallery header keeps the plot in view and exposes help by keyboard at desk
     assert.equal(await modeButton(page, exhibits[0], "2D").evaluate(el => el === document.activeElement), true);
     await page.keyboard.press("Tab");
     assert.equal(await modeButton(page, exhibits[0], "3D").evaluate(el => el === document.activeElement), true);
+    await page.keyboard.press("Enter");
+    const canvas = page.locator(`${exhibits[0].stage} canvas`);
+    await canvas.waitFor();
+    const spatialTop = await canvas.evaluate(el => el.getBoundingClientRect().top + scrollY);
+    t.diagnostic(`${viewport.width}x${viewport.height}: plot starts at ${before}px in 2D and ${spatialTop}px in 3D`);
+    assert.ok(spatialTop <= budget, `3D plot starts at ${spatialTop}px`);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), await page.evaluate(() => document.documentElement.clientWidth));
+    await page.keyboard.press("Tab");
+    assert.equal(await control(page, exhibits[0], "Orbit left").evaluate(el => el === document.activeElement), true);
   }
 });
 
@@ -170,7 +192,8 @@ test("3D-01/02/03/05/06: every gallery exhibit orbits, pans, zooms, resets and s
     await enter(page, exhibit);
     const root = page.locator(exhibit.root);
     assert.equal(await page.locator(exhibit.flat).isHidden(), true, `${exhibit.name}: 2D yields to 3D`);
-    assert.ok(await root.getByText(/Drag to orbit[,;] Shift\+drag to pan/).first().isVisible(), `${exhibit.name}: help`);
+    const inlineHelp = root.getByText(/Drag to orbit[,;] Shift\+drag to pan/).first();
+    assert.equal(await inlineHelp.isVisible(), exhibit !== exhibits[0], `${exhibit.name}: inline help visibility`);
     for (const name of [...cameraControls, exhibit.reset]) {
       assert.equal(await control(page, exhibit, name).count(), 1, `${exhibit.name}: ${name}`);
     }
@@ -292,7 +315,8 @@ test("3D-05/06: desktop, 320px and short landscape in both themes keep controls 
           colliding: rects.flatMap((a, j) => rects.slice(j + 1).filter((b) => overlaps(a, b))
             .map(() => buttons[j].textContent)),
           clipped: buttons.filter((node) => node.scrollWidth > node.clientWidth + 1).map((node) => node.textContent),
-          help: help.length > 0 && help.every((node) => !overlaps(node.getBoundingClientRect(), plot)),
+          helpCount: help.length,
+          helpOverlapsPlot: help.some((node) => overlaps(node.getBoundingClientRect(), plot)),
         };
       }, exhibit);
       assert.ok(layout.size[0] >= 200 && layout.size[1] >= 150, `${where}: usable plot ${layout.size}`);
@@ -300,7 +324,12 @@ test("3D-05/06: desktop, 320px and short landscape in both themes keep controls 
       assert.deepEqual(layout.coveringPlot, [], `${where}: no control covers the plot`);
       assert.deepEqual(layout.colliding, [], `${where}: controls do not overlap`);
       assert.deepEqual(layout.clipped, [], `${where}: control text fits`);
-      assert.equal(layout.help, true, `${where}: interaction help is visible beside the plot`);
+      if (i === 0) {
+        assert.equal(layout.helpCount, 0, `${where}: help is in the masthead disclosure`);
+      } else {
+        assert.ok(layout.helpCount > 0, `${where}: interaction help is visible beside the plot`);
+        assert.equal(layout.helpOverlapsPlot, false, `${where}: interaction help does not cover the plot`);
+      }
     }
   }
 });

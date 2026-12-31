@@ -71,6 +71,16 @@ body { margin: 0; }
 .station-heading .mode-bar, .station-heading .legend { margin: 0; }
 .station-heading .mode-switch { padding: 0; }
 .station-heading .mode-switch button { min-width: 2.4rem; }
+#station-log-3d :is(.gt3d-help, .gt3d-depth) { display: none; }
+#station-log-3d .gt3d-controls { margin-block-end: .25rem; }
+#station-log-3d .gt3d-controls button {
+  min-width: 32px;
+  min-height: 32px;
+  padding-block: 0;
+}
+@media (pointer: coarse) {
+  #station-log-3d .gt3d-controls button { min-width: 44px; min-height: 44px; }
+}
 @media (max-width: 600px) {
   .atlas-mast .brand img { width: 2rem; }
   .atlas-actions { gap: 0 .25rem; }

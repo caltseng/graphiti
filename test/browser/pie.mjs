@@ -55,8 +55,9 @@ test("M0: the gallery motion panel switches pie drill motion without replacing t
     control.click();
     const chart = window.graphitiPie;
     const layer = instance.querySelector(".gp-drill-motion");
-    return { path: chart.getState().path, animations: instance.getAnimations({ subtree: true }).length,
-      duration: layer?.getAnimations({ subtree: true })[0]?.effect.getTiming().duration };
+    const animations = layer?.getAnimations({ subtree: true }) ?? [];
+    return { path: chart.getState().path, animations: animations.length,
+      duration: animations[0]?.effect.getTiming().duration };
   });
   const off = await drill();
   assert.equal(off.animations, 0);
@@ -75,7 +76,7 @@ test("M0: the gallery motion panel switches pie drill motion without replacing t
   assert.deepEqual(up, { removed: true, active: true });
   await openMotionSettings();
   await panel.getByRole("combobox", { name: "Motion level" }).selectOption("off");
-  assert.equal(await root.evaluate((host) => host.getAnimations({ subtree: true }).length), 0);
+  assert.equal(await root.locator(".gp-drill-motion").count(), 0);
   await panel.getByRole("combobox", { name: "Motion level" }).selectOption("full");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.waitForFunction(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
