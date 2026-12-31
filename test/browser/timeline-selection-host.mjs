@@ -5,6 +5,8 @@ import { nextFrame, pageFor } from "./timeline-helpers.mjs";
 
 test("P0-09: a remount restores an exact saved range only when requested", { timeout: 20_000 }, async (t) => {
   const page = await pageFor(t, { reducedMotion: "reduce" });
+  const pageErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
   const { extent, ranges } = await page.evaluate(async () => {
     const { createTimeline } = await import("/dist/timeline.js");
     const { mountTimeline } = await import("/dist/timeline-browser.js");
@@ -15,6 +17,8 @@ test("P0-09: a remount restores an exact saved range only when requested", { tim
       isStructural: () => false,
     });
     if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+    const undated = createTimeline({ nodes: [], edges: [] }, { placementOf: () => undefined, isStructural: () => false });
+    if (!undated.ok) throw new Error(JSON.stringify(undated.diagnostics));
     const host = document.createElement("main");
     document.body.replaceChildren(host);
     const { extent } = model.value;
@@ -27,9 +31,9 @@ test("P0-09: a remount restores an exact saved range only when requested", { tim
     const saved = chart.getView();
     const ranges = { default: range() };
     const before = { start: extent.start - 80.25, end: extent.start + 20.5 };
-    const mount = (domain, mode) => {
+    const mount = (domain, mode, empty = false) => {
       chart.destroy();
-      chart = mountTimeline(host, model.value, { ...options, initialView: { ...saved, domain },
+      chart = mountTimeline(host, empty ? undated.value : model.value, { ...options, initialView: { ...saved, domain },
         ...(mode && { initialViewDomain: mode }) });
       return range();
     };
@@ -40,6 +44,7 @@ test("P0-09: a remount restores an exact saved range only when requested", { tim
     ranges.outsideCalendar = mount({ start: 1_000_000_000, end: 1_000_001_000 }, "exact");
     ranges.calendarStart = mount({ start: -100_000_000, end: -99_999_635 }, "exact");
     ranges.calendarEnd = mount({ start: 99_999_635, end: 100_000_000 }, "exact");
+    ranges.overscanBoundary = mount({ start: 16384 - 2 ** -39, end: 16384 }, "exact");
     mount(before, "exact");
     window.rangeRestoreProbe = { mount, range, resize: () => chart.resize() };
     return { extent, ranges };
@@ -54,6 +59,7 @@ test("P0-09: a remount restores an exact saved range only when requested", { tim
     outsideCalendar: { start: 1_000_000_000, end: 1_000_001_000 },
     calendarStart: { start: -100_000_000, end: -99_999_635 },
     calendarEnd: { start: 99_999_635, end: 100_000_000 },
+    overscanBoundary: { start: 16384 - 2 ** -39, end: 16384 },
   })) {
     assert.deepEqual(ranges[name], { stored: expected, painted: expected }, name);
   }
@@ -71,19 +77,34 @@ test("P0-09: a remount restores an exact saved range only when requested", { tim
   await nextFrame(page);
   assert.deepEqual(await page.evaluate(() => window.rangeRestoreProbe.range()), ranges.default);
 
+  const undated = { start: 1e20, end: 1e20 + 16384 };
+  await page.evaluate((domain) => window.rangeRestoreProbe.mount(domain, "exact", true), undated);
+  await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+  await nextFrame(page);
+  assert.deepEqual(await page.evaluate(() => window.rangeRestoreProbe.range()), { stored: undated, painted: undated });
+
   await page.evaluate((domain) => window.rangeRestoreProbe.mount(domain, "exact"), ranges.inside.stored);
   const axisLabels = page.locator(".gt-date");
   assert.equal(await axisLabels.count(), 0);
-  const box = await page.locator(".gt-surface").boundingBox();
-  await page.mouse.move(box.x + box.width / 2, box.y + 8);
-  await page.mouse.down();
-  await page.mouse.move(box.x + box.width * 0.7, box.y + 8, { steps: 3 });
-  await page.mouse.up();
-  await nextFrame(page);
+  const drag = async () => {
+    const box = await page.locator(".gt-surface").boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + 8);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.7, box.y + 8, { steps: 3 });
+    await page.mouse.up();
+    await nextFrame(page);
+  };
+  await drag();
   const { stored, painted } = await page.evaluate(() => window.rangeRestoreProbe.range());
   assert.equal(stored.end - stored.start, 1);
   assert.deepEqual(painted, stored);
   assert.ok(await axisLabels.count(), "dragging onto the one-day scale repaints calendar ticks");
+  await page.evaluate(() => window.rangeRestoreProbe.mount({ start: 0.25, end: 0.25 + Number.EPSILON }, "exact"));
+  await drag();
+  assert.deepEqual(await page.evaluate(() => window.rangeRestoreProbe.range()), {
+    stored: { start: extent.start, end: extent.start + 1 }, painted: { start: extent.start, end: extent.start + 1 },
+  });
+  assert.deepEqual(pageErrors, []);
 });
 
 // Relationship lists render only while Key and lists is open, including in a host-supplied element.

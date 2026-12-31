@@ -324,6 +324,7 @@ export function renderTimeAxis(
     const span = domain.end - domain.start;
     for (const offset of [-5, -4, -3, -2, -1, 1, 2, 3, 4, 5]) {
       const side = { start: domain.start + offset * span, end: domain.end + offset * span };
+      if (side.end <= side.start || !Number.isFinite(side.end - side.start)) continue;
       for (const { day, label } of calendarTicks(side, Math.max(1, length)).ticks) {
         const along = scale.project(day);
         if (along >= 0 && along < length) continue;

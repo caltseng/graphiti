@@ -54,16 +54,18 @@ export function clampDomain(requested: TimeDomain, extent: TimeDomain, minSpan =
   return { domain, clamped: true };
 }
 
-export function clampZoomWindow(start: number, end: number, width: number, extent: TimeDomain,
+export function clampTimeWindow(start: number, end: number, width: number, extent: TimeDomain,
   minSpan = 1): DomainChange {
-  // A restored camera can be far enough away that adding the new width rounds back to its start.
-  if (end === start && start >= extent.end) {
-    return { domain: clampDomain({ start: extent.end - width, end: extent.end }, extent, minSpan).domain, clamped: true };
-  }
-  if (end === start && end <= extent.start) {
-    return { domain: clampDomain({ start: extent.start, end: extent.start + width }, extent, minSpan).domain, clamped: true };
-  }
-  return clampDomain({ start, end }, extent, minSpan);
+  if (!Number.isFinite(start) || end !== start) return clampDomain({ start, end }, extent, minSpan);
+  // Translation or zoom can round both endpoints to the same day. Bound the intended width first.
+  const fullSpan = span(extent);
+  const boundedWidth = Math.min(fullSpan, Math.max(minSpan, width));
+  const boundedStart = Math.max(extent.start, Math.min(extent.end - boundedWidth, start));
+  const boundedEnd = Math.min(extent.end, boundedStart + boundedWidth);
+  const domain = boundedWidth === fullSpan || boundedEnd <= boundedStart
+    ? fitDomain(extent)
+    : { start: boundedStart, end: boundedEnd };
+  return { domain, clamped: true };
 }
 
 export function timeScale(domain: TimeDomain, pixels: number) {
@@ -82,7 +84,7 @@ export function timeScale(domain: TimeDomain, pixels: number) {
 }
 
 export function panDomain(domain: TimeDomain, deltaDays: number, extent: TimeDomain, minSpan = 1): DomainChange {
-  return clampDomain({ start: domain.start + deltaDays, end: domain.end + deltaDays }, extent, minSpan);
+  return clampTimeWindow(domain.start + deltaDays, domain.end + deltaDays, span(domain), extent, minSpan);
 }
 
 /** A factor greater than one zooms in; the anchor is a fraction of the visible axis. */
@@ -99,7 +101,7 @@ export function zoomDomain(
   const requestedWidth = width / factor;
   const nextWidth = Math.min(span(extent), Math.max(minSpan, requestedWidth));
   const anchorDay = domain.start + width * anchor;
-  const next = clampZoomWindow(
+  const next = clampTimeWindow(
     anchorDay - nextWidth * anchor, anchorDay + nextWidth * (1 - anchor), nextWidth, extent, minSpan,
   );
   return { ...next, clamped: next.clamped || nextWidth !== requestedWidth };

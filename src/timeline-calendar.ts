@@ -124,20 +124,25 @@ export function calendarTicks(domain: TimeDomain, pixels: number, minSpacing = 8
  */
 export function snapCalendarDay(day: number, domain: TimeDomain, pixels: number, minSpacing = 88): number {
   const { unit, step } = calendarTicks(domain, pixels, minSpacing);
+  if (day < -dateLimit || day > dateLimit) return day;
   const nearest = (a: number, b: number) => Math.abs(a - day) <= Math.abs(b - day) ? a : b;
+  const snap = (candidates: number[]) => {
+    const valid = candidates.filter(Number.isFinite);
+    return valid.length ? valid.reduce(nearest) : day;
+  };
   if (unit === "day") return Math.round(day / step) * step;
   const { year, month } = partsOf(day);
   if (unit === "month") {
     const at = (index: number) => dayOf(Math.floor(index / 12), (((index % 12) + 12) % 12) + 1);
     const index = Math.floor((year * 12 + month - 1) / step) * step;
-    return nearest(at(index), at(index + step));
+    return snap([at(index), at(index + step)]);
   }
   // Year ticks fall on n·step for CE years and 1 - n·step (astronomical) for BCE years, n ≥ 1.
   const ce = Math.floor(year / step);
   const bce = Math.floor((1 - year) / step);
-  return [ce * step, (ce + 1) * step].filter((candidate) => candidate >= step)
+  return snap([ce * step, (ce + 1) * step].filter((candidate) => candidate >= step)
     .concat([1 - bce * step, 1 - (bce + 1) * step].filter((candidate) => candidate <= 1 - step))
-    .map((candidate) => dayOf(candidate)).reduce(nearest);
+    .map((candidate) => dayOf(candidate)));
 }
 
 /** Human-readable inclusive range for a visible domain at the precision of its axis unit. */
