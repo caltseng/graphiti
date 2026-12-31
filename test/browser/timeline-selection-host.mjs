@@ -3,6 +3,62 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { nextFrame, pageFor } from "./timeline-helpers.mjs";
 
+test("P0-09: a remount restores an exact saved range only when requested", async (t) => {
+  const page = await pageFor(t);
+  const { extent, ranges } = await page.evaluate(async () => {
+    const { createTimeline } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const nodes = [{ id: "opening", day: "2024-01-01" }, { id: "closing", day: "2024-12-31" }]
+      .map((node) => ({ ...node, kind: "event" }));
+    const model = createTimeline({ nodes, edges: [] }, {
+      placementOf: (node) => ({ kind: "point", date: { value: node.day } }),
+      isStructural: () => false,
+    });
+    if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+    const host = document.createElement("main");
+    document.body.replaceChildren(host);
+    const { extent } = model.value;
+    const options = { nodeLabel: (node) => node.id };
+    let chart = mountTimeline(host, model.value, options);
+    const range = () => {
+      const { gtStart, gtEnd } = host.querySelector(".gt-range").dataset;
+      return { stored: chart.getView().domain, painted: { start: Number(gtStart), end: Number(gtEnd) } };
+    };
+    const saved = chart.getView();
+    const ranges = { default: range() };
+    const before = { start: extent.start - 80.25, end: extent.start + 20.5 };
+    const mount = (domain, mode) => {
+      chart.destroy();
+      chart = mountTimeline(host, model.value, { ...options, initialView: { ...saved, domain },
+        ...(mode && { initialViewDomain: mode }) });
+      return range();
+    };
+    ranges.legacy = mount(before);
+    ranges.before = mount(before, "exact");
+    ranges.after = mount({ start: extent.end - 20.5, end: extent.end + 80.25 }, "exact");
+    ranges.inside = mount({ start: extent.start + 40.25, end: extent.start + 40.75 }, "exact");
+    mount(before, "exact");
+    window.rangeRestoreProbe = { range, resize: () => chart.resize() };
+    return { extent, ranges };
+  });
+  const before = { start: extent.start - 80.25, end: extent.start + 20.5 };
+  for (const [name, expected] of Object.entries({
+    default: extent,
+    legacy: { start: extent.start, end: extent.start + 100.75 },
+    before,
+    after: { start: extent.end - 20.5, end: extent.end + 80.25 },
+    inside: { start: extent.start + 40.25, end: extent.start + 40.75 },
+  })) {
+    assert.deepEqual(ranges[name], { stored: expected, painted: expected }, name);
+  }
+  await page.evaluate(() => window.rangeRestoreProbe.resize());
+  await nextFrame(page);
+  assert.deepEqual(await page.evaluate(() => window.rangeRestoreProbe.range()), { stored: before, painted: before });
+  await page.locator(".gt-viewport").press("ArrowLeft");
+  await nextFrame(page);
+  assert.deepEqual(await page.evaluate(() => window.rangeRestoreProbe.range()), ranges.legacy);
+});
+
 // Relationship lists render only while Key and lists is open, including in a host-supplied element.
 const openLists = (page) => page.getByRole("button", { name: "Key and lists", exact: true }).click();
 

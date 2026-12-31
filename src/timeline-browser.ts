@@ -104,6 +104,8 @@ export interface TimelineBrowserOptions<N, E extends GraphEdge = GraphEdge> exte
   /** Called after the active panel changes, not on mount. */
   readonly onPresentationChange?: (presentation: TimelinePresentation) => void;
   readonly initialView?: TimelineView;
+  /** Preserve the initial view's domain exactly, including padding outside the model extent. Mount only. */
+  readonly initialViewDomain?: "exact";
   readonly emptyDomain?: TimeDomain;
   readonly theme?: TimelineTheme;
   readonly presentationData?: TimelinePresentationData<N, E>;
@@ -171,9 +173,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     return rest;
   };
   const initial = options.initialView && parseTimelineView(options.initialView);
-  let restoreDomain = initial?.domain;
+  const exactDomain = options.initialViewDomain === "exact" ? initial?.domain : undefined;
+  let restoreDomain = exactDomain ? undefined : initial?.domain;
   let view = initial
-    ? normalizeLaneFocus(updateTimelineView(initial, timeline).view)
+    ? normalizeLaneFocus({ ...updateTimelineView(initial, timeline).view, ...(exactDomain && { domain: exactDomain }) })
     : resetTimelineView(timeline, emptyDomain, options.namedLineage?.defaultOrientation);
   let level = timelineLevel(view.domain);
   // A host or reader orientation choice; otherwise narrow detail levels read top to bottom.
