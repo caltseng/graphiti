@@ -11,7 +11,7 @@ import { normalizeTemporal } from "./temporal.js";
 import type { NormalizedPlacement, TemporalRecord } from "./temporal.js";
 import { describeMonthDate, describePlacement, spokenPlacement } from "./timeline-annotations.js";
 import type { LabelSize } from "./timeline.js";
-import { timeScale } from "./timeline-viewport.js";
+import { renderTimeScale } from "./timeline-viewport.js";
 import type { PlotMarks } from "./timeline-plot-contract.js";
 import { isNavigationHref } from "./validation.js";
 
@@ -144,7 +144,7 @@ export function layoutTimeAnnotations(
   level: TimelineLevel, vertical: boolean, measure: (text: string, kind: "period" | "event" | "heading", date?: string) => LabelSize,
   sharedHeading = false, stacked = false, inset = 0,
 ): AnnotationLayout {
-  const scale = timeScale(domain, length);
+  const scale = renderTimeScale(domain, length);
   let periodCross = 0;
   const periods = annotations.periods.filter(({ placement }) => {
     const range = annotationBounds(placement);
@@ -194,7 +194,7 @@ export function renderTimeAnnotations(
   const placed: { x: number; y: number; width: number; height: number }[] = [];
   const { group, element, point, line, vertical, length } = frame;
   const doc = group.ownerDocument;
-  const scale = timeScale(domain, length);
+  const scale = renderTimeScale(domain, length);
   for (const { period } of layout.periods) {
     const range = annotationBounds(period.placement);
     if (!range) continue;
@@ -305,7 +305,7 @@ export function renderTimeAxis(
 ): DocumentFragment {
   const { group, length, vertical, point, line } = frame;
   const doc = group.ownerDocument;
-  const scale = timeScale(domain, length);
+  const scale = renderTimeScale(domain, length);
   const labels = doc.createDocumentFragment();
   for (const { day, label } of ticks?.ticks ?? []) {
     const along = scale.project(day);

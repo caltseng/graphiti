@@ -69,17 +69,33 @@ export function clampTimeWindow(start: number, end: number, width: number, exten
 }
 
 export function timeScale(domain: TimeDomain, pixels: number) {
+  const scale = linearTimeScale(domain, pixels);
+  return { project: (day: number) => finiteCoordinate(scale.project(day)), invert: scale.invert };
+}
+
+function finiteCoordinate(coordinate: number) {
+  if (!Number.isFinite(coordinate)) throw new RangeError("Timeline projection produced a non-finite coordinate.");
+  return coordinate;
+}
+
+function linearTimeScale(domain: TimeDomain, pixels: number) {
   const width = span(domain);
   if (!Number.isFinite(pixels) || pixels <= 0) {
     throw new RangeError("Viewport time-axis size must be finite and positive.");
   }
-  const finite = (coordinate: number) => {
-    if (!Number.isFinite(coordinate)) throw new RangeError("Timeline projection produced a non-finite coordinate.");
-    return coordinate;
-  };
   return {
-    project: (day: number) => finite(((day - domain.start) / width) * pixels),
-    invert: (pixel: number) => finite(domain.start + (pixel / pixels) * width),
+    project: (day: number) => ((day - domain.start) / width) * pixels,
+    invert: (pixel: number) => finiteCoordinate(domain.start + (pixel / pixels) * width),
+  };
+}
+
+/** Keep distant browser geometry offscreen without overflowing its coordinate arithmetic. */
+export function renderTimeScale(domain: TimeDomain, pixels: number) {
+  const scale = linearTimeScale(domain, pixels);
+  const limit = Math.max(pixels, 2 ** 40);
+  return {
+    project: (day: number) => finiteCoordinate(Math.max(-limit, Math.min(limit, scale.project(day)))),
+    invert: scale.invert,
   };
 }
 

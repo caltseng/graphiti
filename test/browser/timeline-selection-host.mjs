@@ -45,6 +45,7 @@ test("P0-09: a remount restores an exact saved range only when requested", { tim
     ranges.calendarStart = mount({ start: -100_000_000, end: -99_999_635 }, "exact");
     ranges.calendarEnd = mount({ start: 99_999_635, end: 100_000_000 }, "exact");
     ranges.overscanBoundary = mount({ start: 16384 - 2 ** -39, end: 16384 }, "exact");
+    ranges.tiny = mount({ start: 0, end: 1e-306 }, "exact");
     mount(before, "exact");
     window.rangeRestoreProbe = { mount, range, resize: () => chart.resize() };
     return { extent, ranges };
@@ -60,6 +61,7 @@ test("P0-09: a remount restores an exact saved range only when requested", { tim
     calendarStart: { start: -100_000_000, end: -99_999_635 },
     calendarEnd: { start: 99_999_635, end: 100_000_000 },
     overscanBoundary: { start: 16384 - 2 ** -39, end: 16384 },
+    tiny: { start: 0, end: 1e-306 },
   })) {
     assert.deepEqual(ranges[name], { stored: expected, painted: expected }, name);
   }
@@ -86,11 +88,11 @@ test("P0-09: a remount restores an exact saved range only when requested", { tim
   await page.evaluate((domain) => window.rangeRestoreProbe.mount(domain, "exact"), ranges.inside.stored);
   const axisLabels = page.locator(".gt-date");
   assert.equal(await axisLabels.count(), 0);
-  const drag = async () => {
+  const drag = async (steps = 3) => {
     const box = await page.locator(".gt-surface").boundingBox();
     await page.mouse.move(box.x + box.width / 2, box.y + 8);
     await page.mouse.down();
-    await page.mouse.move(box.x + box.width * 0.7, box.y + 8, { steps: 3 });
+    await page.mouse.move(box.x + box.width * 0.7, box.y + 8, { steps });
     await page.mouse.up();
     await nextFrame(page);
   };
@@ -99,6 +101,10 @@ test("P0-09: a remount restores an exact saved range only when requested", { tim
   assert.equal(stored.end - stored.start, 1);
   assert.deepEqual(painted, stored);
   assert.ok(await axisLabels.count(), "dragging onto the one-day scale repaints calendar ticks");
+  await page.evaluate((domain) => window.rangeRestoreProbe.mount(domain, "exact"), ranges.inside.stored);
+  await drag(1);
+  assert.deepEqual(await page.evaluate(() => window.rangeRestoreProbe.range()), { stored, painted },
+    "the resulting range does not depend on pointer event frequency");
   await page.evaluate(() => window.rangeRestoreProbe.mount({ start: 0.25, end: 0.25 + Number.EPSILON }, "exact"));
   await drag();
   assert.deepEqual(await page.evaluate(() => window.rangeRestoreProbe.range()), {

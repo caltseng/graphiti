@@ -3129,8 +3129,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     caught = false;
     const domain = dragDomain;
     const moved = commit && domain && (domain.start !== view.domain.start || domain.end !== view.domain.end);
-    const scaleChanged = moved && Math.abs(domain.end - domain.start - span()) >
-      Number.EPSILON * Math.max(Math.abs(domain.start), Math.abs(domain.end), span());
+    const scaleChanged = moved && Math.abs(domain.end - domain.start - span()) > 1e-9 * span();
     surface.classList.remove("is-gliding");
     dragDomain = undefined;
     panOffset = 0;
@@ -3160,8 +3159,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   };
   const panLimits = () => {
     const bounds = panExtent();
-    const pixels = length() / span();
-    return { min: (view.domain.start - (bounds.end - span())) * pixels, max: (view.domain.start - bounds.start) * pixels };
+    return { min: (view.domain.start - (bounds.end - span())) / span() * length(),
+      max: (view.domain.start - bounds.start) / span() * length() };
   };
   const startAt = (offset: number) => view.domain.start - offset * span() / length();
   const panTo = (offset: number) => {
@@ -3297,6 +3296,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     apply(nextView, false, "wheel");
   };
   let namedDrag: TimeDomain | undefined;
+  let namedDragFraction = 0;
   const gestures = bindTimelineGestures(surface, {
     position(event) {
       const bounds = viewport.getBoundingClientRect();
@@ -3316,8 +3316,14 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         namedDrag ??= view.domain;
         named.clearHighlight();
         if (cross) viewport[scrollAxis()] -= cross;
-        apply({ ...view, domain: panDomain(view.domain, (from - to) / named.geometry().length * span(), namedExtent()).domain },
-          false, "wheel");
+        const fraction = (from - to) / named.geometry().length;
+        const initialWidth = namedDrag.end - namedDrag.start;
+        if (initialWidth < 1 && !fraction) return;
+        namedDragFraction += fraction;
+        const domain = initialWidth < 1
+          ? panDomain(namedDrag, namedDragFraction * initialWidth, namedExtent()).domain
+          : panDomain(view.domain, fraction * span(), namedExtent()).domain;
+        apply({ ...view, domain }, false, "wheel");
         return;
       }
       revealStartLanes = false;
@@ -3326,6 +3332,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (cross) viewport[scrollAxis()] -= cross;
       const delta = to - from;
       if (!delta) return;
+      if (span() < 1) {
+        // Clamp each sample from the saved camera, not the already expanded preview range.
+        panOffset += delta;
+        dragDomain = panDomain(view.domain, -panOffset / length() * span(), panExtent()).domain;
+        showRange(dragDomain);
+        return;
+      }
       if (gliding()) {
         if (!dragDomain) {
           panOffset = 0;
@@ -3345,10 +3358,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (namedOptions && presentation === "calendar") {
         if (!commit && namedDrag) apply({ ...view, domain: namedDrag });
         namedDrag = undefined;
+        namedDragFraction = 0;
         return;
       }
       // A cancelled drag that began by catching a glide still springs back inside the extent.
-      if ((commit || caught) && dragDomain && gliding() && startGlide()) return;
+      if ((commit || caught) && dragDomain && span() >= 1 && gliding() && startGlide()) return;
       previewController.setPanning(false);
       settleDrag(commit);
       if (!panned) win.requestAnimationFrame(() => {
