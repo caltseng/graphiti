@@ -80,6 +80,39 @@ guard, not a timeline lifecycle migration.
 | **GR2 — globe list focus** (after GR1) | **Narrow to one interaction gap.** In `globe-browser.ts`, snapshot replacement detaches list rows and checks `document.activeElement`, which sees the shadow host, not the focused button. A Chromium probe focused West, reordered the same markers, and read West still focused in light DOM but no focused element in the shadow root. Use the existing `activeIn` in `dom.ts` for marker-list capture/restore only; retain the existing canvas fallback, and drop the document-only checks in that path. Pie already owns its row/heading behavior; do not consolidate it, gestures, or otherwise working disposal. | Add a `test/browser/globe.mjs` case using a real shadow root and a light-DOM control: focus a marker, reorder and then remove it, inspect fresh active elements, verify no synthetic selection. As a guard, destroy/remount in the same host and check that only the new instance responds. Stop if the mount already passes, or after this gap closes. Revert the helper use and its case together. |
 | **GR3 — transient cost** (after GR2) | **Defer pending measurement.** `timeline-browser.ts` already bypasses layout for a plotted node in a settled vertical column; dense Overview already windows distant marks (#220). No change is the default. Compare hover and selection against `preparePaint`/`layoutPaint`; only if one repeats work for unchanged geometry inputs, reuse existing layout or indexes for that path and remove just that redundant call. Do not infer a win from the audit's isolated timeline story edge-scan or network slot-scan counts: those are different operations. | Use the measured workload below; if there is no duplicate, stop with no code. For a retained change, require fewer operations, matching settled rectangles/routes, hit tests and original selected-record identity, including after valid zoom/resize invalidation. Run `test/package-smoke.mjs` for supported consumers and the touched browser mount's cleanup case; no packaging change. Revert only the local reuse path if invalidation or geometry differs. |
 
+### GR1 status
+
+When GR1 started, main at `6115cb9` already had
+[#233](https://github.com/caltseng/graphiti/pull/233) (globe stories select from
+the accepted snapshot, and a failed `show` rolls back) and
+[#237](https://github.com/caltseng/graphiti/pull/237) (pie resolves panel and
+leaf together, Back restores the accepted starting panel, a failed drill does
+not select, and reused IDs from another hierarchy are refused; pie uses the
+controller's `tryShow`). Open [#240](https://github.com/caltseng/graphiti/pull/240)
+owns out-of-range cameras in `story.set` and itinerary resolution before journey
+motion stops; GR1 does not duplicate either.
+
+The remaining globe gap: a step whose feature had left the data skipped the
+selection but still flew there, captioned the step and returned `true`. Globe
+now uses `tryShow`. It resolves the selection against the accepted features and
+the camera through `adjustGlobeView` before it selects, stops motion or
+publishes. If the feature is missing, the step returns `false` and changes
+nothing. A story jump's `onViewChange` is held and delivered once, after the
+step is current and captioned. Asking for the current step again is accepted
+without stopping motion when the camera and selection already match. The new
+`test/browser/globe.mjs` case fails on `6115cb9` (`go` returned `true` and the
+camera and caption moved to East while West stayed pressed) and passes with the
+change. The full globe browser suite (13 tests, including the Signal routes
+motion-budget fixture) passes locally in Chromium 145.
+
+Limitations: when a step stops auto-rotation, `onAutoRotateChange` still runs
+while the step applies, before publication; the existing rollback test relies on
+a throwing callback there. An invalid camera reaching `go` still throws, as
+before, but now before motion stops. Globe `update` does not reset story
+progress the way pie model replacement does. Timeline keeps the `show` path and
+`story.ts` changed only in documentation, so the timeline compatibility guard
+was not triggered. GR2 and GR3 are unchanged.
+
 ## Performance baseline and overlap
 
 [Timeline evidence](../validation.md#timeline-scale-benchmark) records the
