@@ -687,6 +687,7 @@ for (const orientation of ["horizontal", "vertical"]) {
     assert.equal((await calls()).layoutPaint, 0);
     assert.notDeepEqual(resized, none, "the narrower plot is a different layout");
 
+    const original = await page.evaluate(() => window.gr3.getView().domain);
     const zoomed = await page.evaluate(() => {
       const { domain } = window.gr3.getView();
       const quarter = (domain.end - domain.start) / 4;
@@ -709,6 +710,12 @@ for (const orientation of ["horizontal", "vertical"]) {
     assert.ok((await calls()).layoutPaint >= 1, "the resize round trip lays the zoomed plot out afresh");
     assert.deepEqual((await page.evaluate(() => window.gr3.getView())).domain, zoomed);
     assert.deepEqual(await shape(), reused, "the reused zoomed layout matches a fresh one");
+    // An edge selection that arrives with a zoom must not reuse the layout of the old domain.
+    await page.evaluate(({ edge, domain }) => window.gr3.setView({ ...window.gr3.getView(), selection: edge, domain }),
+      { edge, domain: original });
+    await settle();
+    assert.ok((await calls()).layoutPaint >= 1, "an edge selection with a zoom lays the plot out");
+    assert.deepEqual(await shape(), edged, "the zoom back with an edge selection reaches the original edge geometry");
     await cdp.send("Profiler.stopPreciseCoverage");
   });
 }

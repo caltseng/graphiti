@@ -151,7 +151,9 @@ detail routes always lay out again. The `test/browser/timeline-scale.mjs` GR3
 case counts calls with precise coverage. Selecting and clearing an edge make
 no layout calls. Rectangles, drawn paths and pointer hits match, and the edge
 stays the selected record. After a resize or zoom, the reused layout matches
-a freshly laid-out one. On interleaved fresh base and candidate pages (4 each,
+a freshly laid-out one. An edge selection that arrives together with a zoom
+must lay out again; dropping the domain from the reuse inputs fails that case.
+On interleaved fresh base and candidate pages (4 each,
 Windows Chromium 145), selecting an edge went from 153-197 ms to 73-88 ms of
 input-to-idle time and clearing it from 110-192 ms to 60-73 ms. Packaging is
 unchanged.
