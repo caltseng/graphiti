@@ -27,7 +27,7 @@
         "https://github.com/caltseng/graphiti/actions/runs/52855887308/attempts/2"
       ],
       "failure": "Wheel zoom took 109.3 ms to paint against a 100 ms limit; its 80 ms task was within the 150 ms limit. The same head passed on rerun.",
-      "suspected_cause": "Intermittent vertical wheel repaint latency; the original job did not capture a trace to distinguish chart work from scheduling delay.",
+      "suspected_cause": "Confirmed by hosted wheel traces: the step-zoom paint restyled the whole plot twice (2250 then 1875 elements) because the anchored lane scroll was written mid-paint and the continuation pass re-read layout after trace decoration.",
       "stabilization": "Trace vertical wheel zoom and address the attributed cost without relaxing the fixture or budgets.",
       "reenable": "Merge the root-cause fix and record at least 20 consecutive fresh hosted passes with unchanged assertions and budgets, including every listed runner class."
     }

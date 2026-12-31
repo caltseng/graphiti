@@ -615,6 +615,17 @@ quarantine log shows the exact probe passing; a green job alone is not evidence.
 | Vertical production motion (M0) | 52-53 ms task against the 50 ms limit; frame p95 met budget | [Failure](https://github.com/caltseng/graphiti/actions/runs/49954820137), [failure](https://github.com/caltseng/graphiti/actions/runs/49954798497), [fresh pass](https://github.com/caltseng/graphiti/actions/runs/49974307089) |
 | Vertical production calendar responsiveness (N) | Wheel zoom painted in 109.3 ms against a 100 ms limit on AMD EPYC 7763; its 80 ms task met the 150 ms limit | [Failure](https://github.com/caltseng/graphiti/actions/runs/52855887308/job/163624901783), [same-head rerun passed](https://github.com/caltseng/graphiti/actions/runs/52855887308/attempts/2) |
 
+To trace the vertical wheel probe on hosted runners, push a branch and dispatch
+`gh workflow run timeline-browser.yml --ref <branch> -f quarantine_only=true`.
+The quarantine job runs probe N with `GRAPHITI_VERTICAL_WHEEL_TRACE` set and
+uploads the Chromium trace as the `vertical-wheel-trace` artifact. These
+branch traces don't count toward re-enabling. Locally, set
+`GRAPHITI_VERTICAL_WHEEL_TRACE` to an output path when running the test.
+Hosted EPYC 7763 traces showed the wheel frame restyling the whole plot twice.
+Writing the anchored lane scroll mid-paint restyled 2250 elements, then the
+continuation pass restyled 1875 elements again after trace decoration. The paint
+now writes the scroll once, after decoration, so one restyle remains.
+
 **Traced WWII curve clipping (L / M2)** is back in the required Chromium gate.
 In the [original failures](https://github.com/caltseng/graphiti/actions/runs/52350056637/job/161915113359)
 ([second failure](https://github.com/caltseng/graphiti/actions/runs/52349831957/job/161914361090)),
