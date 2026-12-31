@@ -5,7 +5,7 @@ import { calendarTicks, formatCalendarDay } from "./timeline-calendar.js";
 import type { TimelineEra, TimelineHeadlineRelationship } from "./timeline-presentation.js";
 import type { Timeline, TimelineEdge, TimelineNode } from "./timeline.js";
 import { normalizeTemporal } from "./temporal.js";
-import { timeScale, type TimeDomain, type TimelineOrientation, type TimelineView } from "./timeline-viewport.js";
+import { renderTimeScale, type TimeDomain, type TimelineOrientation, type TimelineView } from "./timeline-viewport.js";
 
 export interface TimelineNamedLineageOptions {
   readonly reveal?: "eras-first" | "churches-by-era";
@@ -579,7 +579,7 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     paintedOrientation = view.orientation;
     geometry = { inset, length };
     const offset = viewport[axis];
-    const scale = timeScale(view.domain, length);
+    const scale = renderTimeScale(view.domain, length);
     const at = (day: number) => inset + scale.project(day);
     const visible = tracks.filter(t => t.at + t.size >= offset - 40 && t.at <= offset + cross + 40);
     const visibleIds = new Set(visible.map(t => t.id));

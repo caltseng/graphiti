@@ -320,6 +320,8 @@ affordances. Evidence: renderer contracts and their global-state limits.
 The version 1 view optionally serializes `focusedLane` through `initialView`,
 `getView`, `setView` and `onViewChange`; absent or removed lane IDs restore the
 unfocused view. Hosts can opt out with `laneFocus: false`.
+The 2D mount supports [exact saved-range restoration](../architecture/README.md#restoring-a-saved-timeline-range)
+at either model boundary, without changing default framing or navigation limits.
 
 ### P0-10: Diagnostics and total states
 

@@ -511,6 +511,21 @@ host when the view actually changes. Invalid replacement data remains a
 the original snapshot and selection callback; groups and aggregated routes
 have built-in transient inspection, not serialized IDs.
 
+### Restoring a saved timeline range
+
+For the 2D `mountTimeline`, save the version 1 view from `browser.getView()`
+and remount with `{ initialView: savedView, initialViewDomain: "exact" }`
+alongside your normal mount options. Both domain endpoints are preserved,
+including fractional days and padding before or after the model's extent.
+Dates outside JavaScript's calendar range retain their numeric day offsets,
+but that part of the axis has no calendar ticks.
+The view still undergoes normal validation, and missing selection or lane IDs
+are cleared as usual.
+
+Omit `initialViewDomain` to keep the existing initial framing rules. The option
+only affects `initialView` at mount; it does not change `setView`, data updates,
+or the normal bounds for zoom, pan, and playback scrubbing.
+
 ### Timeline playback
 
 Set `motion: { playback: true }` to add a compact **Play** button (accessible
