@@ -1848,7 +1848,7 @@ and verify the exact test verdict, SHA and runner image in the job log. The
 
 ## 2D network date-slider motion (M10)
 
-The largest network gallery fixture, Recency across sixty relays, has 61
+The Recency gallery fixture spans sixty relays and has 61
 nodes, 48 dated relationships and ten selectable periods. On Windows,
 headless Chromium 145.0.7632.6 at 1440 × 900 ran a forward/backward scrub,
 including an in-flight reversal and the final settle. The browser test fails
@@ -1866,9 +1866,14 @@ keyboard focus continuity as periods, data, and 2D/3D modes change.
 
 ## Network demo glide cadence (M8)
 
-The required Chromium probe measures a flick on the 110-node Recency map at
-1440 x 900, from press until rest. Its limits are frame p95 under 20 ms and
-longest task at most 50 ms. On hosted Ubuntu 24.04 / Chromium 145.0.7632.6,
+The Chromium probe flicks the 2D Recency map at 1440 x 900, not the larger
+packed network. It reports the fixture's 61 nodes and 48 edges. The frame and
+long-task window includes the drag through rest; the motion assertion starts
+from the camera position at pointer release. Its limits are frame p95 under
+20 ms and longest task at most 50 ms.
+
+The earlier press-to-rest probe did not verify post-release camera movement.
+On hosted Ubuntu 24.04 / Chromium 145.0.7632.6,
 20 consecutive fresh first attempts at `077d20a14983ee5f64420659acaf3e28a2366976`
 measured 16.7 to 16.8 ms frame p95 with no long task. They included six AMD
 EPYC 7763 and two Xeon Platinum 8573C passes; see the
@@ -2250,7 +2255,7 @@ order and then back again through the story handle's `go()` (the same path
 a scroll trigger takes once the IntersectionObserver fires), and samples each
 story flight from step entry through settle. Real scrolling through trigger
 sections is covered by the behavior tests below. Pie and globe stories
-run on the largest demo fixture for each chart: the sample-inventory pie
+run on their gallery fixtures: the sample-inventory pie
 drills and selects leaves, and the gallery globe flies to and selects features.
 Every workload must stay under 20 ms frame p95 with no main-thread task over
 50 ms.
@@ -2291,26 +2296,40 @@ The pie and globe suites cover their own adapters.
 
 ### Glide and still-going budget (M8, M9)
 
-`test/browser/timeline-motion-budget.mjs` flicks each chart with glide on,
-samples every frame until rest, and splits the transform-only glide from the
-commit that repaints the new range at rest. A `MutationObserver` on
-`is-gliding` marks the split. Local results below are from Windows on an
+`test/browser/timeline-motion-budget.mjs` flicks the production timeline in
+both orientations, the 2D Recency map and the gallery globe. It captures each
+camera position at pointer release before the chart handles the event, then
+requires position changes on at least two subsequent frames and 10 consecutive
+unchanged frames within five seconds. The network drag-only control and globe
+drag-plus-redraw control must fail the same glide assertion. The performance
+window still includes the drag through rest, with the timeline's resting commit
+reported separately using a `MutationObserver` on `is-gliding`.
+
+A local Windows Chromium run at 1440 x 900 observed 61 and 70 position changes
+after release for the horizontal and vertical production timeline, and 60 for
+the gallery globe (9 features). The isolated Recency probe observed 11. All
+four cameras reached rest. These are individual observations, not timing
+guarantees or measurements of the packed network.
+
+The historical results below predate the release-position assertion. Their
+elapsed and cadence samples do not independently verify post-release glide.
+They are from Windows on an
 AMD Ryzen 9 5900HS, Chromium 145.0.7632.6, 1440×900. This was a shared and
 loaded machine.
 
-| Fixture | Glide | Frames | Frame p95 | Longest task during glide | Commit task at rest |
+| Fixture | Legacy elapsed sample | Frames | Frame p95 | Longest task outside commit | Commit task at rest |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Production timeline, horizontal | 1421–1441 ms | 100–101 | 16.7–16.8 ms | none | 55 / 0 / 0 ms |
 | Production timeline, vertical | 1285–1351 ms | 97–99 | 16.7–16.8 ms | none | 58 / 58 / 0 ms |
-| Network `#recency-map` (largest demo, 110 nodes) | 342–346 ms | 36–37 | 16.7–16.8 ms | none | — |
+| Network `#recency-map` (61 nodes, 48 edges) | 342–346 ms | 36–37 | 16.7–16.8 ms | none | — |
 | Globe `/globe` | 1179–1180 ms | 86 | 16.7–16.8 ms | none | — |
 
 These are three runs each at PR head after integrating `main` at `687a7cf`
 (including the #100 selection repaint work).
 
-The glide itself meets the motion budget everywhere: no main-thread task over
-50 ms and p95 frames under 20 ms. The network and globe repaint every frame
-and have no separate commit.
+The legacy samples outside the timeline commit reported no main-thread task
+over 50 ms and p95 frames under 20 ms. The network and globe have no separate
+commit.
 
 The timeline commit at rest is not motion. It is the same deferred range
 repaint that a plain drag release, toolbar step or zoom already performs, run

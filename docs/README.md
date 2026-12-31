@@ -265,6 +265,10 @@ the fictional gallery fixtures and the public WWII timeline. It records
 gallery or included in the package. Once all clips exist, pass one or more names
 to refresh just those recordings.
 
+The `timeline-playback` clip starts from the header's Play button, then sets
+Speed in the revealed controls. The capture checks that the date advances and
+Stop restores the starting date and hides the controls.
+
 Review the 800-pixel-wide, 12 fps loops in the rendered [project README](../README.md#gallery)
 and [library guide](library-guide.md). Each runs for seven seconds and returns
 to its starting view. The script checks the 5 MB per-file and 15 MB total GIF

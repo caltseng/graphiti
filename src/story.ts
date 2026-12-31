@@ -129,6 +129,7 @@ export function bindStory<Step extends StoryStep<unknown, unknown>>(
   let options: StoryOptions = {};
   let index: number | null = null;
   let checkedProgress = 0;
+  let navigation: symbol | undefined;
   let destroyed = false;
   let mounted: {
     panel: HTMLElement; buttons: HTMLButtonElement[]; previous: HTMLButtonElement; next: HTMLButtonElement;
@@ -243,11 +244,28 @@ export function bindStory<Step extends StoryStep<unknown, unknown>>(
       return true;
     }
     if (at === index) return true;
+    const step = steps[at]!;
+    const panel = mounted;
+    const previousNavigation = navigation;
+    const attempt = Symbol();
+    const shown = index;
+    const shownCaption = panel.caption.textContent;
+    navigation = attempt;
     index = at;
     paintControls();
-    const step = steps[at]!;
-    mounted.caption.textContent = text(step);
-    adapter.show(step, settings.level() === "full", steps.slice(0, at));
+    panel.caption.textContent = text(step);
+    try {
+      adapter.show(step, settings.level() === "full", steps.slice(0, at));
+    } catch (error) {
+      // A synchronous host callback can replace the story or navigate again before throwing.
+      if (mounted === panel && navigation === attempt) {
+        navigation = previousNavigation;
+        index = shown;
+        paintControls();
+        panel.caption.textContent = shownCaption;
+      }
+      throw error;
+    }
     return true;
   }
 

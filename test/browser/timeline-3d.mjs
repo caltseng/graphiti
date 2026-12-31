@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { errors } from "playwright";
 import { assertCitations } from "./citations-helpers.mjs";
 import { useBrowser } from "./harness.mjs";
 
@@ -9,6 +10,21 @@ const pageFor = useBrowser({
 });
 
 const frames = (page) => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+
+async function waitForTimeline3DLabel(page, timeout = 6_000) {
+  const host = page.locator("#station-log-3d");
+  const label = host.locator(".gt3d-overlay .gt-node-label:not([hidden]):visible");
+  const fallback = host.getByRole("status").filter({ hasText: "3D view unavailable:" });
+  try {
+    await label.or(fallback).first().waitFor({ state: "visible", timeout });
+  } catch (error) {
+    if (!(error instanceof errors.TimeoutError)) throw error;
+    throw new Error(`Station log 3D timeline did not show a visible label or fallback within ${timeout}ms`, { cause: error });
+  }
+  if (await fallback.isVisible()) {
+    assert.fail(`Station log 3D timeline cannot show a label: ${await fallback.textContent()}`);
+  }
+}
 
 // Hides overlay labels so a click reaches the canvas pick buffer at a record's own mark.
 async function canvasOnly(page, run) {
@@ -32,14 +48,8 @@ test("3D-T/01/03/06: gallery 2D to 3D and back keeps selection and domain; canva
   await page.locator("#station-log .gt-inspector h3", { hasText: "Atlas Field Program" }).waitFor();
   const flatView = await page.evaluate(() => window.graphitiTimelines[0].flat.getView());
   const modes = page.getByRole("group", { name: "Station log timeline view" });
-  await page.evaluate(async () => {
-    const button = [...document.querySelectorAll("#station-log ~ * .mode-switch button, .mode-switch button")]
-      .find((b) => b.textContent === "3D");
-    button.click();
-    while (!document.querySelector("#station-log-3d .gt3d-overlay .gt-node-label:not([hidden])")) {
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-    }
-  });
+  await modes.getByRole("button", { name: "3D" }).click();
+  await waitForTimeline3DLabel(page);
   const region = page.getByRole("region", { name: "Station log timeline in 3D" });
   assert.equal(await page.locator("#station-log").isHidden(), true);
   assert.equal(await modes.getByRole("button", { name: "3D" }).getAttribute("aria-pressed"), "true");
@@ -111,6 +121,19 @@ test("3D-T/01/03/06: gallery 2D to 3D and back keeps selection and domain; canva
   await modes.getByRole("button", { name: "3D" }).click();
   assert.equal(await region.locator(".gt-inspector h3").textContent(), flatTitle);
   assert.equal(await page.evaluate(() => window.graphitiTimelines[1].spatial), undefined, "the long view mounts 3D only on request");
+});
+
+test("3D-T: the gallery label wait reports missing labels and WebGL2 fallback", async (t) => {
+  const page = await pageFor(t);
+  const show3D = (page) => page.getByRole("group", { name: "Station log timeline view" })
+    .getByRole("button", { name: "3D" }).click();
+  await page.addStyleTag({ content: "#station-log-3d .gt3d-overlay .gt-node-label { display: none !important; }" });
+  await show3D(page);
+  await assert.rejects(waitForTimeline3DLabel(page, 250), /did not show a visible label or fallback within 250ms/);
+
+  const noWebGL = await pageFor(t, {}, { launch: { args: ["--disable-webgl"] } });
+  await show3D(noWebGL);
+  await assert.rejects(waitForTimeline3DLabel(noWebGL), /cannot show a label: .*WebGL2 is unavailable/);
 });
 
 test("3D-T/02/04/05: density collapse and expansion, keyboard, isolated lifecycle, context loss and WebGL2 fallback", async (t) => {

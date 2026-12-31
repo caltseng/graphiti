@@ -56,21 +56,30 @@ const captures = {
       await page.locator("#war-period").selectOption("1944-04-01/1945-10-01");
       await enable(page, "playback");
       const chart = page.locator("#war");
-      const controls = chart.getByRole("group", { name: "Timeline playback" });
-      await controls.getByLabel("Speed").selectOption("2");
-      const play = button(controls, "Play history");
-      const scrubber = controls.getByRole("slider", { name: "Playback date" });
+      const play = button(chart, "Play history");
+      const controls = chart.getByRole("group", { name: "Timeline playback", includeHidden: true });
+      const scrubber = controls.getByRole("slider", { name: "Playback date", includeHidden: true });
+      const cursor = chart.locator(".gt-playback-cursor");
+      await play.waitFor({ state: "visible" });
+      assert.ok(await controls.isHidden(), "Playback controls must start hidden");
       const start = await scrubber.inputValue();
       return async (at) => {
-        await at(650, () => play.click());
+        await at(650, async () => {
+          await play.click();
+          await controls.waitFor({ state: "visible" });
+          await controls.getByLabel("Speed").selectOption("2");
+        });
         await at(2500, async () => {
-          assert.notEqual(await scrubber.inputValue(), start, "Playback must advance the date");
-          assert.ok(await chart.locator(".gt-playback-cursor").isVisible());
+          assert.ok(Number(await scrubber.inputValue()) > Number(start), "Playback must advance the date");
+          assert.ok(await cursor.isVisible());
           await releaseFocus(page);
         });
-        await at(5600, () => button(controls, "Stop").click());
+        await at(4600, () => button(controls, "Stop").click());
         await releaseFocus(page);
         assert.equal(await scrubber.inputValue(), start);
+        assert.equal(await play.getAttribute("aria-pressed"), "false");
+        assert.ok(await cursor.isHidden(), "Stop must hide the playback cursor");
+        assert.ok(await controls.isHidden(), "Stop must hide the playback controls");
       };
     },
   },
