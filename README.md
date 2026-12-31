@@ -19,7 +19,7 @@ Shared contracts do not require timeline-only fields or consumer-specific data.
   with [dated layouts that preserve source records](docs/architecture/network.md#network-over-time).
 - Show hierarchical [pie and donut charts](docs/architecture/README.md#browser-pie)
   with [scroll stories](docs/architecture/README.md#scroll-stories),
-  fixed-scale [bars](docs/architecture/bars.md), [geographic globes](docs/architecture/globe.md),
+  fixed-scale [bars with inline sources](docs/architecture/bars.md), [geographic globes](docs/architecture/globe.md),
   and ordinal [lineage charts](docs/architecture/lineage.md).
 
 See the [documentation index](docs/README.md) for component contracts,

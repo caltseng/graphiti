@@ -91,32 +91,93 @@ test("BAR-G: safe text, custom domain, independent update/destroy and text-only 
   assert.equal(outcome.destroyed, 0);
 });
 
-test("BAR-G: cited values keep inline links in the chart and text-only table", async (t) => {
-  const page = await openPage(t, { viewport: { width: 360, height: 900 } });
+for (const width of [360, 1227, 1440]) {
+  test(`BAR-G/I: ${width}px cited values keep links beside the value with or without selection`, (t) => checkCitedValues(t, width));
+}
+
+async function checkCitedValues(t, width) {
+  const scaled = width === 1227;
+  const page = await openPage(t, {
+    viewport: { width, height: scaled ? 870 : 900 },
+    deviceScaleFactor: scaled ? 1.5 : 1, hasTouch: width === 360, reducedMotion: "reduce",
+  });
   await page.evaluate(async () => {
     const { createBarModel } = await import("/dist/bars.js");
     const { mountBars } = await import("/dist/bars-browser.js");
-    const model = createBarModel({ records: [{ id: "x", label: "Relay", value: 50, display: "50 days" }] }).value;
-    for (const textOnly of [false, true]) {
+    const records = [{ id: "x", label: "Relay", value: 50, display: "50 days" }];
+    for (const mode of ["horizontal", "vertical", "text-only"]) {
       const host = document.createElement("section");
+      host.id = `citations-${mode}`;
       document.body.prepend(host);
-      mountBars(host, model, {
-        caption: textOnly ? "Text probe" : "Chart probe", textOnly,
+      const model = createBarModel({ records, orientation: mode === "vertical" ? "vertical" : "horizontal" }).value;
+      const options = {
+        textOnly: mode === "text-only",
         describeMetadata: () => "Synthetic station ledger, folio 2.",
         citations: () => [
           { marker: 3, name: "Station ledger", href: "/#ledger" },
           { marker: 8, name: "Published audit", href: "/#audit" },
         ],
+      };
+      mountBars(host, model, { ...options, caption: `${mode}: read only` });
+      mountBars(host, model, {
+        ...options, caption: `${mode}: selectable`,
+        onSelect() { host.dataset.selections = String(Number(host.dataset.selections ?? 0) + 1); },
       });
     }
   });
-  for (const name of ["Chart probe", "Text probe"]) {
-    const table = page.getByRole("table", { name });
-    await assertCitations(table.locator(".gb-display"), [[3, "Station ledger", "/#ledger"], [8, "Published audit", "/#audit"]]);
-    assert.equal(await table.getByText("Synthetic station ledger, folio 2.").count(), 1);
-    assert.doesNotMatch(await table.textContent(), /\bSource:/);
+  const modes = ["horizontal", "vertical", "text-only"];
+  if (process.env.GRAPHITI_BAR_CITATION_SCREENSHOTS) {
+    for (const mode of modes) await page.locator(`#citations-${mode}`).screenshot({
+      path: join(process.env.GRAPHITI_BAR_CITATION_SCREENSHOTS, `bar-citations-${width}-${mode}.png`),
+      animations: "disabled",
+    });
   }
-});
+  for (const mode of modes) {
+    const host = page.locator(`#citations-${mode}`);
+    for (const kind of ["read only", "selectable"]) {
+      const table = host.getByRole("table", { name: `${mode}: ${kind}` });
+      const line = table.locator(".gb-display");
+      await assertCitations(line, [[3, "Station ledger", "/#ledger"], [8, "Published audit", "/#audit"]]);
+      assert.equal(await table.getByText("Synthetic station ledger, folio 2.").count(), 1);
+      assert.doesNotMatch(await table.textContent(), /\bSource:/);
+      assert.ok(await line.evaluate((node) => {
+        const range = document.createRange();
+        range.selectNodeContents(node.querySelector("button") ?? node.firstChild);
+        const value = range.getBoundingClientRect();
+        const marker = node.querySelector("a").getBoundingClientRect();
+        return marker.left >= value.right && marker.left - value.right < 12 &&
+          marker.top < value.bottom && marker.bottom > value.top;
+      }), `${mode} ${kind}: first source is on the value line`);
+    }
+    const table = host.getByRole("table", { name: `${mode}: selectable` });
+    const button = table.getByRole("button", { name: "Relay: 50 days" });
+    const link = table.getByRole("link", { name: "Source 3: Station ledger" });
+    assert.equal(await button.getByRole("link").count(), 0);
+    await page.evaluate(() => history.replaceState(null, "", "/"));
+    await button.focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Space");
+    if (mode === "text-only") await button.click();
+    else await pointAtBar(page, table.locator(".gb-track"), width === 360);
+    assert.equal(await host.getAttribute("data-selections"), "3");
+    assert.equal(new URL(page.url()).hash, "");
+    await button.focus();
+    await page.keyboard.press("Tab");
+    assert.equal(await link.evaluate((node) => document.activeElement === node), true);
+    await page.keyboard.press("Enter");
+    assert.equal(new URL(page.url()).hash, "#ledger");
+    await table.getByRole("link", { name: "Source 8: Published audit" }).click();
+    assert.equal(new URL(page.url()).hash, "#audit");
+    assert.equal(await host.getAttribute("data-selections"), "3");
+  }
+}
+
+async function pointAtBar(page, track, touch) {
+  await track.scrollIntoViewIfNeeded();
+  const { x, y, width, height } = await track.boundingBox();
+  if (touch) await page.touchscreen.tap(x + width / 2, y + height / 2);
+  else await page.mouse.click(x + width / 2, y + height / 2);
+}
 
 for (const width of [360, 1227, 1440]) {
   test(`BAR-I: ${width}px inspection preserves order, selection, focus, and scale`, async (t) => {
@@ -174,12 +235,9 @@ for (const width of [360, 1227, 1440]) {
     assert.equal(await first.getAttribute("aria-current"), "true");
     assert.equal(await second.getAttribute("aria-current"), null);
     assert.equal(await host.evaluate((node) => node.scrollWidth <= node.clientWidth), true);
-    if (phone) {
-      assert.ok((await second.boundingBox()).height >= 44);
-      await second.locator(".gb-track").tap();
-    } else {
-      await second.locator(".gb-track").click();
-    }
+    const secondRow = host.locator('[data-bar-id="a"]');
+    if (phone) assert.ok((await secondRow.locator(".gb-selectable").boundingBox()).height >= 44);
+    await pointAtBar(page, secondRow.locator(".gb-track"), phone);
     assert.equal(await host.getAttribute("data-selected"), "a");
     assert.equal(await first.getAttribute("aria-current"), "true");
     await second.focus();
@@ -197,7 +255,7 @@ for (const width of [360, 1227, 1440]) {
     assert.equal(await buttons.count(), 1);
     assert.equal(await first.evaluate((node) => document.activeElement === node), true);
     assert.equal(await first.getAttribute("aria-current"), "true");
-    assert.equal(await first.locator(".gb-fill").evaluate((node) => node.style.getPropertyValue("--gb-fraction")), "0.32");
+    assert.equal(await host.locator('[data-bar-id="z"] .gb-fill').evaluate((node) => node.style.getPropertyValue("--gb-fraction")), "0.32");
     await page.evaluate(() => window.inspectionProbe.select());
     assert.equal(await first.getAttribute("aria-current"), null);
     await page.evaluate(() => window.inspectionProbe.select("z"));
