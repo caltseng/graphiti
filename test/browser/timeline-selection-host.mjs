@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { nextFrame, pageFor } from "./timeline-helpers.mjs";
 
 test("P0-09: a remount restores an exact saved range only when requested", { timeout: 20_000 }, async (t) => {
-  const page = await pageFor(t, { reducedMotion: "reduce" });
+  const page = await pageFor(t, { reducedMotion: "reduce", hasTouch: true });
   const pageErrors = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
   const { extent, ranges } = await page.evaluate(async () => {
@@ -167,6 +167,33 @@ test("P0-09: a remount restores an exact saved range only when requested", { tim
   assert.equal(namedPan.stored.start, extent.start);
   assert.ok(namedPan.stored.end >= extent.end && namedPan.stored.end <= extent.end + (extent.end - extent.start));
   assert.deepEqual(namedPan.painted, namedPan.stored);
+
+  await page.evaluate((domain) => window.rangeRestoreProbe.mount(domain, "exact", false, true), before);
+  await nextFrame(page);
+  const touchBox = await page.locator(".gt-surface").boundingBox();
+  const x = Math.round(touchBox.x + 200);
+  const y = Math.round(touchBox.y + 40);
+  const finger = (id, dx) => ({ id, x: x + dx, y });
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, ...touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+  await touch("touchStart", finger(1, -25));
+  await touch("touchMove", finger(1, -45));
+  const readRange = () => page.evaluate(() => window.rangeRestoreProbe.range());
+  assert.equal((await readRange()).stored.start, extent.start, "the first finger panned the restored range");
+  await touch("touchStart", finger(2, 15));
+  await touch("touchMove", finger(1, -75), finger(2, 45));
+  await nextFrame(page);
+  const rangeWidth = ({ stored: { start, end } }) => end - start;
+  const pinched = await readRange();
+  const pinchWidth = rangeWidth(pinched);
+  assert.ok(pinchWidth < rangeWidth(ranges.before) * 0.8, "the pinch zoomed in");
+  await touch("touchEnd", finger(2, 45));
+  await touch("touchMove", finger(1, -90));
+  await touch("touchEnd");
+  const resumed = await readRange();
+  assert.ok(resumed.stored.start > pinched.stored.start, "the remaining finger still pans the range");
+  assert.ok(Math.abs(rangeWidth(resumed) - pinchWidth) < 1e-8,
+    "one-finger continuation keeps the zoomed scale");
   assert.deepEqual(pageErrors, []);
 });
 

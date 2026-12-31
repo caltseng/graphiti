@@ -3104,6 +3104,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const scrollAxis = () => view.orientation === "vertical" ? "scrollLeft" : "scrollTop";
   // Glide pans by the painted offset in pixels, which may overshoot the extent while it bounces.
   let panOffset = 0;
+  let plotDragFromOrigin = false;
   // A press during a glide holds the painted offset, even past the extent, until it drags or lifts.
   let caught = false;
   // Keep the same world under the camera at release. A later full paint rebases its origin.
@@ -3154,6 +3155,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     surface.classList.remove("is-gliding");
     dragDomain = undefined;
     panOffset = 0;
+    plotDragFromOrigin = false;
     if (moved) {
       restoreDomain = undefined;
       pendingReveal = undefined;
@@ -3317,13 +3319,17 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     apply(nextView, false, "wheel");
   };
   let namedDrag: TimeDomain | undefined;
+  let namedDragRollback: TimeDomain | undefined;
   let namedDragLength = 0;
   let namedDragFraction = 0;
   let namedDragFromOrigin = false;
   const needsDragOrigin = (camera: TimeDomain, bounds: TimeDomain) =>
     camera.end - camera.start < 1 || (camera.start === exactDomain?.start && camera.end === exactDomain.end &&
       (camera.start < bounds.start || camera.end > bounds.end));
-  let plotDragFromOrigin = false;
+  const resetNamedDragOrigin = () => {
+    namedDrag = undefined;
+    namedDragFraction = 0;
+  };
   const gestures = bindTimelineGestures(surface, {
     position(event) {
       const bounds = viewport.getBoundingClientRect();
@@ -3345,6 +3351,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         const bounds = namedExtent();
         if (!namedDrag) {
           namedDrag = view.domain;
+          namedDragRollback ??= namedDrag;
           namedDragLength = named.geometry().length;
           namedDragFromOrigin = needsDragOrigin(namedDrag, bounds);
         }
@@ -3393,15 +3400,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     },
     endDrag(commit) {
       if (namedOptions && presentation === "calendar") {
-        if (!commit && namedDrag) apply({ ...view, domain: namedDrag });
-        namedDrag = undefined;
-        namedDragFraction = 0;
+        if (!commit && namedDragRollback) apply({ ...view, domain: namedDragRollback });
+        namedDragRollback = undefined;
+        resetNamedDragOrigin();
         return;
       }
       // A cancelled drag that began by catching a glide still springs back inside the extent.
-      const fromOrigin = plotDragFromOrigin;
-      plotDragFromOrigin = false;
-      if (!fromOrigin && (commit || caught) && dragDomain && gliding() && startGlide()) return;
+      if (!plotDragFromOrigin && (commit || caught) && dragDomain && gliding() && startGlide()) return;
       previewController.setPanning(false);
       settleDrag(commit);
       if (!panned) win.requestAnimationFrame(() => {
@@ -3423,6 +3428,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     },
     startPinch(at) {
       if (namedOptions && presentation === "calendar") {
+        resetNamedDragOrigin();
         const domain = view.domain, { inset, length } = named.nextGeometry(view);
         const from = Math.max(0, Math.min(1, (at.along - inset) / length));
         const anchor = named.crossAnchor(at.cross);
