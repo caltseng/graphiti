@@ -2173,7 +2173,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           retainControl: (node: Element) => node === visibleFocus || node === previewController.trigger ||
             (node === detailOrigin && !inspector.hidden) } : {}) });
     const laneAnchor = laneZoomAnchor;
-    if (laneAnchor?.domain === view.domain) placeLaneAnchor(plotLayout, laneAnchor.point, laneAnchor.cross);
+    // Setting scroll flushes style and layout; defer it until the plot's DOM writes are done so the
+    // continuation pass below reads the same flushed layout instead of forcing a second recalculation.
+    const anchoredScroll = laneAnchor?.domain === view.domain ?
+      laneAnchorScroll(plotLayout, laneAnchor.point, laneAnchor.cross) : undefined;
     paintedPlot = { signature, redraw: plot.redrawRelationships, highlightLifespan: plot.highlightLifespan };
     syncLifespanFeedback();
     if (redrawn) feedback.refresh();
@@ -2294,7 +2297,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       else drawn.delete("continued");
       renderTimelineKey(calendarHelp, shownLevel, drawn, contributions);
     };
-    paintLaneContinuations(viewport[scrollAxis()]);
+    paintLaneContinuations(anchoredScroll === undefined ? viewport[scrollAxis()] :
+      (viewport[scrollAxis()] = anchoredScroll, viewport[scrollAxis()]));
     if (listKey) (listControl(listKey) ?? lists.panel.querySelector<HTMLElement>(".gt-lists-title") ?? viewport)
       .focus({ preventScroll: true });
     const continuations = paintLaneContinuations;
@@ -3070,11 +3074,15 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const [start, end] = band.cross;
     return { lane: band.id, fraction: (world - start) / (end + anchoredLaneGutter - start) };
   };
-  const placeLaneAnchor = (layout: Layout<N, E>, point: LaneAnchor, cross: number) => {
+  const laneAnchorScroll = (layout: Layout<N, E>, point: LaneAnchor, cross: number) => {
     const band = layout.laneBands.find(({ id }) => id === point.lane);
     if (!band) return;
     const [start, end] = band.cross;
-    viewport[scrollAxis()] = start + (end + anchoredLaneGutter - start) * point.fraction - cross;
+    return start + (end + anchoredLaneGutter - start) * point.fraction - cross;
+  };
+  const placeLaneAnchor = (layout: Layout<N, E>, point: LaneAnchor, cross: number) => {
+    const scroll = laneAnchorScroll(layout, point, cross);
+    if (scroll !== undefined) viewport[scrollAxis()] = scroll;
   };
   const moveDomain = (initial: TimeDomain, from: number, to: number, factor: number,
     initialLength: number, input: ZoomInput, lanePoint: LaneAnchor | undefined, cross: number) => {

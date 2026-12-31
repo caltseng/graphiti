@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       quarantine_only:
-        description: Qualify quarantined probes on main without running the full benchmark
+        description: Qualify quarantined probes on main or trace the vertical wheel probe on a branch
         type: boolean
         default: false
   schedule:
@@ -21,7 +21,7 @@ permissions:
 jobs:
   browser:
     name: Graphiti timeline Chromium
-    if: github.event_name != 'push' && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/main' || !inputs.quarantine_only)
+    if: github.event_name != 'push' && (github.event_name != 'workflow_dispatch' || !inputs.quarantine_only)
     runs-on: ubuntu-24.04
     env:
       GRAPHITI_HOSTED_UBUNTU_LAYOUT: '1'
@@ -110,5 +110,18 @@ jobs:
       - run: npm exec -- playwright install --with-deps chromium
       - run: npm run build
       - run: node scripts/browser-quarantine.mjs report timeline
+        if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main' || !inputs.quarantine_only
         env:
           GRAPHITI_TIMELINE_ZOOM_BUDGET: '1'
+      - name: Trace vertical production calendar wheel
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && inputs.quarantine_only
+        run: |
+          node --test --test-name-pattern='^N: production calendar stays responsive \(vertical\)$' test/browser/timeline-production.mjs
+        env:
+          GRAPHITI_VERTICAL_WHEEL_TRACE: ${{ runner.temp }}/vertical-wheel.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && inputs.quarantine_only }}
+        with:
+          name: vertical-wheel-trace
+          path: ${{ runner.temp }}/vertical-wheel.json
+          if-no-files-found: error
