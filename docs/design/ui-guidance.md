@@ -32,6 +32,8 @@ Hosts embedding Graphiti should follow these rules; gallery pages follow them to
    desktop, all chrome above it (site header, page toolbar, chart header) stays within about
    15 percent of the viewport height. "way too much filler. And not enough information desnity
    and poor use of the screen real estate."
+   The [timeline gallery](../README.md#local-gallery) keeps gesture help and motion
+   settings in closed header disclosures so they do not push the plot down.
 3. **No footers under charts.** Secondary controls (playback, key or legend, lists, help, notes)
    sit behind compact buttons in the chart header row. "Get rid of this footer. Put it somewhere
    else or hide it behind a button. I hate it. It takes too much vertical space"

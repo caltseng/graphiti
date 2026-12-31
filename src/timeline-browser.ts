@@ -13,7 +13,7 @@ import type {
 } from "./timeline.js";
 import { bindTimelineGestures } from "./timeline-gestures.js";
 import { clampTimeWindow } from "./timeline-viewport.js";
-import { bindNamedLineage, type TimelineNamedLineageOptions } from "./timeline-named-lineage.js";
+import { bindNamedLineage, namedMergerWording, type TimelineNamedLineageOptions } from "./timeline-named-lineage.js";
 import { bindTimelineMotion, type MotionFrame, type ZoomInput } from "./timeline-motion.js";
 import { bindTimelinePlayback, type TimelinePlaybackHandle } from "./timeline-playback.js";
 import { bindListsPanel } from "./timeline-lists.js";
@@ -414,8 +414,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   measure.setAttribute("aria-hidden", "true");
   const {
     inspector, active, focusedKey, findButton, focusControl, getView: clone,
-    action, closeDetails, openDetails, setOrigin: rememberOrigin, labelOf, edgeType, phrase,
-    edgeTitle, edgeName, edgeButton, node: nodeById, list, incident, setPressed, showSelection: renderSelection,
+    action, closeDetails, openDetails, setOrigin: rememberOrigin, labelOf, edgeType, phrase, mergerWording,
+    edgeNarrative, edgeTitle, edgeName, edgeButton, node: nodeById, list, incident, setPressed, showSelection: renderSelection,
     replaceModel,
   } = bindTimelineSelection(root, model, options, () => view, {
     fallbackFocus: () => presentation === "relationships" ? picker : viewport,
@@ -424,6 +424,9 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       (key ? presentation === "relationships" ? relationshipControl(key, origin) : findPlotControl(key) : undefined),
     detailsEnabled,
     positionDetails,
+    mergerWording: (edge, supplied) => namedOptions && presentation === "calendar"
+      ? namedMergerWording(edge, supplied || options.edgeTypeLabel?.(edge.record)?.trim() || "")
+      : undefined,
     revealLabel: "Reveal on timeline",
     canRevealEdge: (edge): boolean => Boolean(edgeDateBounds(edge.id) ?? edgeBounds(edge)),
     beforeDetails: () => {
@@ -1002,11 +1005,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       [wire, (JSON.parse(wire.dataset.routeIds!) as string[]).some((id) => ids.has(id))] as const);
   });
   root.insertBefore(preview, detailsEnabled ? inspector : measure);
+  const storyPhrase = (edge: E) => mergerWording(edge)?.phrase ?? edgeTitle(edge);
   const refreshStory = () => {
     const selection = view.selection;
     if (!options.presentationData || presentation !== "calendar" || !selection) story = undefined;
-    else if (selection.kind === "node") story = selectedStory(timeline, selection.id, edgeTitle);
-    else if (story?.edges.has(selection.id)) story = selectedStory(timeline, story.anchor, edgeTitle);
+    else if (selection.kind === "node") story = selectedStory(timeline, selection.id, storyPhrase);
+    else if (story?.edges.has(selection.id)) story = selectedStory(timeline, story.anchor, storyPhrase);
     else story = undefined;
   };
   const storyPanel = () => story ? storySentences(story, {
@@ -1253,6 +1257,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const listControls = new Map<string, HTMLButtonElement>();
   let indexedTimeline: Timeline<N, E> | undefined;
   let indexedLane: string | undefined;
+  let indexedNamedCalendar = false;
   let endpointActions: { id: string; control: HTMLButtonElement }[] = [];
   let listRoutes = new Map<string, Element[]>();
   let listRows: { row: HTMLLIElement; kind: "node" | "edge"; id: string }[] = [];
@@ -1285,9 +1290,11 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       }
       return;
     }
-    if (indexedTimeline === timeline && indexedLane === view.focusedLane) return;
+    const namedCalendar = !!namedOptions && presentation === "calendar";
+    if (indexedTimeline === timeline && indexedLane === view.focusedLane && indexedNamedCalendar === namedCalendar) return;
     indexedTimeline = timeline;
     indexedLane = view.focusedLane;
+    indexedNamedCalendar = namedCalendar;
     const focusedLane = indexedLane;
     const inLane = (id: string) => focusedLane === undefined || nodeById(id)?.lane === focusedLane;
     // Surviving rows keep their elements across updates so focus and identity persist through filters.
@@ -1314,8 +1321,13 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const citations = record ? options.edgeCitations?.(record) : node ? options.nodeCitations?.(node) : undefined;
       const resolved = citations?.length ? resolveCitations(citations) : undefined;
       const endpointIds = record ? [...new Set([record.source, record.target])].filter((endpointId) => nodeById(endpointId)?.bounds) : [];
+      const supplied = record ? phrase(record) : "";
+      const merger = record && mergerWording(record, supplied);
+      const narrative = record && merger && !supplied ? edgeNarrative(record) : "";
+      const relation = record && (narrative || merger?.phrase || supplied || edgeTitle(record));
+      const qualifier = narrative ? "" : merger?.qualifier ?? "";
       const content = JSON.stringify([describePlacement(placement), record
-        ? [labelOf(record.source), phrase(record) || edgeTitle(record), labelOf(record.target)] : labelOf(id),
+        ? [qualifier, labelOf(record.source), relation, labelOf(record.target)] : labelOf(id),
       resolved, endpointIds.map((endpointId) => labelOf(endpointId)), detailsEnabled]);
       const row = reused ?? el(doc, "li", kind === "edge" ? "gt-transition" : "gt-entry");
       const control = reused?.querySelector<HTMLButtonElement>("button[data-gt-action]") ?? action(kind, id, "", "");
@@ -1339,8 +1351,8 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           if (verified) time.dataset.day = String(date.firstDay);
         }
         if (record) {
-          control.append(time, " \u00b7 ", el(doc, "span", "gt-relationship-name", labelOf(record.source)),
-            ` ${phrase(record) || edgeTitle(record)} `, el(doc, "span", "gt-relationship-name", labelOf(record.target)), ".");
+          control.append(time, ` \u00b7 ${qualifier}`, el(doc, "span", "gt-relationship-name", labelOf(record.source)),
+            ` ${relation} `, el(doc, "span", "gt-relationship-name", labelOf(record.target)), ".");
         } else control.append(time, " \u00b7 ", el(doc, "span", "gt-entry-name", labelOf(id)), ".");
         row.append(citedControl(control, resolved));
         for (const endpointId of endpointIds) {
@@ -3865,10 +3877,17 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     setNamedLineage: (next) => {
       named.configure(next);
       named.index(timeline);
+      const enteringNamedCalendar = !namedOptions && presentation === "calendar";
       const defaultChanged = next.defaultOrientation !== namedOptions?.defaultOrientation;
       namedOptions = next;
       if (defaultChanged && next.defaultOrientation) {
         apply(parseTimelineView({ ...view, orientation: next.defaultOrientation }));
+      }
+      if (enteringNamedCalendar) {
+        renderRelationshipIndex();
+        if (!inspector.hidden && !aggregateKey && inspector.dataset.eventDetail === undefined && view.selection) {
+          showSelection(inspector.contains(active()));
+        }
       }
       queue();
     },
