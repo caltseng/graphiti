@@ -79,6 +79,9 @@ Enabling lineage tracing repaints the selected node's continuation strokes.
 
 Pass `namedLineage: {}` to `mountTimeline` for named tradition, era and record
 tracks in the calendar presentation, or omit it to keep the existing layout.
+In Key and lists, **On screen now** uses the actual visible record rails and
+relationship wires, not overview headers or era bands. Named paints refresh the
+shared index and filter after camera, cross-scroll and model changes.
 `setNamedLineage(options)` replaces the options without remounting. The
 `TimelineNamedLineageOptions` type is exported from `graphiti/timeline-browser`.
 

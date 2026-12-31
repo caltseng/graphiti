@@ -12,7 +12,7 @@ Shared contracts do not require timeline-only fields or consumer-specific data.
 
 - Explore time-aware [timelines](docs/architecture/README.md#browser-timeline)
   with [viewport rendering for dense vertical views](docs/architecture/timeline-levels.md)
-  and [named calendar tracks with compact vertical church headers, relationship captions and trunk drill](docs/architecture/timeline-levels.md#named-lineage).
+  and [named calendar tracks with compact vertical church headers, relationship captions, trunk drill and an on-screen list filter](docs/architecture/timeline-levels.md#named-lineage).
   Show evidence-backed [relationship networks](docs/architecture/network.md).
 - Show hierarchical [pie and donut charts](docs/architecture/README.md#browser-pie),
   fixed-scale [bars](docs/architecture/bars.md), [geographic globes](docs/architecture/globe.md),
