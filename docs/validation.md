@@ -1901,6 +1901,40 @@ capacity. See the integrated benchmark for gallery timings.
 
 ## Integrated 3D gallery acceptance
 
+Matched Chromium captures with real scrollbars measured the top of the Station
+Log plot in CSS pixels with all disclosures closed:
+
+| Viewport | Before | Compact header |
+| --- | ---: | ---: |
+| 1440 × 900 | 1167 | 130 (14.4%) |
+| 1227 × 870 at 1.5× device scale | 1155 | 130 (14.9%) |
+| 390 × 844 | 1574 | 251 (29.8%) |
+
+On desktop and phone, Tab reaches the theme, help, motion settings and existing
+2D / 3D switch; Enter or Space opens a disclosure and Escape closes it without
+shifting the plot. The Station Log keeps its camera controls in a compact toolbar
+and puts interpretation guidance in **Explore in 3D** instead of above the canvas.
+The integrated browser check measured the 3D canvas at 126 CSS pixels from the
+top at both desktop sizes (14.0% and 14.5%), and 320 pixels at the emulated touch
+width; it also uses Tab and End to reach the interpretation caveat on a phone.
+These are browser checks, not assistive-technology testing.
+
+The isolated quick 3D benchmark at 1280x900 (headless Chromium 145, SwiftShader)
+passed the interaction checks for all six workloads across the five exhibits.
+The Station Log's cold switch was 135.1 ms before and 141.4 ms after; orbit
+frame interval p95 was 16.8 ms in both runs, and selection p95 was 46.0 ms before
+and 48.1 ms after. Across workloads after the change, the maxima were 141.4 ms,
+16.8 ms and 52.4 ms respectively (targets: 1000 ms, 33 ms and 100 ms).
+The baseline's solid-pie orbit moved but missed the draw-count check; the first
+changed run, concurrent with browser tests, missed five draw-count checks and
+the recency selection target. These short software-rendered samples do not
+establish a performance trend or physical-device latency.
+
+After the compact camera toolbar change, an isolated full run in the same
+headless setup passed all six workloads. The highest p95 results across
+workloads were 95.0 ms for cold switches, 16.8 ms for orbit frame intervals,
+and 48.6 ms for selection.
+
 `npm run test:browser:gallery-3d` drives all five 3D exhibits in the
 `Graphiti timeline Chromium` check. It covers independent camera controls,
 selection across modes, responsive layout in both themes, emulated touch,
