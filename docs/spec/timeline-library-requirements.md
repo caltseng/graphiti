@@ -426,7 +426,9 @@ retain selected contrast, and follow the visible segment on scroll, pan, zoom
 and resize in both orientations. Include the source name unless its complete
 readable header is visible. Captions cannot overlap each other or be cut by a
 later connector; selected incident captions take priority over additional
-captions when space is saturated. The complete recorded relationship remains in
+captions when space is saturated. Search nearby placements with a bounded budget
+so dense lane scrolling does not stall; additional captions may yield when no
+slot is found within that budget. The complete recorded relationship remains in
 the accessible list/details. Generated named-lineage merger wording must retain
 uncertainty in the caption, connector title, details and list.
 Tradition trunk bodies activate the same drill as

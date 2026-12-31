@@ -76,6 +76,27 @@ opening churches and dragging, respectively, against a 450 ms test ceiling.
 These are fixture results; they do not establish reader comprehension,
 capacity on other browsers, or physical-touch performance.
 
+The dense vertical connector regression uses 38 synthetic relationships and a
+fresh 1440 × 900 Windows Chromium page at each lane-scroll offset. It measures
+from the scroll request through two animation frames, with captions enabled:
+
+| Lane scroll (px) | Baseline (ms) | Bounded search (ms) | Baseline captions | Bounded captions |
+| ---: | ---: | ---: | ---: | ---: |
+| 100 | 229 | 53 | 37 | 37 |
+| 250 | 223 | 59 | 37 | 33 |
+| 400 | 263 | 42 | 36 | 33 |
+| 550 | 176 | 55 | 36 | 31 |
+| 700 | 159 | 51 | 35 | 34 |
+| 850 | 191 | 46 | 35 | 34 |
+
+An initial 8-by-10 candidate limit took 25–42 ms but retained only 23–32
+captions. The chosen 12-by-14 limit retains 31–37 captions and reduces every
+matched sample. At 550 px, some optional captions move closer to their wires
+and five fewer are painted. The selected relationship stays visible, captions
+do not overlap one another, and the date, wire hit target, tooltip and list
+wording are unchanged. These are local fixture samples, not a frame-rate
+guarantee or a benchmark across devices.
+
 The named-lineage LN-01 header regression measures actual button and content
 heights on Windows Chromium. At both 390 x 844 portrait and 844 x 390
 landscape, the one-line and wrapped church buttons went from 110 / 110 CSS px

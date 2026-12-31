@@ -126,7 +126,11 @@ Caption placement uses the current scrollport, not the whole connector's midpoin
 and is recomputed on lane scroll, pan, zoom and resize. It keeps existing era
 captions in place, favors clear space beside the wire, and gives selected
 relationships first placement, then relationships from readable visible sources.
-Caption boxes never overlap; additional captions yield when no clear slot remains.
+For each wrapping width, placement tries the direct wire anchors and the nearest
+fallbacks, discarding duplicate positions after clamping to the scrollport. It
+scores at most twelve time positions by fourteen cross-axis positions per width.
+Caption boxes never overlap; additional captions yield when the bounded search
+finds no free slot.
 Captions paint above wires and share their wire's selection contrast
 and theme tokens; they never intercept a pointer gesture. Extremely constrained
 plots still depend on the existing relationship list for full text.
