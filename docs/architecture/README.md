@@ -511,6 +511,21 @@ host when the view actually changes. Invalid replacement data remains a
 the original snapshot and selection callback; groups and aggregated routes
 have built-in transient inspection, not serialized IDs.
 
+### Restoring a saved timeline range
+
+For the 2D `mountTimeline`, save the version 1 view from `browser.getView()`
+and remount with `{ initialView: savedView, initialViewDomain: "exact" }`
+alongside your normal mount options. Both domain endpoints are preserved,
+including fractional days and padding before or after the model's extent.
+Dates outside JavaScript's calendar range retain their numeric day offsets,
+but that part of the axis has no calendar ticks.
+The view still undergoes normal validation, and missing selection or lane IDs
+are cleared as usual.
+
+Omit `initialViewDomain` to keep the existing initial framing rules. The option
+only affects `initialView` at mount; it does not change `setView`, data updates,
+or the normal bounds for zoom, pan, and playback scrubbing.
+
 ### Timeline playback
 
 Set `motion: { playback: true }` to add a compact **Play** button (accessible
@@ -608,8 +623,28 @@ If restoring focus cancels the story but leaves the new panel active,
 `onStateChange` still reports that panel change.
 Install a new story for a different hierarchy, even if it
 reuses record IDs. Globe views are camera views and selection is a feature ID
-(the camera flies for 650 ms). Pie and globe reject `highlights`. Lineage,
+(the camera flies for 650 ms). A globe step whose feature is no longer in the
+accepted data returns `false` without changing the caption, current step,
+selection or camera, and without stopping a running flight; once the data
+includes that ID again, possibly for a different feature, the step shows the
+feature with that ID. A story-driven `onViewChange` runs after the step is current
+and captioned. Pie and globe reject `highlights`. Lineage,
 network and bars have no host-settable view and ignore the key.
+
+**Story adapter rule.** A chart's story adapter resolves the step against the
+chart's current accepted data before it changes selection, stops motion or lets
+`story.ts` publish the index and caption. A step it cannot show returns `false`
+and changes nothing. Host notifications of the applied step's state (pie
+`onStateChange`, globe `onViewChange`) run only after the step is published;
+globe's existing `onAutoRotateChange` still runs while a step stops rotation.
+Pie and globe follow this through the `tryShow` adapter; timeline keeps the
+older `show` path, which publishes first so its synchronous `onViewChange`
+already sees the new step. Reject a review that adds a `show` implementation
+which skips a failed lookup and still advances the caption, or which
+selects the same ID in a different hierarchy. The guards are the M3 cases in
+`test/browser/pie.mjs` (reused-ID replacement) and `test/browser/globe.mjs`
+("a globe story step commits only after the chart accepts it"); both read the
+caption, current step, pressed row and chart state again after each command.
 
 `clear()` removes the story and keeps the reached view. Turning `stories` off
 or motion level `off` removes the story controls, observer, listeners and

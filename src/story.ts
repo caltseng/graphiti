@@ -61,7 +61,11 @@ export type StoryAdapter<Step> = {
   /** Remove story-owned emphasis when the story ends or stories turn off. */
   release(): void;
 } & ({
-  /** Show a step. `animate` is true only at motion level full; reduced motion jumps. */
+  /**
+   * Show a step. `animate` is true only at motion level full; reduced motion jumps. The story
+   * publishes the step before calling this, so synchronous observers already see it. Kept for the
+   * timeline; new adapters use `tryShow` so a step that cannot be shown is never published.
+   */
   show(step: Step, animate: boolean, earlier: readonly Step[]): void;
   tryShow?: never;
 } | {

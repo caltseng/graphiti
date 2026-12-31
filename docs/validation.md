@@ -1946,11 +1946,11 @@ fallback and none after recovery. The probe also uses the list and switches
 to 2D, retaining selection through recovery. This checks the browser's live
 region markup, not announcement timing in a screen reader.
 
-The quick Windows Chromium 145 / SwiftShader run for the gallery status
-change measured 145.1-184.2 ms cold switch, 16.8 ms frame interval p95, and
-44.9 ms selection p95 for the two timelines. The benchmark did not pass
-overall: the donut and both networks moved and drew during orbit, but fell
-short of its draw-count assertion.
+The quick Windows Chromium 145 / SwiftShader run with the updated gallery
+layout met the benchmark targets for all six 3D modes. The two timelines
+measured 66.7-102.4 ms cold switch, 16.7-16.8 ms orbit frame interval p95,
+and 27.2-28.0 ms 3D selection p95. This was one cold switch and two 3D
+selections per mode, not a release benchmark.
 
 The timeline Chromium suite also mounts 9,000 dated points (324,255
 vertices against the 300,000 limit) into initial fallback. It checks distinct

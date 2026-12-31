@@ -25,7 +25,8 @@ design, and evidence before changing behavior.
   exact-head review.
 - Follow the [shared architecture](docs/architecture/README.md) for dependency
   boundaries, host responsibilities, model separation and interaction
-  requirements. Avoid speculative graph types and plugin frameworks.
+  requirements. Avoid speculative graph types and plugin frameworks. Review
+  story changes against the [story adapter rule](docs/architecture/README.md#scroll-stories).
 - Keep code in `src/`, tests in `test/`, the gallery in `demo/`, and `dist/`
   untracked. Reuse first-party ChurchTree code; keep site state and routing in
   the host. Do not modify or migrate ChurchTree or Heartbeat in Graphiti work.

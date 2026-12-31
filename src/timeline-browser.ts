@@ -12,6 +12,7 @@ import type {
   CalendarTicks, LabelSize, TimeDomain, Timeline, TimelineDensity, TimelineMark, TimelineNode, TimelineOrientation, TimelineRoute, TimelineView,
 } from "./timeline.js";
 import { bindTimelineGestures } from "./timeline-gestures.js";
+import { clampTimeWindow } from "./timeline-viewport.js";
 import { bindNamedLineage, namedMergerWording, type TimelineNamedLineageOptions } from "./timeline-named-lineage.js";
 import { bindTimelineMotion, type MotionFrame, type ZoomInput } from "./timeline-motion.js";
 import { bindTimelinePlayback, type TimelinePlaybackHandle } from "./timeline-playback.js";
@@ -104,6 +105,8 @@ export interface TimelineBrowserOptions<N, E extends GraphEdge = GraphEdge> exte
   /** Called after the active panel changes, not on mount. */
   readonly onPresentationChange?: (presentation: TimelinePresentation) => void;
   readonly initialView?: TimelineView;
+  /** Preserve the initial view's domain exactly, including padding outside the model extent. Mount only. */
+  readonly initialViewDomain?: "exact";
   readonly emptyDomain?: TimeDomain;
   readonly theme?: TimelineTheme;
   readonly presentationData?: TimelinePresentationData<N, E>;
@@ -171,9 +174,10 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     return rest;
   };
   const initial = options.initialView && parseTimelineView(options.initialView);
-  let restoreDomain = initial?.domain;
+  const exactDomain = options.initialViewDomain === "exact" ? initial?.domain : undefined;
+  let restoreDomain = exactDomain ? undefined : initial?.domain;
   let view = initial
-    ? normalizeLaneFocus(updateTimelineView(initial, timeline).view)
+    ? normalizeLaneFocus({ ...updateTimelineView(initial, timeline).view, ...(exactDomain && { domain: exactDomain }) })
     : resetTimelineView(timeline, emptyDomain, options.namedLineage?.defaultOrientation);
   let level = timelineLevel(view.domain);
   // A host or reader orientation choice; otherwise narrow detail levels read top to bottom.
@@ -2883,7 +2887,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (along > 0 && (anchor.length !== along || anchor.origin !== origin)) {
         // The lane picker can move the plot and a lane scrollbar can resize it during zoom.
         const start = anchor.date - span() * (anchor.pixel - origin) / along;
-        const domain = clampDomain({ start, end: start + span() }, extent()).domain;
+        const domain = clampTimeWindow(start, start + span(), span(), extent()).domain;
         if (laneAnchor) laneZoomAnchor = { ...laneAnchor, domain };
         apply({ ...view, domain }, false, anchor.input);
       }
@@ -3003,38 +3007,47 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       ? entry.members.some(m => m.record.id === id) : entry.node.record.id === id);
     if (!card) return;
     const { entry, label } = card;
-    const start = entry.kind === "group" ? entry.bounds.start : entry.node.bounds.start;
+    let start = entry.kind === "group" ? entry.bounds.start : entry.node.bounds.start;
     const daysPerPixel = span() / axisLength;
-    const end = start + (vertical ? label.height : label.width) * daysPerPixel;
+    let end = start + (vertical ? label.height : label.width) * daysPerPixel;
+    const limit = panExtent(room);
     if (entry.kind === "group") {
       const anchor = entry.members.find(m => m.record.id === id)!.bounds.start;
-      const right = Math.min(anchor + 4 * daysPerPixel, panExtent(room).end);
+      const right = Math.min(anchor + 4 * daysPerPixel, limit.end);
       // A transitive collision chain can span multiple screens. Prefer the member
       // over its summary when showing both would require a change of scale.
       if (right - start > span()) {
-        return revealDomain(view.domain, { start: anchor, end: right }, panExtent(room)).domain;
+        start = anchor;
+        end = right;
+      } else {
+        end = Math.max(end, right);
       }
-      return revealDomain(view.domain, { start, end: Math.max(end, right) }, panExtent(room)).domain;
     }
-    return revealDomain(view.domain, { start, end }, panExtent(room)).domain;
+    // At an exact sub-day scale, the measured card can round to a single day value.
+    // Keep the normal node reveal when its optional measured bounds are unrepresentable.
+    const width = end - start;
+    if (width > 0 && Number.isFinite(width) && Number.isFinite(1 / width)) {
+      return revealDomain(view.domain, { start, end }, limit).domain;
+    }
   }
   function trailingRoom(layout: Layout<N, E>, annotations: ReturnType<typeof layoutTimeAnnotations>,
     axisLength: number, vertical: boolean) {
     // Allow the last card to scroll fully into view without changing fit, the data
     // extent or the scale used to determine collisions.
     let room = 0;
-    const lastDay = extent().end;
-    const days = span();
+    const { start: firstDay, end: lastDay } = extent();
+    const isExactCamera = exactDomain?.start === view.domain.start && exactDomain.end === view.domain.end;
+    const days = isExactCamera ? Math.min(span(), lastDay - firstDay) : span();
     for (const { event, size } of annotations.events) {
       const start = annotationBounds(event.placement)?.[0];
       if (start !== undefined && start <= lastDay) {
-        room = Math.max(room, start - lastDay + (vertical ? size.height : size.width) * days / axisLength);
+        room = Math.max(room, start - lastDay + (vertical ? size.height : size.width) / axisLength * days);
       }
     }
     for (const { entry, label } of layout.marks) {
       const start = entry.kind === "group" ? entry.bounds.start : entry.node.bounds.start;
       const footprint = vertical ? label.height : label.width;
-      room = Math.max(room, start - lastDay + footprint * days / axisLength);
+      room = Math.max(room, start - lastDay + footprint / axisLength * days);
     }
     return room;
   }
@@ -3074,7 +3087,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const nextLength = view.orientation === "vertical" ? length() : viewport.clientWidth - nextInset - axisInset;
     const destination = anchor + (to + headingInset - nextInset) / nextLength - from / initialLength;
     const start = initial.start + span * anchor - width * destination;
-    const candidate = clampDomain({ start, end: start + width }, bounds).domain;
+    const candidate = clampTimeWindow(start, start + width, width, bounds).domain;
     const unchanged = candidate.start === view.domain.start && candidate.end === view.domain.end;
     const domain = unchanged ? view.domain : candidate;
     if (unchanged && frame === null && lanePoint && paintedLayout) {
@@ -3091,6 +3104,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   const scrollAxis = () => view.orientation === "vertical" ? "scrollLeft" : "scrollTop";
   // Glide pans by the painted offset in pixels, which may overshoot the extent while it bounces.
   let panOffset = 0;
+  let plotDragFromOrigin = false;
   // A press during a glide holds the painted offset, even past the extent, until it drags or lifts.
   let caught = false;
   // Keep the same world under the camera at release. A later full paint rebases its origin.
@@ -3136,16 +3150,18 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     glide.stop();
     caught = false;
     const domain = dragDomain;
-    const moved = commit && domain && domain.start !== view.domain.start;
+    const moved = commit && domain && (domain.start !== view.domain.start || domain.end !== view.domain.end);
+    const scaleChanged = moved && Math.abs(domain.end - domain.start - span()) > 1e-9 * span();
     surface.classList.remove("is-gliding");
     dragDomain = undefined;
     panOffset = 0;
+    plotDragFromOrigin = false;
     if (moved) {
       restoreDomain = undefined;
       pendingReveal = undefined;
-      committedOffset += (view.domain.start - domain.start) * length() / span();
+      if (!scaleChanged) committedOffset += (view.domain.start - domain.start) * length() / span();
       view = { ...view, domain };
-      if (paintedFrame) paintedFrame = { ...paintedFrame, domain };
+      if (paintedFrame && !scaleChanged) paintedFrame = { ...paintedFrame, domain };
       if (!storyApplying) stopStory();
       playback.handle.pause();
       playback.commitPan(domain, committedOffset);
@@ -3159,26 +3175,28 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     syncCalendarTabStops();
     if (lists.isOpen()) updateEndpointVisibility?.();
     markOnScreen();
-    if (Math.abs(committedOffset) > 3 * length()) {
+    if (scaleChanged || Math.abs(committedOffset) > 3 * length()) {
       panned = true;
       queue();
     }
   };
   const panLimits = () => {
     const bounds = panExtent();
-    const pixels = length() / span();
-    return { min: (view.domain.start - (bounds.end - span())) * pixels, max: (view.domain.start - bounds.start) * pixels };
+    return { min: (view.domain.start - (bounds.end - span())) / span() * length(),
+      max: (view.domain.start - bounds.start) / span() * length() };
   };
   const startAt = (offset: number) => view.domain.start - offset * span() / length();
   const panTo = (offset: number) => {
     const { min, max } = panLimits();
     const start = startAt(Math.min(max, Math.max(min, offset)));
     panOffset = offset;
-    dragDomain = clampDomain({ start, end: start + span() }, panExtent()).domain;
+    dragDomain = clampTimeWindow(start, start + span(), span(), panExtent()).domain;
     setPan(offset);
   };
   const snapStart = (start: number) => {
-    const snapped = snapCalendarDay(start, { start, end: start + span() }, length());
+    const end = start + span();
+    if (end === start) return start;
+    const snapped = snapCalendarDay(start, { start, end }, length());
     return Number.isFinite(snapped) ? snapped : start;
   };
   const startGlide = () => {
@@ -3193,7 +3211,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         const snapped = snapStart(start);
         // Rest exactly on the round unit rather than on its pixel approximation.
         if (Math.abs(snapped - start) * length() / span() < 0.5) {
-          dragDomain = clampDomain({ start: snapped, end: snapped + span() }, panExtent()).domain;
+          dragDomain = clampTimeWindow(snapped, snapped + span(), span(), panExtent()).domain;
         }
         commitGlide();
       },
@@ -3292,7 +3310,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const anchor = domain.start + from * (domain.end - domain.start);
       const width = next.end - next.start;
       const start = anchor - fraction * width;
-      next = clampDomain({ start, end: start + width }, bounds).domain;
+      next = clampTimeWindow(start, start + width, width, bounds).domain;
     }
     named.clearHighlight();
     const nextView = { ...view, domain: next };
@@ -3301,6 +3319,17 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     apply(nextView, false, "wheel");
   };
   let namedDrag: TimeDomain | undefined;
+  let namedDragRollback: TimeDomain | undefined;
+  let namedDragLength = 0;
+  let namedDragFraction = 0;
+  let namedDragFromOrigin = false;
+  const needsDragOrigin = (camera: TimeDomain, bounds: TimeDomain) =>
+    camera.end - camera.start < 1 || (camera.start === exactDomain?.start && camera.end === exactDomain.end &&
+      (camera.start < bounds.start || camera.end > bounds.end));
+  const resetNamedDragOrigin = () => {
+    namedDrag = undefined;
+    namedDragFraction = 0;
+  };
   const gestures = bindTimelineGestures(surface, {
     position(event) {
       const bounds = viewport.getBoundingClientRect();
@@ -3317,11 +3346,23 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     },
     move(from, to, cross) {
       if (namedOptions && presentation === "calendar") {
-        namedDrag ??= view.domain;
-        named.clearHighlight();
         if (cross) viewport[scrollAxis()] -= cross;
-        apply({ ...view, domain: panDomain(view.domain, (from - to) / named.geometry().length * span(), namedExtent()).domain },
-          false, "wheel");
+        if (from === to) return;
+        const bounds = namedExtent();
+        if (!namedDrag) {
+          namedDrag = view.domain;
+          namedDragRollback ??= namedDrag;
+          namedDragLength = named.geometry().length;
+          namedDragFromOrigin = needsDragOrigin(namedDrag, bounds);
+        }
+        named.clearHighlight();
+        const fraction = (from - to) / (namedDragFromOrigin ? namedDragLength : named.geometry().length);
+        namedDragFraction += fraction;
+        const camera = namedDragFromOrigin ? namedDrag : view.domain;
+        const width = camera.end - camera.start;
+        const shift = (namedDragFromOrigin ? namedDragFraction : fraction) * width;
+        const domain = clampTimeWindow(camera.start + shift, camera.end + shift, width, bounds).domain;
+        apply({ ...view, domain }, false, "wheel");
         return;
       }
       revealStartLanes = false;
@@ -3330,6 +3371,18 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (cross) viewport[scrollAxis()] -= cross;
       const delta = to - from;
       if (!delta) return;
+      const bounds = panExtent();
+      if (needsDragOrigin(view.domain, bounds)) {
+        plotDragFromOrigin = true;
+        panOffset += delta;
+        const width = span();
+        const shift = -panOffset / length() * width;
+        dragDomain = clampTimeWindow(view.domain.start + shift, view.domain.end + shift, width, bounds).domain;
+        const previewOffset = (view.domain.start - dragDomain.start) / width * length();
+        if (Math.abs(previewOffset) <= 3 * length() && dragDomain.end - dragDomain.start === width) setPan(previewOffset);
+        else showRange(dragDomain);
+        return;
+      }
       if (gliding()) {
         if (!dragDomain) {
           panOffset = 0;
@@ -3341,18 +3394,19 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         glide.track({ x: panOffset, y: 0 });
         return;
       }
-      const start = (dragDomain ?? view.domain).start - delta * span() / length();
-      dragDomain = clampDomain({ start, end: start + span() }, panExtent()).domain;
+      const start = (dragDomain ?? view.domain).start - delta / length() * span();
+      dragDomain = clampTimeWindow(start, start + span(), span(), panExtent()).domain;
       setPan((view.domain.start - dragDomain.start) / span() * length());
     },
     endDrag(commit) {
       if (namedOptions && presentation === "calendar") {
-        if (!commit && namedDrag) apply({ ...view, domain: namedDrag });
-        namedDrag = undefined;
+        if (!commit && namedDragRollback) apply({ ...view, domain: namedDragRollback });
+        namedDragRollback = undefined;
+        resetNamedDragOrigin();
         return;
       }
       // A cancelled drag that began by catching a glide still springs back inside the extent.
-      if ((commit || caught) && dragDomain && gliding() && startGlide()) return;
+      if (!plotDragFromOrigin && (commit || caught) && dragDomain && gliding() && startGlide()) return;
       previewController.setPanning(false);
       settleDrag(commit);
       if (!panned) win.requestAnimationFrame(() => {
@@ -3374,6 +3428,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     },
     startPinch(at) {
       if (namedOptions && presentation === "calendar") {
+        resetNamedDragOrigin();
         const domain = view.domain, { inset, length } = named.nextGeometry(view);
         const from = Math.max(0, Math.min(1, (at.along - inset) / length));
         const anchor = named.crossAnchor(at.cross);
