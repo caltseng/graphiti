@@ -674,6 +674,12 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       });
     }, plotMarks, win);
   const measured = new Map<string, LabelSize>();
+  // Counts measurement cache resets; a retained layout is reusable only within one epoch.
+  let measureEpoch = 0;
+  const clearMeasured = () => {
+    measured.clear();
+    measureEpoch++;
+  };
   const findPlotControl = (key: string) => findButton(surface, key);
   const extent = () => timeline.extent ?? view.domain;
   const playback = bindTimelinePlayback(win, root, {
@@ -848,7 +854,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     if (changedOrientation) {
       gestures.clear();
       viewport.scrollTo(0, 0);
-      measured.clear();
+      clearMeasured();
     }
     if (changedSelection) {
       selectionChanged = true;
@@ -1572,7 +1578,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       // Same domain, selection and window; only the reading direction changes.
       view = { ...view, orientation: preferred };
       viewport.scrollTo(0, 0);
-      measured.clear();
+      clearMeasured();
       laneRevealKey = undefined;
       notify();
     }
@@ -1780,6 +1786,20 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   }
 
   const denseRouteBranchCount = 64;
+  // Bring back the target lane for a new selection or an explicit reveal, not for an ordinary repaint.
+  function revealSelectedLane() {
+    const selected = view.selection?.kind === "node" ? view.selection.id :
+      view.selection ? timeline.graph.edge(view.selection.id)?.source : undefined;
+    const selectedLane = selected === undefined ? undefined : nodeById(selected)?.lane;
+    const selectionKey = view.selection ? actionKey(view.selection.kind, view.selection.id) : undefined;
+    const current = chosenLanes.length ? timeline.lanes.filter((lane) => chosenLanes.includes(lane)) : timeline.lanes;
+    if (view.focusedLane === undefined && selectedLane !== undefined && !current.includes(selectedLane) &&
+        (selectionKey !== laneRevealKey || (pendingReveal && sameSelection(view.selection, pendingReveal.selection)))) {
+      chosenLanes = [...current, selectedLane];
+    }
+    laneRevealKey = selectionKey;
+  }
+
   function layoutPaint(frame: PaintFrame, prepareLevel = false) {
     const { win, shownLevel, vertical, columns, visibleContext, width, height, headlines, routeEdges } = frame;
     const coarse = coarsePointer.matches;
@@ -1797,19 +1817,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     }
     const focusedLane = view.focusedLane;
     const scoped = focusedLane === undefined ? timeline : { ...timeline, lanes: [focusedLane] };
-    if (columns) {
-      const selected = view.selection?.kind === "node" ? view.selection.id :
-        view.selection ? timeline.graph.edge(view.selection.id)?.source : undefined;
-      const selectedLane = selected === undefined ? undefined : nodeById(selected)?.lane;
-      const selectionKey = view.selection ? actionKey(view.selection.kind, view.selection.id) : undefined;
-      const current = chosenLanes.length ? timeline.lanes.filter((lane) => chosenLanes.includes(lane)) : timeline.lanes;
-      if (focusedLane === undefined && selectedLane !== undefined && !current.includes(selectedLane) &&
-          (selectionKey !== laneRevealKey || (pendingReveal && sameSelection(view.selection, pendingReveal.selection)))) {
-        // Bring back the target lane for a new selection or an explicit reveal, not for an ordinary repaint.
-        chosenLanes = [...current, selectedLane];
-      }
-      laneRevealKey = selectionKey;
-    }
+    if (columns) revealSelectedLane();
     shownLanes = columns && focusedLane === undefined && chosenLanes.length
       ? timeline.lanes.filter(lane => chosenLanes.includes(lane)) : scoped.lanes;
     const sourceTracks = frame.phone && frame.showDetailRoutes
@@ -2547,9 +2555,31 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
 
   type BegunPaint = { data: boolean; level: boolean; previous: ReturnType<typeof changes.capture>;
     story: typeof storyStart; frame?: PaintFrame; plan?: ReturnType<typeof layoutPaint>; version: number };
+  // Card layout reads the selection only to reveal its lane; an edge selection or clearing one keeps every card,
+  // so a paint between those selections reuses the last layout while its other inputs are unchanged.
+  let laidOut: { inputs: string; timeline: typeof timeline; selection: TimelineView["selection"];
+    plan: ReturnType<typeof layoutPaint> } | undefined;
+  const layoutInputs = (frame: PaintFrame) => JSON.stringify([frame.shownLevel, frame.vertical, frame.columns,
+    frame.flowing, frame.width, frame.height, frame.axisLength, frame.phone, frame.showDetailRoutes,
+    view.orientation, view.domain.start, view.domain.end, view.focusedLane ?? null, chosenLanes, headingInset,
+    size.width, size.height, coarsePointer.matches, viewport.clientTop, viewport.clientLeft, measureEpoch]);
+  function layoutOnce(frame: PaintFrame, early: boolean, reusable: boolean) {
+    const edgeOnly = reusable && !early && !frame.trialGutter && !frame.storyPlot && !(frame.phone && frame.showDetailRoutes) &&
+      view.selection?.kind !== "node" && laidOut?.selection?.kind !== "node" &&
+      laidOut?.timeline === timeline && !sameSelection(laidOut.selection, view.selection);
+    if (edgeOnly && frame.columns) revealSelectedLane();
+    if (edgeOnly && laidOut!.inputs === layoutInputs(frame)) {
+      laidOut!.selection = view.selection;
+      return laidOut!.plan;
+    }
+    const plan = layoutPaint(frame, early);
+    laidOut = frame.trialGutter || !reusable || early ? undefined :
+      { inputs: layoutInputs(frame), timeline, selection: view.selection, plan };
+    return plan;
+  }
   function prepareLayout(suppressTransition: boolean, early = false) {
     let frame = preparePaint(suppressTransition);
-    let plan = frame && layoutPaint(frame, early);
+    let plan = frame && layoutOnce(frame, early, !suppressTransition);
     if (frame?.trialGutter && plan) {
       const { outer, width, height: full, carry: { source } } = frame;
       if (outer && plan.plotLayout.crossExtent > width) {
@@ -2560,7 +2590,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
           crossGutter = { outer, view, timeline, lanes: chosenLanes, short, full, pinned: true };
           frame = preparePaint(true);
           if (frame) frame.carry.source = source;
-          plan = frame && layoutPaint(frame, early);
+          plan = frame && layoutOnce(frame, early, false);
           return { frame, plan };
         }
       }
@@ -3724,7 +3754,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
   }, { signal });
   const resize = () => {
     recheckCrossGutter = true;
-    measured.clear();
+    clearMeasured();
     queue();
   };
   const resizeObserver = new ResizeObserver((entries) => {
@@ -3975,7 +4005,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
         pendingReveal = undefined;
       }
       revealStartLanes = false;
-      if (measured.size > 4096) measured.clear();
+      if (measured.size > 4096) clearMeasured();
       const previous = view;
       if (previous.focusedLane !== result.view.focusedLane) changeLaneFocus(result.view);
       view = result.view;
