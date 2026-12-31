@@ -12,6 +12,7 @@ import type {
   CalendarTicks, LabelSize, TimeDomain, Timeline, TimelineDensity, TimelineMark, TimelineNode, TimelineOrientation, TimelineRoute, TimelineView,
 } from "./timeline.js";
 import { bindTimelineGestures } from "./timeline-gestures.js";
+import { clampZoomWindow } from "./timeline-viewport.js";
 import { bindNamedLineage, type TimelineNamedLineageOptions } from "./timeline-named-lineage.js";
 import { bindTimelineMotion, type MotionFrame, type ZoomInput } from "./timeline-motion.js";
 import { bindTimelinePlayback, type TimelinePlaybackHandle } from "./timeline-playback.js";
@@ -2874,7 +2875,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       if (along > 0 && (anchor.length !== along || anchor.origin !== origin)) {
         // The lane picker can move the plot and a lane scrollbar can resize it during zoom.
         const start = anchor.date - span() * (anchor.pixel - origin) / along;
-        const domain = clampDomain({ start, end: start + span() }, extent()).domain;
+        const domain = clampZoomWindow(start, start + span(), span(), extent()).domain;
         if (laneAnchor) laneZoomAnchor = { ...laneAnchor, domain };
         apply({ ...view, domain }, false, anchor.input);
       }
@@ -3065,7 +3066,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     const nextLength = view.orientation === "vertical" ? length() : viewport.clientWidth - nextInset - axisInset;
     const destination = anchor + (to + headingInset - nextInset) / nextLength - from / initialLength;
     const start = initial.start + span * anchor - width * destination;
-    const candidate = clampDomain({ start, end: start + width }, bounds).domain;
+    const candidate = clampZoomWindow(start, start + width, width, bounds).domain;
     const unchanged = candidate.start === view.domain.start && candidate.end === view.domain.end;
     const domain = unchanged ? view.domain : candidate;
     if (unchanged && frame === null && lanePoint && paintedLayout) {
@@ -3127,16 +3128,18 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     glide.stop();
     caught = false;
     const domain = dragDomain;
-    const moved = commit && domain && domain.start !== view.domain.start;
+    const moved = commit && domain && (domain.start !== view.domain.start || domain.end !== view.domain.end);
+    const scaleChanged = moved && Math.abs(domain.end - domain.start - span()) >
+      Number.EPSILON * Math.max(Math.abs(domain.start), Math.abs(domain.end), span());
     surface.classList.remove("is-gliding");
     dragDomain = undefined;
     panOffset = 0;
     if (moved) {
       restoreDomain = undefined;
       pendingReveal = undefined;
-      committedOffset += (view.domain.start - domain.start) * length() / span();
+      if (!scaleChanged) committedOffset += (view.domain.start - domain.start) * length() / span();
       view = { ...view, domain };
-      if (paintedFrame) paintedFrame = { ...paintedFrame, domain };
+      if (paintedFrame && !scaleChanged) paintedFrame = { ...paintedFrame, domain };
       if (!storyApplying) stopStory();
       playback.handle.pause();
       playback.commitPan(domain, committedOffset);
@@ -3150,7 +3153,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
     syncCalendarTabStops();
     if (lists.isOpen()) updateEndpointVisibility?.();
     markOnScreen();
-    if (Math.abs(committedOffset) > 3 * length()) {
+    if (scaleChanged || Math.abs(committedOffset) > 3 * length()) {
       panned = true;
       queue();
     }
@@ -3283,7 +3286,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       const anchor = domain.start + from * (domain.end - domain.start);
       const width = next.end - next.start;
       const start = anchor - fraction * width;
-      next = clampDomain({ start, end: start + width }, bounds).domain;
+      next = clampZoomWindow(start, start + width, width, bounds).domain;
     }
     named.clearHighlight();
     const nextView = { ...view, domain: next };

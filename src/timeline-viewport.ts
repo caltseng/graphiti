@@ -54,6 +54,18 @@ export function clampDomain(requested: TimeDomain, extent: TimeDomain, minSpan =
   return { domain, clamped: true };
 }
 
+export function clampZoomWindow(start: number, end: number, width: number, extent: TimeDomain,
+  minSpan = 1): DomainChange {
+  // A restored camera can be far enough away that adding the new width rounds back to its start.
+  if (end === start && start >= extent.end) {
+    return { domain: clampDomain({ start: extent.end - width, end: extent.end }, extent, minSpan).domain, clamped: true };
+  }
+  if (end === start && end <= extent.start) {
+    return { domain: clampDomain({ start: extent.start, end: extent.start + width }, extent, minSpan).domain, clamped: true };
+  }
+  return clampDomain({ start, end }, extent, minSpan);
+}
+
 export function timeScale(domain: TimeDomain, pixels: number) {
   const width = span(domain);
   if (!Number.isFinite(pixels) || pixels <= 0) {
@@ -87,8 +99,8 @@ export function zoomDomain(
   const requestedWidth = width / factor;
   const nextWidth = Math.min(span(extent), Math.max(minSpan, requestedWidth));
   const anchorDay = domain.start + width * anchor;
-  const next = clampDomain(
-    { start: anchorDay - nextWidth * anchor, end: anchorDay + nextWidth * (1 - anchor) }, extent, minSpan,
+  const next = clampZoomWindow(
+    anchorDay - nextWidth * anchor, anchorDay + nextWidth * (1 - anchor), nextWidth, extent, minSpan,
   );
   return { ...next, clamped: next.clamped || nextWidth !== requestedWidth };
 }
