@@ -62,6 +62,11 @@ and the browser `mountTimeline3D(host, model, options)`; load
 `setView`, `reveal`, `locate`, `fit`, `reset`, `resize`, `refreshTheme`,
 `update` and `destroy`, and uses the 2D version 1 view shape.
 
+The timeline stylesheet sizes the existing camera buttons for coarse pointers
+and keeps the grouped toolbar wrapping. The 2D/3D switch belongs to the host;
+the gallery applies the same target minimum to its switch without changing
+fine-pointer layout. See [3D-02](../spec/interactive-3d-requirements.md#shared-acceptance).
+
 - **Mapping.** World X is linear elapsed days from the extent midpoint, with
   the full extent spanning 100 units (`origin`, `unitsPerDay`). Posts stand at
   exact starts and ends, a bar joins them only when both are exact, dashed
