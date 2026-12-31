@@ -39,7 +39,12 @@ async function setupProbes(page) {
 test("M0: the gallery motion panel switches pie drill motion without replacing the pie", async (t) => {
   const page = await pageFor(t, { reducedMotion: "no-preference" });
   const panel = page.locator("#motion-panel");
-  await panel.getByText("Chart motion settings").click();
+  const openMotionSettings = async () => {
+    if (!await panel.evaluate((details) => details.open)) {
+      await panel.getByText("Motion settings", { exact: true }).click();
+    }
+  };
+  await openMotionSettings();
   assert.equal(await panel.getByRole("checkbox").count(), 13);
   const root = page.locator("#sample-inventory");
   const instance = await root.locator(".graphiti-pie").elementHandle();
@@ -56,6 +61,7 @@ test("M0: the gallery motion panel switches pie drill motion without replacing t
   const off = await drill();
   assert.equal(off.animations, 0);
   await page.evaluate(() => window.graphitiPie.back());
+  await openMotionSettings();
   await panel.getByRole("checkbox", { name: "transitions", exact: true }).check();
   const full = await drill();
   assert.deepEqual(full.path, off.path);
@@ -67,6 +73,7 @@ test("M0: the gallery motion panel switches pie drill motion without replacing t
     return { removed: !previousLayer?.isConnected, active: !!control.closest(".graphiti-pie").querySelector(".gp-drill-motion") };
   });
   assert.deepEqual(up, { removed: true, active: true });
+  await openMotionSettings();
   await panel.getByRole("combobox", { name: "Motion level" }).selectOption("off");
   assert.equal(await root.evaluate((host) => host.getAnimations({ subtree: true }).length), 0);
   await panel.getByRole("combobox", { name: "Motion level" }).selectOption("full");

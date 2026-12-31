@@ -124,10 +124,45 @@ async function emptyPoint(page, exhibit) {
   throw new Error(`${exhibit.name}: no uncovered canvas point`);
 }
 
+test("Gallery header keeps the plot in view and exposes help by keyboard at desktop and phone widths", async (t) => {
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    const page = await open(t, { viewport, reducedMotion: "reduce" });
+    const plot = page.locator("#station-log .gt-surface");
+    const guide = page.locator(".explore-3d");
+    const summary = page.locator(".atlas-actions summary").filter({ hasText: "Explore in 3D" });
+    const motion = page.locator("#motion-panel summary");
+    const heading = page.getByRole("heading", { level: 1, name: "Coastal Signal Atlas" });
+    assert.equal(await heading.count(), 1);
+    assert.equal(await page.getByRole("heading", { level: 1 }).count(), 1);
+    const before = (await plot.boundingBox()).y;
+    assert.ok(before <= viewport.height * (viewport.width === 1440 ? .15 : .5), `Plot starts at ${before}px`);
+    assert.equal(await guide.isHidden(), true);
+    await page.keyboard.press("Tab");
+    assert.equal(await page.getByRole("button", { name: "Dark theme" }).evaluate(el => el === document.activeElement), true);
+    await page.keyboard.press("Tab");
+    assert.equal(await summary.evaluate(el => el === document.activeElement), true);
+    await page.keyboard.press("Enter");
+    await guide.getByRole("heading", { name: "Explore in 3D" }).waitFor();
+    assert.match(await guide.textContent(), /arrow keys[\s\S]*presentation only/);
+    assert.equal((await plot.boundingBox()).y, before, "opening help does not shift the plot");
+    await page.keyboard.press("Escape");
+    assert.equal(await guide.isHidden(), true);
+    await page.keyboard.press("Tab");
+    assert.equal(await motion.evaluate(el => el === document.activeElement), true);
+    await page.keyboard.press("Space");
+    await page.keyboard.press("Tab");
+    assert.equal(await page.getByLabel("Motion level").evaluate(el => el === document.activeElement), true);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Tab");
+    assert.equal(await modeButton(page, exhibits[0], "2D").evaluate(el => el === document.activeElement), true);
+    await page.keyboard.press("Tab");
+    assert.equal(await modeButton(page, exhibits[0], "3D").evaluate(el => el === document.activeElement), true);
+  }
+});
+
 test("3D-01/02/03/05/06: every gallery exhibit orbits, pans, zooms, resets and selects independently, then returns to 2D", async (t) => {
   const page = await open(t);
-  await page.locator(".explore-3d").getByRole("heading", { name: "Explore in 3D" }).waitFor();
-  await page.mouse.move(640, 200);
+  await page.mouse.move(40, 200);
   await page.mouse.wheel(0, 300);
   await page.waitForFunction(() => scrollY > 0);
 
@@ -322,11 +357,11 @@ test("3D-04: simultaneous context loss returns each exhibit to 2D/list once, the
   const page = await open(t);
   for (const exhibit of exhibits) await enter(page, exhibit);
   // With all five 3D stages mounted, a wheel outside every plot still scrolls the page.
-  const guide = page.locator(".explore-3d");
-  await guide.scrollIntoViewIfNeeded();
-  const guideBox = await guide.boundingBox();
+  const header = page.locator(".atlas-mast");
+  await header.scrollIntoViewIfNeeded();
+  const headerBox = await header.boundingBox();
   const scrolled = await page.evaluate(() => scrollY);
-  await page.mouse.move(guideBox.x + guideBox.width / 2, guideBox.y + guideBox.height / 2);
+  await page.mouse.move(headerBox.x + headerBox.width / 2, headerBox.y + headerBox.height / 2);
   await page.mouse.wheel(0, 240);
   await page.waitForFunction((before) => scrollY !== before, scrolled);
   await page.locator(exhibits[0].stage).focus();
