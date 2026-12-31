@@ -134,6 +134,28 @@ Limitation: the auto-rotate control's teardown still compares
 button has focus does not move focus to the canvas. The plan limits GR2 to the
 marker list, so that path is unchanged and needs a separately planned slice.
 
+### GR3 status
+
+The measurement on main `f22d6f0` (10,000-record Overview, 1440x900, both
+orientations) found no paint work on hover, leave, group click or edge hover.
+Each selection change ran exactly one preparation and one layout. Only
+selecting or clearing an edge laid out identical settled geometry again. A
+node selection changes the drawn connectors, so it keeps its layout.
+
+`timeline-browser.ts` now keeps the last settled card layout with the inputs
+it was laid out from. When the only change is to or from an edge selection,
+the next paint reuses that layout and skips `layoutPaint`. The inputs are the
+level, orientation, size, domain, lane state, inset and measurement epoch.
+Node selections, early or trial-gutter preparations, story plots and phone
+detail routes always lay out again. The `test/browser/timeline-scale.mjs` GR3
+case counts calls with precise coverage. Selecting and clearing an edge make
+no layout calls. Rectangles, drawn paths and pointer hits match, and the edge
+stays the selected record. After a resize or zoom, the reused layout matches
+a freshly laid-out one. On interleaved fresh base and candidate pages (4 each,
+Windows Chromium 145), selecting an edge went from 153-197 ms to 73-88 ms of
+input-to-idle time and clearing it from 110-192 ms to 60-73 ms. Packaging is
+unchanged.
+
 ## Performance baseline and overlap
 
 [Timeline evidence](../validation.md#timeline-scale-benchmark) records the

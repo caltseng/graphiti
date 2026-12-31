@@ -593,6 +593,126 @@ test("P0-11: dense vertical Decades restores pressed state on cached cards", asy
   assert.deepEqual(await state(), { mounted: true, tabIndex: 0, pressed: "false" });
 });
 
+// GR3: an edge selection, or clearing one, leaves every card in place, so its paint reuses the settled card layout.
+for (const orientation of ["horizontal", "vertical"]) {
+  test(`GR3: 10000 records, ${orientation}, edge selection reuses the settled card layout`, async (t) => {
+    const page = await pageFor(t, { viewport, reducedMotion: "reduce" });
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Profiler.enable");
+    await cdp.send("Profiler.startPreciseCoverage", { callCount: true, detailed: false });
+    await page.evaluate(async (orientation) => {
+      const { mountProductionTimeline } = await import("/demo/production-timeline.mjs");
+      const host = document.createElement("main");
+      document.body.replaceChildren(host);
+      await document.fonts.ready;
+      window.gr3 = mountProductionTimeline(host, orientation, { records: 10_000, motion: { glide: false } });
+    }, orientation);
+    const settle = async () => {
+      await nextFrame(page);
+      await page.waitForTimeout(400);
+      await nextFrame(page);
+    };
+    const calls = async () => {
+      const { result } = await cdp.send("Profiler.takePreciseCoverage");
+      const counts = { preparePaint: 0, layoutPaint: 0 };
+      for (const { url, functions } of result) {
+        if (!url.endsWith("/dist/timeline-browser.js")) continue;
+        for (const { functionName, ranges } of functions) {
+          if (functionName in counts) counts[functionName] += ranges[0].count;
+        }
+      }
+      return counts;
+    };
+    // Settled control rectangles, drawn path/line/rect attributes and what a pointer hits at each control.
+    const shape = () => page.evaluate(() => {
+      const root = document.querySelector(".graphiti-timeline");
+      const round = (value) => Math.round(value * 10) / 10;
+      const controls = [...root.querySelectorAll(".gt-labels [data-gt-action]")].map((node) => {
+        const { x, y, width, height } = node.getBoundingClientRect();
+        return [node.dataset.gtAction, round(x), round(y), round(width), round(height)];
+      }).sort((a, b) => JSON.stringify(a) < JSON.stringify(b) ? -1 : 1);
+      const drawn = [...root.querySelectorAll(".gt-surface svg :is(path, line, rect)")].map((node) =>
+        [node.localName, ...["d", "x", "y", "x1", "y1", "x2", "y2", "width", "height"].map((name) => node.getAttribute(name))]
+          .join(" ")).sort();
+      const hits = controls.slice(0, 40).map(([, x, y, width, height]) =>
+        document.elementFromPoint(x + width / 2, y + height / 2)?.closest("[data-gt-action]")?.dataset.gtAction ?? null);
+      return { controls: controls.length, rects: controls, drawn, hits };
+    });
+    const select = async (selection) => {
+      await page.evaluate((selection) => window.gr3.setView({ ...window.gr3.getView(), selection }), selection);
+      await settle();
+    };
+    const edge = { kind: "edge", id: "transfer-1-3" };
+    const node = { kind: "node", id: "annex-1010" };
+    await page.waitForTimeout(1_500);
+    await settle();
+    await calls();
+
+    const none = await shape();
+    await select(edge);
+    let count = await calls();
+    assert.deepEqual(await page.evaluate(() => window.gr3.getView().selection), edge, "the edge record stays selected");
+    assert.ok(count.preparePaint >= 1, `selecting an edge still paints: ${JSON.stringify(count)}`);
+    assert.equal(count.layoutPaint, 0, `selecting an edge reuses the settled layout: ${JSON.stringify(count)}`);
+    const edged = await shape();
+    assert.deepEqual(edged, none, "an edge selection keeps every rectangle, path and hit");
+    const pressed = await page.locator(".graphiti-timeline [aria-pressed='true']").evaluateAll((nodes) =>
+      [...new Set(nodes.map((node) => node.dataset.gtAction))]);
+    assert.ok(pressed.every((key) => key === JSON.stringify(["edge", edge.id])), `only the edge is pressed: ${pressed}`);
+
+    await select(null);
+    count = await calls();
+    assert.equal(count.layoutPaint, 0, `clearing an edge reuses the settled layout: ${JSON.stringify(count)}`);
+    assert.deepEqual(await shape(), none, "clearing the edge restores the same geometry");
+
+    // A node selection changes what is drawn and still lays out once.
+    await select(node);
+    assert.equal((await calls()).layoutPaint, 1, "a node selection lays the plot out");
+    await select(edge);
+    assert.equal((await calls()).layoutPaint, 1, "leaving a node selection lays the plot out");
+    assert.deepEqual(await shape(), edged, "node then edge reaches the same edge geometry");
+
+    // Resize and zoom invalidate the retained layout; the reused layout must match a fresh one.
+    await page.setViewportSize({ width: viewport.width - 160, height: viewport.height });
+    await settle();
+    assert.ok((await calls()).layoutPaint >= 1, "a resize lays the plot out");
+    await select(null);
+    assert.equal((await calls()).layoutPaint, 0, "clearing an edge after a resize reuses that layout");
+    const resized = await shape();
+    await page.setViewportSize(viewport);
+    await settle();
+    assert.ok((await calls()).layoutPaint >= 1, "restoring the size lays the plot out");
+    assert.deepEqual(await shape(), none, "a fresh layout matches the geometry the reused layout drew");
+    await select(edge);
+    assert.equal((await calls()).layoutPaint, 0);
+    assert.notDeepEqual(resized, none, "the narrower plot is a different layout");
+
+    const zoomed = await page.evaluate(() => {
+      const { domain } = window.gr3.getView();
+      const quarter = (domain.end - domain.start) / 4;
+      window.gr3.setView({ ...window.gr3.getView(), domain: { start: domain.start + quarter, end: domain.end - quarter } });
+      return window.gr3.getView().domain;
+    });
+    await settle();
+    assert.ok((await calls()).layoutPaint >= 1, "a zoom lays the plot out");
+    const zoomedEdge = await shape();
+    await select(null);
+    assert.equal((await calls()).layoutPaint, 0, "clearing an edge after a zoom reuses that layout");
+    assert.deepEqual((await page.evaluate(() => window.gr3.getView())).domain, zoomed);
+    const reused = await shape();
+    assert.equal(reused.controls, zoomedEdge.controls, "clearing the edge keeps every zoomed control");
+    // A zoomed edge label shows only while selected; compare the reused paint with a fresh zoomed layout.
+    await page.setViewportSize({ width: viewport.width - 160, height: viewport.height });
+    await settle();
+    await page.setViewportSize(viewport);
+    await settle();
+    assert.ok((await calls()).layoutPaint >= 1, "the resize round trip lays the zoomed plot out afresh");
+    assert.deepEqual((await page.evaluate(() => window.gr3.getView())).domain, zoomed);
+    assert.deepEqual(await shape(), reused, "the reused zoomed layout matches a fresh one");
+    await cdp.send("Profiler.stopPreciseCoverage");
+  });
+}
+
 after(() => {
   const report = { viewport, density: "compact",
     environment: { platform: platform(), release: release(), cpu: cpus()[0]?.model, logicalCpus: cpus().length },
