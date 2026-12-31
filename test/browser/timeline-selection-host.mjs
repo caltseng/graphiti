@@ -47,7 +47,10 @@ test("P0-09: a remount restores an exact saved range only when requested", { tim
     ranges.overscanBoundary = mount({ start: 16384 - 2 ** -39, end: 16384 }, "exact");
     ranges.tiny = mount({ start: 0, end: 1e-306 }, "exact");
     mount(before, "exact");
-    window.rangeRestoreProbe = { mount, range, resize: () => chart.resize() };
+    window.rangeRestoreProbe = { mount, range, resize: () => chart.resize(), revealOpening: () => ({
+      revealed: chart.reveal({ kind: "node", id: "opening" }),
+      selection: chart.getView().selection,
+    }) };
     return { extent, ranges };
   });
   const before = { start: extent.start - 80.25, end: extent.start + 20.5 };
@@ -82,6 +85,13 @@ test("P0-09: a remount restores an exact saved range only when requested", { tim
   assert.equal(hugePan.stored.start, extent.start);
   assert.ok(hugePan.stored.end >= extent.end && hugePan.stored.end <= extent.end + (extent.end - extent.start));
   assert.deepEqual(hugePan.painted, hugePan.stored);
+
+  const oneStep = { start: extent.start, end: extent.start + 2 ** -38 };
+  assert.deepEqual(await page.evaluate((domain) => window.rangeRestoreProbe.mount(domain, "exact"), oneStep),
+    { stored: oneStep, painted: oneStep });
+  assert.deepEqual(await page.evaluate(() => window.rangeRestoreProbe.revealOpening()), {
+    revealed: true, selection: { kind: "node", id: "opening" },
+  });
 
   const far = { start: 1e20, end: 1e20 + 1e6 };
   assert.deepEqual(await page.evaluate((domain) => window.rangeRestoreProbe.mount(domain, "exact"), far),

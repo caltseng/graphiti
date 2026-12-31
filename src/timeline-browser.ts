@@ -3007,20 +3007,28 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       ? entry.members.some(m => m.record.id === id) : entry.node.record.id === id);
     if (!card) return;
     const { entry, label } = card;
-    const start = entry.kind === "group" ? entry.bounds.start : entry.node.bounds.start;
+    let start = entry.kind === "group" ? entry.bounds.start : entry.node.bounds.start;
     const daysPerPixel = span() / axisLength;
-    const end = start + (vertical ? label.height : label.width) * daysPerPixel;
+    let end = start + (vertical ? label.height : label.width) * daysPerPixel;
+    const limit = panExtent(room);
     if (entry.kind === "group") {
       const anchor = entry.members.find(m => m.record.id === id)!.bounds.start;
-      const right = Math.min(anchor + 4 * daysPerPixel, panExtent(room).end);
+      const right = Math.min(anchor + 4 * daysPerPixel, limit.end);
       // A transitive collision chain can span multiple screens. Prefer the member
       // over its summary when showing both would require a change of scale.
       if (right - start > span()) {
-        return revealDomain(view.domain, { start: anchor, end: right }, panExtent(room)).domain;
+        start = anchor;
+        end = right;
+      } else {
+        end = Math.max(end, right);
       }
-      return revealDomain(view.domain, { start, end: Math.max(end, right) }, panExtent(room)).domain;
     }
-    return revealDomain(view.domain, { start, end }, panExtent(room)).domain;
+    // At an exact sub-day scale, the measured card can round to a single day value.
+    // Keep the normal node reveal when its optional measured bounds are unrepresentable.
+    const width = end - start;
+    if (width > 0 && Number.isFinite(width) && Number.isFinite(1 / width)) {
+      return revealDomain(view.domain, { start, end }, limit).domain;
+    }
   }
   function trailingRoom(layout: Layout<N, E>, annotations: ReturnType<typeof layoutTimeAnnotations>,
     axisLength: number, vertical: boolean) {
