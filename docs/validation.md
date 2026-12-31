@@ -1509,6 +1509,14 @@ placement, typed routes, grouping, camera controls, selection continuity and
 fallback. Very short spans remain true-scale and can be read in details, the
 list or 2D.
 
+For 3D-02, Chromium 145 on Windows with touch emulated at 320x844 and 390x844
+measured both gallery timelines. Camera buttons went from about 27-37 px wide
+and 35 px tall to 44x44 CSS px; the mode buttons went from 51x32 to 51x44.
+Centers and the four edge midpoints hit the intended buttons, targets did not
+overlap, all 13 controls showed keyboard focus in tab order, and neither phone
+layout overflowed horizontally. Fine-pointer captures at 1440x900 and 1227x870
+(1.5x scale) were identical before and after. This is not physical-touch evidence.
+
 ## 3D pie evidence
 
 `npm run test:browser:pie` and the pure pie fixtures check exact sector

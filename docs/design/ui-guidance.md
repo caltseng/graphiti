@@ -265,6 +265,7 @@ Answer each for every UI change and note the answers, with screenshots, in the P
       citations are inline `[n]` markers (5, 5a, 5b).
 - [ ] No duplicate controls, switchers or range labels (6).
 - [ ] Controls are about 32 px on desktop in one toolbar row; phone hit areas are 44 px (7).
+      Check that adjacent 3D camera and mode controls own their centers and edges independently.
 - [ ] Free space shows data, not "+N more" or empty regions (8).
 - [ ] One continuous chart, one axis and one scrollbar per axis; time moves only by pan and
       zoom (9, 10).

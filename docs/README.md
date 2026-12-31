@@ -105,7 +105,7 @@ record details; switch to 2D for the plotted view.
 At phone width, the controls wrap above a compact stage; read exact dates in the
 list below it.
 
-![The 3D station log on a 390-pixel phone: wrapped orbit, pan, zoom and Fit controls above a compact stage with grouped entry labels and year ticks.](gallery/timeline-3d-mobile.png)
+![The 3D station log on a 390-pixel phone: a 2D/3D switch and wrapped touch-size orbit, pan, zoom and Fit controls above the stage.](gallery/timeline-3d-mobile.png)
 
 **[Pie/donut](architecture/README.md#browser-pie):** The sample inventory starts
 at the full survey and lets readers drill into individual categories.

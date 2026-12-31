@@ -270,6 +270,55 @@ test("3D-05/06: desktop, 320px and short landscape in both themes keep controls 
   }
 });
 
+test("3D-02: phone timeline camera and mode buttons have independent 44px targets and visible keyboard focus", async (t) => {
+  for (const width of [320, 390]) {
+    const page = await open(t, { viewport: { width, height: 844 }, isMobile: true, hasTouch: true });
+    assert.equal(await page.evaluate(() => matchMedia("(pointer: coarse)").matches), true);
+    for (const exhibit of exhibits.slice(0, 2)) {
+      const group = page.getByRole("group", { name: exhibit.group });
+      const mode = modeButton(page, exhibit, "3D");
+      await mode.tap();
+      await page.locator(exhibit.stage).waitFor();
+      const toolbar = page.locator(`${exhibit.root} .gt3d-controls`);
+      const buttons = group.getByRole("button").or(toolbar.getByRole("button"));
+      const context = `${width}px ${exhibit.name}`;
+      assert.equal(await buttons.count(), 13, context);
+      await group.evaluate((node) => node.scrollIntoView({ block: "start" }));
+      await buttons.evaluateAll((nodes, context) => {
+        const boxes = nodes.map((node) => node.getBoundingClientRect());
+        for (const [i, box] of boxes.entries()) {
+          const node = nodes[i];
+          const name = `${context}: ${node.getAttribute("aria-label") ?? node.textContent}`;
+          const { left, right, top, bottom, width, height } = box;
+          const x = left + width / 2, y = top + height / 2;
+          if (width < 44 || height < 44 || left < 0 || right > document.documentElement.clientWidth) {
+            throw new Error(`${name}: ${width}x${height} target does not fit`);
+          }
+          for (const [px, py] of [[x, y], [left + 0.5, y], [right - 0.5, y], [x, top + 0.5], [x, bottom - 0.5]]) {
+            if (!node.contains(document.elementFromPoint(px, py))) throw new Error(`${name}: missed hit at ${px}, ${py}`);
+          }
+          if (boxes.slice(0, i).some((other) => left < other.right && other.left < right &&
+              top < other.bottom && other.top < bottom)) throw new Error(`${name}: overlaps another target`);
+        }
+      }, context);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, context);
+      await mode.focus();
+      await page.keyboard.press("Shift+Tab");
+      for (const [i, button] of (await buttons.all()).entries()) {
+        if (i) await page.keyboard.press("Tab");
+        assert.ok(await button.evaluate((node) => {
+          const style = getComputedStyle(node);
+          return node === document.activeElement && node.matches(":focus-visible") &&
+            style.outlineStyle !== "none" && parseFloat(style.outlineWidth) >= 2;
+        }), `${context}: focus on control ${i + 1}`);
+      }
+      const flat = modeButton(page, exhibit, "2D");
+      await flat.tap({ position: { x: 48, y: 22 } });
+      assert.equal(await flat.getAttribute("aria-pressed"), "true", context);
+    }
+  }
+});
+
 test("3D-02/03: one-finger orbit, two-finger pinch and tap selection on every exhibit without page scroll", async (t) => {
   const page = await open(t, { viewport: { width: 412, height: 860 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
   const cdp = await page.context().newCDPSession(page);

@@ -1479,6 +1479,12 @@ button.gt-named-header[data-gt-lineage-node] { min-height: 44px; }
   border-inline-end: 1px solid var(--gt-border);
 }
 .graphiti-timeline.gt3d .gt3d-group:last-child { border: 0; }
+@media (pointer: coarse) {
+  .graphiti-timeline.gt3d .gt3d-controls button {
+    min-inline-size: 44px;
+    min-block-size: 44px;
+  }
+}
 .graphiti-timeline.gt3d .gt3d-caption {
   color: var(--gt-muted);
   font-size: .72rem;

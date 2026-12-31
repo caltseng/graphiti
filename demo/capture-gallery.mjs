@@ -110,7 +110,7 @@ try {
       instance = namedLineageBrowser;
     }
     const page = isolated ? await newPage({ viewport, deviceScaleFactor: midscale ? 1.5 : 1 }, instance) : defaultPage;
-    const touch = phoneDetail ? await page.context().newCDPSession(page) : null;
+    const touch = phoneDetail || name === "timeline-3d-mobile" ? await page.context().newCDPSession(page) : null;
     await touch?.send("Emulation.setTouchEmulationEnabled", { enabled: true });
     if (path !== currentRoute || mobile || isolated || windows.has(name) || page.viewportSize().width !== viewport.width) {
       if (!isolated) await page.setViewportSize(viewport);
