@@ -1195,7 +1195,8 @@ async function traceWheel(cdp, path, measure) {
   });
   const complete = new Promise((resolve) => cdp.once("Tracing.tracingComplete", resolve));
   await cdp.send("Tracing.start", {
-    categories: "devtools.timeline,disabled-by-default-devtools.timeline,blink.user_timing,latencyInfo",
+    categories: "devtools.timeline,disabled-by-default-devtools.timeline,disabled-by-default-devtools.timeline.stack," +
+      "v8.execute,disabled-by-default-v8.cpu_profiler,blink.user_timing,latencyInfo",
     transferMode: "ReportEvents",
   });
   try {
