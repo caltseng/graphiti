@@ -32,8 +32,8 @@ async function capture(host, orientation, level) {
   await host.screenshot({ path: join(dir, `${orientation}-${level}.png`) });
 }
 
-async function connectorProbe(page, orientation, showLineageNote = true) {
-  await page.evaluate(async ({ orientation, showLineageNote }) => {
+async function connectorProbe(page, orientation, showLineageNote = true, dense = false) {
+  await page.evaluate(async ({ orientation, showLineageNote, dense }) => {
     const { createTimeline } = await import("/dist/timeline.js");
     const { mountTimeline } = await import("/dist/timeline-browser.js");
     const date = year => ({ value: String(year) });
@@ -49,6 +49,9 @@ async function connectorProbe(page, orientation, showLineageNote = true) {
     }));
     edges.push(...[1910, 1924, 1940, 1980].map((year, i) => ({
       id: `context-${i}`, source: `other-${i}`, target: `other-${20 + i}`, year, kind: "split",
+    })));
+    if (dense) edges.push(...Array.from({ length: 32 }, (_, i) => ({
+      id: `dense-${i}`, source: "source", target: `other-${i}`, year: 1900 + i % 14, kind: "split",
     })));
     const makeModel = (nodes, edges) => {
       const result = createTimeline({ nodes, edges }, {
@@ -81,11 +84,70 @@ async function connectorProbe(page, orientation, showLineageNote = true) {
     });
     host.removeSource = () => host.timeline.update(makeModel(nodes.filter(node => node.id !== "source"),
       edges.filter(edge => edge.source !== "source")));
-  }, { orientation, showLineageNote });
+  }, { orientation, showLineageNote, dense });
   const host = page.locator("#connector-probe");
   await host.locator('[data-gt-reveal="overview"]').waitFor();
   return { host, plot: host.locator(".gt-viewport") };
 }
+
+test("Dense vertical connector scroll preserves the selected caption and wire (P0-12)", async t => {
+  const offsets = [100, 250, 400, 550, 700, 850];
+  await t.test("fresh pages at six offsets", async t => {
+    const timings = [];
+    for (const offset of offsets) {
+      const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+      const { host, plot } = await connectorProbe(page, "vertical", true, true);
+      await host.evaluate(el => document.body.replaceChildren(el));
+      const toggle = host.getByRole("button", { name: "Key and lists", exact: true });
+      await toggle.click();
+      await host.getByRole("button", { name: /^Harbor: New fellowships/ }).press("Enter");
+      const relationship = host.locator(`button[data-gt-action='["edge","second"]']`);
+      assert.match(await relationship.textContent(),
+        /1961.*Harbor National Assembly split, giving rise to Progressive Harbor Fellowship/);
+      await relationship.press("Enter");
+      if (await host.getByRole("dialog", { name: "Key and lists" }).isVisible()) await toggle.click();
+      await nextFrame(page);
+      assert.deepEqual(await host.evaluate(el => el.timeline.getView().selection), { kind: "edge", id: "second" });
+      const result = await plot.evaluate(async (el, offset) => {
+        const chart = el.querySelector(".gt-named-plot").firstElementChild;
+        const start = performance.now();
+        el.scrollLeft = offset;
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const ms = Math.round(performance.now() - start);
+        const wire = el.querySelector('[data-gt-lineage-edge="second"]');
+        const hit = wire?.nextElementSibling;
+        const selected = el.querySelector('[data-gt-connection="second"]');
+        const rects = [...el.querySelectorAll(".gt-named-wire-caption rect")].map(rect => rect.getBoundingClientRect());
+        return {
+          ms, offset: el.scrollLeft, repainted: chart !== el.querySelector(".gt-named-plot").firstElementChild,
+          wires: el.querySelectorAll(".gt-named-wire").length,
+          captions: rects.length,
+          text: [...selected?.querySelectorAll("text") ?? []].map(text => text.textContent).join(" "),
+          opacity: selected && getComputedStyle(selected).opacity,
+          date: wire?.getAttribute("data-gt-lineage-date"),
+          hit: hit?.getAttribute("d") === wire?.getAttribute("d") && getComputedStyle(hit).pointerEvents === "stroke",
+          title: hit?.querySelector("title")?.textContent,
+          overlap: rects.some((a, i) => rects.slice(i + 1).some(b =>
+            a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)),
+        };
+      }, offset);
+      timings.push(result);
+      await capture(host, "vertical", `dense-connectors-${offset}`);
+      await page.close();
+    }
+    t.diagnostic(JSON.stringify(timings));
+    for (const [index, result] of timings.entries()) {
+      assert.equal(result.offset, offsets[index]);
+      assert.ok(result.repainted && result.wires >= 20 && result.captions > 1);
+      assert.equal(result.opacity, "1");
+      assert.match(result.text, /split, giving rise to.*Progressive Harbor Fellowship/);
+      assert.match(result.title, /Full recorded relationship second.*1961/);
+      assert.equal(Number(result.date), Date.UTC(1961, 0, 1) / 86400000);
+      assert.equal(result.hit, true);
+      assert.equal(result.overlap, false);
+    }
+  });
+});
 
 for (const orientation of ["vertical", "horizontal"]) {
   test(`Named On screen now follows rails, wires and model updates (${orientation}, P0-08)`, async t => {

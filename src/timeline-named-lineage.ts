@@ -816,6 +816,15 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
   }
   function drawWireCaptions(items: WireCaption[], vertical: boolean, bounds: Box, crossings: Box[], obstacles: Box[]) {
     const occupied: Box[] = [];
+    const overlapArea = (a: Box, b: Box) => intersects(a, b) ?
+      (Math.min(a.end, b.end) - Math.max(a.start, b.start)) * (Math.min(a.to, b.to) - Math.max(a.from, b.from)) : 0;
+    // Keep the direct anchors, then fill the budget with the nearest distinct fallbacks.
+    const nearby = (direct: number[], fallback: number[], distance: (value: number) => number, limit: number) => {
+      const positions = new Set(direct);
+      const alternatives = [...new Set(fallback)].filter(value => !positions.has(value));
+      alternatives.sort((a, b) => distance(a) - distance(b));
+      return [...positions, ...alternatives.slice(0, limit - positions.size)];
+    };
     for (const item of [...items].sort((a, b) => Number(b.selected) - Number(a.selected) ||
       Number(b.sourceVisible) - Number(a.sourceVisible) || a.from - b.from)) {
       const low = Math.max(bounds.from, Math.min(item.from, item.to));
@@ -823,41 +832,53 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
       if (low >= high) continue;
       const availableWidth = vertical ? bounds.to - bounds.from : bounds.end - bounds.start;
       const availableHeight = vertical ? bounds.end - bounds.start : bounds.to - bounds.from;
+      const midpoint = (low + high) / 2;
       let best: { box: Box; lines: string[]; score: number } | undefined;
-      const before = Math.max(bounds.start, ...crossings.filter(box => box.end < item.at).map(box => box.end));
-      const after = Math.min(bounds.end, ...crossings.filter(box => box.start > item.at).map(box => box.start));
-      const widths = [320, 220, 140, 100,
-        ...(vertical ? [] : [item.at - before - 2 * captionGap, after - item.at - 2 * captionGap])];
+      const widths = [320, 220, 140, 100];
+      if (!vertical) {
+        let before = bounds.start, after = bounds.end;
+        for (const box of crossings) {
+          if (box.end < item.at) before = Math.max(before, box.end);
+          if (box.start > item.at) after = Math.min(after, box.start);
+        }
+        widths.push(item.at - before - 2 * captionGap, after - item.at - 2 * captionGap);
+      }
       for (const width of new Set(widths.map(width => Math.min(width, availableWidth)).filter(width => width >= 24))) {
         const lines = wrap(item.text, width - 12);
         const height = lines.length * captionLine + 8;
         if (height > availableHeight || lines.some(line => textWidth(line) > width - 12)) continue;
         const along = vertical ? height : width, across = vertical ? width : height;
-        const starts = [item.at - captionGap - along, item.at + captionGap,
-          ...occupied.flatMap(box => [box.start - captionGap - along, box.end + captionGap])];
-        const centers = [(low + high) / 2, low + across / 2 + captionGap, high - across / 2 - captionGap,
-          ...[...occupied, ...obstacles].flatMap(box => [box.from - across / 2 - captionGap, box.to + across / 2 + captionGap])];
-        for (const center of centers) for (const start of starts) {
-          const a = clamp(start, bounds.start, bounds.end - along);
-          const c = clamp(center - across / 2, bounds.from, bounds.to - across);
+        const onTime = (start: number) => clamp(start, bounds.start, bounds.end - along);
+        const onTrack = (from: number) => clamp(from, bounds.from, bounds.to - across);
+        const starts = nearby([onTime(item.at - captionGap - along), onTime(item.at + captionGap)],
+          occupied.flatMap(box => [onTime(box.start - along), onTime(box.end)]),
+          value => Math.min(Math.abs(value - item.at), Math.abs(value + along - item.at)), 12);
+        const tracks = nearby([onTrack(midpoint - across / 2), onTrack(low + captionGap), onTrack(high - across - captionGap)],
+          [...occupied.flatMap(box => [onTrack(box.from - across), onTrack(box.to)]),
+            ...obstacles.flatMap(box => [onTrack(box.from - across - captionGap), onTrack(box.to + captionGap)])]
+            .filter(from => from <= high && from + across >= low),
+          value => Math.abs(value + across / 2 - midpoint), 14);
+        for (const c of tracks) for (const a of starts) {
           const box = { start: a, end: a + along, from: c, to: c + across };
           if (box.from > high || box.to < low) continue;
-          if (occupied.some(other => intersects(box, {
-            start: other.start - captionGap, end: other.end + captionGap,
-            from: other.from - captionGap, to: other.to + captionGap,
-          }))) continue;
-          const overlap = (other: Box) => intersects(box, other) ?
-            (Math.min(box.end, other.end) - Math.max(box.start, other.start)) *
-            (Math.min(box.to, other.to) - Math.max(box.from, other.from)) : 0;
-          const score = crossings.reduce((sum, other) => sum + overlap(other) * 1000, 0) +
-            obstacles.reduce((sum, other) => sum + overlap(other) * 10, 0) +
-            Math.abs(center - (low + high) / 2) + Math.abs(a - item.at) + lines.length * 4;
+          let score = Math.abs(c + across / 2 - midpoint) + Math.abs(a - item.at) + lines.length * 4;
+          if ((best && score >= best.score) || occupied.some(other => intersects(box, other))) continue;
+          for (const other of crossings) {
+            score += overlapArea(box, other) * 1000;
+            if (best && score >= best.score) break;
+          }
+          if (best && score >= best.score) continue;
+          for (const other of obstacles) {
+            score += overlapArea(box, other) * 10;
+            if (best && score >= best.score) break;
+          }
           if (!best || score < best.score) best = { box, lines, score };
         }
       }
       if (!best) continue;
       const { box, lines } = best;
-      occupied.push(box);
+      occupied.push({ start: box.start - captionGap, end: box.end + captionGap,
+        from: box.from - captionGap, to: box.to + captionGap });
       const [x, y] = axisPoint(vertical, box.start, box.from);
       const group = svgEl(doc, "g", { class: "gt-named-wire-caption" });
       const width = vertical ? box.to - box.from : box.end - box.start;
