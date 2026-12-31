@@ -613,7 +613,17 @@ quarantine log shows the exact probe passing; a green job alone is not evidence.
 | Quarantined probe | Observed symptom | Hosted evidence |
 | --- | --- | --- |
 | Vertical production motion (M0) | 52-53 ms task against the 50 ms limit; frame p95 met budget | [Failure](https://github.com/caltseng/graphiti/actions/runs/49954820137), [failure](https://github.com/caltseng/graphiti/actions/runs/49954798497), [fresh pass](https://github.com/caltseng/graphiti/actions/runs/49974307089) |
-| Vertical production calendar responsiveness (N) | Wheel zoom painted in 109.3 ms against a 100 ms limit on AMD EPYC 7763; its 80 ms task met the 150 ms limit | [Failure](https://github.com/caltseng/graphiti/actions/runs/52855887308/job/163624901783), [same-head rerun passed](https://github.com/caltseng/graphiti/actions/runs/52855887308/attempts/2) |
+
+**Vertical production calendar responsiveness (N)** is back in the required
+Chromium gate. The unchanged probe passed 20 consecutive first attempts on
+`main` after [the restyle fix](https://github.com/caltseng/graphiti/pull/254),
+including three on AMD EPYC 7763
+([84.6 ms](https://github.com/caltseng/graphiti/actions/runs/52906608072/attempts/1),
+[77.5 ms](https://github.com/caltseng/graphiti/actions/runs/52906960693/attempts/1),
+[72.2 ms](https://github.com/caltseng/graphiti/actions/runs/52906965058/attempts/1))
+against the 100 ms wheel-paint budget. The original
+[109.3 ms failure](https://github.com/caltseng/graphiti/actions/runs/52855887308/job/163624901783)
+and its same-head rerun did not count toward qualification.
 
 To trace the vertical wheel probe on hosted runners, push a branch and dispatch
 `gh workflow run timeline-browser.yml --ref <branch> -f quarantine_only=true`.
