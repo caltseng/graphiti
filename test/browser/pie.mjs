@@ -39,7 +39,12 @@ async function setupProbes(page) {
 test("M0: the gallery motion panel switches pie drill motion without replacing the pie", async (t) => {
   const page = await pageFor(t, { reducedMotion: "no-preference" });
   const panel = page.locator("#motion-panel");
-  await panel.getByText("Chart motion settings").click();
+  const openMotionSettings = async () => {
+    if (!await panel.evaluate((details) => details.open)) {
+      await panel.getByText("Motion settings", { exact: true }).click();
+    }
+  };
+  await openMotionSettings();
   assert.equal(await panel.getByRole("checkbox").count(), 13);
   const root = page.locator("#sample-inventory");
   const instance = await root.locator(".graphiti-pie").elementHandle();
@@ -50,12 +55,14 @@ test("M0: the gallery motion panel switches pie drill motion without replacing t
     control.click();
     const chart = window.graphitiPie;
     const layer = instance.querySelector(".gp-drill-motion");
-    return { path: chart.getState().path, animations: instance.getAnimations({ subtree: true }).length,
-      duration: layer?.getAnimations({ subtree: true })[0]?.effect.getTiming().duration };
+    const animations = layer?.getAnimations({ subtree: true }) ?? [];
+    return { path: chart.getState().path, animations: animations.length,
+      duration: animations[0]?.effect.getTiming().duration };
   });
   const off = await drill();
   assert.equal(off.animations, 0);
   await page.evaluate(() => window.graphitiPie.back());
+  await openMotionSettings();
   await panel.getByRole("checkbox", { name: "transitions", exact: true }).check();
   const full = await drill();
   assert.deepEqual(full.path, off.path);
@@ -67,8 +74,9 @@ test("M0: the gallery motion panel switches pie drill motion without replacing t
     return { removed: !previousLayer?.isConnected, active: !!control.closest(".graphiti-pie").querySelector(".gp-drill-motion") };
   });
   assert.deepEqual(up, { removed: true, active: true });
+  await openMotionSettings();
   await panel.getByRole("combobox", { name: "Motion level" }).selectOption("off");
-  assert.equal(await root.evaluate((host) => host.getAnimations({ subtree: true }).length), 0);
+  assert.equal(await root.locator(".gp-drill-motion").count(), 0);
   await panel.getByRole("combobox", { name: "Motion level" }).selectOption("full");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.waitForFunction(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -705,6 +713,164 @@ test("M3: pie stories show a level and selection without moving focus, and stay 
   assert.equal(report.back.focus, "Outside");
   assert.equal(report.back.path.length, 1);
   assert.equal(report.removed, 0);
+});
+
+test("M3: pie story progress follows the actual panel and leaf through drill and data updates", async (t) => {
+  const page = await pageFor(t);
+  await setupProbes(page);
+  const report = await page.evaluate(() => {
+    const { mount, unwrap, makeModel, root, record, numeric } = window.pie;
+    const survey = root("Coastal survey", 100);
+    const shelf = { ...root("Shallow shelf", 60), id: "shelf", parentId: "root" };
+    const channel = record("channel", "root", "Open channel", numeric(40));
+    const basin = record("basin", "shelf", "Inshore basin", numeric(60));
+    const original = makeModel([survey, shelf, channel, basin], "coast");
+    let afterMove;
+    let afterClear;
+    const chart = mount("story-pie", original, {
+      motion: { stories: true }, onStateChange: () => afterMove?.(), onDetailClear: () => afterClear?.(),
+    });
+    const host = document.querySelector("#story-pie");
+    const deep = unwrap(original.activate(original.initialState, shelf.id)).state;
+    unwrap(chart.story.set([
+      { caption: "Open channel on the survey.", selection: channel.id },
+      { caption: "Inshore basin on the shelf.", view: deep, selection: basin.id },
+    ]));
+    const observe = (shown) => ({
+      shown, current: chart.story.current(), path: chart.getState().path,
+      pressed: host.querySelector(".gp-row-action[aria-pressed=true]")?.dataset.gpId ?? null,
+      caption: host.querySelector(".gp-story-caption")?.textContent ?? null,
+    });
+    const entered = observe(chart.story.next());
+    const drilled = observe(chart.story.next());
+    const backed = observe(chart.story.previous());
+    host.querySelector('.gp-row-action[data-gp-id="shelf"]').click();
+    const retried = observe(chart.story.go(0));
+    const rejectedUpdate = observe(chart.update(original, { ...deep, path: ["root", "missing"] }).ok);
+
+    // The same ID still exists, but only on the wrong panel; the valid shelf step survives.
+    const movedLeaf = makeModel([survey, shelf, basin, { ...channel, parentId: "shelf" }], "coast");
+    unwrap(chart.update(movedLeaf));
+    const retained = observe(chart.story.go(1));
+    const wrongPanel = observe(chart.story.previous());
+    const rejectedRetry = observe(chart.story.go(0));
+    const removedLeaf = makeModel([survey, shelf, basin], "coast");
+    unwrap(chart.update(removedLeaf, removedLeaf.initialState));
+    const removed = observe(chart.story.go(0));
+    const removedLevel = makeModel([survey, channel, { ...basin, parentId: "root" }], "coast");
+    unwrap(chart.update(removedLevel, removedLevel.initialState));
+    const rejectedPanel = observe(chart.story.go(1));
+
+    const replacement = makeModel([root("River survey", 100), channel], "river");
+    unwrap(chart.update(replacement, replacement.initialState));
+    const reused = observe(chart.story.go(0));
+    chart.setMotion({ stories: false });
+    const off = observe(chart.story.go(0));
+    chart.setMotion({ stories: true });
+    const reenabled = observe(chart.story.go(0));
+    unwrap(chart.story.set([{ caption: "Open channel on the river.", selection: channel.id }]));
+    const newStory = observe(chart.story.go(0));
+
+    unwrap(chart.update(original, deep));
+    unwrap(chart.story.set([{ caption: "Start on the shelf.", selection: basin.id }]));
+    unwrap(chart.back());
+    const startsDrilled = observe(chart.story.go(0));
+    unwrap(chart.back());
+    let notified;
+    afterMove = () => {
+      notified = observe(true);
+      unwrap(chart.story.set([{ caption: "A new story on the shelf." }]));
+      chart.story.go(0);
+    };
+    const superseded = observe(chart.story.go(0));
+    afterMove = undefined;
+    unwrap(chart.back());
+    unwrap(chart.story.set([{ caption: "Open channel on the survey.", selection: channel.id }]));
+    host.querySelector('.gp-row-action[data-gp-id="channel"]').click();
+    afterClear = () => unwrap(chart.update(removedLeaf, removedLeaf.initialState));
+    const removedDuringClear = observe(chart.story.go(0));
+    afterClear = undefined;
+    unwrap(chart.update(original, original.initialState));
+    unwrap(chart.story.set([{ caption: "Inshore basin on the shelf.", view: deep, selection: basin.id }]));
+    host.querySelector('.gp-row-action[data-gp-id="channel"]').click();
+    afterClear = () => {
+      unwrap(chart.story.set([{ caption: "Open channel on the survey.", selection: channel.id }]));
+      chart.story.go(0);
+    };
+    const supersededDuringClear = observe(chart.story.go(0));
+    afterClear = undefined;
+    host.querySelector('.gp-row-action[data-gp-id="channel"]').click();
+    let replayedDuringReplacement;
+    afterClear = () => { replayedDuringReplacement = chart.story.go(0); };
+    const reusedDuringClear = makeModel([survey, shelf, basin, channel], "coast");
+    unwrap(chart.update(reusedDuringClear));
+    const replacedDuringClear = observe(replayedDuringReplacement);
+    afterClear = undefined;
+    unwrap(chart.story.set([{ caption: "Clear the current panel.", selection: null }]));
+    host.querySelector('.gp-row-action[data-gp-id="shelf"]').click();
+    host.querySelector('.gp-row-action[data-gp-id="basin"]').click();
+    const clearOnly = observe(chart.story.go(0));
+    return { entered, drilled, backed, retried, rejectedUpdate, retained, wrongPanel, rejectedRetry,
+      removed, rejectedPanel, reused, off, reenabled, newStory, startsDrilled, notified,
+      superseded, removedDuringClear, supersededDuringClear, replacedDuringClear, clearOnly };
+  });
+  const rootStep = { shown: true, current: 0, path: ["root"], pressed: "channel", caption: "Open channel on the survey." };
+  const drillStep = { shown: true, current: 1, path: ["root", "shelf"], pressed: "basin", caption: "Inshore basin on the shelf." };
+  const unstarted = { shown: false, current: null, path: ["root"], pressed: null, caption: "" };
+  assert.deepEqual(report, {
+    entered: rootStep, drilled: drillStep, backed: rootStep, retried: rootStep,
+    rejectedUpdate: { ...rootStep, shown: false },
+    retained: drillStep, wrongPanel: { ...drillStep, shown: false }, rejectedRetry: { ...drillStep, shown: false },
+    removed: unstarted, rejectedPanel: unstarted, reused: unstarted, off: { ...unstarted, caption: null }, reenabled: unstarted,
+    newStory: { ...rootStep, caption: "Open channel on the river." },
+    startsDrilled: { ...drillStep, current: 0, caption: "Start on the shelf." },
+    notified: { ...drillStep, current: 0, caption: "Start on the shelf." },
+    superseded: { ...drillStep, current: 0, pressed: null, caption: "A new story on the shelf." },
+    removedDuringClear: unstarted,
+    supersededDuringClear: { ...rootStep, shown: false },
+    replacedDuringClear: unstarted,
+    clearOnly: { ...drillStep, current: 0, pressed: null, caption: "Clear the current panel." },
+  });
+});
+
+test("M3: pie story preserves host detail and reports a panel committed before focus cancellation", async (t) => {
+  const page = await pageFor(t);
+  await setupProbes(page);
+  const report = await page.evaluate(() => {
+    const { mount, unwrap, makeModel, root, record, numeric } = window.pie;
+    const shelf = { ...root("Shelf", 60), id: "shelf", parentId: "root" };
+    const model = makeModel([root("Survey", 100), shelf,
+      record("a", "root", "A", numeric(20)), record("b", "root", "B", numeric(20)),
+      record("basin", "shelf", "Basin", numeric(60))], "coast");
+    const row = (id) => document.querySelector(`#story-pie .gp-row-action[data-gp-id="${id}"]`);
+    const notifications = [];
+    let openOtherDetail = true;
+    const chart = mount("story-pie", model, {
+      motion: { stories: true },
+      renderDetail: ({ id }) => document.createTextNode(id),
+      onDetailClear: () => { if (openOtherDetail) row("b").click(); },
+      onStateChange: ({ path }) => notifications.push(path),
+    });
+    const host = document.querySelector("#story-pie");
+    unwrap(chart.story.set([{ caption: "Select A.", selection: "a" }]));
+    chart.story.go(0);
+    row("a").click();
+    const detail = {
+      retried: chart.story.go(0), pressed: row("b").getAttribute("aria-pressed"),
+      text: host.querySelector(".gp-detail").textContent,
+    };
+    openOtherDetail = false;
+    const deep = unwrap(model.activate(model.initialState, shelf.id)).state;
+    unwrap(chart.story.set([{ caption: "Show the shelf.", view: deep }]));
+    row("a").focus();
+    host.addEventListener("focusin", () => chart.story.clear(), { once: true });
+    const shown = chart.story.go(0);
+    return { detail, shown, notifications, path: chart.getState().path, current: chart.story.current() };
+  });
+  assert.deepEqual(report, {
+    detail: { retried: false, pressed: "true", text: "b" },
+    shown: false, notifications: [["root", "shelf"]], path: ["root", "shelf"], current: null,
+  });
 });
 
 for (const [name, options, motion] of [

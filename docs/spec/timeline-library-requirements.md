@@ -1,6 +1,6 @@
 # Time-aware relationship timeline requirements
 
-Calendar axis tick generation must reject out-of-range UTC day offsets with a
+The public `calendarTicks` helper must reject out-of-range UTC day offsets with a
 `RangeError` and terminate for valid boundary dates. See the
 [date-axis contract](../architecture/README.md#browser-timeline).
 
@@ -263,8 +263,12 @@ appears on focus. Give the merged list a visible title and date span, one
 chronological column of dated entries and date–subject–phrase–object sentences,
 a separate group for undated or unverified records, counts covering the full
 model and an **On screen now** filter with the count drawn at the current zoom
-and lane position. Label actions that reveal offscreen endpoints. List activation
-selects and reveals on the plot by moving the chart, not the host or page.
+and lane position. In the named calendar, count visible record rails and
+relationship wires in either orientation. Refresh an open list when the chart
+scrolls or its data changes; keep a surviving focused row until focus leaves it,
+and return focus to the filter if that row is removed. Label actions that reveal
+offscreen endpoints. List activation selects and reveals on the plot by moving
+the chart, not the host or page.
 The reveal settles before presenting details; closing details and returning focus
 must preserve that range.
 Wheel zoom works anywhere over the plot, including parts a narrow drawing leaves bare.
@@ -320,6 +324,8 @@ affordances. Evidence: renderer contracts and their global-state limits.
 The version 1 view optionally serializes `focusedLane` through `initialView`,
 `getView`, `setView` and `onViewChange`; absent or removed lane IDs restore the
 unfocused view. Hosts can opt out with `laneFocus: false`.
+The 2D mount supports [exact saved-range restoration](../architecture/README.md#restoring-a-saved-timeline-range)
+at either model boundary, without changing default framing or navigation limits.
 
 ### P0-10: Diagnostics and total states
 
@@ -421,7 +427,9 @@ and resize in both orientations. Include the source name unless its complete
 readable header is visible. Captions cannot overlap each other or be cut by a
 later connector; selected incident captions take priority over additional
 captions when space is saturated. The complete recorded relationship remains in
-the accessible list/details. Tradition trunk bodies activate the same drill as
+the accessible list/details. Generated named-lineage merger wording must retain
+uncertainty in the caption, connector title, details and list.
+Tradition trunk bodies activate the same drill as
 their accessible headers; focused era bodies open members. A stationary mouse
 click or tap must activate, while crossing the drag threshold must pan without
 drilling (P0-05). Selecting a member reports the selection without moving

@@ -95,7 +95,11 @@ With `motion: { stories: true }`, `globe.story.set(steps, { triggers })`
 accepts steps whose `view` is a camera view and whose `selection` is a feature
 ID (or `null`). Entering a step selects the feature and flies the camera there
 for 650 ms at motion level full; reduced motion and level off jump. Globe input
-stops a story flight where it is. Globe steps reject `highlights`. See the
+stops a story flight where it is. Globe steps reject `highlights`. A step is
+resolved against the accepted features before anything changes: if its feature
+has left the data, `go` returns `false` and the caption, current step,
+selection, camera and any running flight stay as they were. A story jump
+reports `onViewChange` once, after the step is current. See the
 [shared story contract](README.md#scroll-stories).
 
 Run `npm run demo` and visit `http://127.0.0.1:4173/globe` for the

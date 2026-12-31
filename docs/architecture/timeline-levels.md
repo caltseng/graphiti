@@ -79,6 +79,9 @@ Enabling lineage tracing repaints the selected node's continuation strokes.
 
 Pass `namedLineage: {}` to `mountTimeline` for named tradition, era and record
 tracks in the calendar presentation, or omit it to keep the existing layout.
+In Key and lists, **On screen now** uses the actual visible record rails and
+relationship wires, not overview headers or era bands. Named paints refresh the
+shared index and filter after camera, cross-scroll and model changes.
 `setNamedLineage(options)` replaces the options without remounting. The
 `TimelineNamedLineageOptions` type is exported from `graphiti/timeline-browser`.
 
@@ -105,6 +108,12 @@ thresholds. Earlier continuing records keep their full names and dates. See
 Named-calendar connectors paint horizontal, wrapping captions on their visible
 segments. A caption combines `relationshipPhrase`, then `edgeTypeLabel`, then
 the edge kind with the destination `shortLabel` (falling back to `nodeLabel`).
+Named-lineage merger captions, generated connector titles, selection details, and
+list entries say `may have merged into` for a reference merger without a more
+specific phrase, and `merged into` for a definite merger. Reference mergers
+retain custom phrases, marked `Unconfirmed:` unless the phrase already uses
+`may have merged into`. Explicit host connector or detail titles remain intact;
+the list also retains a host title when no relationship phrase is supplied.
 It includes the source short/full name unless that source's complete, readable
 header is already visible. At overview, curated landmarks use their supplied
 name; member-level captions never prefix a duplicate landmark sentence. The full

@@ -55,7 +55,7 @@ const gallery = [
   ["timeline-3d-mobile", timeline, "#station-log-3d .gt3d-stage canvas"],
   ["pie-3d", pie, "#sample-inventory .gp3d-stage"],
   ["globe", "main", "#globe canvas", "/globe"],
-  ["motion-settings", "#motion-panel", "#motion-panel summary"],
+  ["motion-settings", "#motion-panel .atlas-panel", "#motion-panel summary"],
 ];
 const names = new Set(gallery.map(([name]) => name));
 for (const name of requested) {
@@ -225,6 +225,9 @@ try {
     if (name === "motion-settings") {
       await page.locator("#motion-panel summary").click();
     }
+    if (name === "explore-3d") {
+      await page.locator(".atlas-actions summary").filter({ hasText: "Explore in 3D" }).click();
+    }
     if (name === "network-time") {
       await page.locator("#motion-panel summary").click();
       await page.getByLabel("networkTime", { exact: true }).check();
@@ -287,6 +290,9 @@ try {
     assert.deepEqual(errors, [], "Gallery must load without errors");
     await writeFile(join(output, `${name}.png`), png);
     count++;
+    if (name === "explore-3d" || name === "motion-settings") {
+      await page.locator(".atlas-actions details[open] summary").click();
+    }
     if (isolated) await page.context().close();
     if (name === "network-time") {
       await page.locator("#motion-panel summary").click();

@@ -22,7 +22,7 @@ const daySteps = [1, 2, 7, 14] as const;
 const monthSteps = [1, 2, 3, 6] as const;
 const yearSteps = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000] as const;
 const maximumTicks = 400;
-const maximumCalendarDay = 100_000_000; // ECMAScript Date's UTC range, in days from the epoch.
+const dateLimit = 100_000_000; // JavaScript Date's TimeClip limit in epoch days.
 
 /** First day of an astronomical year (year 0 is 1 BCE), month 1–12. */
 function dayOf(year: number, month = 1, date = 1): number {
@@ -70,38 +70,46 @@ function yearUnit(step: number): CalendarUnit {
  * Throws RangeError for domains outside the UTC Date range or inputs without a finite, positive step.
  */
 export function calendarTicks(domain: TimeDomain, pixels: number, minSpacing = 88): CalendarTicks {
+  if (domain.start < -dateLimit || domain.end > dateLimit) {
+    throw new RangeError("Calendar tick domain endpoints must be UTC day offsets within ±100,000,000 days of 1970-01-01.");
+  }
+  return viewportCalendarTicks(domain, pixels, minSpacing);
+}
+
+/** Keep the viewport's scale but draw ticks only where calendar dates are representable. */
+export function viewportCalendarTicks(domain: TimeDomain, pixels: number, minSpacing = 88): CalendarTicks {
   const span = domain.end - domain.start;
   if (!Number.isFinite(span) || span <= 0 || !Number.isFinite(pixels) || pixels <= 0 ||
       !Number.isFinite(minSpacing) || minSpacing <= 0) {
     throw new RangeError("Calendar ticks need a finite domain with start before end and a positive axis length.");
   }
-  if (domain.start < -maximumCalendarDay || domain.end > maximumCalendarDay) {
-    throw new RangeError("Calendar tick domain endpoints must be UTC day offsets within ±100,000,000 days of 1970-01-01.");
-  }
   const perDay = pixels / span;
+  const start = Math.max(domain.start, -dateLimit);
+  const end = Math.min(domain.end, dateLimit);
   const ticks: CalendarTick[] = [];
   const push = (day: number, unit: CalendarUnit) => {
-    if (day >= domain.start && day <= domain.end && ticks.length < maximumTicks) {
+    if (day >= start && day <= end && ticks.length < maximumTicks) {
       ticks.push({ day, label: formatCalendarDay(day, unit) });
     }
   };
   const dayStep = daySteps.find((step) => step * perDay >= minSpacing);
   if (dayStep !== undefined) {
-    for (let day = Math.ceil(domain.start / dayStep) * dayStep; day <= domain.end && ticks.length < maximumTicks;
+    for (let day = Math.ceil(start / dayStep) * dayStep; day <= end && ticks.length < maximumTicks;
       day += dayStep) push(day, "day");
     return { unit: "day", step: dayStep, ticks };
   }
   const monthStep = monthSteps.find((step) => step * 28 * perDay >= minSpacing);
-  const first = partsOf(domain.start);
-  const last = partsOf(domain.end);
   if (monthStep !== undefined) {
-    // Skip an elapsed month boundary, including the partial month at Date's lower limit.
-    const firstIndex = first.year * 12 + first.month - 1 + Number(first.date > 1);
-    const lastIndex = last.year * 12 + last.month - 1;
-    for (let index = Math.ceil(firstIndex / monthStep) * monthStep;
-      index <= lastIndex && ticks.length < maximumTicks; index += monthStep) {
-      const day = dayOf(Math.floor(index / 12), (((index % 12) + 12) % 12) + 1);
-      push(day, "month");
+    if (start <= end) {
+      const first = partsOf(start);
+      const last = partsOf(end);
+      // Skip an elapsed month boundary, including the partial month at Date's lower limit.
+      const firstIndex = first.year * 12 + first.month - 1 + Number(first.date > 1);
+      const lastIndex = last.year * 12 + last.month - 1;
+      for (let index = Math.ceil(firstIndex / monthStep) * monthStep;
+        index <= lastIndex && ticks.length < maximumTicks; index += monthStep) {
+        push(dayOf(Math.floor(index / 12), (((index % 12) + 12) % 12) + 1), "month");
+      }
     }
     return { unit: "month", step: monthStep, ticks };
   }
@@ -111,8 +119,10 @@ export function calendarTicks(domain: TimeDomain, pixels: number, minSpacing = 8
     throw new RangeError("Calendar ticks need a finite, positive calendar step.");
   }
   const unit = yearUnit(yearStep);
+  if (start > end) return { unit, step: yearStep, ticks };
+  const first = partsOf(start);
   const firstYear = first.year + Number(first.month !== 1 || first.date !== 1);
-  const lastYear = last.year;
+  const lastYear = partsOf(end).year;
   if (firstYear <= 0) {
     // BCE ticks at round historical years: astronomical 1 - k·step.
     const k = Math.min(Math.floor((1 - firstYear) / yearStep), maximumTicks);
@@ -124,25 +134,30 @@ export function calendarTicks(domain: TimeDomain, pixels: number, minSpacing = 8
 }
 
 /**
- * The tick boundary nearest `day` for the axis step `calendarTicks` chooses for `domain`, such as a
+ * The tick boundary nearest `day` for the viewport's axis step, such as a
  * decade or century, so a settling view rests on a round calendar unit.
  */
 export function snapCalendarDay(day: number, domain: TimeDomain, pixels: number, minSpacing = 88): number {
-  const { unit, step } = calendarTicks(domain, pixels, minSpacing);
+  const { unit, step } = viewportCalendarTicks(domain, pixels, minSpacing);
+  if (day < -dateLimit || day > dateLimit) return day;
   const nearest = (a: number, b: number) => Math.abs(a - day) <= Math.abs(b - day) ? a : b;
+  const snap = (candidates: number[]) => {
+    const valid = candidates.filter(Number.isFinite);
+    return valid.length ? valid.reduce(nearest) : day;
+  };
   if (unit === "day") return Math.round(day / step) * step;
   const { year, month } = partsOf(day);
   if (unit === "month") {
     const at = (index: number) => dayOf(Math.floor(index / 12), (((index % 12) + 12) % 12) + 1);
     const index = Math.floor((year * 12 + month - 1) / step) * step;
-    return nearest(at(index), at(index + step));
+    return snap([at(index), at(index + step)]);
   }
   // Year ticks fall on n·step for CE years and 1 - n·step (astronomical) for BCE years, n ≥ 1.
   const ce = Math.floor(year / step);
   const bce = Math.floor((1 - year) / step);
-  return [ce * step, (ce + 1) * step].filter((candidate) => candidate >= step)
+  return snap([ce * step, (ce + 1) * step].filter((candidate) => candidate >= step)
     .concat([1 - bce * step, 1 - (bce + 1) * step].filter((candidate) => candidate <= 1 - step))
-    .map((candidate) => dayOf(candidate)).reduce(nearest);
+    .map((candidate) => dayOf(candidate)));
 }
 
 /** Human-readable inclusive range for a visible domain at the precision of its axis unit. */

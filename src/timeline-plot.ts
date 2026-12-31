@@ -6,7 +6,7 @@ import type { CalendarTicks, LabelSize, Point, TimelineGlyph, TimelineView, layo
 import { spokenPlacement } from "./timeline-annotations.js";
 import { clusterSpan, dressCard } from "./timeline-anchored.js";
 import { glyphFor } from "./timeline-glyph.js";
-import { timeScale } from "./timeline-viewport.js";
+import { renderTimeScale } from "./timeline-viewport.js";
 import { renderTimelineRoutes } from "./timeline-route-plot.js";
 import { renderDetailRelationships, type DetailRelationships, type MeasureDetailCaption,
   type planDetailRelationships } from "./timeline-detail-routes.js";
@@ -177,7 +177,7 @@ export function renderTimelinePlot<N extends GraphNode, E extends GraphEdge>(
   const trackLayer = element("g", { class: "gt-lifespan-layer" }, group);
   const marks = captions.playback ? trackLayer : undefined;
   const visibility = captions.visibility;
-  const scale = timeScale(view.domain, length);
+  const scale = renderTimeScale(view.domain, length);
   const level = captions.level ?? "overview";
   const cards = new Map<string, HTMLButtonElement>();
   const strokes = new Map<string, SVGLineElement>();

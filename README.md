@@ -11,11 +11,13 @@ It ships typed models and browser mounts with no runtime dependencies.
 Shared contracts do not require timeline-only fields or consumer-specific data.
 
 - Explore time-aware [timelines](docs/architecture/README.md#browser-timeline)
-  with [viewport rendering for dense vertical views](docs/architecture/timeline-levels.md)
-  and [named calendar tracks with compact vertical church headers, relationship captions and trunk drill](docs/architecture/timeline-levels.md#named-lineage).
+  with [exact saved-range restoration](docs/architecture/README.md#restoring-a-saved-timeline-range),
+  [viewport rendering for dense vertical views](docs/architecture/timeline-levels.md)
+  and [named calendar tracks with compact vertical church headers, qualified merger labels, relationship captions, trunk drill and an on-screen list filter](docs/architecture/timeline-levels.md#named-lineage).
   See the [timeline architecture](docs/architecture/README.md#browser-timeline) for the calendar tick input contract.
   Show evidence-backed [relationship networks](docs/architecture/network.md).
-- Show hierarchical [pie and donut charts](docs/architecture/README.md#browser-pie),
+- Show hierarchical [pie and donut charts](docs/architecture/README.md#browser-pie)
+  with [scroll stories](docs/architecture/README.md#scroll-stories),
   fixed-scale [bars](docs/architecture/bars.md), [geographic globes](docs/architecture/globe.md),
   and ordinal [lineage charts](docs/architecture/lineage.md).
 

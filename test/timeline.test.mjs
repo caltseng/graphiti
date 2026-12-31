@@ -379,6 +379,9 @@ test("J / P0-08, P1-02: axis ticks snap to calendar units chosen by zoom, with B
   assert.equal(days.unit, "day");
   assert.equal(days.ticks[0].label, "2020-01-01");
   assert.throws(() => calendarTicks({ start: 1, end: 1 }, 100), RangeError);
+  const { snapCalendarDay } = await import("../dist/timeline-calendar.js");
+  const outsideCalendar = { start: 1e9, end: 1e9 + 100_000 };
+  assert.equal(snapCalendarDay(outsideCalendar.start, outsideCalendar, 1000), outsideCalendar.start);
 });
 
 test("P0-08: out-of-range calendar domains fail promptly and boundary months terminate", () => {

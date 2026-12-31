@@ -3,6 +3,200 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { nextFrame, pageFor } from "./timeline-helpers.mjs";
 
+test("P0-09: a remount restores an exact saved range only when requested", { timeout: 20_000 }, async (t) => {
+  const page = await pageFor(t, { reducedMotion: "reduce", hasTouch: true });
+  const pageErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  const { extent, ranges } = await page.evaluate(async () => {
+    const { createTimeline } = await import("/dist/timeline.js");
+    const { mountTimeline } = await import("/dist/timeline-browser.js");
+    const nodes = [{ id: "opening", day: "2024-01-01" }, { id: "closing", day: "2024-12-31" }]
+      .map((node) => ({ ...node, kind: "event" }));
+    const model = createTimeline({ nodes, edges: [] }, {
+      placementOf: (node) => ({ kind: "point", date: { value: node.day } }),
+      isStructural: () => false,
+    });
+    if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
+    const undated = createTimeline({ nodes: [], edges: [] }, { placementOf: () => undefined, isStructural: () => false });
+    if (!undated.ok) throw new Error(JSON.stringify(undated.diagnostics));
+    const host = document.createElement("main");
+    document.body.replaceChildren(host);
+    const { extent } = model.value;
+    const options = { nodeLabel: (node) => node.id };
+    let chart = mountTimeline(host, model.value, options);
+    const range = () => {
+      const { gtStart, gtEnd } = host.querySelector(".gt-range").dataset;
+      return { stored: chart.getView().domain, painted: { start: Number(gtStart), end: Number(gtEnd) } };
+    };
+    const saved = chart.getView();
+    const ranges = { default: range() };
+    const before = { start: extent.start - 80.25, end: extent.start + 20.5 };
+    const mount = (domain, mode, empty = false, named = false) => {
+      chart.destroy();
+      host.style.width = named ? "400px" : "";
+      chart = mountTimeline(host, empty ? undated.value : model.value, { ...options, initialView: { ...saved, domain },
+        ...(named && { namedLineage: { defaultOrientation: "horizontal" } }),
+        ...(mode && { initialViewDomain: mode }) });
+      return range();
+    };
+    ranges.legacy = mount(before);
+    ranges.before = mount(before, "exact");
+    ranges.after = mount({ start: extent.end - 20.5, end: extent.end + 80.25 }, "exact");
+    ranges.inside = mount({ start: extent.start + 40.25, end: extent.start + 40.75 }, "exact");
+    ranges.outsideCalendar = mount({ start: 1_000_000_000, end: 1_000_001_000 }, "exact");
+    ranges.calendarStart = mount({ start: -100_000_000, end: -99_999_635 }, "exact");
+    ranges.calendarEnd = mount({ start: 99_999_635, end: 100_000_000 }, "exact");
+    ranges.overscanBoundary = mount({ start: 16384 - 2 ** -39, end: 16384 }, "exact");
+    ranges.tiny = mount({ start: 0, end: 1e-306 }, "exact");
+    mount(before, "exact");
+    window.rangeRestoreProbe = { mount, range, resize: () => chart.resize(), revealOpening: () => ({
+      revealed: chart.reveal({ kind: "node", id: "opening" }),
+      selection: chart.getView().selection,
+    }) };
+    return { extent, ranges };
+  });
+  const before = { start: extent.start - 80.25, end: extent.start + 20.5 };
+  for (const [name, expected] of Object.entries({
+    default: extent,
+    legacy: { start: extent.start, end: extent.start + 100.75 },
+    before,
+    after: { start: extent.end - 20.5, end: extent.end + 80.25 },
+    inside: { start: extent.start + 40.25, end: extent.start + 40.75 },
+    outsideCalendar: { start: 1_000_000_000, end: 1_000_001_000 },
+    calendarStart: { start: -100_000_000, end: -99_999_635 },
+    calendarEnd: { start: 99_999_635, end: 100_000_000 },
+    overscanBoundary: { start: 16384 - 2 ** -39, end: 16384 },
+    tiny: { start: 0, end: 1e-306 },
+  })) {
+    assert.deepEqual(ranges[name], { stored: expected, painted: expected }, name);
+  }
+  await page.evaluate(() => window.rangeRestoreProbe.resize());
+  await nextFrame(page);
+  assert.deepEqual(await page.evaluate(() => window.rangeRestoreProbe.range()), { stored: before, painted: before });
+  await page.locator(".gt-viewport").press("ArrowLeft");
+  await nextFrame(page);
+  assert.deepEqual(await page.evaluate(() => window.rangeRestoreProbe.range()), ranges.legacy);
+
+  const huge = { start: 1.6e308, end: 1.79e308 };
+  assert.deepEqual(await page.evaluate((domain) => window.rangeRestoreProbe.mount(domain, "exact"), huge),
+    { stored: huge, painted: huge });
+  await page.locator(".gt-viewport").dispatchEvent("keydown", { key: "ArrowRight", bubbles: true });
+  await nextFrame(page);
+  assert.deepEqual(pageErrors, []);
+  const hugePan = await page.evaluate(() => window.rangeRestoreProbe.range());
+  assert.equal(hugePan.stored.start, extent.start);
+  assert.ok(hugePan.stored.end >= extent.end && hugePan.stored.end <= extent.end + (extent.end - extent.start));
+  assert.deepEqual(hugePan.painted, hugePan.stored);
+
+  const oneStep = { start: extent.start, end: extent.start + 2 ** -38 };
+  assert.deepEqual(await page.evaluate((domain) => window.rangeRestoreProbe.mount(domain, "exact"), oneStep),
+    { stored: oneStep, painted: oneStep });
+  assert.deepEqual(await page.evaluate(() => window.rangeRestoreProbe.revealOpening()), {
+    revealed: true, selection: { kind: "node", id: "opening" },
+  });
+
+  const far = { start: 1e20, end: 1e20 + 1e6 };
+  assert.deepEqual(await page.evaluate((domain) => window.rangeRestoreProbe.mount(domain, "exact"), far),
+    { stored: far, painted: far });
+  await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+  await nextFrame(page);
+  assert.deepEqual(await page.evaluate(() => window.rangeRestoreProbe.range()), ranges.default);
+
+  const undated = { start: 1e20, end: 1e20 + 16384 };
+  await page.evaluate((domain) => window.rangeRestoreProbe.mount(domain, "exact", true), undated);
+  await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+  await nextFrame(page);
+  assert.deepEqual(await page.evaluate(() => window.rangeRestoreProbe.range()), { stored: undated, painted: undated });
+
+  await page.evaluate((domain) => window.rangeRestoreProbe.mount(domain, "exact"), ranges.inside.stored);
+  const axisLabels = page.locator(".gt-date");
+  assert.equal(await axisLabels.count(), 0);
+  const drag = async (steps = 3) => {
+    const box = await page.locator(".gt-surface").boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + 8);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.7, box.y + 8, { steps });
+    await page.mouse.up();
+    await nextFrame(page);
+  };
+  await drag();
+  const { stored, painted } = await page.evaluate(() => window.rangeRestoreProbe.range());
+  assert.equal(stored.end - stored.start, 1);
+  assert.deepEqual(painted, stored);
+  assert.ok(await axisLabels.count(), "dragging onto the one-day scale repaints calendar ticks");
+  await page.evaluate((domain) => window.rangeRestoreProbe.mount(domain, "exact"), ranges.inside.stored);
+  await drag(1);
+  assert.deepEqual(await page.evaluate(() => window.rangeRestoreProbe.range()), { stored, painted },
+    "the resulting range does not depend on pointer event frequency");
+  await page.evaluate(() => window.rangeRestoreProbe.mount({ start: 0.25, end: 0.25 + Number.EPSILON }, "exact"));
+  await drag();
+  assert.deepEqual(await page.evaluate(() => window.rangeRestoreProbe.range()), {
+    stored: { start: extent.start, end: extent.start + 1 }, painted: { start: extent.start, end: extent.start + 1 },
+  });
+
+  for (const named of [false, true]) {
+    const mountPadded = () => page.evaluate(({ domain, named }) =>
+      window.rangeRestoreProbe.mount(domain, "exact", false, named), { domain: before, named });
+    const swipe = async (dx, dy, steps) => {
+      const box = await page.locator(".gt-surface").boundingBox();
+      await page.mouse.move(box.x + 200, box.y + 8);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 200 + dx, box.y + 8 + dy, { steps });
+      await page.mouse.up();
+      await nextFrame(page);
+      return page.evaluate(() => window.rangeRestoreProbe.range());
+    };
+    await mountPadded();
+    assert.deepEqual(await swipe(0, 50, 3), ranges.before);
+    const oneSample = await swipe(-60, 0, 1);
+    assert.equal(oneSample.stored.start, extent.start);
+    await mountPadded();
+    assert.deepEqual(await swipe(-60, 0, 6), oneSample);
+  }
+
+  const wide = { start: 0, end: 1.79e308 };
+  const namedRange = await page.evaluate((domain) => window.rangeRestoreProbe.mount(domain, "exact", false, true), wide);
+  assert.deepEqual(namedRange, { stored: wide, painted: wide });
+  const surface = await page.locator(".gt-surface").boundingBox();
+  await page.mouse.move(surface.x + 100, surface.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(surface.x + 750, surface.y + 8);
+  await page.mouse.up();
+  await nextFrame(page);
+  const namedPan = await page.evaluate(() => window.rangeRestoreProbe.range());
+  assert.equal(namedPan.stored.start, extent.start);
+  assert.ok(namedPan.stored.end >= extent.end && namedPan.stored.end <= extent.end + (extent.end - extent.start));
+  assert.deepEqual(namedPan.painted, namedPan.stored);
+
+  await page.evaluate((domain) => window.rangeRestoreProbe.mount(domain, "exact", false, true), before);
+  await nextFrame(page);
+  const touchBox = await page.locator(".gt-surface").boundingBox();
+  const x = Math.round(touchBox.x + 200);
+  const y = Math.round(touchBox.y + 40);
+  const finger = (id, dx) => ({ id, x: x + dx, y });
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, ...touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+  await touch("touchStart", finger(1, -25));
+  await touch("touchMove", finger(1, -45));
+  const readRange = () => page.evaluate(() => window.rangeRestoreProbe.range());
+  assert.equal((await readRange()).stored.start, extent.start, "the first finger panned the restored range");
+  await touch("touchStart", finger(2, 15));
+  await touch("touchMove", finger(1, -75), finger(2, 45));
+  await nextFrame(page);
+  const rangeWidth = ({ stored: { start, end } }) => end - start;
+  const pinched = await readRange();
+  const pinchWidth = rangeWidth(pinched);
+  assert.ok(pinchWidth < rangeWidth(ranges.before) * 0.8, "the pinch zoomed in");
+  await touch("touchEnd", finger(2, 45));
+  await touch("touchMove", finger(1, -90));
+  await touch("touchEnd");
+  const resumed = await readRange();
+  assert.ok(resumed.stored.start > pinched.stored.start, "the remaining finger still pans the range");
+  assert.ok(Math.abs(rangeWidth(resumed) - pinchWidth) < 1e-8,
+    "one-finger continuation keeps the zoomed scale");
+  assert.deepEqual(pageErrors, []);
+});
+
 // Relationship lists render only while Key and lists is open, including in a host-supplied element.
 const openLists = (page) => page.getByRole("button", { name: "Key and lists", exact: true }).click();
 

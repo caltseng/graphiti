@@ -1,5 +1,5 @@
 import type { NormalizedDate, NormalizedPlacement } from "./temporal.js";
-import { calendarTicks, formatCalendarDay } from "./timeline-calendar.js";
+import { formatCalendarDay, viewportCalendarTicks } from "./timeline-calendar.js";
 import { timeScale, type TimeDomain } from "./timeline-viewport.js";
 
 // Years before 1000 read as the axis and range show them (781, not 0781).
@@ -53,8 +53,8 @@ export function formatDay(day: number): string {
   return formatCalendarDay(day, "day");
 }
 
-/** Calendar-aligned grid ticks (see calendarTicks) projected onto an axis of length pixels. */
+/** Calendar-aligned grid ticks projected onto an axis of length pixels. */
 export function* timelineTicks(domain: TimeDomain, length: number) {
   const scale = timeScale(domain, length);
-  for (const { day, label } of calendarTicks(domain, length).ticks) yield { along: scale.project(day), label };
+  for (const { day, label } of viewportCalendarTicks(domain, length).ticks) yield { along: scale.project(day), label };
 }
