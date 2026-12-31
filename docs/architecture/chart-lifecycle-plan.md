@@ -111,7 +111,28 @@ a throwing callback there. An invalid camera reaching `go` still throws, as
 before, but now before the step changes selection. Globe `update` does not reset story
 progress the way pie model replacement does. Timeline keeps the `show` path and
 `story.ts` changed only in documentation, so the timeline compatibility guard
-was not triggered. GR2 and GR3 are unchanged.
+was not triggered. GR3 is unchanged.
+
+### GR2 status
+
+[#239](https://github.com/caltseng/graphiti/pull/239) landed the planned
+change: globe captures the focused marker row with `activeIn(list)`, so
+reordering keeps focus on the same feature and removing it moves focus to the
+canvas in light DOM and open and closed shadow roots. The restore step still
+reads `document.activeElement`, but only to avoid stealing focus that moved
+outside the globe during the update; #239's handoff case covers that. GR2 adds
+no runtime change. It extends that `test/browser/globe.mjs` G5 case with the
+plan's remaining guards. The reorder and removal sequence must not call
+`onSelect` or press any row. After `destroy()`, a fresh mount in the same host
+must report only its own selection, and a row from the old mount must not
+reach any callback. Temporarily reverting the capture to
+`document.activeElement` fails the open shadow-root mode (focus is neither
+retained nor moved to the canvas) while light DOM still passes.
+
+Limitation: the auto-rotate control's teardown still compares
+`document.activeElement`, so in a shadow root, turning motion off while that
+button has focus does not move focus to the canvas. The plan limits GR2 to the
+marker list, so that path is unchanged and needs a separately planned slice.
 
 ## Performance baseline and overlap
 
@@ -155,3 +176,10 @@ hierarchy. The smallest guard is the existing `test/browser/pie.mjs` M3
 story case extended with the reused-ID replacement and a fresh caption and
 pressed-state read. Use the [chart motion review reference](README.md#chart-motion)
 and the M3 row when reviewing that change.
+
+For focus, **GR2 review** rejects a mount that captures its own focused control
+with `document.activeElement`, which reports the shadow host. The
+[architecture rule](README.md#architecture-and-component-boundaries)
+requires the shadow-root-aware DOM helpers. The G5 case in
+`test/browser/globe.mjs` is the guard: it runs in light DOM and open and closed
+shadow roots and fails if the globe marker list reverts to the document lookup.

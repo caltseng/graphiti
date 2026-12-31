@@ -22,7 +22,8 @@ test("G5: feature reorder restores only focus the globe owned", async (t) => {
       const features = ["west", "east"].map((id, longitude) => ({
         id, label: id, geometry: { type: "point", point: { longitude, latitude: 0 } },
       }));
-      const chart = mountGlobe(host, { features, motion: { level: "off" } });
+      const selections = [];
+      const chart = mountGlobe(host, { features, motion: { level: "off" }, onSelect: (id) => selections.push(`old:${id}`) });
       const east = host.querySelector('button[value="east"]');
       east.focus();
       chart.update([...features].reverse());
@@ -39,12 +40,21 @@ test("G5: feature reorder restores only focus the globe owned", async (t) => {
       returning.addEventListener("blur", () => external.focus(), { once: true });
       chart.update([features[0]]);
       const handedOff = document.activeElement === external;
+      const unselected = selections.length === 0 && !host.querySelector('[aria-pressed="true"]');
+      const stale = host.querySelector('button[value="west"]');
       chart.destroy();
+      const fresh = mountGlobe(host, { features, motion: { level: "off" }, onSelect: (id) => selections.push(`new:${id}`) });
+      stale.click();
+      host.querySelector('button[value="east"]').click();
+      const remounted = selections.join();
+      fresh.destroy();
       wrapper.remove();
       external.remove();
-      return { retained, fallback, untouched, handedOff };
+      return { retained, fallback, untouched, handedOff, unselected, remounted };
     }, mode);
-    assert.deepEqual(actual, { retained: true, fallback: true, untouched: true, handedOff: true }, mode);
+    assert.deepEqual(actual, {
+      retained: true, fallback: true, untouched: true, handedOff: true, unselected: true, remounted: "new:east",
+    }, mode);
   }
 });
 
