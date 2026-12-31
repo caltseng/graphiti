@@ -1547,6 +1547,8 @@ Centers and the four edge midpoints hit the intended buttons, targets did not
 overlap, all 13 controls showed keyboard focus in tab order, and neither phone
 layout overflowed horizontally. Fine-pointer captures at 1440x900 and 1227x870
 (1.5x scale) were identical before and after. This is not physical-touch evidence.
+The automated touch check also covers 740x390 to catch the Station Log's
+compact mode switch above the narrow-layout breakpoint.
 
 ## 3D pie evidence
 

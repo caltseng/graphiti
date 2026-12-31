@@ -79,6 +79,7 @@ body { margin: 0; }
   padding-block: 0;
 }
 @media (pointer: coarse) {
+  .station-heading .mode-switch button { min-width: 44px; }
   #station-log-3d .gt3d-controls button { min-width: 44px; min-height: 44px; }
 }
 @media (max-width: 600px) {

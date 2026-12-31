@@ -335,8 +335,8 @@ test("3D-05/06: desktop, 320px and short landscape in both themes keep controls 
 });
 
 test("3D-02: phone timeline camera and mode buttons have independent 44px targets and visible keyboard focus", async (t) => {
-  for (const width of [320, 390]) {
-    const page = await open(t, { viewport: { width, height: 844 }, isMobile: true, hasTouch: true });
+  for (const [width, height] of [[320, 844], [390, 844], [740, 390]]) {
+    const page = await open(t, { viewport: { width, height }, isMobile: true, hasTouch: true });
     assert.equal(await page.evaluate(() => matchMedia("(pointer: coarse)").matches), true);
     for (const exhibit of exhibits.slice(0, 2)) {
       const group = page.getByRole("group", { name: exhibit.group });
