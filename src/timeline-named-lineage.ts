@@ -1,7 +1,7 @@
 import { activeIn, button, el, svgEl } from "./dom.js";
 import type { GraphEdge, GraphNode } from "./index.js";
 import { describeDate, describePlacement, spokenPlacement, startDay } from "./timeline-annotations.js";
-import { calendarTicks, formatCalendarDay } from "./timeline-calendar.js";
+import { formatCalendarDay, viewportCalendarTicks } from "./timeline-calendar.js";
 import type { TimelineEra, TimelineHeadlineRelationship } from "./timeline-presentation.js";
 import type { Timeline, TimelineEdge, TimelineNode } from "./timeline.js";
 import { normalizeTemporal } from "./temporal.js";
@@ -601,7 +601,7 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
       parent.appendChild(node);
       return node;
     };
-    for (const { day, label } of calendarTicks(view.domain, length).ticks) {
+    for (const { day, label } of viewportCalendarTicks(view.domain, length).ticks) {
       const position = at(day);
       line(chart, position, position, offset, offset + cross, "gt-named-grid");
       const tick = el(doc, "span", "", label);

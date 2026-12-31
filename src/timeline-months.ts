@@ -1,6 +1,6 @@
 import { button, svgEl } from "./dom.js";
 import { resolveCitations, type ChartCitation } from "./chart-citations.js";
-import { calendarTicks } from "./timeline-calendar.js";
+import { viewportCalendarTicks } from "./timeline-calendar.js";
 import { actionKey } from "./timeline-action.js";
 import type { CalendarTicks } from "./timeline-calendar.js";
 import type { TimeDomain } from "./timeline-viewport.js";
@@ -297,7 +297,7 @@ export function renderTimeAnnotations(
 export function timelineAxis(
   domain: TimeDomain, length: number, _level: TimelineLevel, _periods?: readonly TimelineContextPeriod[],
 ): CalendarTicks {
-  return calendarTicks(domain, Math.max(1, length));
+  return viewportCalendarTicks(domain, Math.max(1, length));
 }
 
 export function renderTimeAxis(
@@ -325,7 +325,7 @@ export function renderTimeAxis(
     for (const offset of [-5, -4, -3, -2, -1, 1, 2, 3, 4, 5]) {
       const side = { start: domain.start + offset * span, end: domain.end + offset * span };
       if (side.end <= side.start || !Number.isFinite(side.end - side.start)) continue;
-      for (const { day, label } of calendarTicks(side, Math.max(1, length)).ticks) {
+      for (const { day, label } of viewportCalendarTicks(side, Math.max(1, length)).ticks) {
         const along = scale.project(day);
         if (along >= 0 && along < length) continue;
         line(point(along, 0), point(along, crossExtent), "gt-grid", frame.overscan);

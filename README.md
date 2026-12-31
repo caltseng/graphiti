@@ -14,6 +14,7 @@ Shared contracts do not require timeline-only fields or consumer-specific data.
   with [exact saved-range restoration](docs/architecture/README.md#restoring-a-saved-timeline-range),
   [viewport rendering for dense vertical views](docs/architecture/timeline-levels.md)
   and [named calendar tracks with compact vertical church headers, qualified merger labels, relationship captions, trunk drill and an on-screen list filter](docs/architecture/timeline-levels.md#named-lineage).
+  See the [timeline architecture](docs/architecture/README.md#browser-timeline) for the calendar tick input contract.
   Show evidence-backed [relationship networks](docs/architecture/network.md)
   with [dated layouts that preserve source records](docs/architecture/network.md#network-over-time).
 - Show hierarchical [pie and donut charts](docs/architecture/README.md#browser-pie)

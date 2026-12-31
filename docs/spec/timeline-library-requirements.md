@@ -1,5 +1,9 @@
 # Time-aware relationship timeline requirements
 
+The public `calendarTicks` helper must reject out-of-range UTC day offsets with a
+`RangeError` and terminate for valid boundary dates. See the
+[date-axis contract](../architecture/README.md#browser-timeline).
+
 **Status:** requirements baseline for staged Graphiti implementation. The
 [pure timeline](../architecture/README.md#pure-timeline) supplies geometry,
 semantic groups and viewport transforms; this is not browser acceptance.

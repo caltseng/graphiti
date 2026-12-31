@@ -5,7 +5,7 @@ import type { TraceMark } from "./lineage-trace.js";
 import type { GraphEdge, GraphNode } from "./index.js";
 import { actionKey, memberActionKey, parseActionKey } from "./timeline-action.js";
 import {
-  calendarTicks, clampDomain, formatCalendarRange, layoutTimeline, panDomain, parseTimelineView, resetTimelineView,
+  clampDomain, formatCalendarRange, layoutTimeline, panDomain, parseTimelineView, resetTimelineView,
   revealDomain, revealTimelineSelection, updateTimelineView, zoomDomain,
 } from "./timeline.js";
 import type {
@@ -32,7 +32,7 @@ import { bindTimelinePreview } from "./timeline-preview.js";
 import { chartEntrance, edgeFeedback, entranceSequence } from "./chart-appearance.js";
 import { checkedMotion, createGlide, createMotion, glideTiming, motionEasing, motionEffect, motionTiming, type MotionHandle,
   type MotionOption } from "./motion.js";
-import { snapCalendarDay } from "./timeline-calendar.js";
+import { snapCalendarDay, viewportCalendarTicks } from "./timeline-calendar.js";
 import { bindStillGoing } from "./timeline-still-going.js";
 import { bindDataFlip } from "./data-motion.js";
 import { bindStory, type StoryHandle, type StoryStep } from "./story.js";
@@ -2753,7 +2753,7 @@ export function mountTimeline<N extends GraphNode, E extends GraphEdge>(
       viewport.removeAttribute("data-gt-cross-gutter");
       root.removeAttribute("data-graphiti-entrance-pending");
       const along = view.orientation === "vertical" ? viewport.clientHeight : viewport.clientWidth;
-      paintedUnit = calendarTicks(view.domain, Math.max(1, along)).unit;
+      paintedUnit = viewportCalendarTicks(view.domain, Math.max(1, along)).unit;
       showRange(view.domain);
       named.index(timeline);
       named.render();

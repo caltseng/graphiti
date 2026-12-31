@@ -67,8 +67,17 @@ function yearUnit(step: number): CalendarUnit {
  * Choose calendar-aligned ticks for a visible domain so that consecutive ticks are at least
  * `minSpacing` pixels apart on an axis of `pixels` length. Year-based steps label round historical
  * years on both sides of the era boundary (…, 200 BCE, 100 BCE, 100, 200, …).
+ * Throws RangeError for domains outside the UTC Date range or inputs without a finite, positive step.
  */
 export function calendarTicks(domain: TimeDomain, pixels: number, minSpacing = 88): CalendarTicks {
+  if (domain.start < -dateLimit || domain.end > dateLimit) {
+    throw new RangeError("Calendar tick domain endpoints must be UTC day offsets within ±100,000,000 days of 1970-01-01.");
+  }
+  return viewportCalendarTicks(domain, pixels, minSpacing);
+}
+
+/** Keep the viewport's scale but draw ticks only where calendar dates are representable. */
+export function viewportCalendarTicks(domain: TimeDomain, pixels: number, minSpacing = 88): CalendarTicks {
   const span = domain.end - domain.start;
   if (!Number.isFinite(span) || span <= 0 || !Number.isFinite(pixels) || pixels <= 0 ||
       !Number.isFinite(minSpacing) || minSpacing <= 0) {
@@ -94,9 +103,11 @@ export function calendarTicks(domain: TimeDomain, pixels: number, minSpacing = 8
     if (start <= end) {
       const first = partsOf(start);
       const last = partsOf(end);
-      const firstIndex = Math.floor((first.year * 12 + first.month - 1) / monthStep) * monthStep;
+      // Skip an elapsed month boundary, including the partial month at Date's lower limit.
+      const firstIndex = first.year * 12 + first.month - 1 + Number(first.date > 1);
       const lastIndex = last.year * 12 + last.month - 1;
-      for (let index = firstIndex; index <= lastIndex && ticks.length < maximumTicks; index += monthStep) {
+      for (let index = Math.ceil(firstIndex / monthStep) * monthStep;
+        index <= lastIndex && ticks.length < maximumTicks; index += monthStep) {
         push(dayOf(Math.floor(index / 12), (((index % 12) + 12) % 12) + 1), "month");
       }
     }
@@ -104,9 +115,13 @@ export function calendarTicks(domain: TimeDomain, pixels: number, minSpacing = 8
   }
   const yearStep = yearSteps.find((step) => step * 365 * perDay >= minSpacing) ??
     10 ** Math.ceil(Math.log10(minSpacing / (365.2425 * perDay)));
+  if (!Number.isFinite(yearStep) || yearStep <= 0) {
+    throw new RangeError("Calendar ticks need a finite, positive calendar step.");
+  }
   const unit = yearUnit(yearStep);
   if (start > end) return { unit, step: yearStep, ticks };
-  const firstYear = partsOf(start).year;
+  const first = partsOf(start);
+  const firstYear = first.year + Number(first.month !== 1 || first.date !== 1);
   const lastYear = partsOf(end).year;
   if (firstYear <= 0) {
     // BCE ticks at round historical years: astronomical 1 - k·step.
@@ -119,11 +134,11 @@ export function calendarTicks(domain: TimeDomain, pixels: number, minSpacing = 8
 }
 
 /**
- * The tick boundary nearest `day` for the axis step `calendarTicks` chooses for `domain`, such as a
+ * The tick boundary nearest `day` for the viewport's axis step, such as a
  * decade or century, so a settling view rests on a round calendar unit.
  */
 export function snapCalendarDay(day: number, domain: TimeDomain, pixels: number, minSpacing = 88): number {
-  const { unit, step } = calendarTicks(domain, pixels, minSpacing);
+  const { unit, step } = viewportCalendarTicks(domain, pixels, minSpacing);
   if (day < -dateLimit || day > dateLimit) return day;
   const nearest = (a: number, b: number) => Math.abs(a - day) <= Math.abs(b - day) ? a : b;
   const snap = (candidates: number[]) => {

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import test from "node:test";
 import {
   createTimeline, layoutTimeline, panDomain, parseTimelineView, resetTimelineView,
@@ -381,6 +382,47 @@ test("J / P0-08, P1-02: axis ticks snap to calendar units chosen by zoom, with B
   const { snapCalendarDay } = await import("../dist/timeline-calendar.js");
   const outsideCalendar = { start: 1e9, end: 1e9 + 100_000 };
   assert.equal(snapCalendarDay(outsideCalendar.start, outsideCalendar, 1000), outsideCalendar.start);
+});
+
+test("P0-08: out-of-range calendar domains fail promptly and boundary months terminate", () => {
+  // A synchronous loop in calendarTicks must not hang the test runner.
+  const result = spawnSync(process.execPath, ["--input-type=module", "-e", `
+    import assert from "node:assert/strict";
+    import { calendarTicks } from "graphiti/timeline";
+    for (const domain of [
+      { start: 1704067200000, end: 1704067200365 },
+      { start: -100000001, end: -99999999 },
+      { start: 99999999, end: 100000001 },
+    ]) {
+      assert.throws(() => calendarTicks(domain, 1200), { name: "RangeError", message: /UTC day offsets/ });
+    }
+    const minimum = -100000000;
+    const maximum = 100000000;
+    const lower = calendarTicks({ start: minimum, end: minimum + 32 }, 110);
+    assert.equal(lower.unit, "month");
+    assert.deepEqual(lower.ticks.map(({ day }) => day), [minimum + 11]);
+    const upper = calendarTicks({ start: maximum - 32, end: maximum }, 110);
+    assert.equal(upper.unit, "month");
+    assert.deepEqual(upper.ticks.map(({ day }) => day), [maximum - 12]);
+  `], { timeout: 5000, encoding: "utf8" });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test("P0-08: calendar ticks preserve inclusive boundary days, year zero, and the tick cap", async () => {
+  const { calendarTicks } = await import("graphiti/timeline");
+  for (const day of [-100_000_000, 100_000_000]) {
+    const { ticks } = calendarTicks({ start: Math.max(-100_000_000, day - 1),
+      end: Math.min(100_000_000, day + 1) }, 100);
+    assert.ok(ticks.some((tick) => tick.day === day));
+  }
+  const era = calendarTicks({ start: dayOfYear(0), end: dayOfYear(2) }, 300);
+  assert.deepEqual(era.ticks.map(({ label }) => label), ["1 BCE", "1", "2"]);
+  const dense = calendarTicks({ start: 0, end: 500 }, 50_000);
+  assert.equal(dense.ticks.length, 400);
+  assert.equal(dense.ticks.at(-1).day, 399);
+  assert.throws(() => calendarTicks({ start: 0, end: 365 }, Number.MIN_VALUE),
+    { name: "RangeError", message: /finite, positive calendar step/ });
 });
 
 test("J / P0-07, P0-08: lane titles and compact density keep labels, titles and targets apart", () => {
