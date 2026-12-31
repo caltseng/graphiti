@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, writeFileSync } from "node:fs";
 import { cpus, platform, release } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -1154,8 +1154,8 @@ test("N: the flowing vertical calendar measures independent probes together", as
   assert.ok(result.detail.batched.includes(".gt-edge-label"), "relationship probes are measured together");
 });
 
-async function armPaint(page, type) {
-  await page.evaluate((type) => {
+async function armPaint(page, type, trace = false) {
+  await page.evaluate(({ type, trace }) => {
     const axis = document.querySelector("#scale-probe .gt-axis");
     let start;
     let trigger;
@@ -1168,18 +1168,43 @@ async function armPaint(page, type) {
     window.measuredPaint = new Promise((resolve) => { finish = resolve; });
     const observer = new MutationObserver(() => {
       if (start === undefined) return;
+      if (trace) performance.mark("graphiti-wheel-axis-mutation");
       observer.disconnect();
       clearTimeout(timeout);
-      requestAnimationFrame(() => finish(performance.now() - start));
+      requestAnimationFrame(() => {
+        const elapsed = performance.now() - start;
+        if (trace) performance.mark("graphiti-wheel-sampled-frame");
+        finish(elapsed);
+      });
     });
     observer.observe(axis, { childList: true });
     if (type) {
       trigger = new AbortController();
       document.querySelector("#scale-probe").addEventListener(type, (event) => {
         start = event.timeStamp;
+        if (trace) performance.mark("graphiti-wheel-input", { startTime: start });
       }, { capture: true, once: true, signal: trigger.signal });
     } else start = performance.now();
-  }, type);
+  }, { type, trace });
+}
+
+async function traceWheel(cdp, path, measure) {
+  const traceEvents = [];
+  cdp.on("Tracing.dataCollected", ({ value }) => {
+    for (const event of value) traceEvents.push(event);
+  });
+  const complete = new Promise((resolve) => cdp.once("Tracing.tracingComplete", resolve));
+  await cdp.send("Tracing.start", {
+    categories: "devtools.timeline,disabled-by-default-devtools.timeline,blink.user_timing,latencyInfo",
+    transferMode: "ReportEvents",
+  });
+  try {
+    return await measure();
+  } finally {
+    await cdp.send("Tracing.end");
+    await complete;
+    writeFileSync(path, JSON.stringify({ traceEvents }));
+  }
 }
 
 for (const orientation of ["horizontal", "vertical"]) {
@@ -1317,10 +1342,10 @@ for (const orientation of ["horizontal", "vertical"]) {
 
     await setSpan(page, 14);
     await nextFrame(page);
-    const step = async (type, input) => {
+    const step = async (type, input, trace = false) => {
       const before = await state(page);
       const start = await page.evaluate(() => performance.now());
-      await armPaint(page, type);
+      await armPaint(page, type, trace);
       await input();
       const elapsed = await page.evaluate(() => window.measuredPaint);
       assert.notEqual(elapsed, null, `${type} did not paint`);
@@ -1336,7 +1361,9 @@ for (const orientation of ["horizontal", "vertical"]) {
       "wheel and pinch start over the plot");
     await page.mouse.move(x, y);
     await page.keyboard.down("Control");
-    const wheel = await step("wheel", () => page.mouse.wheel(0, -20));
+    const tracePath = orientation === "vertical" && process.env.GRAPHITI_VERTICAL_WHEEL_TRACE;
+    const measureWheel = () => step("wheel", () => page.mouse.wheel(0, -20), Boolean(tracePath));
+    const wheel = tracePath ? await traceWheel(cdp, tracePath, measureWheel) : await measureWheel();
     await page.keyboard.up("Control");
     const touch = (type, radius) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints:
       type === "touchEnd" ? [] : [-1, 1].map((sign, id) => ({ id, x: x + sign * radius, y })) });
