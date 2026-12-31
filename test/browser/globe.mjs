@@ -7,6 +7,57 @@ const openPage = useBrowser({
   pageOptions: { viewport: undefined, reducedMotion: "no-preference" },
 });
 
+test("G5: feature reorder restores only focus the globe owned", async (t) => {
+  const page = await openPage(t);
+  for (const mode of ["light", "open", "closed"]) {
+    const actual = await page.evaluate(async (mode) => {
+      const { mountGlobe } = await import("/dist/globe-browser.js");
+      const wrapper = document.createElement("div");
+      document.body.append(wrapper);
+      const tree = mode === "light" ? wrapper : wrapper.attachShadow({ mode });
+      const host = document.createElement("div");
+      const outside = document.createElement("button");
+      tree.append(host, outside);
+      const scope = host.getRootNode();
+      const features = ["west", "east"].map((id, longitude) => ({
+        id, label: id, geometry: { type: "point", point: { longitude, latitude: 0 } },
+      }));
+      const selections = [];
+      const chart = mountGlobe(host, { features, motion: { level: "off" }, onSelect: (id) => selections.push(`old:${id}`) });
+      const east = host.querySelector('button[value="east"]');
+      east.focus();
+      chart.update([...features].reverse());
+      const retained = scope.activeElement === east;
+      chart.update([features[0]]);
+      const fallback = scope.activeElement === host.querySelector("canvas");
+      outside.focus();
+      chart.update(features);
+      const untouched = scope.activeElement === outside;
+      const external = document.createElement("button");
+      document.body.append(external);
+      const returning = host.querySelector('button[value="east"]');
+      returning.focus();
+      returning.addEventListener("blur", () => external.focus(), { once: true });
+      chart.update([features[0]]);
+      const handedOff = document.activeElement === external;
+      const unselected = selections.length === 0 && !host.querySelector('[aria-pressed="true"]');
+      const stale = host.querySelector('button[value="west"]');
+      chart.destroy();
+      const fresh = mountGlobe(host, { features, motion: { level: "off" }, onSelect: (id) => selections.push(`new:${id}`) });
+      stale.click();
+      host.querySelector('button[value="east"]').click();
+      const remounted = selections.join();
+      fresh.destroy();
+      wrapper.remove();
+      external.remove();
+      return { retained, fallback, untouched, handedOff, unselected, remounted };
+    }, mode);
+    assert.deepEqual(actual, {
+      retained: true, fallback: true, untouched: true, handedOff: true, unselected: true, remounted: "new:east",
+    }, mode);
+  }
+});
+
 test("M6: off is resource-free and reduced and full journeys reach the same canvas state", async (t) => {
   const page = await openPage(t);
   const result = await page.evaluate(async () => {
@@ -784,6 +835,80 @@ test("M3: globe stories fly between steps, input stops the flight, and reduced m
   assert.equal(report.removed, 0);
 });
 
+test("M3: a globe story step commits only after the chart accepts it", async (t) => {
+  const page = await openPage(t);
+  const report = await page.evaluate(async () => {
+    const { mountGlobe } = await import("/dist/globe-browser.js");
+    const marker = (id, longitude) => ({ id, label: id, geometry: { type: "point", point: { longitude, latitude: 0 } } });
+    const host = document.createElement("div");
+    document.querySelector("main").append(host);
+    const calls = [];
+    let chart;
+    const caption = () => host.querySelector(".graphiti-globe-story-caption")?.textContent ?? "";
+    chart = mountGlobe(host, {
+      features: [marker("west", -15), marker("east", 45)],
+      motion: { stories: true, level: "reduced" },
+      // Read story state inside the observer: it must already describe the step being shown.
+      onViewChange: (view) => calls.push({ longitude: view.longitude, current: chart?.story.current(), caption: caption() }),
+    });
+    const observe = () => {
+      const box = host.querySelector("canvas").getBoundingClientRect();
+      return {
+        current: chart.story.current(),
+        caption: caption(),
+        active: host.querySelector("[aria-current=step]")?.textContent ?? null,
+        pressed: host.querySelector("button[aria-pressed=true]")?.value ?? null,
+        centre: chart.hitTest({ x: box.width / 2, y: box.height / 2 })?.id ?? null,
+        longitude: chart.getView().longitude,
+      };
+    };
+    chart.story.set([
+      { caption: "West", view: { longitude: -15, latitude: 0, zoom: 1.5 }, selection: "west" },
+      { caption: "East", view: { longitude: 45, latitude: 0, zoom: 1.5 }, selection: "east" },
+    ]);
+    calls.length = 0;
+    const forward = { go: chart.story.go(1), ...observe(), calls: calls.splice(0) };
+    const back = { go: chart.story.go(0), ...observe(), calls: calls.splice(0) };
+    // East leaves the data, so its step can no longer be shown.
+    chart.update([marker("west", -15)]);
+    const stale = { go: chart.story.go(1), ...observe(), calls: calls.splice(0) };
+    // Replacement data reuses the ID for a marker elsewhere; the step's camera stays as authored.
+    chart.update([marker("west", -15), marker("east", 120)]);
+    const reused = { go: chart.story.go(1), ...observe(), calls: calls.splice(0) };
+    const retry = { go: chart.story.go(1), ...observe(), calls: calls.splice(0) };
+
+    // A step that cannot be shown must not stop a flight that is already under way.
+    chart.setMotion({ stories: true, level: "full" });
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    chart.story.go(0);
+    await frame();
+    await frame();
+    chart.update([marker("west", -15)]);
+    const midFlight = { go: chart.story.go(1), ...observe() };
+    const deadline = performance.now() + 3000;
+    while (chart.getView().longitude !== -15 && performance.now() < deadline) await frame();
+    const landed = observe();
+    chart.destroy();
+    return { forward, back, stale, reused, retry, midFlight, landed };
+  });
+  assert.deepEqual(report.forward, { go: true, current: 1, caption: "East", active: "East", pressed: "east",
+    centre: "east", longitude: 45, calls: [{ longitude: 45, current: 1, caption: "East" }] });
+  assert.deepEqual(report.back, { go: true, current: 0, caption: "West", active: "West", pressed: "west",
+    centre: "west", longitude: -15, calls: [{ longitude: -15, current: 0, caption: "West" }] });
+  assert.deepEqual(report.stale, { go: false, current: 0, caption: "West", active: "West", pressed: "west",
+    centre: "west", longitude: -15, calls: [] }, "a removed selection does not advance the story or move the camera");
+  assert.deepEqual(report.reused, { go: true, current: 1, caption: "East", active: "East", pressed: "east",
+    centre: null, longitude: 45, calls: [{ longitude: 45, current: 1, caption: "East" }] });
+  assert.deepEqual(report.retry, { go: true, current: 1, caption: "East", active: "East", pressed: "east",
+    centre: null, longitude: 45, calls: [] }, "showing the current step again is accepted without moving");
+  assert.equal(report.midFlight.go, false);
+  assert.equal(report.midFlight.current, 0);
+  assert.equal(report.midFlight.caption, "West");
+  assert.ok(report.midFlight.longitude > -15 && report.midFlight.longitude < 45, JSON.stringify(report.midFlight));
+  assert.deepEqual(report.landed, { current: 0, caption: "West", active: "West", pressed: "west", centre: "west",
+    longitude: -15 }, "the rejected step leaves the West flight running to its stop");
+});
+
 test("M3: a failed globe story show rolls back without overwriting a replacement story", async (t) => {
   const page = await openPage(t);
   const report = await page.evaluate(async () => {
@@ -832,4 +957,135 @@ test("M3: a failed globe story show rolls back without overwriting a replacement
   assert.equal(report.replacementAccepted, true);
   assert.deepEqual(report.beforeReplacementStep, { current: null, caption: "", active: null });
   assert.deepEqual(report.replacementStep, { go: true, current: 0, caption: "Replacement", active: "Replacement" });
+});
+
+test("M3: a rejected globe story camera keeps the current story, controls and flight", async (t) => {
+  const page = await openPage(t);
+  const report = await page.evaluate(async () => {
+    const { mountGlobe } = await import("/dist/globe-browser.js");
+    const marker = (id, longitude) => ({ id, label: id, geometry: { type: "point", point: { longitude, latitude: 0 } } });
+    const host = document.createElement("div");
+    document.querySelector("main").append(host);
+    const chart = mountGlobe(host, { features: [marker("west", -15), marker("east", 45)], motion: { stories: true } });
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    const panel = () => {
+      const story = host.querySelector(".graphiti-globe-story");
+      return { steps: story?.querySelectorAll("ol button").length ?? 0,
+        caption: story?.querySelector(".graphiti-globe-story-caption")?.textContent ?? null };
+    };
+    chart.story.set([
+      { caption: "West", view: { longitude: -15, latitude: 0, zoom: 1.5 }, selection: "west" },
+      { caption: "East", view: { longitude: 45, latitude: 10, zoom: 2 }, selection: "east" },
+    ]);
+    chart.story.go(0);
+    chart.setMotion({ stories: true, level: "reduced" });
+    chart.story.go(0);
+    chart.setMotion({ stories: true, level: "full" });
+    chart.story.go(1);
+    await frame();
+    await frame();
+    const before = { panel: panel(), view: chart.getView() };
+    const rejected = chart.story.set([
+      { caption: "Pole", view: { longitude: 0, latitude: 90, zoom: 1 } },
+      { caption: "Past the pole", view: { longitude: 0, latitude: 91, zoom: 1 } },
+      { caption: "South", view: { longitude: 0, latitude: -91, zoom: 1 } },
+    ]);
+    const kept = { panel: panel(), pressed: host.querySelector("button[aria-pressed=true]")?.value };
+    await frame();
+    await frame();
+    const moved = chart.getView();
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    const landed = chart.getView();
+    const replaced = chart.story.set([
+      { caption: "North pole", view: { longitude: 20, latitude: 90, zoom: 1 } },
+      { caption: "South pole", view: { longitude: 20, latitude: -90, zoom: 1 } },
+    ]).ok;
+    chart.setMotion({ stories: true, level: "reduced" });
+    const went = chart.story.go(1);
+    const result = { before, rejected: rejected.ok ? [] : rejected.diagnostics.map(({ field }) => field), kept, moved,
+      landed, replaced, went, after: { panel: panel(), view: chart.getView() } };
+    chart.destroy();
+    return result;
+  });
+  assert.deepEqual(report.rejected, ["steps[1].view", "steps[2].view"], "latitude 90 is a valid boundary");
+  assert.deepEqual(report.kept.panel, report.before.panel, "the previous story and controls stay in place");
+  assert.equal(report.kept.panel.steps, 2);
+  assert.equal(report.kept.pressed, "east");
+  assert.notDeepEqual(report.moved, report.before.view, "the running story flight continues after the rejection");
+  assert.deepEqual(report.landed, { longitude: 45, latitude: 10, zoom: 2 });
+  assert.equal(report.replaced, true);
+  assert.equal(report.went, true);
+  assert.equal(report.after.panel.steps, 2);
+  assert.deepEqual(report.after.view, { longitude: 20, latitude: -90, zoom: 1 });
+});
+
+test("M6: an update that removes a journey stop throws before stopping glide or journey motion", async (t) => {
+  const page = await openPage(t);
+  const result = await page.evaluate(async () => {
+    const { mountGlobe } = await import("/dist/globe-browser.js");
+    const marker = (id, longitude) => ({ id, label: id, geometry: { type: "point", point: { longitude, latitude: 0 } } });
+    const features = [marker("west", -15), marker("east", 45), marker("north", 100)];
+    const host = document.createElement("div");
+    host.style.cssText = "width: 600px; height: 600px";
+    document.querySelector("main").prepend(host);
+    host.scrollIntoView();
+    const globe = mountGlobe(host, { features, journey: ["west", "east"], motion: { journeys: true },
+      view: { longitude: 0, latitude: 0, zoom: 1.3 } });
+    const canvas = host.querySelector("canvas");
+    const box = canvas.getBoundingClientRect();
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const frame = () => new Promise(requestAnimationFrame);
+    const pointer = (type, x, y) => canvas.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1,
+      isPrimary: true, button: 0, buttons: type === "pointerup" ? 0 : 1, clientX: box.left + x, clientY: box.top + y }));
+    const flick = async () => {
+      pointer("pointerdown", 200, 300);
+      for (const step of [1, 2, 3, 4]) {
+        await frame();
+        pointer("pointermove", 200 + 30 * step, 300);
+      }
+      pointer("pointerup", 320, 300);
+    };
+    const state = () => ({
+      features: [...host.querySelectorAll("[aria-label='Globe features'] button")].map(({ value }) => value),
+      stops: host.querySelector("[aria-label='Globe journey']")?.querySelectorAll("li").length ?? 0,
+    });
+    const reject = () => {
+      try {
+        globe.update([features[0], features[2]]);
+        return null;
+      } catch (error) {
+        return error instanceof RangeError ? error.message : String(error);
+      }
+    };
+    await flick();
+    await frame();
+    const glideBefore = { view: globe.getView(), state: state() };
+    const glideError = reject();
+    const glideKept = state();
+    await wait(200);
+    const glideAfter = globe.getView();
+    globe.update(features);
+    const stopped = globe.getView();
+    await wait(400);
+    const rested = globe.getView();
+
+    globe.setView({ longitude: 0, latitude: 0, zoom: 1.3 });
+    globe.playJourney(1);
+    await frame();
+    await frame();
+    const legBefore = globe.getView();
+    const legError = reject();
+    await wait(1500);
+    const legAfter = globe.getView();
+    globe.destroy();
+    return { glideBefore, glideError, glideKept, glideAfter, stopped, rested, legBefore, legError, legAfter };
+  });
+  assert.match(result.glideError, /Unknown globe journey marker: east/);
+  assert.deepEqual(result.glideKept, result.glideBefore.state, "rejection leaves the list and itinerary as they were");
+  assert.ok(result.glideKept.stops >= 2, JSON.stringify(result.glideKept));
+  assert.ok(result.glideAfter.longitude !== result.glideBefore.view.longitude, "the glide keeps coasting after rejection");
+  assert.deepEqual(result.rested, result.stopped, "a valid update still stops the glide where it is");
+  assert.match(result.legError, /Unknown globe journey marker: east/);
+  assert.ok(Math.abs(result.legAfter.longitude - 45) < 1e-6, `the journey still reaches its stop: ${JSON.stringify(result.legAfter)}`);
+  assert.notDeepEqual(result.legBefore, result.legAfter);
 });

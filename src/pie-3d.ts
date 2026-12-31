@@ -36,8 +36,7 @@ export function mountPie3D<R extends PieRecord>(
   host: HTMLElement, model: PieModel<R>, options: Pie3DOptions<R> & MotionOption = {},
 ): Result<Pie3D<R>, PieDiagnostic | MotionDiagnostic> {
   const doc = host.ownerDocument;
-  const win = doc.defaultView;
-  if (!win) throw new TypeError("Mount the 3D pie in a document with a window.");
+  if (!doc.defaultView) throw new TypeError("Mount the 3D pie in a document with a window.");
   let mode = options.initialMode ?? "3d";
   let available = false;
   let destroyed = false;
@@ -45,8 +44,10 @@ export function mountPie3D<R extends PieRecord>(
   let scene: PieScene | undefined;
   let displayMode = () => {};
   let refresh = () => {};
-  let focusEquivalent = () => {};
-  const result = mountPieWithPresentation(host, model, options, ({ root, plot, activate, layout }) => {
+  let focusEquivalent = (_category?: string) => {};
+  let chartRoot: HTMLElement;
+  const result = mountPieWithPresentation(host, model, options, ({ root, plot, activate, layout, setPlotVisible }) => {
+    chartRoot = root;
     const abort = new AbortController();
     const help = el(doc, "p", "gp3d-help",
       "Drag to orbit; Shift+drag to pan; wheel to zoom. One touch orbits; two pan/pinch. "
@@ -92,15 +93,15 @@ export function mountPie3D<R extends PieRecord>(
           + (row.value.kind === "numeric" ? "" : row.value.reason)
         : "Exact labels and values for every category are in the list below.";
     };
-    const focusList = () => {
+    const focusList = (category?: string) => {
       const buttons = [...root.querySelectorAll<HTMLButtonElement>(".gp-row-action")];
-      (buttons.find((node) => node.dataset.gpId === highlighted) ?? buttons[0])?.focus({ preventScroll: true });
+      (buttons.find((node) => node.dataset.gpId === category) ??
+        buttons.find((node) => node.dataset.gpId === highlighted) ?? buttons[0])?.focus({ preventScroll: true });
     };
     focusEquivalent = focusList;
     displayMode = () => {
       const spatialMode = mode === "3d" && available;
-      const switched = plot.hidden !== spatialMode;
-      plot.hidden = spatialMode;
+      const switched = setPlotVisible(!spatialMode);
       stage.hidden = controls.hidden = help.hidden = truth.hidden = !spatialMode;
       exact.hidden = !spatialMode;
       spatial?.setActive(spatialMode);
@@ -183,13 +184,22 @@ export function mountPie3D<R extends PieRecord>(
     getMode: () => mode,
     setMode(next) {
       if (destroyed || next === "3d" && !available && spatial) return false;
-      const active = doc.activeElement;
+      const active = activeIn(chartRoot);
+      const owned = active !== null && chartRoot.contains(active);
+      const category = owned && active?.matches(".gp-callouts button[data-gp-id]")
+        ? active.getAttribute("data-gp-id") ?? undefined : undefined;
       const changed = mode !== next;
       mode = next;
       if (next === "3d" && !spatial) refresh();
       displayMode();
-      if (active instanceof win.HTMLElement && active.closest("[hidden]")) {
-        focusEquivalent();
+      if (owned && active) {
+        const current = activeIn(chartRoot);
+        const doc = chartRoot.ownerDocument;
+        if (current === active || !doc.activeElement || doc.activeElement === doc.body) {
+          if (!chartRoot.contains(active) || active.closest("[hidden]")) {
+            focusEquivalent(category);
+          }
+        }
       }
       if (changed && mode === next) options.onModeChange?.(mode);
       return mode === next;

@@ -8,6 +8,17 @@ import { demoMotion, watchDemoMotion } from "./motion-panel.mjs";
 const laneNames = { stations: "Stations", "field-notes": "Field notes" };
 const exhibits = [];
 
+for (const disclosure of document.querySelectorAll(".atlas-actions details")) {
+  disclosure.addEventListener("focusout", (event) => {
+    if (event.relatedTarget && !disclosure.contains(event.relatedTarget)) disclosure.open = false;
+  });
+  disclosure.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !disclosure.open) return;
+    disclosure.open = false;
+    disclosure.querySelector("summary").focus();
+  });
+}
+
 for (const [id, name, data] of [
   ["station-log", "Station log timeline", stationLog],
   ["long-view", "Long view timeline", longView],
@@ -28,9 +39,6 @@ for (const [id, name, data] of [
   group.className = "mode-switch";
   group.setAttribute("role", "group");
   group.setAttribute("aria-label", `${name} view`);
-  const note = document.createElement("p");
-  note.className = "mode-note";
-  note.setAttribute("aria-live", "polite");
   const buttons = ["2D", "3D"].map((label) => {
     const button = document.createElement("button");
     button.type = "button";
@@ -39,8 +47,8 @@ for (const [id, name, data] of [
     group.append(button);
     return button;
   });
-  bar.append(group, note);
-  host.before(bar);
+  bar.append(group);
+  (id === "station-log" ? document.querySelector(".station-heading .legend") : host).before(bar);
   const spatialHost = document.createElement("div");
   spatialHost.id = `${id}-3d`;
   spatialHost.hidden = true;
@@ -62,9 +70,6 @@ for (const [id, name, data] of [
         spatial = mountTimeline3D(spatialHost, model, {
           motion: demoMotion,
           name: `${name} in 3D`, nodeLabel, laneLabel: (lane) => laneNames[lane] ?? lane, initialView: view,
-          onFallback: () => {
-            note.textContent = "3D is unavailable here. The list in this panel and the 2D view keep every entry.";
-          },
         });
       } else {
         spatial.setView(view);

@@ -32,6 +32,8 @@ Hosts embedding Graphiti should follow these rules; gallery pages follow them to
    desktop, all chrome above it (site header, page toolbar, chart header) stays within about
    15 percent of the viewport height. "way too much filler. And not enough information desnity
    and poor use of the screen real estate."
+   The [timeline gallery](../README.md#local-gallery) keeps gesture help and motion
+   settings in closed header disclosures so they do not push the plot down.
 3. **No footers under charts.** Secondary controls (playback, key or legend, lists, help, notes)
    sit behind compact buttons in the chart header row. "Get rid of this footer. Put it somewhere
    else or hide it behind a button. I hate it. It takes too much vertical space"
@@ -133,6 +135,9 @@ non-overlapping cards at their true dates.
      hatching. On a 2D pie, put the full names inside slices when they fit at a readable
      size, including on phones. Use short leaders or matching numbers for fallback callouts;
      don't shrink the text or cover another slice. See the [pie layout mock](pie-drill-layout.svg).
+     In an opt-in [pie story](../architecture/README.md#scroll-stories), announce
+     a caption only after its panel and leaf selection are shown. A rejected
+     step does not advance the caption or current-step indicator.
 13. **Transient UI never sticks.** Hover previews close when a pan starts and when the pointer
     leaves.
 14. **Readable text alternatives.** One titled list, one column, date order, one sentence per
@@ -254,6 +259,9 @@ would depart from binding guidance. Required checks and independent review still
     through. Keep requirements up to date."
 
 ## Review checklist
+
+Use a single status for a chart fallback. The host should not repeat the
+mount's warning, and no fallback warning should remain after recovery.
 
 Answer each for every UI change and note the answers, with screenshots, in the PR.
 

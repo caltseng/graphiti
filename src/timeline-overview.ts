@@ -2,7 +2,7 @@ import type { MarkRenderer, PlotElement } from "./timeline-plot-contract.js";
 import { actionKey } from "./timeline-action.js";
 import type { GraphEdge, GraphNode } from "./index.js";
 import type { Timeline, TimelineEntry, TimelineMark, TimelineRoute, TimelineView, LabelSize, layoutTimeline } from "./timeline.js";
-import { timeScale } from "./timeline-viewport.js";
+import { renderTimeScale } from "./timeline-viewport.js";
 import { describePlacement } from "./timeline-annotations.js";
 import { groupRange } from "./timeline-groups.js";
 import type { TimelinePresentationData } from "./timeline-presentation.js";
@@ -33,7 +33,7 @@ export function layoutOverview<N extends GraphNode, E extends GraphEdge>(
     !model.nodes.some(n => n.bounds) || model.nodes.some(({ placement: p }) => p.kind !== "unplaced" &&
     (p.kind !== "interval" || p.start.anchorDay === null || p.start.original.approximate ||
       (p.end.kind === "known" && (p.end.date.anchorDay === null || p.end.date.original.approximate))))) return;
-  const project = timeScale(view.domain, width).project;
+  const project = renderTimeScale(view.domain, width).project;
   const clip = (x: number) => Math.max(0, Math.min(width, x));
   const nodes = model.nodes.flatMap(n => n.bounds ? [{ ...n, bounds: n.bounds }] : []);
   const byId = new Map(nodes.map(n => [n.record.id, n]));

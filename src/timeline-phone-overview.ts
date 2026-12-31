@@ -1,7 +1,7 @@
 import { svgEl } from "./dom.js";
 import type { GraphEdge, GraphNode } from "./index.js";
 import { describePlacement, formatDay } from "./timeline-annotations.js";
-import { calendarTicks } from "./timeline-calendar.js";
+import { viewportCalendarTicks } from "./timeline-calendar.js";
 import type { TimelineKeyContribution } from "./timeline-key.js";
 import type { TimelineLevel } from "./timeline-level.js";
 import { annotationBounds, mountAxisLabels } from "./timeline-months.js";
@@ -54,7 +54,7 @@ export function renderPhoneOverview<N extends GraphNode, E extends GraphEdge>(
   const year = (value: string) => value.slice(0, 4);
   const span = (start: string, end: string) => start === end ? start :
     `${start}\u2013${start.slice(0, 2) === end.slice(0, 2) ? end.slice(2) : end}`;
-  const times = calendarTicks(domain, width, 64).ticks.filter(({ day }) => project(day) < width);
+  const times = viewportCalendarTicks(domain, width, 64).ticks.filter(({ day }) => project(day) < width);
   for (const [index, { entry }] of layout.marks.entries()) {
     if ((entry.kind === "node" ? entry.node.bounds : entry.bounds).start >= domain.end) continue;
     const lane = lanes.get(entry.kind === "node" ? entry.node.lane : entry.lane)!;

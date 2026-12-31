@@ -45,8 +45,10 @@ The local **Coastal Signal Atlas** gallery demonstrates the browser mounts with
 fictional records except for the two historical timelines. Painted accents mark the exhibit headings without changing
 the charts or their controls. Follow the [local development instructions](../README.md#local-development)
 to explore the interactive versions.
-Open **Chart motion settings** on either the Atlas or standalone globe page to
-change the level and the capability switches without remounting any chart.
+Open **Motion settings** in the Atlas masthead (or **Chart motion settings** on
+the standalone globe page) to change the level and capabilities without
+remounting any chart. Open **Explore in 3D** for mouse, touch and keyboard gestures
+and for caveats on reading depth and perspective. Both Atlas disclosures start closed.
 Use **Alternate observation** in the pie and bars exhibits or **Show alternate
 districts** in the Observatory network to compare data changes with M4 on and off.
 The **Named timeline lineage** exhibit uses a 1,500-record fictional church-history

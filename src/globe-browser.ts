@@ -1,4 +1,4 @@
-import { button as createButton } from "./dom.js";
+import { activeIn, button as createButton } from "./dom.js";
 import { bindDataMotion } from "./data-motion.js";
 import { chartEntrance, chartFeedback } from "./chart-appearance.js";
 import {
@@ -148,6 +148,8 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
   let frame: number | undefined;
   let finishFlight: (() => void) | undefined;
   let flight: ReturnType<typeof interruptibleAnimation> | undefined;
+  // While a story step applies, its camera notification waits until the story publishes the step.
+  let heldView: GlobeView | null | undefined;
   let selection: string | null = null;
   let hovered: string | undefined, focused: string | undefined;
   let destroyed = false;
@@ -378,7 +380,9 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     }
     view = normalized;
     drawCanvas(frame);
-    if (changed) options.onViewChange?.({ ...view });
+    if (!changed) return;
+    if (heldView !== undefined) heldView = { ...view };
+    else options.onViewChange?.({ ...view });
   }
 
   function move(east: number, north: number, zoom = 1): void {
@@ -467,13 +471,14 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     return !destroyed && revision === cameraRevision;
   }
 
-  function flyTo(next: GlobeView, durationMs: number = motionTiming.entrance): void {
+  /** Returns false when a newer camera command or disposal superseded the flight before it started. */
+  function flyTo(next: GlobeView, durationMs: number = motionTiming.entrance): boolean {
     const end = adjustGlobeView(next, 0, 0);
     if (!Number.isFinite(durationMs) || durationMs < 0) throw new RangeError("Invalid globe flight duration");
-    if (!pauseMotion()) return;
+    if (!pauseMotion()) return false;
     if (!durationMs || motion.level() !== "full") {
       setView(end);
-      return;
+      return true;
     }
     const start = view;
     const longitudeDelta = adjustGlobeView(initialGlobeView, end.longitude - start.longitude, 0).longitude;
@@ -490,6 +495,7 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
       });
     });
     flight.to(1, durationMs, (progress) => progress * progress * (3 - 2 * progress));
+    return true;
   }
 
   const actions: readonly [key: string, label: string, run: () => void][] = [
@@ -703,6 +709,8 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     if (selected !== null && !snapshot.some(({ id }) => id === selected)) {
       throw new Error(`Unknown globe selection: ${selected}`);
     }
+    // Check the itinerary before touching motion so a rejected update leaves the chart as it was.
+    const nextItinerary = itinerary && journeyStops(itinerary.map(({ id }) => id), snapshot);
     // New data stops a coasting glide or pending zoom settle where it is.
     glide.stop();
     zoomSettle?.stop();
@@ -723,7 +731,6 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
       }
     }
     changes.stop();
-    const nextItinerary = itinerary && journeyStops(itinerary.map(({ id }) => id), snapshot);
     const previousItinerary = itinerary;
     const changedItinerary = nextItinerary && previousItinerary && nextItinerary.some(({ label, point }, index) => {
       const previous = previousItinerary[index]!;
@@ -736,7 +743,8 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
       if (kind === "marker" && !labelWidths.has(label)) labelWidths.set(label, context.measureText(label).width);
     }
     const buttons = Array.from(list.querySelectorAll("button"));
-    const focused = buttons.find((button) => button === doc.activeElement);
+    const active = activeIn(list);
+    const focused = buttons.find((button) => button === active);
     const existing = new Map(buttons.map((button) => [button.value, button]));
     const items = snapshot.map(({ id, label }) => {
       let button = existing.get(id);
@@ -778,7 +786,8 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
       });
     } else if (root.isConnected && replaced) appear();
     else draw();
-    if (focused && focused !== doc.activeElement) {
+    const current = doc.activeElement;
+    if (focused && (!current || current === doc.body)) {
       (list.contains(focused) ? focused : canvas).focus({ preventScroll: true });
     }
   }
@@ -798,9 +807,11 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     check(step, field, reject) {
       const target: unknown = step.view;
       if (target !== undefined) {
-        const { longitude, latitude, zoom } = (target ?? {}) as Partial<GlobeView>;
-        if (!(typeof target === "object" && target !== null && [longitude, latitude, zoom].every(Number.isFinite) && zoom! > 0)) {
-          reject(`${field}.view`, "Expected a finite { longitude, latitude, zoom } view.");
+        try {
+          if (typeof target !== "object" || target === null) throw new TypeError("Expected a view object");
+          adjustGlobeView(target as GlobeView, 0, 0);
+        } catch {
+          reject(`${field}.view`, "Expected a finite { longitude, latitude, zoom } view with latitude from -90 to 90.");
         }
       }
       const selected: unknown = step.selection;
@@ -809,17 +820,37 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
       }
       if (step.highlights !== undefined) reject(`${field}.highlights`, "Globe stories emphasize a feature through selection.");
     },
-    show(step, animate) {
-      if (step.selection !== undefined && step.selection !== selection &&
-          (step.selection === null || features.some(({ id }) => id === step.selection))) {
+    tryShow(step, animate, _earlier, isCurrent) {
+      // Resolve against the accepted snapshot before selecting, stopping motion or publishing the step.
+      const selected = step.selection === undefined ? selection : step.selection;
+      if (selected !== null && !features.some(({ id }) => id === selected)) return false;
+      const end = step.view && adjustGlobeView(step.view, 0, 0);
+      const settled = !end || (end.longitude === view.longitude && end.latitude === view.latitude &&
+        end.zoom === view.zoom && !flight && !rotating && !glide.active && !journey.active());
+      heldView = null;
+      let landed = true;
+      let held: GlobeView | null;
+      try {
         // Select within the accepted snapshot; the caller may have mutated its input since.
-        update(featureInput ?? features, step.selection, features);
+        if (selected !== selection) update(featureInput ?? features, selected, features);
+        if (end && !settled) {
+          // Reduced motion and level off jump; at full the camera flies and input stops it where it is.
+          landed = flyTo(end, animate ? motionTiming.story : 0);
+          storyFlight = flight;
+        }
+      } finally {
+        // setView writes heldView during the step; control-flow narrowing cannot see that.
+        held = heldView as GlobeView | null | undefined ?? null;
+        heldView = undefined;
       }
-      if (step.view) {
-        // Reduced motion and level off jump; at full the camera flies and input stops it where it is.
-        flyTo(step.view, animate ? motionTiming.story : 0);
-        storyFlight = flight;
+      // Observers of the step's camera run once, after the story publishes it.
+      const camera = held;
+      const notify = camera ? () => options.onViewChange?.({ ...camera }) : undefined;
+      if (!landed || destroyed || !isCurrent()) {
+        notify?.();
+        return false;
       }
+      return notify ?? true;
     },
     interrupt() {
       if (storyFlight && flight === storyFlight) cancelMotion();

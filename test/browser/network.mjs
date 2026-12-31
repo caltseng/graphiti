@@ -328,6 +328,78 @@ test("NET-PR-D / NET-S: dated packed boundaries and fills refresh without moving
   assert.deepEqual(result.after.bounds, result.before.bounds);
 });
 
+test("NET-I: dated placement preserves the original peer in host callbacks", async (t) => {
+  const page = await open(t, { reducedMotion: "reduce" });
+  const result = await page.evaluate(async () => {
+    const { mountNetwork } = await import("/dist/network-browser.js");
+    const host = document.createElement("main");
+    document.body.replaceChildren(host);
+    class Peer {
+      id = "peer";
+      role = "peer";
+      kind = "relay";
+      label = "Peer";
+      bandId = "near";
+      describe() { return "Original peer"; }
+    }
+    const peer = Object.freeze(new Peer());
+    const ordinary = { id: "ordinary", role: "peer", kind: "relay", label: "Ordinary", bandId: "near" };
+    const undated = { id: "undated", role: "direct", kind: "relay", label: "Undated", source: "hub", target: "peer" };
+    const first = "2042-06-02", last = "2042-06-06";
+    const data = {
+      observation: { id: "Relay history" },
+      bands: [{ id: "near", label: "Near" }, { id: "far", label: "Far" }],
+      nodes: [{ id: "hub", role: "center", kind: "relay", label: "Hub" }, peer, ordinary],
+      edges: [undated],
+      periods: [{ date: first, observedEdgeIds: [] }, { date: last, observedEdgeIds: [], peerBands: { peer: "far" } }],
+    };
+    let presentation, selection, details, ordinaryRecord, undatedRecord;
+    const peerRecord = (node) => [node === peer, node.describe?.(), node.bandId];
+    const mounted = mountNetwork(host, data, {
+      name: "Relay history", layout: { nodeRadius: 10, gap: 8 },
+      motion: { level: "reduced", networkTime: true },
+      presentNode(node) {
+        if (node.id === peer.id) presentation = peerRecord(node);
+        if (node.id === ordinary.id) ordinaryRecord = node === ordinary;
+      },
+      presentEdge(edge) { undatedRecord = edge === undated; },
+      onSelectionChange(change) {
+        if (change.selection?.record.id === peer.id) selection = peerRecord(change.selection.record);
+      },
+      renderDetails(container, entry) {
+        if (entry.record.id === peer.id) details = peerRecord(entry.record);
+      },
+    });
+    if (!mounted.ok) throw new Error(JSON.stringify(mounted.diagnostics));
+    const mark = (id) => host.querySelector(`[data-network-node="${id}"]`);
+    const read = () => ({
+      presentation, selection, details, ordinaryRecord, undatedRecord,
+      undatedVisible: Boolean(host.querySelector('[data-network-edge="undated"]')),
+      peerTransform: mark(peer.id).getAttribute("transform"),
+      ordinaryTransform: mark(ordinary.id).getAttribute("transform"),
+      label: mark(peer.id).querySelector("title").textContent,
+      heading: host.querySelector("h3").textContent,
+    });
+    mounted.value.select({ kind: "node", id: peer.id });
+    const firstView = read();
+    mounted.value.setDate(last);
+    const lastView = read();
+    mounted.value.setMotion({ level: "reduced", networkTime: false });
+    return [firstView, lastView, read()];
+  });
+  const [first, last, unsliced] = result;
+  assert.notEqual(last.peerTransform, first.peerTransform);
+  assert.equal(last.ordinaryTransform, first.ordinaryTransform);
+  for (const [view, band] of [[first, "Near"], [last, "Far"], [unsliced, "Near"]]) {
+    assert.equal(view.label, `Peer [peer] - ${band}`);
+    assert.equal(view.heading, view.label);
+    for (const record of [view.presentation, view.selection, view.details]) {
+      assert.deepEqual(record, [true, "Original peer", "near"]);
+    }
+    assert.ok(view.ordinaryRecord && view.undatedRecord && view.undatedVisible);
+  }
+});
+
 test("NET-S: dated band tint returns after faded marks leave", async (t) => {
   const page = await open(t, { viewport: { width: 320, height: 824 }, reducedMotion: "no-preference" });
   await page.addStyleTag({ content: `.gn {
@@ -347,15 +419,21 @@ test("NET-S: dated band tint returns after faded marks leave", async (t) => {
       periods: [{ date: first, observedEdgeIds: [], peerBands: { peer: "near" } },
         { date: last, observedEdgeIds: [], peerBands: { peer: "far" } }],
     };
+    let showAccent = true;
     const result = mountNetwork(host, data, {
       name: "Relay history", layout: { mode: "packed-rings", nodeRadius: 10, gap: 8 }, stableCamera: true,
       motion: { level: "full", networkTime: true },
-      presentNode: (node) => node.bandId === "near" ? { stroke: "#949497" } : undefined,
+      presentNode: (node) => node.id === "peer" && showAccent ? { stroke: "#949497" } : undefined,
       presentRing: (ring) => ring.band?.id === "far" ? { fill: { color: "#000", opacity: .4 } } : undefined,
     });
     if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
-    window.bandHistory = result.value;
-    window.bandHistory.setDate(first);
+    window.bandHistory = {
+      setDate(date) {
+        showAccent = date === first;
+        result.value.setDate(date);
+      },
+      setMotion: result.value.setMotion,
+    };
   }, { first, last });
   const fading = page.locator("[data-network-fading]");
   await fading.waitFor({ state: "detached" });

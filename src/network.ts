@@ -124,6 +124,7 @@ export function layoutNetworkInSlots<N extends NetworkNode, E extends NetworkEdg
   data: GraphData<N, E> & { readonly observation: O; readonly bands: readonly NetworkBand[] },
   { nodeRadius, gap, mode }: NetworkOptions,
   slots?: ReadonlyMap<string, readonly string[]>,
+  peerBands?: Readonly<Record<string, string>>,
 ): Result<NetworkLayoutResult<N, E, O>, GraphDiagnostic | NetworkDiagnostic> {
   const graph = createGraph(data);
   if (!graph.ok) return graph;
@@ -170,7 +171,8 @@ export function layoutNetworkInSlots<N extends NetworkNode, E extends NetworkEdg
   let centerNode: N | undefined;
   const threads: N[] = [];
   for (const node of [...graph.value.nodes].sort(byId)) {
-    const { id, role, bandId } = node;
+    const { id, role } = node;
+    const bandId = role === "peer" && peerBands && Object.hasOwn(peerBands, id) ? peerBands[id] : node.bandId;
     validateObservation(node, "nodes");
     if (role === "peer" || (role === "thread" && bandId !== undefined)) {
       if (typeof bandId !== "string") {

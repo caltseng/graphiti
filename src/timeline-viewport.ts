@@ -54,23 +54,60 @@ export function clampDomain(requested: TimeDomain, extent: TimeDomain, minSpan =
   return { domain, clamped: true };
 }
 
+export function clampTimeWindow(start: number, end: number, width: number, extent: TimeDomain,
+  minSpan = 1): DomainChange {
+  const requestedSpan = end - start;
+  if (requestedSpan > 0 && Number.isFinite(requestedSpan) && Number.isFinite(1 / requestedSpan)) {
+    return clampDomain({ start, end }, extent, minSpan);
+  }
+  // Translation or zoom can round endpoints together or overflow before the extent clamp.
+  const fullSpan = span(extent);
+  if (Number.isNaN(start) || !Number.isFinite(width) || width <= 0 || !Number.isFinite(minSpan) || minSpan <= 0) {
+    throw new RangeError("Expected a positive finite time window and minimum span.");
+  }
+  const boundedWidth = Math.min(fullSpan, Math.max(minSpan, width));
+  const boundedStart = Math.max(extent.start, Math.min(extent.end - boundedWidth, start + (width - boundedWidth) / 2));
+  const boundedEnd = Math.min(extent.end, boundedStart + boundedWidth);
+  const domain = boundedWidth === fullSpan || boundedEnd <= boundedStart
+    ? fitDomain(extent)
+    : { start: boundedStart, end: boundedEnd };
+  return { domain, clamped: true };
+}
+
 export function timeScale(domain: TimeDomain, pixels: number) {
+  const scale = linearTimeScale(domain, pixels);
+  return { project: (day: number) => finiteCoordinate(scale.project(day)), invert: scale.invert };
+}
+
+function finiteCoordinate(coordinate: number) {
+  if (!Number.isFinite(coordinate)) throw new RangeError("Timeline projection produced a non-finite coordinate.");
+  return coordinate;
+}
+
+function linearTimeScale(domain: TimeDomain, pixels: number) {
   const width = span(domain);
   if (!Number.isFinite(pixels) || pixels <= 0) {
     throw new RangeError("Viewport time-axis size must be finite and positive.");
   }
-  const finite = (coordinate: number) => {
-    if (!Number.isFinite(coordinate)) throw new RangeError("Timeline projection produced a non-finite coordinate.");
-    return coordinate;
-  };
   return {
-    project: (day: number) => finite(((day - domain.start) / width) * pixels),
-    invert: (pixel: number) => finite(domain.start + (pixel / pixels) * width),
+    project: (day: number) => ((day - domain.start) / width) * pixels,
+    invert: (pixel: number) => finiteCoordinate(domain.start + (pixel / pixels) * width),
+  };
+}
+
+/** Keep distant browser geometry offscreen without overflowing its coordinate arithmetic. */
+export function renderTimeScale(domain: TimeDomain, pixels: number) {
+  const scale = linearTimeScale(domain, pixels);
+  const limit = Math.max(pixels, 2 ** 40);
+  return {
+    project: (day: number) => finiteCoordinate(Math.max(-limit, Math.min(limit, scale.project(day)))),
+    invert: scale.invert,
   };
 }
 
 export function panDomain(domain: TimeDomain, deltaDays: number, extent: TimeDomain, minSpan = 1): DomainChange {
-  return clampDomain({ start: domain.start + deltaDays, end: domain.end + deltaDays }, extent, minSpan);
+  if (!Number.isFinite(deltaDays)) throw new RangeError("Pan distance must be finite.");
+  return clampTimeWindow(domain.start + deltaDays, domain.end + deltaDays, span(domain), extent, minSpan);
 }
 
 /** A factor greater than one zooms in; the anchor is a fraction of the visible axis. */
@@ -87,8 +124,8 @@ export function zoomDomain(
   const requestedWidth = width / factor;
   const nextWidth = Math.min(span(extent), Math.max(minSpan, requestedWidth));
   const anchorDay = domain.start + width * anchor;
-  const next = clampDomain(
-    { start: anchorDay - nextWidth * anchor, end: anchorDay + nextWidth * (1 - anchor) }, extent, minSpan,
+  const next = clampTimeWindow(
+    anchorDay - nextWidth * anchor, anchorDay + nextWidth * (1 - anchor), nextWidth, extent, minSpan,
   );
   return { ...next, clamped: next.clamped || nextWidth !== requestedWidth };
 }
