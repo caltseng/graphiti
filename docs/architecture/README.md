@@ -511,6 +511,21 @@ host when the view actually changes. Invalid replacement data remains a
 the original snapshot and selection callback; groups and aggregated routes
 have built-in transient inspection, not serialized IDs.
 
+### Restoring a saved timeline range
+
+For the 2D `mountTimeline`, save the version 1 view from `browser.getView()`
+and remount with `{ initialView: savedView, initialViewDomain: "exact" }`
+alongside your normal mount options. Both domain endpoints are preserved,
+including fractional days and padding before or after the model's extent.
+Dates outside JavaScript's calendar range retain their numeric day offsets,
+but that part of the axis has no calendar ticks.
+The view still undergoes normal validation, and missing selection or lane IDs
+are cleared as usual.
+
+Omit `initialViewDomain` to keep the existing initial framing rules. The option
+only affects `initialView` at mount; it does not change `setView`, data updates,
+or the normal bounds for zoom, pan, and playback scrubbing.
+
 ### Timeline playback
 
 Set `motion: { playback: true }` to add a compact **Play** button (accessible
@@ -559,6 +574,8 @@ Reduced motion jumps between dated steps without interpolation. Chart input
 pauses the sweep, and zoom/pan retains the paused date when it is still visible;
 when the visible span no longer contains it, the ordinary chart returns.
 Stop, model replacement, and turning playback off restore the ordinary chart.
+Stop returns focus from the hidden playback strip to **Play history**, including
+in open and closed shadow roots. Focus outside the strip is left alone.
 `setMotion({ playback: false })` or motion level `off` removes playback controls,
 listeners and scheduled work without remounting.
 
@@ -594,10 +611,42 @@ FLIP for 650 ms and fades HTML card and label emphasis through `opacity` for
 change instantly. Reduced motion jumps. Pointer,
 wheel or key input on the chart stops a running move where it is, and a new
 step retargets from the current position. Pie views are pie states and
-selection is a leaf record shown at that level (a selection-only step uses the
-nearest earlier step's level; the drill transition animates the level change); globe views are camera views and selection is a feature ID
-(the camera flies for 650 ms). Pie and globe reject `highlights`. Lineage,
+selection is a leaf record shown at that level. A step that names only a leaf uses the
+nearest earlier explicit level or, if there is none, the active panel when
+`story.set` accepted the story. A step with `selection: null` and no view clears
+selection on the current panel. The drill transition animates the level change.
+After a successful model replacement, the story list stays but no step is
+current. Navigation or direct retry validates the target panel and leaf against
+the current model: an invalid step returns `false` without applying its panel,
+selection or caption. If a detail-clear callback supersedes the move, the old
+step cannot overwrite the callback's changes. On a successful story-driven
+panel change, `onStateChange` runs after selection and caption are committed.
+If restoring focus cancels the story but leaves the new panel active,
+`onStateChange` still reports that panel change.
+Install a new story for a different hierarchy, even if it
+reuses record IDs. Globe views are camera views and selection is a feature ID
+(the camera flies for 650 ms). A globe step whose feature is no longer in the
+accepted data returns `false` without changing the caption, current step,
+selection or camera, and without stopping a running flight; once the data
+includes that ID again, possibly for a different feature, the step shows the
+feature with that ID. A story-driven `onViewChange` runs after the step is current
+and captioned. Pie and globe reject `highlights`. Lineage,
 network and bars have no host-settable view and ignore the key.
+
+**Story adapter rule.** A chart's story adapter resolves the step against the
+chart's current accepted data before it changes selection, stops motion or lets
+`story.ts` publish the index and caption. A step it cannot show returns `false`
+and changes nothing. Host notifications of the applied step's state (pie
+`onStateChange`, globe `onViewChange`) run only after the step is published;
+globe's existing `onAutoRotateChange` still runs while a step stops rotation.
+Pie and globe follow this through the `tryShow` adapter; timeline keeps the
+older `show` path, which publishes first so its synchronous `onViewChange`
+already sees the new step. Reject a review that adds a `show` implementation
+which skips a failed lookup and still advances the caption, or which
+selects the same ID in a different hierarchy. The guards are the M3 cases in
+`test/browser/pie.mjs` (reused-ID replacement) and `test/browser/globe.mjs`
+("a globe story step commits only after the chart accepts it"); both read the
+caption, current step, pressed row and chart state again after each command.
 
 `clear()` removes the story and keeps the reached view. Turning `stories` off
 or motion level `off` removes the story controls, observer, listeners and
@@ -658,10 +707,16 @@ scrollable, and a route can lead to a lane outside the current scroll position.
 
 The date axis is a non-scrolling overlay pinned to the top (horizontal) or left
 (vertical) of the plot. It stays visible while lanes scroll, and pointer input
-passes through it. Layout reserves its band so nothing starts hidden. Ticks come
-from `calendarTicks` (exported with `formatYear`, `formatCalendarDay` and
-`formatCalendarRange` from `graphiti/timeline`). Ticks snap to days, months,
-years, decades, centuries or millennia, chosen by zoom. Year-scale views label
+passes through it. Layout reserves its band so nothing starts hidden. The browser
+axis draws ticks only in the representable portion of the viewport, without
+changing its range or scale. Ticks snap to days, months,
+years, decades, centuries or millennia, chosen by zoom, with at most 400 ticks.
+The public `calendarTicks` helper (exported with `formatYear`, `formatCalendarDay`
+and `formatCalendarRange` from `graphiti/timeline`) takes UTC day offsets, not
+millisecond timestamps. It throws
+`RangeError` for endpoints outside the inclusive ECMAScript Date range
+(-100,000,000 to 100,000,000 days from 1970-01-01), or when the inputs cannot
+produce a finite, positive step. Year-scale views label
 years, not ISO days. Display years at or before astronomical year 0 read as
 `1 BCE`, `2 BCE` and so on; input dates remain 0001-9999. The optional
 `laneTitle(lane)` option returns a title per lane. Each non-blank title renders

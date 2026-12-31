@@ -11,18 +11,25 @@ It ships typed models and browser mounts with no runtime dependencies.
 Shared contracts do not require timeline-only fields or consumer-specific data.
 
 - Explore time-aware [timelines](docs/architecture/README.md#browser-timeline)
-  with [viewport rendering for dense vertical views](docs/architecture/timeline-levels.md)
-  and [named calendar tracks with compact vertical church headers, relationship captions and trunk drill](docs/architecture/timeline-levels.md#named-lineage).
-  Show evidence-backed [relationship networks](docs/architecture/network.md).
-- Show hierarchical [pie and donut charts](docs/architecture/README.md#browser-pie),
-  fixed-scale [bars with inline sources](docs/architecture/bars.md),
-  [geographic globes](docs/architecture/globe.md), and ordinal
-  [lineage charts](docs/architecture/lineage.md).
+  with [exact saved-range restoration](docs/architecture/README.md#restoring-a-saved-timeline-range),
+  [viewport rendering for dense vertical views](docs/architecture/timeline-levels.md)
+  and [named calendar tracks with compact vertical church headers, qualified merger labels, relationship captions, trunk drill and an on-screen list filter](docs/architecture/timeline-levels.md#named-lineage).
+  See the [timeline architecture](docs/architecture/README.md#browser-timeline) for the calendar tick input contract.
+  Show evidence-backed [relationship networks](docs/architecture/network.md)
+  with [dated layouts that preserve source records](docs/architecture/network.md#network-over-time).
+- Show hierarchical [pie and donut charts](docs/architecture/README.md#browser-pie)
+  with [scroll stories](docs/architecture/README.md#scroll-stories),
+  fixed-scale [bars with inline sources](docs/architecture/bars.md), [geographic globes](docs/architecture/globe.md),
+  and ordinal [lineage charts](docs/architecture/lineage.md).
 
 See the [documentation index](docs/README.md) for component contracts,
 experimental 3D, and host-configurable motion. Graphiti is a
 [private package preview](docs/library-guide.md#private-package-trial);
 see [validation and release limits](docs/validation.md) for measured evidence.
+Keyboard focus stays with the surviving or equivalent control during
+[globe updates](docs/architecture/globe.md),
+[timeline playback Stop](docs/architecture/README.md#timeline-playback), and
+[pie mode switches](docs/architecture/interactive-3d.md), including in shadow roots.
 
 ## Gallery
 
@@ -57,6 +64,8 @@ To open the gallery, run `npm run demo`, then visit `http://127.0.0.1:4173`
 in your browser. The command builds and serves the gallery locally; no
 account, backend setup, or deployment is needed. Stop it with Ctrl+C.
 You do not need Playwright's browser download for this step.
+See [timeline 3D fallback and retry](docs/architecture/interactive-3d.md#timeline-adapter)
+for what happens when WebGL2 is interrupted or unavailable.
 
 See the [development reference](docs/library-guide.md#development-reference)
 for browser checks and benchmarks, or [AGENTS.md](AGENTS.md) for contributor guidance.

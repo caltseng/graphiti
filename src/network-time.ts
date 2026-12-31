@@ -53,10 +53,7 @@ export function prepareNetworkTime<N extends NetworkNode, E extends NetworkEdge,
   for (const period of periods) {
     const observed = new Set(period.observedEdgeIds);
     // Keep every route in the layout so filtering cannot change the spacing of parallel edges.
-    const result = layoutNetworkInSlots({ ...data, nodes: data.nodes.map((node) =>
-      node.role === "peer" && Object.hasOwn(period.peerBands ?? {}, node.id)
-        ? { ...node, bandId: period.peerBands![node.id]! } : node,
-    ) }, options, reserved);
+    const result = layoutNetworkInSlots(data, options, reserved, period.peerBands);
     if (!result.ok) return result;
     const layout = result.value;
     const visible = ({ edge }: (typeof layout.edges)[number]) => observed.has(edge.id) || undated.has(edge.id);

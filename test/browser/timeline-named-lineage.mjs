@@ -50,18 +50,21 @@ async function connectorProbe(page, orientation, showLineageNote = true) {
     edges.push(...[1910, 1924, 1940, 1980].map((year, i) => ({
       id: `context-${i}`, source: `other-${i}`, target: `other-${20 + i}`, year, kind: "split",
     })));
-    const result = createTimeline({ nodes, edges }, {
-      lanes: { order: ["Harbor"], of: () => "Harbor" },
-      placementOf: node => ({ kind: "interval", start: date(node.year), end: { kind: "ongoing" } }),
-      edgePlacementOf: edge => ({ kind: "point", date: date(edge.year) }),
-      isStructural: () => true,
-    });
-    if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+    const makeModel = (nodes, edges) => {
+      const result = createTimeline({ nodes, edges }, {
+        lanes: { order: ["Harbor"], of: () => "Harbor" },
+        placementOf: node => ({ kind: "interval", start: date(node.year), end: { kind: "ongoing" } }),
+        edgePlacementOf: edge => ({ kind: "point", date: date(edge.year) }),
+        isStructural: () => true,
+      });
+      if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+      return result.value;
+    };
     const host = document.createElement("div");
     host.id = "connector-probe";
     host.style.setProperty("--gt-height", "calc(100dvh - 120px)");
     document.querySelector("main").prepend(host);
-    host.timeline = mountTimeline(host, result.value, {
+    host.timeline = mountTimeline(host, makeModel(nodes, edges), {
       nodeLabel: node => node.name, edgeLabel: edge => `Full recorded relationship ${edge.id}`,
       namedLineage: { defaultOrientation: orientation, eraNames: "full", showLineageNote }, inspector: false,
       presentationData: {
@@ -76,10 +79,94 @@ async function connectorProbe(page, orientation, showLineageNote = true) {
         ],
       },
     });
+    host.removeSource = () => host.timeline.update(makeModel(nodes.filter(node => node.id !== "source"),
+      edges.filter(edge => edge.source !== "source")));
   }, { orientation, showLineageNote });
   const host = page.locator("#connector-probe");
   await host.locator('[data-gt-reveal="overview"]').waitFor();
   return { host, plot: host.locator(".gt-viewport") };
+}
+
+for (const orientation of ["vertical", "horizontal"]) {
+  test(`Named On screen now follows rails, wires and model updates (${orientation}, P0-08)`, async t => {
+    const page = await pageFor(t, { viewport: { width: 1227, height: 870 }, deviceScaleFactor: 1.5 });
+    const { host, plot } = await connectorProbe(page, orientation);
+    await host.evaluate(el => document.body.replaceChildren(el));
+    const toggle = host.getByRole("button", { name: "Key and lists", exact: true });
+    const panel = host.getByRole("dialog", { name: "Key and lists" });
+    await toggle.click();
+    await panel.getByRole("button", { name: /^Harbor: New fellowships/ }).press("Enter");
+    await host.locator('[data-gt-reveal="churches"]').waitFor();
+    const cross = orientation === "vertical" ? "scrollLeft" : "scrollTop";
+    await plot.evaluate((el, cross) => {
+      const source = el.querySelector('[data-gt-lineage-node="source"]');
+      el[cross] = source[cross === "scrollLeft" ? "offsetLeft" : "offsetTop"];
+    }, cross);
+    await nextFrame(page);
+    const filter = panel.getByRole("checkbox", { name: /On screen now/ });
+    await filter.check();
+    const captureDir = process.env.GRAPHITI_LINEAGE_CAPTURES;
+    if (captureDir) {
+      await mkdir(captureDir, { recursive: true });
+      await page.mouse.move(0, 0);
+      await page.screenshot({ path: join(captureDir, `${orientation}-on-screen-now.png`) });
+    }
+    const row = (kind, id) => panel.locator(".gt-stubs li").filter({
+      has: page.locator(`button[data-gt-action='${JSON.stringify([kind, id])}']`),
+    });
+    const source = row("node", "source");
+    const wire = row("edge", "first");
+    const contextWire = row("edge", "context-0");
+    const count = async () => Number((await filter.evaluate(el => el.labels[0].textContent)).match(/\((\d+)\)/)[1]);
+    const visibleRows = panel.locator(".gt-stubs li:visible");
+    assert.ok(await source.isVisible());
+    assert.ok(await wire.isVisible());
+    assert.ok(await contextWire.isVisible());
+    assert.ok(await count() > 0);
+    assert.equal(await visibleRows.count(), await count());
+
+    await contextWire.locator("button[data-gt-action]").focus();
+    await plot.evaluate((el, cross) => { el[cross] = 100000; }, cross);
+    await nextFrame(page);
+    const endpoints = await contextWire.locator(".gt-show-endpoint").all();
+    assert.equal(endpoints.length, 2);
+    for (const endpoint of endpoints) {
+      await page.keyboard.press("Tab");
+      await nextFrame(page);
+      assert.ok(await endpoint.evaluate(el => el === document.activeElement));
+    }
+    await page.keyboard.press("Tab");
+    await nextFrame(page);
+    assert.ok(await contextWire.isHidden());
+    assert.equal(await visibleRows.count(), await count());
+
+    await plot.evaluate((el, cross) => { el[cross] = 0; }, cross);
+    await nextFrame(page);
+    const sourceButton = source.locator("button[data-gt-action]");
+    await sourceButton.focus();
+    await plot.evaluate((el, cross) => { el[cross] = 100000; }, cross);
+    await nextFrame(page);
+    assert.ok(await wire.isVisible(), "the wire still crosses the plot with its source offscreen");
+    assert.ok(await contextWire.isHidden());
+    assert.ok(await row("node", "first").isVisible());
+    assert.equal(await sourceButton.evaluate(el => el === document.activeElement), true);
+    assert.equal(await visibleRows.count(), await count() + 1);
+    await filter.focus();
+    await nextFrame(page);
+    assert.ok(await source.isHidden());
+    assert.equal(await visibleRows.count(), await count());
+
+    await plot.evaluate((el, cross) => { el[cross] = 0; }, cross);
+    await nextFrame(page);
+    assert.ok(await source.isVisible());
+    await sourceButton.focus();
+    await host.evaluate(el => el.removeSource());
+    await nextFrame(page);
+    assert.equal(await source.count(), 0);
+    assert.equal(await wire.count(), 0);
+    assert.equal(await filter.evaluate(el => el === document.activeElement), true);
+    assert.equal(await visibleRows.count(), await count());
+  });
 }
 
 for (const [width, height] of [[1440, 900], [1227, 870], [390, 844], [844, 390]]) {
@@ -599,9 +686,8 @@ test("A narrow horizontal overview keeps adjacent full captions beside an open h
   }
 });
 
-test("A merger note keeps qualified predecessors distinct from confirmed ones", async t => {
-  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
-  await page.evaluate(async () => {
+async function mountQualifiedMergers(page, named = true) {
+  await page.evaluate(async named => {
     const { createTimeline } = await import("/dist/timeline.js");
     const { mountTimeline } = await import("/dist/timeline-browser.js");
     const date = year => ({ value: String(year) });
@@ -625,14 +711,22 @@ test("A merger note keeps qualified predecessors distinct from confirmed ones", 
     host.id = "qualified-mergers";
     document.querySelector("main").prepend(host);
     host.timeline = mountTimeline(host, timeline.value, {
-      nodeLabel: node => node.id, inspector: false, namedLineage: { defaultOrientation: "horizontal" },
+      nodeLabel: node => node.id, ...(named ? { namedLineage: { defaultOrientation: "horizontal" } } : {}),
+      edgeLabel: edge => edge.source === "Coastal" ? "Coastal reportedly joined Union" :
+        edge.source === "Eastern" ? "is tentatively associated with" :
+        edge.source === "Western" ? "Western merged into Union" : "",
       presentationData: {
         eras: [{ lane, title: "Union era", start: date(1980), end: date(2009) }],
         relationshipPhrase: edge => edge.phrase,
       },
     });
-  });
-  const host = page.locator("#qualified-mergers");
+  }, named);
+  return page.locator("#qualified-mergers");
+}
+
+test("Named merger wording keeps qualified predecessors distinct across surfaces", async t => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  const host = await mountQualifiedMergers(page);
   await host.getByRole("button", { name: "Networks", exact: true }).press("Enter");
   await host.getByRole("button", { name: "Union era", exact: true }).press("Enter");
   const note = host.locator('[data-gt-lineage-node="Union"] .gt-named-note');
@@ -641,15 +735,67 @@ test("A merger note keeps qualified predecessors distinct from confirmed ones", 
     "Merged from Western; Central, Eastern, and Harbor may have merged into Union; " +
     "Unconfirmed: Coastal is reported to have joined Union; Unconfirmed: Inland joined Union");
   assert.equal(await host.locator('[data-gt-lineage-node="Inland"] .gt-named-note').textContent(), "Unconfirmed: Joined Union");
-  for (const [source, phrase] of [
+  const cases = [
     ["Western", "merged into"], ["Central", "may have merged into"], ["Eastern", "may have merged into"],
     ["Harbor", "may have merged into"], ["Coastal", "Unconfirmed: is reported to have joined"], ["Inland", "Unconfirmed: joined"],
-  ]) {
+  ];
+  const titles = new Map();
+  for (const [source, phrase] of cases) {
     await host.evaluate((el, id) => el.timeline.setView({ ...el.timeline.getView(), selection: { kind: "node", id } }), source);
     await nextFrame(page);
     const text = await host.locator(`[data-gt-connection="${source}-union"] .gt-named-wire-caption text`).allTextContents();
     assert.ok(text.join(" ").includes(`${phrase} \u2192 Union`), `${source}: ${text.join(" ")}`);
+    titles.set(source, await host.locator(`[data-gt-lineage-edge="${source}-union"] + .gt-named-wire-hit title`).textContent());
   }
+  await host.getByRole("button", { name: "Key and lists", exact: true }).click();
+  const row = source => host.locator(`.gt-transition button[data-gt-list-key="${source}-union"]`);
+  const listed = await Promise.all(cases.map(async ([source]) => (await row(source).textContent()).split(" \u00b7 ")[1]));
+  await row("Inland").scrollIntoViewIfNeeded();
+  await capture(host.locator(".gt-lists"), "horizontal", "named-merger-list");
+  await host.evaluate(el => el.timeline.setView({
+    ...el.timeline.getView(), selection: { kind: "edge", id: "Harbor-union" },
+  }));
+  await row("Harbor").press("F2");
+  const inspector = host.getByRole("region", { name: "Timeline selection details" });
+  const details = inspector.getByRole("heading").first();
+  await details.waitFor();
+  await capture(inspector, "horizontal", "named-merger-details");
+  assert.equal(await details.textContent(), "Relationship: may have merged into");
+  for (const [i, [source, phrase]] of cases.entries()) {
+    const prefix = phrase.startsWith("Unconfirmed: ") ? "Unconfirmed: " : "";
+    const sentence = `${prefix}${source} ${phrase.slice(prefix.length)} Union`;
+    assert.equal(listed[i], source === "Eastern" ? "Eastern is tentatively associated with Union." : `${sentence}.`);
+    assert.equal(titles.get(source).split(" \u00b7 ")[0],
+      source === "Coastal" ? "Coastal reportedly joined Union" :
+        source === "Eastern" ? "is tentatively associated with" : sentence);
+  }
+  await host.evaluate(el => el.timeline.setView({
+    ...el.timeline.getView(), selection: { kind: "node", id: "Union" },
+  }));
+  await host.locator('[data-gt-lineage-node="Union"]').press("F2");
+  await inspector.getByRole("heading", { name: "Union", exact: true }).waitFor();
+  const eastern = inspector.getByRole("button", { name: /Eastern.*is tentatively associated with/ });
+  assert.match(await eastern.textContent(), /is tentatively associated with/);
+  assert.equal(await inspector.locator(".gt-story-phrase").textContent(), "merged into");
+});
+
+test("Enabling named lineage qualifies already-open merger details and list rows", async t => {
+  const page = await pageFor(t, { viewport: { width: 1440, height: 900 } });
+  const host = await mountQualifiedMergers(page, false);
+  await host.getByRole("button", { name: "Key and lists", exact: true }).click();
+  await host.evaluate(el => el.timeline.setView({
+    ...el.timeline.getView(), selection: { kind: "edge", id: "Harbor-union" },
+  }));
+  const row = host.locator('.gt-transition button[data-gt-list-key="Harbor-union"]');
+  assert.match(await row.textContent(), /Harbor Merged into Union/);
+  await row.press("F2");
+  const heading = host.getByRole("region", { name: "Timeline selection details" }).getByRole("heading").first();
+  assert.equal(await heading.textContent(), "Relationship: Merged into");
+  assert.equal(await heading.evaluate(el => el === document.activeElement), true);
+  await host.evaluate(el => el.timeline.setNamedLineage({ defaultOrientation: "horizontal" }));
+  await row.filter({ hasText: "Harbor may have merged into Union" }).waitFor();
+  assert.equal(await heading.textContent(), "Relationship: may have merged into");
+  assert.equal(await heading.evaluate(el => el === document.activeElement), true);
 });
 
 for (const orientation of ["horizontal", "vertical"]) for (const [width, height] of [[1440, 900], [1227, 870], [390, 844], [844, 390]]) {

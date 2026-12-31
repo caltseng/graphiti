@@ -96,7 +96,9 @@ and the browser `mountTimeline3D(host, model, options)`; load
   `onViewChange` without rebuilding geometry. In fallback, `reveal` selects
   the record but returns `false` because it cannot frame it, and `refreshTheme`
   saves the palette for the next scene. After context restoration, **Retry 3D**
-  uses the latest model, selection and palette, including a model the host
+  clears the mounted timeline's fallback status on success. The gallery
+  uses that status directly rather than announcing a second warning.
+  Retry uses the latest model, selection and palette, including a model the host
   supplied synchronously from `onFallback`. Nested model replacements report
   the final selection and domain changes once to `onViewChange`. If the initial
   scene could not be built, updating with a supported model starts 3D again if
@@ -139,6 +141,14 @@ and `onFallback`. The returned instance retains `getState`, `setState`,
 | `resetCamera()` | Refit at yaw 0.18, pitch 0.85 radians; unlike semantic `reset()`, does not leave the drill path. |
 | `locate(id)` | Project a current sector's anchor into canvas CSS pixels. This is not a visibility/pick guarantee; occluded anchors and tiny sectors still use the list. |
 | `buildPieScene(panel, radii?, highlightedId?)` | Pure triangle meshes/bounds/reset pose and category anchors. Invalid radii or excess tessellation throw `RangeError`; model diagnostics remain on the existing model/mount results. |
+
+Mode switches preserve focus on visible controls. The detail panel changes
+layout without moving in the DOM, preserving focus even inside a custom
+detail component's shadow root. If the focused control within the
+pie is hidden or removed, focus moves to the matching exact-value row for a
+category callout, otherwise to the highlighted or first row. Focus outside
+the pie is left alone, including in open and
+closed shadow roots.
 
 - **Geometry.** Model angles map clockwise from twelve o'clock to the XZ
   plane at unit outer radius; arbitrary valid radii supply only the hole ratio.

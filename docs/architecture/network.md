@@ -676,8 +676,9 @@ Graphiti does not derive observations from labels, dates or missing evidence.
 An edge listed in any period is dated and only appears in the periods listing
 it. An edge listed in none is undated, stays available and is labeled as such.
 An omitted peer override uses its snapshot band, not the preceding period's band.
-The picker and inspector reflect the displayed marks; evidence keys and custom
-details still refer to the supplied source records and snapshot observation.
+The picker and inspector reflect the displayed band. Presentation, selection
+and details callbacks receive the original records and snapshot observation:
+the peer's `bandId` remains its snapshot value, even when its placement changes.
 
 The native slider steps through the supplied periods; `view.setDate(isoDate)`
 selects an exact period and returns `false` without changing the view when that

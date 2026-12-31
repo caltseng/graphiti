@@ -504,10 +504,10 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   controls.append(button(doc, "Zoom in", () => centerZoom(1.35), signal), button(doc, "Zoom out", () => centerZoom(1 / 1.35), signal),
     button(doc, "Fit map", fit, signal));
 
-  const bandLabel = (node: N) => layout.bands.find(({ id }) => id === node.bandId)?.label;
+  const bandLabelsByNode = new Map<string, string>();
   const hostLabel = (entry: NetworkSelection<N, E>) => options.selectionLabel?.(entry, layout.observation)?.trim() || undefined;
   function nodeLabel(node: N) {
-    const band = bandLabel(node);
+    const band = bandLabelsByNode.get(node.id);
     const role = nodeRoles[node.role];
     return `${node.label} [${node.id}] - ${band && node.role === "thread" ? `${role}; ${band}` : band ?? role}`;
   }
@@ -656,6 +656,10 @@ export function mountNetworkView<N extends NetworkNode, E extends NetworkEdge, O
   function render(spatialScene?: NetworkScene, animate = false) {
     const focused = activeIn(root);
     const hadDetailsFocus = focused !== null && inspector.contains(focused);
+    bandLabelsByNode.clear();
+    for (const { label, members } of layout.bands) {
+      for (const { node } of members) bandLabelsByNode.set(node.id, label);
+    }
     observation.textContent = options.describeObservation?.(layout.observation) ?? `Observation: ${layout.observation.id}`;
     empty.hidden = layout.nodes.length > 0;
     const hasBandedThreads = layout.bands.some(({ members }) => members.some(({ node }) => node.role === "thread"));

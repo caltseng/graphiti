@@ -6,8 +6,8 @@ import { glyphFor } from "./timeline-glyph.js";
 import type { PlotAction, PlotLabel, PlotMarks } from "./timeline-plot-contract.js";
 import { cubicCurve, placeRouteLabel, routeLabelOverlaps, type PathGeometry } from "./timeline-route-plot.js";
 import { columnCurve } from "./timeline-vertical.js";
-import { timeScale, type LabelSize, type Point, type Timeline, type TimelineEdge,
-  type TimelineView, type layoutTimeline } from "./timeline.js";
+import { renderTimeScale } from "./timeline-viewport.js";
+import type { LabelSize, Point, Timeline, TimelineEdge, TimelineView, layoutTimeline } from "./timeline.js";
 import type { NormalizedPlacement } from "./temporal.js";
 import type { PlotVisibility } from "./timeline-visibility.js";
 
@@ -232,7 +232,7 @@ export function planDetailRelationships<N extends GraphNode, E extends GraphEdge
 ) {
   const vertical = view.orientation === "vertical";
   const point = (along: number, cross: number): Point => vertical ? { x: cross, y: along } : { x: along, y: cross };
-  const scale = timeScale(view.domain, length);
+  const scale = renderTimeScale(view.domain, length);
   const marks = detailMarks(layout);
   const lanes = new Map(detail.timeline.nodes.filter((n) => n.bounds).map((n) => [n.record.id, n.lane]));
   const bands = new Map(layout.laneBands.map((b) => [b.id, b]));

@@ -1,6 +1,6 @@
 import type { GraphEdge, GraphNode } from "./index.js";
 import type { LabelSize, Timeline, TimelineEntry, TimelineMark, TimelineView, layoutTimeline } from "./timeline.js";
-import { timeScale } from "./timeline-viewport.js";
+import { renderTimeScale } from "./timeline-viewport.js";
 import { glyphFor } from "./timeline-glyph.js";
 import { describeDate, describeMonthDate, describePlacement } from "./timeline-annotations.js";
 import { decorateDetailGroup } from "./timeline-groups.js";
@@ -67,8 +67,7 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
   sourcePitch = yearSourcePitch,
 ) {
   const vertical = view.orientation === "vertical";
-  const scale = timeScale(view.domain, length);
-  const pixels = length / (view.domain.end - view.domain.start);
+  const scale = renderTimeScale(view.domain, length);
   const lanes = new Map(timeline.lanes.map(id => [id, [] as Member<N>[]]));
   for (const node of timeline.nodes) if (node.bounds) lanes.get(node.lane)?.push({ ...node, bounds: node.bounds });
   const edges = new Map<string, typeof timeline.edges[number][]>();
@@ -130,7 +129,7 @@ export function anchoredLayout<N extends GraphNode, E extends GraphEdge>(
         activeLane = start.lane;
         slots.length = 0;
       }
-      const at = (start.bounds.start - view.domain.start) * pixels;
+      const at = scale.project(start.bounds.start);
       const end = at + (measuredPacking ? alongSize(sizes[i]!) : width);
       const room = rooms.get(start.lane);
       const depth = room === undefined ? 0 : crossSize(sizes[i]!);

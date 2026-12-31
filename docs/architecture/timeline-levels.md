@@ -79,6 +79,9 @@ Enabling lineage tracing repaints the selected node's continuation strokes.
 
 Pass `namedLineage: {}` to `mountTimeline` for named tradition, era and record
 tracks in the calendar presentation, or omit it to keep the existing layout.
+In Key and lists, **On screen now** uses the actual visible record rails and
+relationship wires, not overview headers or era bands. Named paints refresh the
+shared index and filter after camera, cross-scroll and model changes.
 `setNamedLineage(options)` replaces the options without remounting. The
 `TimelineNamedLineageOptions` type is exported from `graphiti/timeline-browser`.
 
@@ -105,6 +108,12 @@ thresholds. Earlier continuing records keep their full names and dates. See
 Named-calendar connectors paint horizontal, wrapping captions on their visible
 segments. A caption combines `relationshipPhrase`, then `edgeTypeLabel`, then
 the edge kind with the destination `shortLabel` (falling back to `nodeLabel`).
+Named-lineage merger captions, generated connector titles, selection details, and
+list entries say `may have merged into` for a reference merger without a more
+specific phrase, and `merged into` for a definite merger. Reference mergers
+retain custom phrases, marked `Unconfirmed:` unless the phrase already uses
+`may have merged into`. Explicit host connector or detail titles remain intact;
+the list also retains a host title when no relationship phrase is supplied.
 It includes the source short/full name unless that source's complete, readable
 header is already visible. At overview, curated landmarks use their supplied
 name; member-level captions never prefix a duplicate landmark sentence. The full
@@ -415,7 +424,7 @@ result is cached.
 | D3 | `timeline-route-plot.ts`: `renderTimelineRoutes` receives the original route/edge identities, label obstacles and drawing layers; keeps continuations and overflow as typed results. |
 | D4 | `timeline-months.ts`: `timelineAxis`, `layoutTimeAnnotations`, `renderTimeAnnotations` and `renderTimeAxis` own period/event layout and the background/axis pass before marks and routes. Vertical columns begin after the reserved event and period cross-space. |
 | V | `timeline-vertical.ts`: `usesVerticalColumns`, `narrowDetailOrientation`, `packVerticalLabels`, `layoutVerticalColumns` and `renderVerticalMark`/`columnCurve`. Vertical detail places time downward at one proportional pixels-per-day scale; every visible lane has 12px lifespan tracks plus shared card columns. The layout can exceed the viewport width without repeating the time axis or dropping lanes. Marks keep the true projected start (`origin.y`); leaders join anchor to card. Exact sets from `detailMembership` stack at decades only when complete in view. |
-| S | `timeline-story.ts`: `selectedStory` derives membership from the timeline's structural edges; `storyEmphasis` marks plot actions, mark groups and detail routes `member` or `quiet`, and detail routes bundle story and non-story edges separately so a story edge is never quieted by its siblings; `storySentences` builds the inspector panel from original edges through the existing edge action. Active only with host `presentationData`. |
+| S | `timeline-story.ts`: `selectedStory` builds ordered structural neighbor lists in one pass for ancestor and descendant walks. It retains the original structural edge order for contributor discovery and edge collection. `storyEmphasis` marks plot actions, mark groups and detail routes `member` or `quiet`, and detail routes bundle story and non-story edges separately so a story edge is never quieted by its siblings; `storySentences` builds the inspector panel from original edges through the existing edge action. Active only with host `presentationData`. |
 | PO | `timeline-phone-overview.ts`: uses overview geometry, complete normalized record dates and the existing action contract. The list owns the controls; ordinary wheel/touch vertical movement scrolls the page. |
 
 ### Detail card dates

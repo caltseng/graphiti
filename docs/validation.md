@@ -15,6 +15,17 @@ evaluation.
 | [Fixed bars](spec/bars-component-requirements.md) | BAR-A through BAR-H cover fixed scales, unplotted values, exact strings and reasons, both orientations at 360/768/1280px, table access and forced colors. | No screen-reader, physical-device, WCAG-conformance, cross-engine, supported category-count or latency claim. |
 | [Interactive 3D](spec/interactive-3d-requirements.md) | Per-chart 3D-T/P/N suites and the [integrated gallery suite](#integrated-3d-gallery-acceptance) cover 3D-01 through 3D-06. Hosted SwiftShader Chromium met the [3D benchmark targets](#3d-benchmark). | Experimental. No physical-touch, screen-reader, cross-engine, hardware-GPU or real-display evidence. No capacity beyond the measured gallery fixtures. |
 
+The Chromium keyboard-focus regressions cover the [globe feature list](../test/browser/globe.mjs),
+[timeline Stop](../test/browser/timeline-playback.mjs), and [pie mode switches](../test/browser/pie-3d.mjs)
+in light DOM and open and closed shadow roots. They check the surviving or
+equivalent control, including focus in a nested closed-shadow pie detail, and
+confirm that focus outside the mount stays put.
+
+The quick Windows Chromium 145 / SwiftShader run after the focus changes met
+the [3D benchmark targets](#3d-benchmark) for all six gallery exhibits:
+worst orbit frame p95 16.8 ms, worst 3D selection p95 35.8 ms, and longest cold
+switch 104.3 ms. Quick mode uses one cold switch and two selections per exhibit.
+
 The [Scenario E Chromium regression](../test/browser/timeline-touch.mjs) batches
 contact changes before a paint. A stationary sample after adding the second
 finger changed the baseline span from 58,258 to about 53,943 days; the regression
@@ -602,6 +613,7 @@ quarantine log shows the exact probe passing; a green job alone is not evidence.
 | Quarantined probe | Observed symptom | Hosted evidence |
 | --- | --- | --- |
 | Vertical production motion (M0) | 52-53 ms task against the 50 ms limit; frame p95 met budget | [Failure](https://github.com/caltseng/graphiti/actions/runs/49954820137), [failure](https://github.com/caltseng/graphiti/actions/runs/49954798497), [fresh pass](https://github.com/caltseng/graphiti/actions/runs/49974307089) |
+| Vertical production calendar responsiveness (N) | Wheel zoom painted in 109.3 ms against a 100 ms limit on AMD EPYC 7763; its 80 ms task met the 150 ms limit | [Failure](https://github.com/caltseng/graphiti/actions/runs/52855887308/job/163624901783), [same-head rerun passed](https://github.com/caltseng/graphiti/actions/runs/52855887308/attempts/2) |
 
 **Traced WWII curve clipping (L / M2)** is back in the required Chromium gate.
 In the [original failures](https://github.com/caltseng/graphiti/actions/runs/52350056637/job/161915113359)
@@ -1066,6 +1078,18 @@ relationship list, and **On screen now** filtered to its reported count. A
 second check hides both header buttons and reaches Key and lists with
 Shift+Tab from the plot.
 
+The [named calendar P0-08 regression](../test/browser/timeline-named-lineage.mjs)
+uses a synthetic Harbor drill at 1227x870 and 1.5 scale in both orientations.
+The initial count was zero before the fix despite visible rails and wires;
+afterward the list shows 11 rows in vertical view and 18 in horizontal view.
+The open list follows cross-scroll, retaining a wire that still crosses the
+plot while excluding one that has left it. A focused offscreen row remains
+until focus leaves without contributing to the count. Native Tab can move
+through a retained relationship row's endpoint controls; removing a focused
+record and its relationships refreshes the list and returns focus to the checkbox.
+The named-filter screenshot comparison covers this viewport, not 1440x900
+or phone width.
+
 In a host reserving 138px of page chrome (`height: calc(100vh - 138px)`), the
 frame grew from 460 to 693px at 1440x900, 408 to 663px at 1227x870 at 1.5 and
 307 to 597px on the phone once the footer (playback bar, key link and three
@@ -1136,6 +1160,13 @@ observer found no task of 50 ms or more in the sample.
 |---|---:|---:|---:|---:|---:|
 | Horizontal | 55 | 16.8 / — | 31.1 / 62.7 / 46.1 | — | 47.0 / 146.4 / 41.0 / 80.5 |
 | Vertical | 65 | 16.7 / — | 64.6 / 80.1 / 58.8 | 51 | 58.6 / 102.3 / 57.8 / 67.7 |
+
+## Selected story traversal (S)
+
+The long-chain regression in `test/timeline-level.test.mjs` counts reads of
+structural edge sources across story selection. On the same synthetic chain
+of 2,048 edges, selecting the middle node went from 4,204,544 source reads to
+8,192 after indexing neighbors. This measures operations, not browser latency.
 
 ## Timeline scale benchmark
 
@@ -1895,10 +1926,57 @@ capacity. See the integrated benchmark for gallery timings.
 
 ## Integrated 3D gallery acceptance
 
+Matched Chromium captures with real scrollbars measured the top of the Station
+Log plot in CSS pixels with all disclosures closed:
+
+| Viewport | Before | Compact header |
+| --- | ---: | ---: |
+| 1440 × 900 | 1167 | 130 (14.4%) |
+| 1227 × 870 at 1.5× device scale | 1155 | 130 (14.9%) |
+| 390 × 844 | 1574 | 251 (29.8%) |
+
+On desktop and phone, Tab reaches the theme, help, motion settings and existing
+2D / 3D switch; Enter or Space opens a disclosure and Escape closes it without
+shifting the plot. The Station Log keeps its camera controls in a compact toolbar
+and puts interpretation guidance in **Explore in 3D** instead of above the canvas.
+The integrated browser check measured the 3D canvas at 126 CSS pixels from the
+top at both desktop sizes (14.0% and 14.5%), and 320 pixels at the emulated touch
+width; it also uses Tab and End to reach the interpretation caveat on a phone.
+These are browser checks, not assistive-technology testing.
+
+The isolated quick 3D benchmark at 1280x900 (headless Chromium 145, SwiftShader)
+passed the interaction checks for all six workloads across the five exhibits.
+The Station Log's cold switch was 135.1 ms before and 141.4 ms after; orbit
+frame interval p95 was 16.8 ms in both runs, and selection p95 was 46.0 ms before
+and 48.1 ms after. Across workloads after the change, the maxima were 141.4 ms,
+16.8 ms and 52.4 ms respectively (targets: 1000 ms, 33 ms and 100 ms).
+The baseline's solid-pie orbit moved but missed the draw-count check; the first
+changed run, concurrent with browser tests, missed five draw-count checks and
+the recency selection target. These short software-rendered samples do not
+establish a performance trend or physical-device latency.
+
+After the compact camera toolbar change, an isolated full run in the same
+headless setup passed all six workloads. The highest p95 results across
+workloads were 95.0 ms for cold switches, 16.8 ms for orbit frame intervals,
+and 48.6 ms for selection.
+
 `npm run test:browser:gallery-3d` drives all five 3D exhibits in the
 `Graphiti timeline Chromium` check. It covers independent camera controls,
 selection across modes, responsive layout in both themes, emulated touch,
 WebGL2-unavailable and context-loss fallback, explicit retry and teardown.
+The Station Log retry probe forces context loss, a failed renderer retry, and
+recovery. Chromium reports two live warning regions on the original gallery
+and one stale region after recovery; with the fix, there is one warning during
+fallback and none after recovery. The probe also uses the list and switches
+to 2D, retaining selection through recovery. This checks the browser's live
+region markup, not announcement timing in a screen reader.
+
+The quick Windows Chromium 145 / SwiftShader run with the updated gallery
+layout met the benchmark targets for all six 3D modes. The two timelines
+measured 66.7-102.4 ms cold switch, 16.7-16.8 ms orbit frame interval p95,
+and 27.2-28.0 ms 3D selection p95. This was one cold switch and two 3D
+selections per mode, not a release benchmark.
+
 The timeline Chromium suite also mounts 9,000 dated points (324,255
 vertices against the 300,000 limit) into initial fallback. It checks distinct
 catalogue selections and host callbacks, a theme change, Reveal without a

@@ -124,10 +124,67 @@ async function emptyPoint(page, exhibit) {
   throw new Error(`${exhibit.name}: no uncovered canvas point`);
 }
 
+test("Gallery header keeps the plot in view and exposes help by keyboard at desktop and phone widths", async (t) => {
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 1227, height: 870 }, { width: 390, height: 844 }]) {
+    const phone = viewport.width === 390;
+    const page = await open(t, { viewport, reducedMotion: "reduce", hasTouch: phone, deviceScaleFactor: viewport.width === 1227 ? 1.5 : 1 });
+    const plot = page.locator("#station-log .gt-surface");
+    const guide = page.locator(".explore-3d");
+    const summary = page.locator(".atlas-actions summary").filter({ hasText: "Explore in 3D" });
+    const motion = page.locator("#motion-panel summary");
+    const heading = page.getByRole("heading", { level: 1, name: "Coastal Signal Atlas" });
+    assert.equal(await heading.count(), 1);
+    assert.equal(await page.getByRole("heading", { level: 1 }).count(), 1);
+    const before = (await plot.boundingBox()).y;
+    const budget = viewport.height * (phone ? .5 : .15);
+    assert.ok(before <= budget, `2D plot starts at ${before}px`);
+    assert.equal(await guide.isHidden(), true);
+    await page.keyboard.press("Tab");
+    assert.equal(await page.getByRole("button", { name: "Dark theme" }).evaluate(el => el === document.activeElement), true);
+    await page.keyboard.press("Tab");
+    assert.equal(await summary.evaluate(el => el === document.activeElement), true);
+    await page.keyboard.press("Enter");
+    await guide.getByRole("heading", { name: "Explore in 3D" }).waitFor();
+    assert.match(await guide.textContent(), /arrow keys[\s\S]*presentation only/);
+    assert.equal((await plot.boundingBox()).y, before, "opening help does not shift the plot");
+    await page.keyboard.press("Tab");
+    assert.equal(await guide.evaluate(el => el === document.activeElement), true);
+    if (phone) {
+      await page.keyboard.press("End");
+      await page.waitForFunction(() => {
+        const panel = document.querySelector(".explore-3d");
+        const note = panel.querySelector(".explore-note").getBoundingClientRect();
+        const bounds = panel.getBoundingClientRect();
+        return panel.scrollTop > 0 && note.top >= bounds.top && note.bottom <= bounds.bottom;
+      });
+    }
+    await page.keyboard.press("Escape");
+    assert.equal(await guide.isHidden(), true);
+    await page.keyboard.press("Tab");
+    assert.equal(await motion.evaluate(el => el === document.activeElement), true);
+    await page.keyboard.press("Space");
+    await page.keyboard.press("Tab");
+    assert.equal(await page.getByLabel("Motion level").evaluate(el => el === document.activeElement), true);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Tab");
+    assert.equal(await modeButton(page, exhibits[0], "2D").evaluate(el => el === document.activeElement), true);
+    await page.keyboard.press("Tab");
+    assert.equal(await modeButton(page, exhibits[0], "3D").evaluate(el => el === document.activeElement), true);
+    await page.keyboard.press("Enter");
+    const canvas = page.locator(`${exhibits[0].stage} canvas`);
+    await canvas.waitFor();
+    const spatialTop = await canvas.evaluate(el => el.getBoundingClientRect().top + scrollY);
+    t.diagnostic(`${viewport.width}x${viewport.height}: plot starts at ${before}px in 2D and ${spatialTop}px in 3D`);
+    assert.ok(spatialTop <= budget, `3D plot starts at ${spatialTop}px`);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), await page.evaluate(() => document.documentElement.clientWidth));
+    await page.keyboard.press("Tab");
+    assert.equal(await control(page, exhibits[0], "Orbit left").evaluate(el => el === document.activeElement), true);
+  }
+});
+
 test("3D-01/02/03/05/06: every gallery exhibit orbits, pans, zooms, resets and selects independently, then returns to 2D", async (t) => {
   const page = await open(t);
-  await page.locator(".explore-3d").getByRole("heading", { name: "Explore in 3D" }).waitFor();
-  await page.mouse.move(640, 200);
+  await page.mouse.move(40, 200);
   await page.mouse.wheel(0, 300);
   await page.waitForFunction(() => scrollY > 0);
 
@@ -135,7 +192,8 @@ test("3D-01/02/03/05/06: every gallery exhibit orbits, pans, zooms, resets and s
     await enter(page, exhibit);
     const root = page.locator(exhibit.root);
     assert.equal(await page.locator(exhibit.flat).isHidden(), true, `${exhibit.name}: 2D yields to 3D`);
-    assert.ok(await root.getByText(/Drag to orbit[,;] Shift\+drag to pan/).first().isVisible(), `${exhibit.name}: help`);
+    const inlineHelp = root.getByText(/Drag to orbit[,;] Shift\+drag to pan/).first();
+    assert.equal(await inlineHelp.isVisible(), exhibit !== exhibits[0], `${exhibit.name}: inline help visibility`);
     for (const name of [...cameraControls, exhibit.reset]) {
       assert.equal(await control(page, exhibit, name).count(), 1, `${exhibit.name}: ${name}`);
     }
@@ -257,7 +315,8 @@ test("3D-05/06: desktop, 320px and short landscape in both themes keep controls 
           colliding: rects.flatMap((a, j) => rects.slice(j + 1).filter((b) => overlaps(a, b))
             .map(() => buttons[j].textContent)),
           clipped: buttons.filter((node) => node.scrollWidth > node.clientWidth + 1).map((node) => node.textContent),
-          help: help.length > 0 && help.every((node) => !overlaps(node.getBoundingClientRect(), plot)),
+          helpCount: help.length,
+          helpOverlapsPlot: help.some((node) => overlaps(node.getBoundingClientRect(), plot)),
         };
       }, exhibit);
       assert.ok(layout.size[0] >= 200 && layout.size[1] >= 150, `${where}: usable plot ${layout.size}`);
@@ -265,7 +324,12 @@ test("3D-05/06: desktop, 320px and short landscape in both themes keep controls 
       assert.deepEqual(layout.coveringPlot, [], `${where}: no control covers the plot`);
       assert.deepEqual(layout.colliding, [], `${where}: controls do not overlap`);
       assert.deepEqual(layout.clipped, [], `${where}: control text fits`);
-      assert.equal(layout.help, true, `${where}: interaction help is visible beside the plot`);
+      if (i === 0) {
+        assert.equal(layout.helpCount, 0, `${where}: help is in the masthead disclosure`);
+      } else {
+        assert.ok(layout.helpCount > 0, `${where}: interaction help is visible beside the plot`);
+        assert.equal(layout.helpOverlapsPlot, false, `${where}: interaction help does not cover the plot`);
+      }
     }
   }
 });
@@ -322,11 +386,11 @@ test("3D-04: simultaneous context loss returns each exhibit to 2D/list once, the
   const page = await open(t);
   for (const exhibit of exhibits) await enter(page, exhibit);
   // With all five 3D stages mounted, a wheel outside every plot still scrolls the page.
-  const guide = page.locator(".explore-3d");
-  await guide.scrollIntoViewIfNeeded();
-  const guideBox = await guide.boundingBox();
+  const header = page.locator(".atlas-mast");
+  await header.scrollIntoViewIfNeeded();
+  const headerBox = await header.boundingBox();
   const scrolled = await page.evaluate(() => scrollY);
-  await page.mouse.move(guideBox.x + guideBox.width / 2, guideBox.y + guideBox.height / 2);
+  await page.mouse.move(headerBox.x + headerBox.width / 2, headerBox.y + headerBox.height / 2);
   await page.mouse.wheel(0, 240);
   await page.waitForFunction((before) => scrollY !== before, scrolled);
   await page.locator(exhibits[0].stage).focus();
@@ -374,6 +438,57 @@ test("3D-04: simultaneous context loss returns each exhibit to 2D/list once, the
   assert.equal(await evaluate(page, exhibits[0].selected), "shoal");
 });
 
+test("3D-04: timeline gallery has one warning through a failed retry and none after recovery", async (t) => {
+  const page = await open(t, {}, () => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
+      return type === "webgl2" && window.blockWebGL2 ? null : original.call(this, type, ...rest);
+    };
+  });
+  const exhibit = exhibits[0];
+  await enter(page, exhibit);
+  const root = page.locator(exhibit.root);
+  const canvas = root.locator("canvas");
+  const warnings = page.locator(exhibit.section).locator(':is([role="status"], [aria-live])')
+    .filter({ hasText: /3D (?:view |is )?unavailable/ });
+  const status = root.getByRole("status").filter({ hasText: /3D view unavailable/ });
+  const retry = root.getByRole("button", { name: "Retry 3D" });
+  await canvas.evaluate((element) => {
+    window.lostTimeline = element.getContext("webgl2").getExtension("WEBGL_lose_context");
+    window.lostTimeline.loseContext();
+  });
+  await status.filter({ hasText: "WebGL2 context lost" }).waitFor();
+  assert.equal(await warnings.count(), 1);
+
+  await page.evaluate(() => {
+    window.blockWebGL2 = true;
+    window.lostTimeline.restoreContext();
+  });
+  await retry.click();
+  await status.filter({ hasText: "WebGL2 is unavailable" }).waitFor();
+  assert.equal(await warnings.count(), 1);
+  assert.match(await status.textContent(), /list below; switch to 2D/);
+  assert.equal(await isActive(page, exhibit), false);
+
+  await root.locator(".gt-catalogue").getByRole("button", { name: /^Shoal Observatory\. / }).click();
+  await modeButton(page, exhibit, "2D").click();
+  await page.locator(`${exhibit.flat} .gt-surface`).waitFor();
+  assert.equal(await evaluate(page, exhibit.flatSelected), "shoal");
+  await modeButton(page, exhibit, "3D").click();
+
+  // Signal the next opportunity to retry after the simulated renderer failure.
+  await canvas.evaluate((element) => {
+    window.blockWebGL2 = false;
+    element.dispatchEvent(new Event("webglcontextrestored"));
+  });
+  await retry.click();
+  await page.locator(exhibit.stage).waitFor();
+  assert.equal(await isActive(page, exhibit), true);
+  assert.equal(await warnings.count(), 0);
+  assert.equal(await retry.isHidden(), true);
+  assert.equal(await evaluate(page, exhibit.selected), "shoal");
+});
+
 test("3D-04: without WebGL2, each 3D request explains once and keeps the 2D chart and list working", async (t) => {
   const page = await open(t, {}, () => {
     const original = HTMLCanvasElement.prototype.getContext;
@@ -386,7 +501,7 @@ test("3D-04: without WebGL2, each 3D request explains once and keeps the 2D char
       const button = modeButton(page, exhibit, "3D");
       if (await button.isEnabled()) await button.click();
     }
-    const message = page.locator(exhibit.section).getByText(/3D (view )?unavailable/);
+    const message = page.locator(exhibit.section).getByText(/3D (?:view |is )?unavailable/);
     await message.first().waitFor();
     assert.equal(await message.count(), 1, `${exhibit.name}: one explanation, even after a second request`);
   }

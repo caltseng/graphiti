@@ -54,8 +54,13 @@ test("3D-T/01/03/06: gallery 2D to 3D and back keeps selection and domain; canva
   assert.equal(await page.locator("#station-log").isHidden(), true);
   assert.equal(await modes.getByRole("button", { name: "3D" }).getAttribute("aria-pressed"), "true");
   assert.equal(await region.locator(".gt-inspector h3").textContent(), "Atlas Field Program");
-  await region.getByText("Drag to orbit, Shift+drag to pan").waitFor();
-  await region.getByText(/Time runs left to right at one constant scale\./).waitFor();
+  const help = page.locator("summary", { hasText: "Explore in 3D" });
+  await help.click();
+  const guide = page.getByRole("region", { name: "Explore in 3D" });
+  await guide.getByText(/Shift\+drag, two fingers/).waitFor();
+  await guide.getByText(/time keeps one scale while lanes recede into depth/).waitFor();
+  await page.keyboard.press("Escape");
+  await guide.waitFor({ state: "hidden" });
   assert.deepEqual(await page.evaluate(() => window.graphitiTimelines[0].spatial.getView()), flatView);
   assert.ok(await region.locator(".gt3d-tick:not([hidden])").count() > 0, "time ticks are drawn");
 

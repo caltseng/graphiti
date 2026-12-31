@@ -4,7 +4,7 @@ import type {
   TimelineNode, TimelineOrientation, TimelineView, layoutTimeline,
 } from "./timeline.js";
 import { glyphFor } from "./timeline-glyph.js";
-import { timeScale } from "./timeline-viewport.js";
+import { renderTimeScale } from "./timeline-viewport.js";
 import type { TimelineLevel } from "./timeline-level.js";
 import type { MarkRenderer } from "./timeline-plot-contract.js";
 import { describePlacement } from "./timeline-annotations.js";
@@ -127,7 +127,7 @@ export function layoutVerticalColumns<N extends GraphNode, E extends GraphEdge>(
 ): VerticalColumnLayout<N, E> {
   const { length, domain } = { length: options.length, domain: view.domain };
   if (!(length > 0) || !Number.isFinite(length)) throw new RangeError("Vertical columns need a positive time length.");
-  const scale = timeScale(domain, length);
+  const scale = renderTimeScale(domain, length);
   const project = (day: number) => scale.project(day);
   const within = (along: number) => Math.max(0, Math.min(length, along));
   const inView = (node: Placed<N>) => node.bounds.start < domain.end && (node.bounds.end > domain.start ||

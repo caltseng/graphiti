@@ -8,7 +8,8 @@ import { clampDomain, fitDomain, revealDomain, timeScale } from "./timeline-view
 import type { TimeDomain, TimelineOrientation, TimelineView } from "./timeline-viewport.js";
 
 export * from "./timeline-viewport.js";
-export * from "./timeline-calendar.js";
+export { calendarTicks, formatCalendarDay, formatCalendarRange, formatYear, snapCalendarDay } from "./timeline-calendar.js";
+export type { CalendarTick, CalendarTicks, CalendarUnit } from "./timeline-calendar.js";
 
 export interface TimelineOptions<N, E> {
   readonly placementOf: (node: N) => TemporalPlacement | undefined;

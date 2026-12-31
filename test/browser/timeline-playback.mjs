@@ -22,7 +22,7 @@ async function setup(page, motion, fakeClock = false) {
     const host = document.createElement("main");
     host.id = "playback-test";
     document.body.replaceChildren(host);
-    window.mountProbe = (motion, initialView) => mountTimeline(host, data.value, {
+    window.mountProbe = (motion, initialView, mount = host) => mountTimeline(mount, data.value, {
       motion, initialView, nodeLabel: ({ label }) => label, presentationData: { relationshipPhrase: ({ phrase }) => phrase },
     });
     window.probe = window.mountProbe(motion);
@@ -30,6 +30,38 @@ async function setup(page, motion, fakeClock = false) {
   if (fakeClock) await page.clock.runFor(64);
   else await nextFrame(page);
 }
+
+test("M1: playback Stop restores the header toggle only from inside playback", async (t) => {
+  const page = await pageFor(t);
+  await setup(page, { playback: true });
+  for (const mode of ["light", "open", "closed"]) {
+    const actual = await page.evaluate((mode) => {
+      const wrapper = document.createElement("div");
+      document.body.append(wrapper);
+      const tree = mode === "light" ? wrapper : wrapper.attachShadow({ mode });
+      const host = document.createElement("div");
+      const outside = document.createElement("button");
+      tree.append(host, outside);
+      const scope = host.getRootNode();
+      const chart = window.mountProbe({ playback: true }, undefined, host);
+      const toggle = host.querySelector(".gt-playback-toggle");
+      const strip = host.querySelector(".gt-playback");
+      const stop = [...strip.querySelectorAll("button")].find((button) => button.textContent.includes("Stop"));
+      chart.playback.play();
+      stop.focus();
+      stop.click();
+      const restored = strip.hidden && scope.activeElement === toggle;
+      chart.playback.play();
+      outside.focus();
+      chart.playback.stop();
+      const untouched = strip.hidden && scope.activeElement === outside;
+      chart.destroy();
+      wrapper.remove();
+      return { restored, untouched };
+    }, mode);
+    assert.deepEqual(actual, { restored: true, untouched: true }, mode);
+  }
+});
 
 test("M1: fit permits revealing the last card and a retained pan updates the playback camera", async t => {
   const page = await pageFor(t, { reducedMotion: "reduce" });
@@ -382,8 +414,8 @@ test("M1 with M4: hiding a lane while paused never shows masked future labels", 
   assert.deepEqual(report, { columns: true, seeked: true, masked: true, leaked: false, exited: true });
 });
 
-async function mountDated(page, dates, motion = { playback: true }) {
-  await page.evaluate(async ({ dates, motion }) => {
+async function mountDated(page, dates, motion = { playback: true }, domain) {
+  await page.evaluate(async ({ dates, motion, domain }) => {
     const { mountTimeline } = await import("/dist/timeline-browser.js");
     const { createTimeline } = await import("/dist/timeline.js");
     const data = createTimeline({
@@ -396,10 +428,30 @@ async function mountDated(page, dates, motion = { playback: true }) {
     const host = document.createElement("main");
     host.id = "playback-test";
     document.body.replaceChildren(host);
-    window.probe = mountTimeline(host, data.value, { motion, nodeLabel: ({ label }) => label });
-  }, { dates, motion });
+    const options = { motion, nodeLabel: ({ label }) => label };
+    const chart = mountTimeline(host, data.value, options);
+    if (!domain) {
+      window.probe = chart;
+      return;
+    }
+    const initialView = { ...chart.getView(), domain };
+    chart.destroy();
+    window.probe = mountTimeline(host, data.value, { ...options, initialView, initialViewDomain: "exact" });
+  }, { dates, motion, domain });
   await nextFrame(page);
 }
+
+test("M1: playback clips at the cursor in an exact sub-day range", async (t) => {
+  const page = await pageFor(t);
+  await mountDated(page, ["1900-01-01", "2024-01-01"], { playback: true }, { start: 0, end: 1e-306 });
+  assert.equal(await page.evaluate(() => window.probe.playback.seek(5e-307)), true);
+  const clip = await page.locator('clipPath[id^="gt-playback-clip-"] rect').evaluate((rect) => {
+    const matrix = new DOMMatrix(getComputedStyle(rect).transform);
+    return { leading: matrix.e / rect.width.baseVal.value, trailing: matrix.e / rect.width.baseVal.value + matrix.a };
+  });
+  assert.ok(clip.leading <= 0);
+  assert.ok(Math.abs(clip.trailing - 0.5) < 1e-6, `clip ends at ${clip.trailing} of the axis`);
+});
 
 for (const [precision, dates, position, steps] of [
   ["year", ["1054", "1100"], "1054", ["1054: Body 0", "1100: Body 1"]],

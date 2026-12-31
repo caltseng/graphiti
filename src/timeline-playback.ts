@@ -1,4 +1,4 @@
-import { button, el, svgEl } from "./dom.js";
+import { activeIn, button, el, svgEl } from "./dom.js";
 import type { GraphEdge, GraphNode } from "./index.js";
 import type { MotionController } from "./motion.js";
 import type { NormalizedPlacement } from "./temporal.js";
@@ -215,7 +215,7 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
     if (!controls) return;
     const hidden = !available || time === undefined;
     if (controls.strip.hidden !== hidden) {
-      const focused = controls.strip.contains(root.ownerDocument.activeElement);
+      const focused = controls.strip.contains(activeIn(controls.strip));
       controls.strip.hidden = hidden;
       if (hidden && focused) {
         (controls.toggle.isConnected && !controls.toggle.hidden ? controls.toggle : place.fallbackFocus())
@@ -273,8 +273,9 @@ export function bindTimelinePlayback<N extends GraphNode, E extends GraphEdge>(
     const amount = (day - domain.start) / (domain.end - domain.start);
     const { vertical, length, inset, marks } = plot;
     if (marks) {
-      // The leading edge must include the retained past, even while dragging backwards.
-      const past = Math.max(0, domain.start - (model?.extent?.start ?? domain.start)) / (domain.end - domain.start);
+      // Include the retained past while keeping the clip finite at sub-day scales.
+      const past = Math.min(4, Math.max(0, domain.start - (model?.extent?.start ?? domain.start)) /
+        (domain.end - domain.start));
       const origin = -cameraOffset - past * length;
       const axis = vertical ? "Y" : "X";
       controls.rect.style.transform = `translate${axis}(${origin}px) scale${axis}(${past + amount})`;

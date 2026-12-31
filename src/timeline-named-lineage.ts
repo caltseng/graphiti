@@ -1,11 +1,11 @@
 import { activeIn, button, el, svgEl } from "./dom.js";
 import type { GraphEdge, GraphNode } from "./index.js";
 import { describeDate, describePlacement, spokenPlacement, startDay } from "./timeline-annotations.js";
-import { calendarTicks, formatCalendarDay } from "./timeline-calendar.js";
+import { formatCalendarDay, viewportCalendarTicks } from "./timeline-calendar.js";
 import type { TimelineEra, TimelineHeadlineRelationship } from "./timeline-presentation.js";
 import type { Timeline, TimelineEdge, TimelineNode } from "./timeline.js";
 import { normalizeTemporal } from "./temporal.js";
-import { timeScale, type TimeDomain, type TimelineOrientation, type TimelineView } from "./timeline-viewport.js";
+import { renderTimeScale, type TimeDomain, type TimelineOrientation, type TimelineView } from "./timeline-viewport.js";
 
 export interface TimelineNamedLineageOptions {
   readonly reveal?: "eras-first" | "churches-by-era";
@@ -44,6 +44,13 @@ const mergerPhrase = (phrase: string, reference: boolean) => !phrase || phrase.t
 const qualification = (phrase: string, reference: boolean) =>
   reference && phrase.toLowerCase() !== possibleMerge ? "Unconfirmed: " : "";
 
+export function namedMergerWording(edge: TimelineEdge<GraphEdge>, supplied: string) {
+  if (!isMerger(edge.record.kind)) return undefined;
+  const reference = isReference(edge);
+  const phrase = mergerPhrase(supplied, reference);
+  return { phrase, qualifier: qualification(phrase, reference) };
+}
+
 export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
   viewport: HTMLElement, surface: HTMLElement, axis: HTMLElement, signal: AbortSignal,
   host: {
@@ -51,6 +58,7 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     visibleLanes: () => readonly string[];
     focus: (lane: string, domain: TimeDomain) => void;
     zoomEra: (domain: TimeDomain) => void;
+    onPaint: () => void;
     select: (id: string, control: HTMLElement) => void;
     label: (record: N) => string;
     shortLabel: (record: N) => string | undefined;
@@ -162,9 +170,9 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
       const { source, target } = edge.record;
       const supplied = host.phrase(edge.record)?.trim() || host.edgeType(edge.record)?.trim() || "";
       const phrase = supplied || edge.record.kind.replace(/[-_]/g, " ");
-      const reference = isReference(edge);
-      const captionPhrase = isMerger(edge.record.kind) ? mergerPhrase(supplied, reference) : phrase;
-      const qualifier = isMerger(edge.record.kind) ? qualification(captionPhrase, reference) : "";
+      const merger = namedMergerWording(edge, supplied);
+      const captionPhrase = merger?.phrase ?? phrase;
+      const qualifier = merger?.qualifier ?? "";
       const shortName = (id: string) => {
         const node = nodeById.get(id);
         return node ? host.shortLabel(node.record)?.trim() || host.label(node.record) : id;
@@ -173,7 +181,7 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
       const targetCaption = `${qualifier}${captionPhrase} \u2192 ${shortName(target)}`;
       const named = {
         edge, day,
-        name: host.edgeName(edge.record) ?? [nodeById.get(source), phrase, nodeById.get(target)]
+        name: host.edgeName(edge.record)?.trim() || qualifier + [nodeById.get(source), captionPhrase, nodeById.get(target)]
           .map(value => typeof value === "string" ? value : value ? host.label(value.record) : "").join(" "),
         caption: `${shortName(source)} \u00b7 ${targetCaption}`, targetCaption,
       };
@@ -571,7 +579,7 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     paintedOrientation = view.orientation;
     geometry = { inset, length };
     const offset = viewport[axis];
-    const scale = timeScale(view.domain, length);
+    const scale = renderTimeScale(view.domain, length);
     const at = (day: number) => inset + scale.project(day);
     const visible = tracks.filter(t => t.at + t.size >= offset - 40 && t.at <= offset + cross + 40);
     const visibleIds = new Set(visible.map(t => t.id));
@@ -593,7 +601,7 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
       parent.appendChild(node);
       return node;
     };
-    for (const { day, label } of calendarTicks(view.domain, length).ticks) {
+    for (const { day, label } of viewportCalendarTicks(view.domain, length).ticks) {
       const position = at(day);
       line(chart, position, position, offset, offset + cross, "gt-named-grid");
       const tick = el(doc, "span", "", label);
@@ -804,6 +812,7 @@ export function bindNamedLineage<N extends GraphNode, E extends GraphEdge>(
     chart.append(wireLayer, captionLayer);
     plot.replaceChildren(chart);
     updateHighlight();
+    host.onPaint();
   }
   function drawWireCaptions(items: WireCaption[], vertical: boolean, bounds: Box, crossings: Box[], obstacles: Box[]) {
     const occupied: Box[] = [];
