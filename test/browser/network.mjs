@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
+import { errors } from "playwright";
 import { useBrowser } from "./harness.mjs";
 import { assertCitations } from "./citations-helpers.mjs";
 import { compoundDashboard, focusDashboard, ringDashboard } from "./network-compound-fixture.mjs";
@@ -12,6 +13,28 @@ const open = useBrowser({
 
 const pickerFor = (root) => root.getByLabel("Find a node or relationship");
 const key = (kind, id) => JSON.stringify([kind, id]);
+
+async function focusRosterGroup(gateway, target, context) {
+  await gateway.focus();
+  const seen = new Set();
+  for (;;) {
+    const label = await gateway.getAttribute("aria-label");
+    assert.ok(label && !seen.has(label),
+      `${context}: keyboard roster did not reach ${target}; visited: ${[...seen].join("; ") || "none"}`);
+    if (label.includes(target)) return;
+    seen.add(label);
+    await gateway.press("ArrowRight");
+  }
+}
+
+async function waitForInitialNetworkFade(root, timeout = 6_000) {
+  try {
+    await root.locator("[data-network-fading]").first().waitFor({ state: "detached", timeout });
+  } catch (error) {
+    if (!(error instanceof errors.TimeoutError)) throw error;
+    throw new Error(`Initial network fade did not finish within ${timeout}ms before rapid scrubbing`, { cause: error });
+  }
+}
 const status = (root) => root.getByRole("status").textContent();
 const transform = (root) => root.locator(".gn-map svg > g").getAttribute("transform");
 const mapPoint = (map, x, y) => map.evaluate((e, [x, y]) => {
@@ -1338,9 +1361,7 @@ test("NET-M: a focused group's whole roster reads as a ring apart from the rest 
     await map.press("Escape");
     await map.press("Escape");
 
-    const gateway = map.locator(".gn-group-focus");
-    await gateway.focus();
-    while (!/Greece trip/.test(await gateway.getAttribute("aria-label"))) await gateway.press("ArrowRight");
+    await focusRosterGroup(map.locator(".gn-group-focus"), "Greece trip", label);
     assert.equal((await inspectFocus(map)).focused, true, `${label}: keyboard focus opens the view`);
     await page.keyboard.press("Tab");
     assert.equal(await page.locator(":focus").getAttribute("data-network-member"), "p0");
@@ -1731,14 +1752,34 @@ test("M10: disabled and off match the static mount; runtime enable, disable and 
     entered3D: true, spatialFallback: true, disabledInspectorFallback: true, spatialInspectorFallback: true });
 });
 
+test("Network checks report a missing keyboard roster group and a persistent initial fade", async (t) => {
+  const page = await open(t);
+  await page.setContent(`
+    <main><button aria-label="Book club"></button><span data-network-fading></span></main>
+    <script>
+      const gateway = document.querySelector("button");
+      gateway.addEventListener("keydown", (event) => {
+        if (event.key !== "ArrowRight") return;
+        gateway.ariaLabel = gateway.ariaLabel === "Book club" ? "Choir" : "Book club";
+      });
+    </script>
+  `);
+  await assert.rejects(focusRosterGroup(page.locator("button"), "Greece trip", "Synthetic roster"),
+    /keyboard roster did not reach Greece trip; visited: Book club; Choir/);
+  await assert.rejects(waitForInitialNetworkFade(page.locator("main"), 250),
+    /Initial network fade did not finish within 250ms before rapid scrubbing/);
+});
+
 test("M10: rapid scrubbing retargets opacity and stays within the largest network fixture budget", async (t) => {
   const page = await open(t, { viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" });
-  const slider = page.locator("#recency-map").getByRole("slider", { name: /Observation date/ });
+  const recency = page.locator("#recency-map");
+  const slider = recency.getByRole("slider", { name: /Observation date/ });
   await page.locator("#motion-panel summary").click();
   await page.getByLabel("networkTime", { exact: true }).check();
   await slider.focus();
   await slider.press("End");
   assert.match(await slider.getAttribute("aria-valuetext"), /2042-06-12/);
+  await waitForInitialNetworkFade(recency);
   const metrics = await page.evaluate(async () => {
     const root = document.querySelector("#recency-map");
     const slider = root.querySelector("input[type=range]");
@@ -1747,7 +1788,6 @@ test("M10: rapid scrubbing retargets opacity and stays within the largest networ
       slider.dispatchEvent(new Event("input", { bubbles: true }));
     };
     const frame = () => new Promise(requestAnimationFrame);
-    while (root.querySelector("[data-network-fading]")) await frame();
     const tasks = [];
     const observer = new PerformanceObserver((list) => tasks.push(...list.getEntries()));
     observer.observe({ type: "longtask" });
