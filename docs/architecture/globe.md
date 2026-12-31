@@ -69,7 +69,9 @@ features in order (at least two); revisits are allowed. Unknown or non-point
 IDs and antipodal legs throw before changing the chart. Add a waypoint for an
 antipodal leg. `setJourney(ids)` replaces and resets the itinerary without
 remounting; `setJourney(null)` clears it. Clear or replace the itinerary before
-an `update` that removes a referenced marker. Changing a stop's coordinates or
+an `update` that removes a referenced marker; such an update throws before it
+stops a glide, zoom settle or journey leg, and leaves the features, selection
+and itinerary unchanged. Changing a stop's coordinates or
 label resets the journey; an unrelated feature update stops any in-flight leg.
 
 Play explicitly with the itinerary's **Play journey** button or
@@ -93,7 +95,10 @@ motion off or reducing it in flight finishes the requested journey immediately.
 
 With `motion: { stories: true }`, `globe.story.set(steps, { triggers })`
 accepts steps whose `view` is a camera view and whose `selection` is a feature
-ID (or `null`). Entering a step selects the feature and flies the camera there
+ID (or `null`). A step view uses the same checks as `flyTo`: finite longitude,
+latitude from −90 to 90 inclusive and positive zoom. An invalid step rejects the
+whole set and keeps the current story, its controls and any running flight.
+Entering a step selects the feature and flies the camera there
 for 650 ms at motion level full; reduced motion and level off jump. Globe input
 stops a story flight where it is. Globe steps reject `highlights`. A step is
 resolved against the accepted features before anything changes: if its feature

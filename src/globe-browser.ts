@@ -709,6 +709,8 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     if (selected !== null && !snapshot.some(({ id }) => id === selected)) {
       throw new Error(`Unknown globe selection: ${selected}`);
     }
+    // Check the itinerary before touching motion so a rejected update leaves the chart as it was.
+    const nextItinerary = itinerary && journeyStops(itinerary.map(({ id }) => id), snapshot);
     // New data stops a coasting glide or pending zoom settle where it is.
     glide.stop();
     zoomSettle?.stop();
@@ -729,7 +731,6 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
       }
     }
     changes.stop();
-    const nextItinerary = itinerary && journeyStops(itinerary.map(({ id }) => id), snapshot);
     const previousItinerary = itinerary;
     const changedItinerary = nextItinerary && previousItinerary && nextItinerary.some(({ label, point }, index) => {
       const previous = previousItinerary[index]!;
@@ -804,9 +805,11 @@ export function mountGlobe(host: HTMLElement, options: GlobeOptions): GlobeHandl
     check(step, field, reject) {
       const target: unknown = step.view;
       if (target !== undefined) {
-        const { longitude, latitude, zoom } = (target ?? {}) as Partial<GlobeView>;
-        if (!(typeof target === "object" && target !== null && [longitude, latitude, zoom].every(Number.isFinite) && zoom! > 0)) {
-          reject(`${field}.view`, "Expected a finite { longitude, latitude, zoom } view.");
+        try {
+          if (typeof target !== "object" || target === null) throw new TypeError("Expected a view object");
+          adjustGlobeView(target as GlobeView, 0, 0);
+        } catch {
+          reject(`${field}.view`, "Expected a finite { longitude, latitude, zoom } view with latitude from -90 to 90.");
         }
       }
       const selected: unknown = step.selection;
