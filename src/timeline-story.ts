@@ -46,14 +46,27 @@ export function selectedStory<N extends GraphNode, E extends GraphEdge>(
 ): TimelineStory<E> | undefined {
   const nodes = new Map<string, TimelineNode<N>>(timeline.nodes.map((node) => [node.record.id, node]));
   if (!nodes.has(anchor)) return undefined;
-  const structural = timeline.edges.filter(({ structural }) => structural);
-  const walk = (forward: boolean) => {
+  const structural: TimelineEdge<E>[] = [];
+  const parents = new Map<string, string[]>();
+  const children = new Map<string, string[]>();
+  const add = (neighbors: Map<string, string[]>, from: string, to: string) => {
+    const entries = neighbors.get(from);
+    if (entries) entries.push(to);
+    else neighbors.set(from, [to]);
+  };
+  for (const edge of timeline.edges) {
+    if (!edge.structural) continue;
+    structural.push(edge);
+    const { source, target } = edge.record;
+    add(parents, target, source);
+    add(children, source, target);
+  }
+  const walk = (neighbors: ReadonlyMap<string, readonly string[]>) => {
     const reached = new Set<string>();
     const pending = [anchor];
     for (let id = pending.pop(); id !== undefined; id = pending.pop()) {
-      for (const { record } of structural) {
-        const [from, to] = forward ? [record.source, record.target] : [record.target, record.source];
-        if (from === id && to !== anchor && !reached.has(to)) {
+      for (const to of neighbors.get(id) ?? []) {
+        if (to !== anchor && !reached.has(to)) {
           reached.add(to);
           pending.push(to);
         }
@@ -62,8 +75,8 @@ export function selectedStory<N extends GraphNode, E extends GraphEdge>(
     return reached;
   };
   const members = new Map<string, TimelineStoryRole>([[anchor, "selected"]]);
-  for (const id of walk(false)) members.set(id, "ancestor");
-  for (const id of walk(true)) if (!members.has(id)) members.set(id, "descendant");
+  for (const id of walk(parents)) members.set(id, "ancestor");
+  for (const id of walk(children)) if (!members.has(id)) members.set(id, "descendant");
   const line = new Set(members.keys());
   for (const { record } of structural) {
     if (line.has(record.target) && !members.has(record.source)) members.set(record.source, "contributor");
