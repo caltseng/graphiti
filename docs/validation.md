@@ -15,6 +15,17 @@ evaluation.
 | [Fixed bars](spec/bars-component-requirements.md) | BAR-A through BAR-H cover fixed scales, unplotted values, exact strings and reasons, both orientations at 360/768/1280px, table access and forced colors. | No screen-reader, physical-device, WCAG-conformance, cross-engine, supported category-count or latency claim. |
 | [Interactive 3D](spec/interactive-3d-requirements.md) | Per-chart 3D-T/P/N suites and the [integrated gallery suite](#integrated-3d-gallery-acceptance) cover 3D-01 through 3D-06. Hosted SwiftShader Chromium met the [3D benchmark targets](#3d-benchmark). | Experimental. No physical-touch, screen-reader, cross-engine, hardware-GPU or real-display evidence. No capacity beyond the measured gallery fixtures. |
 
+The Chromium keyboard-focus regressions cover the [globe feature list](../test/browser/globe.mjs),
+[timeline Stop](../test/browser/timeline-playback.mjs), and [pie mode switches](../test/browser/pie-3d.mjs)
+in light DOM and open and closed shadow roots. They check the surviving or
+equivalent control, including focus in a nested closed-shadow pie detail, and
+confirm that focus outside the mount stays put.
+
+The quick Windows Chromium 145 / SwiftShader run after the focus changes met
+the [3D benchmark targets](#3d-benchmark) for all six gallery exhibits:
+worst orbit frame p95 16.8 ms, worst 3D selection p95 35.8 ms, and longest cold
+switch 104.3 ms. Quick mode uses one cold switch and two selections per exhibit.
+
 The [Scenario E Chromium regression](../test/browser/timeline-touch.mjs) batches
 contact changes before a paint. A stationary sample after adding the second
 finger changed the baseline span from 58,258 to about 53,943 days; the regression
@@ -1148,6 +1159,13 @@ observer found no task of 50 ms or more in the sample.
 |---|---:|---:|---:|---:|---:|
 | Horizontal | 55 | 16.8 / — | 31.1 / 62.7 / 46.1 | — | 47.0 / 146.4 / 41.0 / 80.5 |
 | Vertical | 65 | 16.7 / — | 64.6 / 80.1 / 58.8 | 51 | 58.6 / 102.3 / 57.8 / 67.7 |
+
+## Selected story traversal (S)
+
+The long-chain regression in `test/timeline-level.test.mjs` counts reads of
+structural edge sources across story selection. On the same synthetic chain
+of 2,048 edges, selecting the middle node went from 4,204,544 source reads to
+8,192 after indexing neighbors. This measures operations, not browser latency.
 
 ## Timeline scale benchmark
 

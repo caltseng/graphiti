@@ -574,6 +574,8 @@ Reduced motion jumps between dated steps without interpolation. Chart input
 pauses the sweep, and zoom/pan retains the paused date when it is still visible;
 when the visible span no longer contains it, the ordinary chart returns.
 Stop, model replacement, and turning playback off restore the ordinary chart.
+Stop returns focus from the hidden playback strip to **Play history**, including
+in open and closed shadow roots. Focus outside the strip is left alone.
 `setMotion({ playback: false })` or motion level `off` removes playback controls,
 listeners and scheduled work without remounting.
 

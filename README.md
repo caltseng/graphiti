@@ -15,7 +15,8 @@ Shared contracts do not require timeline-only fields or consumer-specific data.
   [viewport rendering for dense vertical views](docs/architecture/timeline-levels.md)
   and [named calendar tracks with compact vertical church headers, qualified merger labels, relationship captions, trunk drill and an on-screen list filter](docs/architecture/timeline-levels.md#named-lineage).
   See the [timeline architecture](docs/architecture/README.md#browser-timeline) for the calendar tick input contract.
-  Show evidence-backed [relationship networks](docs/architecture/network.md).
+  Show evidence-backed [relationship networks](docs/architecture/network.md)
+  with [dated layouts that preserve source records](docs/architecture/network.md#network-over-time).
 - Show hierarchical [pie and donut charts](docs/architecture/README.md#browser-pie)
   with [scroll stories](docs/architecture/README.md#scroll-stories),
   fixed-scale [bars](docs/architecture/bars.md), [geographic globes](docs/architecture/globe.md),
@@ -25,6 +26,10 @@ See the [documentation index](docs/README.md) for component contracts,
 experimental 3D, and host-configurable motion. Graphiti is a
 [private package preview](docs/library-guide.md#private-package-trial);
 see [validation and release limits](docs/validation.md) for measured evidence.
+Keyboard focus stays with the surviving or equivalent control during
+[globe updates](docs/architecture/globe.md),
+[timeline playback Stop](docs/architecture/README.md#timeline-playback), and
+[pie mode switches](docs/architecture/interactive-3d.md), including in shadow roots.
 
 ## Gallery
 
