@@ -134,6 +134,26 @@ test("P0-09: a remount restores an exact saved range only when requested", { tim
     stored: { start: extent.start, end: extent.start + 1 }, painted: { start: extent.start, end: extent.start + 1 },
   });
 
+  for (const named of [false, true]) {
+    const mountPadded = () => page.evaluate(({ domain, named }) =>
+      window.rangeRestoreProbe.mount(domain, "exact", false, named), { domain: before, named });
+    const swipe = async (dx, dy, steps) => {
+      const box = await page.locator(".gt-surface").boundingBox();
+      await page.mouse.move(box.x + 200, box.y + 8);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 200 + dx, box.y + 8 + dy, { steps });
+      await page.mouse.up();
+      await nextFrame(page);
+      return page.evaluate(() => window.rangeRestoreProbe.range());
+    };
+    await mountPadded();
+    assert.deepEqual(await swipe(0, 50, 3), ranges.before);
+    const oneSample = await swipe(-60, 0, 1);
+    assert.equal(oneSample.stored.start, extent.start);
+    await mountPadded();
+    assert.deepEqual(await swipe(-60, 0, 6), oneSample);
+  }
+
   const wide = { start: 0, end: 1.79e308 };
   const namedRange = await page.evaluate((domain) => window.rangeRestoreProbe.mount(domain, "exact", false, true), wide);
   assert.deepEqual(namedRange, { stored: wide, painted: wide });
