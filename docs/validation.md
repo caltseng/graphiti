@@ -1957,6 +1957,19 @@ and 48.6 ms for selection.
 `Graphiti timeline Chromium` check. It covers independent camera controls,
 selection across modes, responsive layout in both themes, emulated touch,
 WebGL2-unavailable and context-loss fallback, explicit retry and teardown.
+The Station Log retry probe forces context loss, a failed renderer retry, and
+recovery. Chromium reports two live warning regions on the original gallery
+and one stale region after recovery; with the fix, there is one warning during
+fallback and none after recovery. The probe also uses the list and switches
+to 2D, retaining selection through recovery. This checks the browser's live
+region markup, not announcement timing in a screen reader.
+
+The quick Windows Chromium 145 / SwiftShader run with the updated gallery
+layout met the benchmark targets for all six 3D modes. The two timelines
+measured 66.7-102.4 ms cold switch, 16.7-16.8 ms orbit frame interval p95,
+and 27.2-28.0 ms 3D selection p95. This was one cold switch and two 3D
+selections per mode, not a release benchmark.
+
 The timeline Chromium suite also mounts 9,000 dated points (324,255
 vertices against the 300,000 limit) into initial fallback. It checks distinct
 catalogue selections and host callbacks, a theme change, Reveal without a
