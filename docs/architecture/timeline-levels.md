@@ -457,7 +457,9 @@ without presentation data keep the previous inspector.
 Horizontal compact page-flow calendars use anchored cards at decades, years and months.
 The layout projects true dates, clamps only card boxes at plot edges, and adds
 rows when a measured box or lifespan would overlap. Card bounds and hit bounds
-are separate routing inputs. Earlier bodies that started more than half a
+are separate routing inputs. Group cards sit above overlapping lifespan hit
+areas, so the full card opens the group while exposed lifespan targets remain
+interactive. Earlier bodies that started more than half a
 visible span before the left edge get a named context line with source dates.
 Exact dates get dots, imprecise dates retain their uncertainty windows,
 ongoing intervals point beyond the visible domain, and unknown ends get no
